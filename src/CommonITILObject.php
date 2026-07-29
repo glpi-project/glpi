@@ -668,8 +668,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
         $this->restoreInputAndDefaults($ID, $options);
 
-        $canupdate = !$ID || (Session::getCurrentInterface() == "central" && $this->canUpdateItem());
-        $can_requester = $ID && $this->canUpdateItem();
+        $canupdate = !$ID || (Session::getCurrentInterface() == "central" && $this->can($this->getID(), UPDATE));
+        $can_requester = $ID && $this->can($this->getID(), UPDATE);
 
         if ($ID && in_array($this->fields['status'], static::getClosedStatusArray())) {
             $canupdate = false;
@@ -1968,7 +1968,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 }
 
                 // Can only update initial fields if no followup or task already added
-                if ($this->canUpdateItem()) {
+                if ($this->can($this->getID(), UPDATE)) {
                     $allowed_fields[] = 'content';
                     $allowed_fields[] = 'urgency';
                     $allowed_fields[] = 'priority'; // automatic recalculate if user changes urgence
@@ -6868,7 +6868,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
             // Second column TITLE
             $second_column = "<span class='b'>" . htmlescape($item->getName()) . "</span>&nbsp;";
-            if ($item->canViewItem()) {
+            if ($item->can($item->getID(), READ)) {
                 $second_column  = sprintf(
                     __s('%1$s (%2$s)'),
                     "<a id='" . htmlescape($item::class . $item->getID() . $rand) . "' href=\"" . htmlescape($item->getLinkURL()) . "\">$second_column</a>",
@@ -7309,7 +7309,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             }
 
             $name = '<span class="fw-bold">' . htmlescape($item->getName()) . '</span>';
-            if ($item->canViewItem()) {
+            if ($item->can($item->getID(), READ)) {
                 $name  = sprintf(
                     __s('%1$s (%2$s)'),
                     '<a id="' . htmlescape($name_link_id) . '" href="' . htmlescape($item->getLinkURL()) . '">' . $name . '</a><br>',
@@ -7846,7 +7846,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             return [];
         }
 
-        if ($params['check_view_rights'] && !$this->canViewItem()) {
+        if ($params['check_view_rights'] && !$this->can($this->getID(), READ)) {
             return [];
         }
 
@@ -7855,7 +7855,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $foreignKey = static::getForeignKeyField();
         $timeline = [];
 
-        $canupdate_parent = $this->canUpdateItem() && !in_array($this->fields['status'], static::getClosedStatusArray());
+        $canupdate_parent = $this->can($this->getID(), UPDATE) && !in_array($this->fields['status'], static::getClosedStatusArray());
 
         //checks rights
         $restrict_fup = $restrict_task = [];
@@ -7933,8 +7933,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 $followup->fields = $followup_row;
                 $followup->post_getFromDB();
 
-                if (!$params['check_view_rights'] || $followup->canViewItem()) {
-                    $followup_row['can_edit'] = $followup->canUpdateItem();
+                if (!$params['check_view_rights'] || $followup->can($followup->getID(), READ)) {
+                    $followup_row['can_edit'] = $followup->can($followup->getID(), UPDATE);
                     $followup_row['can_promote']
                         = Session::getCurrentInterface() === 'central'
                         && $this instanceof Ticket
@@ -7970,12 +7970,16 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 // Safer to use a clean object to load our data
                 /** @var CommonITILTask $tltask */
                 $tltask = getItemForItemtype($taskClass);
+                if (($tltask === false)) {
+                    continue;
+                }
+
                 $tltask->setParentItem($this);
                 $tltask->fields = $task_row;
                 $tltask->post_getFromDB();
 
-                if (!$params['check_view_rights'] || $tltask->canViewItem()) {
-                    $task_row['can_edit'] = $tltask->canUpdateItem();
+                if (!$params['check_view_rights'] || $tltask->can($tltask->getID(), READ)) {
+                    $task_row['can_edit'] = $tltask->can($tltask->getID(), UPDATE);
                     $task_row['can_change_state'] = $tltask->canChangeState();
                     $task_row['can_promote']
                         = Session::getCurrentInterface() === 'central'
@@ -8148,7 +8152,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 $item['documents_item_id'] = $document_item['id'];
 
                 $item['timeline_position'] = $document_item['timeline_position'];
-                $item['_can_edit'] = Document::canUpdate() && $document_obj->canUpdateItem();
+                $item['_can_edit'] = $document_obj->can($document_obj->getID(), UPDATE);
                 $item['_can_delete'] = Document::canDelete() && $document_obj->canDeleteItem() && $canupdate_parent;
 
                 $timeline_key = $document_item['itemtype'] . "_" . $document_item['items_id'];
@@ -8311,8 +8315,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             'item'          => $item,
             'canupdate'     => Session::getCurrentInterface() == "central"
                 && Session::haveRight($item::$rightname, UPDATE)
-                && $item->canUpdateItem(),
-            'can_requester' => $item->canUpdateItem(),
+                && $item->can($item->getID(), UPDATE),
+            'can_requester' => $item->can($item->getID(), UPDATE),
         ]);
     }
 
