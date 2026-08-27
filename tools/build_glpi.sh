@@ -44,6 +44,10 @@ then
     exit 1
 fi
 
+# Tells the webpack configurations that assets are built for a release archive
+# (i.e. source maps must not be generated).
+export GLPI_BUILD_RELEASE=1
+
 echo "Installing dependencies..."
 # PHP dev dependencies are usefull at this point as they are used by some build operations
 $WORKING_DIR/bin/console dependencies install --composer-options="--ignore-platform-reqs --prefer-dist --no-progress"
@@ -57,6 +61,13 @@ do
   mkdir --parents `echo $(dirname $file) | sed s#$WORKING_DIR/js#$WORKING_DIR/public/js#`
   mv $file `echo $file | sed s#$WORKING_DIR/js#$WORKING_DIR/public/js#`
 done
+
+echo "Removing source maps..."
+# Source maps are only usefull to debug a Git installation.
+find $WORKING_DIR/public -type f -name "*.map" -delete
+# Remove the now dangling source map references, to prevent 404 errors in browsers dev tools.
+find $WORKING_DIR/public -type f \( -name "*.js" -o -name "*.css" \) \
+    -exec sed -i -E '\@^/[*/]# sourceMappingURL=@d' {} +
 
 echo "Minifying stylesheets..."
 find $WORKING_DIR/public \( -iname "*.css" ! -iname "*.min.css" \) \
