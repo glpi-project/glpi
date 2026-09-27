@@ -37,6 +37,8 @@ namespace Glpi\Api\HL;
 
 use Glpi\Api\HL\Doc as Doc;
 use Glpi\Api\HL\Middleware\ResultFormatterMiddleware;
+use Glpi\Asset\AssetDefinitionManager;
+use Glpi\Dropdown\DropdownDefinitionManager;
 use Glpi\OAuth\Server;
 use Session;
 
@@ -1046,6 +1048,12 @@ EOT;
     {
         $schema = $this->getSchema();
 
+        $custom_asset_classes = AssetDefinitionManager::getInstance()->getCustomObjectClassNames()
+            + AssetDefinitionManager::getInstance()->getAssetModelsClassesNames()
+            + AssetDefinitionManager::getInstance()->getAssetTypesClassesNames()
+            + DropdownDefinitionManager::getInstance()->getCustomObjectClassNames();
+        $custom_asset_schemas = array_map(fn(string $class_name) => Schemas::getInstance($this->api_version)->getSchemaNameForItemtype($class_name), $custom_asset_classes);
+
         $schema_components = [];
         foreach ($schema['components']['schemas'] as $name => &$component_schema) {
             unset($component_schema['description']);
@@ -1054,13 +1062,32 @@ EOT;
 
                 unset($property_schema['description']);
 
-                // Enums should be simple lists
+                // Enums should be simple lists and not contain custom asset schemas as they easily change in the test/dev environment
                 if (isset($property_schema['enum']) && is_array($property_schema['enum'])) {
-                    $property_schema['enum'] = array_values($property_schema['enum']);
+                    $property_schema['enum'] = array_values(array_filter($property_schema['enum'], static fn($v) => !in_array($v, $custom_asset_schemas, true)));
                 }
                 if (isset($property_schema['items']['enum']) && is_array($property_schema['items']['enum'])) {
-                    $property_schema['items']['enum'] = array_values($property_schema['items']['enum']);
+                    $property_schema['items']['enum'] = array_values(array_filter($property_schema['items']['enum'], static fn($v) => !in_array($v, $custom_asset_schemas, true)));
                 }
+
+                // oneOf/anyOf/allOf cannot contain custom asset schemas as they easily change in the test/dev environment
+                foreach (['oneOf', 'anyOf', 'allOf'] as $combiner) {
+                    if (isset($property_schema[$combiner]) && is_array($property_schema[$combiner])) {
+                        $property_schema[$combiner] = array_values(
+                            array_filter(
+                                $property_schema[$combiner],
+                                static fn($v) => !isset($v['$ref']) || !in_array(str_replace('#/components/schemas/', '', $v['$ref']), $custom_asset_schemas, true)
+                            )
+                        );
+                    }
+                }
+            }
+            // No custom asset schemas in the discriminator mapping
+            if (isset($component_schema['discriminator']['mapping']) && is_array($component_schema['discriminator']['mapping'])) {
+                $component_schema['discriminator']['mapping'] = array_filter(
+                    $component_schema['discriminator']['mapping'],
+                    static fn($v) => !in_array(str_replace('#/components/schemas/', '', $v), $custom_asset_schemas, true)
+                );
             }
             $schema_components[$name] = $component_schema;
         }
