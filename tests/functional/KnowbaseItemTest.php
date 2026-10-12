@@ -915,6 +915,84 @@ HTML,
         }
     }
 
+    public function testSearchFindsTermShorterThanFulltextMinimumTokenSize(): void
+    {
+        global $DB;
+
+        $this->login();
+        $entity = $this->getTestRootEntity(only_id: true);
+
+        // "TU" is too short to be indexed, but `TU*` matches the committed
+        // "turnover" of `_knowbaseitem01`, so the fulltext search is not empty.
+        $article = $this->createItem(KnowbaseItem::class, [
+            'name'        => 'TU checklist',
+            'answer'      => __FUNCTION__,
+            'entities_id' => $entity,
+        ]);
+        $this->createItem(\Entity_KnowbaseItem::class, [
+            'knowbaseitems_id' => $article->getID(),
+            'entities_id'      => $entity,
+            'is_recursive'     => 1,
+        ]);
+
+        $criteria = KnowbaseItem::getListRequest(['contains' => 'TU'], 'search');
+        $names = array_column(iterator_to_array($DB->request($criteria)), 'name');
+
+        $this->assertContains('_knowbaseitem01', $names);
+        $this->assertSame('TU checklist', $names[0]);
+    }
+
+    public function testSearchFindsShortTermInAnswerWhenFulltextHasResults(): void
+    {
+        global $DB;
+
+        $this->login();
+        $entity = $this->getTestRootEntity(only_id: true);
+
+        // `TU*` matches the committed "turnover" of `_knowbaseitem01`.
+        $article = $this->createItem(KnowbaseItem::class, [
+            'name'        => __FUNCTION__,
+            'answer'      => 'Run the TU suite before release.',
+            'entities_id' => $entity,
+        ]);
+        $this->createItem(\Entity_KnowbaseItem::class, [
+            'knowbaseitems_id' => $article->getID(),
+            'entities_id'      => $entity,
+            'is_recursive'     => 1,
+        ]);
+
+        $criteria = KnowbaseItem::getListRequest(['contains' => 'TU'], 'search');
+        $names = array_column(iterator_to_array($DB->request($criteria)), 'name');
+
+        $this->assertContains(__FUNCTION__, $names);
+        $this->assertContains('_knowbaseitem01', $names);
+    }
+
+    public function testSearchFindsShortTermInAnswerWhenFulltextFindsNothing(): void
+    {
+        global $DB;
+
+        $this->login();
+        $entity = $this->getTestRootEntity(only_id: true);
+
+        // No committed article contains a word that starts with "Q7".
+        $article = $this->createItem(KnowbaseItem::class, [
+            'name'        => __FUNCTION__,
+            'answer'      => 'Set the switch to mode Q7.',
+            'entities_id' => $entity,
+        ]);
+        $this->createItem(\Entity_KnowbaseItem::class, [
+            'knowbaseitems_id' => $article->getID(),
+            'entities_id'      => $entity,
+            'is_recursive'     => 1,
+        ]);
+
+        $criteria = KnowbaseItem::getListRequest(['contains' => 'Q7'], 'search');
+        $names = array_column(iterator_to_array($DB->request($criteria)), 'name');
+
+        $this->assertSame([__FUNCTION__], $names);
+    }
+
     public function testGetListRequestHidesArticlesOutsideTheirValidityWindowOnWildcardSearch(): void
     {
         global $DB;
