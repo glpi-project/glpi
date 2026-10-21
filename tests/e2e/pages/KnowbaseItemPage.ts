@@ -530,31 +530,7 @@ export class KnowbaseItemPage extends GlpiPage
     public async selectTextInReadMode(text: string): Promise<void>
     {
         await this.waitForArticleReady();
-        await this.page.evaluate((needle) => {
-            const container = document.querySelector('[data-glpi-kb-content]');
-            if (!container) {
-                return;
-            }
-            const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-            let node = walker.nextNode();
-            while (node) {
-                const idx = (node.nodeValue ?? '').indexOf(needle);
-                if (idx !== -1) {
-                    const range = document.createRange();
-                    range.setStart(node, idx);
-                    range.setEnd(node, idx + needle.length);
-                    const selection = window.getSelection();
-                    if (!selection) {
-                        return;
-                    }
-                    selection.removeAllRanges();
-                    selection.addRange(range);
-                    document.dispatchEvent(new Event('selectionchange'));
-                    return;
-                }
-                node = walker.nextNode();
-            }
-        }, text);
+        await this.selectTextIn('[data-glpi-kb-content]', text, true);
     }
 
     /**
@@ -586,6 +562,60 @@ export class KnowbaseItemPage extends GlpiPage
             tiptap.view.focus();
             tiptap.commands.setTextSelection({ from, to: from + needle.length });
         }, text);
+    }
+
+    /**
+     * Put the caret at the start or the end of `text` inside the editor. The
+     * selectionchange is dispatched at once, so ProseMirror reads the caret
+     * before the next key, where a native caret move may be read too late.
+     */
+    public async placeCaretInEditMode(text: string, at: 'start' | 'end'): Promise<void>
+    {
+        // eslint-disable-next-line playwright/no-raw-locators -- ProseMirror's own root, as TipTapEditorHelper uses
+        const editor = this.page.locator('.ProseMirror[contenteditable="true"]');
+        await editor.waitFor();
+        await editor.focus();
+        await this.selectTextIn('.ProseMirror[contenteditable="true"]', text, true, at);
+    }
+
+    /**
+     * Scripted Range shared by the read-mode and edit-mode selection helpers.
+     */
+    private async selectTextIn(
+        container_selector: string,
+        text: string,
+        dispatch_selectionchange: boolean,
+        collapse_to: 'start' | 'end' | null = null,
+    ): Promise<void>
+    {
+        await this.page.evaluate(({ selector, needle, dispatch, collapse }) => {
+            const container = document.querySelector(selector);
+            if (!container) {
+                return;
+            }
+            const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+            let node = walker.nextNode();
+            while (node) {
+                const idx = (node.nodeValue ?? '').indexOf(needle);
+                if (idx !== -1) {
+                    const range = document.createRange();
+                    range.setStart(node, idx);
+                    range.setEnd(node, idx + needle.length);
+                    if (collapse !== null) {
+                        range.collapse(collapse === 'start');
+                    }
+                    const selection = window.getSelection();
+                    if (!selection) {
+                        return;
+                    }
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                    document.dispatchEvent(new Event('selectionchange'));
+                    return;
+                }
+                node = walker.nextNode();
+            }
+        }, { selector: container_selector, needle: text, dispatch: dispatch_selectionchange, collapse: collapse_to });
     }
 
     /**
