@@ -39,6 +39,7 @@ import { ResizableImage } from '/js/modules/TipTap/ResizableImageExtension.js';
 import { Base64ImageHandler } from '/js/modules/TipTap/Base64ImageHandlerExtension.js';
 import { VideoEmbed } from '/js/modules/TipTap/VideoEmbedExtension.js';
 import { Notice } from '/js/modules/TipTap/NoticeExtension.js';
+import { MermaidBlock } from '/js/modules/TipTap/MermaidBlockExtension.js';
 import { TableGrips } from '/js/modules/TipTap/TableGripsExtension.js';
 import { HeadingAnchors } from '/js/modules/TipTap/HeadingAnchorsExtension.js';
 import { post } from '/js/modules/Ajax.js';
@@ -186,6 +187,7 @@ class KnowbaseEditor {
             TableGrips,
             VideoEmbed,
             Notice,
+            MermaidBlock,
             CommentHighlight.configure({ anchors: this.#options.comment_anchors }),
             HeadingAnchors,
         ];
