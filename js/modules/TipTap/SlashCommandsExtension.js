@@ -355,11 +355,15 @@ const SlashCommands = Extension.create({
                 char: '/',
                 allowSpaces: false,
                 startOfLine: false,
-                // Block the menu inside table cells to avoid nested tables/blocks.
-                allow: ({ state, range }) => !findParentNodeClosestToPos(
-                    state.doc.resolve(range.from),
-                    (node) => node.type.name === 'table'
-                ),
+                // Block the menu inside table cells to avoid nested tables/blocks,
+                // and in code, where `/` is plain text.
+                allow: ({ state, range }) => {
+                    const $from = state.doc.resolve(range.from);
+                    if ($from.parent.type.spec.code) {
+                        return false;
+                    }
+                    return !findParentNodeClosestToPos($from, (node) => node.type.name === 'table');
+                },
                 items: ({ query, editor }) => {
                     const lowerQuery = query.toLowerCase();
                     const { schema } = editor;
