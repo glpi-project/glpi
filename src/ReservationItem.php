@@ -887,6 +887,7 @@ TWIG, $twig_params);
                     $item->showListSimple();
                     break;
                 case 2:
+                    Session::checkRight(Reservation::$rightname, READ);
                     Search::show('ReservationItem');
                     break;
             }
