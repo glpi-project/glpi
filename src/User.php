@@ -1022,6 +1022,36 @@ class User extends CommonDBTM implements TreeBrowseInterface
             unset($input['use_mode']);
         }
 
+        // Restrict the requested authorization scope to the creator's own entities.
+        // Done on the raw input so that authorizations granted afterwards by right
+        // rules, which may legitimately target any entity, are left untouched.
+        if (
+            Session::getLoginUserID() !== false
+            && !Session::isCron()
+            && !Session::isInventory()
+            && !Session::isRightChecksDisabled()
+        ) {
+            // Normalize first: the checked value must be the stored value.
+            if (isset($input['_entities_id'])) {
+                $input['_entities_id'] = (int) $input['_entities_id'];
+            }
+            if (isset($input['_is_recursive'])) {
+                $input['_is_recursive'] = (int) (bool) $input['_is_recursive'];
+            }
+            $entity = $input['_entities_id'] ?? (int) ($_SESSION['glpiactive_entity'] ?? 0);
+            if (
+                (isset($input['_entities_id']) && !Session::haveAccessToEntity($entity))
+                || (!empty($input['_is_recursive']) && !Session::haveRecursiveAccessToEntity($entity))
+            ) {
+                Session::addMessageAfterRedirect(
+                    __s("You don't have permission to perform this action."),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
+        }
+
         return $input;
     }
 
