@@ -2991,6 +2991,7 @@ HTML,
     public function testRelinkEmbeddedDocumentsBlockedWithoutSourceAccess(): void
     {
         $this->login();
+        $this->setEntity('Root entity', true);
 
         $ticket = $this->createItem(\Ticket::class, [
             'name'    => __FUNCTION__,
