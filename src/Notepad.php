@@ -34,6 +34,7 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Toolbox\Filesystem;
 
 use function Safe\getimagesize;
 
@@ -205,8 +206,8 @@ class Notepad extends CommonDBChild
                 $item['_can_edit'] = $document_obj->can($document_obj->getID(), UPDATE);
                 $item['_can_delete'] = $document_obj->can($document_obj->getID(), DELETE);
 
-                $docpath = GLPI_DOC_DIR . "/" . $item['filepath'];
-                $is_image = Document::isImage($docpath);
+                $docpath = Filesystem::getPathIfInsideDirectory($item['filepath'], GLPI_DOC_DIR);
+                $is_image = $docpath !== null && Document::isImage($docpath);
                 $sub_document = [
                     'type' => 'Document_Item',
                     'item' => $item,
