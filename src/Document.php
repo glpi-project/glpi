@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Event;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Features\ParentStatus;
 use Glpi\Features\TreeBrowse;
 use Glpi\Features\TreeBrowseInterface;
@@ -45,6 +46,7 @@ use Glpi\Form\Comment;
 use Glpi\Form\Form;
 use Glpi\Form\Question;
 use Glpi\Form\Section;
+use Glpi\Toolbox\Filesystem;
 use Safe\Exceptions\FilesystemException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -404,7 +406,12 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      */
     public function getAsResponse(): Response
     {
-        $file = GLPI_DOC_DIR . "/" . $this->fields['filepath'];
+        $file = Filesystem::getPathIfInsideDirectory($this->fields['filepath'], GLPI_DOC_DIR);
+
+        if ($file === null) {
+            throw new AccessDeniedHttpException();
+        }
+
         return Toolbox::getFileAsResponse($file, $this->fields['filename'], $this->fields['mime']);
     }
 
@@ -1045,9 +1052,18 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      **/
     public function moveUploadedDocument(array &$input, $filename)
     {
-        if (str_contains($filename, '/') || str_contains($filename, '\\')) {
-            // Filename is not supposed to contains directory separators.
-            trigger_error(sprintf('Moving file `%s` is forbidden for security reasons.', $filename), E_USER_WARNING);
+        if (!is_dir(GLPI_UPLOAD_DIR)) {
+            Session::addMessageAfterRedirect(__s("Upload directory doesn't exist"), false, ERROR);
+            return false;
+        }
+
+        $fullpath = Filesystem::getPathIfInsideDirectory($filename, GLPI_UPLOAD_DIR);
+        if ($fullpath === null) {
+            Session::addMessageAfterRedirect(
+                htmlescape(sprintf(__('File %s not found.'), $filename)),
+                false,
+                ERROR
+            );
             return false;
         }
 
@@ -1056,26 +1072,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             $prefix = array_shift($input['_prefix_filename']);
         }
 
-        $fullpath = GLPI_UPLOAD_DIR . "/" . $filename;
-        $filename = str_replace($prefix, '', $filename);
-
-        if (!is_dir(GLPI_UPLOAD_DIR)) {
-            Session::addMessageAfterRedirect(__s("Upload directory doesn't exist"), false, ERROR);
-            return false;
-        }
-
-        if (!is_file($fullpath)) {
-            trigger_error(
-                sprintf('File %s not found.', $fullpath),
-                E_USER_WARNING
-            );
-            Session::addMessageAfterRedirect(
-                htmlescape(sprintf(__('File %s not found.'), $filename)),
-                false,
-                ERROR
-            );
-            return false;
-        }
+        $filename = str_replace($prefix, '', basename($filename));
         $sha1sum  = sha1_file($fullpath);
         $dir      = self::isValidDoc($filename);
         $new_path = self::getUploadFileValidLocationName($dir, $sha1sum);
@@ -1165,9 +1162,18 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      **/
     public static function moveDocument(array &$input, $filename)
     {
-        if (str_contains($filename, '/') || str_contains($filename, '\\')) {
-            // Filename is not supposed to contains directory separators.
-            trigger_error(sprintf('Moving file `%s` is forbidden for security reasons.', $filename), E_USER_WARNING);
+        if (!is_dir(GLPI_TMP_DIR)) {
+            Session::addMessageAfterRedirect(__s("Temporary directory doesn't exist"), false, ERROR);
+            return false;
+        }
+
+        $fullpath = Filesystem::getPathIfInsideDirectory($filename, GLPI_TMP_DIR);
+        if ($fullpath === null) {
+            Session::addMessageAfterRedirect(
+                sprintf(__s('File %s not found.'), $filename),
+                false,
+                ERROR
+            );
             return false;
         }
 
@@ -1176,25 +1182,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             $prefix = array_shift($input['_prefix_filename']);
         }
 
-        $fullpath = GLPI_TMP_DIR . "/" . $filename;
-        $filename = str_replace($prefix, '', $filename);
-        if (!is_dir(GLPI_TMP_DIR)) {
-            Session::addMessageAfterRedirect(__s("Temporary directory doesn't exist"), false, ERROR);
-            return false;
-        }
-
-        if (!is_file($fullpath)) {
-            trigger_error(
-                sprintf('File %s not found.', $fullpath),
-                E_USER_WARNING
-            );
-            Session::addMessageAfterRedirect(
-                sprintf(__s('File %s not found.'), $filename),
-                false,
-                ERROR
-            );
-            return false;
-        }
+        $filename = str_replace($prefix, '', basename($fullpath));
         $sha1sum  = sha1_file($fullpath);
         $dir      = self::isValidDoc($filename);
         $new_path = self::getUploadFileValidLocationName($dir, $sha1sum);

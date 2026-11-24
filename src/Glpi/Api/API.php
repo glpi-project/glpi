@@ -60,6 +60,7 @@ use Glpi\Exception\ForgetPasswordException;
 use Glpi\Exception\PasswordTooWeakException;
 use Glpi\Search\Provider\SQLProvider;
 use Glpi\Search\SearchOption;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\MarkdownRenderer;
 use GLPIKey;
 use Html;
@@ -3196,13 +3197,16 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
 
         if (!empty($user->fields['picture'])) {
             // Send file
-            $file = GLPI_PICTURE_DIR . '/' . $user->fields['picture'];
+            $file = Filesystem::getPathIfInsideDirectory($user->fields['picture'], GLPI_PICTURE_DIR);
 
-            Toolbox::getFileAsResponse($file, $user->fields['picture'])->send();
-        } else {
-            // No content
-            http_response_code(204); // @phpstan-ignore glpi.forbidHttpResponseCode (API response is streamed)
+            if ($file !== null) {
+                Toolbox::getFileAsResponse($file, $user->fields['picture'])->send();
+                exit(); // @phpstan-ignore glpi.forbidExit (API response is streamed)
+            }
         }
+
+        // No content
+        http_response_code(204); // @phpstan-ignore glpi.forbidHttpResponseCode (API response is streamed)
         exit(); // @phpstan-ignore glpi.forbidExit (API response is streamed)
     }
 

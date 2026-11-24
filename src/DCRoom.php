@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Features\DCBreadcrumb;
 use Glpi\Features\DCBreadcrumbInterface;
+use Glpi\Toolbox\Filesystem;
 
 use function Safe\preg_match;
 
@@ -162,7 +163,9 @@ class DCRoom extends CommonDBTM implements DCBreadcrumbInterface
         if (isset($input["_blueprint"])) {
             $blueprint = array_shift($input["_blueprint"]);
 
-            if ($dest = Toolbox::savePicture(GLPI_TMP_DIR . '/' . $blueprint)) {
+            $blueprint_tmp_path = Filesystem::getPathIfInsideDirectory($blueprint, GLPI_TMP_DIR);
+
+            if ($blueprint_tmp_path !== null && $dest = Toolbox::savePicture($blueprint_tmp_path)) {
                 $input['blueprint'] = $dest;
             } else {
                 Session::addMessageAfterRedirect(__s('Unable to save picture file.'), true, ERROR);
