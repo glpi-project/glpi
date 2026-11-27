@@ -34,6 +34,16 @@
 
 namespace tests\units;
 
+use Doctrine\DBAL\Configuration;
+use Doctrine\DBAL\Driver;
+use Doctrine\DBAL\Driver\AbstractException;
+use Doctrine\DBAL\Driver\Connection as DriverConnection;
+use Doctrine\DBAL\Driver\Middleware;
+use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
+use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
+use Doctrine\DBAL\Driver\Result as DriverResult;
+use Doctrine\DBAL\Driver\Statement as DriverStatement;
+use Doctrine\DBAL\DriverManager;
 use Glpi\DBAL\Doctrine\ConnectionFactory;
 use Glpi\DBAL\Doctrine\ConnectionParamsFactory;
 use Glpi\DBAL\Parts\Select;
@@ -42,6 +52,7 @@ use Glpi\DBAL\QueryParam;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\Result;
 use Glpi\Debug\Profile;
+use Glpi\Exception\Database\QueryException;
 use Glpi\Exception\Database\StatementException;
 use Glpi\Tests\GLPITestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -1309,5 +1320,59 @@ SQL,
         $this->assertSame(0, $instance->errno());
         $this->assertSame('', $instance->error());
         $this->assertFalse($instance->close());
+    }
+
+    public function testDoQueryUsesTextProtocolForStatementsThatCannotBePrepared(): void
+    {
+        // MariaDB prepares almost every statement, the error returned by MySQL for
+        // statements like `SHOW COUNT(*) WARNINGS` is simulated by a driver middleware.
+        $unpreparable = new class implements Middleware {
+            public function wrap(Driver $driver): Driver
+            {
+                return new class ($driver) extends AbstractDriverMiddleware {
+                    public function connect(array $params): DriverConnection
+                    {
+                        return new class (parent::connect($params)) extends AbstractConnectionMiddleware {
+                            public function prepare(string $sql): DriverStatement
+                            {
+                                $this->checkPreparable($sql);
+                                return parent::prepare($sql);
+                            }
+
+                            public function query(string $sql): DriverResult
+                            {
+                                // The `mysqli` driver prepares queries executed without parameters too.
+                                $this->checkPreparable($sql);
+                                return parent::query($sql);
+                            }
+
+                            private function checkPreparable(string $sql): void
+                            {
+                                if (str_starts_with($sql, 'SHOW')) {
+                                    throw new class ('This command is not supported in the prepared statement protocol yet', 'HY000', 1295) extends AbstractException {};
+                                }
+                            }
+                        };
+                    }
+                };
+            }
+        };
+        $connection = DriverManager::getConnection(
+            ConnectionParamsFactory::fromConfigClass(\DB::class),
+            (new Configuration())->setMiddlewares([$unpreparable])
+        );
+        $instance = new class (null, $connection) extends \DBmysql {};
+
+        $result = $instance->doQuery("SHOW VARIABLES LIKE 'version'");
+        $this->assertInstanceOf(Result::class, $result);
+        $this->assertSame(1, $result->numRows());
+        $this->assertSame(['Variable_name', 'Value'], array_column($result->getColumns(), 'name'));
+        $this->assertSame('version', $result->fetchAssoc()['Variable_name'] ?? null);
+
+        $this->assertTrue($instance->doQuery('SET @glpi_test = 1'));
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessageMatches('/^MySQL query error: .* \\(1064\\) in SQL query "SHOW NOTHING"\\.$/');
+        $instance->doQuery('SHOW NOTHING');
     }
 }
