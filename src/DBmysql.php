@@ -576,7 +576,7 @@ class DBmysql
             [$message, $code] = self::getDriverError($e);
             throw new StatementException(sprintf('MySQL prepare error: %s (%d) in SQL query "%s".', $message, $code, $query), $code, $e);
         }
-        return new Statement($statement, $query);
+        return new Statement($this, $statement, $query);
     }
 
     /**

@@ -52,8 +52,11 @@ final class Statement
 
     /**
      * @internal Statements are created by {@link DBmysql::prepare()}.
+     *
+     * @param DBmysql $db Database instance that prepared the statement, and that executes it
      */
     public function __construct(
+        private readonly DBmysql $db,
         private readonly DoctrineStatement $handle,
         private readonly string $query
     ) {}
@@ -127,9 +130,7 @@ final class Statement
     {
         Toolbox::deprecated(sprintf('`%s::execute()` is deprecated, use `DBmysql::executeStatement()` instead.', self::class));
 
-        /** @var DBmysql $DB */
-        global $DB;
-        $DB->executeStatement($this, $params);
+        $this->db->executeStatement($this, $params);
         return true;
     }
 
