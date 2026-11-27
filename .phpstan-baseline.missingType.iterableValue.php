@@ -15890,12 +15890,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Migration/GenericobjectPluginMigration.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Property Glpi\\\\Migration\\\\GenericobjectPluginMigration\\:\\:\\$types_iterator type has no value type specified in iterable type iterable\\.$#',
-	'identifier' => 'missingType.iterableValue',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Glpi/Migration/GenericobjectPluginMigration.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Method Glpi\\\\OAuth\\\\AccessTokenRepository\\:\\:getNewToken\\(\\) has parameter \\$scopes with no value type specified in iterable type array\\.$#',
 	'identifier' => 'missingType.iterableValue',
 	'count' => 1,
