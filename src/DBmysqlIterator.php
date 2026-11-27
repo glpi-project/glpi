@@ -1002,12 +1002,18 @@ class DBmysqlIterator implements SeekableIterator, Countable
     }
 
     /**
-     * Columns metadata of the result.
+     * Columns metadata of the result, as objects (like `mysqli_result::fetch_fields()`).
      *
-     * @return list<array{name: string, table: string}>
+     * Only the `name` and `table` properties are provided, and `table` is always empty
+     * as it is not exposed by Doctrine DBAL.
+     *
+     * @return list<object{name: string, table: string}>
      */
     public function fetchFields(): array
     {
-        return $this->res?->getColumns() ?? [];
+        return array_map(
+            static fn(array $column) => (object) $column,
+            $this->res?->getColumns() ?? []
+        );
     }
 }
