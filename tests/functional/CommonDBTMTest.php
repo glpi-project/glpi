@@ -54,6 +54,7 @@ use Glpi\Exception\Database\QueryException;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Exception\RedirectException;
+use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\Glpi\Security\ReAuth\ReAuthTrait;
 use Group;
@@ -1635,6 +1636,160 @@ class CommonDBTMTest extends DbTestCase
             $this->assertInstanceOf(QueryException::class, $e->getPrevious());
             $this->assertSame('Simulated query failure', $e->getPrevious()->getMessage());
         }
+    }
+
+    public function testAddOrFailReturnsTheNewId(): void
+    {
+        $this->login();
+
+        $computer = new Computer();
+        $id = $computer->addOrFail([
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->assertSame($computer->getID(), $id);
+        $this->assertTrue($computer->getFromDB($id));
+    }
+
+    public function testAddOrFailThrowsOnUnicityRefusal(): void
+    {
+        $this->login();
+
+        $this->createItem(FieldUnicity::class, [
+            'name' => 'name uniqueness',
+            'itemtype' => Computer::class,
+            '_fields' => ['name'],
+            'is_active' => 1,
+            'action_refuse' => 1,
+            'entities_id' => $this->getTestRootEntity(true),
+        ], ['_fields']);
+        $existing = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $computer = new Computer();
+        try {
+            $computer->addOrFail([
+                'name' => __FUNCTION__,
+                'entities_id' => $this->getTestRootEntity(true),
+            ]);
+            $this->fail('A ValidationException was expected.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['name' => 'This value is already used'], $e->getFieldErrors());
+            $this->assertSame(['name' => 'This value is already used'], $computer->getValidationErrors());
+        }
+
+        // The non strict method keeps returning false
+        $this->assertFalse($computer->add([
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]));
+        $this->assertSame(['name' => 'This value is already used'], $computer->getValidationErrors());
+
+        $this->hasSessionMessages(ERROR, [
+            'Impossible record for Name = ' . __FUNCTION__ . '<br>Other item exist<br>[<a href="/front/computer.form.php?id=' . $existing->getID() . '" data-bs-toggle="tooltip" data-bs-placement="bottom" title="' . __FUNCTION__ . '">' . __FUNCTION__ . '</a> - ID: ' . $existing->getID() . ' - Serial number:  - Entity: Root entity &gt; _test_root_entity]',
+        ]);
+    }
+
+    public static function cancellingHookProvider(): iterable
+    {
+        yield Hooks::PRE_ITEM_ADD => [
+            'hook' => Hooks::PRE_ITEM_ADD,
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->addOrFail([
+                'name' => 'cancelled',
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ]),
+        ];
+        yield Hooks::PRE_ITEM_UPDATE => [
+            'hook' => Hooks::PRE_ITEM_UPDATE,
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->updateOrFail([
+                'id' => $computers_id,
+                'name' => 'cancelled',
+            ]),
+        ];
+        yield Hooks::PRE_ITEM_DELETE => [
+            'hook' => Hooks::PRE_ITEM_DELETE,
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->deleteOrFail(['id' => $computers_id]),
+        ];
+        yield Hooks::PRE_ITEM_PURGE => [
+            'hook' => Hooks::PRE_ITEM_PURGE,
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->deleteOrFail(['id' => $computers_id], true),
+        ];
+        yield Hooks::PRE_ITEM_RESTORE => [
+            'hook' => Hooks::PRE_ITEM_RESTORE,
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->restoreOrFail(['id' => $computers_id]),
+        ];
+    }
+
+    #[DataProvider('cancellingHookProvider')]
+    public function testOrFailThrowsWhenAHookCancelsTheOperation(string $hook, callable $callback): void
+    {
+        global $PLUGIN_HOOKS;
+
+        $this->login();
+
+        $computers_id = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+            'is_deleted' => $hook === Hooks::PRE_ITEM_RESTORE ? 1 : 0,
+        ])->getID();
+
+        $PLUGIN_HOOKS[$hook]['tester'][Computer::class] = static function (Computer $item) {
+            $item->input = false;
+        };
+        try {
+            $callback(new Computer(), $computers_id);
+            $this->fail('A ValidationException was expected.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString($hook, $e->getMessage());
+        } finally {
+            unset($PLUGIN_HOOKS[$hook]['tester']);
+        }
+    }
+
+    public static function notFoundProvider(): iterable
+    {
+        yield 'update' => [
+            'callback' => static fn(Computer $computer, int $id) => $computer->updateOrFail(['id' => $id, 'name' => 'not found']),
+        ];
+        yield 'delete' => [
+            'callback' => static fn(Computer $computer, int $id) => $computer->deleteOrFail(['id' => $id]),
+        ];
+        yield 'restore' => [
+            'callback' => static fn(Computer $computer, int $id) => $computer->restoreOrFail(['id' => $id]),
+        ];
+    }
+
+    #[DataProvider('notFoundProvider')]
+    public function testOrFailThrowsWhenTheItemCannotBeFound(callable $callback): void
+    {
+        $this->login();
+
+        try {
+            $callback(new Computer(), 999999);
+            $this->fail('A ValidationException was expected.');
+        } catch (ValidationException $e) {
+            $this->assertSame('The Computer #999999 cannot be found.', $e->getMessage());
+            $this->assertSame('Item not found', $e->getUserMessage());
+        }
+    }
+
+    public function testOrFailDoesNotLeakToTheNextOperation(): void
+    {
+        $this->login();
+
+        $computer = new Computer();
+        try {
+            $computer->updateOrFail(['id' => 999999, 'name' => 'not found']);
+            $this->fail('A ValidationException was expected.');
+        } catch (ValidationException) {
+            // expected
+        }
+
+        // The strict mode only applies to the operation called through `*OrFail()`
+        $this->assertFalse($computer->update(['id' => 999999, 'name' => 'not found']));
+        $this->assertFalse($computer->delete(['id' => 999999]));
     }
 
     public function testCrudExceptionMessageIsNotTheUserMessage(): void

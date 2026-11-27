@@ -127,6 +127,13 @@ class CommonDBTM extends CommonGLPI
      */
     private array $unicity_errors = [];
 
+    /**
+     * Whether the next CRUD operation must throw a `ValidationException` instead of returning
+     * `false` when it is refused for a business reason. Set by the `*OrFail()` methods, and
+     * consumed as soon as the operation starts, so nested operations are not affected.
+     */
+    private bool $throw_on_refusal = false;
+
 
     /**
      * Flag to determine whether changes must be logged into history.
@@ -1347,6 +1354,164 @@ class CommonDBTM extends CommonGLPI
     }
 
     /**
+     * Record a business refusal of the ongoing CRUD operation.
+     *
+     * @throws ValidationException if the operation has been called through a `*OrFail()` method
+     */
+    private function refuse(ValidationException $refusal, bool $throw_on_refusal): false
+    {
+        $this->validation_errors = $refusal->getFieldErrors();
+
+        if ($throw_on_refusal) {
+            throw $refusal;
+        }
+
+        return false;
+    }
+
+    /**
+     * Build the refusal of an operation on an item that cannot be found.
+     */
+    private function getNotFoundRefusal(array $input): ValidationException
+    {
+        return new ValidationException(
+            \sprintf('The %s #%s cannot be found.', static::class, $input[static::getIndexName()] ?? ''),
+            __('Item not found')
+        );
+    }
+
+    /**
+     * Get the value of the `throw_on_refusal` flag for the operation that starts, and reset it so
+     * that the nested operations are not affected.
+     */
+    private function consumeThrowOnRefusal(): bool
+    {
+        $throw_on_refusal = $this->throw_on_refusal;
+        $this->throw_on_refusal = false;
+
+        return $throw_on_refusal;
+    }
+
+    /**
+     * Same as `add()`, but a business refusal throws a `ValidationException` instead of
+     * returning `false`.
+     *
+     * @param array<string,mixed> $input
+     * @param array<string,mixed> $options
+     *
+     * @return int the new ID of the added item
+     *
+     * @throws ValidationException if the addition has been refused for a business reason
+     * @throws AddException        if the item cannot be added for a technical reason
+     * @throws CloneException      if the item is a clone that cannot be created
+     */
+    final public function addOrFail(array $input, array $options = [], bool $history = true): int
+    {
+        $this->throw_on_refusal = true;
+        try {
+            $id = $this->add($input, $options, $history);
+        } finally {
+            $this->throw_on_refusal = false;
+        }
+
+        if ($id === false) {
+            // Refused by an override of `add()` that does not rely on the generic flow
+            throw new ValidationException(\sprintf('The creation of a %s has been refused.', static::class));
+        }
+
+        return (int) $id;
+    }
+
+    /**
+     * Same as `update()`, but a business refusal throws a `ValidationException` instead of
+     * returning `false`.
+     *
+     * @param array<string,mixed> $input
+     * @param array<string,mixed> $options
+     *
+     * @throws ValidationException if the update has been refused for a business reason, or if the
+     *                             item to update cannot be found
+     * @throws UpdateException     if the item cannot be updated for a technical reason
+     */
+    final public function updateOrFail(array $input, bool $history = true, array $options = []): true
+    {
+        $this->throw_on_refusal = true;
+        try {
+            $updated = $this->update($input, $history, $options);
+        } finally {
+            $this->throw_on_refusal = false;
+        }
+
+        if (!$updated) {
+            // Refused by an override of `update()` that does not rely on the generic flow
+            throw new ValidationException(
+                \sprintf('The update of the %s #%s has been refused.', static::class, $input[static::getIndexName()] ?? '')
+            );
+        }
+
+        return true;
+    }
+
+    /**
+     * Same as `delete()`, but a business refusal throws a `ValidationException` instead of
+     * returning `false`.
+     *
+     * @param array<string,mixed> $input
+     *
+     * @throws ValidationException if the deletion has been refused for a business reason, or if
+     *                             the item to delete cannot be found
+     * @throws DeleteException     if the item cannot be deleted for a technical reason
+     * @throws PurgeException      if the item cannot be purged for a technical reason
+     */
+    final public function deleteOrFail(array $input, bool $force = false, bool $history = true): true
+    {
+        $this->throw_on_refusal = true;
+        try {
+            $deleted = $this->delete($input, $force, $history);
+        } finally {
+            $this->throw_on_refusal = false;
+        }
+
+        if (!$deleted) {
+            // Refused by an override of `delete()` that does not rely on the generic flow
+            throw new ValidationException(
+                \sprintf('The deletion of the %s #%s has been refused.', static::class, $input[static::getIndexName()] ?? '')
+            );
+        }
+
+        return true;
+    }
+
+    /**
+     * Same as `restore()`, but a business refusal throws a `ValidationException` instead of
+     * returning `false`.
+     *
+     * @param array<string,mixed> $input
+     *
+     * @throws ValidationException if the restoration has been refused for a business reason, or
+     *                             if the item to restore cannot be found
+     * @throws RestoreException    if the item cannot be restored for a technical reason
+     */
+    final public function restoreOrFail(array $input, bool $history = true): true
+    {
+        $this->throw_on_refusal = true;
+        try {
+            $restored = $this->restore($input, $history);
+        } finally {
+            $this->throw_on_refusal = false;
+        }
+
+        if (!$restored) {
+            // Refused by an override of `restore()` that does not rely on the generic flow
+            throw new ValidationException(
+                \sprintf('The restoration of the %s #%s has been refused.', static::class, $input[static::getIndexName()] ?? '')
+            );
+        }
+
+        return true;
+    }
+
+    /**
      * Add an item in the database with all it's items.
      *
      * @param array<string,mixed> $input   the _POST vars returned by the item form when press add
@@ -1366,6 +1531,8 @@ class CommonDBTM extends CommonGLPI
     public function add(array $input, $options = [], $history = true)
     {
         global $CFG_GLPI, $DB;
+
+        $throw_on_refusal = $this->consumeThrowOnRefusal();
 
         if ($DB->isReplica()) {
             throw new AddException(
@@ -1391,9 +1558,15 @@ class CommonDBTM extends CommonGLPI
             }
             if (isset($id_to_clone) && $this->getFromDB($id_to_clone)) {
                 $clone_id = $this->clone($input, $history);
-                if ($clone_id !== false) {
-                    $this->getFromDB($clone_id); // Load created items fields
+                if ($clone_id === false) {
+                    return $this->refuse(
+                        new ValidationException(
+                            \sprintf('The creation of the clone of the %s #%s has been refused.', static::class, $id_to_clone)
+                        ),
+                        $throw_on_refusal
+                    );
                 }
+                $this->getFromDB($clone_id); // Load created items fields
                 return $clone_id;
             }
         }
@@ -1543,8 +1716,7 @@ class CommonDBTM extends CommonGLPI
 
             return $this->getID();
         } catch (ValidationException $e) {
-            $this->validation_errors = $e->getFieldErrors();
-            return false;
+            return $this->refuse($e, $throw_on_refusal);
         }
     }
 
@@ -1750,6 +1922,8 @@ class CommonDBTM extends CommonGLPI
     {
         global $DB;
 
+        $throw_on_refusal = $this->consumeThrowOnRefusal();
+
         if ($DB->isReplica()) {
             throw new UpdateException(
                 \sprintf(
@@ -1764,11 +1938,16 @@ class CommonDBTM extends CommonGLPI
         $this->validation_errors = [];
 
         if (!array_key_exists(static::getIndexName(), $input)) {
-            return false;
+            return $this->refuse(
+                new ValidationException(
+                    \sprintf('Cannot update a %s without its `%s` field.', static::class, static::getIndexName())
+                ),
+                $throw_on_refusal
+            );
         }
 
         if (!$this->getFromDB($input[static::getIndexName()])) {
-            return false;
+            return $this->refuse($this->getNotFoundRefusal($input), $throw_on_refusal);
         }
 
         // Store input in the object to be available in all sub-method / hook
@@ -1954,8 +2133,7 @@ class CommonDBTM extends CommonGLPI
 
             return true;
         } catch (ValidationException $e) {
-            $this->validation_errors = $e->getFieldErrors();
-            return false;
+            return $this->refuse($e, $throw_on_refusal);
         }
     }
 
@@ -2260,6 +2438,8 @@ class CommonDBTM extends CommonGLPI
     {
         global $DB;
 
+        $throw_on_refusal = $this->consumeThrowOnRefusal();
+
         if ($DB->isReplica()) {
             $message = \sprintf(
                 'Cannot %s the %s #%s: the database is a read-only replica.',
@@ -2275,7 +2455,7 @@ class CommonDBTM extends CommonGLPI
         $this->validation_errors = [];
 
         if (!$this->getFromDB($input[static::getIndexName()])) {
-            return false;
+            return $this->refuse($this->getNotFoundRefusal($input), $throw_on_refusal);
         }
 
         // Force purge for templates / may not to be deleted / not dynamic lockable items
@@ -2403,8 +2583,7 @@ class CommonDBTM extends CommonGLPI
 
             return true;
         } catch (ValidationException $e) {
-            $this->validation_errors = $e->getFieldErrors();
-            return false;
+            return $this->refuse($e, $throw_on_refusal);
         }
     }
 
@@ -2519,6 +2698,8 @@ class CommonDBTM extends CommonGLPI
     {
         global $DB;
 
+        $throw_on_refusal = $this->consumeThrowOnRefusal();
+
         if ($DB->isReplica()) {
             throw new RestoreException(
                 \sprintf(
@@ -2533,7 +2714,7 @@ class CommonDBTM extends CommonGLPI
         $this->validation_errors = [];
 
         if (!$this->getFromDB($input[static::getIndexName()])) {
-            return false;
+            return $this->refuse($this->getNotFoundRefusal($input), $throw_on_refusal);
         }
 
         if (isset($input['restore'])) {
@@ -2549,7 +2730,12 @@ class CommonDBTM extends CommonGLPI
         Plugin::doHook(Hooks::PRE_ITEM_RESTORE, $this);
         if (!is_array($this->input)) {
             // $input clear by a hook to cancel restore
-            return false;
+            return $this->refuse(
+                new ValidationException(
+                    \sprintf('Restoration of the %s #%s cancelled by the %s hook.', static::class, $this->getID(), Hooks::PRE_ITEM_RESTORE)
+                ),
+                $throw_on_refusal
+            );
         }
 
         $db_error = null;
