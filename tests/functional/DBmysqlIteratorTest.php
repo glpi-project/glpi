@@ -1961,7 +1961,7 @@ class DBmysqlIteratorTest extends DbTestCase
         // Connection is only used to build the query
         $db->method('getConnection')->willReturn($this->getDbConnection());
         $db->method('prepare')->willReturnCallback(
-            fn(string $query) => new Statement($this->createStub(\Doctrine\DBAL\Statement::class), $query)
+            fn(string $query) => new Statement($db, $this->createStub(\Doctrine\DBAL\Statement::class), $query)
         );
         $db->method('executeStatement')->willReturnCallback(
             static function (Statement $stmt) use ($db_data): void {
