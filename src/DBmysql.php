@@ -407,6 +407,48 @@ class DBmysql
     }
 
     /**
+     * Execute a query using the text protocol, for statements that cannot be prepared
+     * (Doctrine DBAL `mysqli` driver prepares every query).
+     *
+     * @return true|Result `true` if the query did not produce a result set
+     */
+    private function executeUnpreparedQuery(string $query): true|Result
+    {
+        $native_connection = $this->getNativeConnection();
+        // Errors are either thrown or returned, depending on the `mysqli` error reporting mode.
+        try {
+            $result = $native_connection->query($query);
+        } catch (mysqli_sql_exception $e) {
+            throw new QueryException(
+                sprintf('MySQL query error: %s (%d) in SQL query "%s".', $e->getMessage(), $e->getCode(), $query),
+                previous: $e
+            );
+        }
+        if ($result === false) {
+            throw new QueryException(
+                sprintf('MySQL query error: %s (%d) in SQL query "%s".', $native_connection->error, $native_connection->errno, $query)
+            );
+        }
+        $this->affected_rows = (int) $native_connection->affected_rows;
+
+        if (!$result instanceof mysqli_result) {
+            return true;
+        }
+
+        $columns = array_map(
+            static fn(object $field) => ['name' => $field->name, 'table' => $field->table],
+            $result->fetch_fields()
+        );
+        $rows = [];
+        while (($row = $result->fetch_row()) !== null && $row !== false) {
+            $rows[] = array_values($row);
+        }
+        $result->free();
+
+        return new Result($rows, $columns);
+    }
+
+    /**
      * Execute a MySQL query
      *
      * @phpstan-impure Results will depend on database content.
@@ -453,12 +495,7 @@ class DBmysql
                     throw $this->createQueryException($query, $e);
                 }
                 // Statement cannot be prepared, execute it using the text protocol.
-                try {
-                    $this->affected_rows = (int) $this->connection->executeStatement($query);
-                    $res = true;
-                } catch (DBALException $e) {
-                    throw $this->createQueryException($query, $e);
-                }
+                $res = $this->executeUnpreparedQuery($query);
             }
         }
 
