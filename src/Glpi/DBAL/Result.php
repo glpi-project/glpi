@@ -34,17 +34,24 @@
 
 namespace Glpi\DBAL;
 
+use Closure;
+use Doctrine\DBAL\Result as DoctrineResult;
 use stdClass;
 use Toolbox;
 
 /**
  * Result set of a query.
  *
- * Rows are fully buffered when the query is executed, so the result can be counted and
- * sought, whatever the database driver is.
+ * Rows are read on demand from the database driver result, they are not copied into PHP memory,
+ * so a large result set does not use more memory than the driver buffer and the current row.
+ * The number of rows is known from the start, as the driver buffers the result set.
  *
  * Fetch methods move an internal cursor and return `null` once every row has been read,
  * like the `mysqli_result` methods they replace.
+ *
+ * Moving the cursor forward (see {@link self::seek()}) skips rows. Moving it backward is deprecated:
+ * driver results can only be read forward, so the query is executed again, and the rows may differ
+ * if the data changed in the meantime.
  *
  * @property-read int $num_rows    Deprecated, use {@link self::numRows()}.
  * @property-read int $field_count Deprecated, use {@link self::numFields()}.
@@ -52,9 +59,14 @@ use Toolbox;
 final class Result
 {
     /**
-     * Current cursor position.
+     * Index of the next row to fetch.
      */
     private int $position = 0;
+
+    /**
+     * Number of rows.
+     */
+    private int $num_rows;
 
     /**
      * Column names, indexed by column position.
@@ -64,7 +76,23 @@ final class Result
     private array $names;
 
     /**
-     * @param list<list<mixed>>                    $rows    Rows, each one indexed by column position.
+     * Driver result, from which rows are read on demand (`null` for results built from an array of rows).
+     */
+    private ?DoctrineResult $driver_result = null;
+
+    /**
+     * Callback that executes the query again, to move the cursor backward on a driver result.
+     *
+     * @var (Closure(): DoctrineResult)|null
+     */
+    private ?Closure $execute_again = null;
+
+    /**
+     * Build a result from an array of rows. Rows are kept in memory and the cursor can move in both directions.
+     *
+     * Use {@link self::fromDriverResult()} to read rows of a query on demand.
+     *
+     * @param list<list<mixed>>                        $rows    Rows, each one indexed by column position.
      * @param list<array{name: string, table: string}> $columns Columns metadata, indexed by column position.
      */
     public function __construct(
@@ -72,6 +100,31 @@ final class Result
         private readonly array $columns
     ) {
         $this->names = array_column($columns, 'name');
+        $this->num_rows = count($rows);
+    }
+
+    /**
+     * Build a result that reads rows on demand from a Doctrine DBAL result.
+     *
+     * @param DoctrineResult                  $result        Result of the query, its rows must be buffered by the driver
+     *                                                       (so that the rows count is known).
+     * @param (Closure(): DoctrineResult)|null $execute_again Callback that executes the query again, used to move the cursor
+     *                                                       backward (deprecated). Without it, the cursor can only move forward.
+     */
+    public static function fromDriverResult(DoctrineResult $result, ?Closure $execute_again = null): self
+    {
+        $columns = [];
+        for ($i = 0; $i < $result->columnCount(); $i++) {
+            // Source table is not exposed by Doctrine DBAL.
+            $columns[] = ['name' => $result->getColumnName($i), 'table' => ''];
+        }
+
+        $instance = new self([], $columns);
+        $instance->driver_result = $result;
+        $instance->num_rows = (int) $result->rowCount();
+        $instance->execute_again = $execute_again;
+
+        return $instance;
     }
 
     /**
@@ -79,7 +132,7 @@ final class Result
      */
     public function numRows(): int
     {
-        return count($this->rows);
+        return $this->num_rows;
     }
 
     /**
@@ -106,15 +159,41 @@ final class Result
     /**
      * Move the cursor to the given row.
      *
+     * Moving the cursor forward skips the rows in between. Moving it backward on a result read on demand
+     * is deprecated, as it executes the query again.
+     *
      * @return bool `false` if the row does not exist.
      */
     public function seek(int $position): bool
     {
-        if ($position < 0 || $position >= count($this->rows)) {
+        if ($position < 0 || $position >= $this->num_rows) {
             return false;
         }
-        $this->position = $position;
-        return true;
+
+        if ($this->driver_result === null || $position === $this->position) {
+            $this->position = $position;
+            return true;
+        }
+
+        if ($position < $this->position) {
+            if ($this->execute_again === null) {
+                throw new \LogicException('Query result can only be read forward.');
+            }
+            Toolbox::deprecated(
+                'Moving backward in a query result is deprecated, as it requires the query to be executed again. '
+                . 'Read the rows once and keep them, or execute the query again explicitly.'
+            );
+            $this->driver_result->free();
+            $this->driver_result = ($this->execute_again)();
+            $this->num_rows = (int) $this->driver_result->rowCount();
+            $this->position = 0;
+        }
+
+        while ($this->position < $position && $this->fetchRow() !== null) {
+            // Skip rows until the requested position is reached.
+        }
+
+        return $this->position === $position;
     }
 
     /**
@@ -124,7 +203,19 @@ final class Result
      */
     public function fetchRow(): ?array
     {
-        return $this->rows[$this->position++] ?? null;
+        if ($this->driver_result === null) {
+            return $this->rows[$this->position++] ?? null;
+        }
+
+        if ($this->position >= $this->num_rows) {
+            return null;
+        }
+        $row = $this->driver_result->fetchNumeric();
+        if ($row === false) {
+            return null;
+        }
+        $this->position++;
+        return $row;
     }
 
     /**
@@ -163,6 +254,8 @@ final class Result
     /**
      * Fetch every remaining row, indexed by column name.
      *
+     * Rows are all loaded into memory, prefer reading them one by one for large result sets.
+     *
      * @return list<array<string, mixed>>
      */
     public function fetchAllAssoc(): array
@@ -179,7 +272,11 @@ final class Result
      */
     public function free(): void
     {
+        $this->driver_result?->free();
+        $this->driver_result = null;
+        $this->execute_again = null;
         $this->rows = [];
+        $this->num_rows = 0;
         $this->position = 0;
     }
 

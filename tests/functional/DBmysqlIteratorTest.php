@@ -44,6 +44,7 @@ use Glpi\Exception\Database\StatementException;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\LogLevel;
 
 class DBmysqlIteratorTest extends DbTestCase
 {
@@ -1721,8 +1722,10 @@ class DBmysqlIteratorTest extends DbTestCase
         }
         $this->assertFalse($iterator->valid());
 
+        // Rewinding after iteration executes the query again (deprecated).
         $iterator->rewind();
         $this->assertTrue($iterator->valid());
+        $this->hasPhpLogRecordThatContains('Moving backward in a query result is deprecated', LogLevel::INFO);
     }
 
     public function testIteratorRewind()
@@ -1742,8 +1745,10 @@ class DBmysqlIteratorTest extends DbTestCase
         }
         $this->assertNull($iterator->key());
 
+        // Rewinding after iteration executes the query again (deprecated).
         $iterator->rewind();
         $this->assertEquals(0, $iterator->key());
+        $this->hasPhpLogRecordThatContains('Moving backward in a query result is deprecated', LogLevel::INFO);
     }
 
     public function testIteratorSeek()
@@ -1760,8 +1765,10 @@ class DBmysqlIteratorTest extends DbTestCase
         $iterator->seek(2);
         $this->assertEquals(['id' => 6, 'name' => 'acain'], $iterator->current());
 
+        // Moving backward executes the query again (deprecated).
         $iterator->seek(0);
         $this->assertEquals(['id' => 2, 'name' => 'jdoe'], $iterator->current());
+        $this->hasPhpLogRecordThatContains('Moving backward in a query result is deprecated', LogLevel::INFO);
 
         $iterator->seek(1);
         $this->assertEquals(['id' => 5, 'name' => 'psmith'], $iterator->current());
