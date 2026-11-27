@@ -54,6 +54,12 @@ use SensitiveParameter;
 final class ConnectionFactory
 {
     /**
+     * Server version used by disconnected connections.
+     * It is the minimal MySQL version supported by GLPI, the generated SQL is therefore compatible with every supported server.
+     */
+    private const DISCONNECTED_SERVER_VERSION = '8.0.0';
+
+    /**
      * @param ConnectionParams $params
      */
     public static function create(
@@ -64,6 +70,21 @@ final class ConnectionFactory
         $configuration->setMiddlewares([new SessionInitializationMiddleware()]);
 
         return DriverManager::getConnection($params, $configuration);
+    }
+
+    /**
+     * Create a connection that is never established, to build SQL queries without database server
+     * (e.g. with {@link \Doctrine\DBAL\Query\QueryBuilder::getSQL()}).
+     *
+     * The server version is defined, so that the database platform is known without connecting.
+     * Executing a query with this connection fails.
+     */
+    public static function createDisconnected(): Connection
+    {
+        return DriverManager::getConnection([
+            'driver'        => 'mysqli',
+            'serverVersion' => self::DISCONNECTED_SERVER_VERSION,
+        ]);
     }
 
     /**

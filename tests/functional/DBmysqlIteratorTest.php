@@ -81,6 +81,22 @@ class DBmysqlIteratorTest extends DbTestCase
         );
     }
 
+    public function testBuildWithoutDatabase(): void
+    {
+        global $DB;
+
+        $db = $DB;
+        $DB = null;
+        try {
+            $it = new \DBmysqlIterator(null);
+            $it->buildQuery(['FROM' => 'glpi_configs', 'WHERE' => ['context' => 'core'], 'LIMIT' => 5]);
+        } finally {
+            $DB = $db;
+        }
+        $this->assertSame('SELECT * FROM `glpi_configs` WHERE `context` = ? LIMIT 5', $it->getSql());
+        $this->assertSame(['core'], $it->getValues());
+    }
+
     public function testOnlyTable(): void
     {
         $it = $this->it->execute(['FROM' => 'foo']);
