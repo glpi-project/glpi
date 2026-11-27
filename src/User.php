@@ -1425,6 +1425,35 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     return false;
                 }
             }
+        } elseif (Session::getLoginUserID() !== false && $this->must_process_ruleright !== true) {
+            // Security checks to prevent a user to bypass the 2FA enforcement of their own account
+            // without having the rights to manage it.
+            // They are not done when the update results from an authentication process (e.g. LDAP synchronisation at login).
+            $protected_input_keys = [];
+            if (!Session::haveRight(self::$rightname, self::UPDATEAUTHENT)) {
+                $protected_input_keys[] = '2fa_unenforced';
+            }
+            $ignored_fields = [];
+            foreach ($protected_input_keys as $input_key) {
+                if (
+                    array_key_exists($input_key, $input)
+                    && !$this->isSameScalarValue($input[$input_key], $this->getField($input_key))
+                ) {
+                    $ignored_fields[] = $input_key;
+                }
+                unset($input[$input_key]);
+            }
+            if ($ignored_fields !== []) {
+                Session::addMessageAfterRedirect(
+                    sprintf(
+                        __s('You are not allowed to update the following fields: %s'),
+                        htmlescape(implode(', ', $ignored_fields))
+                    ),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
         }
 
         if (isset($input['authtype'])) {
@@ -7620,6 +7649,12 @@ HTML;
                 ERROR
             );
             unset($input['pdffont']);
+        }
+
+        if ($this->must_process_ruleright !== true) {
+            // `_ldap_rules` and `_groups` carry the result of the authorization rules and of the directory groups lookup.
+            // They must only be accepted when set by these processes, never from a user input.
+            unset($input['_ldap_rules'], $input['_groups']);
         }
 
         return $input;

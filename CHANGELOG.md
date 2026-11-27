@@ -17,6 +17,7 @@ The present file will list all changes made to the project; according to the
 ### API changes
 
 #### Added
+- `Glpi\Plugin\Hooks::USER_PREFERENCE_ALLOWED_FIELDS` hook to allow the fields that a plugin adds to the user form to be updated from the user settings page.
 
 #### Changes
 
