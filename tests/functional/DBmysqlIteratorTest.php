@@ -70,6 +70,17 @@ class DBmysqlIteratorTest extends DbTestCase
     }
 
 
+    public function testFetchFields(): void
+    {
+        global $DB;
+
+        $iterator = $DB->request(['SELECT' => ['id', 'name AS config_name'], 'FROM' => 'glpi_configs', 'LIMIT' => 1]);
+        $this->assertEquals(
+            [(object) ['name' => 'id', 'table' => ''], (object) ['name' => 'config_name', 'table' => '']],
+            $iterator->fetchFields()
+        );
+    }
+
     public function testOnlyTable(): void
     {
         $it = $this->it->execute(['FROM' => 'foo']);
