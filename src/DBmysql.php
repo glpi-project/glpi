@@ -1036,6 +1036,8 @@ class DBmysql
     {
         if ($this->connected) {
             $this->connection->close();
+            // Prevent status and error accessors to reopen the connection (Doctrine DBAL connections reconnect lazily).
+            $this->connected = false;
             return true;
         }
         return false;

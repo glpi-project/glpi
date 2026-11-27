@@ -1296,4 +1296,18 @@ SQL,
             LogLevel::WARNING
         );
     }
+
+    public function testCloseMarksConnectionAsClosed(): void
+    {
+        $instance = new \DB();
+        $this->assertTrue($instance->connected);
+
+        $this->assertTrue($instance->close());
+        $this->assertFalse($instance->connected);
+
+        // Error accessors must not reopen the connection.
+        $this->assertSame(0, $instance->errno());
+        $this->assertSame('', $instance->error());
+        $this->assertFalse($instance->close());
+    }
 }
