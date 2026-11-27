@@ -37,6 +37,7 @@ use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryParam;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Exception\Crud\CloneException;
+use Glpi\Exception\Crud\CrudException;
 use Glpi\Exception\Database\StatementException;
 
 /**
@@ -63,7 +64,10 @@ class ProfileRight extends CommonDBChild
         global $DB;
 
         if ($DB->isReplica()) {
-            throw new CloneException('Cannot clone item on a DB replica.');
+            throw new CloneException(
+                \sprintf('Cannot clone the %s #%s: the database is a read-only replica.', static::class, $this->getID()),
+                CrudException::getReadOnlyDatabaseUserMessage()
+            );
         }
         $new_item = new static();
         $input = $this->fields;

@@ -42,6 +42,7 @@ use Glpi\Debug\Profiler;
 use Glpi\Event;
 use Glpi\Exception\Crud\AddException;
 use Glpi\Exception\Crud\CloneException;
+use Glpi\Exception\Crud\CrudException;
 use Glpi\Exception\Crud\DeleteException;
 use Glpi\Exception\Crud\PurgeException;
 use Glpi\Exception\Crud\RestoreException;
@@ -1366,7 +1367,10 @@ class CommonDBTM extends CommonGLPI
         global $CFG_GLPI, $DB;
 
         if ($DB->isReplica()) {
-            throw new AddException('Cannot add object in slave database');
+            throw new AddException(
+                \sprintf('Cannot add a %s: the database is a read-only replica.', static::class),
+                CrudException::getReadOnlyDatabaseUserMessage()
+            );
         }
 
         $this->validation_errors = [];
@@ -1466,7 +1470,9 @@ class CommonDBTM extends CommonGLPI
             }
 
             if ($this->addToDB() === false) {
-                throw new AddException('Cannot add item to database');
+                throw new AddException(
+                    \sprintf('Cannot add a %s: there is no field to write into the database.', static::class)
+                );
             }
 
             if ($this->dohistory && $history) {
@@ -1736,7 +1742,14 @@ class CommonDBTM extends CommonGLPI
         global $DB;
 
         if ($DB->isReplica()) {
-            throw new UpdateException('Cannot update object in slave database');
+            throw new UpdateException(
+                \sprintf(
+                    'Cannot update the %s #%s: the database is a read-only replica.',
+                    static::class,
+                    $input[static::getIndexName()] ?? ''
+                ),
+                CrudException::getReadOnlyDatabaseUserMessage()
+            );
         }
 
         $this->validation_errors = [];
@@ -1780,20 +1793,21 @@ class CommonDBTM extends CommonGLPI
             // This hook get the data altered by the object method
             Plugin::doHook(Hooks::POST_PREPAREUPDATE, $this);
             $this->refuseIfInputIsCleared(Hooks::POST_PREPAREUPDATE . ' hook');
+
             $this->filterValues(!isCommandLine());
 
             //Process business rules for assets
             $this->assetBusinessRules(RuleAsset::ONUPDATE);
+            $this->refuseIfInputIsCleared('the asset business rules');
 
             // Valid input for update
             if (!$this->checkUnicity(false, $options)) {
                 throw new ValidationException(
-                    \sprintf('A unicity constraint refused the update of a %s.', static::class),
+                    \sprintf('A unicity constraint refused the update of the %s #%s.', static::class, $this->getID()),
                     '',
                     $this->unicity_errors
                 );
             }
-            $this->refuseIfInputIsCleared('the asset business rules');
 
             // Fill the update-array with changes
             $x               = 0;
@@ -1868,7 +1882,6 @@ class CommonDBTM extends CommonGLPI
 
                 $this->cleanLockeds();
                 if (count($this->updates)) {
-                    $updated = false;
                     if (
                         $updated = $this->updateInDB(
                             $this->updates,
@@ -1909,7 +1922,9 @@ class CommonDBTM extends CommonGLPI
 
                     if (!$updated) {
                         $this->restoreInput();
-                        throw new UpdateException('Cannot update item in database');
+                        throw new UpdateException(
+                            \sprintf('Cannot write the changes of the %s #%s into the database.', static::class, $this->getID())
+                        );
                     }
                 }
             }
@@ -2233,9 +2248,15 @@ class CommonDBTM extends CommonGLPI
         global $DB;
 
         if ($DB->isReplica()) {
+            $message = \sprintf(
+                'Cannot %s the %s #%s: the database is a read-only replica.',
+                $force ? 'purge' : 'delete',
+                static::class,
+                $input[static::getIndexName()] ?? ''
+            );
             throw $force
-                ? new PurgeException('Cannot purge object in slave database')
-                : new DeleteException('Cannot delete object in slave database');
+                ? new PurgeException($message, CrudException::getReadOnlyDatabaseUserMessage())
+                : new DeleteException($message, CrudException::getReadOnlyDatabaseUserMessage());
         }
 
         $this->validation_errors = [];
@@ -2308,9 +2329,13 @@ class CommonDBTM extends CommonGLPI
             }
 
             if (!$this->deleteFromDB($force)) {
-                throw $force
-                    ? new PurgeException('Cannot purge item from database')
-                    : new DeleteException('Cannot delete item from database');
+                $message = \sprintf(
+                    'Cannot %s the %s #%s from the database.',
+                    $force ? 'purge' : 'delete',
+                    static::class,
+                    $this->getID()
+                );
+                throw $force ? new PurgeException($message) : new DeleteException($message);
             }
 
             Webhook::raise('delete', $this);
@@ -2473,7 +2498,14 @@ class CommonDBTM extends CommonGLPI
         global $DB;
 
         if ($DB->isReplica()) {
-            throw new RestoreException('Cannot restore object in slave database');
+            throw new RestoreException(
+                \sprintf(
+                    'Cannot restore the %s #%s: the database is a read-only replica.',
+                    static::class,
+                    $input[static::getIndexName()] ?? ''
+                ),
+                CrudException::getReadOnlyDatabaseUserMessage()
+            );
         }
 
         $this->validation_errors = [];
@@ -2499,7 +2531,9 @@ class CommonDBTM extends CommonGLPI
         }
 
         if (!$this->restoreInDB()) {
-            throw new RestoreException('Cannot restore item in database');
+            throw new RestoreException(
+                \sprintf('Cannot restore the %s #%s in the database.', static::class, $this->getID())
+            );
         }
 
         $this->addMessageOnRestoreAction();

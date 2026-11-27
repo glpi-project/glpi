@@ -44,6 +44,7 @@ use Entity;
 use FieldUnicity;
 use Glpi\Event;
 use Glpi\Exception\Crud\AddException;
+use Glpi\Exception\Crud\CrudException;
 use Glpi\Exception\Crud\DeleteException;
 use Glpi\Exception\Crud\PurgeException;
 use Glpi\Exception\Crud\RestoreException;
@@ -1491,7 +1492,7 @@ class CommonDBTMTest extends DbTestCase
                 'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
             ]),
             'exception' => AddException::class,
-            'message' => 'Cannot add object in slave database',
+            'message' => 'Cannot add a Computer: the database is a read-only replica.',
         ];
         yield 'update' => [
             'callback' => static fn(Computer $computer, int $computers_id) => $computer->update([
@@ -1499,22 +1500,22 @@ class CommonDBTMTest extends DbTestCase
                 'name' => 'replica',
             ]),
             'exception' => UpdateException::class,
-            'message' => 'Cannot update object in slave database',
+            'message' => 'Cannot update the Computer #%d: the database is a read-only replica.',
         ];
         yield 'delete' => [
             'callback' => static fn(Computer $computer, int $computers_id) => $computer->delete(['id' => $computers_id]),
             'exception' => DeleteException::class,
-            'message' => 'Cannot delete object in slave database',
+            'message' => 'Cannot delete the Computer #%d: the database is a read-only replica.',
         ];
         yield 'purge' => [
             'callback' => static fn(Computer $computer, int $computers_id) => $computer->delete(['id' => $computers_id], true),
             'exception' => PurgeException::class,
-            'message' => 'Cannot purge object in slave database',
+            'message' => 'Cannot purge the Computer #%d: the database is a read-only replica.',
         ];
         yield 'restore' => [
             'callback' => static fn(Computer $computer, int $computers_id) => $computer->restore(['id' => $computers_id]),
             'exception' => RestoreException::class,
-            'message' => 'Cannot restore object in slave database',
+            'message' => 'Cannot restore the Computer #%d: the database is a read-only replica.',
         ];
     }
 
@@ -1535,9 +1536,15 @@ class CommonDBTMTest extends DbTestCase
 
         $DB->replica = true;
         try {
-            $this->expectException($exception);
-            $this->expectExceptionMessage($message);
             $callback($computer, $computers_id);
+            $this->fail('An exception was expected.');
+        } catch (CrudException $e) {
+            $this->assertInstanceOf($exception, $e);
+            $this->assertSame(\sprintf($message, $computers_id), $e->getMessage());
+            $this->assertSame(
+                'The database is in read-only mode, the changes cannot be saved.',
+                $e->getUserMessage()
+            );
         } finally {
             $DB->replica = false;
         }

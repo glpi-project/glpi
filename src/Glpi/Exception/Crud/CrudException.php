@@ -65,6 +65,15 @@ class CrudException extends Exception
     }
 
     /**
+     * Get the message to display to the end user when an operation is refused because the
+     * database is a read-only replica.
+     */
+    public static function getReadOnlyDatabaseUserMessage(): string
+    {
+        return __('The database is in read-only mode, the changes cannot be saved.');
+    }
+
+    /**
      * Get a message that can be displayed to the end user.
      */
     public function getUserMessage(): string

@@ -39,6 +39,7 @@ use CommonDBConnexity;
 use CommonDBTM;
 use Glpi\Exception\Crud\AddException;
 use Glpi\Exception\Crud\CloneException;
+use Glpi\Exception\Crud\CrudException;
 use Infocom;
 use ReflectionMethod;
 use Session;
@@ -261,7 +262,10 @@ trait Clonable
         global $DB;
 
         if ($DB->isReplica()) {
-            throw new CloneException('Cannot clone object in slave database');
+            throw new CloneException(
+                \sprintf('Cannot clone the %s #%s: the database is a read-only replica.', static::class, $this->getID()),
+                CrudException::getReadOnlyDatabaseUserMessage()
+            );
         }
         $new_item = new static();
 

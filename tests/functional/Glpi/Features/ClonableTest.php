@@ -95,7 +95,9 @@ class ClonableTest extends DbTestCase
         $DB->replica = true;
         try {
             $this->expectException(CloneException::class);
-            $this->expectExceptionMessage('Cannot clone object in slave database');
+            $this->expectExceptionMessage(
+                \sprintf('Cannot clone the Computer #%d: the database is a read-only replica.', $computer->getID())
+            );
             $computer->clone();
         } finally {
             $DB->replica = false;
