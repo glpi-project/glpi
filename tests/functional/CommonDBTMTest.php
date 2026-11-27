@@ -50,6 +50,7 @@ use Glpi\Exception\Crud\PurgeException;
 use Glpi\Exception\Crud\RestoreException;
 use Glpi\Exception\Crud\UpdateException;
 use Glpi\Exception\Crud\ValidationException;
+use Glpi\Exception\Database\QueryException;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Exception\RedirectException;
@@ -1547,6 +1548,92 @@ class CommonDBTMTest extends DbTestCase
             );
         } finally {
             $DB->replica = false;
+        }
+    }
+
+    public static function databaseErrorCrudProvider(): iterable
+    {
+        yield 'add' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->add([
+                'name' => 'database error',
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ]),
+            'exception' => AddException::class,
+            'message' => 'Cannot write the new %s into the database.',
+        ];
+        yield 'update' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->update([
+                'id' => $computers_id,
+                'name' => 'database error',
+            ]),
+            'exception' => UpdateException::class,
+            'message' => 'Cannot write the changes of the %s #%d into the database.',
+        ];
+        yield 'delete' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->delete(['id' => $computers_id]),
+            'exception' => DeleteException::class,
+            'message' => 'Cannot delete the %s #%d from the database.',
+        ];
+        yield 'purge' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->delete(['id' => $computers_id], true),
+            'exception' => PurgeException::class,
+            'message' => 'Cannot purge the %s #%d from the database.',
+        ];
+        yield 'restore' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->restore(['id' => $computers_id]),
+            'exception' => RestoreException::class,
+            'message' => 'Cannot restore the %s #%d in the database.',
+        ];
+    }
+
+    #[DataProvider('databaseErrorCrudProvider')]
+    public function testDatabaseErrorIsWrappedInCrudException(callable $callback, string $exception, string $message): void
+    {
+        $this->login();
+
+        $computers_id = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+            'is_deleted' => 1,
+        ])->getID();
+
+        // Every database write fails, as it would on a broken query
+        $computer = new class extends Computer {
+            public static function getTable($classname = null)
+            {
+                return Computer::getTable();
+            }
+
+            public function addToDB()
+            {
+                throw new QueryException('Simulated query failure');
+            }
+
+            public function updateInDB($updates, $oldvalues = [])
+            {
+                throw new QueryException('Simulated query failure');
+            }
+
+            public function deleteFromDB($force = false)
+            {
+                throw new QueryException('Simulated query failure');
+            }
+
+            public function restoreInDB()
+            {
+                throw new QueryException('Simulated query failure');
+            }
+        };
+
+        try {
+            $callback($computer, $computers_id);
+            $this->fail('An exception was expected.');
+        } catch (CrudException $e) {
+            $this->assertInstanceOf($exception, $e);
+            $this->assertSame(\sprintf($message, $computer::class, $computers_id), $e->getMessage());
+            $this->assertSame('An error occurred while processing your request.', $e->getUserMessage());
+            $this->assertInstanceOf(QueryException::class, $e->getPrevious());
+            $this->assertSame('Simulated query failure', $e->getPrevious()->getMessage());
         }
     }
 

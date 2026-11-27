@@ -48,6 +48,7 @@ use Glpi\Exception\Crud\PurgeException;
 use Glpi\Exception\Crud\RestoreException;
 use Glpi\Exception\Crud\UpdateException;
 use Glpi\Exception\Crud\ValidationException;
+use Glpi\Exception\Database\QueryException;
 use Glpi\Exception\Database\StatementException;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\NotFoundHttpException;
@@ -1358,9 +1359,9 @@ class CommonDBTM extends CommonGLPI
      *                   for a business reason (invalid input, unicity constraint, cancellation
      *                   by a plugin hook). See `getValidationErrors()`.
      *
-     * @throws AddException      if the item cannot be added for a technical reason
-     * @throws CloneException    if the item is a clone that cannot be created
-     * @throws RuntimeException  if an underlying database query fails
+     * @throws AddException   if the item cannot be added for a technical reason (read-only
+     *                        replica, failed database query)
+     * @throws CloneException if the item is a clone that cannot be created
      **/
     public function add(array $input, $options = [], $history = true)
     {
@@ -1469,9 +1470,17 @@ class CommonDBTM extends CommonGLPI
                 );
             }
 
-            if ($this->addToDB() === false) {
+            $db_error = null;
+            try {
+                $added = $this->addToDB() !== false;
+            } catch (QueryException | StatementException $e) {
+                $added = false;
+                $db_error = $e;
+            }
+            if (!$added) {
                 throw new AddException(
-                    \sprintf('Cannot add a %s: there is no field to write into the database.', static::class)
+                    \sprintf('Cannot write the new %s into the database.', static::class),
+                    previous: $db_error
                 );
             }
 
@@ -1734,8 +1743,8 @@ class CommonDBTM extends CommonGLPI
      *              (invalid input, unicity constraint, cancellation by a plugin hook), or if the
      *              item to update cannot be found. See `getValidationErrors()`.
      *
-     * @throws UpdateException  if the item cannot be updated for a technical reason
-     * @throws RuntimeException if an underlying database query fails
+     * @throws UpdateException if the item cannot be updated for a technical reason (read-only
+     *                         replica, failed database query)
      **/
     public function update(array $input, $history = true, $options = [])
     {
@@ -1882,49 +1891,52 @@ class CommonDBTM extends CommonGLPI
 
                 $this->cleanLockeds();
                 if (count($this->updates)) {
-                    if (
+                    $db_error = null;
+                    try {
                         $updated = $this->updateInDB(
                             $this->updates,
-                            ($this->dohistory && $history ? $this->oldvalues
-                            : [])
-                        )
-                    ) {
-                        $this->manageLocks();
-                        $this->addMessageOnUpdateAction();
-                        Plugin::doHook(Hooks::ITEM_UPDATE, $this);
-
-                        //Fill forward_entity_to array with itemtypes coming from plugins
-                        if (isset(self::$plugins_forward_entity[static::class])) {
-                            foreach (self::$plugins_forward_entity[static::class] as $itemtype) {
-                                static::$forward_entity_to[] = $itemtype;
-                            }
-                        }
-                        // forward entity information if needed
-                        if (
-                            count(static::$forward_entity_to)
-                            && (in_array("entities_id", $this->updates)
-                            || in_array("is_recursive", $this->updates))
-                        ) {
-                            $this->forwardEntityInformations();
-                        }
-
-                        // If itemtype is in infocomtype and if states_id field is filled
-                        // and item not a template
-                        if (
-                            Infocom::canApplyOn($this)
-                            && in_array('states_id', $this->updates)
-                            && !$this->isTemplate()
-                        ) {
-                            //Check if we have to automatically fill dates
-                            Infocom::manageDateOnStatusChange($this, false);
-                        }
+                            ($this->dohistory && $history ? $this->oldvalues : [])
+                        );
+                    } catch (QueryException | StatementException $e) {
+                        $updated = false;
+                        $db_error = $e;
                     }
-
                     if (!$updated) {
                         $this->restoreInput();
                         throw new UpdateException(
-                            \sprintf('Cannot write the changes of the %s #%s into the database.', static::class, $this->getID())
+                            \sprintf('Cannot write the changes of the %s #%s into the database.', static::class, $this->getID()),
+                            previous: $db_error
                         );
+                    }
+
+                    $this->manageLocks();
+                    $this->addMessageOnUpdateAction();
+                    Plugin::doHook(Hooks::ITEM_UPDATE, $this);
+
+                    //Fill forward_entity_to array with itemtypes coming from plugins
+                    if (isset(self::$plugins_forward_entity[static::class])) {
+                        foreach (self::$plugins_forward_entity[static::class] as $itemtype) {
+                            static::$forward_entity_to[] = $itemtype;
+                        }
+                    }
+                    // forward entity information if needed
+                    if (
+                        count(static::$forward_entity_to)
+                        && (in_array("entities_id", $this->updates)
+                        || in_array("is_recursive", $this->updates))
+                    ) {
+                        $this->forwardEntityInformations();
+                    }
+
+                    // If itemtype is in infocomtype and if states_id field is filled
+                    // and item not a template
+                    if (
+                        Infocom::canApplyOn($this)
+                        && in_array('states_id', $this->updates)
+                        && !$this->isTemplate()
+                    ) {
+                        //Check if we have to automatically fill dates
+                        Infocom::manageDateOnStatusChange($this, false);
                     }
                 }
             }
@@ -2239,9 +2251,10 @@ class CommonDBTM extends CommonGLPI
      *              (`pre_deleteItem()`, cancellation by a plugin hook), or if the item to delete
      *              cannot be found.
      *
-     * @throws DeleteException  if the item cannot be deleted for a technical reason
-     * @throws PurgeException   if the item cannot be purged for a technical reason
-     * @throws RuntimeException if an underlying database query fails
+     * @throws DeleteException if the item cannot be deleted for a technical reason (read-only
+     *                         replica, failed database query)
+     * @throws PurgeException  if the item cannot be purged for a technical reason (read-only
+     *                         replica, failed database query)
      */
     public function delete(array $input, $force = false, $history = true)
     {
@@ -2328,14 +2341,23 @@ class CommonDBTM extends CommonGLPI
                 );
             }
 
-            if (!$this->deleteFromDB($force)) {
+            $db_error = null;
+            try {
+                $deleted = $this->deleteFromDB($force);
+            } catch (QueryException | StatementException $e) {
+                $deleted = false;
+                $db_error = $e;
+            }
+            if (!$deleted) {
                 $message = \sprintf(
                     'Cannot %s the %s #%s from the database.',
                     $force ? 'purge' : 'delete',
                     static::class,
                     $this->getID()
                 );
-                throw $force ? new PurgeException($message) : new DeleteException($message);
+                throw $force
+                    ? new PurgeException($message, previous: $db_error)
+                    : new DeleteException($message, previous: $db_error);
             }
 
             Webhook::raise('delete', $this);
@@ -2490,8 +2512,8 @@ class CommonDBTM extends CommonGLPI
      * @return bool true on success, false if the restoration has been cancelled by a plugin
      *              hook, or if the item to restore cannot be found.
      *
-     * @throws RestoreException if the item cannot be restored for a technical reason
-     * @throws RuntimeException if an underlying database query fails
+     * @throws RestoreException if the item cannot be restored for a technical reason (read-only
+     *                          replica, failed database query)
      */
     public function restore(array $input, $history = true)
     {
@@ -2530,9 +2552,17 @@ class CommonDBTM extends CommonGLPI
             return false;
         }
 
-        if (!$this->restoreInDB()) {
+        $db_error = null;
+        try {
+            $restored = $this->restoreInDB();
+        } catch (QueryException | StatementException $e) {
+            $restored = false;
+            $db_error = $e;
+        }
+        if (!$restored) {
             throw new RestoreException(
-                \sprintf('Cannot restore the %s #%s in the database.', static::class, $this->getID())
+                \sprintf('Cannot restore the %s #%s in the database.', static::class, $this->getID()),
+                previous: $db_error
             );
         }
 
