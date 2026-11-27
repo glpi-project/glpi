@@ -146,9 +146,14 @@ final class ConnectionParamsFactory
             if ($dbhost === []) {
                 throw new RuntimeException('No database host is defined.');
             }
-            $dbhost = array_values($dbhost);
-            $host = $dbhost[$host_choice ?? mt_rand(0, count($dbhost) - 1)]
-                ?? throw new RuntimeException(sprintf('Invalid database host choice "%d".', $host_choice));
+            if ($host_choice !== null) {
+                // An explicit choice refers to the configured keys (see `DBConnection::getReplicationStatus()`).
+                $host = $dbhost[$host_choice]
+                    ?? throw new RuntimeException(sprintf('Invalid database host choice "%d".', $host_choice));
+            } else {
+                // Round robin choice
+                $host = $dbhost[array_rand($dbhost)];
+            }
         } else {
             $host = $dbhost;
         }
