@@ -34,6 +34,7 @@
  */
 
 use Doctrine\DBAL\Query\QueryBuilder;
+use Glpi\DBAL\Doctrine\ConnectionFactory;
 use Glpi\DBAL\QueryAliasInterface;
 use Glpi\DBAL\QueryElementInterface;
 use Glpi\DBAL\QueryExpression;
@@ -381,13 +382,15 @@ class DBmysqlIterator implements SeekableIterator, Countable
      */
     private function createQueryBuilder(): QueryBuilder
     {
-        /** @var ?DBmysql $DB */
-        global $DB;
+        if ($this->conn !== null) {
+            return $this->conn->getConnection()->createQueryBuilder();
+        }
 
         // Iterator may be used only to build SQL queries, without connection.
-        $db = $this->conn ?? $DB ?? throw new LogicException('A database connection is required to build queries.');
+        static $disconnected_connection = null;
+        $disconnected_connection ??= ConnectionFactory::createDisconnected();
 
-        return $db->getConnection()->createQueryBuilder();
+        return $disconnected_connection->createQueryBuilder();
     }
 
     /**
