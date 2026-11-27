@@ -245,4 +245,73 @@ class ResultTest extends GLPITestCase
         $this->assertNull($result->fetchRow());
         $this->assertFalse($result->seek(0));
     }
+
+    public function testDeprecatedFetchAllModes(): void
+    {
+        // `mysqli_result::fetch_all()` returns rows indexed by column position by default.
+        $this->assertSame([[1, 'first', null], [2, 'second', 4.2]], $this->getResult()->fetch_all());
+        $this->hasPhpLogRecordThatContains(
+            '`Glpi\DBAL\Result::fetch_all()` is deprecated, use `Glpi\DBAL\Result::fetchRow()` instead.',
+            LogLevel::INFO
+        );
+
+        $this->assertSame([[1, 'first', null], [2, 'second', 4.2]], $this->getResult()->fetch_all(MYSQLI_NUM));
+        $this->hasPhpLogRecordThatContains(
+            '`Glpi\DBAL\Result::fetch_all()` is deprecated, use `Glpi\DBAL\Result::fetchRow()` instead.',
+            LogLevel::INFO
+        );
+
+        $this->assertSame(
+            [['id' => 1, 'name' => 'first', 'value' => null], ['id' => 2, 'name' => 'second', 'value' => 4.2]],
+            $this->getResult()->fetch_all(MYSQLI_ASSOC)
+        );
+        $this->hasPhpLogRecordThatContains(
+            '`Glpi\DBAL\Result::fetch_all()` is deprecated, use `Glpi\DBAL\Result::fetchAllAssoc()` instead.',
+            LogLevel::INFO
+        );
+
+        $this->assertSame(
+            [
+                [0 => 1, 1 => 'first', 2 => null, 'id' => 1, 'name' => 'first', 'value' => null],
+                [0 => 2, 1 => 'second', 2 => 4.2, 'id' => 2, 'name' => 'second', 'value' => 4.2],
+            ],
+            $this->getResult()->fetch_all(MYSQLI_BOTH)
+        );
+        $this->hasPhpLogRecordThatContains(
+            '`Glpi\DBAL\Result::fetch_all()` is deprecated, use `Glpi\DBAL\Result::fetchArray()` instead.',
+            LogLevel::INFO
+        );
+    }
+
+    public function testDeprecatedFetchArrayModes(): void
+    {
+        // `mysqli_result::fetch_array()` returns both column positions and names by default.
+        $this->assertSame(
+            [0 => 1, 1 => 'first', 2 => null, 'id' => 1, 'name' => 'first', 'value' => null],
+            $this->getResult()->fetch_array()
+        );
+        $this->hasPhpLogRecordThatContains(
+            '`Glpi\DBAL\Result::fetch_array()` is deprecated, use `Glpi\DBAL\Result::fetchArray()` instead.',
+            LogLevel::INFO
+        );
+
+        $this->assertSame(['id' => 1, 'name' => 'first', 'value' => null], $this->getResult()->fetch_array(MYSQLI_ASSOC));
+        $this->hasPhpLogRecordThatContains(
+            '`Glpi\DBAL\Result::fetch_array()` is deprecated, use `Glpi\DBAL\Result::fetchAssoc()` instead.',
+            LogLevel::INFO
+        );
+
+        $this->assertSame([1, 'first', null], $this->getResult()->fetch_array(MYSQLI_NUM));
+        $this->hasPhpLogRecordThatContains(
+            '`Glpi\DBAL\Result::fetch_array()` is deprecated, use `Glpi\DBAL\Result::fetchRow()` instead.',
+            LogLevel::INFO
+        );
+
+        $result = $this->getResult();
+        $this->assertTrue($result->seek(1));
+        $this->assertSame([2, 'second', 4.2], $result->fetch_array(MYSQLI_NUM));
+        $this->assertNull($result->fetch_array(MYSQLI_ASSOC));
+        $this->hasPhpLogRecordThatContains('use `Glpi\DBAL\Result::fetchRow()` instead', LogLevel::INFO);
+        $this->hasPhpLogRecordThatContains('use `Glpi\DBAL\Result::fetchAssoc()` instead', LogLevel::INFO);
+    }
 }

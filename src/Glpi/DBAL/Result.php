@@ -327,13 +327,15 @@ final class Result
     }
 
     /**
-     * @deprecated 13.0.0 Use self::fetchArray().
+     * @deprecated 13.0.0 Use self::fetchArray(), self::fetchAssoc() or self::fetchRow().
+     *
+     * @param int $mode `MYSQLI_BOTH`, `MYSQLI_ASSOC` or `MYSQLI_NUM`, as for `mysqli_result::fetch_array()`
      *
      * @return array<int|string, mixed>|null
      */
-    public function fetch_array(): ?array
+    public function fetch_array(int $mode = MYSQLI_BOTH): ?array
     {
-        return $this->deprecatedProxy('fetch_array()', 'fetchArray', $this->fetchArray(...));
+        return $this->deprecatedProxy('fetch_array()', self::getFetchMethod($mode), $this->getFetchCallback($mode));
     }
 
     /**
@@ -345,13 +347,26 @@ final class Result
     }
 
     /**
-     * @deprecated 13.0.0 Use self::fetchAllAssoc().
+     * @deprecated 13.0.0 Use self::fetchAllAssoc(), or loop over self::fetchRow() / self::fetchArray().
      *
-     * @return list<array<string, mixed>>
+     * @param int $mode `MYSQLI_NUM` (default), `MYSQLI_ASSOC` or `MYSQLI_BOTH`, as for `mysqli_result::fetch_all()`
+     *
+     * @return list<array<int|string, mixed>>
      */
-    public function fetch_all(): array
+    public function fetch_all(int $mode = MYSQLI_NUM): array
     {
-        return $this->deprecatedProxy('fetch_all()', 'fetchAllAssoc', $this->fetchAllAssoc(...));
+        $fetch = $this->getFetchCallback($mode);
+        return $this->deprecatedProxy(
+            'fetch_all()',
+            $mode === MYSQLI_ASSOC ? 'fetchAllAssoc' : self::getFetchMethod($mode),
+            static function () use ($fetch): array {
+                $rows = [];
+                while (($row = $fetch()) !== null) {
+                    $rows[] = $row;
+                }
+                return $rows;
+            }
+        );
     }
 
     /**
@@ -382,6 +397,33 @@ final class Result
     public function close(): void
     {
         $this->deprecatedProxy('close()', 'free', $this->free(...));
+    }
+
+    /**
+     * Name of the fetch method that corresponds to the given `mysqli` fetch mode.
+     */
+    private static function getFetchMethod(int $mode): string
+    {
+        return match ($mode) {
+            MYSQLI_ASSOC => 'fetchAssoc',
+            MYSQLI_NUM   => 'fetchRow',
+            MYSQLI_BOTH  => 'fetchArray',
+            default      => throw new \ValueError(sprintf('Invalid fetch mode %d.', $mode)),
+        };
+    }
+
+    /**
+     * Fetch method that corresponds to the given `mysqli` fetch mode.
+     *
+     * @return callable(): (array<int|string, mixed>|null)
+     */
+    private function getFetchCallback(int $mode): callable
+    {
+        return match (self::getFetchMethod($mode)) {
+            'fetchAssoc' => $this->fetchAssoc(...),
+            'fetchRow'   => $this->fetchRow(...),
+            default      => $this->fetchArray(...),
+        };
     }
 
     /**
