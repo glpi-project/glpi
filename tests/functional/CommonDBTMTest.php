@@ -44,7 +44,11 @@ use Entity;
 use FieldUnicity;
 use Glpi\Event;
 use Glpi\Exception\Crud\AddException;
+use Glpi\Exception\Crud\DeleteException;
+use Glpi\Exception\Crud\PurgeException;
+use Glpi\Exception\Crud\RestoreException;
 use Glpi\Exception\Crud\UpdateException;
+use Glpi\Exception\Crud\ValidationException;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Exception\RedirectException;
@@ -1376,34 +1380,188 @@ class CommonDBTMTest extends DbTestCase
             ])
         );
 
-        $exception_thrown = false;
-        try {
-            $computer->update([
-                'id' => $computers_id2,
-                'uuid' => '76873749-0813-482f-ac20-eb7102ed3367',
-            ]);
-        } catch (UpdateException $e) {
-            $exception_thrown = true;
-            $this->assertSame('Cannot update item in database', $e->getMessage());
-        }
-        $this->assertTrue($exception_thrown);
+        $this->assertFalse($computer->update([
+            'id' => $computers_id2,
+            'uuid' => '76873749-0813-482f-ac20-eb7102ed3367',
+        ]));
 
         $err_msg = 'Impossible record for UUID = 76873749-0813-482f-ac20-eb7102ed3367<br>Other item exist<br>[<a href="/front/computer.form.php?id=' . $computers_id1 . '" data-bs-toggle="tooltip" data-bs-placement="bottom" title="testCheckUnicity01">testCheckUnicity01</a> - ID: ' . $computers_id1 . ' - Serial number:  - Entity: Root entity &gt; _test_root_entity]';
         $this->hasSessionMessages(ERROR, [$err_msg]);
 
-        $exception_thrown = false;
-        try {
+        $this->assertFalse($computer->add([
+            'name' => __FUNCTION__ . '03',
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            'uuid' => '76873749-0813-482f-ac20-eb7102ed3367',
+        ]));
+
+        $this->hasSessionMessages(ERROR, [$err_msg]);
+    }
+
+    public function testCheckUnicityFillsValidationErrors()
+    {
+        $this->login();
+
+        $field_unicity = new FieldUnicity();
+        $this->assertGreaterThan(
+            0,
+            $field_unicity->add([
+                'name' => 'uuid uniqueness',
+                'itemtype' => 'Computer',
+                '_fields' => ['uuid'],
+                'is_active' => 1,
+                'action_refuse' => 1,
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ])
+        );
+
+        $computer = new Computer();
+        $existing_id = $computer->add([
+            'name' => __FUNCTION__ . '01',
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            'uuid' => '76873749-0813-482f-ac20-eb7102ed3367',
+        ]);
+        $this->assertGreaterThan(0, $existing_id);
+        $this->assertSame([], $computer->getValidationErrors());
+
+        // A business refusal still returns false, but tells which field is at fault
+        $this->assertFalse(
             $computer->add([
-                'name' => __FUNCTION__ . '03',
+                'name' => __FUNCTION__ . '02',
                 'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
                 'uuid' => '76873749-0813-482f-ac20-eb7102ed3367',
-            ]);
-        } catch (AddException $e) {
-            $exception_thrown = true;
-            $this->assertSame('Cannot add item to database', $e->getMessage());
+            ])
+        );
+        $this->assertSame(['uuid' => 'This value is already used'], $computer->getValidationErrors());
+        $this->hasSessionMessages(ERROR, [
+            'Impossible record for UUID = 76873749-0813-482f-ac20-eb7102ed3367<br>Other item exist<br>[<a href="/front/computer.form.php?id=' . $existing_id . '" data-bs-toggle="tooltip" data-bs-placement="bottom" title="' . __FUNCTION__ . '01">' . __FUNCTION__ . '01</a> - ID: ' . $existing_id . ' - Serial number:  - Entity: Root entity &gt; _test_root_entity]',
+        ]);
+    }
+
+    public function testValidationErrorsAreResetBetweenOperations()
+    {
+        $this->login();
+
+        $field_unicity = new FieldUnicity();
+        $this->assertGreaterThan(
+            0,
+            $field_unicity->add([
+                'name' => 'name uniqueness',
+                'itemtype' => 'Computer',
+                '_fields' => ['name'],
+                'is_active' => 1,
+                'action_refuse' => 1,
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ])
+        );
+
+        $computer = new Computer();
+        $existing_id = $computer->add([
+            'name' => __FUNCTION__ . '01',
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        $this->assertGreaterThan(0, $existing_id);
+
+        $this->assertFalse(
+            $computer->add([
+                'name' => __FUNCTION__ . '01',
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ])
+        );
+        $this->assertSame(['name' => 'This value is already used'], $computer->getValidationErrors());
+        $this->hasSessionMessages(ERROR, [
+            'Impossible record for Name = ' . __FUNCTION__ . '01<br>Other item exist<br>[<a href="/front/computer.form.php?id=' . $existing_id . '" data-bs-toggle="tooltip" data-bs-placement="bottom" title="' . __FUNCTION__ . '01">' . __FUNCTION__ . '01</a> - ID: ' . $existing_id . ' - Serial number:  - Entity: Root entity &gt; _test_root_entity]',
+        ]);
+
+        // A successful operation must clear the previously recorded errors
+        $this->assertGreaterThan(
+            0,
+            $computer->add([
+                'name' => __FUNCTION__ . '02',
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ])
+        );
+        $this->assertSame([], $computer->getValidationErrors());
+    }
+
+    public static function replicaCrudProvider(): iterable
+    {
+        yield 'add' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->add([
+                'name' => 'replica',
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ]),
+            'exception' => AddException::class,
+            'message' => 'Cannot add object in slave database',
+        ];
+        yield 'update' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->update([
+                'id' => $computers_id,
+                'name' => 'replica',
+            ]),
+            'exception' => UpdateException::class,
+            'message' => 'Cannot update object in slave database',
+        ];
+        yield 'delete' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->delete(['id' => $computers_id]),
+            'exception' => DeleteException::class,
+            'message' => 'Cannot delete object in slave database',
+        ];
+        yield 'purge' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->delete(['id' => $computers_id], true),
+            'exception' => PurgeException::class,
+            'message' => 'Cannot purge object in slave database',
+        ];
+        yield 'restore' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->restore(['id' => $computers_id]),
+            'exception' => RestoreException::class,
+            'message' => 'Cannot restore object in slave database',
+        ];
+    }
+
+    #[DataProvider('replicaCrudProvider')]
+    public function testCrudOnReplicaThrows(callable $callback, string $exception, string $message): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $this->login();
+
+        $computer = new Computer();
+        $computers_id = $computer->add([
+            'name' => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        $this->assertGreaterThan(0, $computers_id);
+
+        $DB->replica = true;
+        try {
+            $this->expectException($exception);
+            $this->expectExceptionMessage($message);
+            $callback($computer, $computers_id);
+        } finally {
+            $DB->replica = false;
         }
-        $this->assertTrue($exception_thrown);
-        $this->hasSessionMessages(ERROR, [$err_msg]);
+    }
+
+    public function testCrudExceptionMessageIsNotTheUserMessage(): void
+    {
+        $exception = new AddException('Cannot add item to database');
+
+        // The exception message is meant for the logs, not for the end user
+        $this->assertSame('Cannot add item to database', $exception->getMessage());
+        $this->assertSame('An error occurred while processing your request.', $exception->getUserMessage());
+
+        $exception = new AddException('Cannot add item to database', 'The computer could not be created.');
+        $this->assertSame('Cannot add item to database', $exception->getMessage());
+        $this->assertSame('The computer could not be created.', $exception->getUserMessage());
+    }
+
+    public function testValidationExceptionCarriesFieldErrors(): void
+    {
+        $exception = new ValidationException('Refused', '', ['name' => 'This value is already used']);
+
+        $this->assertSame(['name' => 'This value is already used'], $exception->getFieldErrors());
+        $this->assertSame('An error occurred while processing your request.', $exception->getUserMessage());
     }
 
     public function testCheckUnicityIgnoresLockedFields()
@@ -1661,17 +1819,12 @@ class CommonDBTMTest extends DbTestCase
         $this->hasNoSessionMessages([ERROR]);
 
         //create computer with same name should not be possible (because of first computer)
-        $exception_thrown = false;
-        try {
+        $this->assertFalse(
             $computer->add([
                 'name' => __FUNCTION__ . '01',
                 'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
-            ]);
-        } catch (AddException $e) {
-            $exception_thrown = true;
-            $this->assertSame('Cannot add item to database', $e->getMessage());
-        }
-        $this->assertTrue($exception_thrown);
+            ])
+        );
         $err_msg = 'Impossible record for Name = ' . __FUNCTION__ . '01<br>Other item exist<br>[<a href="/front/computer.form.php?id=' . $computers_id . '" data-bs-toggle="tooltip" data-bs-placement="bottom" title="' . __FUNCTION__ . '01">' . __FUNCTION__ . '01</a> - ID: ' . $computers_id . ' - Serial number:  - Entity: Root entity &gt; _test_root_entity]';
         $this->hasSessionMessages(ERROR, [$err_msg]);
 

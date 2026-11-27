@@ -35,6 +35,7 @@
 
 use Glpi\Asset\CustomFieldDefinition;
 use Glpi\Event;
+use Glpi\Exception\Crud\CrudException;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Features\Clonable;
 use Glpi\Kernel\Kernel;
@@ -1370,7 +1371,13 @@ class MassiveAction
                 $deleted_ids = [];
                 foreach ($ids as $id) {
                     if ($item->can($id, DELETE)) {
-                        if ($item->delete(["id" => $id])) {
+                        try {
+                            $deleted = $item->delete(["id" => $id]);
+                        } catch (CrudException $e) {
+                            // A failure on a single item must not abort the whole batch
+                            $deleted = false;
+                        }
+                        if ($deleted) {
                             $ma->itemDone($item::class, $id, MassiveAction::ACTION_OK);
                             $deleted_ids[] = $id;
                         } else {
@@ -1391,7 +1398,13 @@ class MassiveAction
                 $restored_ids = [];
                 foreach ($ids as $id) {
                     if ($item->can($id, DELETE)) {
-                        if ($item->restore(["id" => $id])) {
+                        try {
+                            $restored = $item->restore(["id" => $id]);
+                        } catch (CrudException $e) {
+                            // A failure on a single item must not abort the whole batch
+                            $restored = false;
+                        }
+                        if ($restored) {
                             $ma->itemDone($item::class, $id, MassiveAction::ACTION_OK);
                             $restored_ids[] = $id;
                         } else {
@@ -1447,7 +1460,13 @@ class MassiveAction
                                 }
                             }
                         }
-                        if ($item->delete($delete_array, $force)) {
+                        try {
+                            $purged = $item->delete($delete_array, $force);
+                        } catch (CrudException $e) {
+                            // A failure on a single item must not abort the whole batch
+                            $purged = false;
+                        }
+                        if ($purged) {
                             $ma->itemDone($item::class, $id, MassiveAction::ACTION_OK);
                             $purged_ids[] = $id;
                         } else {
@@ -1510,21 +1529,25 @@ class MassiveAction
                                     ];
 
                                     if ($ic->can(-1, CREATE, $input2)) {
-                                        // Add infocom if not exists
-                                        if (!$ic->getFromDBforDevice($item::class, $key)) {
-                                            $input2["items_id"] = $key;
-                                            $input2["itemtype"] = $item::class;
+                                        try {
+                                            // Add infocom if not exists
+                                            if (!$ic->getFromDBforDevice($item::class, $key)) {
+                                                $input2["items_id"] = $key;
+                                                $input2["itemtype"] = $item::class;
+                                                $ic->fields = [];
+                                                $ic->add($input2);
+                                                $ic->getFromDBforDevice($item::class, $key);
+                                            }
+                                            $id = $ic->fields["id"];
                                             $ic->fields = [];
-                                            $ic->add($input2);
-                                            $ic->getFromDBforDevice($item::class, $key);
-                                        }
-                                        $id = $ic->fields["id"];
-                                        $ic->fields = [];
-                                        if (
-                                            $ic->update(['id'            => $id,
+                                            $updated = $ic->update(['id'            => $id,
                                                 $input["field"] => $input[$input["field"]],
-                                            ])
-                                        ) {
+                                            ]);
+                                        } catch (CrudException $e) {
+                                            // A failure on a single item must not abort the whole batch
+                                            $updated = false;
+                                        }
+                                        if ($updated) {
                                             $ma->itemDone($item::class, $key, MassiveAction::ACTION_OK);
                                         } else {
                                             $ma->itemDone($item::class, $key, MassiveAction::ACTION_KO);
@@ -1615,12 +1638,16 @@ class MassiveAction
                                     (count($link_entity_type) == 0)
                                     || in_array($item->fields["entities_id"], $link_entity_type)
                                 ) {
-                                    if (
-                                        $item->update([
+                                    try {
+                                        $updated = $item->update([
                                             'id'        => $key,
                                             $field_name => $field_value,
-                                        ])
-                                    ) {
+                                        ]);
+                                    } catch (CrudException $e) {
+                                        // A failure on a single item must not abort the whole batch
+                                        $updated = false;
+                                    }
+                                    if ($updated) {
                                         $ma->itemDone($item::class, $key, MassiveAction::ACTION_OK);
                                     } else {
                                         $ma->itemDone($item::class, $key, MassiveAction::ACTION_KO);
@@ -1724,10 +1751,15 @@ class MassiveAction
                     }
 
                     // Update the comment
-                    $success = $item->update([
-                        'id'      => $id,
-                        'comment' => $comment,
-                    ]);
+                    try {
+                        $success = $item->update([
+                            'id'      => $id,
+                            'comment' => $comment,
+                        ]);
+                    } catch (CrudException $e) {
+                        // A failure on a single item must not abort the whole batch
+                        $success = false;
+                    }
 
                     if (!$success) {
                         $ma->itemDone($item::class, $id, MassiveAction::ACTION_KO);
@@ -1766,7 +1798,12 @@ class MassiveAction
                         continue;
                     }
 
-                    $success = $em->add($add_input);
+                    try {
+                        $success = $em->add($add_input);
+                    } catch (CrudException $e) {
+                        // A failure on a single item must not abort the whole batch
+                        $success = false;
+                    }
 
                     if (!$success) {
                         $ma->itemDone($item::class, $id, MassiveAction::ACTION_KO);
@@ -1817,7 +1854,13 @@ class MassiveAction
                         $new_groups = array_values(array_diff($existing, $groups_ids));
                     }
 
-                    if ($item->update(['id' => $id, $field_name => $new_groups])) {
+                    try {
+                        $updated = $item->update(['id' => $id, $field_name => $new_groups]);
+                    } catch (CrudException $e) {
+                        // A failure on a single item must not abort the whole batch
+                        $updated = false;
+                    }
+                    if ($updated) {
                         $ma->itemDone($item::class, $id, MassiveAction::ACTION_OK);
                     } else {
                         $ma->itemDone($item::class, $id, MassiveAction::ACTION_KO);

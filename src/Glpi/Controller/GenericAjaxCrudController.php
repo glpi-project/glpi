@@ -36,6 +36,7 @@
 namespace Glpi\Controller;
 
 use CommonDBTM;
+use Glpi\Exception\Crud\CrudException;
 use Glpi\Form\Form;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -208,7 +209,13 @@ class GenericAjaxCrudController extends AbstractController
         // Validate rights
         $this->check((int) $input['id'], UPDATE, $input);
 
-        if ($this->item->update($input)) {
+        try {
+            $updated = $this->item->update($input);
+        } catch (CrudException $e) {
+            return $this->errorReponse(500, $e->getUserMessage());
+        }
+
+        if ($updated) {
             // Successfull update
             // Feedback message is already handled by CommonDBTM::addMessageOnUpdateAction
             return $this->successResponse(200, [
@@ -235,7 +242,13 @@ class GenericAjaxCrudController extends AbstractController
         // Validate rights
         $this->check((int) $input['id'], DELETE, $input);
 
-        if ($this->item->delete($input)) {
+        try {
+            $deleted = $this->item->delete($input);
+        } catch (CrudException $e) {
+            return $this->errorReponse(500, $e->getUserMessage());
+        }
+
+        if ($deleted) {
             // Successfull deletion
             // Feedback message is already handled by CommonDBTM::addMessageOnDeleteAction
             return $this->successResponse(200, [
@@ -262,7 +275,13 @@ class GenericAjaxCrudController extends AbstractController
         // Validate rights
         $this->check((int) $input['id'], DELETE, $input);
 
-        if ($this->item->restore($input)) {
+        try {
+            $restored = $this->item->restore($input);
+        } catch (CrudException $e) {
+            return $this->errorReponse(500, $e->getUserMessage());
+        }
+
+        if ($restored) {
             // Successfull restoration
             // Feedback message is already handled by CommonDBTM::addMessageOnRestoreAction
             return $this->successResponse(200, [
@@ -289,7 +308,13 @@ class GenericAjaxCrudController extends AbstractController
         // Validate rights
         $this->check((int) $input['id'], PURGE, $input);
 
-        if ($this->item->delete($input, true)) {
+        try {
+            $purged = $this->item->delete($input, true);
+        } catch (CrudException $e) {
+            return $this->errorReponse(500, $e->getUserMessage());
+        }
+
+        if ($purged) {
             // Successfull purge
             // Feedback message is already handled by CommonDBTM::addMessageOnPurgeAction
             return $this->successResponse(200, [

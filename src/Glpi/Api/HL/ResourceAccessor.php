@@ -40,6 +40,7 @@ use Glpi\Api\HL\Controller\AbstractController;
 use Glpi\Api\HL\Doc as Doc;
 use Glpi\Api\HL\RSQL\RSQLException;
 use Glpi\Api\HL\Search\SearchContext;
+use Glpi\Exception\Crud\CrudException;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Response;
 use Glpi\Toolbox\ArrayPathAccessor;
@@ -333,7 +334,11 @@ final class ResourceAccessor
         if (!$item->can($items_id, UPDATE, $input)) {
             return AbstractController::getAccessDeniedErrorResponse();
         }
-        $result = $item->update($input);
+        try {
+            $result = $item->update($input);
+        } catch (CrudException $e) {
+            return AbstractController::getCRUDErrorResponse(AbstractController::CRUD_ACTION_UPDATE);
+        }
 
         if ($result === false) {
             return AbstractController::getCRUDErrorResponse(AbstractController::CRUD_ACTION_UPDATE);
@@ -374,7 +379,11 @@ final class ResourceAccessor
         if (!$item->can($item->getID(), CREATE, $input)) {
             return AbstractController::getAccessDeniedErrorResponse();
         }
-        $items_id = $item->add($input);
+        try {
+            $items_id = $item->add($input);
+        } catch (CrudException $e) {
+            return AbstractController::getCRUDErrorResponse(AbstractController::CRUD_ACTION_CREATE);
+        }
         [$controller, $method] = $get_route;
 
         $id_field = $extra_get_route_params['id'] ?? 'id';
@@ -528,7 +537,11 @@ final class ResourceAccessor
         if (!$item->can($items_id, $purge ? PURGE : DELETE, $input)) {
             return AbstractController::getAccessDeniedErrorResponse();
         }
-        $result = $item->delete($input, $purge);
+        try {
+            $result = $item->delete($input, $purge);
+        } catch (CrudException $e) {
+            return AbstractController::getCRUDErrorResponse(AbstractController::CRUD_ACTION_DELETE);
+        }
 
         if ($result === false) {
             return AbstractController::getCRUDErrorResponse(AbstractController::CRUD_ACTION_DELETE);

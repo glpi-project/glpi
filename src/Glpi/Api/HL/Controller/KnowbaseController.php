@@ -41,6 +41,7 @@ use Glpi\Api\HL\Middleware\ResultFormatterMiddleware;
 use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Route;
 use Glpi\Api\HL\RouteVersion;
+use Glpi\Exception\Crud\CrudException;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
 use Glpi\UI\IllustrationManager;
@@ -625,7 +626,11 @@ class KnowbaseController extends AbstractController
             $request->getParameters()
         );
         $item = new KnowbaseItem_Comment();
-        $items_id = $item->add($input);
+        try {
+            $items_id = $item->add($input);
+        } catch (CrudException $e) {
+            return AbstractController::getCRUDErrorResponse(AbstractController::CRUD_ACTION_CREATE);
+        }
 
         return AbstractController::getCRUDCreateResponse($items_id, self::getAPIPathForRouteFunction(self::class, 'getKBArticleComment', [
             'article_id' => $request->getAttribute('article_id'),

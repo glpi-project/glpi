@@ -35,5 +35,40 @@
 namespace Glpi\Exception\Crud;
 
 use Exception;
+use Throwable;
 
-class CrudException extends Exception {}
+/**
+ * Base exception for failures occurring in the CRUD flow of a `CommonDBTM` instance.
+ *
+ * The exception message is intended for logs and developers; it must not be displayed to the
+ * end user. Use `getUserMessage()` to get a message that can safely be displayed.
+ */
+class CrudException extends Exception
+{
+    private string $user_message;
+
+    public function __construct(
+        string $message = '',
+        string $user_message = '',
+        int $code = 0,
+        ?Throwable $previous = null
+    ) {
+        if ($user_message === '') {
+            $user_message = __('An error occurred while processing your request.');
+        }
+        if ($message === '') {
+            $message = $user_message;
+        }
+        $this->user_message = $user_message;
+
+        parent::__construct($message, $code, $previous);
+    }
+
+    /**
+     * Get a message that can be displayed to the end user.
+     */
+    public function getUserMessage(): string
+    {
+        return $this->user_message;
+    }
+}

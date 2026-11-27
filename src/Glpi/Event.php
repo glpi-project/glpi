@@ -45,12 +45,14 @@ use Dropdown;
 use Entity;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
+use Glpi\Exception\Crud\AddException;
+use Glpi\Exception\Crud\DeleteException;
+use Glpi\Exception\Crud\UpdateException;
 use Glpi\System\Log\LogViewer;
 use Html;
 use Infocom;
 use ITILSolution;
 use Override;
-use RuntimeException;
 use Session;
 use Toolbox;
 use Webhook;
@@ -86,7 +88,7 @@ class Event extends CommonDBTM
 
     public function add(array $input, $options = [], $history = true)
     {
-        throw new RuntimeException(
+        throw new AddException(
             \sprintf(
                 'Events must be added by calling the `%s::log()` method.',
                 static::class,
@@ -96,12 +98,12 @@ class Event extends CommonDBTM
 
     public function update(array $input, $history = true, $options = [])
     {
-        throw new RuntimeException('Events cannot be updated.');
+        throw new UpdateException('Events cannot be updated.');
     }
 
     public function delete(array $input, $force = false, $history = true)
     {
-        throw new RuntimeException('Events cannot be deleted.');
+        throw new DeleteException('Events cannot be deleted.');
     }
 
     /**

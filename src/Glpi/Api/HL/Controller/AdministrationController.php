@@ -45,6 +45,7 @@ use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Route;
 use Glpi\Api\HL\RouteVersion;
 use Glpi\Event;
+use Glpi\Exception\Crud\CrudException;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
@@ -1351,11 +1352,15 @@ EOT,
 
         // Create the new email address
         $email = new UserEmail();
-        $emails_id = $email->add([
-            'users_id' => $this->getMyUserID(),
-            'email' => $new_email,
-            'is_default' => $request->hasParameter('is_default') ? $request->getParameter('is_default') : false,
-        ]);
+        try {
+            $emails_id = $email->add([
+                'users_id' => $this->getMyUserID(),
+                'email' => $new_email,
+                'is_default' => $request->hasParameter('is_default') ? $request->getParameter('is_default') : false,
+            ]);
+        } catch (CrudException $e) {
+            return self::getCRUDErrorResponse(self::CRUD_ACTION_CREATE);
+        }
         return self::getCRUDCreateResponse($emails_id, self::getAPIPathForRouteFunction(self::class, 'getMyEmail', ['id' => $emails_id]));
     }
 
