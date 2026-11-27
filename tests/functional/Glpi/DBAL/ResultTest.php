@@ -163,4 +163,86 @@ class ResultTest extends GLPITestCase
         );
         $this->hasPhpLogRecordThatContains('`Glpi\DBAL\Result::fetch_fields()` is deprecated', LogLevel::INFO);
     }
+
+    private function getDriverResult(?\Closure $execute_again = null): Result
+    {
+        global $DB;
+
+        return Result::fromDriverResult(
+            $DB->getConnection()->executeQuery(self::DRIVER_RESULT_QUERY),
+            $execute_again
+        );
+    }
+
+    private const DRIVER_RESULT_QUERY = "SELECT 1 AS `id`, 'first' AS `name` UNION ALL SELECT 2, 'second' UNION ALL SELECT 3, 'third'";
+
+    public function testDriverResult(): void
+    {
+        $result = $this->getDriverResult();
+
+        $this->assertSame(3, $result->numRows());
+        $this->assertSame(2, $result->numFields());
+        $this->assertSame([['name' => 'id', 'table' => ''], ['name' => 'name', 'table' => '']], $result->getColumns());
+
+        $this->assertSame([1, 'first'], $result->fetchRow());
+        $this->assertSame(['id' => 2, 'name' => 'second'], $result->fetchAssoc());
+        $this->assertEquals((object) ['id' => 3, 'name' => 'third'], $result->fetchObject());
+        $this->assertNull($result->fetchRow());
+        $this->assertNull($result->fetchAssoc());
+    }
+
+    public function testDriverResultForwardSeek(): void
+    {
+        $result = $this->getDriverResult(static fn() => throw new \LogicException('Query must not be executed again.'));
+
+        $this->assertTrue($result->seek(0));
+        $this->assertTrue($result->seek(2));
+        $this->assertSame([3, 'third'], $result->fetchRow());
+        $this->assertFalse($result->seek(3));
+        $this->assertFalse($result->seek(-1));
+    }
+
+    public function testDriverResultBackwardSeek(): void
+    {
+        global $DB;
+
+        $executions = 0;
+        $result = $this->getDriverResult(static function () use ($DB, &$executions) {
+            $executions++;
+            return $DB->getConnection()->executeQuery(self::DRIVER_RESULT_QUERY);
+        });
+
+        $this->assertSame([1, 'first'], $result->fetchRow());
+        $this->assertSame([2, 'second'], $result->fetchRow());
+
+        $this->assertTrue($result->seek(1));
+        $this->assertSame(1, $executions);
+        $this->hasPhpLogRecordThatContains('Moving backward in a query result is deprecated', LogLevel::INFO);
+        $this->assertSame([2, 'second'], $result->fetchRow());
+
+        $this->assertTrue($result->seek(0));
+        $this->assertSame(2, $executions);
+        $this->hasPhpLogRecordThatContains('Moving backward in a query result is deprecated', LogLevel::INFO);
+        $this->assertSame([1, 'first'], $result->fetchRow());
+    }
+
+    public function testDriverResultBackwardSeekWithoutExecutionCallback(): void
+    {
+        $result = $this->getDriverResult();
+        $result->fetchRow();
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Query result can only be read forward.');
+        $result->seek(0);
+    }
+
+    public function testDriverResultFree(): void
+    {
+        $result = $this->getDriverResult();
+        $result->free();
+
+        $this->assertSame(0, $result->numRows());
+        $this->assertNull($result->fetchRow());
+        $this->assertFalse($result->seek(0));
+    }
 }

@@ -406,7 +406,7 @@ class DBmysql
             try {
                 $result = $this->connection->executeQuery($query);
                 $this->affected_rows = (int) $result->rowCount();
-                $res = $this->buildResult($result) ?? true;
+                $res = $this->buildResult($result, fn() => $this->connection->executeQuery($query)) ?? true;
             } catch (DBALException $e) {
                 if (self::getDriverError($e)[1] !== self::ER_UNSUPPORTED_PS) {
                     throw $this->createQueryException($query, $e);
@@ -502,27 +502,20 @@ class DBmysql
     }
 
     /**
-     * Buffer a Doctrine DBAL result into a GLPI result.
+     * Wrap a Doctrine DBAL result into a GLPI result, that reads rows on demand.
+     *
+     * @param (Closure(): DoctrineResult) $execute_again Callback that executes the query again (see {@link Result::seek()})
      *
      * @return ?Result `null` if the query did not produce a result set (add/delete/update)
      */
-    private function buildResult(DoctrineResult $res): ?Result
+    private function buildResult(DoctrineResult $res, Closure $execute_again): ?Result
     {
-        $column_count = $res->columnCount();
-        if ($column_count === 0) {
+        if ($res->columnCount() === 0) {
             $res->free();
             return null;
         }
 
-        $columns = [];
-        for ($i = 0; $i < $column_count; $i++) {
-            // Source table is not exposed by Doctrine DBAL.
-            $columns[] = ['name' => $res->getColumnName($i), 'table' => ''];
-        }
-        $rows = $res->fetchAllNumeric();
-        $res->free();
-
-        return new Result($rows, $columns);
+        return Result::fromDriverResult($res, $execute_again);
     }
 
     /**
@@ -2123,7 +2116,19 @@ class DBmysql
         }
 
         $affected_rows = (int) $res->rowCount();
-        $stmt->setExecutionState($this->buildResult($res), $affected_rows);
+        $stmt->setExecutionState(
+            $this->buildResult(
+                $res,
+                function () use ($handle, $query, $params, $types): DoctrineResult {
+                    // The statement may have been executed with other parameters in the meantime.
+                    if ($params !== null) {
+                        $this->bindStatementParams($handle, $query, $params, $types);
+                    }
+                    return $handle->executeQuery();
+                }
+            ),
+            $affected_rows
+        );
 
         $duration = (microtime(true) - $start_time) * 1000;
         $debug_data['time'] = $duration;
@@ -2145,7 +2150,7 @@ class DBmysql
     /**
      * Get the result set of an executed prepared statement.
      *
-     * Rows are buffered when the statement is executed, and SQL warnings they produced
+     * Rows are buffered by the database driver when the statement is executed, and SQL warnings they produced
      * are checked at that time.
      *
      * @param Statement $stmt Executed statement
