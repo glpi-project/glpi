@@ -104,19 +104,19 @@ if (isset($_POST["add"])) {
         $item = null;
         switch ($_POST["_type"]) {
             case 'User':
-                if (isset($_POST['users_id']) && $_POST['users_id']) {
+                if (isset($_POST['users_id']) && (int) $_POST['users_id'] > 0) {
                     $item = new Reminder_User();
                 }
                 break;
 
             case 'Group':
-                if (isset($_POST['groups_id']) && $_POST['groups_id']) {
+                if (isset($_POST['groups_id']) && (int) $_POST['groups_id'] > 0) {
                     $item = new Group_Reminder();
                 }
                 break;
 
             case 'Profile':
-                if (isset($_POST['profiles_id']) && $_POST['profiles_id']) {
+                if (isset($_POST['profiles_id']) && (int) $_POST['profiles_id'] > 0) {
                     $item = new Profile_Reminder();
                 }
                 break;
@@ -129,15 +129,19 @@ if (isset($_POST["add"])) {
         }
         if (!is_null($item)) {
             $item->check(-1, CREATE, $_POST);
-            $item->add($_POST);
-            Event::log(
-                $_POST["reminders_id"],
-                "reminder",
-                4,
-                "tools",
-                //TRANS: %s is the user login
-                sprintf(__('%s adds a target'), $_SESSION["glpiname"])
-            );
+            if ($item->add($_POST)) {
+                Event::log(
+                    $_POST["reminders_id"],
+                    "reminder",
+                    4,
+                    "tools",
+                    //TRANS: %s is the user login
+                    sprintf(__('%s adds a target'), $_SESSION["glpiname"])
+                );
+            }
+        } elseif (in_array($_POST['_type'], ['User', 'Group', 'Profile', 'Entity'], true)) {
+            $remind->check($_POST["reminders_id"], UPDATE);
+            Session::addMessageAfterRedirect(__s('Please select an item to add'), false, ERROR);
         }
     }
     Html::back();

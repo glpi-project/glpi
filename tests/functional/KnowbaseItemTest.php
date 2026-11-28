@@ -42,7 +42,6 @@ use Glpi\Controller\Knowbase\PermissionDropdownController;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Debug\Profile as DebugProfile;
-use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Knowbase\EditorAction;
 use Glpi\Knowbase\EditorActionType;
 use Glpi\Search\Provider\SQLProvider;
@@ -66,10 +65,12 @@ use RuntimeException;
 use Session;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use User;
 
 use function Safe\file_get_contents;
 use function Safe\file_put_contents;
+use function Safe\json_decode;
 use function Safe\ob_end_clean;
 use function Safe\ob_get_clean;
 use function Safe\ob_start;
@@ -5091,14 +5092,77 @@ HTML,
         $this->assertStringContainsString('"-1":"' . Dropdown::EMPTY_VALUE . '"', $dropdown_html);
         $this->assertStringContainsString('"used":[0]', $dropdown_html);
 
-        // Submitting entities_id = -1 for Entity::class must be rejected
-        $invalid_request = Request::create('/Knowbase/AddPermission', 'POST', [
-            'knowbaseitems_id' => $kb->getID(),
-            '_type'            => Entity::class,
-            'entities_id'      => -1,
-            'is_recursive'     => 0,
-        ]);
-        $this->expectException(BadRequestHttpException::class);
-        (new AddPermissionController())->__invoke($invalid_request);
+        // Submitting empty dropdown values ("-----") must return 422 with an informative message
+        $empty_cases = [
+            ['_type' => Entity::class, 'entities_id' => -1, 'is_recursive' => 0],
+            ['_type' => User::class, 'users_id' => 0],
+            ['_type' => Group::class, 'groups_id' => 0, 'entities_id' => 0, 'is_recursive' => 0],
+            ['_type' => Profile::class, 'profiles_id' => 0, 'entities_id' => 0, 'is_recursive' => 0],
+        ];
+        foreach ($empty_cases as $params) {
+            $invalid_request = Request::create('/Knowbase/AddPermission', 'POST', [
+                'knowbaseitems_id' => $kb->getID(),
+                ...$params,
+            ]);
+            $invalid_response = (new AddPermissionController())->__invoke($invalid_request);
+            $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $invalid_response->getStatusCode());
+            $this->assertSame(
+                ['message' => 'Please select an item to add'],
+                json_decode((string) $invalid_response->getContent(), true)
+            );
+            $this->assertEmpty($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? []);
+        }
+
+        // Duplicate Group and Profile permissions (both entity-scoped and "No restriction")
+        // must return 422 without leaking session error messages across requests.
+        $group_id = $this->createItem(Group::class, ['name' => 'KB perm group ' . $this->getUniqueString()])->getID();
+        $profile_id = getItemByTypeName(Profile::class, 'Admin', true);
+
+        foreach (
+            [
+                [
+                    '_type'        => Group::class,
+                    'groups_id'    => $group_id,
+                    'entities_id'  => 0,
+                    'is_recursive' => 0,
+                ],
+                [
+                    '_type'        => Group::class,
+                    'groups_id'    => $group_id,
+                    'entities_id'  => -1,
+                    'is_recursive' => 0,
+                ],
+                [
+                    '_type'        => Profile::class,
+                    'profiles_id'  => $profile_id,
+                    'entities_id'  => 0,
+                    'is_recursive' => 0,
+                ],
+                [
+                    '_type'        => Profile::class,
+                    'profiles_id'  => $profile_id,
+                    'entities_id'  => -1,
+                    'is_recursive' => 0,
+                ],
+            ] as $payload
+        ) {
+            $first_request = Request::create('/Knowbase/AddPermission', 'POST', [
+                'knowbaseitems_id' => $kb->getID(),
+                ...$payload,
+            ]);
+            $this->assertSame(200, (new AddPermissionController())->__invoke($first_request)->getStatusCode());
+
+            $dup_request = Request::create('/Knowbase/AddPermission', 'POST', [
+                'knowbaseitems_id' => $kb->getID(),
+                ...$payload,
+            ]);
+            $dup_response = (new AddPermissionController())->__invoke($dup_request);
+            $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $dup_response->getStatusCode());
+            $this->assertSame(
+                ['message' => 'This target already exists for this article.'],
+                json_decode((string) $dup_response->getContent(), true)
+            );
+            $this->assertEmpty($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? []);
+        }
     }
 }
