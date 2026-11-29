@@ -1884,7 +1884,10 @@ function setupAjaxDropdown(config) {
         $('#' + field_id).on('change', function () { eval(config.on_change); });
     }
 
-    $('label[for=' + field_id + ']').on('click', function () { $('#' + field_id).select2('open'); });
+    $('label[for=' + field_id + ']').off('click.glpi-select2-label').on('click.glpi-select2-label', function (e) {
+        e.preventDefault();
+        $('#' + field_id).select2('open');
+    });
     $('#' + field_id).on('select2:open', function (e) {
         const search_input = document.querySelector(`.select2-search__field[aria-controls='select2-${CSS.escape(e.target.id)}-results']`);
         if (search_input) {
@@ -2015,7 +2018,8 @@ function setupAdaptDropdown(config)
     select2_el.bind('setValue', (e, ...value) => {
         $('#' + field_id).val(value).trigger('change');
     });
-    $('label[for=' + field_id + ']').on('click', function () {
+    $('label[for=' + field_id + ']').off('click.glpi-select2-label').on('click.glpi-select2-label', function (e) {
+        e.preventDefault();
         $('#' + field_id).select2('open');
     });
     $('#' + field_id).on('select2:open', function (e) {
@@ -2210,5 +2214,7 @@ if (typeof module !== 'undefined' && module.exports) {
         getFlatPickerLocale,
         getAjaxCsrfToken,
         tableToDetails,
+        setupAjaxDropdown,
+        setupAdaptDropdown,
     };
 }
