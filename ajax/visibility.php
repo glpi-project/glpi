@@ -98,12 +98,8 @@ if (
                 'entity_sons' => $_POST['is_recursive'] ?? false,
             ]);
             echo "</div>";
-            $recursive_name = $prefix . 'is_recursive' . $suffix;
-            $recursive_id = Html::cleanId('dropdown_' . $recursive_name . $rand);
-            echo "<div class='d-flex align-items-center gap-2 ms-3'>";
-            echo "<label class='col-form-label text-nowrap' for='" . htmlescape($recursive_id) . "'>" . __s('Child entities') . "</label>";
-            Dropdown::showYesNo($recursive_name, 0, -1, ['rand' => $rand]);
-            echo "</div>";
+            echo '<div class="ms-3">' . __s('Child entities') . '</div>';
+            Dropdown::showYesNo($prefix . 'is_recursive' . $suffix);
             $display = true;
             break;
 
