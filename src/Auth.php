@@ -42,6 +42,7 @@ use Glpi\Error\ErrorHandler;
 use Glpi\Event;
 use Glpi\Plugin\Hooks;
 use Glpi\Security\TOTPManager;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\IPUtilities;
 use Safe\Exceptions\LdapException;
 
@@ -571,8 +572,33 @@ class Auth extends CommonGLPI
                     false
                 );
 
-                // no SSL validation for the CAS server
-                phpCAS::setNoCasServerValidation();
+                if (($CFG_GLPI['cas_certificate_filepath'] ?? '') !== '') {
+                    // Set the certificate to use.
+                    // Block the authentication if the certificate file cannot be used.
+                    if (
+                        !Filesystem::isFilepathSafe($CFG_GLPI['cas_certificate_filepath'])
+                        || !is_file($CFG_GLPI['cas_certificate_filepath'])
+                        || !is_readable($CFG_GLPI['cas_certificate_filepath'])
+                    ) {
+                        trigger_error('The CAS certificate file path is not valid.', E_USER_WARNING);
+                        return false;
+                    } else {
+                        try {
+                            phpCAS::setCasServerCACert($CFG_GLPI['cas_certificate_filepath']);
+                        } catch (CAS_Exception $e) {
+                            global $PHPLOGGER;
+                            $PHPLOGGER->error(
+                                'Unable to use the CAS certificate file.',
+                                ['exception' => $e]
+                            );
+                            return false;
+                        }
+                    }
+                } else {
+                    // No SSL validation for the CAS server.
+                    // This is unsafe but the administrator knows what he is doing.
+                    phpCAS::setNoCasServerValidation();
+                }
 
                 // force CAS authentication
                 phpCAS::forceAuthentication();
@@ -1883,6 +1909,15 @@ class Auth extends CommonGLPI
         $cookie_secure   = filter_var(ini_get('session.cookie_secure'), FILTER_VALIDATE_BOOLEAN);
         $cookie_samesite = ini_get('session.cookie_samesite');
         $token_hash = password_hash($token, PASSWORD_DEFAULT);
+
+        // The cookie is about to be replaced, so its previous token must not remain usable.
+        if (isset($_COOKIE[$cookie_name])) {
+            $DB->delete('glpi_usertokens', [
+                'type' => 'rememberme',
+                'users_id' => $users_id,
+                'token_uid' => explode(':', $_COOKIE[$cookie_name])[0],
+            ]);
+        }
 
         $DB->insert('glpi_usertokens', [
             'type' => 'rememberme',

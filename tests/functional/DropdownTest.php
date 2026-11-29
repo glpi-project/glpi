@@ -178,6 +178,23 @@ class DropdownTest extends DbTestCase
         }
     }
 
+    public function testImportFindsLegacyEncodedValue(): void
+    {
+        global $DB;
+
+        // Simulate GLPI 10.0.x encoded data
+        $manufacturer = $this->createItem(\Manufacturer::class, ['name' => __FUNCTION__ . ' AT&#38;T']);
+        $DB->setMustUnsanitizeData(true);
+
+        $count_before = countElementsInTable(\Manufacturer::getTable());
+
+        $this->assertSame(
+            $manufacturer->getID(),
+            (int) Dropdown::import(\Manufacturer::class, ['name' => __FUNCTION__ . ' AT&T'])
+        );
+        $this->assertSame($count_before, countElementsInTable(\Manufacturer::getTable()));
+    }
+
     public function testGetDropdownNameAndComment()
     {
         $ret = Dropdown::getDropdownName('not_a_known_table', 1);
@@ -3498,5 +3515,33 @@ HTML;
         }
         $this->assertContains('Connect monitor assigned to me', $names);
         $this->assertNotContains('Connect monitor of someone else', $names);
+    }
+
+    public function testShowSelectItemFromItemtypesWithDefaultItemtype(): void
+    {
+        $this->login();
+
+        $params = [
+            'itemtypes' => [Ticket::class, Computer::class],
+            'display'   => false,
+        ];
+
+        // The dropdown of the items of the default itemtype is requested on load
+        $output = Dropdown::showSelectItemFromItemtypes($params + ['default_itemtype' => Ticket::class]);
+        $this->assertStringContainsString("trigger('setValue', 'Ticket')", $output);
+        $this->assertSame(2, substr_count($output, 'dropdownAllItems.php'));
+
+        // There is no dropdown to request without a default itemtype: the only reference
+        // to the endpoint is the one used when an itemtype is selected.
+        foreach (['', 0] as $empty_itemtype) {
+            $output = Dropdown::showSelectItemFromItemtypes($params + ['default_itemtype' => $empty_itemtype]);
+            $this->assertStringNotContainsString("trigger('setValue'", $output);
+            $this->assertSame(1, substr_count($output, 'dropdownAllItems.php'));
+        }
+
+        // Same without the option
+        $output = Dropdown::showSelectItemFromItemtypes($params);
+        $this->assertStringNotContainsString("trigger('setValue'", $output);
+        $this->assertSame(1, substr_count($output, 'dropdownAllItems.php'));
     }
 }
