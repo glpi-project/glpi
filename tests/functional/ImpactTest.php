@@ -36,6 +36,9 @@ namespace tests\units;
 
 use CommonDBTM;
 use Computer;
+use Entity;
+use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 use Group;
@@ -45,7 +48,9 @@ use ImpactCompound;
 use ImpactItem;
 use ImpactRelation;
 use Item_Ticket;
+use Profile;
 use Ticket;
+use User;
 
 class ImpactTest extends DbTestCase
 {
@@ -710,5 +715,45 @@ class ImpactTest extends DbTestCase
         $ids = array_column($result['items'], 'id');
         $this->assertContains($owned->getID(), $ids);
         $this->assertNotContains($not_owned->getID(), $ids);
+    }
+
+    public function testCsvExportChecksItemRights(): void
+    {
+        $this->login();
+        $entity_1 = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $entity_2 = getItemByTypeName(Entity::class, '_test_child_2', true);
+
+        $own_computer     = $this->createItem(Computer::class, ['name' => 'Desk PC entity 1', 'entities_id' => $entity_1]);
+        $foreign_computer = $this->createItem(Computer::class, ['name' => 'Payroll server entity 2', 'entities_id' => $entity_2]);
+        $foreign_ticket   = $this->createItem(Ticket::class, ['name' => 'Layoffs planning', 'content' => 'Content', 'entities_id' => $entity_2]);
+
+        $this->createItem(User::class, [
+            'name'          => 'restricted_technician',
+            'password'      => 'Restricted-Pass-123!',
+            'password2'     => 'Restricted-Pass-123!',
+            '_profiles_id'  => getItemByTypeName(Profile::class, 'Technician', true),
+            '_entities_id'  => $entity_1,
+            '_is_recursive' => 0,
+        ], skip_fields: ['password', 'password2']);
+        $this->login('restricted_technician', 'Restricted-Pass-123!');
+
+        $export = function (string $itemtype, int $items_id): ?\Throwable {
+            $_GET = ['itemtype' => $itemtype, 'items_id' => $items_id];
+            $exception = null;
+            ob_start();
+            try {
+                include GLPI_ROOT . '/front/impactcsv.php';
+            } catch (\Throwable $e) {
+                $exception = $e;
+            } finally {
+                ob_end_clean();
+                $_GET = [];
+            }
+            return $exception;
+        };
+
+        $this->assertInstanceOf(AccessDeniedHttpException::class, $export(Computer::class, $foreign_computer->getID()));
+        $this->assertInstanceOf(BadRequestHttpException::class, $export(Ticket::class, $foreign_ticket->getID()));
+        $this->assertNull($export(Computer::class, $own_computer->getID()));
     }
 }

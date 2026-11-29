@@ -34,7 +34,11 @@
 
 namespace tests\units;
 
+use Entity;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Tests\DbTestCase;
+use Profile;
+use User;
 
 /* Test for inc/printerlog.class.php */
 
@@ -151,5 +155,43 @@ class PrinterLogTest extends DbTestCase
         // check working of yearly format
         $this->assertCount(1, $log->getMetrics($printer, format: 'yearly', interval: 'P2Y'));
         $this->assertCount(2, $log->getMetrics($printer, format: 'yearly', interval: 'P2Y')[$printer->getID()]);
+    }
+
+    public function testCsvExportChecksPrinterRights(): void
+    {
+        $this->login();
+        $entity_1 = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $entity_2 = getItemByTypeName(Entity::class, '_test_child_2', true);
+
+        $own_printer     = $this->createItem(\Printer::class, ['name' => 'Floor 1 printer', 'entities_id' => $entity_1]);
+        $foreign_printer = $this->createItem(\Printer::class, ['name' => 'HR printer', 'entities_id' => $entity_2]);
+
+        $this->createItem(User::class, [
+            'name'          => 'restricted_technician',
+            'password'      => 'Restricted-Pass-123!',
+            'password2'     => 'Restricted-Pass-123!',
+            '_profiles_id'  => getItemByTypeName(Profile::class, 'Technician', true),
+            '_entities_id'  => $entity_1,
+            '_is_recursive' => 0,
+        ], skip_fields: ['password', 'password2']);
+        $this->login('restricted_technician', 'Restricted-Pass-123!');
+
+        $export = function (array $ids): ?\Throwable {
+            $_GET = ['id' => $ids];
+            $exception = null;
+            ob_start();
+            try {
+                include GLPI_ROOT . '/front/printerlogcsv.php';
+            } catch (\Throwable $e) {
+                $exception = $e;
+            } finally {
+                ob_end_clean();
+                $_GET = [];
+            }
+            return $exception;
+        };
+
+        $this->assertInstanceOf(AccessDeniedHttpException::class, $export([$foreign_printer->getID()]));
+        $this->assertInstanceOf(AccessDeniedHttpException::class, $export([$own_printer->getID(), $foreign_printer->getID()]));
     }
 }
