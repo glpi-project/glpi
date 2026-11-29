@@ -104,7 +104,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
                 // Prepare graph
                 $item->getFromDB($items_id);
                 $graph = Impact::buildGraph($item);
-                $params = Impact::prepareParams($item);
+                $params = Impact::prepareParams($item, $graph);
                 $readonly = $item->can($items_id, UPDATE);
 
                 if ($view == "graph") {
@@ -162,10 +162,38 @@ switch ($_SERVER['REQUEST_METHOD']) {
         }
 
         $context_id = 0;
+        $merge_hidden_positions = static function () use ($item, &$context_data, $context_em): void {
+            if (!$item instanceof CommonDBTM) {
+                return;
+            }
+            // Positions of nodes hidden from the current user are not sent by
+            // the client, keep the stored ones so the layout is not lost for others
+            $stored_positions = $context_em->fields['positions'] ?? null;
+            $new_positions    = $context_data['positions'] ?? null;
+            if (
+                is_string($stored_positions) && Toolbox::isJSON($stored_positions)
+                && is_string($new_positions) && Toolbox::isJSON($new_positions)
+            ) {
+                $stored_positions = json_decode($stored_positions, true);
+                $new_positions    = json_decode($new_positions, true);
+                if (is_array($stored_positions) && is_array($new_positions)) {
+                    $visible_nodes = Impact::buildGraph($item)['nodes'];
+                    $context_data['positions'] = json_encode(
+                        (object) ($new_positions + array_diff_key($stored_positions, $visible_nodes))
+                    );
+                }
+            }
+        };
+
+        $existing_context_id = $impact_item instanceof ImpactItem ? (int) $impact_item->fields["impactcontexts_id"] : 0;
         if (
             $impact_item->fields["impactcontexts_id"] == 0
             || $impact_item->fields["is_slave"] == 1
         ) {
+            if ($existing_context_id > 0 && $context_em->getFromDB($existing_context_id)) {
+                $merge_hidden_positions();
+            }
+
             // There is no context OR we are slave to another context -> let's
             // create a new one
             $context_id = $context_em->add($context_data);
@@ -178,6 +206,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
             $context_id = $impact_item->fields["impactcontexts_id"];
             $context_em->getFromDB($context_id);
             $context_data['id'] = $context_id;
+            $merge_hidden_positions();
             $context_em->update($context_data);
         }
 
