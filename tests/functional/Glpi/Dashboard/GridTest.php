@@ -209,4 +209,28 @@ class GridTest extends DbTestCase
             $this->assertGreaterThan(strpos($html, 'gs-id="in_grid"'), strpos($html, 'gs-id="' . $gridstack_id . '"'));
         }
     }
+
+    public function testGetDefaultDashboardForMenuRestoresTheLastDashboardOfAControllerPage(): void
+    {
+        global $CFG_GLPI;
+
+        $default_for_target = static function (string $target): string {
+            $_REQUEST['_target'] = $target;
+            return Grid::getDefaultDashboardForMenu('central');
+        };
+
+        // `/front/central.php` is served by a controller, there is no such file.
+        $_SESSION['last_dashboards']['/front/central.php'] = 'assistance';
+        $this->assertSame('assistance', $default_for_target($CFG_GLPI['root_doc'] . '/front/central.php'));
+        $this->assertSame('assistance', $default_for_target($CFG_GLPI['root_doc'] . '/front/central.php?forcetab=Central$1'));
+
+        // A private dashboard of another user is not restored.
+        $this->createItem(Dashboard::class, [
+            'key'      => 'private_of_another_user',
+            'name'     => __FUNCTION__,
+            'users_id' => getItemByTypeName(\User::class, 'tech', true),
+        ]);
+        $_SESSION['last_dashboards']['/front/central.php'] = 'private_of_another_user';
+        $this->assertSame('central', $default_for_target($CFG_GLPI['root_doc'] . '/front/central.php'));
+    }
 }
