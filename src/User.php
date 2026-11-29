@@ -3635,6 +3635,8 @@ HTML;
             'datatype'           => 'itemlink',
             'forcegroupby'       => true,
             'massiveaction'      => false,
+            // Fields used to render the user picture without loading each user
+            'additionalfields'   => ['realname', 'firstname', 'picture'],
         ];
 
         $tab[] = [
