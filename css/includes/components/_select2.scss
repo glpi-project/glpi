@@ -281,7 +281,11 @@
 .visibility-target-form {
     .visibility-target-fields,
     .visibility-target-fields > .d-flex {
-        display: contents;
+        display: contents !important;
+    }
+
+    .visibility-target-fields > .d-flex > div.ms-3 {
+        margin-inline-end: 0.5rem;
     }
 
     .visibility-item-col {
