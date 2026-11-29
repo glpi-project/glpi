@@ -3528,6 +3528,43 @@ class SearchTest extends DbTestCase
         $this->assertStringContainsString(User::getThumbnailURLForPicture('aa/user_list_n1.png'), $html);
     }
 
+    public function testUserListSupervisorColumnKeepsPicture(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $supervisor = $this->createItem(User::class, [
+            'name'      => 'user_list_supervisor',
+            'firstname' => 'Synthetic',
+            'realname'  => 'Supervisor',
+        ]);
+        // The picture field is not accepted as input, it is set by the uploaded file handling
+        $DB->update(User::getTable(), ['picture' => 'bb/user_list_supervisor.png'], ['id' => $supervisor->getID()]);
+        $this->createItem(User::class, [
+            'name'                => 'user_list_supervised',
+            'users_id_supervisor' => $supervisor->getID(),
+        ]);
+
+        ob_start();
+        \Search::showList(User::class, [
+            'display_type' => \Search::HTML_OUTPUT,
+            'as_map'       => 0,
+            'criteria'     => [
+                [
+                    'field'      => 1,
+                    'searchtype' => 'contains',
+                    'value'      => '^user_list_supervised$',
+                ],
+            ],
+        ], [99]);
+        $html = ob_get_clean();
+
+        // The supervisor column only selects the supervisor name and ID, its picture must still be displayed
+        $this->assertStringContainsString('>user_list_supervisor</span>', $html);
+        $this->assertStringContainsString(User::getThumbnailURLForPicture('bb/user_list_supervisor.png'), $html);
+    }
+
     protected function testMyselfSearchCriteriaProvider(): array
     {
         $TU_USER_users_id = getItemByTypeName('User', TU_USER, true);
