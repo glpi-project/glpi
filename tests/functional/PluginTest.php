@@ -39,6 +39,7 @@ namespace tests\units {
     use Error;
     use Glpi\Tests\DbTestCase;
     use Glpi\Toolbox\VersionParser;
+    use Laminas\I18n\Translator\Translator;
     use org\bovigo\vfs\vfsStream;
     use PHPUnit\Framework\Attributes\DataProvider;
     use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -592,6 +593,109 @@ namespace tests\units {
             Plugin::loadAllLang($plugin);
             $translation = $TRANSLATE->translate($string, $plugin, 'fr_FR');
             $this->assertEquals('ma traduction de plugin', $translation);
+        }
+
+        public static function pluginLanguageFallbackProvider(): iterable
+        {
+            // Plugin catalogs: `translated` contains French messages, `english` contains English messages.
+            yield 'Exact catalog for the requested locale' => [
+                'default_language' => 'pt_BR',
+                'catalogs' => ['pt_BR.mo' => 'translated', 'en_US.mo' => 'english'],
+                'language' => 'en_US',
+                'expected_message' => 'my plugin translation',
+                'expected_login' => 'Login from local gettext',
+            ];
+            yield 'British English fallback instead of the installation language' => [
+                'default_language' => 'pt_BR',
+                'catalogs' => ['pt_BR.mo' => 'translated', 'en_GB.mo' => 'english'],
+                'language' => 'en_US',
+                'expected_message' => 'my plugin translation',
+                'expected_login' => 'Login from local gettext',
+            ];
+            yield 'Source messages instead of the installation language' => [
+                'default_language' => 'pt_BR',
+                'catalogs' => ['pt_BR.mo' => 'translated'],
+                'language' => 'en_US',
+                'expected_message' => 'my plugin translation',
+                'expected_login' => 'Login',
+            ];
+            yield 'No fallback to another regional variant' => [
+                'default_language' => 'fr_FR',
+                'catalogs' => ['fr_FR.mo' => 'translated'],
+                'language' => 'fr_CA',
+                'expected_message' => 'my plugin translation',
+                'expected_login' => 'Login',
+            ];
+            yield 'No fallback from Traditional to Simplified Chinese' => [
+                'default_language' => 'zh_CN',
+                'catalogs' => ['zh_CN.mo' => 'translated'],
+                'language' => 'zh_TW',
+                'expected_message' => 'my plugin translation',
+                'expected_login' => 'Login',
+            ];
+            yield 'British English fallback from Traditional Chinese' => [
+                'default_language' => 'zh_CN',
+                'catalogs' => ['zh_CN.mo' => 'translated', 'en_GB.mo' => 'english'],
+                'language' => 'zh_TW',
+                'expected_message' => 'my plugin translation',
+                'expected_login' => 'Login from local gettext',
+            ];
+        }
+
+        /**
+         * @param array<string, 'translated'|'english'> $catalogs
+         */
+        #[DataProvider('pluginLanguageFallbackProvider')]
+        public function testSwitchPluginLanguage(
+            string $default_language,
+            array $catalogs,
+            string $language,
+            string $expected_message,
+            string $expected_login
+        ): void {
+            global $CFG_GLPI, $TRANSLATE;
+
+            $plugin = $this->getPluginMock();
+            $domain = $this->test_plugin_directory;
+            $fixtures = [
+                'translated' => FIXTURE_DIR . '/plugins/tester/locales/fr_FR.mo',
+                'english'    => __DIR__ . '/../local_en_GB.mo',
+            ];
+            vfsStream::create([
+                'plugins' => [
+                    $domain => [
+                        'locales' => array_map(
+                            static fn(string $fixture) => \Safe\file_get_contents($fixtures[$fixture]),
+                            $catalogs
+                        ),
+                    ],
+                ],
+            ]);
+
+            $previous_translator = $TRANSLATE;
+            $previous_session = $_SESSION;
+            $previous_default_language = $CFG_GLPI['language'];
+            try {
+                $CFG_GLPI['language'] = $default_language;
+                $TRANSLATE = new Translator();
+
+                // User initially uses the installation language.
+                $_SESSION['glpilanguage'] = $default_language;
+                $TRANSLATE->setLocale($default_language);
+                $plugin::loadLang($domain);
+                $this->assertSame('ma traduction de plugin', __('my plugin translation', $domain));
+
+                // User switches to another language.
+                $_SESSION['glpilanguage'] = $language;
+                $TRANSLATE->setLocale($language);
+                $plugin::loadLang($domain);
+                $this->assertSame($expected_message, __('my plugin translation', $domain));
+                $this->assertSame($expected_login, __('Login', $domain));
+            } finally {
+                $CFG_GLPI['language'] = $previous_default_language;
+                $_SESSION = $previous_session;
+                $TRANSLATE = $previous_translator;
+            }
         }
 
         /**
