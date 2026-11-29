@@ -3481,6 +3481,60 @@ class SearchTest extends DbTestCase
         }
     }
 
+    public function testUserListDoesNotLoadEachDisplayedUser(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $users_count = 30;
+        for ($i = 0; $i < $users_count; $i++) {
+            $user = $this->createItem(User::class, [
+                'name'      => 'user_list_n1_' . $i,
+                'firstname' => $i === 0 ? null : 'Synthetic',
+                'realname'  => $i === 0 ? null : 'Person' . $i,
+            ]);
+            if ($i === 1) {
+                // The picture field is not accepted as input, it is set by the uploaded file handling
+                $DB->update(User::getTable(), ['picture' => 'aa/user_list_n1.png'], ['id' => $user->getID()]);
+            }
+        }
+
+        $count_selects = function () use ($DB): int {
+            $result = $DB->doQuery("SHOW SESSION STATUS LIKE 'Com_select'");
+            $this->assertInstanceOf(\mysqli_result::class, $result);
+            $row = $result->fetch_assoc();
+            $this->assertIsArray($row);
+            return (int) $row['Value'];
+        };
+
+        $selects_before = $count_selects();
+        ob_start();
+        \Search::showList(User::class, [
+            'display_type' => \Search::HTML_OUTPUT,
+            'as_map'       => 0,
+            'list_limit'   => $users_count,
+            'criteria'     => [
+                [
+                    'field'      => 1,
+                    'searchtype' => 'contains',
+                    'value'      => '^user_list_n1_',
+                ],
+            ],
+        ]);
+        $html = ob_get_clean();
+        $selects = $count_selects() - $selects_before;
+
+        // The number of queries must not depend on the number of displayed users
+        $this->assertLessThan($users_count, $selects);
+
+        // The user pictures are still rendered from the search data
+        $this->assertStringContainsString('>user_list_n1_0</span>', $html);
+        $this->assertMatchesRegularExpression('/>\s*SP\s*<\/span>/', $html); // initials of "Synthetic Person"
+        $this->assertMatchesRegularExpression('/>\s*US\s*<\/span>/', $html); // initials from the login, without first and real names
+        $this->assertStringContainsString(User::getThumbnailURLForPicture('aa/user_list_n1.png'), $html);
+    }
+
     protected function testMyselfSearchCriteriaProvider(): array
     {
         $TU_USER_users_id = getItemByTypeName('User', TU_USER, true);
