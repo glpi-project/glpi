@@ -5860,12 +5860,17 @@ final class SQLProvider implements SearchProviderInterface
                     if ($html_output) {
                         $current_users_id = $data[$ID][0]['id'] ?? 0;
                         if ($current_users_id > 0) {
-                            // Build the user from the search data instead of loading it for each row
-                            $user = new User();
-                            $user->fields = ['id' => $current_users_id];
-                            foreach (['name', 'realname', 'firstname', 'picture'] as $user_field) {
-                                $value = $data[$ID][0][$user_field] ?? null;
-                                $user->fields[$user_field] = $value === Search::NULLVALUE ? null : $value;
+                            // Build the user from the search data instead of loading it for each row,
+                            // when the search option selects the fields required to render the picture
+                            $user = null;
+                            $user_fields = ['name', 'realname', 'firstname', 'picture'];
+                            if (array_diff($user_fields, array_keys($data[$ID][0])) === []) {
+                                $user = new User();
+                                $user->fields = ['id' => $current_users_id];
+                                foreach ($user_fields as $user_field) {
+                                    $value = $data[$ID][0][$user_field];
+                                    $user->fields[$user_field] = $value === Search::NULLVALUE ? null : $value;
+                                }
                             }
                             return TemplateRenderer::getInstance()->render('components/user/picture.html.twig', [
                                 'user_object'   => $user,
