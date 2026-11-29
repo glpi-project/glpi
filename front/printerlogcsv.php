@@ -43,7 +43,14 @@ use Safe\DateTime;
 Session::checkRight("printer", READ);
 
 if (isset($_GET["id"])) {
-    $printers = array_map(fn($id) => Printer::getById($id), $_GET["id"]);
+    $printers = array_map(
+        static function ($id) {
+            $printer = new Printer();
+            $printer->check($id, READ);
+            return $printer;
+        },
+        array_values((array) $_GET["id"])
+    );
     $interval = $_GET['interval'] ?? 'P1Y';
     $start = empty($_GET['start']) ? null : new DateTime($_GET['start']);
     $end = empty($_GET['end']) ? new DateTime() : new DateTime($_GET['end']);
@@ -63,7 +70,7 @@ if (isset($_GET["id"])) {
     } else {
         CsvResponse::output(
             new PrinterLogCsvExport(
-                array_shift($printers),
+                $printers[0],
                 $interval,
                 $start,
                 $end,
