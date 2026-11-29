@@ -138,7 +138,7 @@ if (
 
     if ($display && (!isset($_POST['nobutton']) || !$_POST['nobutton'])) {
         echo "<button type='submit' name='addvisibility' value='1' class='btn btn-primary ms-3'>"
-            . "<i class='ti ti-plus' aria-hidden='true'></i>"
+            . "<i class='ti ti-link' aria-hidden='true'></i>"
             . "<span>" . _sx('button', 'Add') . "</span>"
             . "</button>";
     }
