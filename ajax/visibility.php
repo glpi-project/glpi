@@ -55,7 +55,7 @@ if (
         $_POST['prefix'] = '';
     }
 
-    echo "<div class='d-flex flex-wrap align-items-center gap-2'>";
+    echo "<div class='d-flex'>";
     switch ($_POST['type']) {
         case 'User':
             $params = [
@@ -85,7 +85,7 @@ if (
             echo "<div class='visibility-item-col'>";
             Group::dropdown($params);
             echo "</div>";
-            echo "<span id='subvisibility$rand' class='visibility-subvisibility ms-3'></span>";
+            echo "<span id='subvisibility$rand'></span>";
             $display = true;
             break;
 
@@ -131,7 +131,7 @@ if (
             echo "<div class='visibility-item-col'>";
             Profile::dropdown($params);
             echo "</div>";
-            echo "<span id='subvisibility$rand' class='visibility-subvisibility ms-3'></span>";
+            echo "<span id='subvisibility$rand'></span>";
             $display = true;
             break;
     }

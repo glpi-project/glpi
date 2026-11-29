@@ -263,13 +263,11 @@
     z-index: calc(var(--glpi-zindex-modal) + 1);
 }
 
-.visibility-type-col:has(+ .visibility-item-col:not(.d-none)),
-.visibility-type-col:has(+ .visibility-target-fields:not(:empty)) {
-    .select2-selection {
-        // Merge borders with dropdown to its right
-        border-start-end-radius: 0 !important;
-        border-end-end-radius: 0 !important;
-    }
+.visibility-type-col:has(+ .visibility-item-col:not(.d-none)) .select2-selection,
+.visibility-target-form .field-container:has(> .visibility-target-fields:not(:empty)) > .select2-container .select2-selection {
+    // Merge borders with dropdown to its right
+    border-start-end-radius: 0 !important;
+    border-end-end-radius: 0 !important;
 }
 
 .visibility-item-col .select2-selection {
@@ -279,25 +277,12 @@
 }
 
 .visibility-target-form {
-    .visibility-target-fields,
-    .visibility-target-fields > .d-flex {
-        display: contents !important;
-    }
-
-    .visibility-target-fields > .d-flex > div.ms-3 {
-        margin-inline-end: 0.5rem;
-    }
-
     .visibility-item-col {
         margin-inline-start: calc(var(--tblr-border-width) * -1);
     }
 
-    .visibility-subvisibility:empty {
-        display: none;
-    }
-
-    .visibility-type-col .select2-container--focus,
-    .visibility-type-col .select2-container--open,
+    .field-container > .select2-container--focus,
+    .field-container > .select2-container--open,
     .visibility-item-col .select2-container--focus,
     .visibility-item-col .select2-container--open {
         position: relative;

@@ -34,17 +34,14 @@
 <div class="mb-3">
     <form method="post" action="{{ type|itemtype_form_path }}">
         <input type="hidden" name="{{ type|itemtype_foreign_key }}" value="{{ id }}">
-        <div class="visibility-target-form form-field row align-items-center col-12 mb-2" data-testid="form-field-_type">
-            {{ fields.label(add_target_msg, 'dropdown__type' ~ rand, {}, 'col-form-label col-auto') }}
-            <div class="col d-flex flex-wrap align-items-center row-gap-2 field-container">
-                <div class="visibility-type-col">
-                    {% do call('Dropdown::showItemTypes', ['_type', ['Entity', 'Group', 'Profile', 'User'], {
-                        'rand': rand,
-                        'value': '',
-                    }]) %}
-                </div>
-                <div id="visibility{{ rand }}" class="visibility-target-fields"></div>
-            </div>
+        <div class="d-flex flex-wrap">
+            {{ fields.dropdownItemTypes('_type', '', add_target_msg, {
+                types: ['Entity', 'Group', 'Profile', 'User'],
+                rand: rand,
+                add_field_class: 'visibility-target-form',
+                inline_add_field_html: true,
+                add_field_html: "<span id='visibility" ~ rand ~ "' class='visibility-target-fields'></span>",
+            }) }}
         </div>
         <script defer>
             (() => {
