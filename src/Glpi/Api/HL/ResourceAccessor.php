@@ -40,6 +40,7 @@ use Glpi\Api\HL\Controller\AbstractController;
 use Glpi\Api\HL\Doc as Doc;
 use Glpi\Api\HL\RSQL\RSQLException;
 use Glpi\Api\HL\Search\SearchContext;
+use Glpi\Error\ErrorHandler;
 use Glpi\Exception\Crud\CrudException;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Response;
@@ -337,6 +338,7 @@ final class ResourceAccessor
         try {
             $result = $item->update($input);
         } catch (CrudException $e) {
+            ErrorHandler::logCaughtException($e);
             return AbstractController::getCRUDErrorResponse(AbstractController::CRUD_ACTION_UPDATE);
         }
 
@@ -382,6 +384,7 @@ final class ResourceAccessor
         try {
             $items_id = $item->add($input);
         } catch (CrudException $e) {
+            ErrorHandler::logCaughtException($e);
             return AbstractController::getCRUDErrorResponse(AbstractController::CRUD_ACTION_CREATE);
         }
         [$controller, $method] = $get_route;
@@ -540,6 +543,7 @@ final class ResourceAccessor
         try {
             $result = $item->delete($input, $purge);
         } catch (CrudException $e) {
+            ErrorHandler::logCaughtException($e);
             return AbstractController::getCRUDErrorResponse(AbstractController::CRUD_ACTION_DELETE);
         }
 

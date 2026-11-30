@@ -36,6 +36,7 @@
 namespace Glpi\Controller;
 
 use CommonDBTM;
+use Glpi\Error\ErrorHandler;
 use Glpi\Exception\Crud\CrudException;
 use Glpi\Form\Form;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -212,6 +213,7 @@ class GenericAjaxCrudController extends AbstractController
         try {
             $updated = $this->item->update($input);
         } catch (CrudException $e) {
+            ErrorHandler::logCaughtException($e);
             return $this->errorReponse(500, $e->getUserMessage());
         }
 
@@ -245,6 +247,7 @@ class GenericAjaxCrudController extends AbstractController
         try {
             $deleted = $this->item->delete($input);
         } catch (CrudException $e) {
+            ErrorHandler::logCaughtException($e);
             return $this->errorReponse(500, $e->getUserMessage());
         }
 
@@ -278,6 +281,7 @@ class GenericAjaxCrudController extends AbstractController
         try {
             $restored = $this->item->restore($input);
         } catch (CrudException $e) {
+            ErrorHandler::logCaughtException($e);
             return $this->errorReponse(500, $e->getUserMessage());
         }
 
@@ -311,6 +315,7 @@ class GenericAjaxCrudController extends AbstractController
         try {
             $purged = $this->item->delete($input, true);
         } catch (CrudException $e) {
+            ErrorHandler::logCaughtException($e);
             return $this->errorReponse(500, $e->getUserMessage());
         }
 

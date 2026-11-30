@@ -305,8 +305,9 @@ trait Clonable
             } catch (AddException $e) {
                 throw new CloneException(
                     \sprintf('Cannot create the clone of the %s #%s.', static::class, $old_id),
-                    code: $e->getCode(),
-                    previous: $e
+                    $e->getUserMessage(),
+                    $e->getCode(),
+                    $e
                 );
             }
 

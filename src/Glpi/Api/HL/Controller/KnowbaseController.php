@@ -41,6 +41,7 @@ use Glpi\Api\HL\Middleware\ResultFormatterMiddleware;
 use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Route;
 use Glpi\Api\HL\RouteVersion;
+use Glpi\Error\ErrorHandler;
 use Glpi\Exception\Crud\CrudException;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
@@ -629,6 +630,7 @@ class KnowbaseController extends AbstractController
         try {
             $items_id = $item->add($input);
         } catch (CrudException $e) {
+            ErrorHandler::logCaughtException($e);
             return AbstractController::getCRUDErrorResponse(AbstractController::CRUD_ACTION_CREATE);
         }
 
