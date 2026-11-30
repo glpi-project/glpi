@@ -1195,7 +1195,7 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertSame(300000000, $networkport->fields['ifspeed']);
     }
 
-    public function testWindowsPortRenamePreservesId(): void
+    public function testWindowsPortRenamePreservesIdAndImportsNetworkCard(): void
     {
         $model = 'Broadcom NetXtreme Gigabit Ethernet';
         $old_name = $model . ' #2';
@@ -1207,6 +1207,8 @@ class NetworkCardTest extends AbstractInventoryAsset
                 <CONTROLLERS>
                   <NAME>Broadcom Ethernet controller</NAME>
                   <TYPE>{$model}</TYPE>
+                  <PRODUCTID>165f</PRODUCTID>
+                  <VENDORID>14e4</VENDORID>
                 </CONTROLLERS>
                 <NETWORKS>
                   <DESCRIPTION>{$old_name}</DESCRIPTION>
@@ -1243,5 +1245,8 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertCount(1, $network_port->find($criteria));
         $this->assertTrue($network_port->getFromDB($port_id));
         $this->assertSame('Ethernet 2', $network_port->fields['name']);
+
+        $network_card = new \Item_DeviceNetworkCard();
+        $this->assertTrue($network_card->getFromDBByCrit($criteria));
     }
 }
