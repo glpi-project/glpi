@@ -470,18 +470,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/front/domainrecord.form.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot call method getFromDB\\(\\) on CommonDBTM\\|false\\.$#',
-	'identifier' => 'method.nonObject',
-	'count' => 1,
-	'path' => __DIR__ . '/front/impactcsv.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$item of class Glpi\\\\Csv\\\\ImpactCsvExport constructor expects CommonDBTM, CommonDBTM\\|false given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/front/impactcsv.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Cannot call method getLinkURL\\(\\) on CommonDBTM\\|false\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 1,
@@ -654,12 +642,6 @@ $ignoreErrors[] = [
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/front/preference.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$printer of class Glpi\\\\Csv\\\\PrinterLogCsvExport constructor expects Printer, Printer\\|false\\|null given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/front/printerlogcsv.php',
 ];
 $ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$items_id of static method Glpi\\\\Event\\:\\:log\\(\\) expects int\\|string, int\\|false given\\.$#',
