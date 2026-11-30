@@ -2595,9 +2595,9 @@ class Entity extends CommonTreeDropdown implements
     public static function getUnreadItemsActorTypesValues(): array
     {
         return [
-            CommonITILActor::REQUESTER  => __('Requester'),
+            CommonITILActor::REQUESTER  => _n('Requester', 'Requesters', 1),
             CommonITILActor::ASSIGN  => __('Technician'),
-            CommonITILActor::OBSERVER  => __('Observer'),
+            CommonITILActor::OBSERVER  => _n('Observer', 'Observers', 1),
         ];
 
     }
