@@ -24,7 +24,7 @@ Content-Type: application/octet-stream; name="57-inline-attachment.txt"
 Content-Disposition: inline; filename="57-inline-attachment.txt"
 Content-Transfer-Encoding: base64
 
-dGVzdA==
+dW5pcXVlLWF0dGFjaG1lbnQ=
 --mix57
 Content-Type: text/html; charset=utf-8
 
