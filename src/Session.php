@@ -52,7 +52,6 @@ use function Safe\ini_get;
 use function Safe\preg_match;
 use function Safe\scandir;
 use function Safe\session_id;
-use function Safe\session_name;
 use function Safe\session_regenerate_id;
 use function Safe\session_save_path;
 use function Safe\session_start;
@@ -81,6 +80,11 @@ class Session
      * @internal
      */
     private static bool $bypass_right_checks = false;
+
+    /**
+     * Number of entities, kept for the current request by canViewAllEntities().
+     */
+    private static ?int $entities_count = null;
 
     /**
      * Destroy the current session
@@ -118,10 +122,11 @@ class Session
      * Init user session
      *
      * @param Auth $auth Auth object to init session
+     * @param bool $temporary If true, the session will not be persisted. Useful for stateless cases like the HLAPI.
      *
      * @return void
      **/
-    public static function init(Auth $auth)
+    public static function init(Auth $auth, bool $temporary = false)
     {
         global $CFG_GLPI;
 
@@ -140,21 +145,27 @@ class Session
                 $save[$t] = $_SESSION[$t];
             }
         }
-        self::destroy();
-        if (!defined('TU_USER')) { //FIXME: no idea why this fails with phpunit... :(
+        if (!$temporary) {
+            self::destroy();
+        } else {
+            // Just clear the superglobal to avoid regenerating the session ID and triggering a session being saved
+            $_SESSION = [];
+        }
+        if (!$temporary && !defined('TU_USER')) { //FIXME: no idea why this fails with phpunit... :(
             session_regenerate_id();
         }
-        self::start();
+        self::start($temporary);
         $_SESSION = $save;
         $_SESSION['valid_id'] = session_id();
         // Define default time :
         $_SESSION["glpi_currenttime"] = date("Y-m-d H:i:s");
 
-        $cookie_name = session_name() . '_rememberme';
-        if (isset($_COOKIE[$cookie_name])) {
+        $cookie_name = Auth::getRememberMeCookieName();
+        if ($auth->getAuthType() === Auth::COOKIE && isset($_COOKIE[$cookie_name])) {
+            // Session restored from the "Remember me" cookie: keep its login session UID.
             $login_session_uid = explode(':', $_COOKIE[$cookie_name])[0];
         } else {
-            // Login is not using "Remember me", so a new UID is used just for this PHP-based session for consistency.
+            // Fresh login, a new UID is used (an existing "Remember me" cookie belongs to another login session).
             $login_session_uid = bin2hex(random_bytes(8));
         }
         $_SESSION['login_session_uid'] = $login_session_uid;
@@ -181,11 +192,16 @@ class Session
                 $_SESSION["glpifirstname"]       = $auth->user->fields['firstname'];
                 $_SESSION["glpidefault_entity"]  = $auth->user->fields['entities_id'];
                 $_SESSION["glpiextauth"]         = $auth->extauth;
-                if (isset($_SESSION['phpCAS']['user'])) {
-                    $_SESSION["glpiauthtype"]     = Auth::CAS;
+                $_SESSION["glpiauthtype"]        = $auth->getAuthType();
+                if ($_SESSION["glpiauthtype"] === Auth::COOKIE) {
+                    // Keep the method the user originally logged in with
+                    $_SESSION["glpiauthtype"] = SessionTracker::getLoginSessionAuthType(
+                        $_SESSION['login_session_uid'],
+                        $auth->user->getID()
+                    );
+                }
+                if ($_SESSION["glpiauthtype"] === Auth::CAS) {
                     $_SESSION["glpiextauth"]      = 0;
-                } else {
-                    $_SESSION["glpiauthtype"]     = $auth->user->fields['authtype'];
                 }
                 $_SESSION["glpi_use_mode"]       = $auth->user->fields['use_mode'];
                 $_SESSION["glpi_plannings"]      = importArrayFromDB($auth->user->fields['plannings']);
@@ -244,11 +260,13 @@ class Session
                     return;
                 }
 
-                $session_recorded = SessionTracker::recordNewSession($auth);
-                if (!$session_recorded) {
-                    self::destroy();
-                    $auth->auth_succeded = false;
-                    $auth->addToError(__("An error occurred while creating your session. Please try again."));
+                if (!$temporary) {
+                    $session_recorded = SessionTracker::recordNewSession($auth);
+                    if (!$session_recorded) {
+                        self::destroy();
+                        $auth->auth_succeded = false;
+                        $auth->addToError(__("An error occurred while creating your session. Please try again."));
+                    }
                 }
             } else {
                 $auth->auth_succeded = false;
@@ -281,11 +299,13 @@ class Session
     /**
      * Start the GLPI php session
      *
+     * @param bool $temporary If true, the session will not be persisted. Useful for stateless cases like the HLAPI.
+     *
      * @return void
      **/
-    public static function start()
+    public static function start(bool $temporary = false)
     {
-        if (session_status() === PHP_SESSION_NONE) {
+        if (!$temporary && session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
@@ -348,6 +368,10 @@ class Session
      **/
     public static function isMultiEntitiesMode()
     {
+        // No login refreshes an anonymous session, so do not cache the mode for it.
+        if (!isset($_SESSION['glpiID'])) {
+            return countElementsInTable("glpi_entities") > 1;
+        }
 
         if (!isset($_SESSION['glpi_multientitiesmode'])) {
             if (countElementsInTable("glpi_entities") > 1) {
@@ -371,8 +395,22 @@ class Session
     public static function canViewAllEntities()
     {
         // Command line can see all entities
-        return (isCommandLine()
-              || ((countElementsInTable("glpi_entities")) == count($_SESSION["glpiactiveentities"] ?? [])));
+        if (isCommandLine()) {
+            return true;
+        }
+
+        // Called for each user displayed in a timeline: count the entities once per request.
+        self::$entities_count ??= countElementsInTable(Entity::getTable());
+
+        return self::$entities_count === count($_SESSION["glpiactiveentities"] ?? []);
+    }
+
+    /**
+     * Forget the number of entities kept by canViewAllEntities(), to be called when an entity is added or purged.
+     */
+    public static function clearEntitiesCountCache(): void
+    {
+        self::$entities_count = null;
     }
 
 
@@ -1734,71 +1772,6 @@ class Session
     }
 
     /**
-     * Get new CSRF token
-     *
-     * @param bool $standalone
-     *    Generates a standalone token that will not be shared with other component of current request.
-     *
-     * @since 0.83.3
-     * @deprecated Csrf protection is now handled without tokens.
-     *
-     * @return string
-     **/
-    public static function getNewCSRFToken(bool $standalone = false)
-    {
-        Toolbox::deprecated("Csrf protection is now handled without tokens.");
-        return "";
-    }
-
-    /**
-     * Clean expired CSRF tokens
-     *
-     * @since 0.83.3
-     * @deprecated Csrf protection is now handled without tokens.
-     *
-     * @return void
-     **/
-    public static function cleanCSRFTokens()
-    {
-        Toolbox::deprecated("Csrf protection is now handled without tokens.");
-    }
-
-    /**
-     * Validate that the page has a CSRF token in the POST data
-     * and that the token is legit/not expired.  If the token is valid
-     * it will be removed from the list of valid tokens.
-     *
-     * @since 0.83.3
-     * @deprecated Csrf protection is now handled without tokens.
-     *
-     * @param array<string, mixed> $data           $_POST data
-     * @param bool  $preserve_token Whether to preserve token after it has been validated.
-     *
-     * @return bool
-     **/
-    public static function validateCSRF($data, bool $preserve_token = false)
-    {
-        Toolbox::deprecated("Csrf protection is now handled without tokens.");
-        return true;
-    }
-
-    /**
-     * Check CSRF data
-     *
-     * @since 0.84.2
-     * @deprecated Csrf protection is now handled without tokens.
-     *
-     * @param array<string, mixed> $data           $_POST data
-     * @param bool  $preserve_token Whether to preserve token after it has been validated.
-     *
-     * @return void
-     **/
-    public static function checkCSRF($data, bool $preserve_token = false)
-    {
-        Toolbox::deprecated("Csrf protection is now handled without tokens.");
-    }
-
-    /**
      * Get new IDOR token
      * This token validates the itemtype used by an ajax request is the one asked by a dropdown.
      * So, we avoid IDOR request where an attacker asks for another itemtype
@@ -1872,24 +1845,59 @@ class Session
                 }
             }
 
-            // check all stored data for the IDOR token are present (and identical) in the posted data
+            // Only check data already present in the IDOR token data.
+            $checked_data = array_filter(
+                $data,
+                static fn($key) => in_array($key, array_keys($idor_data), true),
+                ARRAY_FILTER_USE_KEY
+            );
+
+            // Check that data stored in IDOR token has not be altered in the posted data.
             $match_expected = function ($expected, $given) use (&$match_expected) {
                 if (is_array($expected)) {
                     if (!is_array($given)) {
                         return false;
                     }
+
+                    if (count($expected) !== count($given)) {
+                        return false;
+                    }
+
                     foreach ($expected as $key => $value) {
                         if (!array_key_exists($key, $given) || !$match_expected($value, $given[$key])) {
                             return false;
                         }
                     }
                     return true;
-                } else {
-                    return $expected == $given;
                 }
+
+                if ($expected === null) {
+                    return $given === null;
+                }
+
+                if (!is_scalar($given)) {
+                    // non scalar values are not expected
+                    return false;
+                }
+
+                if (in_array($expected, [true, false, 1, 0, "1", "0"], true)) {
+                    return in_array($given, [true, false, 1, 0, "1", "0"], true)
+                        && (bool) $expected === (bool) $given;
+                }
+
+                if (is_int($expected)) {
+                    return (is_int($given) || (is_string($given) && preg_match('/^-?\d+$/', $given) === 1))
+                        && $expected === (int) $given;
+                }
+
+                if (is_float($expected)) {
+                    return is_numeric($given)
+                        && $expected === floatval($given);
+                }
+                return $expected === (string) $given;
             };
 
-            return $match_expected($idor_data, $data);
+            return $match_expected($idor_data, $checked_data);
         }
 
         return false;
@@ -2068,6 +2076,8 @@ class Session
         $auth = new Auth();
         $auth->auth_succeded = true;
         $auth->user = $user;
+        // The session is still the one opened by the impersonator
+        $auth->setAuthType($_SESSION['glpiauthtype'] ?? Auth::NOT_YET_AUTHENTIFIED);
         Session::init($auth);
 
         // The impersonated user must not inherit the impersonator's re-authentication token
@@ -2114,6 +2124,7 @@ class Session
         $auth = new Auth();
         $auth->auth_succeded = true;
         $auth->user = $user;
+        $auth->setAuthType($_SESSION['glpiauthtype'] ?? Auth::NOT_YET_AUTHENTIFIED);
         Session::init($auth);
 
         // Restore previous user values
@@ -2349,10 +2360,10 @@ class Session
         self::destroy();
 
         // Remove remember me token and cookie
-        $cookie_name = session_name() . '_rememberme';
+        $cookie_name = Auth::getRememberMeCookieName();
         if (is_numeric($users_id) && isset($_COOKIE[$cookie_name])) {
             [$token_uid] = explode(':', $_COOKIE[$cookie_name]);
-            if (!empty($token_uid)) {
+            if (!empty($token_uid) && !$DB->isReplica()) {
                 $DB->delete('glpi_usertokens', [
                     'users_id' => $users_id,
                     'token_uid' => $token_uid,

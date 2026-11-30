@@ -62,6 +62,10 @@
                     {{ fields.sliderField('enabled_inventory', config['enabled_inventory'], __('Inventory enabled'),
                         field_options|merge({
                             id: 'enabled_inventory_header',
+                            additional_attributes: {
+                                'aria-controls': 'bloc_enabled',
+                                'aria-expanded': config['enabled_inventory'] ? 'true' : 'false',
+                            },
                         })) }}
                     </div>
                 </div>
@@ -78,7 +82,7 @@
             </div>
             <div class="card-body">
                 <div class="row">
-                    {{ fields.dropdownArrayField('auth_required', config['auth_required'], auth_required_options, __('Authorization header'),
+                    {{ fields.dropdownArrayField('auth_required', config['auth_required']|default(''), auth_required_options, __('Authorization header'),
                         field_options|merge({
                             required: true,
                         })) }}
@@ -112,7 +116,7 @@
                     </div>
                 </div>
                 <div id="basic_auth_fields" class="row" style="display: none;">
-                    {{ fields.textField('basic_auth_login', config['basic_auth_login'], __('Login'),
+                    {{ fields.textField('basic_auth_login', config['basic_auth_login']|default(''), __('Login'),
                         field_options|merge({
                             required: true
                         })) }}
@@ -279,7 +283,7 @@
 
     </div>{# end #bloc_enabled #}
 
-    <script>
+    <script nonce="{{ csp_nonce() }}">
         (function () {
             function toggleAuthInputs() {
                 const value = $('[name="auth_required"]').val();
@@ -294,6 +298,7 @@
             function toggleEnabled() {
                 const enabled = $('[name="enabled_inventory"]').is(':checked');
                 $('#bloc_enabled').toggle(enabled);
+                $('#enabled_inventory_header').attr('aria-expanded', enabled ? 'true' : 'false');
             }
 
             function toggleStaleAgentStatus() {

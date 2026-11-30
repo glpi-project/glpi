@@ -1538,6 +1538,8 @@ CREATE TABLE `glpi_contracts` (
   `template_name` varchar(255) DEFAULT NULL,
   `is_template` tinyint NOT NULL DEFAULT '0',
   `states_id` int unsigned NOT NULL DEFAULT '0',
+  `users_id_tech` int unsigned NOT NULL DEFAULT '0',
+  `groups_id_tech` int unsigned NOT NULL DEFAULT '0',
   `date_mod` timestamp NULL DEFAULT NULL,
   `date_creation` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -1553,6 +1555,8 @@ CREATE TABLE `glpi_contracts` (
   KEY `use_saturday` (`use_saturday`),
   KEY `alert` (`alert`),
   KEY `states_id` (`states_id`),
+  KEY `users_id_tech` (`users_id_tech`),
+  KEY `groups_id_tech` (`groups_id_tech`),
   KEY `date_mod` (`date_mod`),
   KEY `date_creation` (`date_creation`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
@@ -6427,6 +6431,7 @@ CREATE TABLE `glpi_queuednotifications` (
   `attach_documents` tinyint NOT NULL DEFAULT '0',
   `itemtype_trigger` varchar(255) DEFAULT NULL,
   `items_id_trigger` int unsigned NOT NULL DEFAULT '0',
+  `is_body_encrypted` tinyint NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   KEY `item` (`itemtype`,`items_id`,`notificationtemplates_id`),
   KEY `is_deleted` (`is_deleted`),
@@ -6889,6 +6894,21 @@ CREATE TABLE `glpi_slas` (
   KEY `date_creation` (`date_creation`),
   KEY `calendars_id` (`calendars_id`),
   KEY `slms_id` (`slms_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
+### Dump table glpi_slastatuses
+
+DROP TABLE IF EXISTS `glpi_slastatuses`;
+CREATE TABLE `glpi_slastatuses` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) DEFAULT NULL,
+  `comment` text,
+  `date_creation` timestamp NULL DEFAULT NULL,
+  `date_mod` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `name` (`name`),
+  KEY `date_creation` (`date_creation`),
+  KEY `date_mod` (`date_mod`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 
 ### Dump table glpi_olas
@@ -7526,6 +7546,7 @@ CREATE TABLE `glpi_tickets` (
   `slas_id_ttr` int unsigned NOT NULL DEFAULT '0',
   `slas_id_tto` int unsigned NOT NULL DEFAULT '0',
   `slalevels_id_ttr` int unsigned NOT NULL DEFAULT '0',
+  `slastatuses_id` int unsigned NOT NULL DEFAULT '0',
   `time_to_resolve` timestamp NULL DEFAULT NULL,
   `time_to_own` timestamp NULL DEFAULT NULL,
   `begin_waiting_date` timestamp NULL DEFAULT NULL,
@@ -7559,6 +7580,7 @@ CREATE TABLE `glpi_tickets` (
   KEY `time_to_resolve` (`time_to_resolve`),
   KEY `time_to_own` (`time_to_own`),
   KEY `slalevels_id_ttr` (`slalevels_id_ttr`),
+  KEY `slastatuses_id` (`slastatuses_id`),
   KEY `users_id_lastupdater` (`users_id_lastupdater`),
   KEY `type` (`type`),
   KEY `itilcategories_id` (`itilcategories_id`),
@@ -8780,6 +8802,11 @@ CREATE TABLE `glpi_pdus` (
   `pdumodels_id` int unsigned DEFAULT NULL,
   `users_id` int unsigned NOT NULL DEFAULT '0',
   `users_id_tech` int unsigned NOT NULL DEFAULT '0',
+  `sysdescr` text,
+  `last_inventory_update` timestamp NULL DEFAULT NULL,
+  `snmpcredentials_id` int unsigned NOT NULL DEFAULT '0',
+  `autoupdatesystems_id` int unsigned NOT NULL DEFAULT '0',
+  `is_dynamic` tinyint NOT NULL DEFAULT '0',
   `is_template` tinyint NOT NULL DEFAULT '0',
   `template_name` varchar(255) DEFAULT NULL,
   `is_deleted` tinyint NOT NULL DEFAULT '0',
@@ -8803,6 +8830,26 @@ CREATE TABLE `glpi_pdus` (
   KEY `manufacturers_id` (`manufacturers_id`),
   KEY `pdutypes_id` (`pdutypes_id`),
   KEY `date_creation` (`date_creation`),
+  KEY `date_mod` (`date_mod`),
+  KEY `snmpcredentials_id` (`snmpcredentials_id`),
+  KEY `autoupdatesystems_id` (`autoupdatesystems_id`),
+  KEY `is_dynamic` (`is_dynamic`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
+DROP TABLE IF EXISTS `glpi_plugtypes`;
+CREATE TABLE `glpi_plugtypes` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `entities_id` int unsigned NOT NULL DEFAULT '0',
+  `is_recursive` tinyint NOT NULL DEFAULT '0',
+  `name` varchar(255) DEFAULT NULL,
+  `comment` text,
+  `date_creation` timestamp NULL DEFAULT NULL,
+  `date_mod` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `entities_id` (`entities_id`),
+  KEY `is_recursive` (`is_recursive`),
+  KEY `name` (`name`),
+  KEY `date_creation` (`date_creation`),
   KEY `date_mod` (`date_mod`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 
@@ -8811,12 +8858,17 @@ CREATE TABLE `glpi_plugs` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
   `name` varchar(255) DEFAULT NULL,
   `custom_name` varchar(255) DEFAULT NULL,
+  `number` int NOT NULL DEFAULT '0',
+  `plugtypes_id` int unsigned NOT NULL DEFAULT '0',
   `itemtype_main` varchar(255) DEFAULT NULL,
   `items_id_main` int unsigned NOT NULL DEFAULT '0',
   `itemtype_asset` varchar(255) NOT NULL DEFAULT '',
   `items_id_asset` int unsigned NOT NULL DEFAULT '0',
+  `autoupdatesystems_id` int unsigned NOT NULL DEFAULT '0',
+  `is_dynamic` tinyint NOT NULL DEFAULT '0',
   `entities_id` int unsigned NOT NULL DEFAULT '0',
   `is_recursive` tinyint NOT NULL DEFAULT '0',
+  `is_deleted` tinyint NOT NULL DEFAULT '0',
   `comment` text,
   `date_mod` timestamp NULL DEFAULT NULL,
   `date_creation` timestamp NULL DEFAULT NULL,
@@ -8824,8 +8876,12 @@ CREATE TABLE `glpi_plugs` (
   KEY `name` (`name`),
   KEY `asset_item` (`itemtype_asset`, `items_id_asset`),
   KEY `main_item` (`itemtype_main`, `items_id_main`),
+  KEY `autoupdatesystems_id` (`autoupdatesystems_id`),
+  KEY `is_dynamic` (`is_dynamic`),
+  KEY `plugtypes_id` (`plugtypes_id`),
   KEY `entities_id` (`entities_id`),
   KEY `is_recursive` (`is_recursive`),
+  KEY `is_deleted` (`is_deleted`),
   KEY `date_mod` (`date_mod`),
   KEY `date_creation` (`date_creation`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
@@ -10022,6 +10078,7 @@ CREATE TABLE `glpi_oauth_access_tokens` (
    `user_identifier` varchar(255) DEFAULT NULL,
    `scopes` text DEFAULT NULL,
    `ip_address` varchar(45) DEFAULT NULL,
+   `user_agent` varchar(512) DEFAULT NULL,
    PRIMARY KEY (`identifier`),
    UNIQUE KEY `uuid` (`uuid`),
    KEY `client` (`client`)
@@ -10319,6 +10376,13 @@ CREATE TABLE `glpi_assets_assets` (
   `date_creation` timestamp NULL DEFAULT NULL,
   `date_mod` timestamp NULL DEFAULT NULL,
   `last_inventory_update` timestamp NULL DEFAULT NULL,
+  `last_boot` timestamp NULL DEFAULT NULL,
+  `sysdescr` text,
+  `snmpcredentials_id` int unsigned NOT NULL DEFAULT '0',
+  `ram` int unsigned DEFAULT NULL,
+  `cpu` int NOT NULL DEFAULT '0',
+  `uptime` varchar(255) DEFAULT NULL,
+  `last_pages_counter` int NOT NULL DEFAULT '0',
   `custom_fields` json,
   PRIMARY KEY (`id`),
   KEY `assets_assetdefinitions_id` (`assets_assetdefinitions_id`),
@@ -10338,7 +10402,8 @@ CREATE TABLE `glpi_assets_assets` (
   KEY `is_dynamic` (`is_dynamic`),
   KEY `autoupdatesystems_id` (`autoupdatesystems_id`),
   KEY `date_creation` (`date_creation`),
-  KEY `date_mod` (`date_mod`)
+  KEY `date_mod` (`date_mod`),
+  KEY `snmpcredentials_id` (`snmpcredentials_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 
 DROP TABLE IF EXISTS `glpi_assets_assetmodels`;

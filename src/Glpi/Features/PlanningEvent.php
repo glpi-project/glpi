@@ -43,6 +43,7 @@ use Entity;
 use ExtraVisibilityCriteria;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\RichText\RichText;
 use Glpi\Toolbox\ArrayNormalizer;
 use Group_User;
@@ -179,7 +180,7 @@ trait PlanningEvent
         }
 
         // set new date.
-        $input["date"] = $_SESSION["glpi_currenttime"];
+        $input["date"] = Session::getCurrentTime();
 
         // encode rrule
         if (isset($input['rrule']) && is_array($input['rrule'])) {
@@ -486,7 +487,7 @@ trait PlanningEvent
                     'OR' => [
                         "$table.users_id" => $who,
                         QueryFunction::jsonContains(
-                            "$table.users_id_guests",
+                            new QueryIdentifier("$table.users_id_guests"),
                             new QueryExpression($DB::quoteValue((int) $who)),
                             '$'
                         ),
@@ -680,6 +681,18 @@ trait PlanningEvent
             $events += $events_toadd;
         }
 
+        return static::translatePlanningEvents($events);
+    }
+
+    /**
+     * Apply the translations of the current language to the planning events.
+     *
+     * @param array<array<string, mixed>> $events
+     *
+     * @return array<array<string, mixed>>
+     */
+    protected static function translatePlanningEvents(array $events): array
+    {
         return $events;
     }
 
@@ -798,8 +811,12 @@ trait PlanningEvent
             'value'     => strtolower($rrule['freq'] ?? ""),
             'rand'      => $rand,
             'display'   => false,
-            'on_change' => "$(\"#toggle_ar\").toggle($(\"#dropdown_rrule_freq_$rand\").val().length > 0)",
         ]);
+        $out .= Html::scriptBlock("
+            \$('#dropdown_rrule_freq_$rand').on('change', function() {
+                \$('#toggle_ar').toggle(this.value.length > 0);
+            });
+        ");
 
         $byday = $rrule['byday'] ?? [];
         if (!is_array($byday)) {
@@ -819,12 +836,13 @@ trait PlanningEvent
                         ? "none" : "table";
 
         $out .= "<span id='toggle_ar' style='display: $display_tar'>";
-        $out .= "<a class='btn btn-primary'
-                 title='" . __("Personalization") . "'
-                 onclick='$(\"#advanced_repetition$rand\").toggle()'>
+        $out .= "<button type='button' class='btn btn-primary'
+                 title='" . __s("Personalization") . "' aria-label='" . __s("Personalization") . "'
+                 data-bs-toggle='collapse' data-bs-target='#advanced_repetition$rand'
+                 aria-expanded='" . ($display_ar === 'none' ? 'false' : 'true') . "' aria-controls='advanced_repetition$rand'>
                  <i class='ti ti-settings' aria-hidden='true'></i>
-              </a>";
-        $out .= "<div id='advanced_repetition$rand' style='display: $display_ar; max-width: 23'>";
+              </button>";
+        $out .= "<div id='advanced_repetition$rand' class='collapse" . ($display_ar === 'none' ? '' : ' show') . "'>";
 
         $out .= "<div class='field'>";
         $out .= "<label for='dropdown_interval$rand'>" . __s("Interval") . "</label>";

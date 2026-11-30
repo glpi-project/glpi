@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\CalDAV\Backend\Calendar;
 use Glpi\DBAL\QueryFunction;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Features\PlanningEvent;
 use Glpi\RichText\RichText;
 use Glpi\Toolbox\HttpClient;
@@ -228,7 +229,7 @@ class Planning extends CommonGLPI
         if ($item::class === self::class) {
             switch ($tabnum) {
                 case 1: // all
-                    self::showPlanning($_SESSION['glpiID']);
+                    self::showPlanning(Session::getLoginUserID());
                     break;
             }
         }
@@ -734,7 +735,7 @@ JAVASCRIPT;
         // new user in planning, init session
         if (!isset($_SESSION['glpi_plannings']['filters'])) {
             $_SESSION['glpi_plannings']['filters']   = [];
-            $_SESSION['glpi_plannings']['plannings'] = ['user_' . $_SESSION['glpiID'] => [
+            $_SESSION['glpi_plannings']['plannings'] = ['user_' . Session::getLoginUserID() => [
                 'color'   => self::getPaletteColor('bg', 0),
                 'display' => true,
                 'type'    => 'user',
@@ -945,7 +946,7 @@ JAVASCRIPT;
                     display_emptychoice: true,
                     rand: rand
                 }) }}
-                <script>
+                <script nonce="{{ csp_nonce() }}">
                     $(() => {
                         $('#dropdown_planning_type{{ rand }}').on('change', function() {
                             const planning_type = $(this).val();
@@ -1121,9 +1122,17 @@ TWIG, $twig_params);
      */
     public static function editEventForm($params = [])
     {
+        global $CFG_GLPI;
+
+        if (!in_array($params['itemtype'] ?? null, $CFG_GLPI['planning_types'], true)) {
+            throw new AccessDeniedHttpException();
+        }
+
         $item = getItemForItemtype($params['itemtype']);
         if ($item instanceof CommonDBTM) {
-            $item->getFromDB((int) $params['id']);
+            if (!$item->can((int) $params['id'], READ)) {
+                throw new AccessDeniedHttpException();
+            }
             $url = $item->getLinkURL();
 
             $rand = mt_rand();
@@ -1134,7 +1143,14 @@ TWIG, $twig_params);
             ];
             if (isset($params['parentitemtype'])) {
                 $options['parent'] = getItemForItemtype($params['parentitemtype']);
-                $options['parent']->getFromDB($params['parentid']);
+                // The parent must be the item's own parent, and be readable
+                if (
+                    !($options['parent'] instanceof CommonDBTM)
+                    || (int) ($item->fields[$options['parent']::getForeignKeyField()] ?? 0) !== (int) $params['parentid']
+                    || !$options['parent']->can((int) $params['parentid'], READ)
+                ) {
+                    throw new AccessDeniedHttpException();
+                }
                 $url = $options['parent']->getLinkURL();
             }
 
@@ -1299,7 +1315,7 @@ TWIG, $twig_params);
                 display_emptychoice: true,
                 rand: rand
             }) }}
-            <script>
+            <script nonce="{{ csp_nonce() }}">
                 $(() => {
                     $('#dropdown_itemtype{{ rand }}').on('change', function() {
                         const current_itemtype = $(this).val();
@@ -1646,7 +1662,7 @@ TWIG, $twig_params);
     public static function savePlanningsInDB()
     {
         $user = new User();
-        $user->update(['id' => $_SESSION['glpiID'],
+        $user->update(['id' => Session::getLoginUserID(),
             'plannings' => exportArrayToDB($_SESSION['glpi_plannings']),
         ]);
     }
@@ -1680,6 +1696,9 @@ TWIG, $twig_params);
                 $param[$key] = $val;
             }
         }
+
+        // `genical` is reserved to the iCal export (see generateIcal()) and alters the session rights.
+        $param['genical'] = false;
 
         $timezone = new DateTimeZone(date_default_timezone_get());
         $time_begin = strtotime($param['start']) - $timezone->getOffset(new DateTime($param['start']));

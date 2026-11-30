@@ -51,7 +51,6 @@ use DomainRecord;
 use Dropdown;
 use Entity;
 use Glpi\Asset\AssetDefinitionManager;
-use Glpi\Cache\CacheManager;
 use Glpi\Config\ConfigContainer;
 use Glpi\Dashboard\Dashboard;
 use Glpi\Dashboard\Grid;
@@ -111,12 +110,6 @@ class GLPITestCase extends TestCase
         // Ensure cache is clear
         global $GLPI_CACHE;
         $GLPI_CACHE->clear();
-
-        // Some tests might change the current language, thus storing some
-        // translations in the cache
-        $manager = new CacheManager();
-        $cache = $manager->getTranslationsCacheInstance();
-        $cache->clear();
 
         // Init log handler
         global $PHPLOGGER;
@@ -240,7 +233,10 @@ class GLPITestCase extends TestCase
     {
         $method = new ReflectionMethod($instance, $methodName);
 
-        return $method->invoke(is_string($instance) ? null : $instance, ...$args);
+        return $method->invoke(
+            $method->isStatic() ? null : $instance,
+            ...$args
+        );
     }
 
     /**
@@ -550,6 +546,7 @@ class GLPITestCase extends TestCase
         CommonDBTM::clearSearchOptionCache();
         SearchOption::clearSearchOptionCache();
         Dropdown::resetItemtypesStaticCache();
+        Session::clearEntitiesCountCache();
 
         // Reboot assets definitions
         AssetDefinitionManager::unsetInstance();

@@ -49,6 +49,7 @@ use Glpi\Plugin\Hooks;
 use Glpi\System\Diagnostic\SourceCodeIntegrityChecker;
 use Glpi\System\RequirementsManager;
 use Glpi\Toolbox\ArrayNormalizer;
+use Glpi\Toolbox\Filesystem;
 use Glpi\UI\ThemeManager;
 use Safe\Exceptions\OpcacheException;
 
@@ -209,6 +210,24 @@ class Config extends CommonDBTM
             }
         }
 
+        // Check CAS certificate file path validity.
+        if (
+            isset($input['cas_certificate_filepath'])
+            && $input['cas_certificate_filepath'] !== ''
+            && (
+                !Filesystem::isFilepathSafe($input['cas_certificate_filepath'])
+                || !is_file($input['cas_certificate_filepath'])
+                || !is_readable($input['cas_certificate_filepath'])
+            )
+        ) {
+            Session::addMessageAfterRedirect(
+                __s('The CAS certificate file path is not valid.'),
+                false,
+                ERROR
+            );
+            return false;
+        }
+
         if (isset($input['ssologout_url']) && !empty($input['ssologout_url'])) {
             if (!Toolbox::isValidWebUrl($input['ssologout_url'])) {
                 Session::addMessageAfterRedirect(__s('Invalid SSO logout URL.'), false, ERROR);
@@ -367,7 +386,7 @@ class Config extends CommonDBTM
             $enforced = $input['2fa_enforced'] ?? $CFG_GLPI['2fa_enforced'];
             $grace_period = $input['2fa_grace_days'] ?? $CFG_GLPI['2fa_grace_days'];
             if ($enforced && $grace_period > 0) {
-                $input['2fa_grace_date_start'] = $_SESSION['glpi_currenttime'];
+                $input['2fa_grace_date_start'] = Session::getCurrentTime();
             } else {
                 $input['2fa_grace_date_start'] = null;
             }
@@ -598,10 +617,8 @@ class Config extends CommonDBTM
 
         // Options just for new API
         $api_versions = Router::getAPIVersions();
-        $legacy_version = array_filter($api_versions, static fn($version) => $version['api_version'] === '1');
-        $legacy_version = reset($legacy_version);
-        $current_version = array_filter($api_versions, static fn($version) => $version['version'] === Router::API_VERSION);
-        $current_version = reset($current_version);
+        $legacy_version = array_values(array_filter($api_versions, static fn($version) => $version['api_version'] === '1'))[0];
+        $current_version = array_values(array_filter($api_versions, static fn($version) => $version['version'] === Router::API_VERSION))[0];
         $getting_started_doc = $current_version['endpoint'] . '/getting-started';
         $endpoint_doc = $current_version['endpoint'] . '/doc';
 
@@ -792,7 +809,7 @@ class Config extends CommonDBTM
     {
         global $CFG_GLPI, $DB;
 
-        $oldlang = $_SESSION['glpilanguage'];
+        $oldlang = Session::getLanguage();
         // Keep this, for some function call which still use translation (ex showAllReplicateDelay)
         Session::loadLanguage('en_GB');
 
@@ -1527,9 +1544,9 @@ class Config extends CommonDBTM
         }
 
         //reload config for logged user
-        if ($_SESSION['glpiID'] ?? false) {
+        if (Session::getLoginUserID()) {
             $user = new User();
-            if ($user->getFromDB($_SESSION['glpiID'])) {
+            if ($user->getFromDB(Session::getLoginUserID())) {
                 $user->loadPreferencesInSession();
             }
         }
@@ -1716,7 +1733,7 @@ class Config extends CommonDBTM
             // As passwords will now expire, consider that "now" is the reference date of expiration delay
             $DB->update(
                 User::getTable(),
-                ['password_last_update' => $_SESSION['glpi_currenttime']],
+                ['password_last_update' => Session::getCurrentTime()],
                 ['authtype' => Auth::DB_GLPI]
             );
 

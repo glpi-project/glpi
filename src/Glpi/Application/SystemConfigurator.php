@@ -138,8 +138,8 @@ final class SystemConfigurator
                     // Webhook::class,     // Requests to webhooks endpoints
                 ],
                 'GLPI_DISALLOWED_UPLOADS_PATTERN' => '/\.(php\d*|phar)$/i', // Prevent upload of any PHP file / PHP archive; can be set to an empty value to allow every files
-                'GLPI_TRUSTED_REVERSE_PROXIES' => [], // List of known/trusted reverse proxies IP addresses (used for correct client IP detection)
-                'GLPI_REVERSE_PROXY_HEADERS' => ['Forwarded', 'X-Forwarded-For'], // Headers to check to get client IP from reverse proxy in order left to right.
+                'GLPI_TRUSTED_REVERSE_PROXIES' => [], // List of known/trusted reverse proxies IPs or CIDR ranges (used for correct client IP detection)
+                'GLPI_REVERSE_PROXY_HEADERS' => ['X-Forwarded-For'], // Headers to trust when sent by a trusted reverse proxy (`Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port` or `X-Forwarded-Prefix`)
 
                 // Constants related to GLPI Project / GLPI Network external services
                 'GLPI_TELEMETRY_URI'                => 'https://telemetry.glpi-project.org', // Telemetry project URL
@@ -335,7 +335,9 @@ final class SystemConfigurator
         // Force session cookie name.
         // The cookie name contains the root dir + HTTP host + HTTP port to ensure that it is unique
         // for every GLPI instance, enven if they are served by the same server (mostly for dev envs).
-        session_name('glpi_' . \hash('sha512', $this->root_dir . ($_SERVER['HTTP_HOST'] ?? '') . ($_SERVER['SERVER_PORT'] ?? '')));
+        // It also contains the GLPI version, to prevent reusing a session created by another GLPI version
+        // (e.g. a session opened on a previous install served from the same path).
+        session_name('glpi_' . \hash('sha512', $this->root_dir . ($_SERVER['HTTP_HOST'] ?? '') . ($_SERVER['SERVER_PORT'] ?? '') . GLPI_VERSION));
     }
 
     private function initLogger(): void

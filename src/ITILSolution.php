@@ -222,6 +222,15 @@ class ITILSolution extends CommonDBChild
 
         $this->item = $parent_item;
 
+        if (!$this->item->checkRequiredFieldsFilled()) {
+            Session::addMessageAfterRedirect(
+                __s('Mandatory fields are not filled.'),
+                false,
+                ERROR
+            );
+            return false;
+        }
+
         // Handle template
         if (isset($input['_solutiontemplates_id'])) {
             $template = new SolutionTemplate();
@@ -285,7 +294,7 @@ class ITILSolution extends CommonDBChild
             //Accepted; store user and date
             if ($status == CommonITILValidation::ACCEPTED) {
                 $input['users_id_approval'] = Session::getLoginUserID();
-                $input['date_approval'] = $_SESSION["glpi_currenttime"];
+                $input['date_approval'] = Session::getCurrentTime();
             }
 
             $input['status'] = $status;

@@ -38,6 +38,7 @@ use Glpi\CalDAV\Contracts\CalDAVCompatibleItemInterface;
 use Glpi\CalDAV\Traits\VobjectConverterTrait;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Features\CloneMapper;
 use Glpi\Features\PlanningEvent;
@@ -362,11 +363,15 @@ class ProjectTask extends CommonDBChild implements CalDAVCompatibleItemInterface
                     $type
                 );
                 foreach ($ids as $id) {
-                    $taskteam->add([
+                    $team_input = [
                         'projecttasks_id' => $this->fields['id'],
                         'itemtype'        => $type,
                         'items_id'        => $id,
-                    ]);
+                    ];
+                    if (isset($this->input['_disablenotif'])) {
+                        $team_input['_disablenotif'] = true;
+                    }
+                    $taskteam->add($team_input);
                 }
             }
         }
@@ -962,7 +967,7 @@ class ProjectTask extends CommonDBChild implements CalDAVCompatibleItemInterface
         $iterator = $DB->request([
             'SELECT'    => [
                 QueryFunction::sum(
-                    expression: 'glpi_tickets.actiontime',
+                    expression: new QueryIdentifier('glpi_tickets.actiontime'),
                     alias: 'duration'
                 ),
             ],
@@ -1027,7 +1032,7 @@ class ProjectTask extends CommonDBChild implements CalDAVCompatibleItemInterface
         $iterator = $DB->request([
             'SELECT'    => [
                 QueryFunction::sum(
-                    expression: 'planned_duration',
+                    expression: new QueryIdentifier('planned_duration'),
                     alias: 'duration'
                 ),
             ],
@@ -1403,6 +1408,8 @@ class ProjectTask extends CommonDBChild implements CalDAVCompatibleItemInterface
         $criteria['ORDERBY'] = [$_GET["sort"] . " $order", 'id ASC'];
 
         $canedit = $item::class === Project::class && $item->canEdit($ID);
+        // Massive actions are also available on sub-tasks list, rights are checked for each task when processing
+        $can_massive_actions = $item->canEdit($ID);
 
         switch ($item::class) {
             case Project::class:
@@ -1447,7 +1454,7 @@ TWIG, $twig_params);
                     'glpi_projecttasks'  => 'projecttasktypes_id', [
                         'AND' => [
                             'namet2.itemtype' => 'ProjectTaskType',
-                            'namet2.language' => $_SESSION['glpilanguage'],
+                            'namet2.language' => Session::getLanguage(),
                             'namet2.field'    => 'name',
                         ],
                     ],
@@ -1463,7 +1470,7 @@ TWIG, $twig_params);
                     'glpi_projectstates' => 'id', [
                         'AND' => [
                             'namet3.itemtype' => 'ProjectState',
-                            'namet3.language' => $_SESSION['glpilanguage'],
+                            'namet3.language' => Session::getLanguage(),
                             'namet3.field'    => 'name',
                         ],
                     ],
@@ -1541,7 +1548,7 @@ TWIG, $twig_params);
             ],
             'entries' => $entries,
             'total_number' => count($entries),
-            'showmassiveactions' => $canedit,
+            'showmassiveactions' => $can_massive_actions,
             'massiveactionparams' => [
                 'num_displayed' => count($entries),
                 'container'     => 'mass' . static::class . mt_rand(),
@@ -2064,7 +2071,7 @@ TWIG, $twig_params);
                     ],
                     'WHERE'           => [
                         'glpi_profiles.interface'  => 'central',
-                    ] + getEntitiesRestrictCriteria('glpi_profiles_users', '', $_SESSION['glpiactive_entity'], true),
+                    ] + getEntitiesRestrictCriteria('glpi_profiles_users', '', Session::getActiveEntity(), true),
                 ]),
             ];
         }
@@ -2085,13 +2092,13 @@ TWIG, $twig_params);
         if (isset($options['not_planned'])) {
             //not planned case
             $bdate = QueryFunction::dateSub(
-                date: $ttask_table . '.date_creation',
-                interval: new QueryExpression($DB::quoteName($ttask_table . '.planned_duration')),
+                date: new QueryIdentifier($ttask_table . '.date_creation'),
+                interval: new QueryIdentifier($ttask_table . '.planned_duration'),
                 interval_unit: 'SECOND',
             );
             $edate = QueryFunction::dateAdd(
-                date: $ttask_table . '.date_creation',
-                interval: new QueryExpression($DB::quoteName($ttask_table . '.planned_duration')),
+                date: new QueryIdentifier($ttask_table . '.date_creation'),
+                interval: new QueryIdentifier($ttask_table . '.planned_duration'),
                 interval_unit: 'SECOND',
             );
             $SELECT[] = new QueryExpression($bdate, 'notp_date');
@@ -2102,8 +2109,8 @@ TWIG, $twig_params);
                 $ttask_table . '.plan_end_date'     => null,
                 $ttask_table . '.planned_duration'  => ['>', 0],
                 //begin is replaced with creation tim minus duration
-                new QueryExpression($edate . " >= '" . $begin . "'"),
-                new QueryExpression($bdate . " <= '" . $end . "'"),
+                new QueryExpression($edate . " >= " . $DB::quoteValue($begin)),
+                new QueryExpression($bdate . " <= " . $DB::quoteValue($end)),
             ]);
         } else {
             //std case: get tasks for current view dates
@@ -2140,6 +2147,9 @@ TWIG, $twig_params);
         if (count($iterator)) {
             foreach ($iterator as $data) {
                 $task->getFromResultSet($data);
+                if (!$task->can($task->getID(), READ)) {
+                    continue;
+                }
                 if (isset($data['notp_date'])) {
                     $data['plan_start_date'] = $data['notp_date'];
                     $data['plan_end_date'] = $data['notp_edate'];
@@ -2319,7 +2329,7 @@ TWIG, $twig_params);
         $iterator = $DB->request([
             'SELECT' => [
                 QueryFunction::cast(
-                    expression: QueryFunction::avg('percent_done'),
+                    expression: QueryFunction::avg(new QueryIdentifier('percent_done')),
                     type: 'UNSIGNED',
                     alias: 'percent_done'
                 ),

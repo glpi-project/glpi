@@ -35,6 +35,7 @@
 
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
 
 class Domain_Item extends CommonDBRelation
 {
@@ -399,7 +400,7 @@ TWIG, $twig_params);
                 'glpi_domains.name AS assocName',
                 'glpi_domains.*',
                 QueryFunction::groupConcat(
-                    expression: Group_Item::getTable() . '.groups_id',
+                    expression: new QueryIdentifier(Group_Item::getTable() . '.groups_id'),
                     separator: ',',
                     alias: 'groups_id_tech',
                 ),
@@ -508,7 +509,7 @@ TWIG, $twig_params);
         ) {
             // Restrict entity for knowbase
             $entities = "";
-            $entity   = $_SESSION["glpiactive_entity"];
+            $entity   = Session::getActiveEntity();
 
             if ($item->isEntityAssign()) {
                 // Case of personal items : entity = -1 : create on active entity (Reminder case))
@@ -561,9 +562,11 @@ TWIG, $twig_params);
                             {% set domain_dropdown = call('Domain::dropdownDomains', [{
                                 entity: entities,
                                 used: used,
-                                display: false
+                                display: false,
+                                rand: rand
                             }]) %}
                             {{ fields.htmlField('', domain_dropdown, 'Domain'|itemtype_name, {
+                                id: 'dropdown_domains_id' ~ rand,
                                 helper: helper
                             }) }}
                             {{ fields.dropdownField('DomainRelation', 'domainrelations_id', constant('DomainRelation::BELONGS'), 'DomainRelation'|itemtype_name, {

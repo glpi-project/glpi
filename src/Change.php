@@ -36,7 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\ContentTemplates\Parameters\ChangeParameters;
 use Glpi\ContentTemplates\Parameters\CommonITILObjectParameters;
-use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\RichText\RichText;
 use Glpi\Search\DefaultSearchRequestInterface;
 
@@ -102,7 +102,8 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
     #[Override]
     public static function canView(): bool
     {
-        return Session::haveRightsOr(self::$rightname, [self::READALL, self::READMY]);
+        return Session::haveRightsOr(self::$rightname, [self::READALL, self::READMY])
+            || Session::haveRightsOr(ChangeValidation::$rightname, ChangeValidation::getValidateRights());
     }
 
     #[Override]
@@ -112,6 +113,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
         if (!$this->checkEntity(true)) {
             return false;
         }
+
         return (Session::haveRight(self::$rightname, self::READALL)
               || (Session::haveRight(self::$rightname, self::READMY)
                   && ($this->isUser(CommonITILActor::REQUESTER, Session::getLoginUserID())
@@ -127,7 +129,10 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
                               && $this->haveAGroup(
                                   CommonITILActor::ASSIGN,
                                   $_SESSION["glpigroups"]
-                              ))))));
+                              )))))
+              // Can validate changes (checked last as it requires a DB query)
+              || (Session::haveRightsOr(ChangeValidation::$rightname, ChangeValidation::getValidateRights())
+                  && ChangeValidation::canValidate($this->fields['id'])));
     }
 
     #[Override]
@@ -250,7 +255,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
                         $nb = countElementsInTable(
                             ['glpi_changes', 'glpi_changes_users'],
                             [
-                                'glpi_changes_users.changes_id'  => new QueryExpression(DBmysql::quoteName('glpi_changes.id')),
+                                'glpi_changes_users.changes_id'  => new QueryIdentifier('glpi_changes.id'),
                                 'glpi_changes_users.users_id'    => $item->getID(),
                                 'glpi_changes_users.type'        => CommonITILActor::REQUESTER,
                                 'glpi_changes.is_deleted'        => 0,
@@ -265,7 +270,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
                         $nb = countElementsInTable(
                             ['glpi_changes', 'glpi_changes_groups'],
                             [
-                                'glpi_changes_groups.changes_id' => new QueryExpression(DBmysql::quoteName('glpi_changes.id')),
+                                'glpi_changes_groups.changes_id' => new QueryIdentifier('glpi_changes.id'),
                                 'glpi_changes_groups.groups_id'  => $item->getID(),
                                 'glpi_changes_groups.type'       => CommonITILActor::REQUESTER,
                                 'glpi_changes.is_deleted'        => 0,
@@ -880,7 +885,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
                         'glpi_changes.users_id_recipient'   => Session::getLoginUserID(),
                         [
                             'AND' => [
-                                'glpi_changes_users.changes_id'  => 'glpi_changes.id',
+                                'glpi_changes_users.changes_id'  => new QueryIdentifier('glpi_changes.id'),
                                 'glpi_changes_users.users_id'    => Session::getLoginUserID(),
                             ],
                         ],
@@ -904,7 +909,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
             $users_id_requester = 0;
         }
 
-        $default_use_notif = Entity::getUsedConfig('is_notif_enable_default', $_SESSION['glpiactive_entity'], '', 1);
+        $default_use_notif = Entity::getUsedConfig('is_notif_enable_default', Session::getActiveEntity(), '', 1);
         return [
             '_users_id_requester'        => $users_id_requester,
             '_users_id_requester_notif'  => [
@@ -933,7 +938,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
             'urgency'                    => 3,
             'impact'                     => 3,
             'content'                    => '',
-            'entities_id'                => $_SESSION['glpiactive_entity'],
+            'entities_id'                => Session::getActiveEntity(),
             'name'                       => '',
             'itilcategories_id'          => 0,
             'actiontime'                 => 0,

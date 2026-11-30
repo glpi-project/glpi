@@ -42,6 +42,7 @@
     <div class="d-flex w-full">
         <ol
             data-breadcrumbs-container
+            data-root-title="{{ __('Service catalog') }}"
             class="breadcrumb breadcrumb-alternate"
             aria-label="{{ _n("Service catalog category", "Service catalog categories", get_plural_number()) }}"
             role="navigation"
@@ -119,7 +120,7 @@
         ) }}
     </section>
 
-    <script>
+    <script nonce="{{ csp_nonce() }}">
 
         (async function() {
             const module = await import("/js/modules/Forms/ServiceCatalogController.js");

@@ -239,7 +239,7 @@ class ObjectLock extends CommonDBTM
         global $CFG_GLPI;
 
         // to prevent double set ReadOnlyProfile
-        if (!isset($_SESSION['glpilocksavedprofile']) && isset($CFG_GLPI['lock_lockprofile'])) {
+        if (!array_key_exists('glpilocksavedprofile', $_SESSION) && isset($CFG_GLPI['lock_lockprofile'])) {
             if (!self::$shutdownregistered) {
                 // this is a security in case of a fatal error that can prevent correct revert of profile
                 register_shutdown_function([self::class,  'revertProfile']);
@@ -251,16 +251,13 @@ class ObjectLock extends CommonDBTM
             // this mask is mandatory to prevent read of information
             // that are not permitted to view by active profile
             $rights = ProfileRight::getAllPossibleRights();
-            foreach ($rights as $key => $val) {
-                if (isset($_SESSION['glpilocksavedprofile'][$key])) {
-                    $_SESSION['glpiactiveprofile'][$key]
-                    = (int) $_SESSION['glpilocksavedprofile'][$key]
-                    & (isset($CFG_GLPI['lock_lockprofile'][$key])
-                         ? (int) $CFG_GLPI['lock_lockprofile'][$key] : 0);
-                }
+            foreach (array_keys($rights) as $key) {
+                $current_right  = (int) ($_SESSION['glpilocksavedprofile'][$key] ?? 0);
+                $readonly_right = (int) ($CFG_GLPI['lock_lockprofile'][$key] ?? 0);
+                $_SESSION['glpiactiveprofile'][$key] = $current_right & $readonly_right;
             }
             // don't forget entities
-            $_SESSION['glpiactiveprofile']['entities'] = $_SESSION['glpilocksavedprofile']['entities'];
+            $_SESSION['glpiactiveprofile']['entities'] = $_SESSION['glpilocksavedprofile']['entities'] ?? [];
         }
     }
 
@@ -271,7 +268,7 @@ class ObjectLock extends CommonDBTM
      **/
     public static function revertProfile()
     {
-        if (isset($_SESSION['glpilocksavedprofile'])) {
+        if (array_key_exists('glpilocksavedprofile', $_SESSION)) {
             $_SESSION['glpiactiveprofile'] = $_SESSION['glpilocksavedprofile'];
             unset($_SESSION['glpilocksavedprofile']);
         }
@@ -315,6 +312,12 @@ class ObjectLock extends CommonDBTM
         array $ids
     ) {
         foreach ($ids as $items_id) {
+            if (!Session::haveRight($item::$rightname, UNLOCK) || !$item->can($items_id, UPDATE)) {
+                $ma->itemDone($item::class, $items_id, MassiveAction::ACTION_NORIGHT);
+                $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                continue;
+            }
+
             $itemtype = get_class($item);
             $lo       = new self();
             if ($lo->getLockedObjectInfo($itemtype, $items_id)) {
@@ -406,10 +409,13 @@ class ObjectLock extends CommonDBTM
                     </span>
 TWIG;
 
+                // Values are null when the item is not locked (no matching lock row)
+                $is_locked = ($values['id'] ?? 0) > 0;
+
                 return TemplateRenderer::getInstance()->renderFromStringTemplate($templateContent, [
-                    'is_locked'       => $values['id'] > 0,
-                    'user_name'       => getUserName($values['users_id']),
-                    'date'            => $values['date'],
+                    'is_locked'       => $is_locked,
+                    'user_name'       => $is_locked ? getUserName($values['users_id']) : '',
+                    'date'            => $values['date'] ?? '',
                     'locked_label'    => __('Locked'),
                     'free_label'      => __('Free'),
                     'locked_by_label' => __('Locked by %s at %s'),

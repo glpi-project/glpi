@@ -44,6 +44,7 @@ use Glpi\Form\QuestionType\QuestionTypeDropdown;
 use Glpi\Form\QuestionType\QuestionTypeDropdownExtraDataConfig;
 use Glpi\Form\QuestionType\QuestionTypeEmail;
 use Glpi\Form\QuestionType\QuestionTypeFile;
+use Glpi\Form\QuestionType\QuestionTypeImpact;
 use Glpi\Form\QuestionType\QuestionTypeItem;
 use Glpi\Form\QuestionType\QuestionTypeItemDefaultValueConfig;
 use Glpi\Form\QuestionType\QuestionTypeItemDropdown;
@@ -241,6 +242,11 @@ final class EmptyConditionHandlerTest extends AbstractConditionHandlerTest
                 'empty_answer'     => "0",
                 'not_empty_answer' => "1",
             ],
+            "QuestionTypeImpact" => [
+                'type'             => QuestionTypeImpact::class,
+                'empty_answer'     => "0",
+                'not_empty_answer' => "1",
+            ],
             "QuestionTypeRequestType" => [
                 'type'             => QuestionTypeRequestType::class,
                 'empty_answer'     => "0",
@@ -284,6 +290,40 @@ final class EmptyConditionHandlerTest extends AbstractConditionHandlerTest
                 'question_extra_data' => $extra_data,
             ];
         }
+
+        // A value of 0 (or "0") is a real answer and must not be treated as empty.
+        yield "A number answered with 0 is not empty" => [
+            'question_type'       => QuestionTypeNumber::class,
+            'condition_operator'  => ValueOperator::EMPTY,
+            'condition_value'     => null,
+            'submitted_answer'    => 0,
+            'expected_result'     => false,
+            'question_extra_data' => null,
+        ];
+        yield "A number answered with 0 matches not empty" => [
+            'question_type'       => QuestionTypeNumber::class,
+            'condition_operator'  => ValueOperator::NOT_EMPTY,
+            'condition_value'     => null,
+            'submitted_answer'    => 0,
+            'expected_result'     => true,
+            'question_extra_data' => null,
+        ];
+        yield 'A short text answered with "0" is not empty' => [
+            'question_type'       => QuestionTypeShortText::class,
+            'condition_operator'  => ValueOperator::EMPTY,
+            'condition_value'     => null,
+            'submitted_answer'    => "0",
+            'expected_result'     => false,
+            'question_extra_data' => null,
+        ];
+        yield 'A short text answered with "0" matches not empty' => [
+            'question_type'       => QuestionTypeShortText::class,
+            'condition_operator'  => ValueOperator::NOT_EMPTY,
+            'condition_value'     => null,
+            'submitted_answer'    => "0",
+            'expected_result'     => true,
+            'question_extra_data' => null,
+        ];
     }
 
     public function testAllQuestionTypesAreTested(): void

@@ -35,7 +35,9 @@
 
 require_once(__DIR__ . '/../front/_check_webserver_config.php');
 
+use Glpi\Application\View\ScriptType;
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Locale\LanguageRegistry;
 use Glpi\System\Requirement\DbConfiguration;
 use Glpi\System\Requirement\DbEngine;
 use Glpi\System\Requirement\DbTimezones;
@@ -44,9 +46,7 @@ use Glpi\Toolbox\Filesystem;
 
 use function Safe\file_get_contents;
 
-global $CFG_GLPI;
-
-if (isset($_POST["language"]) && isset($CFG_GLPI["languages"][$_POST["language"]])) {
+if (isset($_POST["language"]) && is_string($_POST["language"]) && LanguageRegistry::has($_POST["language"])) {
     $_SESSION["glpilanguage"] = $_POST["language"];
     Session::loadLanguage(with_plugins: false);
 }
@@ -63,7 +63,7 @@ function header_html(string $etape): void
     header("Content-Type: text/html; charset=UTF-8");
 
     TemplateRenderer::getInstance()->display('layout/parts/head.html.twig', [
-        'lang'  => $_SESSION['glpilanguage'],
+        'lang'  => Session::getLanguage(),
         'title' => __('GLPI setup'),
         'css_files' => [
             ['path' => 'lib/tabler.css'],
@@ -113,7 +113,7 @@ function choose_language(): void
     TemplateRenderer::getInstance()->display('install/choose_language.html.twig', [
         'languages_dropdown'  => Dropdown::showLanguages('language', [
             'display' => false,
-            'value'   => $_SESSION['glpilanguage'],
+            'value'   => Session::getLanguage(),
             'width'   => '100%',
         ]),
     ]);
@@ -357,12 +357,10 @@ function step4(string $databasename, string $newdatabasename): void
         echo '</div>';
         echo '</div>';
 
-        echo <<<HTML
-            <script defer type="module">
-                import { init_database } from '/js/modules/GlpiInstall.js';
-                init_database();
-            </script>
-        HTML;
+        echo Html::scriptBlock(<<<JAVASCRIPT
+            import { init_database } from '/js/modules/GlpiInstall.js';
+            init_database();
+        JAVASCRIPT, ScriptType::Module);
     } else { // can't create config_db file
         echo "<p>" . __s('Impossible to write the database setup file') . "</p>";
         $prev_form($host, $user, $password);

@@ -47,9 +47,12 @@ export class KnowbaseItemPage extends GlpiPage
     private _tableEditorHelper: TableEditorHelper | null = null;
     private _readModeCommentBubbleHelper: ReadModeCommentBubbleHelper | null = null;
 
+    public readonly aside_resizer: Locator;
+
     public constructor(page: Page)
     {
         super(page);
+        this.aside_resizer = this.aside.getByRole('separator', { name: 'Resize articles list' });
     }
 
     public get editor(): TipTapEditorHelper
@@ -94,13 +97,17 @@ export class KnowbaseItemPage extends GlpiPage
 
     public get imageDialog(): Locator
     {
-        // eslint-disable-next-line playwright/no-raw-locators -- custom TipTap dialog, no ARIA role available
-        return this.page.locator('.image-dialog');
+        return this.page.getByRole('dialog', { name: 'Insert/Edit Image' });
     }
 
     public get videoDialog(): Locator
     {
         return this.page.getByRole('dialog', { name: 'Insert video' });
+    }
+
+    public get linkDialog(): Locator
+    {
+        return this.page.getByRole('dialog', { name: 'Insert/Edit link' });
     }
 
     public get videoEmbedPlaceholders(): Locator
@@ -132,6 +139,39 @@ export class KnowbaseItemPage extends GlpiPage
     {
         await this.page.goto(
             `/front/knowbaseitem.form.php?id=${id}&forcetab=KnowbaseItem$1`,
+            { waitUntil: 'domcontentloaded' }
+        );
+    }
+
+    /**
+     * Open the article in edit mode and select its image named `image_name`.
+     */
+    public async doSelectImageInEditMode(id: number, image_name: string): Promise<Locator>
+    {
+        await this.goto(id);
+        await this.editor.enterEditMode();
+        return this.editor.doSelectImage(image_name);
+    }
+
+    /**
+     * The helpdesk FAQ view of an article, which renders the same aside as the
+     * central knowledge base.
+     */
+    public async gotoFaq(id: number): Promise<void>
+    {
+        await this.page.goto(
+            `/front/helpdesk.faq.php?id=${id}`,
+            { waitUntil: 'domcontentloaded' }
+        );
+    }
+
+    /**
+     * The helpdesk FAQ entry point, which lands on the root article.
+     */
+    public async gotoFaqHome(): Promise<void>
+    {
+        await this.page.goto(
+            '/front/helpdesk.faq.php',
             { waitUntil: 'domcontentloaded' }
         );
     }
@@ -206,6 +246,32 @@ export class KnowbaseItemPage extends GlpiPage
     public async doExpandAside(): Promise<void>
     {
         await this.getAsideExpandButton().click();
+    }
+
+    /** Focuses the resize handle and presses the given keys on it, modifiers included. */
+    public async doPressOnAsideResizer(...keys: string[]): Promise<void>
+    {
+        await this.aside_resizer.focus();
+        for (const key of keys) {
+            await this.page.keyboard.press(key);
+        }
+    }
+
+    /** Drags the resize handle so the aside is `width` px wide, measured from its left edge. */
+    public async doDragAsideToWidth(width: number): Promise<void>
+    {
+        const aside_box = (await this.aside.boundingBox())!;
+        const handle_box = (await this.aside_resizer.boundingBox())!;
+        const y = handle_box.y + 100;
+        await this.page.mouse.move(handle_box.x + handle_box.width / 2, y);
+        await this.page.mouse.down();
+        await this.page.mouse.move(aside_box.x + width, y, { steps: 5 });
+        await this.page.mouse.up();
+    }
+
+    public async doResetAsideWidth(): Promise<void>
+    {
+        await this.aside_resizer.dblclick();
     }
 
     public getAsideTreeArticleRow(id: number): Locator
@@ -293,6 +359,25 @@ export class KnowbaseItemPage extends GlpiPage
         return this.getAsideTreeArticleLine(id).getByRole('button', { name });
     }
 
+    /**
+     * An aside tree article row's (lazy) actions menu, queryable while its
+     * dropdown stays closed (no accessible role, unlike getAsideArticleAction()).
+     */
+    public getAsideArticleActionsMenu(id: number): Locator
+    {
+        // eslint-disable-next-line playwright/no-raw-locators -- no accessible role while the dropdown is closed
+        return this.getAsideTreeArticleLine(id).locator('[data-glpi-kb-actions-menu]');
+    }
+
+    /**
+     * A button in an aside row's lazy actions menu, hidden until the dropdown opens.
+     */
+    public getAsideArticleActionsMenuButton(id: number, name: string): Locator
+    {
+        return this.getAsideArticleActionsMenu(id)
+            .getByRole('button', { name, includeHidden: true });
+    }
+
     public async doToggleAsideFavorite(id: number): Promise<void>
     {
         const response_promise = this.page.waitForResponse(
@@ -363,6 +448,33 @@ export class KnowbaseItemPage extends GlpiPage
     {
         // eslint-disable-next-line playwright/no-raw-locators -- no semantic alternative for article container
         await this.page.locator('[data-glpi-knowbase-article]:not(.pe-none)').waitFor();
+    }
+
+    /**
+     * Enter translation mode and wait until it is usable. ArticleController
+     * shows the alert first, then loads the current translation, and only
+     * enables edit mode once that load resolves: acting in between either
+     * no-ops (the title is not editable yet) or gets overwritten by the load.
+     */
+    public async doEnterTranslationMode(): Promise<void>
+    {
+        await this.page.getByTestId('translations-count').click();
+        await expect(this.page.getByTestId('translation-mode-alert')).toBeVisible();
+        await expect(this.subject).toHaveClass(/is-editing/);
+    }
+
+    /**
+     * Pick a language in translation mode and wait for its content to be
+     * loaded. The change handler makes the title read-only while it fetches the
+     * translation, then rewrites both the title and the editor with the
+     * response, so anything typed before it resolves is lost.
+     */
+    public async doSelectTranslationLanguage(language: string): Promise<void>
+    {
+        await this.page
+            .getByTestId('translation-language-select')
+            .selectOption(language);
+        await expect(this.subject).toHaveAttribute('contenteditable', 'true');
     }
 
     public getCommentByContent(content: string): Locator
@@ -692,7 +804,8 @@ export class KnowbaseItemPage extends GlpiPage
      * child article's link, or the "+" add-child link). Every node (leaf or
      * not, as long as article creation is allowed) has exactly one of these,
      * so it is a safe hover/click target regardless of whether the article
-     * has a fold toggle (which only renders when it already has children).
+     * has a fold toggle (which renders when it already has children, and never
+     * on the root article).
      */
     public getAsideArticleTitleLink(title: string): Locator
     {
@@ -710,6 +823,24 @@ export class KnowbaseItemPage extends GlpiPage
         return this.getAsideCategory(title).getByRole('button', {
             name: new RegExp(`Create an article under ${title}`, 'i'),
         });
+    }
+
+    /**
+     * Hover an article's aside row until its "+" add-child button is actually
+     * revealed. The button is only shown while the row is hovered or focused,
+     * and the tree still moves under the pointer after init (current article
+     * scrolled into view, children lazy loaded, inline input inserted and
+     * removed): such a reflow drops the hover state without emitting any
+     * further mouse event, so a single `hover()` is not enough.
+     */
+    public async doRevealAsideCategoryAddButton(title: string): Promise<void>
+    {
+        await expect(async () => {
+            await this.getAsideArticleTitleLink(title).hover();
+            await expect(this.getAsideCategoryAddButton(title)).toBeVisible({
+                timeout: 1000,
+            });
+        }).toPass();
     }
 
     public async doToggleAsideCategory(title: string): Promise<void>
@@ -766,16 +897,6 @@ export class KnowbaseItemPage extends GlpiPage
     public get asideTree(): Locator
     {
         return this.page.getByTestId('aside-tree');
-    }
-
-    /**
-     * The root tree's own header row, hovered/focused to reveal
-     * `asideRootCreateLink` (mirrors a regular node's header).
-     */
-    public get asideRootHeader(): Locator
-    {
-        // eslint-disable-next-line playwright/no-raw-locators -- using scope
-        return this.asideTree.locator(':scope > [data-glpi-kb-aside-category-header]');
     }
 
     public get asideSearchInput(): Locator
@@ -1101,6 +1222,93 @@ export class KnowbaseItemPage extends GlpiPage
     public async confirmRegenerate(): Promise<void>
     {
         await this.page.getByRole('button', { name: 'Regenerate', exact: true }).click();
+    }
+
+    public async gotoHeading(id: number, hash: string): Promise<void>
+    {
+        await this.page.goto(`/front/knowbaseitem.form.php?id=${id}#${hash}`);
+    }
+
+    /**
+     * The button that shows the table of contents column, or its dropdown
+     * when the column has no space.
+     */
+    public get tocToggle(): Locator
+    {
+        return this.page.getByRole('button', { name: 'Table of contents' });
+    }
+
+    /**
+     * The table of contents, in the column or in the dropdown.
+     */
+    public get toc(): Locator
+    {
+        return this.page.getByRole('navigation', { name: 'Table of contents' });
+    }
+
+    public get tocEmptyMessage(): Locator
+    {
+        return this.page.getByText('This article has no headings.');
+    }
+
+    public getTocLink(name: string): Locator
+    {
+        return this.toc.getByRole('link', { name });
+    }
+
+    /**
+     * A link of the table of contents, also while the list is closed. The
+     * column and the dropdown hold the same links: this is the first one.
+     */
+    public getClosedTocLink(name: string): Locator
+    {
+        return this.page
+            .getByRole('navigation', { name: 'Table of contents', includeHidden: true })
+            .getByRole('link', { name, includeHidden: true })
+            .first();
+    }
+
+    public getHeadingCopyLink(heading: string): Locator
+    {
+        return this.getHeading(heading).getByRole('link', { name: 'Copy link to this section' });
+    }
+
+    public async doToggleTableOfContents(): Promise<void>
+    {
+        await this.tocToggle.click();
+    }
+
+    public async doPressTableOfContentsShortcut(): Promise<void>
+    {
+        await this.page.keyboard.press('Control+Alt+KeyH');
+    }
+
+    public async doCopyHeadingLink(heading: string): Promise<void>
+    {
+        await this.getHeading(heading).hover();
+        await this.getHeadingCopyLink(heading).click();
+    }
+
+    /**
+     * The FAQ icons that open an article embedded in the form of another item.
+     */
+    public get embeddedArticleToggles(): Locator
+    {
+        return this.page.getByTitle('Knowledge base');
+    }
+
+    public async doOpenEmbeddedArticle(): Promise<void>
+    {
+        await this.embeddedArticleToggles.first().click();
+        await expect(this.tocToggle).toBeVisible();
+    }
+
+    /**
+     * Scroll the article, or the element around it, to put the heading at the top.
+     */
+    public async doScrollToHeading(heading: string): Promise<void>
+    {
+        await this.getHeading(heading).evaluate((element) => element.scrollIntoView({ block: 'start' }));
     }
 }
 

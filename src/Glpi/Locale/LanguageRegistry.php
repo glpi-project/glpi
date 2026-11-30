@@ -133,6 +133,7 @@ final class LanguageRegistry
             'km' => 'km_KH',
             'lv' => 'lv_LV',
             'lt' => 'lt_LT',
+            'mk' => 'mk_MK',
             'mn' => 'mn_MN',
             'nl' => 'nl_NL',
             'nb' => 'nb_NO',
@@ -157,6 +158,7 @@ final class LanguageRegistry
             'ko' => 'ko_KR',
             'be' => 'be_BY',
             'is' => 'is_IS',
+            'ka' => 'ka_GE',
         ];
     }
 
@@ -263,6 +265,7 @@ final class LanguageRegistry
             new Language('kn', 'ಕನ್ನಡ', jquery_code: 'en-GB', js_code: 'en', english_name: 'kannada'),
             new Language('lv_LV', 'Latviešu', english_name: 'latvian'),
             new Language('lt_LT', 'Lietuvių', english_name: 'lithuanian'),
+            new Language('mk_MK', 'Македонски', english_name: 'macedonian'),
             new Language('mn_MN', 'Монгол хэл', english_name: 'mongolian'),
             new Language('nl_NL', 'Nederlands', english_name: 'dutch'),
             new Language('nl_BE', 'Vlaams', english_name: 'flemish'),
@@ -293,6 +296,7 @@ final class LanguageRegistry
             new Language('is_IS', 'Íslenska', js_code: 'en', english_name: 'icelandic'),
             new Language('eo', 'Esperanto', js_code: 'en', english_name: 'esperanto'),
             new Language('es_CL', 'Español (Chile)', english_name: 'spanish chilean'),
+            new Language('ka_GE', 'ქართული', english_name: 'georgian'),
         ];
     }
 }

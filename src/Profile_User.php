@@ -94,7 +94,8 @@ class Profile_User extends CommonDBRelation
             return false;
         }
 
-        return true;
+        return Profile::currentUserHaveMoreRightThan([$this->fields['profiles_id']])
+            && Session::haveAccessToEntity($this->fields['entities_id']);
     }
 
     public function prepareInputForAdd($input)
@@ -1133,7 +1134,7 @@ TWIG, $avatar_params) . $username;
             && ($peer_number == 2)
         ) {
             echo "<br><br>" . htmlescape(sprintf(__('%1$s: %2$s'), Entity::getTypeName(1), ''));
-            Entity::dropdown(['entity' => $_SESSION['glpiactiveentities']]);
+            Entity::dropdown(['entity' => Session::getActiveEntities()]);
             echo "<br><br>" . htmlescape(sprintf(__('%1$s: %2$s'), __('Recursive'), ''));
             Html::showCheckbox(['name' => 'is_recursive']);
         }

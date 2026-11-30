@@ -37,6 +37,7 @@ use Glpi\DBAL\Parts\BasePart;
 use Glpi\DBAL\Parts\Delete;
 use Glpi\DBAL\Parts\Insert;
 use Glpi\DBAL\Parts\Update;
+use Glpi\DBAL\QueryElementInterface;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryParam;
 use Glpi\DBAL\QuerySubQuery;
@@ -213,6 +214,15 @@ class DBmysql
      */
     private ?WeakMap $statement_queries = null;
 
+    /**
+     * Number of the debug profile SQL query data registered on the last execution of each prepared statement.
+     *
+     * Used to add the warnings that are only known once the statement result set has been read.
+     *
+     * @var ?WeakMap<mysqli_stmt, int>
+     */
+    private ?WeakMap $statement_profile_queries = null;
+
     private DBmysqlIterator $iterator;
 
     /**
@@ -376,9 +386,9 @@ class DBmysql
             $this->executeStatement($stmt, $params);
             $this->affected_rows = (int) $stmt->affected_rows;
 
-            // get_result() returns a mysqli_result for SELECT queries, and
+            // getStatementResult() returns a mysqli_result for SELECT queries, and
             // false for queries that do not produce a result set (add/delete/update).
-            $res = $stmt->get_result();
+            $res = $this->getStatementResult($stmt);
             if ($res === false) {
                 $res = true;
             }
@@ -403,7 +413,10 @@ class DBmysql
         $debug_data['rows'] = $this->getAffectedRows();
 
         // Trigger warning errors if any SQL warnings was produced by the query
-        $debug_data['warnings'] = $this->getSQLWarnings($query);
+        // (prepared statements warnings are checked by executeStatement() and getStatementResult() methods)
+        if (!$is_stmt) {
+            $debug_data['warnings'] = $this->getSQLWarnings($query);
+        }
 
         //query data for prepared statements are added in executeStatement method
         if (!$is_stmt && isset($_SESSION['glpi_use_mode']) && ($_SESSION['glpi_use_mode'] == Session::DEBUG_MODE)) {
@@ -689,25 +702,9 @@ class DBmysql
             'SELECT'     => ['information_schema.columns.table_name as TABLE_NAME'],
             'DISTINCT'   => true,
             'FROM'       => 'information_schema.columns',
-            'INNER JOIN' => [
-                'information_schema.tables' => [
-                    'FKEY' => [
-                        'information_schema.tables'  => 'table_name',
-                        'information_schema.columns' => 'table_name',
-                        [
-                            'AND' => [
-                                'information_schema.tables.table_schema' => new QueryExpression(
-                                    static::quoteName('information_schema.columns.table_schema')
-                                ),
-                            ],
-                        ],
-                    ],
-                ],
-            ],
             'WHERE'     => [
-                'information_schema.tables.table_schema' => $this->dbdefault,
-                'information_schema.tables.table_name'   => ['LIKE', 'glpi\_%'],
-                'information_schema.tables.table_type'    => 'BASE TABLE',
+                'information_schema.columns.table_schema' => $this->dbdefault,
+                'information_schema.columns.table_name'   => $this->getGlpiTablesNamesSubQuery($exclude_plugins),
                 ['NOT' => ['information_schema.columns.collation_name' => null]],
                 ['NOT' => ['information_schema.columns.collation_name' => ['LIKE', 'utf8mb4\_%']]],
             ],
@@ -715,7 +712,6 @@ class DBmysql
 
         if ($exclude_plugins) {
             $tables_query['WHERE'][] = ['NOT' => ['information_schema.tables.table_name' => ['LIKE', 'glpi\_plugin\_%']]];
-            $columns_query['WHERE'][] = ['NOT' => ['information_schema.tables.table_name' => ['LIKE', 'glpi\_plugin\_%']]];
         }
 
         $iterator = $this->request([
@@ -744,33 +740,13 @@ class DBmysql
             'SELECT'       => ['information_schema.columns.table_name as TABLE_NAME'],
             'DISTINCT'     => true,
             'FROM'         => 'information_schema.columns',
-            'INNER JOIN'   => [
-                'information_schema.tables' => [
-                    'FKEY' => [
-                        'information_schema.tables'  => 'table_name',
-                        'information_schema.columns' => 'table_name',
-                        [
-                            'AND' => [
-                                'information_schema.tables.table_schema' => new QueryExpression(
-                                    static::quoteName('information_schema.columns.table_schema')
-                                ),
-                            ],
-                        ],
-                    ],
-                ],
-            ],
             'WHERE'       => [
-                'information_schema.tables.table_schema' => $this->dbdefault,
-                'information_schema.tables.table_name'   => ['LIKE', 'glpi\_%'],
-                'information_schema.tables.table_type'   => 'BASE TABLE',
-                'information_schema.columns.data_type'   => 'datetime',
+                'information_schema.columns.table_schema' => $this->dbdefault,
+                'information_schema.columns.table_name'   => $this->getGlpiTablesNamesSubQuery($exclude_plugins),
+                'information_schema.columns.data_type'    => 'datetime',
             ],
             'ORDER'       => ['TABLE_NAME'],
         ];
-
-        if ($exclude_plugins) {
-            $query['WHERE'][] = ['NOT' => ['information_schema.tables.table_name' => ['LIKE', 'glpi\_plugin\_%']]];
-        }
 
         $iterator = $this->request($query);
 
@@ -799,25 +775,9 @@ class DBmysql
                 'information_schema.columns.extra as EXTRA',
             ],
             'FROM'         => 'information_schema.columns',
-            'INNER JOIN'   => [
-                'information_schema.tables' => [
-                    'FKEY' => [
-                        'information_schema.tables'  => 'table_name',
-                        'information_schema.columns' => 'table_name',
-                        [
-                            'AND' => [
-                                'information_schema.tables.table_schema' => new QueryExpression(
-                                    static::quoteName('information_schema.columns.table_schema')
-                                ),
-                            ],
-                        ],
-                    ],
-                ],
-            ],
             'WHERE'       => [
-                'information_schema.tables.table_schema'  => $this->dbdefault,
-                'information_schema.tables.table_name'    => ['LIKE', 'glpi\_%'],
-                'information_schema.tables.table_type'    => 'BASE TABLE',
+                'information_schema.columns.table_schema' => $this->dbdefault,
+                'information_schema.columns.table_name'   => $this->getGlpiTablesNamesSubQuery($exclude_plugins),
                 [
                     'OR' => [
                         ['information_schema.columns.column_name' => 'id'],
@@ -831,13 +791,38 @@ class DBmysql
             'ORDER'       => ['TABLE_NAME'],
         ];
 
-        if ($exclude_plugins) {
-            $query['WHERE'][] = ['NOT' => ['information_schema.tables.table_name' => ['LIKE', 'glpi\_plugin\_%']]];
-        }
-
         $iterator = $this->request($query);
 
         return $iterator;
+    }
+
+    /**
+     * Returns a subquery that lists the GLPI tables of the current database, to filter
+     * `information_schema.columns` on.
+     *
+     * A join on `information_schema.tables` would make the server read the tables of
+     * every database it hosts.
+     *
+     * @param bool $exclude_plugins
+     *
+     * @return QuerySubQuery
+     */
+    private function getGlpiTablesNamesSubQuery(bool $exclude_plugins): QuerySubQuery
+    {
+        $criteria = [
+            'information_schema.tables.table_schema' => $this->dbdefault,
+            'information_schema.tables.table_name'   => ['LIKE', 'glpi\_%'],
+            'information_schema.tables.table_type'   => 'BASE TABLE',
+        ];
+        if ($exclude_plugins) {
+            $criteria[] = ['NOT' => ['information_schema.tables.table_name' => ['LIKE', 'glpi\_plugin\_%']]];
+        }
+
+        return new QuerySubQuery([
+            'SELECT' => ['information_schema.tables.table_name'],
+            'FROM'   => 'information_schema.tables',
+            'WHERE'  => $criteria,
+        ]);
     }
 
     /**
@@ -1224,7 +1209,7 @@ class DBmysql
      *
      * @since 9.3
      *
-     * @param string|QueryExpression $name
+     * @param string|QueryElementInterface $name
      *
      * @return string
      *
@@ -1233,7 +1218,7 @@ class DBmysql
     public static function quoteName($name)
     {
         // handle verbatim names
-        if ($name instanceof QueryExpression) {
+        if ($name instanceof QueryElementInterface) {
             return $name->getValue();
         }
 
@@ -1279,8 +1264,8 @@ class DBmysql
      */
     public static function quoteValue($value)
     {
-        if ($value instanceof QueryParam || $value instanceof QueryExpression) {
-            //no quote for query parameters nor expressions
+        if ($value instanceof QueryParam || $value instanceof QueryElementInterface) {
+            //no quote for query parameters nor query elements
             $value = $value->getValue();
         } elseif ($value === null || $value === 'NULL' || $value === 'null') {
             $value = 'NULL';
@@ -1320,7 +1305,7 @@ class DBmysql
             $values = [];
             foreach ($params as $key => $value) {
                 $fields[] = static::quoteName($key);
-                if ($value instanceof QueryExpression) {
+                if ($value instanceof QueryElementInterface) {
                     $parameters[] = $value->getValue();
                     $values = array_merge($values, $value->getParams());
                     unset($params[$key]);
@@ -1421,7 +1406,7 @@ class DBmysql
         foreach ($params as $field => $value) {
             if ($value instanceof QueryParam) {
                 $query .= self::quoteName($field) . " = " . $value->getValue() . ", ";
-            } elseif ($value instanceof QueryExpression) {
+            } elseif ($value instanceof QueryElementInterface) {
                 $qvalues = $value->getParams();
                 $query .= self::quoteName($field) . " = " . $value->getValue() . ", ";
                 $set_values = array_merge($set_values, $qvalues);
@@ -1814,6 +1799,13 @@ class DBmysql
         }
     }
 
+    public function setTimezoneForUser(User $user): void
+    {
+        if (!empty($user->fields['timezone']) && 'null' !== strtolower($user->fields['timezone'])) {
+            $this->setTimezone($user->fields['timezone']);
+        }
+    }
+
     /**
      * Defines timezone to use.
      *
@@ -1847,29 +1839,19 @@ class DBmysql
 
         if (!$GLPI_CACHE->has('timezones')) {
             $timezones = DateTimeZone::listIdentifiers();
-            $results_queries = [];
-            foreach ($timezones as $index => $timezone) {
-                $results_queries[] =  new QuerySubQuery([
-                    'SELECT' => ['name', 'value'],
-                    'FROM' => new QueryExpression(
-                        sprintf(
-                            '(SELECT %1$s as %2$s, CONVERT_TZ(%3$s, %4$s, %5$s) as %6$s) as %7$s',
-                            self::quoteValue($timezone),
-                            self::quoteName('name'),
-                            self::quoteValue('2000-01-01 00:00:00'),
-                            self::quoteValue('GMT'),
-                            self::quoteValue($timezone),
-                            self::quoteName('value'),
-                            self::quoteName(sprintf('timezone_%d', $index)),
-                        )
-                    ),
-                    'WHERE' => [
-                        ['NOT' => ['value' => null]],
-                    ],
-                ]);
-            }
+            $iterator = $this->request([
+                'SELECT' => [
+                    'tz.name',
+                    new QueryExpression('CONVERT_TZ(' . self::quoteValue('2000-01-01 00:00:00') . ', ' . self::quoteValue('GMT') . ', tz.name) AS ' . self::quoteName('value')),
+                ],
+                'FROM' => new QueryExpression(
+                    '(SELECT ' . implode(' UNION ALL SELECT ', array_map(fn($tz) => self::quoteValue($tz) . ' AS name', $timezones)) . ') AS tz'
+                ),
+                'HAVING' => [
+                    ['NOT' => ['value' => null]],
+                ],
+            ]);
 
-            $iterator = $this->request(['FROM' => new QueryUnion($results_queries)]);
             foreach ($iterator as $row) {
                 $now = new DateTime();
                 $now->setTimezone(new DateTimeZone($row['name']));
@@ -2079,6 +2061,18 @@ class DBmysql
      */
     private function bindStatementParams(mysqli_stmt $stmt, array $params, string|array|null $types = null): void
     {
+        // Rely on the server count: a "?" inside a quoted literal is not a placeholder.
+        if ($stmt->param_count !== count($params)) {
+            throw new StatementException(
+                sprintf(
+                    'Number of placeholders (%d) in SQL statement does not match number of values (%d). SQL: %s',
+                    $stmt->param_count,
+                    count($params),
+                    $this->getStatementQuery($stmt)
+                )
+            );
+        }
+
         if (count($params) === 0) {
             return;
         }
@@ -2129,6 +2123,9 @@ class DBmysql
     /**
      * Executes a prepared statement
      *
+     * Warnings raised while the rows are read (e.g. implicit casts in WHERE clauses) are not known yet
+     * when the statement is executed, so the result set must be retrieved using self::getStatementResult().
+     *
      * @param mysqli_stmt $stmt Statement to execute
      * @param ?array<int|string, mixed> $params Parameters to bind
      * @param list<'i'|'d'|'s'>|null $types Types array (e.g. ['i', 's', 's', 'd']), or null for all types as string
@@ -2169,7 +2166,7 @@ class DBmysql
         $debug_data['warnings'] = $this->getSQLWarnings($query);
 
         if (isset($_SESSION['glpi_use_mode']) && ($_SESSION['glpi_use_mode'] == Session::DEBUG_MODE)) {
-            Profile::getCurrent()->addSQLQueryData(
+            $profile_query_num = Profile::getCurrent()->addSQLQueryData(
                 $debug_data['query'],
                 $params,
                 $debug_data['time'],
@@ -2177,7 +2174,36 @@ class DBmysql
                 $debug_data['errors'],
                 $debug_data['warnings']
             );
+            if ($profile_query_num !== null) {
+                $this->statement_profile_queries ??= new WeakMap();
+                $this->statement_profile_queries[$stmt] = $profile_query_num;
+            }
         }
+    }
+
+    /**
+     * Get the result set of an executed prepared statement, and check the SQL warnings it produced.
+     *
+     * @param mysqli_stmt $stmt Executed statement
+     *
+     * @return mysqli_result|false A result for queries that produce a result set (e.g. SELECT), false otherwise
+     */
+    public function getStatementResult(mysqli_stmt $stmt): mysqli_result|false
+    {
+        $res = $stmt->get_result();
+        if ($res !== false) {
+            // Warnings are sent by the server after the rows, they are only available once the result set has been read
+            $warnings = $this->getSQLWarnings($this->getStatementQuery($stmt));
+
+            $profile_query_num = $this->statement_profile_queries[$stmt] ?? null;
+            if ($profile_query_num !== null) {
+                unset($this->statement_profile_queries[$stmt]);
+                if ($warnings !== '') {
+                    Profile::getCurrent()->addSQLQueryWarnings($profile_query_num, $warnings);
+                }
+            }
+        }
+        return $res;
     }
 
     /**

@@ -114,10 +114,12 @@ export class GlpiPage
         const simple_dropdown_with_prefix = this.page
             .getByRole('listbox')
             .getByRole('option', {'name': `»${value}`, exact: exact})
+            .first()
         ;
         const dropdown_with_groups = this.page
             .getByRole('listbox')
             .getByRole('listitem', {'name': value, exact: exact})
+            .first()
         ;
 
         await simple_dropdown
@@ -126,6 +128,37 @@ export class GlpiPage
             .click()
         ;
         await expect(dropdown).toContainText(value);
+    }
+
+    public async doSearchAndSelectHighlightedDropdownValue(
+        dropdown: Locator,
+        search: string,
+        expected_value: string = search,
+    ): Promise<void> {
+        const search_response = this.page.waitForResponse((response) =>
+            response.url().includes('/ajax/getDropdownValue.php')
+            && response.request().postDataJSON()?.searchText === search
+        );
+
+        await dropdown.click();
+        const listbox = this.page.getByRole('listbox');
+        await expect(listbox).toBeVisible();
+        await this.page.keyboard.type(search);
+        await search_response;
+
+        // We have no control on select2 selectors
+        // eslint-disable-next-line playwright/no-raw-locators
+        await expect(listbox.getByRole('option', { name: 'Searching…' })).toHaveCount(0);
+
+        // Values of the tree dropdowns are prefixed by a "»"
+        await expect(
+            listbox.getByRole('option', { name: expected_value, exact: true })
+                .or(listbox.getByRole('option', { name: `»${expected_value}`, exact: true }))
+        ).toBeVisible();
+        await expect(
+            listbox.getByRole('option', { name: '-----', exact: true })
+        ).toHaveCount(0);
+        await this.page.keyboard.press('Enter');
     }
 
     public async doSetDropdownValue(
@@ -304,8 +337,6 @@ export class GlpiPage
         base?: Locator,
         exact: boolean = true,
     ): Locator {
-        // Fields carrying a help tooltip render it inside the <label>, so their accessible name
-        // is not the label text alone: pass exact = false to match on the label text only.
         // eslint-disable-next-line playwright/no-raw-locators
         return (base ?? this.page)
             .getByLabel(label, {exact: exact})
@@ -335,11 +366,14 @@ export class GlpiPage
      * TinyMCE's container is the div right after the textarea.
      * The interactive element is the body of the iframe.
      */
-    public getRichTextByLabel(label: string, base?: Locator): Locator
-    {
+    public getRichTextByLabel(
+        label: string,
+        base?: Locator,
+        exact: boolean = false,
+    ): Locator {
         // eslint-disable-next-line playwright/no-raw-locators
         return (base ?? this.page)
-            .getByLabel(label)
+            .getByLabel(label, {exact: exact})
             .locator('+ div')
             .locator('iframe:visible')
             .contentFrame()
@@ -350,11 +384,18 @@ export class GlpiPage
     /**
      * Initialize a rich text editor by clicking on it, then return its body locator.
      */
-    public async initRichTextByLabel(label: string, base?: Locator): Promise<Locator>
-    {
+    public async initRichTextByLabel(
+        label: string,
+        base?: Locator,
+        exact: boolean = false,
+    ): Promise<Locator> {
         // eslint-disable-next-line playwright/no-raw-locators
-        await (base ?? this.page).getByLabel(label).locator('+ div').click();
-        return this.getRichTextByLabel(label, base);
+        await (base ?? this.page)
+            .getByLabel(label, {exact: exact})
+            .locator('+ div')
+            .click()
+        ;
+        return this.getRichTextByLabel(label, base, exact);
     }
 
     /**

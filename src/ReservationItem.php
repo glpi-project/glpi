@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\RichText\RichText;
 
 /**
@@ -343,7 +344,7 @@ class ReservationItem extends CommonDBChild
                         {{ toggle_state_label }}
                     </button>
                     <input type="hidden" name="id" value="{{ id }}">
-                    <script>
+                    <script nonce="{{ csp_nonce() }}">
                         $(() => $('#reservation_actions button[name="purge"]').on('click', () => confirm('{{ purge_warning }}')));
                     </script>
                 {% endif %}
@@ -423,15 +424,19 @@ TWIG, $twig_params);
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             {% if not reserve %}
-                <div id="makesearch" class="text-center mb-3">
-                    <a class="btn btn-secondary" href="{{ path('front/reservation.php?reservationitems_id=0') }}">
-                        <i class="{{ 'Reservation'|itemtype_icon }} me-2" aria-hidden="true"></i>{{ view_calendar_label }}
-                    </a>
-                    <button type="button" class="btn btn-secondary mw-100 d-inline-block text-truncate" onClick="$('#viewresasearch').toggleClass('d-none');$('#makesearch').toggleClass('d-none')">
-                        <i class="ti ti-search me-2" aria-hidden="true"></i>{{ find_free_item_label }}
-                    </button>
+                <div id="makesearch" class="collapse show resa-search-toggle">
+                    <div class="text-center mb-3">
+                        <a class="btn btn-secondary" href="{{ path('front/reservation.php?reservationitems_id=0') }}">
+                            <i class="{{ 'Reservation'|itemtype_icon }} me-2" aria-hidden="true"></i>{{ view_calendar_label }}
+                        </a>
+                        <button type="button" class="btn btn-secondary mw-100 d-inline-block text-truncate"
+                                data-bs-toggle="collapse" data-bs-target=".resa-search-toggle"
+                                aria-expanded="false" aria-controls="makesearch viewresasearch">
+                            <i class="ti ti-search me-2" aria-hidden="true"></i>{{ find_free_item_label }}
+                        </button>
+                    </div>
                 </div>
-                <div id="viewresasearch" class="d-none text-center">
+                <div id="viewresasearch" class="collapse resa-search-toggle text-center">
             {% endif %}
 TWIG, $twig_params);
 
@@ -623,10 +628,13 @@ TWIG, $twig_params);
                 }
                 $entry['item'] = $item_link;
 
-                if (!isset($location_cache[$row["location"]])) {
-                    $location_cache[$row["location"]] = Dropdown::getDropdownName("glpi_locations", $row["location"]);
+                // `location` comes from a LEFT JOIN on `glpi_locations`, so it
+                // is null for an item that has no location.
+                $locations_id = (int) $row["location"];
+                if (!isset($location_cache[$locations_id])) {
+                    $location_cache[$locations_id] = Dropdown::getDropdownName("glpi_locations", $locations_id);
                 }
-                $entry['location'] = $location_cache[$row["location"]];
+                $entry['location'] = $location_cache[$locations_id];
 
                 $entry['comment'] = RichText::getSafeHtml($row["comment"]);
 
@@ -758,7 +766,7 @@ TWIG, $twig_params);
                 'WHERE'     => [
                     'glpi_reservationitems.entities_id' => $entity,
                     new QueryExpression(
-                        QueryFunction::unixTimestamp('glpi_reservations.end') . ' - ' . $secs
+                        QueryFunction::unixTimestamp(new QueryIdentifier('glpi_reservations.end')) . ' - ' . $secs
                             . ' < ' . QueryFunction::unixTimestamp()
                     ),
                     'glpi_reservations.begin'  => ['<', QueryFunction::now()],

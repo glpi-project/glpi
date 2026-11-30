@@ -2119,4 +2119,253 @@ JSON;
         $this->assertTrue($ctrl->getFromDB($item_ctrl->fields['devicecontrols_id']));
         $this->assertSame('WD Black SN770 /  / PC SN560 & (DRAM-less) & NVMe SSD', $ctrl->fields['designation']);
     }
+
+    /**
+     * Test import of a computer with a Wi-Fi network port, then its cloning.
+     *
+     * @see https://github.com/glpi-project/glpi/issues/25420
+     */
+    public function testWifiNetworkPortClone()
+    {
+        $json_str = file_get_contents(GLPI_ROOT . '/tests/fixtures/inventories/computer_networkportwifi.json');
+        $json = json_decode($json_str);
+
+        $inventory = $this->doInventory($json);
+
+        $computers_id = $inventory->getItem()->fields['id'];
+        $this->assertGreaterThan(0, $computers_id);
+
+        $computer = new \Computer();
+        $this->assertTrue($computer->getFromDB($computers_id));
+
+        //inventory has created a Wi-Fi network port
+        $networkport = new \NetworkPort();
+        $this->assertTrue(
+            $networkport->getFromDBByCrit([
+                'itemtype'           => \Computer::class,
+                'items_id'           => $computers_id,
+                'instantiation_type' => \NetworkPortWifi::class,
+            ])
+        );
+        $this->assertSame('Intel(R) Wi-Fi 6E AX211 160MHz', $networkport->fields['name']);
+
+        //... along with its instantiation
+        $portwifi = new \NetworkPortWifi();
+        $this->assertTrue(
+            $portwifi->getFromDBByCrit(['networkports_id' => $networkport->fields['id']]),
+            'Wi-Fi network port instantiation has not been created!'
+        );
+        $instantiation_fields = $portwifi->fields;
+
+        //cloning the computer must clone the Wi-Fi network port along with its instantiation
+        $clone_id = $computer->clone();
+        $this->assertGreaterThan(0, $clone_id);
+
+        $clone_networkport = new \NetworkPort();
+        $this->assertTrue(
+            $clone_networkport->getFromDBByCrit([
+                'itemtype'           => \Computer::class,
+                'items_id'           => $clone_id,
+                'instantiation_type' => \NetworkPortWifi::class,
+            ])
+        );
+        $this->assertTrue(
+            $portwifi->getFromDBByCrit(['networkports_id' => $clone_networkport->fields['id']]),
+            'Cloned Wi-Fi network port instantiation has not been created!'
+        );
+
+        //cloned instantiation is identical, but for its own id and the port it is attached to
+        foreach ($instantiation_fields as $field => $value) {
+            if (in_array($field, ['id', 'networkports_id', 'date_creation', 'date_mod'])) {
+                continue;
+            }
+            $this->assertSame($value, $portwifi->fields[$field], $field);
+        }
+    }
+
+    /**
+     * Test import of the Wi-Fi network details (SSID, mode and protocol version)
+     * carried by the inventory, on both creation and update.
+     */
+    public function testWifiNetworkPortDetails()
+    {
+        $json_str = file_get_contents(GLPI_ROOT . '/tests/fixtures/inventories/computer_networkportwifi.json');
+        $json = json_decode($json_str);
+
+        $network = $json->content->networks[1];
+        $this->assertSame('wifi', $network->type);
+
+        $inventory = $this->doInventory($json);
+
+        $computers_id = $inventory->getItem()->fields['id'];
+        $this->assertGreaterThan(0, $computers_id);
+
+        $networkport = new \NetworkPort();
+        $this->assertTrue(
+            $networkport->getFromDBByCrit([
+                'itemtype'           => \Computer::class,
+                'items_id'           => $computers_id,
+                'instantiation_type' => \NetworkPortWifi::class,
+            ])
+        );
+
+        $wifinetwork = new \WifiNetwork();
+        $this->assertTrue($wifinetwork->getFromDBByCrit(['name' => 'My wifi network']));
+
+        $portwifi = new \NetworkPortWifi();
+        $this->assertTrue($portwifi->getFromDBByCrit(['networkports_id' => $networkport->fields['id']]));
+        $this->assertSame($wifinetwork->fields['id'], $portwifi->fields['wifinetworks_id']);
+        $this->assertSame('managed', $portwifi->fields['mode']);
+        $this->assertSame('ax', $portwifi->fields['version']);
+
+        //reimport with an updated mode, and a version that is not a known one
+        $network->wifi_mode = 'master';
+        $network->wifi_version = 'not a version';
+        $this->doInventory($json);
+
+        $this->assertTrue($portwifi->getFromDBByCrit(['networkports_id' => $networkport->fields['id']]));
+        $this->assertSame('master', $portwifi->fields['mode']);
+        //unknown version has been ignored, previous one is kept
+        $this->assertSame('ax', $portwifi->fields['version']);
+    }
+
+    public static function wifiVersionProvider(): iterable
+    {
+        //inventory reports the version prefixed with the standard name, the way the
+        //operating system does, while only the protocol part is stored
+        yield 'standard name only' => ['802.11', null];
+        yield 'prefixed' => ['802.11ac', 'ac'];
+        yield 'prefixed, uppercased' => ['802.11AX', 'ax'];
+        yield 'prefixed with standard body' => ['IEEE 802.11be', 'be'];
+        yield 'legacy letters list' => ['802.11abgn', 'a/b/g/n'];
+        yield 'already stored form' => ['a/b/g/n', 'a/b/g/n'];
+        yield 'unknown' => ['not a version', null];
+        //`n`, `g/n`, `b/g/n`, ... are missing from WifiNetwork::getWifiCardVersion()
+        yield 'not a listed protocol' => ['802.11z', null];
+    }
+
+    #[DataProvider('wifiVersionProvider')]
+    public function testWifiVersionImport(string $inventoried, ?string $expected)
+    {
+        $json_str = file_get_contents(GLPI_ROOT . '/tests/fixtures/inventories/computer_networkportwifi.json');
+        $json = json_decode($json_str);
+
+        $network = $json->content->networks[1];
+        $this->assertSame('wifi', $network->type);
+        $network->wifi_version = $inventoried;
+
+        $inventory = $this->doInventory($json);
+
+        $computers_id = $inventory->getItem()->fields['id'];
+        $this->assertGreaterThan(0, $computers_id);
+
+        $networkport = new \NetworkPort();
+        $this->assertTrue(
+            $networkport->getFromDBByCrit([
+                'itemtype'           => \Computer::class,
+                'items_id'           => $computers_id,
+                'instantiation_type' => \NetworkPortWifi::class,
+            ])
+        );
+
+        $portwifi = new \NetworkPortWifi();
+        $this->assertTrue($portwifi->getFromDBByCrit(['networkports_id' => $networkport->fields['id']]));
+        $this->assertSame($expected, $portwifi->fields['version']);
+    }
+
+    public static function updateSourceOfExistingComputerProvider(): iterable
+    {
+        yield 'computer created manually without update source' => [null];
+        yield 'computer created manually with another update source' => ['Manual source'];
+        yield 'computer already inventoried by GLPI Native Inventory' => [\AutoUpdateSystem::NATIVE_INVENTORY];
+    }
+
+    #[DataProvider('updateSourceOfExistingComputerProvider')]
+    public function testInventoryUpdateSourceOfExistingComputer(?string $initial_source): void
+    {
+        $native_source = $this->getOrCreateNativeInventorySource();
+
+        $initial_source_id = 0;
+        if ($initial_source === \AutoUpdateSystem::NATIVE_INVENTORY) {
+            $initial_source_id = $native_source->getID();
+        } elseif ($initial_source !== null) {
+            $initial_source_id = $this->createItem(\AutoUpdateSystem::class, ['name' => $initial_source])->getID();
+        }
+
+        //computer created manually, then matched by the inventory on its serial number
+        $computer = $this->createItem(\Computer::class, [
+            'name'                 => 'glpixps',
+            'serial'               => '640HP72',
+            'entities_id'          => 0,
+            'autoupdatesystems_id' => $initial_source_id,
+        ]);
+        $this->assertSame($initial_source_id, $computer->fields['autoupdatesystems_id']);
+
+        $json = json_decode(json_encode([
+            'action'   => 'inventory',
+            'deviceid' => 'glpixps-2026-11-17-10-00-00',
+            'itemtype' => 'Computer',
+            'content'  => [
+                'hardware'      => [
+                    'name' => 'glpixps',
+                    'uuid' => '25C1BB60-5BCB-11D9-B18F-5404A6A534C4',
+                ],
+                'bios'          => [
+                    'ssn' => '640HP72',
+                ],
+                'monitors'      => [
+                    [
+                        'caption'      => 'DELL P2419H',
+                        'manufacturer' => 'Dell Inc.',
+                        'serial'       => 'MONITOR47633',
+                    ],
+                ],
+                'usbdevices'    => [
+                    [
+                        'name'      => 'Peripheral 47633',
+                        'serial'    => 'PERIPHERAL47633',
+                        'vendorid'  => '046d',
+                        'productid' => 'c52b',
+                    ],
+                ],
+                'versionclient' => 'GLPI-Agent_v1.11',
+            ],
+        ]));
+
+        $inventory = $this->doInventory($json);
+
+        //inventory must have updated the existing computer, not created a new one
+        $this->assertSame($computer->getID(), $inventory->getItem()->getID());
+
+        $this->assertTrue($computer->getFromDB($computer->getID()));
+        $this->assertSame(1, $computer->fields['is_dynamic']);
+        $this->assertSame(
+            $native_source->getID(),
+            $computer->fields['autoupdatesystems_id'],
+            'Update source of the inventoried computer has not been set to "GLPI Native Inventory"'
+        );
+
+        //linked monitor and peripheral inherit the computer update source
+        $monitor = new \Monitor();
+        $this->assertTrue($monitor->getFromDBByCrit(['serial' => 'MONITOR47633']));
+        $this->assertSame(
+            $native_source->getID(),
+            $monitor->fields['autoupdatesystems_id'],
+            'Update source of the linked monitor has not been set to "GLPI Native Inventory"'
+        );
+
+        $peripheral = new \Peripheral();
+        $this->assertTrue($peripheral->getFromDBByCrit(['serial' => 'PERIPHERAL47633']));
+        $this->assertTrue((new Asset_PeripheralAsset())->getFromDBByCrit([
+            'itemtype_asset'      => \Computer::class,
+            'items_id_asset'      => $computer->getID(),
+            'itemtype_peripheral' => \Peripheral::class,
+            'items_id_peripheral' => $peripheral->getID(),
+        ]));
+        $this->assertSame(
+            $native_source->getID(),
+            $peripheral->fields['autoupdatesystems_id'],
+            'Update source of the linked peripheral has not been set to "GLPI Native Inventory"'
+        );
+    }
 }

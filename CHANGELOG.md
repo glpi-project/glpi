@@ -3,14 +3,128 @@
 The present file will list all changes made to the project; according to the
 [Keep a Changelog](http://keepachangelog.com/) project.
 
+## [13.0.0] unreleased
 
-## [12.0.0] unreleased
+### Added
+- Documents, contracts and notes on cables.
+- Date variables (e.g. `{YEAR}`, `{MONTH_NAME+1}`, `{WEEK}` with `{YEAR_OF_WEEK}`) in the predefined title of recurrent tickets and changes, computed from the occurrence date.
+- "Impact" question type in forms, which can be used to define the impact of the created tickets, changes and problems.
+- Contract technician in charge and group in charge, usable as ticket notification recipients.
+- SLA and OLA escalation actions sending a single notification of the automatic reminder event.
+- SLA status dropdown on tickets, assignable by SLA escalation levels.
+
+### Changes
+- Mails receivers now rely on the `directorytree/imapengine` library to connect to IMAP servers.
+
+### Deprecated
+
+### Removed
+- `itemtype` criteria for Ticket and Change rules. This has been non-operational since 0.85 (over 11 years ago).
+- POP protocol support for mails receivers and mail authentication servers. Existing mails receivers and authentication servers using it are disabled during the update.
+
+### API changes
+
+#### Added
+
+#### Changes
+- `NotificationEvent::raiseEvent()` has a new optional `$notifications_id` parameter to send only one notification of the event.
+
+#### Deprecated
+- `toogle()` JavaScript function.
+
+#### Removed
+- `Session::getNewCSRFToken()`
+- `Session::validateCSRF()`
+- `Session::checkCSRF()`
+- `Session::cleanCSRFTokens()`
+- `csrf_token()` Twig function.
+- `getAjaxCsrfToken()` JavaScript function.
+- `fields.csrfField()` Twig macro in `fields_macros.html.twig`.
+- Support of `javascript:` values for the `add_link` parameter of `components/tab/addlink_block.html.twig`.
+- `Html::addConfirmationOnAction()`. Use the `data-glpi-confirm="<message>"` attribute instead.
+- `Html::getConfirmationOnActionScript()`. Use the `data-glpi-confirm="<message>"` attribute instead.
+- `Html::link()`.
+- `confirmaction` option of `Html::submit()`. Confirmation is now handled through the `data-glpi-confirm` attribute, so no additional action can be run on confirmation.
+- `onclick` key of the `addbuttons` option of `CommonDBTM::showFormButtons()`.
+- `onclick` option of `Html::getCheckbox()`, `Html::showCheckbox()`, `Html::getMassiveActionCheckBox()` and `Html::showMassiveActionCheckBox()`.
+- `on_change` option of `Dropdown::showFromArray()` and of the methods relying on it. It is now ignored and triggers a warning.
+- `$onchange` parameter of `Dropdown::showListLimit()`. It is now ignored and triggers a warning.
+- `laminas/laminas-mail` and `laminas/laminas-mime` PHP libraries. Use `directorytree/imapengine` and `zbateson/mail-mime-parser` instead.
+- `Toolbox::getMailServerStorageInstance()`. Use `Toolbox::getMailServerMailboxInstance()` instead.
+- `/front/pluginimage.send.php` endpoint.
+- `fittext.js` JS library and its `fitText()` jQuery plugin.
+
+## [12.0.3] unreleased
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [12.0.2] 2026-11-12
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [12.0.1] 2026-10-28
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [12.0.0] 2026-10-07
 
 ### Added
 - `morethan` and `lessthan` search operators for numeric fields (number, integer, decimal, count, mio).
 - Sessions tab for OAuth Clients to display non-expired sessions associated with the client and allow revoking them.
 - Improved client IP detection.
-  If your GLPI instance is behind a reverse proxy, you should add its IP(s) the new `GLPI_TRUSTED_REVERSE_PROXIES` constant and modify the new `GLPI_REVERSE_PROXY_HEADERS` constant to include the headers your proxy uses to forward the client IP.
+  If your GLPI instance is behind a reverse proxy, you should add its IP(s) or CIDR range(s) to the new `GLPI_TRUSTED_REVERSE_PROXIES` constant and modify the new `GLPI_REVERSE_PROXY_HEADERS` constant to include the headers your proxy uses to forward the client IP (`X-Forwarded-For` by default, `Forwarded` and the other `X-Forwarded-*` headers are also supported).
+  When several proxies are chained, all of them must be listed in `GLPI_TRUSTED_REVERSE_PROXIES`.
   Only the required HTTP headers should be listed for better security as any header not handled by the proxy could be spoofed by the client.
 - Remember me support for multiple devices at the same time.
 - `Setup > Data and Privacy` menu item to centralize all data policies and privacy related settings.
@@ -18,6 +132,9 @@ The present file will list all changes made to the project; according to the
 - A root article, base of the knowledge base tree, is now created on installation and on upgrade. Its id is stored in the `root_knowbaseitems_id` configuration. It can be edited like any other article but it cannot be deleted. **On upgrade, articles that have no parent (including the ones created from the former categories) become children of it.**
 - Knowledge base articles can be moved in the aside tree by dragging them: onto an article to become its child, or onto the top or bottom edge of an article to become its sibling. Dragging is mouse-only for now, and reorders nothing: only the parent changes.
 - Knowledge base articles can also be moved from the "Move" entry of an article's menu in the aside tree, which opens a searchable list of parent articles.
+- High-Level API version 3.0.0.
+- `=istruthy=` and `=isnottruthy=` RSQL operators.
+- New "Assignment of a project task" notification event, raised when a member is added to a project task team, with a "New project task team member" recipient.
 
 ### Changed
 - "Computer" search option (ID 12) for Databases has been replaced by "Associated item type" (ID 14) and "Associated item" (ID 12) options. These are not searchable but can be displayed.
@@ -33,6 +150,8 @@ The present file will list all changes made to the project; according to the
 - New `errored` property for the cronttask (automatic actions) service in the status checker to indicate the names of the errored actions requiring manual intervention.
 - "Logs purge" tab moved from `Setup > General` to `Setup > Data and Privacy` and renamed to "Historical logs".
 - Knowledge base article visibility now inherits down the tree: a user who can access an article, or any of its ancestors, can view it. **On upgrade, existing categories become invisible until access is granted to them** (which then cascades to their contents). The root article is an exception: it is readable by anyone who can read the knowledge base, and it never grants access to its descendants.
+- Using `==` and `!=` RSQL operators with boolean fields are coerced to `=istruthy=` and `=isnottruthy=`. There should be no noticeable change in behavior with any existing queries, but this was done to fix behavior with a field added with HLAPI v3.
+- Custom asset schemas renamed `state` to `status` to align with the built-in asset schemas in High-Level API v3. The name remains unchanged in v2.
 
 ### Deprecated
 
@@ -46,8 +165,12 @@ The present file will list all changes made to the project; according to the
 - Type declarations for some `CronTask` methods have been added.
 
 #### Added
+- `Glpi\DBAL\QueryElementInterface`, implemented by every SQL building block that may carry bound values (`QueryExpression`, `QueryIdentifier`, `QueryValue`, `AbstractQuery`). It exposes `getValue()` for the SQL fragment and `getParams()` for the values to bind for its `?` placeholders; both must always be used together.
+- `Glpi\DBAL\QueryIdentifier`, to designate a database identifier (table or field name) that has to be quoted, instead of relying on a bare string.
+- `Glpi\DBAL\QueryValue`, to designate a scalar value used in a statement. It renders as a `?` placeholder and carries the value to bind for it, instead of the value being inlined into the SQL. Not to be confused with `QueryParam`, which renders as `?` but binds nothing.
 
 #### Changes
+- `QueryFunction` methods now accept any `QueryElementInterface` where they used to accept only a `string` or a `QueryExpression`
 - `Session::haveRight()` now only returns a boolean
 - All `CommonGLPI`, `CommonDBTM` parameters now have a native PHP type
 - `KnowbaseItem_Comment` is now final
@@ -70,6 +193,7 @@ The present file will list all changes made to the project; according to the
 - `KnowbaseItem_KnowbaseItemCategory` renamed to `KnowbaseItem_KnowbaseItem`; table `glpi_knowbaseitems_knowbaseitemcategories` renamed to `glpi_knowbaseitems_knowbaseitems` with columns `knowbaseitems_id` (child) and `knowbaseitems_id_parent` (parent).
 - The `knowbaseitemcategories_id` column of `ITILCategory` and `TaskCategory` is renamed to `knowbaseitems_id` and now references a knowledge base article.
 - `KnowbaseItem::getForCategory()` renamed to `KnowbaseItem::getChildrenArticles()`; the HL API `/Knowledge base/Category` endpoints and the `KBCategory` schema are removed.
+- `Glpi\Api\HL\Controller\AbstractController::getRawKnownSchemas()` now has an optional `$api_version` parameter to accommodate complex schema differences between API versions.
 
 #### Deprecated
 - Usage of coma separated list of fields in `ORDER BY` clause.
@@ -99,6 +223,14 @@ The present file will list all changes made to the project; according to the
 - `escapeMarkupText()` javascript function.
 - `Html::link()`
 - Inclusion of the `inc/includes.php` file.
+- `Knowbase` class. The knowledge base is browsed from the side panel of `KnowbaseItem`.
+- `KnowbaseItem::SEEALL` constant.
+- `KnowbaseItem::searchForm()`
+- `KnowbaseItem::showList()`
+- `KnowbaseItem::showRecentPopular()`
+- `knowbaseitems_id_parent` parameter and `allmy`, `myunpublished`, `allunpublished`, `allpublished` types of `KnowbaseItem::getListRequest()`.
+- `Glpi\Toolbox\IPUtilities::isCidrMatch()`, use `Glpi\Toolbox\IPUtilities::isIPInList()` instead.
+- `Glpi\Toolbox\IPUtilities::isTrustedReverseProxy()`, use `Symfony\Component\HttpFoundation\Request::isFromTrustedProxy()` instead.
 
 #### Removed
 
@@ -219,9 +351,128 @@ The present file will list all changes made to the project; according to the
 - `Toolbox::stripslashes_deep()`
 
 
-## [11.0.9] unreleased
+## [11.0.14] unreleased
 
 ### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+- Updating the password of the user you are logged in as through the legacy REST API or the High-Level API now requires supplying the current password in the `current_password` field.
+
+#### Deprecated
+
+#### Removed
+
+
+## [11.0.13] 2026-11-12
+
+### Added
+
+### Changed
+- The session cookie name now includes the GLPI version. Users will have to log in again after each GLPI update, unless they use the "remember me" feature.
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+- `Auth::getRememberMeCookieName()` to get the "remember me" cookie name, which no longer derives from the session name.
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [11.0.12] 2026-10-28
+
+### Added
+- Georgian language
+
+### Changed
+- The "Other financial and administrative information" report now includes the licenses that are not linked to any software, so its totals can change.
+
+- Default behavior when submitting a Form that has only one destination is now redirecting to created item instead of showing the feedback page. Previous behavior is obtained by unchecking "Go to created item after creation" in General configuration > Default values.
+
+- Webhooks on ITIL tasks now match the entity of their parent item. A non-recursive task webhook defined in the root entity is no longer triggered by tasks of sub-entities: enable "Sub-entities" on the webhook to keep the previous behavior.
+
+- The "Refused equipments" setting of the logs purge now purges the history of refused equipments instead of the refused equipments themselves.
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+- `Glpi\Application\Environment::shouldAddExtraCypressDataDuringInstallation()`
+- `Glpi\Application\Environment::shouldAddExtraE2EDataDuringInstallation()`
+
+#### Removed
+
+
+## [11.0.11] 2026-10-01
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [11.0.10] 2026-09-30
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [11.0.9] 2026-09-16
+
+### Added
+- System requirements now check that the security key files (`glpicrypt.key`, `oauth.pem` and `oauth.pub`) can be read, or created when missing.
 
 ### Changed
 - Fixed searching values with multiple concurrent spaces.
@@ -1111,7 +1362,49 @@ If you have anything pinned to specific v2 versions, please try to pin to the la
 - Usage of the `$link` and `$name` parameters in `Auth::getMethodName()`.
 
 
-## [10.0.26] unreleased
+## [10.0.28] unreleased
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [10.0.27] 2026-09-16
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [10.0.26] 2026-06-24
 
 ### Added
 

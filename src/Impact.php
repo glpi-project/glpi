@@ -390,7 +390,7 @@ JS);
         // Toolbar
         echo '<div class="impact-list-toolbar">';
         if ($has_impact) {
-            echo '<a target="_blank" href="' . htmlescape($CFG_GLPI['root_doc'] . '/front/impactcsv.php?itemtype=' . $impact_item->fields['itemtype'] . '&items_id=' . $impact_item->fields['items_id']) . '">';
+            echo '<a target="_blank" href="' . htmlescape($CFG_GLPI['root_doc'] . '/front/impactcsv.php?itemtype=' . rawurlencode($impact_item->fields['itemtype']) . '&items_id=' . $impact_item->fields['items_id']) . '">';
             echo '<i class="ti ti-download impact-pointer impact-list-tools" title="' . __s('Export to CSV') . '"></i>';
             echo '</a>';
         }
@@ -446,7 +446,7 @@ JS);
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             {# jQuery doesn't allow slide animation on table elements, we need to apply the animation to each cells content and then remove the padding to get the desired "slide" animation #}
-            <script>
+            <script nonce="{{ csp_nonce() }}">
                 function impactListUp(target) {
                     target.removeClass("ti-caret-down-filled");
                     target.addClass("ti-caret-up-filled");
@@ -1636,7 +1636,7 @@ HTML;
         // Bind the backend values to the client and start the network
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
-            <script defer>
+            <script nonce="{{ csp_nonce() }}" defer>
                 {% autoescape 'js' %}
                     GLPIImpact.prepareNetwork($("#network_container"), {
                         'default' : '{{ default }}',

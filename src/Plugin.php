@@ -381,6 +381,7 @@ class Plugin extends CommonDBTM
                     self::$activated_plugins[] = $plugin_key;
                 }
 
+                break; // priority to first found, do not boot the plugin again from another base dir
             }
         }
     }
@@ -558,7 +559,7 @@ class Plugin extends CommonDBTM
 
         $trytoload = 'en_GB';
         if (isset($_SESSION['glpilanguage'])) {
-            $trytoload = $_SESSION["glpilanguage"];
+            $trytoload = Session::getLanguage();
         }
         // Force to load a specific lang
         if (!empty($forcelang)) {
@@ -745,9 +746,13 @@ class Plugin extends CommonDBTM
         // Prevent duplicated checks
         $directories = array_unique($directories);
 
+        // Reuse the rows fetched above rather than reloading each plugin. Not during a scan:
+        // replacing a plugin there can change the row of another plugin of the list.
+        $known_plugins_rows = $scan_inactive_and_new_plugins ? [] : array_column($known_plugins, null, 'directory');
+
         // Check all directories from the checklist
         foreach ($directories as $directory) {
-            $this->checkPluginState($directory, $scan_inactive_and_new_plugins);
+            $this->checkPluginState($directory, $scan_inactive_and_new_plugins, $known_plugins_rows[$directory] ?? null);
         }
     }
 
@@ -801,11 +806,12 @@ class Plugin extends CommonDBTM
     /**
      * Check plugin state.
      *
-     * @param string $plugin_key System name (Plugin directory)
+     * @param string                    $plugin_key    System name (Plugin directory)
+     * @param array<string, mixed>|null $plugin_fields Database row of the plugin, when the caller has already fetched it
      *
      * @return void
      */
-    public function checkPluginState($plugin_key, bool $check_for_replacement = false)
+    public function checkPluginState($plugin_key, bool $check_for_replacement = false, ?array $plugin_fields = null)
     {
         global $DB;
 
@@ -817,7 +823,12 @@ class Plugin extends CommonDBTM
 
         $information      = $this->getPluginInformation($plugin_key) ?? [];
         $is_loadable      = $information !== [];
-        $is_already_known = $plugin->getFromDBByCrit(['directory' => $plugin_key]);
+        if ($plugin_fields !== null) {
+            $plugin->fields   = $plugin_fields;
+            $is_already_known = true;
+        } else {
+            $is_already_known = $plugin->getFromDBByCrit(['directory' => $plugin_key]);
+        }
         $new_specs        = $check_for_replacement ? $this->getNewInfoAndDirBasedOnOldName($plugin_key) : null;
         $is_replaced      = $new_specs !== null;
 
@@ -1149,6 +1160,9 @@ class Plugin extends CommonDBTM
                 );
             }
 
+            // Plugin tables are part of the database schema checks of the central page.
+            Central::clearDatabaseSchemaChecksCache();
+
             $this->update([
                 'id'      => $ID,
                 'state'   => self::NOTINSTALLED,
@@ -1262,7 +1276,7 @@ class Plugin extends CommonDBTM
                                 mb_strtolower(_x('button', 'Enable')),
                                 ['id' => $ID],
                                 '',
-                                'class="pointer"'
+                                'class="pointer btn-as-link"'
                             ),
                             __s('Do you want to %activate_link it?')
                         );
@@ -1274,6 +1288,8 @@ class Plugin extends CommonDBTM
                     }
 
                     $this->resetHookableCacheEntries($this->fields['directory']);
+                    // Plugin tables are part of the database schema checks of the central page.
+                    Central::clearDatabaseSchemaChecksCache();
 
                     self::doHook(Hooks::POST_PLUGIN_INSTALL, $this->fields['directory']);
 
@@ -3008,7 +3024,7 @@ class Plugin extends CommonDBTM
                 if (!empty($value)) {
                     $value = htmlescape($value);
                     return "<a href=\"" . $value . "\" target='_blank'>
-                     <i class='ti ti-external-link-alt fs-2x' aria-hidden='true'></i><span class='visually-hidden'>$value</span>
+                     <i class='ti ti-external-link fs-2x' aria-hidden='true'></i><span class='visually-hidden'>$value</span>
                   </a>";
                 }
                 return "&nbsp;";
@@ -3110,7 +3126,6 @@ class Plugin extends CommonDBTM
         return str_replace('\\', '/', $directory);
     }
 
-
     public static function getIcon()
     {
         return "ti ti-puzzle";
@@ -3196,6 +3211,12 @@ class Plugin extends CommonDBTM
         CommonDBTM $item,
         array $ids
     ) {
+        if (!Config::canUpdate()) {
+            $ma->itemDone($item::class, $ids, MassiveAction::ACTION_NORIGHT);
+            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+            return;
+        }
+
         $plugin = new self();
         switch ($ma->getAction()) {
             case 'install':

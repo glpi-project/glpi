@@ -424,7 +424,7 @@ class Entity extends CommonTreeDropdown implements
 
         $input = $this->handleConfigStrategyFields($input);
 
-        $input['max_closedate'] = $_SESSION["glpi_currenttime"];
+        $input['max_closedate'] = Session::getCurrentTime();
 
         if (
             empty($input['latitude']) && empty($input['longitude']) && empty($input['altitude'])
@@ -638,12 +638,22 @@ class Entity extends CommonTreeDropdown implements
                     && $input[$config_key] != $this->fields[$config_key]
                 )
             ) {
-                $input[$max_key] = $_SESSION['glpi_currenttime'];
+                $input[$max_key] = Session::getCurrentTime();
             }
 
             // `max_closedate` cannot be empty (cron would not work).
             if (array_key_exists($max_key, $input) && empty($input[$max_key])) {
                 unset($input[$max_key]);
+            }
+
+            // `inquest_default_rate` and `inquest_mandatory_comment` are integer columns; an empty submitted value would break the SQL update.
+            $default_rate_key = 'inquest_default_rate' . $suffix;
+            if (array_key_exists($default_rate_key, $input) && $input[$default_rate_key] === '') {
+                $input[$default_rate_key] = 0;
+            }
+            $mandatory_comment_key = 'inquest_mandatory_comment' . $suffix;
+            if (array_key_exists($mandatory_comment_key, $input) && $input[$mandatory_comment_key] === '') {
+                $input[$mandatory_comment_key] = 0;
             }
         }
 
@@ -820,6 +830,15 @@ class Entity extends CommonTreeDropdown implements
         $_SESSION['glpiactiveentities_string']              .= ",'" . $this->fields['id'] . "'";
         // Root entity cannot be deleted, so if we added an entity this means GLPI is now multi-entity
         $_SESSION['glpi_multientitiesmode'] = 1;
+
+        Session::clearEntitiesCountCache();
+    }
+
+    public function post_purgeItem()
+    {
+        parent::post_purgeItem();
+
+        Session::clearEntitiesCountCache();
     }
 
     public function post_updateItem($history = true)
@@ -841,8 +860,12 @@ class Entity extends CommonTreeDropdown implements
             'date_mod',
             'date_creation',
         ];
+        // A moved entity may inherit any config from its new ancestors
+        $updated_fields = in_array('entities_id', $this->updates, true)
+            ? array_keys($this->fields)
+            : $this->updates;
         $cache_entries = [];
-        foreach ($this->updates as $field) {
+        foreach ($updated_fields as $field) {
             if (in_array($field, $ignored_fields, true)) {
                 continue; // Ignore fields that cannot be used as config inheritance logic
             }
@@ -2273,14 +2296,14 @@ class Entity extends CommonTreeDropdown implements
                 // Value inherited: parse parent data
                 $current_id = $entity_data['entities_id'];
             }
-        }
 
-        $GLPI_CACHE->setMultiple(
-            [
-                $ref_cache_key => $ref,
-                $val_cache_key => $val,
-            ]
-        );
+            $GLPI_CACHE->setMultiple(
+                [
+                    $ref_cache_key => $ref,
+                    $val_cache_key => $val,
+                ]
+            );
+        }
 
         return $val ?? $default_value;
     }
@@ -3234,7 +3257,7 @@ class Entity extends CommonTreeDropdown implements
     public static function getEntitySelectorTree(): array
     {
         Profiler::getInstance()->start('Generate entity tree');
-        $ancestors = getAncestorsOf('glpi_entities', $_SESSION['glpiactive_entity']);
+        $ancestors = getAncestorsOf('glpi_entities', Session::getActiveEntity());
         $entitiestree = [];
         foreach ($_SESSION['glpiactiveprofile']['entities'] as $default_entity) {
             $default_entity_id = $default_entity['id'];
@@ -3260,7 +3283,7 @@ class Entity extends CommonTreeDropdown implements
                 if (isset($ancestors[$entity['key']])) {
                     $entity['expanded'] = true;
                 }
-                if ((int) $entity['key'] === (int) $_SESSION['glpiactive_entity']) {
+                if ((int) $entity['key'] === (int) Session::getActiveEntity()) {
                     $entity['selected'] = true;
                 }
                 if (isset($entity['children'])) {

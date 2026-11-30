@@ -188,6 +188,17 @@ Handle only linked ola, not ola ttr and tto defined using datetime fields
         </div>
     {% endif %}
 
+    {% if field_options.fields_template is not defined or not field_options.fields_template.isHiddenField('slastatuses_id') %}
+        <div class="text-end pe-2 align-self-center p-1">{{ 'SlaStatus'|itemtype_name }}</div>
+        <div class="d-flex p-1">
+            {% do call('SlaStatus::dropdown', [{
+                'name': 'slastatuses_id',
+                'value': item.fields['slastatuses_id'] ?? 0,
+                'width': '100%',
+                'readonly': not (canupdate and has_profile_right('slm', constant('SLM::RIGHT_ASSIGN'))) or (field_options.fields_template is defined and field_options.fields_template.isReadonlyField('slastatuses_id')),
+            }]) %}
+        </div>
+    {% endif %}
 </div>{# end SLA grid #}
 
 {# --------- OLA section ---------- #}
@@ -315,9 +326,9 @@ Handle only linked ola, not ola ttr and tto defined using datetime fields
                 {# ola group #}
                 <span class="badge bg-info-lt ms-0 ms-sm-1">
                     <i class="ti ti-users me-1"
-                       title="{{ __('Ola group: %s')|format(_n('Group', 'Groups', 1), la.group_name) }}"
+                       title="{{ __('OLA group: %s')|format(_n('Group', 'Groups', 1), la.group_name) }}"
                        data-bs-toggle="tooltip" data-bs-placement="top" aria-hidden="true"></i>
-                    <span class="visually-hidden">{{ __('Ola group: %s')|format(_n('Group', 'Groups', 1), la.group_name) }}</span>
+                    <span class="visually-hidden">{{ __('OLA group: %s')|format(_n('Group', 'Groups', 1), la.group_name) }}</span>
                     <span title="{{ __('%1$s: %2$s')|format(_n('Group', 'Groups', 1), la.group_name) }}"
                           data-bs-toggle="tooltip" data-bs-placement="top">
                        {{ la.group_name }}
@@ -329,19 +340,21 @@ Handle only linked ola, not ola ttr and tto defined using datetime fields
             {# remove button - la association #}
         {% if options.can_assign %}
             <i id="delete_button_{{ assign_la_id }}" class="ti ti-trash ms-1" role="button"
-               onclick="delete_date_{{ options.rand }}(event)"
                title="{{ _x('button', 'Delete permanently') }}"
                data-bs-toggle="tooltip" data-bs-placement="top"></i>
         {% endif %}
 
             {# javascript for remove button #}
-            <script type="text/javascript">
+            <script nonce="{{ csp_nonce() }}" type="text/javascript">
                 function delete_date_{{ options.rand }}(e) {
                     e.preventDefault();
 
                     $("#ola_row_{{ options.rand }}").remove();
                     $('#delete_button_{{ assign_la_id }}').tooltip('hide')
                 }
+                document.getElementById('delete_button_{{ assign_la_id }}')?.addEventListener('click', (e) => {
+                    delete_date_{{ options.rand }}(e);
+                });
             </script>
 
         {# hidden input field to preserve olas on update #}
@@ -398,14 +411,13 @@ Handle only linked ola, not ola ttr and tto defined using datetime fields
 
             {# remove button - la association #}
             {% if options.can_assign %}
-                <i class="ti ti-trash ms-1" role="button"
-                   onclick="delete_date_{{ options.rand }}(event)"
+                <i id="delete_button_{{ assign_la_id }}" class="ti ti-trash ms-1" role="button"
                    title="{{ _x('button', 'Delete permanently') }}"
                    data-bs-toggle="tooltip" data-bs-placement="top"></i>
             {% endif %}
 
             {# javascript for remove button #}
-            <script type="text/javascript">
+            <script nonce="{{ csp_nonce() }}" type="text/javascript">
                 function delete_date_{{ options.rand }}(e) {
                     e.preventDefault();
 
@@ -423,6 +435,9 @@ Handle only linked ola, not ola ttr and tto defined using datetime fields
                         'delete_date': delete_date
                     });
                 }
+                document.getElementById('delete_button_{{ assign_la_id }}')?.addEventListener('click', (e) => {
+                    delete_date_{{ options.rand }}(e);
+                });
             </script>
         {% endif %}
     </div>
@@ -476,7 +491,7 @@ Handle only linked ola, not ola ttr and tto defined using datetime fields
         }|merge(options)
     ) }}
 
-    <script type="text/javascript">
+    <script nonce="{{ csp_nonce() }}" type="text/javascript">
         function toggleAssignLA_{{ assign_la_id }}() {
             // hide button clicked
             $("#button_{{ assign_la_id }}").hide();
@@ -533,7 +548,7 @@ Handle only linked ola, not ola ttr and tto defined using datetime fields
         }) }}
     {% endset %}
 
-    <script>
+    <script nonce="{{ csp_nonce() }}">
         document.getElementById('{{ button_id|e('js') }}').addEventListener('click', () => {
             const html = '{{ dropdown_tpl|e('js') }}';
             const container = document.createElement('div');

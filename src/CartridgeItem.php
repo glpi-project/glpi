@@ -134,7 +134,7 @@ class CartridgeItem extends CommonDBTM implements AssignableItemInterface
         if (isset($_SESSION['glpiactive_entity'])) {
             $this->fields["alarm_threshold"] = Entity::getUsedConfig(
                 "cartridges_alert_repeat",
-                $_SESSION['glpiactive_entity'],
+                Session::getActiveEntity(),
                 "default_cartridges_alarm_threshold",
                 10
             );
@@ -535,7 +535,8 @@ class CartridgeItem extends CommonDBTM implements AssignableItemInterface
      *
      * @param Printer $printer
      *
-     * @return string|bool
+     * @return int|false the random id of the displayed dropdown, or false if there is no compatible cartridge
+     * @used-by Cartridge::showForPrinter
      **/
     public static function dropdownForPrinter(Printer $printer)
     {

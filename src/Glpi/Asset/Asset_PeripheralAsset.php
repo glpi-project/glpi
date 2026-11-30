@@ -43,6 +43,7 @@ use Dropdown;
 use Entity;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
 use Html;
 use LogicException;
 use MassiveAction;
@@ -278,7 +279,7 @@ final class Asset_PeripheralAsset extends CommonDBRelation
         $specificities              = parent::getRelationMassiveActionsSpecificities();
         $specificities['itemtypes'] = self::getPeripheralHostItemtypes();
         $specificities['select_items_options_1']['itemtypes']       = self::getPeripheralHostItemtypes();
-        $specificities['select_items_options_2']['entity_restrict'] = $_SESSION['glpiactive_entity'];
+        $specificities['select_items_options_2']['entity_restrict'] = Session::getActiveEntity();
         $specificities['select_items_options_2']['itemtypes']       = $CFG_GLPI['directconnect_types'];
         $specificities['select_items_options_2']['onlyglobal']      = true;
         $specificities['only_remove_all_at_once']                   = true;
@@ -744,7 +745,7 @@ TWIG, $twig_params);
                 'SELECT' => [
                     'itemtype_peripheral',
                     QueryFunction::groupConcat(
-                        expression: 'items_id_peripheral',
+                        expression: new QueryIdentifier('items_id_peripheral'),
                         distinct: true,
                         alias: 'ids'
                     ),
@@ -779,7 +780,7 @@ TWIG, $twig_params);
                 'SELECT' => [
                     'itemtype_peripheral',
                     QueryFunction::groupConcat(
-                        expression: 'items_id_peripheral',
+                        expression: new QueryIdentifier('items_id_peripheral'),
                         distinct: true,
                         alias: 'ids'
                     ),

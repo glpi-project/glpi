@@ -42,6 +42,7 @@ use Glpi\Form\Migration\FormMigration;
 use Glpi\Marketplace\Controller;
 use Glpi\Migration\GenericobjectPluginMigration;
 use Glpi\Plugin\Hooks;
+use Glpi\System\HousekeepingCron;
 use Glpi\System\Requirement\PhpSupportedVersion;
 use Glpi\System\Requirement\SessionsSecurityConfiguration;
 
@@ -50,6 +51,11 @@ use Glpi\System\Requirement\SessionsSecurityConfiguration;
  **/
 class Central extends CommonGLPI
 {
+    /**
+     * Cache key of the database schema checks displayed to administrators.
+     */
+    private const DATABASE_SCHEMA_CHECKS_CACHE_KEY = 'central_database_schema_checks';
+
     public static function getTypeName($nb = 0)
     {
 
@@ -74,14 +80,27 @@ class Central extends CommonGLPI
         if ($item instanceof self) {
             $tabs = [
                 1 => self::createTabEntry(__('Personal View'), 0, null, User::getIcon()),
-                2 => self::createTabEntry(__('Group View'), 0, null, Group::getIcon()),
                 3 => self::createTabEntry(__('Global View'), 0, null, 'ti ti-world'),
-                4 => self::createTabEntry(_n('RSS feed', 'RSS feeds', Session::getPluralNumber()), 0, null, RSSFeed::getIcon()),
             ];
 
-            if (Grid::canViewOneDashboard()) {
-                array_unshift($tabs, self::createTabEntry(__('Dashboard'), 0, null, Dashboard::getIcon()));
+            if (self::canViewGroupView()) {
+                $tabs[2] = self::createTabEntry(__('Group View'), 0, null, Group::getIcon());
             }
+
+            if (RSSFeed::canView()) {
+                $tabs[4] = self::createTabEntry(
+                    _n('RSS feed', 'RSS feeds', Session::getPluralNumber()),
+                    0,
+                    null,
+                    RSSFeed::getIcon(),
+                );
+            }
+
+            if (Grid::canViewOneDashboard()) {
+                $tabs[0] = self::createTabEntry(__('Dashboard'), 0, null, Dashboard::getIcon());
+            }
+
+            ksort($tabs);
 
             return $tabs;
         }
@@ -314,14 +333,16 @@ class Central extends CommonGLPI
             ],
         ];
 
-        $idor = Session::getNewIDORToken(Reminder::class);
-        $twig_params['cards'][] = [
-            'itemtype'  => Reminder::class,
-            'widget'    => 'central_list',
-            'params'    => [
-                '_idor_token'  => $idor,
-            ],
-        ];
+        if (Reminder::canView()) {
+            $idor = Session::getNewIDORToken(Reminder::class);
+            $twig_params['cards'][] = [
+                'itemtype'  => Reminder::class,
+                'widget'    => 'central_list',
+                'params'    => [
+                    '_idor_token'  => $idor,
+                ],
+            ];
+        }
 
         if (Session::haveRight(Reminder::$rightname, READ)) {
             $idor = Session::getNewIDORToken(Reminder::class, [
@@ -417,6 +438,9 @@ class Central extends CommonGLPI
      */
     public static function showGroupView()
     {
+        if (!self::canViewGroupView()) {
+            return;
+        }
 
         $showticket = Session::haveRightsOr(Ticket::$rightname, [Ticket::READALL, Ticket::READASSIGN]);
 
@@ -529,9 +553,32 @@ class Central extends CommonGLPI
         TemplateRenderer::getInstance()->display('central/widget_tab.html.twig', $twig_params);
     }
 
+    private static function canViewGroupView(): bool
+    {
+        if (empty($_SESSION['glpigroups'])) {
+            return false;
+        }
+
+        return Session::haveRightsOr(Ticket::$rightname, [Ticket::READALL, Ticket::READASSIGN, Ticket::READGROUP])
+            || Session::haveRightsOr(Problem::$rightname, [Problem::READALL, Problem::READMY])
+            || Session::haveRightsOr(Change::$rightname, [Change::READALL, Change::READMY])
+            || Session::haveRight(Project::$rightname, Project::READMY)
+            || Session::haveRight(ProjectTask::$rightname, ProjectTask::READMY);
+    }
+
+    /**
+     * Clear the cached database schema checks, to be called when the database schema may have changed.
+     */
+    public static function clearDatabaseSchemaChecksCache(): void
+    {
+        global $GLPI_CACHE;
+
+        $GLPI_CACHE->delete(self::DATABASE_SCHEMA_CHECKS_CACHE_KEY);
+    }
+
     private static function getMessages(): array
     {
-        global $CFG_GLPI, $DB;
+        global $CFG_GLPI, $DB, $GLPI_CACHE;
 
         $messages = [];
 
@@ -561,22 +608,61 @@ class Central extends CommonGLPI
                 );
             }
 
-            if (($myisam_count = $DB->getMyIsamTables()->count()) > 0) {
+            if (
+                $CFG_GLPI['ssovariables_id'] > 0
+                && ($sso_variable = SsoVariable::getById($CFG_GLPI['ssovariables_id'])) !== false
+                && $sso_variable->isSafe() === false
+            ) {
+                $messages['warnings'][] = sprintf(
+                    __s('The %s variable is unsafe. It should not be used for authentication.'),
+                    htmlescape($sso_variable->getName()),
+                )
+                    . ' '
+                    . sprintf(
+                        '<a href="%s">%s</a>',
+                        htmlescape($CFG_GLPI['root_doc'] . '/front/auth.others.php'),
+                        __s('See configuration')
+                    );
+            }
+
+            if ($CFG_GLPI['cas_host'] !== '' && ($CFG_GLPI['cas_certificate_filepath'] ?? '') === '') {
+                $messages['warnings'][] = __s('No certificate has been configured in the CAS authentication settings. As a result, the authentication flow is not protected against man-in-the-middle attacks, which could allow a malicious actor to bypass authentication with the CAS server.')
+                    . ' '
+                    . sprintf(
+                        '<a href="%s">%s</a>',
+                        htmlescape($CFG_GLPI['root_doc'] . '/front/auth.others.php'),
+                        __s('See configuration')
+                    );
+            }
+
+            // These checks query the information schema, which is slow when the server hosts many tables.
+            $schema_checks = $GLPI_CACHE->get(self::DATABASE_SCHEMA_CHECKS_CACHE_KEY);
+            if (!is_array($schema_checks)) {
+                $schema_checks = [
+                    'myisam_tables'       => $DB->getMyIsamTables()->count(),
+                    'datetime_columns'    => $DB->getTzIncompatibleTables()->count(),
+                    'non_utf8mb4_tables'  => $DB->getNonUtf8mb4Tables()->count(),
+                    'signed_keys_columns' => $DB->getSignedKeysColumns()->count(),
+                ];
+                $GLPI_CACHE->set(self::DATABASE_SCHEMA_CHECKS_CACHE_KEY, $schema_checks, HOUR_TIMESTAMP);
+            }
+
+            if (($myisam_count = $schema_checks['myisam_tables']) > 0) {
                 $messages['warnings'][] = sprintf(__s('%d tables are using the deprecated MyISAM storage engine.'), $myisam_count)
                     . ' '
                     . sprintf(__s('Run the "%1$s" command to migrate them.'), 'php bin/console migration:myisam_to_innodb');
             }
-            if (($datetime_count = $DB->getTzIncompatibleTables()->count()) > 0) {
+            if (($datetime_count = $schema_checks['datetime_columns']) > 0) {
                 $messages['warnings'][] = sprintf(__s('%1$s columns are using the deprecated datetime storage field type.'), $datetime_count)
                     . ' '
                     . sprintf(__s('Run the "%1$s" command to migrate them.'), 'php bin/console migration:timestamps');
             }
-            if (($non_utf8mb4_count = $DB->getNonUtf8mb4Tables()->count()) > 0) {
+            if (($non_utf8mb4_count = $schema_checks['non_utf8mb4_tables']) > 0) {
                 $messages['warnings'][] = sprintf(__s('%1$s tables are using the deprecated utf8mb3 storage charset.'), $non_utf8mb4_count)
                     . ' '
                     . sprintf(__s('Run the "%1$s" command to migrate them.'), 'php bin/console migration:utf8mb4');
             }
-            if (($signed_keys_col_count = $DB->getSignedKeysColumns()->count()) > 0) {
+            if (($signed_keys_col_count = $schema_checks['signed_keys_columns']) > 0) {
                 $messages['warnings'][] = sprintf(__s('%d primary or foreign keys columns are using signed integers.'), $signed_keys_col_count)
                     . ' '
                     . sprintf(__s('Run the "%1$s" command to migrate them.'), 'php bin/console migration:unsigned_keys');
@@ -637,6 +723,24 @@ class Central extends CommonGLPI
                 );
             }
 
+            // Obsolete data is removed by the housekeeping automatic action, warn if it is disabled
+            $housekeeping = new CronTask();
+            if (
+                $housekeeping->getFromDBbyName(HousekeepingCron::class, HousekeepingCron::TASK_NAME)
+                && (int) $housekeeping->fields['state'] === CronTask::STATE_DISABLE
+                && HousekeepingCron::hasPendingWork()
+            ) {
+                $warning = __s('Some obsolete data should be removed, but the related automatic action is disabled.');
+                if (CronTask::canView()) {
+                    $warning .= ' ' . sprintf(
+                        '<a href="%s">%s</a>',
+                        htmlescape($housekeeping->getLinkURL()),
+                        __s('See automatic action')
+                    );
+                }
+                $messages['warnings'][] = $warning;
+            }
+
             // encrypt/decrypt key problems
             $messages['errors'] = (new GLPIKey())->getKeyFileReadErrors();
 
@@ -659,6 +763,35 @@ class Central extends CommonGLPI
                     __s('Re-authentication on sensitive actions is disabled by the "%s" constant.'),
                     'GLPI_DISABLE_REAUTH'
                 ) . ' ' . __s('Remove it from your configuration to restore the expected security level.');
+            }
+
+            // POP protocol is no longer supported, mails receivers and authentication servers using it are disabled.
+            $pop_itemtypes = [
+                MailCollector::class => 'host',
+                AuthMail::class      => 'connect_string',
+            ];
+            foreach ($pop_itemtypes as $itemtype => $connect_string_field) {
+                $iterator = $DB->request([
+                    'SELECT' => ['id', 'name', $connect_string_field],
+                    'FROM'   => $itemtype::getTable(),
+                    'WHERE'  => [
+                        $connect_string_field => ['LIKE', '%/pop%'],
+                    ],
+                ]);
+                foreach ($iterator as $data) {
+                    if (!Toolbox::isPopMailServerConnectString((string) $data[$connect_string_field])) {
+                        continue;
+                    }
+                    $link = '<a href="' . htmlescape($itemtype::getFormURLWithID($data['id'])) . '">'
+                        . htmlescape($data['name'])
+                        . '</a>';
+                    $messages['warnings'][] = sprintf(
+                        $itemtype === MailCollector::class
+                            ? __s('The "%s" mails receiver uses the POP protocol, which is no longer supported. It has been disabled, please reconfigure it to use the IMAP protocol.')
+                            : __s('The "%s" mail authentication server uses the POP protocol, which is no longer supported. It has been disabled, please reconfigure it to use the IMAP protocol.'),
+                        $link
+                    );
+                }
             }
 
             // Check for available plugin updates

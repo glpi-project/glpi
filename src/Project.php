@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
 use Glpi\Features\Clonable;
@@ -748,7 +749,7 @@ class Project extends CommonDBTM implements ExtraVisibilityCriteria, KanbanInter
             'joinparams'         => [
                 'jointype'           => 'child',
                 'specific_itemtype'  => 'ProjectCost',
-                'condition'          => ['NEWTABLE.projects_id' => new QueryExpression($DB::quoteName('REFTABLE.id'))],
+                'condition'          => ['NEWTABLE.projects_id' => new QueryIdentifier('REFTABLE.id')],
                 'beforejoin'         => [
                     'table'        => static::getTable(),
                     'joinparams'   => [
@@ -756,7 +757,7 @@ class Project extends CommonDBTM implements ExtraVisibilityCriteria, KanbanInter
                     ],
                 ],
             ],
-            'computation'        => QueryFunction::sum('TABLE.cost'),
+            'computation'        => QueryFunction::sum(new QueryIdentifier('TABLE.cost')),
             'nometa'             => true, // cannot GROUP_CONCAT a SUM
         ];
 
@@ -1578,7 +1579,7 @@ TWIG, $twig_params);
                         ProjectState::getTable()   => 'id', [
                             'AND' => [
                                 'namet2.itemtype' => ProjectState::class,
-                                'namet2.language' => $_SESSION['glpilanguage'],
+                                'namet2.language' => Session::getLanguage(),
                                 'namet2.field'    => 'name',
                             ],
                         ],
@@ -1986,11 +1987,11 @@ TWIG, $twig_params);
                 ],
                 'users_id'  => [
                     'type'         => 'hidden',
-                    'value'        => $_SESSION['glpiID'],
+                    'value'        => Session::getLoginUserID(),
                 ],
                 'entities_id' => [
                     'type'   => 'hidden',
-                    'value'  => $ID > 0 ? $project->fields["entities_id"] : $_SESSION['glpiactive_entity'],
+                    'value'  => $ID > 0 ? $project->fields["entities_id"] : Session::getActiveEntity(),
                 ],
                 'is_recursive' => [
                     'type'   => 'hidden',
@@ -2036,7 +2037,7 @@ TWIG, $twig_params);
                 ],
                 'entities_id' => [
                     'type'   => 'hidden',
-                    'value'  => $ID > 0 ? $project->fields["entities_id"] : $_SESSION['glpiactive_entity'],
+                    'value'  => $ID > 0 ? $project->fields["entities_id"] : Session::getActiveEntity(),
                 ],
                 'is_recursive' => [
                     'type'   => 'hidden',
@@ -2529,7 +2530,7 @@ TWIG, $twig_params);
         $iterator = $DB->request([
             'SELECT' => [
                 QueryFunction::cast(
-                    expression: QueryFunction::avg('percent_done'),
+                    expression: QueryFunction::avg(new QueryIdentifier('percent_done')),
                     type: 'UNSIGNED',
                     alias: 'percent_done'
                 ),

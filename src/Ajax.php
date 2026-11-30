@@ -407,12 +407,16 @@ HTML;
             }
             echo $html_tabs;
             echo "</ul>";
-            echo "<select class='form-select border-2 rounded-0 rounded-top d-md-none mb-2' id='" . htmlescape($tabdiv_id) . "-select'>$html_sele</select>";
+            echo "<select class='form-select border-2 rounded-0 rounded-top d-md-none mb-2'"
+                . " id='" . htmlescape($tabdiv_id) . "-select'"
+                . " aria-label='" . __s('Select a tab') . "'>$html_sele</select>";
 
             echo "<div class='tab-content p-2 flex-grow-1 card $border' style='min-height: 150px'>";
             foreach ($tabs as $val) {
                 $id = str_replace('\\', '_', $val['id']);
-                echo "<div data-glpi-tab-content class='tab-pane fade' role='tabpanel' id='" . htmlescape($id) . "'></div>";
+                // Without this, Bootstrap keeps the initial pane transparent for 155 ms, then fades it in.
+                $pane_state = $id === $active_id ? ' show active' : '';
+                echo "<div data-glpi-tab-content class='tab-pane fade{$pane_state}' role='tabpanel' id='" . htmlescape($id) . "'></div>";
             }
             echo  "</div>"; // .tab-content
             echo "</div>"; // .container-fluid

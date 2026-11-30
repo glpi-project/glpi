@@ -34,6 +34,8 @@
 
 namespace tests\units;
 
+use Glpi\Application\View\ScriptType;
+use Glpi\Security\ContentSecurityPolicy\NonceContext;
 use Glpi\Tests\DbTestCase;
 use Glpi\Toolbox\FrontEnd;
 use GlpiPlugin\Tester\MyPsr4Class;
@@ -532,7 +534,8 @@ class HtmlTest extends DbTestCase
         $dir = str_replace(realpath(GLPI_ROOT), '', realpath(GLPI_TMP_DIR));
         $version_key = FrontEnd::getVersionCacheKey(GLPI_VERSION);
         $base_expected = '<script type="text/javascript" src="'
-         . $CFG_GLPI['root_doc'] . $dir . '/%url?v=' . $version_key . '"></script>';
+         . $CFG_GLPI['root_doc'] . $dir . '/%url?v=' . $version_key . '"'
+         . ' nonce="' . NonceContext::getServiceInstance()->getNonce() . '"></script>';
 
         //create test files
         foreach ($fake_files as $fake_file) {
@@ -602,6 +605,40 @@ class HtmlTest extends DbTestCase
         foreach ($fake_files as $fake_file) {
             unlink(GLPI_TMP_DIR . '/' . $fake_file);
         }
+    }
+
+    public static function scriptBlockProvider(): iterable
+    {
+        yield 'default type' => [
+            'type'     => null,
+            'expected' => '<script type="text/javascript" nonce="{nonce}">console.log("test");</script>',
+        ];
+        yield 'javascript' => [
+            'type'     => ScriptType::Javascript,
+            'expected' => '<script type="text/javascript" nonce="{nonce}">console.log("test");</script>',
+        ];
+        yield 'module' => [
+            'type'     => ScriptType::Module,
+            'expected' => '<script type="module" nonce="{nonce}">console.log("test");</script>',
+        ];
+        yield 'importmap' => [
+            'type'     => ScriptType::ImportMap,
+            'expected' => '<script type="importmap" nonce="{nonce}">console.log("test");</script>',
+        ];
+    }
+
+    #[DataProvider('scriptBlockProvider')]
+    public function testScriptBlock(?ScriptType $type, string $expected): void
+    {
+        $nonce = NonceContext::getServiceInstance()->getNonce();
+        $expected = \str_replace('{nonce}', \htmlescape($nonce), $expected);
+
+        $script = 'console.log("test");';
+        $result = $type === null
+            ? Html::scriptBlock($script)
+            : Html::scriptBlock($script, $type);
+
+        $this->assertSame($expected, $result);
     }
 
     public function testManageRefreshPage()
@@ -700,6 +737,15 @@ class HtmlTest extends DbTestCase
         $this->assertSame($url, Html::cleanParametersURL($purl));
     }
 
+    public function testIncludeHeaderTitleWithId(): void
+    {
+        $_GET['id'] = '2';
+        $this->assertStringContainsString('<title>FAQ - 2 - GLPI</title>', Html::includeHeader('FAQ', display: false));
+
+        $_GET['id'] = ['2'];
+        $this->assertStringContainsString('<title>FAQ - GLPI</title>', Html::includeHeader('FAQ', display: false));
+    }
+
     public function testDisplayMessageAfterRedirect()
     {
         $_SESSION['MESSAGE_AFTER_REDIRECT'] = [
@@ -741,21 +787,6 @@ class HtmlTest extends DbTestCase
         $_SERVER['HTTP_REFERER'] = ''; // reset referer to prevent having this var in test loop mode
     }
 
-    public function testAddConfirmationOnAction()
-    {
-        $string = 'Are U\' OK?';
-        $expected = 'onclick="if (window.confirm(&quot;Are U&amp;#039; OK?&quot;)){ ;return true;} else { return false;}"';
-        $this->assertSame($expected, Html::addConfirmationOnAction($string));
-
-        $strings = ['Are you', 'OK?'];
-        $expected = 'onclick="if (window.confirm(&quot;Are you\nOK?&quot;)){ ;return true;} else { return false;}"';
-        $this->assertSame($expected, Html::addConfirmationOnAction($strings));
-
-        $actions = '$("#mydiv").focus();';
-        $expected = 'onclick="if (window.confirm(&quot;Are U&amp;#039; OK?&quot;)){ $(&quot;#mydiv&quot;).focus();return true;} else { return false;}"';
-        $this->assertSame($expected, Html::addConfirmationOnAction($string, $actions));
-    }
-
     public function testCleanId()
     {
         $id = 'myid';
@@ -786,25 +817,6 @@ class HtmlTest extends DbTestCase
         $options = ['url' => 'mypage.php', 'class' => 'specific-class'];
         $expected = '<a href="mypage.php"><img src="/path/to/image.png" class="specific-class" title="" alt="" /></a>';
         $this->assertSame($expected, Html::image($path, $options));
-    }
-
-    public function testLink()
-    {
-        $text = 'My link';
-        $url = 'mylink.php';
-
-        $expected = '<a href="mylink.php" >My link</a>';
-        $this->assertSame($expected, @Html::link($text, $url));
-
-        $options = [
-            'confirm'   => 'U sure?',
-        ];
-        $expected = '<a href="mylink.php" onclick="if (window.confirm(&quot;U sure?&quot;)){ ;return true;} else { return false;}">My link</a>';
-        $this->assertSame($expected, @Html::link($text, $url, $options));
-
-        $options['confirmaction'] = 'window.close();';
-        $expected = '<a href="mylink.php" onclick="if (window.confirm(&quot;U sure?&quot;)){ window.close();return true;} else { return false;}">My link</a>';
-        $this->assertSame($expected, @Html::link($text, $url, $options));
     }
 
     public function testHidden()
@@ -1610,5 +1622,36 @@ SCSS,
         ]);
 
         $this->assertStringContainsString("multiple='multiple'", $result);
+    }
+
+    public function testNotificationsAjaxOnlyStartedForAuthenticatedUsers(): void
+    {
+        global $CFG_GLPI, $FOOTER_LOADED;
+
+        $CFG_GLPI['notifications_ajax'] = 1;
+
+        $get_footers = static function () use (&$FOOTER_LOADED): array {
+            $outputs = [];
+            foreach (['footer', 'popFooter'] as $method) {
+                $FOOTER_LOADED = false;
+                ob_start();
+                Html::$method();
+                $outputs[$method] = ob_get_clean();
+            }
+            return $outputs;
+        };
+
+        // Anonymous visitors (e.g. on a public form) must not poll notifications,
+        // the request would be rejected and their session destroyed.
+        $this->logOut();
+        $_SESSION['glpi_use_mode'] = \Session::NORMAL_MODE;
+        foreach ($get_footers() as $output) {
+            $this->assertStringNotContainsString('GLPINotificationsAjax', $output);
+        }
+
+        $this->login();
+        foreach ($get_footers() as $output) {
+            $this->assertStringContainsString('GLPINotificationsAjax', $output);
+        }
     }
 }
