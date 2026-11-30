@@ -811,17 +811,17 @@ class Dropdown
                     if (!empty($address) && (!empty($town) || !empty($country) || !empty($postcode))) {
                         $address_comment .= "\n";
                     }
-                    if (!empty($postcode)) {
+                    if ($postcode != null && $postcode != '') {
                         $address_comment .= $postcode;
                     }
                     if (!empty($town)) {
-                        if (!empty($postcode)) {
+                        if ($postcode != null && $postcode != '') {
                             $address_comment .= ' - ';
                         }
                         $address_comment .= $town;
                     }
                     if (!empty($country)) {
-                        if (!empty($town) || !empty($postcode)) {
+                        if (!empty($town) || ($postcode != null && $postcode != '')) {
                             $address_comment .= ' - ';
                         }
                         $address_comment .= $country;
