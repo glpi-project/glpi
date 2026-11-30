@@ -34,6 +34,7 @@
  */
 
 use Glpi\Asset\CustomFieldDefinition;
+use Glpi\Error\ErrorHandler;
 use Glpi\Event;
 use Glpi\Exception\Crud\CrudException;
 use Glpi\Exception\Http\AccessDeniedHttpException;
@@ -1375,6 +1376,7 @@ class MassiveAction
                             $deleted = $item->delete(["id" => $id]);
                         } catch (CrudException $e) {
                             // A failure on a single item must not abort the whole batch
+                            $ma->reportCrudFailure($e);
                             $deleted = false;
                         }
                         if ($deleted) {
@@ -1402,6 +1404,7 @@ class MassiveAction
                             $restored = $item->restore(["id" => $id]);
                         } catch (CrudException $e) {
                             // A failure on a single item must not abort the whole batch
+                            $ma->reportCrudFailure($e);
                             $restored = false;
                         }
                         if ($restored) {
@@ -1464,6 +1467,7 @@ class MassiveAction
                             $purged = $item->delete($delete_array, $force);
                         } catch (CrudException $e) {
                             // A failure on a single item must not abort the whole batch
+                            $ma->reportCrudFailure($e);
                             $purged = false;
                         }
                         if ($purged) {
@@ -1545,6 +1549,7 @@ class MassiveAction
                                             ]);
                                         } catch (CrudException $e) {
                                             // A failure on a single item must not abort the whole batch
+                                            $ma->reportCrudFailure($e);
                                             $updated = false;
                                         }
                                         if ($updated) {
@@ -1645,6 +1650,7 @@ class MassiveAction
                                         ]);
                                     } catch (CrudException $e) {
                                         // A failure on a single item must not abort the whole batch
+                                        $ma->reportCrudFailure($e);
                                         $updated = false;
                                     }
                                     if ($updated) {
@@ -1758,6 +1764,7 @@ class MassiveAction
                         ]);
                     } catch (CrudException $e) {
                         // A failure on a single item must not abort the whole batch
+                        $ma->reportCrudFailure($e);
                         $success = false;
                     }
 
@@ -1802,6 +1809,7 @@ class MassiveAction
                         $success = $em->add($add_input);
                     } catch (CrudException $e) {
                         // A failure on a single item must not abort the whole batch
+                        $ma->reportCrudFailure($e);
                         $success = false;
                     }
 
@@ -1858,6 +1866,7 @@ class MassiveAction
                         $updated = $item->update(['id' => $id, $field_name => $new_groups]);
                     } catch (CrudException $e) {
                         // A failure on a single item must not abort the whole batch
+                        $ma->reportCrudFailure($e);
                         $updated = false;
                     }
                     if ($updated) {
@@ -1898,6 +1907,20 @@ class MassiveAction
     public function addMessage($message)
     {
         $this->results['messages'][] = $message;
+    }
+
+    /**
+     * Report the failure of the operation on one item of the batch: the technical message is
+     * logged, and the message intended for the end user is displayed once.
+     */
+    private function reportCrudFailure(CrudException $exception): void
+    {
+        ErrorHandler::logCaughtException($exception);
+
+        $message = htmlescape($exception->getUserMessage());
+        if (!in_array($message, $this->results['messages'] ?? [], true)) {
+            $this->addMessage($message);
+        }
     }
 
 
