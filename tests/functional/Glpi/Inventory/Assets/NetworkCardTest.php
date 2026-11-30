@@ -1194,4 +1194,54 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertSame(9000, $networkport->fields['ifmtu']);
         $this->assertSame(300000000, $networkport->fields['ifspeed']);
     }
+
+    public function testWindowsPortRenamePreservesId(): void
+    {
+        $model = 'Broadcom NetXtreme Gigabit Ethernet';
+        $old_name = $model . ' #2';
+        $mac = '00:11:22:33:44:66';
+        $legacy_xml = <<<XML
+            <?xml version="1.0" encoding="UTF-8"?>
+            <REQUEST>
+              <CONTENT>
+                <CONTROLLERS>
+                  <NAME>Broadcom Ethernet controller</NAME>
+                  <TYPE>{$model}</TYPE>
+                </CONTROLLERS>
+                <NETWORKS>
+                  <DESCRIPTION>{$old_name}</DESCRIPTION>
+                  <MACADDR>{$mac}</MACADDR>
+                  <TYPE>ethernet</TYPE>
+                </NETWORKS>
+                <HARDWARE>
+                  <NAME>windows-port-rename</NAME>
+                  <UUID>4C4C4544-0000-0000-0000-000000000042</UUID>
+                </HARDWARE>
+                <VERSIONCLIENT>GLPI-Agent_v1.18</VERSIONCLIENT>
+              </CONTENT>
+              <DEVICEID>windows-port-rename</DEVICEID>
+              <QUERY>INVENTORY</QUERY>
+            </REQUEST>
+            XML;
+
+        $this->doInventory($legacy_xml, true);
+        $computer = getItemByTypeName(\Computer::class, 'windows-port-rename');
+        $network_port = new \NetworkPort();
+        $criteria = ['itemtype' => \Computer::class, 'items_id' => $computer->getID(), 'mac' => $mac];
+
+        $this->assertTrue($network_port->getFromDBByCrit($criteria));
+        $this->assertSame($old_name, $network_port->fields['name']);
+        $port_id = $network_port->getID();
+
+        $updated_xml = str_replace(
+            ["<DESCRIPTION>{$old_name}</DESCRIPTION>", 'GLPI-Agent_v1.18'],
+            ["<DESCRIPTION>Ethernet 2</DESCRIPTION><MODEL>{$model}</MODEL>", 'GLPI-Agent_v1.21'],
+            $legacy_xml
+        );
+        $this->doInventory($updated_xml, true);
+
+        $this->assertCount(1, $network_port->find($criteria));
+        $this->assertTrue($network_port->getFromDB($port_id));
+        $this->assertSame('Ethernet 2', $network_port->fields['name']);
+    }
 }

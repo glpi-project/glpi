@@ -38,6 +38,7 @@ namespace Glpi\Inventory\Asset;
 
 use Blacklist;
 use CommonDBTM;
+use Computer;
 use DBmysqlIterator;
 use Dropdown;
 use FQDNLabel;
@@ -352,7 +353,62 @@ trait InventoryNetworkPort
     }
 
     /**
-     * Hanlde network instantiation
+     * Find unique legacy port names before updating any rows, so an exact match always takes precedence.
+     *
+     * @param object[] $ports
+     * @param array<int, array<string, mixed>> $db_ports
+     * @return array<array-key, int>
+     */
+    private function getRenamedComputerPorts(array $ports, array $db_ports): array
+    {
+        $incoming_names = [];
+        foreach ($ports as $port) {
+            $incoming_names[strtolower($port->mac ?? '')][strtolower($port->name ?? '')] = true;
+        }
+
+        $stored_names = [];
+        $legacy_names = [];
+        foreach ($db_ports as $id => $port) {
+            $mac = $port['mac'];
+            $name = $port['name'] ?? '';
+            $stored_names[$mac][$name] = true;
+            $legacy_names[$mac][$name][] = $id;
+
+            // Windows appends " #2", " #3", etc. to hardware descriptions for duplicate adapters.
+            $base_name = preg_replace('/ #[0-9]+$/D', '', $name);
+            if ($base_name !== $name) {
+                $legacy_names[$mac][$base_name][] = $id;
+            }
+        }
+
+        $candidates = [];
+        foreach ($ports as $key => $port) {
+            $mac = strtolower($port->mac ?? '');
+            $name = strtolower($port->name ?? '');
+            $model = strtolower($port->model ?? '');
+            $matches = $legacy_names[$mac][$model] ?? [];
+            if ($mac === '' || $name === '' || $model === '' || isset($stored_names[$mac][$name]) || count($matches) !== 1) {
+                continue;
+            }
+
+            $id = $matches[0];
+            $stored_name = $db_ports[$id]['name'];
+            if ($db_ports[$id]['is_dynamic'] && $stored_name !== 'management' && !isset($incoming_names[$mac][$stored_name])) {
+                $candidates[$id][] = $key;
+            }
+        }
+
+        $renamed_ports = [];
+        foreach ($candidates as $id => $keys) {
+            if (count($keys) === 1) {
+                $renamed_ports[$keys[0]] = $id;
+            }
+        }
+        return $renamed_ports;
+    }
+
+    /**
+     * Handle network instantiation
      *
      * @return void
      */
@@ -392,6 +448,9 @@ trait InventoryNetworkPort
         if (method_exists($this, 'getManagementPorts')) {
             $ports += $this->getManagementPorts();
         }
+        $renamed_ports = $this->port_itemtype === Computer::class
+            ? $this->getRenamedComputerPorts($ports, $db_ports)
+            : [];
         foreach ($ports as $key => $data) {
             foreach ($db_ports as $keydb => $datadb) {
                 $dbdata_copy = [];
@@ -410,11 +469,12 @@ trait InventoryNetworkPort
                 }
 
                 //check if port exists in database
-                if ($comp_data != $datadb) {
+                $renamed = ($renamed_ports[$key] ?? null) === $keydb;
+                if ($comp_data != $datadb && !$renamed) {
                     continue;
                 }
 
-                $criteria = [];
+                $criteria = $renamed ? ['name' => $data->name] : [];
                 foreach ($np_dyn_props as $k) {
                     if (property_exists($data, $k) && $data->$k != $dbdata_copy[$k]) {
                         $criteria[$k] = $data->$k;
@@ -482,8 +542,9 @@ trait InventoryNetworkPort
                         $row = $results->fetch_object();
                         $netname_id = $row->id;
                     } else {
-                        if (!empty($datadb['name'])) {
-                            $netname = Toolbox::slugify($datadb['name']);
+                        $port_name = $renamed ? $data->name : $datadb['name'];
+                        if (!empty($port_name)) {
+                            $netname = Toolbox::slugify($port_name);
                             if (!FQDNLabel::checkFQDNLabel($netname)) {
                                 $netname = null;
                             }
