@@ -4051,11 +4051,6 @@ HTML;
     {
         global $CFG_GLPI, $DB;
 
-        // Security
-        if (!$DB->tableExists($post['table'])) {
-            return false;
-        }
-
         // check if asked itemtype is the one originally requested by the form
         if (!Session::validateIDOR($post)) {
             return false;
@@ -4064,6 +4059,8 @@ HTML;
         if (!$item = getItemForItemtype($post['itemtype'])) {
             return false;
         }
+
+        $table = $item->getTable();
 
         $where = $item->getSystemSQLCriteria();
 
@@ -4099,13 +4096,13 @@ HTML;
                 $orwhere[] = ['id' => $post['searchText']];
             }
 
-            if ($DB->fieldExists($post['table'], "contact")) {
+            if ($DB->fieldExists($table, "contact")) {
                 $orwhere['contact'] = $search;
             }
-            if ($DB->fieldExists($post['table'], "serial")) {
+            if ($DB->fieldExists($table, "serial")) {
                 $orwhere['serial'] = $search;
             }
-            if ($DB->fieldExists($post['table'], "otherserial")) {
+            if ($DB->fieldExists($table, "otherserial")) {
                 $orwhere['otherserial'] = $search;
             }
             $where[] = ['OR' => $orwhere];
@@ -4135,7 +4132,7 @@ HTML;
 
             // allow opening ticket on recursive object (printer, software, ...)
             $recursive = $item->maybeRecursive();
-            $where += getEntitiesRestrictCriteria($post['table'], '', $entity, $recursive);
+            $where += getEntitiesRestrictCriteria($table, '', $entity, $recursive);
         }
 
         if (!isset($post['page'])) {
@@ -4147,7 +4144,7 @@ HTML;
         $limit = (int) $post['page_limit'];
 
         $iterator = $DB->request([
-            'FROM'   => $post['table'],
+            'FROM'   => $table,
             'WHERE'  => $where,
             'ORDER'  => $item->getNameField(),
             'LIMIT'  => $limit,

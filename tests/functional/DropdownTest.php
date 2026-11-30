@@ -2487,9 +2487,8 @@ HTML;
 
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2503,9 +2502,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = READ_ASSIGNED;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2518,9 +2516,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = READ_OWNED;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2534,9 +2531,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = 0;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
         $this->assertNotContains(__FUNCTION__ . '1', array_column($results, 'text'));
