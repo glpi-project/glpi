@@ -1126,7 +1126,7 @@ class AssetDefinitionTest extends DbTestCase
             [
                 ['key' => 'serial', 'order' => 0, 'field_options' => []],
                 ['key' => 'name', 'order' => 1, 'field_options' => []],
-                ['key' => 'custom_linkeddropdown', 'order' => 1, 'field_options' => ['full_width' => '1']],
+                ['key' => 'custom_linkeddropdown', 'order' => 2, 'field_options' => ['full_width' => '1']],
             ],
             $definition->getDecodedFieldsField()
         );

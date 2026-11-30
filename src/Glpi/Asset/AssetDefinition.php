@@ -368,7 +368,7 @@ TWIG, $twig_params);
                         continue;
                     }
                     if (array_key_exists($hidden_key, $stored_fields)) {
-                        $formatted_fields_display[] = $stored_fields[$hidden_key];
+                        $formatted_fields_display[] = [...$stored_fields[$hidden_key], 'order' => count($formatted_fields_display)];
                     } elseif ($stored_fields === []) {
                         $formatted_fields_display[] = [
                             'key'           => $hidden_key,
