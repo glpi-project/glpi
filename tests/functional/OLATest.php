@@ -2183,6 +2183,27 @@ class OLATest extends DbTestCase
         $this->assertSame(0, countElementsInTable(OlaLevel_Ticket::getTable(), ['tickets_id' => $ticket->getID()]), 'Levels to do of a closed ticket should be cleaned.');
     }
 
+    public function testOlaLevelsToDoOfSolvedTicketAreCleanedWhenClosedAutomatically(): void
+    {
+        // arrange - ticket with a TTR OLA (90 min, levels at 10:34 and 11:44)
+        $this->login();
+        $ola = $this->createOlaWithRecallLevels(SLM::TTR);
+        $this->setCurrentTime('2025-06-26 10:04:00');
+        $ticket = $this->createTicket(['_la_update' => true, '_olas_id' => [$ola->getID()]]);
+        $this->assertSame(1, countElementsInTable(OlaLevel_Ticket::getTable(), ['tickets_id' => $ticket->getID()]));
+
+        // act - ticket solved (TTR OLA completed) before any level date, then closed by the closeticket automatic action
+        $this->setCurrentTime('2025-06-26 10:05:00');
+        $this->updateItem(Ticket::class, $ticket->getID(), ['status' => CommonITILObject::SOLVED]);
+        $this->updateItem(Ticket::class, $ticket->getID(), ['status' => CommonITILObject::CLOSED, '_auto_update' => true]);
+        $this->setCurrentTime('2025-06-26 13:00:00');
+        $this->runOlaCron();
+
+        // assert - nothing executed, no level to do left
+        $this->assertSame(0, $this->countOlaRecalls($ticket), 'No level should be executed for a closed ticket.');
+        $this->assertSame(0, countElementsInTable(OlaLevel_Ticket::getTable(), ['tickets_id' => $ticket->getID()]), 'Levels to do of a completed OLA should be cleaned.');
+    }
+
     /**
      * OLA with 2 active levels (1 hour before due time, 10 minutes after due time), each sending the recall_ola notification.
      * The notification is sent to the global administrator (created once).

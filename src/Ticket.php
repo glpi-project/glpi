@@ -1239,9 +1239,15 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
         }
 
         // Suspended levels: keep the pending level as is, but schedule the first level of a newly associated OLA
-        // (not for a closed ticket: its pending level is removed, as its OLA may no longer be recomputed)
+        // (not for a closed ticket or a completed OLA: the pending level is removed, as the OLA may no longer be recomputed)
         $suspended = $this->areOlaLevelsSuspended();
-        if ($first_level || !$suspended) {
+        $completed = countElementsInTable(Item_Ola::getTable(), [
+            'olas_id'  => $olas_id,
+            'items_id' => $this->getID(),
+            'itemtype' => self::class,
+            'NOT'      => ['end_time' => null],
+        ]) > 0;
+        if ($first_level || !$suspended || $completed) {
             $level_ticket = new OlaLevel_Ticket();
             $ola_levels_todo = $this->getOlaLevelsToDoCriteria((int) $olas_id);
             $olalevels_id = $first_level
