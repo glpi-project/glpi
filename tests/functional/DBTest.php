@@ -57,6 +57,11 @@ class DBTest extends GLPITestCase
         // SSL enabled without any key, certificate, CA, CA path nor cipher.
         $instance = new class extends \DB {
             public $dbssl = true;
+            public $dbsslkey = null;
+            public $dbsslcert = null;
+            public $dbsslca = null;
+            public $dbsslcapath = null;
+            public $dbsslcacipher = null;
 
             public function getConnectError(): ?string
             {
