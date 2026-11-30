@@ -31,6 +31,7 @@
  #}
 
 {% import 'components/form/fields_macros.html.twig' as fields %}
+{% import 'components/form/modals_macros.html.twig' as modals %}
 
 <div class="asset">
     {{ include('components/form/header.html.twig') }}
@@ -82,7 +83,21 @@
                                 field_options
                             ) }}
                             {% if qrcode is not empty %}
-                                {{ fields.htmlField('qrcode', qrcode, __('QR code'), {
+                                {% set qrcode_field %}
+                                    {{ modals.modal(__('QR code'), '<div class="text-center">' ~ qrcode ~ '</div>', {
+                                        id: 'modal_qrcode_' ~ rand,
+                                    }) }}
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-secondary btn-sm"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modal_qrcode_{{ rand }}"
+                                    >
+                                        <i class="ti ti-qrcode" aria-hidden="true"></i>
+                                        {{ __('Show QR code') }}
+                                    </button>
+                                {% endset %}
+                                {{ fields.htmlField('qrcode', qrcode_field, __('QR code'), {
                                     helper: __('Contains the GLPI URL, the client ID and the client secret.'),
                                 }) }}
                             {% endif %}
