@@ -163,18 +163,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             }
         }
 
-        // From Ticket Document Tab => check right to add followup.
-        if (
-            isset($this->fields['tickets_id'])
-            && ($this->fields['tickets_id'] > 0)
-        ) {
-            $ticket = new Ticket();
-            if ($ticket->getFromDB($this->fields['tickets_id'])) {
-                return $ticket->canAddFollowups();
-            }
-        }
-
-        if (self::canCreate()) {
+        if (Session::haveRight(self::$rightname, CREATE)) {
             return parent::canCreateItem();
         }
         return false;
