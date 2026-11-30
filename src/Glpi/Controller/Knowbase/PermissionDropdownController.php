@@ -45,6 +45,7 @@ use Group;
 use KnowbaseItem;
 use KnowbaseItem_User;
 use Profile;
+use Session;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -94,7 +95,7 @@ final class PermissionDropdownController extends AbstractController
                 'aria_label' => Group::getTypeName(1),
             ],
             Entity::class => [
-                'value'      => \Session::getActiveEntity(),
+                'value'      => Session::getActiveEntity(),
                 'name'       => 'entities_id',
                 'width'      => '100%',
                 'aria_label' => Entity::getTypeName(1),
