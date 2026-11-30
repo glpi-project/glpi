@@ -1372,11 +1372,51 @@ class NetworkCardTest extends AbstractInventoryAsset
   <QUERY>INVENTORY</QUERY>
 </REQUEST>";
 
-        $this->doInventory($xml_source, true);
-
-        $computers_id = $computer->getFromDBByCrit(['name' => 'Server01']);
-        $this->assertTrue($computers_id);
+        // Seed ports with the hardware descriptions sent by earlier Windows agents.
+        $legacy_source = str_replace(
+            [
+                '<DESCRIPTION>Ethernet</DESCRIPTION>',
+                '<DESCRIPTION>Ethernet 2</DESCRIPTION>',
+                '<DESCRIPTION>LoadBalance</DESCRIPTION>',
+                '<MODEL>Broadcom NetXtreme Gigabit Ethernet</MODEL>',
+                '<MODEL>Microsoft Network Adapter Multiplexor Driver</MODEL>',
+            ],
+            [
+                '<DESCRIPTION>Broadcom NetXtreme Gigabit Ethernet</DESCRIPTION>',
+                '<DESCRIPTION>Broadcom NetXtreme Gigabit Ethernet #2</DESCRIPTION>',
+                '<DESCRIPTION>Microsoft Network Adapter Multiplexor Driver</DESCRIPTION>',
+                '',
+                '',
+            ],
+            $xml_source
+        );
+        $this->doInventory($legacy_source, true);
+        $this->assertTrue($computer->getFromDBByCrit(['name' => 'Server01']));
         $computers_id = $computer->fields['id'];
+
+        $network_port = new \NetworkPort();
+        $expected_renames = [
+            'Broadcom NetXtreme Gigabit Ethernet' => ['Ethernet', '00:11:22:33:44:55'],
+            'Broadcom NetXtreme Gigabit Ethernet #2' => ['Ethernet 2', '00:11:22:33:44:66'],
+            'Microsoft Network Adapter Multiplexor Driver' => ['LoadBalance', '00:11:22:33:44:55'],
+        ];
+        $port_ids = [];
+        foreach ($expected_renames as $old_name => [$new_name, $mac]) {
+            $this->assertTrue($network_port->getFromDBByCrit([
+                'itemtype' => \Computer::class,
+                'items_id' => $computers_id,
+                'name' => $old_name,
+                'mac' => $mac,
+            ]));
+            $port_ids[$new_name] = $network_port->fields['id'];
+        }
+
+        $this->doInventory($xml_source, true);
+        $this->assertCount(3, $network_port->find(['itemtype' => \Computer::class, 'items_id' => $computers_id]));
+        foreach ($port_ids as $name => $id) {
+            $this->assertTrue($network_port->getFromDB($id));
+            $this->assertSame($name, $network_port->fields['name']);
+        }
 
         // LoadBalance is discarded as a component because it shares a MAC address with Ethernet,
         // failing the MAC unicity check. (Virtual network components are enabled by default
