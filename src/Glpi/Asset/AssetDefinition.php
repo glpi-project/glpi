@@ -356,6 +356,28 @@ TWIG, $twig_params);
                     'field_options' => $field_options,
                 ];
             }
+            if (!$this->isNewItem()) {
+                // Fields linked to an inactive custom asset or dropdown are not displayed in the layout editor,
+                // keep their stored entry so they get back their place and options once reactivated.
+                // When the layout has never been customized, all the fields are displayed, hidden ones included.
+                $submitted_keys = array_column($formatted_fields_display, 'key');
+                $stored_fields = json_decode($this->fields['fields_display'] ?? '[]', associative: true) ?: [];
+                $stored_fields = array_column($stored_fields, null, 'key');
+                foreach ($this->getCustomFieldKeysLinkedToInactiveObjects() as $hidden_key) {
+                    if (in_array($hidden_key, $submitted_keys, true)) {
+                        continue;
+                    }
+                    if (array_key_exists($hidden_key, $stored_fields)) {
+                        $formatted_fields_display[] = $stored_fields[$hidden_key];
+                    } elseif ($stored_fields === []) {
+                        $formatted_fields_display[] = [
+                            'key'           => $hidden_key,
+                            'order'         => count($formatted_fields_display),
+                            'field_options' => [],
+                        ];
+                    }
+                }
+            }
             $input['fields_display'] = json_encode($formatted_fields_display);
         }
 
@@ -990,7 +1012,7 @@ TWIG, $twig_params);
                 if (!in_array($field['type'], $available_types, true)) {
                     continue;
                 }
-                if ($field['itemtype'] !== null && in_array($field['itemtype'], $inactive_itemtypes, true)) {
+                if (in_array($field['itemtype'], $inactive_itemtypes, true)) {
                     // Field is linked to a custom asset or dropdown that has been disabled.
                     continue;
                 }
@@ -1002,6 +1024,36 @@ TWIG, $twig_params);
         }
 
         return $this->custom_field_definitions;
+    }
+
+    /**
+     * Get the keys of the custom fields that are linked to an inactive custom asset or dropdown.
+     *
+     * @return string[]
+     */
+    private function getCustomFieldKeysLinkedToInactiveObjects(): array
+    {
+        global $DB;
+
+        $inactive_itemtypes = $this->getInactiveCustomObjectClassNames();
+        if ($inactive_itemtypes === []) {
+            return [];
+        }
+
+        $it = $DB->request([
+            'SELECT' => ['system_name'],
+            'FROM'   => CustomFieldDefinition::getTable(),
+            'WHERE'  => [
+                self::getForeignKeyField() => $this->getID(),
+                'itemtype'                 => $inactive_itemtypes,
+            ],
+        ]);
+
+        $keys = [];
+        foreach ($it as $field) {
+            $keys[] = 'custom_' . $field['system_name'];
+        }
+        return $keys;
     }
 
     /**
