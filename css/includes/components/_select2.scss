@@ -262,3 +262,30 @@
 .modal-backdrop ~ .select2-container--open {
     z-index: calc(var(--glpi-zindex-modal) + 1);
 }
+
+.visibility-type-col:has(+ .visibility-item-col:not(.d-none)) .select2-selection,
+.visibility-target-form .field-container:has(> .visibility-target-fields:not(:empty)) > .select2-container .select2-selection {
+    // Merge borders with dropdown to its right
+    border-start-end-radius: 0 !important;
+    border-end-end-radius: 0 !important;
+}
+
+.visibility-item-col .select2-selection {
+    // Merge borders with dropdown to its left
+    border-start-start-radius: 0 !important;
+    border-end-start-radius: 0 !important;
+}
+
+.visibility-target-form {
+    .visibility-item-col {
+        margin-inline-start: calc(var(--tblr-border-width) * -1);
+    }
+
+    .field-container > .select2-container--focus,
+    .field-container > .select2-container--open,
+    .visibility-item-col .select2-container--focus,
+    .visibility-item-col .select2-container--open {
+        position: relative;
+        z-index: 2;
+    }
+}

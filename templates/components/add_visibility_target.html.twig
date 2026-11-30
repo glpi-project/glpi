@@ -38,20 +38,48 @@
             {{ fields.dropdownItemTypes('_type', '', add_target_msg, {
                 types: ['Entity', 'Group', 'Profile', 'User'],
                 rand: rand,
+                add_field_class: 'visibility-target-form',
                 inline_add_field_html: true,
-                add_field_html: "<span id='visibility" ~ rand ~ "'></span>",
+                add_field_html: "<span id='visibility" ~ rand ~ "' class='visibility-target-fields'></span>",
             }) }}
         </div>
         <script defer>
-            $('#dropdown__type{{ rand }}').on('change', (e) => {
-                $('#visibility{{ rand }}').load(
-                    `${CFG_GLPI.root_doc}/ajax/visibility.php`,
-                    {
-                        ...{{ visiblity_dropdown_params|json_encode|raw }},
-                        type: e.target.value,
+            (() => {
+                let visibilityRequest = null;
+                let visibilityRequestId = 0;
+
+                $('#dropdown__type{{ rand }}').on('change', (e) => {
+                    visibilityRequestId += 1;
+                    const currentRequestId = visibilityRequestId;
+
+                    if (visibilityRequest !== null) {
+                        visibilityRequest.abort();
+                        visibilityRequest = null;
                     }
-                );
-            });
+
+                    const $container = $('#visibility{{ rand }}');
+                    if (!e.target.value || e.target.value === '0') {
+                        $container.empty();
+                        return;
+                    }
+
+                    visibilityRequest = $.post(
+                        `${CFG_GLPI.root_doc}/ajax/visibility.php`,
+                        {
+                            ...{{ visiblity_dropdown_params|json_encode|raw }},
+                            type: e.target.value,
+                        }
+                    ).done((html) => {
+                        if (currentRequestId === visibilityRequestId) {
+                            $container.html(html);
+                        }
+                    }).always(() => {
+                        if (currentRequestId === visibilityRequestId) {
+                            visibilityRequest = null;
+                        }
+                    });
+                });
+            })();
         </script>
     </form>
 </div>

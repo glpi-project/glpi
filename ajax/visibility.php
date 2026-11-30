@@ -62,7 +62,9 @@ if (
                 'right' => isset($_POST['allusers']) ? 'all' : $_POST['right'],
                 'name' => $prefix . 'users_id' . $suffix,
             ];
+            echo "<div class='visibility-item-col'>";
             User::dropdown($params);
+            echo "</div>";
             $display = true;
             break;
 
@@ -80,18 +82,22 @@ if (
                 ],
             ];
 
+            echo "<div class='visibility-item-col'>";
             Group::dropdown($params);
+            echo "</div>";
             echo "<span id='subvisibility$rand'></span>";
             $display = true;
             break;
 
         case 'Entity':
+            echo "<div class='visibility-item-col'>";
             Entity::dropdown([
                 'value'       => $_SESSION['glpiactive_entity'],
                 'name'        => $prefix . 'entities_id' . $suffix,
                 'entity'      => $_POST['entity'] ?? -1,
                 'entity_sons' => $_POST['is_recursive'] ?? false,
             ]);
+            echo "</div>";
             echo '<div class="ms-3">' . __s('Child entities') . '</div>';
             Dropdown::showYesNo($prefix . 'is_recursive' . $suffix);
             $display = true;
@@ -122,15 +128,19 @@ if (
                 ],
             ];
 
+            echo "<div class='visibility-item-col'>";
             Profile::dropdown($params);
+            echo "</div>";
             echo "<span id='subvisibility$rand'></span>";
             $display = true;
             break;
     }
 
     if ($display && (!isset($_POST['nobutton']) || !$_POST['nobutton'])) {
-        echo "<input type='submit' name='addvisibility' value=\"" . _sx('button', 'Add') . "\"
-                   class='btn btn-primary ms-3'>";
+        echo "<button type='submit' name='addvisibility' value='1' class='btn btn-primary ms-3'>"
+            . "<i class='ti ti-link' aria-hidden='true'></i>"
+            . "<span>" . _sx('button', 'Add') . "</span>"
+            . "</button>";
     }
     echo "</div>";
 }

@@ -248,4 +248,78 @@ describe('Common', () => {
         `;
         expect(common.tableToDetails('#sysinfo')).toBe("<details><summary>Section 1</summary><pre>\nSection 1 Content\n</pre></details><details><summary>Section 2</summary><pre>\nSection 2 Content\n</pre></details>");
     });
+
+    it('setupAjaxDropdown prevents default label click and opens select2 without duplicate handlers', () => {
+        document.body.innerHTML = `
+            <label for="dropdown_test">Label</label>
+            <select id="dropdown_test"><option value="1">One</option></select>
+        `;
+        const select2Spy = vi.spyOn(window.$.fn, 'select2').mockImplementation(function () {
+            return this;
+        });
+
+        try {
+            const config = {
+                field_id: 'dropdown_test',
+                width: '100%',
+                multiple: false,
+                placeholder: '',
+                allowclear: false,
+                ajax_limit_count: 10,
+                url: '/ajax/test.php',
+                params: {},
+                parent_id_field: '',
+                dropdown_max: 50,
+                on_change: '',
+                templateResult: undefined,
+                templateSelection: undefined,
+            };
+
+            common.setupAjaxDropdown(config);
+            common.setupAjaxDropdown(config);
+
+            const label = document.querySelector('label[for="dropdown_test"]');
+            const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+            label.dispatchEvent(event);
+
+            expect(event.defaultPrevented).toBe(true);
+            expect(select2Spy.mock.calls.filter((call) => call[0] === 'open')).toHaveLength(1);
+        } finally {
+            select2Spy.mockRestore();
+        }
+    });
+
+    it('setupAdaptDropdown prevents default label click and opens select2 without duplicate handlers', () => {
+        document.body.innerHTML = `
+            <label for="dropdown_test">Label</label>
+            <select id="dropdown_test"><option value="1">One</option></select>
+        `;
+        const select2Spy = vi.spyOn(window.$.fn, 'select2').mockImplementation(function () {
+            return this;
+        });
+
+        try {
+            const config = {
+                field_id: 'dropdown_test',
+                width: '100%',
+                dropdown_css_class: '',
+                ajax_limit_count: 10,
+                templateresult: undefined,
+                templateselection: undefined,
+                allowclear: false,
+            };
+
+            common.setupAdaptDropdown(config);
+            common.setupAdaptDropdown(config);
+
+            const label = document.querySelector('label[for="dropdown_test"]');
+            const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+            label.dispatchEvent(event);
+
+            expect(event.defaultPrevented).toBe(true);
+            expect(select2Spy.mock.calls.filter((call) => call[0] === 'open')).toHaveLength(1);
+        } finally {
+            select2Spy.mockRestore();
+        }
+    });
 });

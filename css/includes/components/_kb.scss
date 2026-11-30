@@ -1274,18 +1274,6 @@ body.in_modal .kb-editor-reserved {
     }
 }
 
-.visibility-type-col .select2-selection {
-    // Merge borders with dropdown to its right
-    border-start-end-radius: 0 !important;
-    border-end-end-radius: 0 !important;
-}
-
-.visibility-item-col .select2-selection {
-    // Merge borders with dropdown to its left
-    border-start-start-radius: 0 !important;
-    border-end-start-radius: 0 !important;
-}
-
 // Keep in sync with aria-valuemin on the resize handle (aside.html.twig).
 $kb-aside-min-width: 300px;
 
