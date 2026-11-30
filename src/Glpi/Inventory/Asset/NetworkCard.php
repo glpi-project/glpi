@@ -118,18 +118,20 @@ class NetworkCard extends Device
             if (isset($this->extra_data['controllers'])) {
                 $found_controller = false;
                 // Search in controller if find NAME = CONTROLLER TYPE
-                $model = $val->model ?? null;
                 foreach ($this->extra_data['controllers'] as $controller) {
-                    $matches_model = isset($model, $controller->type)
-                        && (
-                            $model == $controller->type
-                            || strtolower($model . " controller") == strtolower($controller->type)
-                        );
                     if (
                         property_exists($controller, 'type')
-                        && ($val->description == $controller->type || $matches_model
-                        || strtolower($val->description . " controller")
-                              == strtolower($controller->type))
+                        && (
+                            $val->description == $controller->type
+                            || strtolower($val->description . " controller") == strtolower($controller->type)
+                            || (
+                                property_exists($val, 'model')
+                                && (
+                                    $val->model == $controller->type
+                                    || strtolower($val->model . " controller") == strtolower($controller->type)
+                                )
+                            )
+                        )
                     ) {
                         $found_controller = $controller;
                         if (property_exists($val, 'macaddr')) {
