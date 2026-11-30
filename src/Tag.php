@@ -351,7 +351,7 @@ class Tag extends CommonDropdown
         $outside_conditions = [];
         foreach ($itemtypes as $row) {
             $item = getItemForItemtype($row['itemtype']);
-            if (!$item instanceof CommonDBTM || !$item->isField('entities_id')) {
+            if (!$item instanceof CommonDBTM || !$item->isEntityAssign()) {
                 continue;
             }
             $outside_conditions[] = [

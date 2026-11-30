@@ -714,6 +714,38 @@ class TagTest extends DbTestCase
         ]);
     }
 
+    /**
+     * Test that the entity and the recursion of a tag attached to users can be changed freely:
+     * users have an `entities_id` field but are not entity assigned, so their entity must not be taken into account
+     */
+    public function testChangeEntityScopeOfATagAttachedToAUser(): void
+    {
+        $this->login();
+
+        $tag = $this->createTag([
+            'name'         => 'Tag attached to a user',
+            'entities_id'  => getItemByTypeName(Entity::class, '_test_child_1', true),
+            'is_recursive' => 0,
+        ]);
+        $user = $this->createItem(\User::class, [
+            'name'        => 'User of child 2',
+            'entities_id' => getItemByTypeName(Entity::class, '_test_child_2', true),
+        ]);
+        $this->assertFalse($user->isEntityAssign());
+        $this->assertTrue(Tag_Item::addTag($user, $tag->getID()));
+
+        // The tag can become recursive although the user's entity is not a child of the tag entity
+        $this->updateItem(Tag::class, $tag->getID(), ['is_recursive' => 1]);
+
+        // The tag can be moved to another entity
+        $this->updateItem(Tag::class, $tag->getID(), [
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 0,
+        ]);
+
+        $this->assertTrue(Tag_Item::hasTag($user, $tag->getID()));
+    }
+
     private function getItemOfChildEntity(string $itemtype): \CommonDBTM
     {
         $entities_id = getItemByTypeName(Entity::class, '_test_child_1', true);
