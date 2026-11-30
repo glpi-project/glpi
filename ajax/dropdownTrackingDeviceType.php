@@ -42,7 +42,6 @@ header("Content-Type: text/html; charset=UTF-8");
 Html::header_nocache();
 
 // Read parameters
-$context  = $_POST['context'] ?? '';
 $itemtype = $_POST["itemtype"] ?? '';
 
 // Check for required params
@@ -51,25 +50,11 @@ if (!is_string($itemtype) || is_a($itemtype, CommonDBTM::class, true) === false)
 }
 
 if (
-    (
-        $context === "impact"
-        && (
-            !Impact::isEnabled($itemtype)
-            || !$itemtype::canView()
-        )
-    )
-    || (
-        $context !== 'impact'
-        && (
-            !CommonITILObject::isPossibleToAssignType($itemtype)
-            || !($_SESSION['glpiactiveprofile']['helpdesk_hardware'] & 2 ** Ticket::HELPDESK_ALL_HARDWARE)
-        )
-    )
+    !CommonITILObject::isPossibleToAssignType($itemtype)
+    || !($_SESSION['glpiactiveprofile']['helpdesk_hardware'] & 2 ** Ticket::HELPDESK_ALL_HARDWARE)
 ) {
     throw new AccessDeniedHttpException();
 }
-
-$table = getTableForItemType($itemtype);
 
 $rand = (int) ($_POST["rand"] ?? mt_rand());
 
@@ -97,11 +82,6 @@ if (!empty($_POST["used"])) {
     if (isset($_POST["used"][$itemtype])) {
         $p["used"] = $_POST["used"][$itemtype];
     }
-}
-
-// Add context if defined
-if (!empty($context)) {
-    $p["context"] = $context;
 }
 
 echo Html::jsAjaxDropdown(

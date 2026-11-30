@@ -4111,14 +4111,6 @@ HTML;
         // If software or plugins : filter to display only the objects that are allowed to be visible in Helpdesk
         $filterHelpdesk = in_array($post['itemtype'], $CFG_GLPI["helpdesk_visible_types"]);
 
-        if (
-            isset($post['context'])
-            && $post['context'] == "impact"
-            && Impact::isEnabled($post['itemtype'])
-        ) {
-            $filterHelpdesk = false;
-        }
-
         if ($filterHelpdesk) {
             $where['is_helpdesk_visible'] = 1;
         }
