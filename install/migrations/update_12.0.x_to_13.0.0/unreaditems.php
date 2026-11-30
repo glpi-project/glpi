@@ -40,8 +40,8 @@ $default_charset = DBConnection::getDefaultCharset();
 $default_collation = DBConnection::getDefaultCollation();
 $default_key_sign = DBConnection::getDefaultPrimaryKeySignOption();
 
-if (!$DB->tableExists('glpi_itilunreadmessages')) {
-    $query = "CREATE TABLE `glpi_itilunreadmessages` (
+if (!$DB->tableExists('glpi_unreaditems')) {
+    $query = "CREATE TABLE `glpi_unreaditems` (
         `id` int {$default_key_sign} NOT NULL AUTO_INCREMENT,
         `users_id` int {$default_key_sign} NOT NULL DEFAULT '0',
         `parent_itemtype` varchar(255) NOT NULL,
@@ -64,8 +64,8 @@ if (!$DB->tableExists('glpi_itilunreadmessages')) {
 }
 
 $migration->addCrontask(
-    itemtype: 'ITILUnreadMessage',
-    name: 'cleanoldmessages',
+    itemtype: 'UnreadItem',
+    name: 'cleanolditems',
     frequency: DAY_TIMESTAMP,
     options: [
         'state' => 1,

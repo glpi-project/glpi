@@ -36,38 +36,32 @@
 use Glpi\DBAL\QueryFunction;
 
 /**
- * Message added to the timeline of an ITIL object and not yet read by a user.
+ * Item (e.g. a timeline entry) added to a parent object and not yet read by a user.
  *
- * The parent ITIL object (`parent_itemtype`, `parent_items_id`) can be reached
- * through the timeline item; it is stored here to avoid joins when filtering.
+ * The parent object (`parent_itemtype`, `parent_items_id`) can be reached
+ * through the item; it is stored here to avoid joins when filtering.
+ * Supported item types are listed in `$CFG_GLPI['unread_types']`.
  */
-class ITILUnreadMessage extends CommonDBChild
+class UnreadItem extends CommonDBChild
 {
     public static string $itemtype = 'itemtype';
     public static string $items_id = 'items_id';
 
     public static function getTypeName($nb = 0)
     {
-        return _n('Unread message', 'Unread messages', $nb);
+        return _n('Unread item', 'Unread items', $nb);
     }
 
     /**
-     * Timeline item types that create unread messages.
+     * Item types that can be tracked as unread.
      *
      * @return class-string<CommonDBTM>[]
      */
     public static function getSupportedTypes(): array
     {
-        return [
-            ITILFollowup::class,
-            TicketTask::class,
-            ProblemTask::class,
-            ChangeTask::class,
-            Document_Item::class,
-            ITILSolution::class,
-            ChangeValidation::class,
-            TicketValidation::class,
-        ];
+        global $CFG_GLPI;
+
+        return $CFG_GLPI['unread_types'];
     }
 
     /**
@@ -75,10 +69,10 @@ class ITILUnreadMessage extends CommonDBChild
      */
     public static function cronInfo(string $name): array
     {
-        return ['description' => __("Delete old unread messages")];
+        return ['description' => __("Delete old unread items")];
     }
 
-    public static function cronCleanOldMessages(CronTask $task): int
+    public static function cronCleanOldItems(CronTask $task): int
     {
         global $DB;
 
@@ -97,7 +91,7 @@ class ITILUnreadMessage extends CommonDBChild
     }
 
     /**
-     * Delete unread messages linked to a purged item.
+     * Delete unread items linked to a purged user, parent object or item.
      */
     public static function cleanForItem(CommonDBTM $item): void
     {
@@ -107,16 +101,20 @@ class ITILUnreadMessage extends CommonDBChild
             $DB->delete(self::getTable(), [
                 'users_id' => $item->getID(),
             ]);
-        } elseif ($item instanceof CommonITILObject) {
-            $DB->delete(self::getTable(), [
-                'parent_itemtype' => $item::class,
-                'parent_items_id' => $item->getID(),
-            ]);
-        } elseif (in_array($item::class, self::getSupportedTypes(), true)) {
-            $DB->delete(self::getTable(), [
-                'itemtype' => $item::class,
-                'items_id' => $item->getID(),
-            ]);
+            return;
         }
+
+        $DB->delete(self::getTable(), [
+            'OR' => [
+                [
+                    'parent_itemtype' => $item::class,
+                    'parent_items_id' => $item->getID(),
+                ],
+                [
+                    'itemtype' => $item::class,
+                    'items_id' => $item->getID(),
+                ],
+            ],
+        ]);
     }
 }

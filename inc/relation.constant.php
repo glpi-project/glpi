@@ -1621,6 +1621,7 @@ $RELATION = [
             'users_id_tech',
             'users_id',
         ],
+        '_glpi_unreaditems'             => 'users_id',
         '_glpi_useremails'              => 'users_id',
         'glpi_users'                    => 'users_id_supervisor',
         '_glpi_validatorsubstitutes'     => [

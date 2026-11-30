@@ -1054,8 +1054,8 @@ $empty_data_builder = new class {
                 'hourmax' => 24,
             ], [
                 'id' => 54,
-                'itemtype' => ITILUnreadMessage::class,
-                'name' => 'cleanoldmessages',
+                'itemtype' => UnreadItem::class,
+                'name' => 'cleanolditems',
                 'frequency' => DAY_TIMESTAMP,
                 'param' => null,
                 'state' => CronTask::STATE_WAITING,

@@ -10637,8 +10637,8 @@ CREATE TABLE `glpi_users_sessionhistories` (
     KEY `logged_out_at` (`logged_out_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 
-DROP TABLE IF EXISTS `glpi_itilunreadmessages`;
-CREATE TABLE `glpi_itilunreadmessages` (
+DROP TABLE IF EXISTS `glpi_unreaditems`;
+CREATE TABLE `glpi_unreaditems` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
   `users_id` int unsigned NOT NULL DEFAULT '0',
   `parent_itemtype` varchar(255) NOT NULL,

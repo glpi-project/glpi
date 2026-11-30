@@ -34,23 +34,25 @@
 
 namespace tests\units;
 
+use CommonDBTM;
+use Computer;
 use CronTask;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
-use ITILUnreadMessage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Ticket;
+use UnreadItem;
 use User;
 
 use function Safe\date;
 use function Safe\strtotime;
 
-class ITILUnreadMessageTest extends DbTestCase
+class UnreadItemTest extends DbTestCase
 {
     /**
      * @return iterable<string, array{bool, int, bool}>
      */
-    public static function cleanOldMessagesProvider(): iterable
+    public static function cleanOldItemsProvider(): iterable
     {
         yield 'read, 2 months old' => [true, 2, false];
         yield 'read, recent' => [true, 0, true];
@@ -58,15 +60,15 @@ class ITILUnreadMessageTest extends DbTestCase
         yield 'unread, 2 months old' => [false, 2, true];
     }
 
-    #[DataProvider('cleanOldMessagesProvider')]
-    public function testCronCleanOldMessages(bool $is_read, int $months_ago, bool $is_kept): void
+    #[DataProvider('cleanOldItemsProvider')]
+    public function testCronCleanOldItems(bool $is_read, int $months_ago, bool $is_kept): void
     {
         $this->login();
 
         [$ticket, $followup] = $this->createTicketWithFollowup();
         $message_id = $this->createMessage(
             users_id: getItemByTypeName(User::class, 'post-only', true),
-            ticket: $ticket,
+            parent: $ticket,
             itemtype: ITILFollowup::class,
             items_id: $followup->getID(),
             is_read: $is_read,
@@ -74,11 +76,11 @@ class ITILUnreadMessageTest extends DbTestCase
         );
 
         $task = new CronTask();
-        $this->assertSame(1, ITILUnreadMessage::cronCleanOldMessages($task));
-        $this->assertSame($is_kept, (new ITILUnreadMessage())->getFromDB($message_id));
+        $this->assertSame(1, UnreadItem::cronCleanOldItems($task));
+        $this->assertSame($is_kept, (new UnreadItem())->getFromDB($message_id));
     }
 
-    public function testCronCleanOldMessagesCountsAllDeletedMessages(): void
+    public function testCronCleanOldItemsCountsAllDeletedItems(): void
     {
         $this->login();
 
@@ -90,7 +92,7 @@ class ITILUnreadMessageTest extends DbTestCase
 
         $task = $this->createMock(CronTask::class);
         $task->expects($this->once())->method('addVolume')->with(2);
-        ITILUnreadMessage::cronCleanOldMessages($task);
+        UnreadItem::cronCleanOldItems($task);
     }
 
     public function testPurgeTimelineItemDeletesItsMessages(): void
@@ -105,8 +107,8 @@ class ITILUnreadMessageTest extends DbTestCase
 
         $this->assertTrue($followup->delete(['id' => $followup->getID()], true));
 
-        $this->assertFalse((new ITILUnreadMessage())->getFromDB($message_id));
-        $this->assertTrue((new ITILUnreadMessage())->getFromDB($other_message_id));
+        $this->assertFalse((new UnreadItem())->getFromDB($message_id));
+        $this->assertTrue((new UnreadItem())->getFromDB($other_message_id));
     }
 
     public function testPurgeITILObjectDeletesItsMessages(): void
@@ -122,8 +124,24 @@ class ITILUnreadMessageTest extends DbTestCase
 
         $this->assertTrue($ticket->delete(['id' => $ticket->getID()], true));
 
-        $this->assertFalse((new ITILUnreadMessage())->getFromDB($message_id));
-        $this->assertTrue((new ITILUnreadMessage())->getFromDB($other_message_id));
+        $this->assertFalse((new UnreadItem())->getFromDB($message_id));
+        $this->assertTrue((new UnreadItem())->getFromDB($other_message_id));
+    }
+
+    public function testPurgeAnyParentDeletesItsItems(): void
+    {
+        $this->login();
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $users_id = getItemByTypeName(User::class, 'post-only', true);
+        $message_id = $this->createMessage($users_id, $computer, ITILFollowup::class, 999999);
+
+        $this->assertTrue($computer->delete(['id' => $computer->getID()], true));
+
+        $this->assertFalse((new UnreadItem())->getFromDB($message_id));
     }
 
     public function testPurgeUserDeletesItsMessages(): void
@@ -142,8 +160,8 @@ class ITILUnreadMessageTest extends DbTestCase
 
         $this->assertTrue($user->delete(['id' => $user->getID()], true));
 
-        $this->assertFalse((new ITILUnreadMessage())->getFromDB($message_id));
-        $this->assertTrue((new ITILUnreadMessage())->getFromDB($other_message_id));
+        $this->assertFalse((new UnreadItem())->getFromDB($message_id));
+        $this->assertTrue((new UnreadItem())->getFromDB($other_message_id));
     }
 
     /**
@@ -170,7 +188,7 @@ class ITILUnreadMessageTest extends DbTestCase
      */
     private function createMessage(
         int $users_id,
-        Ticket $ticket,
+        CommonDBTM $parent,
         string $itemtype,
         int $items_id,
         bool $is_read = false,
@@ -178,10 +196,10 @@ class ITILUnreadMessageTest extends DbTestCase
     ): int {
         global $DB;
 
-        $DB->insert(ITILUnreadMessage::getTable(), [
+        $DB->insert(UnreadItem::getTable(), [
             'users_id'        => $users_id,
-            'parent_itemtype' => Ticket::class,
-            'parent_items_id' => $ticket->getID(),
+            'parent_itemtype' => $parent::class,
+            'parent_items_id' => $parent->getID(),
             'itemtype'        => $itemtype,
             'items_id'        => $items_id,
             'date'            => date('Y-m-d H:i:s', strtotime("-{$months_ago} months")),
