@@ -95,6 +95,6 @@ final readonly class CrudExceptionListener implements EventSubscriberInterface
         }
 
         Session::addMessageAfterRedirect(htmlescape($throwable->getUserMessage()), false, ERROR);
-        $event->setResponse(new RedirectResponse(Html::getBackUrl()));
+        $event->setResponse(new RedirectResponse(Html::getBackUrl() ?: $request->getBasePath() . '/'));
     }
 }

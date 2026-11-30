@@ -1371,6 +1371,8 @@ class CommonDBTM extends CommonGLPI
 
     /**
      * Build the refusal of an operation on an item that cannot be found.
+     *
+     * @param array<string,mixed> $input
      */
     private function getNotFoundRefusal(array $input): ValidationException
     {
@@ -1646,7 +1648,7 @@ class CommonDBTM extends CommonGLPI
             $db_error = null;
             try {
                 $added = $this->addToDB() !== false;
-            } catch (QueryException | StatementException $e) {
+            } catch (QueryException|StatementException $e) {
                 $added = false;
                 $db_error = $e;
             }
@@ -2076,7 +2078,7 @@ class CommonDBTM extends CommonGLPI
                             $this->updates,
                             ($this->dohistory && $history ? $this->oldvalues : [])
                         );
-                    } catch (QueryException | StatementException $e) {
+                    } catch (QueryException|StatementException $e) {
                         $updated = false;
                         $db_error = $e;
                     }
@@ -2524,7 +2526,7 @@ class CommonDBTM extends CommonGLPI
             $db_error = null;
             try {
                 $deleted = $this->deleteFromDB($force);
-            } catch (QueryException | StatementException $e) {
+            } catch (QueryException|StatementException $e) {
                 $deleted = false;
                 $db_error = $e;
             }
@@ -2741,7 +2743,7 @@ class CommonDBTM extends CommonGLPI
         $db_error = null;
         try {
             $restored = $this->restoreInDB();
-        } catch (QueryException | StatementException $e) {
+        } catch (QueryException|StatementException $e) {
             $restored = false;
             $db_error = $e;
         }

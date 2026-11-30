@@ -44,7 +44,6 @@ use Entity;
 use FieldUnicity;
 use Glpi\Event;
 use Glpi\Exception\Crud\AddException;
-use Glpi\Exception\Crud\CrudException;
 use Glpi\Exception\Crud\DeleteException;
 use Glpi\Exception\Crud\PurgeException;
 use Glpi\Exception\Crud\RestoreException;
@@ -62,6 +61,7 @@ use Lockedfield;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
 use SoftwareVersion;
+use Throwable;
 use User;
 
 /* Test for inc/commondbtm.class.php */
@@ -1538,18 +1538,12 @@ class CommonDBTMTest extends DbTestCase
 
         $DB->replica = true;
         try {
-            $callback($computer, $computers_id);
-            $this->fail('An exception was expected.');
-        } catch (CrudException $e) {
-            $this->assertInstanceOf($exception, $e);
-            $this->assertSame(\sprintf($message, $computers_id), $e->getMessage());
-            $this->assertSame(
-                'The database is in read-only mode, the changes cannot be saved.',
-                $e->getUserMessage()
-            );
+            $e = $this->getThrownException($exception, fn() => $callback($computer, $computers_id));
         } finally {
             $DB->replica = false;
         }
+        $this->assertSame(\sprintf($message, $computers_id), $e->getMessage());
+        $this->assertSame('The database is in read-only mode, the changes cannot be saved.', $e->getUserMessage());
     }
 
     public static function databaseErrorCrudProvider(): iterable
@@ -1626,16 +1620,11 @@ class CommonDBTMTest extends DbTestCase
             }
         };
 
-        try {
-            $callback($computer, $computers_id);
-            $this->fail('An exception was expected.');
-        } catch (CrudException $e) {
-            $this->assertInstanceOf($exception, $e);
-            $this->assertSame(\sprintf($message, $computer::class, $computers_id), $e->getMessage());
-            $this->assertSame('An error occurred while processing your request.', $e->getUserMessage());
-            $this->assertInstanceOf(QueryException::class, $e->getPrevious());
-            $this->assertSame('Simulated query failure', $e->getPrevious()->getMessage());
-        }
+        $e = $this->getThrownException($exception, fn() => $callback($computer, $computers_id));
+        $this->assertSame(\sprintf($message, $computer::class, $computers_id), $e->getMessage());
+        $this->assertSame('An error occurred while processing your request.', $e->getUserMessage());
+        $this->assertInstanceOf(QueryException::class, $e->getPrevious());
+        $this->assertSame('Simulated query failure', $e->getPrevious()->getMessage());
     }
 
     public function testAddOrFailReturnsTheNewId(): void
@@ -1669,16 +1658,16 @@ class CommonDBTMTest extends DbTestCase
         ]);
 
         $computer = new Computer();
-        try {
-            $computer->addOrFail([
-                'name' => __FUNCTION__,
+        $name = __FUNCTION__; // `__FUNCTION__` is `{closure}` in the arrow function
+        $e = $this->getThrownException(
+            ValidationException::class,
+            fn() => $computer->addOrFail([
+                'name' => $name,
                 'entities_id' => $this->getTestRootEntity(true),
-            ]);
-            $this->fail('A ValidationException was expected.');
-        } catch (ValidationException $e) {
-            $this->assertSame(['name' => 'This value is already used'], $e->getFieldErrors());
-            $this->assertSame(['name' => 'This value is already used'], $computer->getValidationErrors());
-        }
+            ])
+        );
+        $this->assertSame(['name' => 'This value is already used'], $e->getFieldErrors());
+        $this->assertSame(['name' => 'This value is already used'], $computer->getValidationErrors());
 
         // The non strict method keeps returning false
         $this->assertFalse($computer->add([
@@ -1739,13 +1728,11 @@ class CommonDBTMTest extends DbTestCase
             $item->input = false;
         };
         try {
-            $callback(new Computer(), $computers_id);
-            $this->fail('A ValidationException was expected.');
-        } catch (ValidationException $e) {
-            $this->assertStringContainsString($hook, $e->getMessage());
+            $e = $this->getThrownException(ValidationException::class, fn() => $callback(new Computer(), $computers_id));
         } finally {
             unset($PLUGIN_HOOKS[$hook]['tester']);
         }
+        $this->assertStringContainsString($hook, $e->getMessage());
     }
 
     public static function notFoundProvider(): iterable
@@ -1766,13 +1753,9 @@ class CommonDBTMTest extends DbTestCase
     {
         $this->login();
 
-        try {
-            $callback(new Computer(), 999999);
-            $this->fail('A ValidationException was expected.');
-        } catch (ValidationException $e) {
-            $this->assertSame('The Computer #999999 cannot be found.', $e->getMessage());
-            $this->assertSame('Item not found', $e->getUserMessage());
-        }
+        $e = $this->getThrownException(ValidationException::class, fn() => $callback(new Computer(), 999999));
+        $this->assertSame('The Computer #999999 cannot be found.', $e->getMessage());
+        $this->assertSame('Item not found', $e->getUserMessage());
     }
 
     public function testOrFailDoesNotLeakToTheNextOperation(): void
@@ -1780,12 +1763,10 @@ class CommonDBTMTest extends DbTestCase
         $this->login();
 
         $computer = new Computer();
-        try {
-            $computer->updateOrFail(['id' => 999999, 'name' => 'not found']);
-            $this->fail('A ValidationException was expected.');
-        } catch (ValidationException) {
-            // expected
-        }
+        $this->getThrownException(
+            ValidationException::class,
+            fn() => $computer->updateOrFail(['id' => 999999, 'name' => 'not found'])
+        );
 
         // The strict mode only applies to the operation called through `*OrFail()`
         $this->assertFalse($computer->update(['id' => 999999, 'name' => 'not found']));
@@ -2874,7 +2855,7 @@ class CommonDBTMTest extends DbTestCase
     }
 
     #[DataProvider('checkProvider')]
-    public function testCheck(array $credentials, string $itemtype, int $items_id, ?\Throwable $exception): void
+    public function testCheck(array $credentials, string $itemtype, int $items_id, ?Throwable $exception): void
     {
         $this->login(...$credentials);
 
@@ -2906,7 +2887,7 @@ class CommonDBTMTest extends DbTestCase
     }
 
     #[DataProvider('checkGlobalProvider')]
-    public function testCheckGlobal(array $credentials, string $itemtype, ?\Throwable $exception): void
+    public function testCheckGlobal(array $credentials, string $itemtype, ?Throwable $exception): void
     {
         $this->login(...$credentials);
 
@@ -3136,7 +3117,7 @@ class CommonDBTMTest extends DbTestCase
     }
 
     #[DataProvider('displayFullPageForItemProvider')]
-    public function testDisplayFullPageForItem(array $credentials, string $itemtype, int $items_id, ?\Throwable $exception): void
+    public function testDisplayFullPageForItem(array $credentials, string $itemtype, int $items_id, ?Throwable $exception): void
     {
         $_SERVER['REQUEST_URI'] = $itemtype::getFormURLWithID($items_id);
         $_GET["id"]             = $items_id;
@@ -3483,5 +3464,28 @@ class CommonDBTMTest extends DbTestCase
         $this->setEntity($target_entities_id, false);
 
         $this->assertEquals($expected_result, $template->can($template->getID(), CREATE, $input));
+    }
+
+    /**
+     * Run the callback and return the exception it throws, failing the test if it throws nothing.
+     *
+     * @template T of Throwable
+     *
+     * @param class-string<T> $expected_class
+     *
+     * @return T
+     */
+    private function getThrownException(string $expected_class, callable $callback): Throwable
+    {
+        try {
+            $callback();
+        } catch (Throwable $e) {
+            if (!$e instanceof $expected_class) {
+                throw $e;
+            }
+            return $e;
+        }
+
+        $this->fail(\sprintf('A %s was expected.', $expected_class));
     }
 }
