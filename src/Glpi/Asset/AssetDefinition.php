@@ -48,6 +48,7 @@ use Glpi\Asset\CustomFieldType\StringType;
 use Glpi\Asset\CustomFieldType\TextType;
 use Glpi\Asset\CustomFieldType\TypeInterface;
 use Glpi\CustomObject\AbstractDefinition;
+use Glpi\Dropdown\DropdownDefinitionManager;
 use Glpi\Features\AssetImage;
 use Glpi\Inventory\MainAsset\GenericAsset;
 use Glpi\Inventory\MainAsset\MainAsset;
@@ -984,8 +985,13 @@ TWIG, $twig_params);
             ]);
 
             $available_types = AssetDefinitionManager::getInstance()->getCustomFieldTypes();
+            $inactive_itemtypes = $this->getInactiveCustomObjectClassNames();
             foreach ($it as $field) {
                 if (!in_array($field['type'], $available_types, true)) {
+                    continue;
+                }
+                if ($field['itemtype'] !== null && in_array($field['itemtype'], $inactive_itemtypes, true)) {
+                    // Field is linked to a custom asset or dropdown that has been disabled.
                     continue;
                 }
                 $custom_field = new CustomFieldDefinition();
@@ -996,6 +1002,25 @@ TWIG, $twig_params);
         }
 
         return $this->custom_field_definitions;
+    }
+
+    /**
+     * Get the class names of the inactive custom assets and custom dropdowns.
+     *
+     * @return class-string[]
+     */
+    private function getInactiveCustomObjectClassNames(): array
+    {
+        $class_names = [];
+        $managers = [AssetDefinitionManager::getInstance(), DropdownDefinitionManager::getInstance()];
+        foreach ($managers as $manager) {
+            foreach ($manager->getDefinitions() as $definition) {
+                if (!$definition->isActive()) {
+                    $class_names[] = $definition->getCustomObjectClassName();
+                }
+            }
+        }
+        return $class_names;
     }
 
     protected function getExtraProfilesFields(array $profile_data): string
