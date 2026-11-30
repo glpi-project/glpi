@@ -81,6 +81,11 @@
                                 _n('Comment', 'Comments', get_plural_number()),
                                 field_options
                             ) }}
+                            {% if qrcode is not empty %}
+                                {{ fields.htmlField('qrcode', qrcode, __('QR code'), {
+                                    helper: __('Contains the GLPI URL, the client ID and the client secret.'),
+                                }) }}
+                            {% endif %}
 
                             {{ fields.smallTitle(__('Authorized redirect URIs'), 'ti ti-forms', __('Only applies to Authorization Code grants')) }}
                             {% set authorized_uri_field %}

@@ -134,4 +134,26 @@ class OAuthClientTest extends DbTestCase
             'WHERE' => ['identifier' => 'access_token_other_client'],
         ]));
     }
+
+    public function testNewClientHasNoQRCode(): void
+    {
+        $this->assertNull((new \OAuthClient())->getQRCode());
+    }
+
+    public function testConfigurationPayload(): void
+    {
+        global $CFG_GLPI;
+
+        $client = $this->createItem(\OAuthClient::class, ['name' => 'QR code client']);
+
+        $this->assertSame(
+            [
+                'url' => $CFG_GLPI['url_base'],
+                'client_id' => $client->fields['identifier'],
+                'client_secret' => (new \GLPIKey())->decrypt($client->fields['secret']),
+            ],
+            json_decode($client->getConfigurationPayload(), true)
+        );
+        $this->assertStringStartsWith('<img src="data:image/png;base64,', $client->getQRCode());
+    }
 }

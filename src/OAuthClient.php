@@ -33,6 +33,7 @@
  * ---------------------------------------------------------------------
  */
 
+use Com\Tecnick\Barcode\Barcode;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\OAuth\AccessTokenRepository;
 use Glpi\OAuth\AuthCodeRepository;
@@ -77,8 +78,38 @@ final class OAuthClient extends CommonDBTM
             'item' => $this,
             'params' => $options,
             'allowed_scopes' => Server::getAllowedScopes(),
+            'qrcode' => $this->getQRCode(),
         ]);
         return true;
+    }
+
+    public function getConfigurationPayload(): string
+    {
+        global $CFG_GLPI;
+
+        return json_encode([
+            'url' => $CFG_GLPI['url_base'],
+            'client_id' => $this->fields['identifier'],
+            'client_secret' => (new GLPIKey())->decrypt($this->fields['secret']),
+        ], JSON_UNESCAPED_SLASHES);
+    }
+
+    public function getQRCode(): ?string
+    {
+        if ($this->isNewItem()) {
+            return null;
+        }
+
+        $qrcode = (new Barcode())->getBarcodeObj(
+            'QRCODE,H',
+            $this->getConfigurationPayload(),
+            200,
+            200,
+            'black',
+            [10, 10, 10, 10]
+        )->setBackgroundColor('white');
+
+        return '<img src="data:image/png;base64,' . base64_encode($qrcode->getPngData()) . '" />';
     }
 
     public function rawSearchOptions()
