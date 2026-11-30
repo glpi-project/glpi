@@ -1232,8 +1232,7 @@ class NetworkCardTest extends AbstractInventoryAsset
         int $expected_initial_ifspeed,
         int $updated_speed,
         int $expected_updated_ifspeed
-    ): void
-    {
+    ): void {
         $networkport = new \NetworkPort();
         $networkport_wifi = new \NetworkPortWifi();
 
