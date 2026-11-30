@@ -1200,6 +1200,7 @@ class NetworkCardTest extends AbstractInventoryAsset
         $model = 'Broadcom NetXtreme Gigabit Ethernet';
         $old_name = $model . ' #2';
         $mac = '00:11:22:33:44:66';
+        $second_mac = '00:11:22:33:44:67';
         $legacy_xml = <<<XML
             <?xml version="1.0" encoding="UTF-8"?>
             <REQUEST>
@@ -1213,6 +1214,11 @@ class NetworkCardTest extends AbstractInventoryAsset
                 <NETWORKS>
                   <DESCRIPTION>{$old_name}</DESCRIPTION>
                   <MACADDR>{$mac}</MACADDR>
+                  <TYPE>ethernet</TYPE>
+                </NETWORKS>
+                <NETWORKS>
+                  <DESCRIPTION>{$model}</DESCRIPTION>
+                  <MACADDR>{$second_mac}</MACADDR>
                   <TYPE>ethernet</TYPE>
                 </NETWORKS>
                 <HARDWARE>
@@ -1229,15 +1235,24 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->doInventory($legacy_xml, true);
         $computer = getItemByTypeName(\Computer::class, 'windows-port-rename');
         $network_port = new \NetworkPort();
-        $criteria = ['itemtype' => \Computer::class, 'items_id' => $computer->getID(), 'mac' => $mac];
+        $computer_criteria = ['itemtype' => \Computer::class, 'items_id' => $computer->getID()];
+        $criteria = $computer_criteria + ['mac' => $mac];
 
         $this->assertTrue($network_port->getFromDBByCrit($criteria));
         $this->assertSame($old_name, $network_port->fields['name']);
         $port_id = $network_port->getID();
 
         $updated_xml = str_replace(
-            ["<DESCRIPTION>{$old_name}</DESCRIPTION>", 'GLPI-Agent_v1.18'],
-            ["<DESCRIPTION>Ethernet 2</DESCRIPTION><MODEL>{$model}</MODEL>", 'GLPI-Agent_v1.21'],
+            [
+                "<DESCRIPTION>{$old_name}</DESCRIPTION>",
+                "<DESCRIPTION>{$model}</DESCRIPTION>",
+                'GLPI-Agent_v1.18',
+            ],
+            [
+                "<DESCRIPTION>Ethernet 2</DESCRIPTION><MODEL>{$model}</MODEL>",
+                "<DESCRIPTION>Ethernet 3</DESCRIPTION><MODEL>{$model}</MODEL>",
+                'GLPI-Agent_v1.21',
+            ],
             $legacy_xml
         );
         $this->doInventory($updated_xml, true);
@@ -1248,5 +1263,9 @@ class NetworkCardTest extends AbstractInventoryAsset
 
         $network_card = new \Item_DeviceNetworkCard();
         $this->assertTrue($network_card->getFromDBByCrit($criteria));
+        $this->assertTrue($network_card->getFromDBByCrit($computer_criteria + ['mac' => $second_mac]));
+
+        $generic_controller = new \Item_DeviceControl();
+        $this->assertFalse($generic_controller->getFromDBByCrit($computer_criteria));
     }
 }
