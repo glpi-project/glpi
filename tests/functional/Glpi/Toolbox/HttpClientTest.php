@@ -38,7 +38,6 @@ use Config;
 use Glpi\Tests\GLPITestCase;
 use Glpi\Toolbox\HttpClient;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Symfony\Component\HttpClient\Exception\RedirectionException;
 use Symfony\Component\HttpClient\Exception\TransportException;
 
 class HttpClientTest extends GLPITestCase
@@ -46,127 +45,54 @@ class HttpClientTest extends GLPITestCase
     /** @var resource|null */
     private $fake_proxy = null;
 
+    /** @return iterable<string, array{string}> */
     public static function proxiedRequestProvider(): iterable
     {
-        // Only the proxy can resolve this host: the request must be sent to the proxy (unreachable here).
-        yield 'host unresolvable locally, resolved through proxy' => [
-            'url'                   => 'http://glpi-test.invalid/',
-            'resolve_through_proxy' => true,
-            'expected_error'        => '/Failed to connect to 127\.0\.0\.2 port 9/',
-        ];
-        // Without opt-in (e.g. URLs provided by users), the host must be resolved locally.
-        yield 'host unresolvable locally, no opt-in' => [
-            'url'                   => 'http://glpi-test.invalid/',
-            'resolve_through_proxy' => false,
-            'expected_error'        => '/Host "glpi-test\.invalid" is blocked/',
-        ];
-        // Hosts resolved locally are still checked against private networks.
-        yield 'private IP' => [
-            'url'                   => 'http://10.0.0.5/',
-            'resolve_through_proxy' => true,
-            'expected_error'        => '/Host "10\.0\.0\.5" is blocked/',
-        ];
-        yield 'localhost' => [
-            'url'                   => 'http://localhost/',
-            'resolve_through_proxy' => true,
-            'expected_error'        => '/Host "localhost" is blocked/',
-        ];
+        // Only the proxy can resolve this host.
+        yield 'host unresolvable locally' => ['http://glpi-test.invalid/'];
+        // The proxy is trusted to filter private networks.
+        yield 'private IP' => ['http://10.0.0.5/'];
+        yield 'localhost' => ['http://localhost/'];
     }
-
 
     #[DataProvider('proxiedRequestProvider')]
-    public function testRequestThroughProxy(string $url, bool $resolve_through_proxy, string $expected_error): void
-    {
-        $this->setProxy(9);
-
-        $this->expectException(TransportException::class);
-        $this->expectExceptionMessageMatches($expected_error);
-
-        (new HttpClient(resolve_through_proxy: $resolve_through_proxy))->get($url);
-    }
-
-    public function testUnresolvableHostIsFetchedThroughProxy(): void
+    public function testRequestIsSentToProxy(string $url): void
     {
         $this->setProxy($this->startFakeProxy());
 
-        $response = (new HttpClient(resolve_through_proxy: true))->get('http://glpi-test.invalid/');
-
-        $this->assertSame('proxied', $response->getContent());
+        $this->assertSame('proxied', (new HttpClient())->get($url)->getContent());
     }
 
-    public function testNoProxyCannotBypassProxyWhenResolvedThroughProxy(): void
-    {
-        $this->setProxy($this->startFakeProxy());
-
-        // Without the proxy, the request would be sent directly to 127.0.0.1 without private networks check.
-        $response = (new HttpClient(resolve_through_proxy: true))->get('http://glpi-test.invalid/', [
-            'no_proxy' => '*',
-            'resolve'  => ['glpi-test.invalid' => '127.0.0.1'],
-        ]);
-
-        $this->assertSame('proxied', $response->getContent());
-    }
-
-    public function testStreamUnresolvableHostThroughProxy(): void
-    {
-        $this->setProxy($this->startFakeProxy());
-
-        $client = new HttpClient(resolve_through_proxy: true);
-        $response = $client->get('http://glpi-test.invalid/');
-
-        $content = '';
-        foreach ($client->stream($response) as $chunk) {
-            $content .= $chunk->getContent();
-        }
-        $this->assertSame('proxied', $content);
-    }
-
-    public function testRedirectionIsNotFollowedWhenResolvedThroughProxy(): void
-    {
-        $this->setProxy($this->startFakeProxy());
-
-        $this->expectException(RedirectionException::class);
-
-        (new HttpClient(resolve_through_proxy: true))->get('http://redirect.invalid/');
-    }
-
+    /** @return iterable<string, array{proxy_name: string, context: class-string<\CommonGLPI>|null, bypass_proxy: bool}> */
     public static function proxyNotUsedProvider(): iterable
     {
         yield 'no proxy configured' => [
             'proxy_name'     => '',
             'context'        => null,
             'bypass_proxy'   => false,
-            'options'        => [],
         ];
         yield 'proxy bypassed' => [
             'proxy_name'     => '127.0.0.2',
             'context'        => null,
             'bypass_proxy'   => true,
-            'options'        => [],
         ];
         yield 'context excluded from proxy' => [
             'proxy_name'     => '127.0.0.2',
             'context'        => Config::class,
             'bypass_proxy'   => false,
-            'options'        => [],
-        ];
-        yield 'proxy overridden by request options' => [
-            'proxy_name'     => '127.0.0.2',
-            'context'        => null,
-            'bypass_proxy'   => false,
-            'options'        => ['proxy' => null],
         ];
     }
 
     /**
-     * When the proxy is not used, `resolve_through_proxy` has no effect: the host must be resolved locally.
+     * When the proxy is not used, the host must be resolved locally and checked against private networks.
+     *
+     * @param class-string<\CommonGLPI>|null $context
      */
     #[DataProvider('proxyNotUsedProvider')]
     public function testUnresolvableHostIsBlockedWhenProxyIsNotUsed(
         string $proxy_name,
         ?string $context,
-        bool $bypass_proxy,
-        array $options
+        bool $bypass_proxy
     ): void {
         global $CFG_GLPI;
         $this->setProxy($this->startFakeProxy());
@@ -176,8 +102,8 @@ class HttpClientTest extends GLPITestCase
         $this->expectException(TransportException::class);
         $this->expectExceptionMessageMatches('/Host "glpi-test\.invalid" is blocked/');
 
-        (new HttpClient(context: $context, bypass_proxy: $bypass_proxy, resolve_through_proxy: true))
-            ->get('http://glpi-test.invalid/', $options);
+        (new HttpClient(context: $context, bypass_proxy: $bypass_proxy))
+            ->get('http://glpi-test.invalid/');
     }
 
     public function tearDown(): void
@@ -190,33 +116,27 @@ class HttpClientTest extends GLPITestCase
     }
 
     /**
-     * Start a fake HTTP proxy that:
-     * - redirects `redirect.invalid` requests to a private IP,
-     * - serves `internal` for the private IP (i.e. when a redirection is followed),
-     * - serves `proxied` for any other request.
+     * Start a fake HTTP proxy that serves `proxied` for any request.
      *
      * @return int The proxy port.
      */
     private function startFakeProxy(): int
     {
-        $this->fake_proxy = proc_open(
+        $process = proc_open(
             [PHP_BINARY, '-r', <<<'PHP'
                 $server = stream_socket_server('tcp://127.0.0.2:0');
                 echo explode(':', stream_socket_get_name($server, false))[1], "\n";
                 while ($conn = stream_socket_accept($server, 10)) {
-                    $request_line = fgets($conn);
                     while (($line = fgets($conn)) !== false && trim($line) !== '');
-                    fwrite($conn, match (true) {
-                        str_contains($request_line, 'redirect.invalid') => "HTTP/1.1 302 Found\r\nLocation: http://10.0.0.5/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                        str_contains($request_line, '10.0.0.5')         => "HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\ninternal",
-                        default                                         => "HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nproxied",
-                    });
+                    fwrite($conn, "HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nproxied");
                     fclose($conn);
                 }
             PHP],
             [1 => ['pipe', 'w']],
             $pipes
         );
+        $this->assertIsResource($process);
+        $this->fake_proxy = $process;
 
         return (int) fgets($pipes[1]);
     }
