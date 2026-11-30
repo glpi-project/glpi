@@ -365,6 +365,78 @@ final class StringConditionHandlerTest extends AbstractConditionHandlerTest
                 'submitted_answer'   => "für", // multi byte string
                 'expected_result'    => false,
             ];
+
+            // Test multibyte characters are compared case-insensitively
+            yield "Equals check - multibyte case 1 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::EQUALS,
+                'condition_value'    => "ÉCOLE PRIMAIRE",
+                'submitted_answer'   => "école primaire", // multibyte case-insensitive (accented)
+                'expected_result'    => true,
+            ];
+            yield "Equals check - multibyte case 2 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::EQUALS,
+                'condition_value'    => "ПРИВЕТ",
+                'submitted_answer'   => "привет", // multibyte case-insensitive (cyrillic)
+                'expected_result'    => true,
+            ];
+            yield "Equals check - multibyte case 3 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::EQUALS,
+                'condition_value'    => "école",
+                'submitted_answer'   => "ecole", // accented vs unaccented differ
+                'expected_result'    => false,
+            ];
+            yield "Not equals check - multibyte case 4 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_EQUALS,
+                'condition_value'    => "ÉCOLE PRIMAIRE",
+                'submitted_answer'   => "école primaire", // multibyte case-insensitive (accented)
+                'expected_result'    => false,
+            ];
+            yield "Not equals check - multibyte case 5 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_EQUALS,
+                'condition_value'    => "école",
+                'submitted_answer'   => "ecole", // accented vs unaccented differ
+                'expected_result'    => true,
+            ];
+            yield "Contains check - multibyte case 6 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "ÉCOLE",
+                'submitted_answer'   => "Une école primaire", // multibyte case-insensitive (accented)
+                'expected_result'    => true,
+            ];
+            yield "Contains check - multibyte case 7 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "ПРИВЕТ",
+                'submitted_answer'   => "Скажи привет миру", // multibyte case-insensitive (cyrillic)
+                'expected_result'    => true,
+            ];
+            yield "Contains check - multibyte case 8 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "ecole",
+                'submitted_answer'   => "Une école primaire", // accented vs unaccented differ
+                'expected_result'    => false,
+            ];
+            yield "Not contains check - multibyte case 9 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_CONTAINS,
+                'condition_value'    => "ÉCOLE",
+                'submitted_answer'   => "Une école primaire", // multibyte case-insensitive (accented)
+                'expected_result'    => false,
+            ];
+            yield "Not contains check - multibyte case 10 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_CONTAINS,
+                'condition_value'    => "ecole",
+                'submitted_answer'   => "Une école primaire", // accented vs unaccented differ
+                'expected_result'    => true,
+            ];
         }
     }
 }

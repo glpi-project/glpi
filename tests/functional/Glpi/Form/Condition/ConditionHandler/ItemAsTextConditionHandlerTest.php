@@ -103,6 +103,25 @@ final class ItemAsTextConditionHandlerTest extends AbstractConditionHandlerTest
         ));
     }
 
+    public function testComparisonIsCaseInsensitiveForMultibyteCharacters(): void
+    {
+        $this->login();
+
+        // Arrange: create a location with multibyte characters in its name
+        $location = $this->createItem(Location::class, ['name' => 'Écôle Приветствие']);
+        $handler  = new ItemAsTextConditionHandler(Location::class);
+        $answer   = ['itemtype' => Location::class, 'items_id' => $location->getID()];
+
+        // Assert: matching ignores the case of multibyte characters
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ÉCÔLE'));
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ПРИВЕТСТВИЕ'));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'écôle'));
+
+        // Assert: accents are still significant
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ecole'));
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'ecole'));
+    }
+
     #[Override]
     public static function conditionHandlerProvider(): iterable
     {

@@ -187,4 +187,28 @@ final class UserDevicesAsTextConditionHandlerTest extends AbstractConditionHandl
             'question_extra_data' => $extra_data,
         ];
     }
+
+    public function testComparisonIsCaseInsensitiveForMultibyteCharacters(): void
+    {
+        $this->login();
+
+        // Arrange: create a computer with multibyte characters in its name
+        $computer = $this->createItem(\Computer::class, [
+            'name'        => 'Ordinateur Écran Приветствие',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $handler = new UserDevicesAsTextConditionHandler(new QuestionTypeUserDevicesConfig(
+            is_multiple_devices: true,
+        ));
+        $answer = ["Computer_{$computer->getID()}"];
+
+        // Assert: matching ignores the case of multibyte characters
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ÉCRAN'));
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ПРИВЕТСТВИЕ'));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'écran'));
+
+        // Assert: accents are still significant
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ecran'));
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'ecran'));
+    }
 }

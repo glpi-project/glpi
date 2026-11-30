@@ -88,8 +88,8 @@ class StringConditionHandler implements ConditionHandlerInterface
         mixed $b,
     ): bool {
         // Normalize strings.
-        $a = strtolower(strval($a));
-        $b = strtolower(strval($b));
+        $a = mb_strtolower((string) $a);
+        $b = mb_strtolower((string) $b);
 
         return match ($operator) {
             ValueOperator::EQUALS          => $a === $b,
@@ -98,10 +98,10 @@ class StringConditionHandler implements ConditionHandlerInterface
             ValueOperator::NOT_CONTAINS    => !str_contains($a, $b),
 
             // Length comparison operators
-            ValueOperator::LENGTH_GREATER_THAN           => mb_strlen($a) > intval($b),
-            ValueOperator::LENGTH_GREATER_THAN_OR_EQUALS => mb_strlen($a) >= intval($b),
-            ValueOperator::LENGTH_LESS_THAN              => mb_strlen($a) < intval($b),
-            ValueOperator::LENGTH_LESS_THAN_OR_EQUALS    => mb_strlen($a) <= intval($b),
+            ValueOperator::LENGTH_GREATER_THAN           => mb_strlen($a) > (int) $b,
+            ValueOperator::LENGTH_GREATER_THAN_OR_EQUALS => mb_strlen($a) >= (int) $b,
+            ValueOperator::LENGTH_LESS_THAN              => mb_strlen($a) < (int) $b,
+            ValueOperator::LENGTH_LESS_THAN_OR_EQUALS    => mb_strlen($a) <= (int) $b,
 
             // Unsupported operators
             default => false,
