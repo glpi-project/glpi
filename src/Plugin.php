@@ -559,7 +559,7 @@ class Plugin extends CommonDBTM
 
         $trytoload = 'en_GB';
         if (isset($_SESSION['glpilanguage'])) {
-            $trytoload = $_SESSION["glpilanguage"];
+            $trytoload = Session::getLanguage();
         }
         // Force to load a specific lang
         if (!empty($forcelang)) {
@@ -1276,7 +1276,7 @@ class Plugin extends CommonDBTM
                                 mb_strtolower(_x('button', 'Enable')),
                                 ['id' => $ID],
                                 '',
-                                'class="pointer"'
+                                'class="pointer btn-as-link"'
                             ),
                             __s('Do you want to %activate_link it?')
                         );

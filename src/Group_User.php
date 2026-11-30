@@ -295,10 +295,10 @@ class Group_User extends CommonDBRelation
 
             // active entity could be a child of object entity
             if (
-                ($_SESSION['glpiactive_entity'] != $group->fields['entities_id'])
-                && in_array($_SESSION['glpiactive_entity'], $entityrestrict)
+                (Session::getActiveEntity() != $group->fields['entities_id'])
+                && in_array(Session::getActiveEntity(), $entityrestrict)
             ) {
-                $entityrestrict = getSonsOf('glpi_entities', $_SESSION['glpiactive_entity']);
+                $entityrestrict = getSonsOf('glpi_entities', Session::getActiveEntity());
             }
         } else {
             $entityrestrict = $group->fields['entities_id'];
@@ -462,7 +462,9 @@ class Group_User extends CommonDBRelation
                 <div class="d-flex justify-content-end">
                     {{ fields.dropdownYesNo('tree', tree, label, {
                         field_class: 'col-12 col-sm-8 col-md-5 col-xxl-4 mb-2',
-                        on_change: 'reloadTab("start=0&tree="+this.value+"' ~ reload_suffix ~ '")'
+                        add_data_attributes: {
+                            'glpi-reload-tab-on-change': 'start=0&tree=%value%' ~ reload_suffix,
+                        },
                     }) }}
                 </div>
 TWIG, ['tree' => $tree, 'reload_suffix' => $reload_suffix, 'label' => __('Include members of sub-groups')]);

@@ -94,7 +94,7 @@ final class PermissionDropdownController extends AbstractController
                 'aria_label' => Group::getTypeName(1),
             ],
             Entity::class => [
-                'value'      => $_SESSION['glpiactive_entity'],
+                'value'      => \Session::getActiveEntity(),
                 'name'       => 'entities_id',
                 'width'      => '100%',
                 'aria_label' => Entity::getTypeName(1),

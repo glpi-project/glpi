@@ -307,7 +307,7 @@ class CronTask extends CommonDBTM
 
             $this->startlog = $log->add([
                 'crontasks_id'    => $this->fields['id'],
-                'date'            => $_SESSION['glpi_currenttime'],
+                'date'            => Session::getCurrentTime(),
                 'content'         => $txt,
                 'crontasklogs_id' => 0,
                 'state'           => CronTaskLog::STATE_START,
@@ -474,7 +474,7 @@ class CronTask extends CommonDBTM
 
             $log = new CronTaskLog();
             $log->add(['crontasks_id'    => $this->fields['id'],
-                'date'            => $_SESSION['glpi_currenttime'],
+                'date'            => Session::getCurrentTime(),
                 'content'         => $content,
                 'crontasklogs_id' => $this->startlog,
                 'state'           => $log_state,
@@ -501,7 +501,7 @@ class CronTask extends CommonDBTM
         $log     = new CronTaskLog();
         $content = Toolbox::substr($content, 0, 200);
         return $log->add(['crontasks_id'    => $this->fields['id'],
-            'date'            => $_SESSION['glpi_currenttime'],
+            'date'            => Session::getCurrentTime(),
             'content'         => $content,
             'crontasklogs_id' => $this->startlog,
             'state'           => CronTaskLog::STATE_RUN,
@@ -1274,7 +1274,7 @@ class CronTask extends CommonDBTM
                 'itemtype' => CronTaskLog::class,
                 'id'       => $data['id'],
                 'date'     => sprintf(
-                    '<a href="javascript:reloadTab(\'crontasklogs_id=%s\');">%s</a>',
+                    '<button type="button" class="btn-as-link" data-glpi-reload-tab="crontasklogs_id=%s">%s</button>',
                     (int) $data['crontasklogs_id'],
                     htmlescape(Html::convDateTime($data['date']))
                 ),
@@ -1319,7 +1319,7 @@ class CronTask extends CommonDBTM
 
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             <div class="my-2 text-center">
-                <button class="btn btn-outline-secondary" onclick="reloadTab('crontasklogs_id=0')">
+                <button type="button" class="btn btn-outline-secondary" data-glpi-reload-tab="crontasklogs_id=0">
                     {{ msg }}
                 </button>
             </div>
@@ -1405,7 +1405,7 @@ TWIG, ['msg' => __('Last run list')]);
         if (!is_array($values)) {
             $values = [$field => $values];
         }
-        $options['display'] = 0;
+        $options['display'] = false;
         switch ($field) {
             case 'mode':
                 $options['value']         = $values[$field];

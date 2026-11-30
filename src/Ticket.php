@@ -97,6 +97,10 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
      * Is a hardware found in getHardwareData / getFromDBwithData : hardware link to the job
      */
     public int $computerfound = 0;
+    /**
+     * Whether the current update is performed by an SLA escalation level; set server side only, never from input.
+     */
+    public bool $is_sla_level_update = false;
 
     // Request type
     public const INCIDENT_TYPE = 1;
@@ -944,6 +948,20 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
     }
 
 
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    #[Override]
+    public function prepareInputForClone($input)
+    {
+        $input = parent::prepareInputForClone($input);
+        // The status reflects the escalation history of the source ticket
+        unset($input['slastatuses_id']);
+
+        return $input;
+    }
+
     public function prepareInputForUpdate($input)
     {
         $this->failsWithOlaRemovedFields($input);
@@ -1032,6 +1050,10 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
             foreach ([SLM::TTR, SLM::TTO] as $slmType) {
                 [$dateField, $slaField] = SLA::getFieldNames($slmType);
                 unset($input[$dateField], $input[$slaField]);
+            }
+            if (!$this->is_sla_level_update) {
+                // Escalation levels may run in the session of a user without this right
+                unset($input['slastatuses_id']);
             }
         }
 
@@ -1261,7 +1283,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
             && !$this->isNew()
         ) {
             $this->updates[]                            = "takeintoaccountdate";
-            $this->fields['takeintoaccountdate']        = $_SESSION["glpi_currenttime"];
+            $this->fields['takeintoaccountdate']        = Session::getCurrentTime();
             $this->updates[]                            = "takeintoaccount_delay_stat";
             $this->fields['takeintoaccount_delay_stat'] = $this->computeTakeIntoAccountDelayStat();
         }
@@ -1299,11 +1321,11 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
             if (($calendars_id > 0) && $calendar->getFromDB($calendars_id)) {
                 return max(1, $calendar->getActiveTimeBetween(
                     $this->fields['date'],
-                    $_SESSION["glpi_currenttime"]
+                    Session::getCurrentTime()
                 ));
             }
             // Not calendar defined
-            return max(1, strtotime($_SESSION["glpi_currenttime"]) - strtotime($this->fields['date']));
+            return max(1, strtotime(Session::getCurrentTime()) - strtotime($this->fields['date']));
         }
         return 0;
     }
@@ -1526,6 +1548,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
                 [$dateField, $slaField] = SLA::getFieldNames($slmType);
                 unset($input[$dateField], $input[$slaField]);
             }
+            unset($input['slastatuses_id']);
         }
 
         // Set default contract if not specified
@@ -1931,7 +1954,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
                     [
                         'id'                         => $ID,
                         'takeintoaccount_delay_stat' => $this->computeTakeIntoAccountDelayStat(),
-                        'takeintoaccountdate'        => $_SESSION["glpi_currenttime"],
+                        'takeintoaccountdate'        => Session::getCurrentTime(),
                         '_disablenotif'              => true,
                     ]
                 );
@@ -2038,12 +2061,12 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
         }
 
         // if the connected user is the ticket requester, we can create
-        if ($requester_id == $_SESSION['glpiID']) {
+        if ($requester_id == Session::getLoginUserID()) {
             return true;
         }
 
         if ($entity_restrict === null) {
-            $entity_restrict = $_SESSION["glpiactive_entity"] ?? 0;
+            $entity_restrict = Session::getActiveEntity();
         }
 
         // if user has no delegate groups, he can't create ticket for another user
@@ -2517,6 +2540,15 @@ JAVASCRIPT;
             'field'              => 'externalid',
             'datatype'           => 'string',
             'name'               =>  __('External ID'),
+        ];
+
+        $tab[] = [
+            'id'                 => '199',
+            'table'              => SlaStatus::getTable(),
+            'field'              => 'name',
+            'name'               => SlaStatus::getTypeName(1),
+            'massiveaction'      => false,
+            'datatype'           => 'dropdown',
         ];
 
         $tab[] = [
@@ -3182,10 +3214,10 @@ JAVASCRIPT;
                 if ($calendars_id) {
                     $calendar = new Calendar();
                     $calendar->getFromDB($calendars_id);
-                    $time = $calendar->getActiveTimeBetween($values['date'], $_SESSION["glpi_currenttime"]);
+                    $time = $calendar->getActiveTimeBetween($values['date'], Session::getCurrentTime());
                 } else {
                     $ticket_date = new DateTime($values['date']);
-                    $now = new DateTime($_SESSION["glpi_currenttime"]);
+                    $now = new DateTime(Session::getCurrentTime());
                     $time = $now->getTimestamp() - $ticket_date->getTimestamp();
                 }
 
@@ -3218,7 +3250,6 @@ JAVASCRIPT;
      * @param array  $options  Array of options:
      *    - value     : integer / preselected value (default 0)
      *    - toadd     : array / array of specific values to add at the beginning
-     *    - on_change : string / value to transmit to "onChange"
      *    - display   : boolean / display or get string (default true)
      *
      * @return string id of the select
@@ -3429,7 +3460,7 @@ JAVASCRIPT;
                 $users_id_assign = 0;
                 $assignee_notification_enable = 1; // no default assign reset to true
             }
-            $entity      = $_SESSION['glpiactive_entity'];
+            $entity      = Session::getActiveEntity();
             $requesttype = $_SESSION['glpidefault_requesttypes_id'];
         } else {
             $requester_notification_enable = 1;
@@ -3503,6 +3534,7 @@ JAVASCRIPT;
             '_actors'                   => [],
             '_contracts_id'             => 0,
             'externalid'                => '',
+            'slastatuses_id'            => 0,
         ];
     }
 
@@ -4113,7 +4145,7 @@ JAVASCRIPT;
 
                 // Is the survey still valid?
                 $is_valid = $duration_cache[$entities_id] === 0
-                    || (strtotime($result['date_begin']) + $duration_cache[$entities_id] * DAY_TIMESTAMP) > strtotime($_SESSION['glpi_currenttime']);
+                    || (strtotime($result['date_begin']) + $duration_cache[$entities_id] * DAY_TIMESTAMP) > strtotime(Session::getCurrentTime());
                 if (!$is_valid) {
                     // Remove the result from the list
                     unset($results[$k]);

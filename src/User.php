@@ -44,6 +44,7 @@ use Glpi\DBAL\QueryValue;
 use Glpi\Exception\AuthenticationFailedException;
 use Glpi\Exception\ForgetPasswordException;
 use Glpi\Exception\PasswordTooWeakException;
+use Glpi\Features\AssignableItemInterface;
 use Glpi\Features\Clonable;
 use Glpi\Features\TreeBrowse;
 use Glpi\Features\TreeBrowseInterface;
@@ -252,7 +253,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
         }
 
         if (
-            ($_SESSION['glpiactive_entity'] > 0)
+            (Session::getActiveEntity() > 0)
             && (Profile::getDefault() == 0)
         ) {
             echo "<div class='tab_cadre_fixe warning'>"
@@ -384,7 +385,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
     {
         Toolbox::deprecated();
 
-        if (isset($this->fields['id']) && !isset($_SESSION["glpiID"])) {
+        if (isset($this->fields['id']) && !Session::isAuthenticated()) {
             Session::destroy();
             Session::start();
             $_SESSION["glpiID"]                      = $this->fields['id'];
@@ -397,14 +398,196 @@ class User extends CommonDBTM implements TreeBrowseInterface
     }
 
 
+    /**
+     * Get DB criteria for items linked to a user, directly or through groups.
+     *
+     * @param int  $users_id User ID
+     * @param bool $tech     false = used items, true = managed items
+     *
+     * @return array{field_user: 'users_id'|'users_id_tech', groups_ids: int[], criteria: array<string, mixed>}
+     */
+    private static function getItemsForUserCriteria(int $users_id, bool $tech): array
+    {
+        global $DB;
+
+        $field_user = $tech ? 'users_id_tech' : 'users_id';
+
+        $iterator = $DB->request([
+            'SELECT' => ['glpi_groups.id'],
+            'FROM'   => 'glpi_groups',
+            'LEFT JOIN' => [
+                'glpi_groups_users' => [
+                    'FKEY' => [
+                        'glpi_groups_users' => 'groups_id',
+                        'glpi_groups'       => 'id',
+                    ],
+                ],
+            ],
+            'WHERE' => ['glpi_groups_users.users_id' => $users_id],
+        ]);
+
+        $groups_ids = array_column(iterator_to_array($iterator), 'id');
+
+        $criteria = [$field_user => $users_id];
+
+        if (count($groups_ids) > 0) {
+            $criteria = [
+                'OR' => [
+                    $criteria,
+                    [
+                        Group_Item::getTable() . '.groups_id' => $groups_ids,
+                        Group_Item::getTable() . '.type'      => $tech
+                            ? Group_Item::GROUP_TYPE_TECH
+                            : Group_Item::GROUP_TYPE_NORMAL,
+                    ],
+                ],
+            ];
+        }
+
+        return [
+            'field_user' => $field_user,
+            'groups_ids' => $groups_ids,
+            'criteria'   => $criteria,
+        ];
+    }
+
+
+    /**
+     * Get shared query parameters for items linked to a user.
+     *
+     * @param CommonDBTM $item
+     * @param array{field_user: 'users_id'|'users_id_tech', groups_ids: int[], criteria: array<string, mixed>} $user_criteria
+     * @param int[]      $target_entities
+     *
+     * @return array<string, mixed>
+     */
+    private static function getItemsForUserQueryParams(
+        CommonDBTM $item,
+        array $user_criteria,
+        array $target_entities
+    ): array {
+        $table = $item::getTable();
+
+        $where = [$user_criteria['criteria']];
+
+        $system_criteria = $item::getSystemSQLCriteria();
+        if (count($system_criteria) > 0) {
+            $where[] = $system_criteria;
+        }
+
+        // Restrict to entities available to the current viewer and to the target user's entities.
+        $viewer_entity_criteria = getEntitiesRestrictCriteria($table, '', '', $item->maybeRecursive());
+        if (count($viewer_entity_criteria) > 0) {
+            $where[] = $viewer_entity_criteria;
+        }
+
+        $target_entity_criteria = getEntitiesRestrictCriteria($table, 'entities_id', $target_entities);
+        if (count($target_entity_criteria) > 0) {
+            $where[] = $target_entity_criteria;
+        }
+
+        if ($item instanceof AssignableItemInterface) {
+            $where[] = $item::getAssignableVisiblityCriteria();
+        }
+
+        if ($item->maybeTemplate()) {
+            $where[] = ['is_template' => 0];
+        }
+
+        if ($item->maybeDeleted()) {
+            $where[] = ['is_deleted' => 0];
+        }
+
+        return [
+            'FROM' => $table,
+            'LEFT JOIN' => [
+                Group_Item::getTable() => [
+                    'FKEY' => [
+                        $table => 'id',
+                        Group_Item::getTable() => 'items_id',
+                        [
+                            'AND' => [
+                                Group_Item::getTable() . '.itemtype' => $item::class,
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            'WHERE' => ['AND' => $where],
+        ];
+    }
+
+
+    /**
+     * Count items linked to a user.
+     *
+     * @param int  $users_id User ID
+     * @param bool $tech     false = used items, true = managed items
+     *
+     * @return int
+     */
+    public static function countItemsForUser(int $users_id, bool $tech): int
+    {
+        global $CFG_GLPI, $DB;
+
+        $user = new self();
+        if (!$user->getFromDB($users_id)) {
+            return 0;
+        }
+
+        $user_criteria = self::getItemsForUserCriteria($users_id, $tech);
+        $target_entities = $user->getEntities();
+        $count = 0;
+
+        foreach ($CFG_GLPI['assignable_types'] as $itemtype) {
+            if (!class_exists($itemtype)) {
+                continue;
+            }
+
+            $item = getItemForItemtype($itemtype);
+            if (!$item || !$item::canView()) {
+                continue;
+            }
+
+            $table = $itemtype::getTable();
+
+            if (!$DB->fieldExists($table, $user_criteria['field_user'])) {
+                continue;
+            }
+
+            $query = [
+                'SELECT' => [
+                    'COUNT DISTINCT' => "$table.id AS cpt",
+                ],
+            ] + self::getItemsForUserQueryParams(
+                $item,
+                $user_criteria,
+                $target_entities
+            );
+
+            $count += $DB->request($query)->current()['cpt'];
+        }
+
+        return $count;
+    }
+
+
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
     {
 
         switch ($item::class) {
             case self::class:
-                $ong    = [];
-                $ong[1] = self::createTabEntry(__('Used items'), 0, $item::class, 'ti ti-package');
-                $ong[2] = self::createTabEntry(__('Managed items'), 0, $item::class, 'ti ti-package');
+                $nb_used = 0;
+                $nb_managed = 0;
+
+                if ($_SESSION['glpishow_count_on_tabs']) {
+                    $nb_used = self::countItemsForUser($item->getID(), false);
+                    $nb_managed = self::countItemsForUser($item->getID(), true);
+                }
+
+                $ong = [];
+                $ong[1] = self::createTabEntry(__('Used items'), $nb_used, $item::class, 'ti ti-package');
+                $ong[2] = self::createTabEntry(__('Managed items'), $nb_managed, $item::class, 'ti ti-augmented-reality-2');
 
                 if (
                     $item->fields['authtype'] === Auth::LDAP
@@ -912,7 +1095,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
 
     public function prepareInputForAdd($input)
     {
-        global $DB;
+        global $CFG_GLPI, $DB;
 
         $input = $this->cleanInput($input);
 
@@ -972,7 +1155,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
                         $input["password"]
                         = Auth::getPasswordHash($input["password"]);
 
-                        $input['password_last_update'] = $_SESSION['glpi_currenttime'];
+                        $input['password_last_update'] = Session::getCurrentTime();
                     } else {
                         Session::addMessagesAfterRedirect(
                             array_map('htmlescape', $password_errors),
@@ -1016,6 +1199,17 @@ class User extends CommonDBTM implements TreeBrowseInterface
 
         if (!isset($input["profiles_id"])) {
             $input["profiles_id"] = 0;
+        }
+
+        if (
+            array_key_exists('language', $input)
+            && (
+                !is_string($input['language'])
+                || !LanguageRegistry::has($input['language'])
+                || $input['language'] === $CFG_GLPI['language']
+            )
+        ) {
+            unset($input['language']);
         }
 
         // Reset tokens are written only by the password reset flow, which writes them directly.
@@ -1097,7 +1291,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     // use _entities_id for default right
                     $affectation["entities_id"] = $this->input["_entities_id"];
                 } elseif (isset($_SESSION['glpiactive_entity'])) {
-                    $affectation["entities_id"] = $_SESSION['glpiactive_entity'];
+                    $affectation["entities_id"] = Session::getActiveEntity();
                 } else {
                     $affectation["entities_id"] = 0;
                 }
@@ -1252,7 +1446,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
                         $input["password"]
                         = Auth::getPasswordHash($input["password"]);
 
-                        $input['password_last_update'] = $_SESSION["glpi_currenttime"];
+                        $input['password_last_update'] = Session::getCurrentTime();
                     } else {
                         if ($password_errors === []) {
                             $password_errors = [__('An error occurred during password update')];
@@ -1506,7 +1700,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
             && $input['_reset_personal_token']
         ) {
             $input['personal_token']      = self::getUniqueToken('personal_token');
-            $input['personal_token_date'] = $_SESSION['glpi_currenttime'];
+            $input['personal_token_date'] = Session::getCurrentTime();
         }
 
         if (isset($input['_reset_api_token'])) {
@@ -1518,7 +1712,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
             && $input['_regenerate_api_token']
         ) {
             $input['api_token']      = self::getUniqueToken('api_token');
-            $input['api_token_date'] = $_SESSION['glpi_currenttime'];
+            $input['api_token_date'] = Session::getCurrentTime();
         }
 
         // Manage preferences fields
@@ -1546,7 +1740,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
                         $_SESSION["glpi$f"] = $pref_value;
                         // reinit translations
                         if ($f == 'language') {
-                            $_SESSION['glpi_dropdowntranslations'] = DropdownTranslation::getAvailableTranslations($_SESSION["glpilanguage"]);
+                            $_SESSION['glpi_dropdowntranslations'] = DropdownTranslation::getAvailableTranslations(Session::getLanguage());
                             unset($_SESSION['glpimenu']);
                         }
                     }
@@ -1603,10 +1797,9 @@ class User extends CommonDBTM implements TreeBrowseInterface
             && $supplied_token !== ''
             && hash_equals((string) $glpi_key->decrypt($token), $supplied_token)
             && $max_date !== null
-            && strtotime($_SESSION["glpi_currenttime"]) < strtotime($max_date)
+            && strtotime(Session::getCurrentTime()) < strtotime($max_date)
         ;
     }
-
 
     public function post_updateItem($history = true)
     {
@@ -2098,7 +2291,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
         if ($userUpdated) {
             // calling $this->update() here leads to loss in $this->input
             $user = new User();
-            $user->update(['id' => $this->fields['id'], 'date_mod' => $_SESSION['glpi_currenttime']]);
+            $user->update(['id' => $this->fields['id'], 'date_mod' => Session::getCurrentTime()]);
         }
     }
 
@@ -2185,7 +2378,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
         if ($userUpdated) {
             // calling $this->update() here leads to loss in $this->input
             $user = new User();
-            $user->update(['id' => $this->fields['id'], 'date_mod' => $_SESSION['glpi_currenttime']]);
+            $user->update(['id' => $this->fields['id'], 'date_mod' => Session::getCurrentTime()]);
         }
     }
 
@@ -2645,7 +2838,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
             //Store user's dn
             $this->fields['user_dn']    = $userdn;
             //Store date_sync
-            $this->fields['date_sync']  = $_SESSION['glpi_currenttime'];
+            $this->fields['date_sync']  = Session::getCurrentTime();
             // Empty array to ensure than syncDynamicEmails will be done
             $this->fields["_emails"]    = [];
             // force authtype as we retrieve this user by ldap (we could have login with SSO)
@@ -2965,7 +3158,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
 
         $this->fields['name']      = $name;
         //Store date_sync
-        $this->fields['date_sync'] = $_SESSION['glpi_currenttime'];
+        $this->fields['date_sync'] = Session::getCurrentTime();
         // force authtype as we retrieve this user by imap (we could have login with SSO)
         $this->fields["authtype"] = Auth::MAIL;
 
@@ -3252,15 +3445,15 @@ HTML;
         $profiles = [];
         $groups = [];
 
-        if (!empty($ID)) {
+        if (!$this->isNewItem()) {
             if ($higherrights || $ismyself) {
                 $profiles = Dropdown::getDropdownArrayNames(
                     'glpi_profiles',
-                    Profile_User::getUserProfiles($this->fields['id'])
+                    Profile_User::getUserProfiles($this->getID())
                 );
             }
             if ($higherrights) {
-                foreach (Group_User::getUserGroups($this->fields['id']) as $group) {
+                foreach (Group_User::getUserGroups($this->getID()) as $group) {
                     $groups[$group['id']] = $group['completename'];
                 }
             }
@@ -3271,6 +3464,7 @@ HTML;
             'item' => $this,
             'params' => $options,
             'show_sync_field' => $extauth && $this->fields['auths_id'] && AuthLDAP::isSyncFieldConfigured($this->fields['auths_id']),
+            'identity_readonly_fields' => $this->getIdentityReadonlyFields(),
             'use_timezones' => $DB->use_timezones,
             'timezones' => $DB->use_timezones ? $DB->getTimezones() : [],
             'higher_rights' => $higherrights,
@@ -3285,6 +3479,52 @@ HTML;
         return true;
     }
 
+
+    /**
+     * User identity fields are read-only only when the auth source maps them
+     * for synchronization.
+     *
+     * @return array<string, bool>
+     */
+    private function getIdentityReadonlyFields(): array
+    {
+        $readonly = [
+            'realname'  => false,
+            'firstname' => false,
+            'middlename' => false,
+        ];
+
+        $authtype = $this->fields['authtype'] ?? Auth::NOT_YET_AUTHENTIFIED;
+        $password = $this->fields['password'] ?? '';
+
+        $internal_auth = ($authtype == Auth::DB_GLPI)
+                     || (($authtype == Auth::NOT_YET_AUTHENTIFIED)
+                         && !empty($password));
+        // Mirror original template: not item.isNewItem() and not internal_auth
+        $extauth = !$this->isNewItem() && !$internal_auth;
+        if (!$extauth) {
+            return $readonly;
+        }
+
+        // External sources without a per-field mapping stay fully locked
+        $readonly['realname']   = true;
+        $readonly['firstname']  = true;
+        $readonly['middlename'] = true;
+
+        if ($this->fields['authtype'] == Auth::LDAP
+            && !empty($this->fields['auths_id'])
+        ) {
+            $readonly['middlename'] = false;
+            $ldap = new AuthLDAP();
+            if ($ldap->getFromDB($this->fields['auths_id'])) {
+                $sync_fields = AuthLDAP::getSyncFields($ldap->fields);
+                $readonly['realname']  = isset($sync_fields['realname']);
+                $readonly['firstname'] = isset($sync_fields['firstname']);
+            }
+        }
+
+        return $readonly;
+    }
 
     /**
      * Print the user preference form.
@@ -3323,6 +3563,7 @@ HTML;
             'is_administrator' => Config::canUpdate(),
             'item' => $this,
             'is_preference_form' => true,
+            'identity_readonly_fields' => $this->getIdentityReadonlyFields(),
             'use_timezones' => $DB->use_timezones,
             'timezones' => $DB->use_timezones ? $DB->getTimezones() : [],
             'entities' => $this->getEntities(),
@@ -4261,7 +4502,7 @@ HTML;
 
         // No entity define : use active ones
         if (!is_array($entity_restrict) && $entity_restrict < 0) {
-            $entity_restrict = $_SESSION["glpiactiveentities"];
+            $entity_restrict = Session::getActiveEntities();
         }
 
         $joinprofile      = false;
@@ -4632,7 +4873,7 @@ HTML;
         global $DB;
 
         if (!is_array($entity_restrict) && $entity_restrict < 0) {
-            $entity_restrict = $_SESSION["glpiactiveentities"];
+            $entity_restrict = Session::getActiveEntities();
         }
 
         $config = Config::getConfigurationValues('core');
@@ -4948,14 +5189,14 @@ HTML;
         if (
             Session::haveRight(User::$rightname, self::IMPORTEXTAUTHUSERS)
             && $p['ldap_import']
-            && Entity::isEntityDirectoryConfigured($_SESSION['glpiactive_entity'])
+            && Entity::isEntityDirectoryConfigured(Session::getActiveEntity())
         ) {
             $icons .= '<div class="btn btn-outline-secondary">';
             $icons .= Ajax::createIframeModalWindow(
                 'userimport' . $rand,
                 $CFG_GLPI["root_doc"]
                                                       . "/front/ldap.import.php?entity="
-                                                      . $_SESSION['glpiactive_entity'],
+                                                      . Session::getActiveEntity(),
                 ['title'   => __s('Import a user'),
                     'display' => false,
                 ]
@@ -5211,51 +5452,10 @@ HTML;
             'users'       => [],
         ];
 
-        if ($tech) {
-            $field_user  = 'users_id_tech';
-        } else {
-            $field_user  = 'users_id';
-        }
+        $user_criteria = self::getItemsForUserCriteria($ID, $tech);
+        $field_user = $user_criteria['field_user'];
 
-        $groups      = [];
-
-        $iterator = $DB->request([
-            'SELECT'    => [
-                'glpi_groups.id',
-                'glpi_groups.name',
-            ],
-            'FROM'      => 'glpi_groups',
-            'LEFT JOIN' => [
-                'glpi_groups_users' => [
-                    'FKEY' => [
-                        'glpi_groups_users'  => 'groups_id',
-                        'glpi_groups'        => 'id',
-                    ],
-                ],
-            ],
-            'WHERE'     => ['glpi_groups_users.users_id' => $ID],
-        ]);
         $number = 0;
-
-        $criteria = [
-            $field_user => $ID,
-        ];
-        if ($iterator->count() > 0) {
-            $groups_ids = [];
-            foreach ($iterator as $data) {
-                $groups_ids[] = $data['id'];
-                $groups[$data["id"]] = $data["name"];
-            }
-            $criteria = [
-                'OR' => [
-                    $criteria,
-                    [
-                        Group_Item::getTable() . '.groups_id' => $groups_ids,
-                        Group_Item::getTable() . '.type' => $tech ? Group_Item::GROUP_TYPE_TECH : Group_Item::GROUP_TYPE_NORMAL,
-                    ],
-                ],
-            ];
-        }
 
         $is_filtered = count($get_filters) > 0;
 
@@ -5349,43 +5549,24 @@ HTML;
 
                 $target_entities = count($filters['entity']) > 0 ? $filters['entity'] : $this->getEntities();
 
-                $where = ['entities_id' => $target_entities] + $criteria + $item::getSystemSQLCriteria();
-                if (count($item_criteria) > 0) {
-                    $where[] = $item_criteria;
-                }
-
-                $iterator_params = [
-                    'SELECT'  => [
-                        "$itemtable.*",
-                        QueryFunction::groupConcat(
-                            expression: new QueryIdentifier($relation_table . '.groups_id'),
-                            distinct: true,
-                            alias: 'groups_ids'
-                        ),
-                        new QueryExpression(new QueryValue($itemtype), 'itemtype'),
-                    ],
-                    'FROM'    => $itemtable,
-                    'LEFT JOIN' => [
-                        Group_Item::getTable() => [
-                            'FKEY' => [
-                                $itemtable => 'id',
-                                Group_Item::getTable() => 'items_id', [
-                                    'AND' => [
-                                        Group_Item::getTable() . '.itemtype' => $itemtype,
-                                    ],
-                                ],
-                            ],
-                        ],
-                    ],
-                    'WHERE'   => $where,
-                    'GROUPBY' => "$itemtable.id",
+                $iterator_params = self::getItemsForUserQueryParams(
+                    $item,
+                    $user_criteria,
+                    $target_entities
+                );
+                $iterator_params['SELECT'] = [
+                    "$itemtable.*",
+                    QueryFunction::groupConcat(
+                        expression: new QueryIdentifier($relation_table . '.groups_id'),
+                        distinct: true,
+                        alias: 'groups_ids'
+                    ),
+                    new QueryExpression(new QueryValue($itemtype), 'itemtype'),
                 ];
+                $iterator_params['GROUPBY'] = "$itemtable.id";
 
-                if ($item->maybeTemplate()) {
-                    $iterator_params['WHERE']['is_template'] = 0;
-                }
-                if ($item->maybeDeleted()) {
-                    $iterator_params['WHERE']['is_deleted'] = 0;
+                if (count($item_criteria) > 0) {
+                    $iterator_params['WHERE']['AND'][] = $item_criteria;
                 }
 
                 $item_iterator = $DB->request($iterator_params);
@@ -5873,8 +6054,8 @@ HTML;
 
         // Same check but for the account activation dates
         if (
-            ($user->fields['begin_date'] !== null && $user->fields['begin_date'] > $_SESSION['glpi_currenttime'])
-            || ($user->fields['end_date'] !== null && $user->fields['end_date'] < $_SESSION['glpi_currenttime'])
+            ($user->fields['begin_date'] !== null && $user->fields['begin_date'] > Session::getCurrentTime())
+            || ($user->fields['end_date'] !== null && $user->fields['end_date'] < Session::getCurrentTime())
         ) {
             throw new ForgetPasswordException(
                 __("Unable to reset password, please contact your administrator")
@@ -6044,10 +6225,10 @@ HTML;
         global $CFG_GLPI;
         if ($firstpassword) {
             $event = 'passwordinit';
-            $token_date = strtotime($_SESSION["glpi_currenttime"]) + $CFG_GLPI['password_init_token_delay'];
+            $token_date = strtotime(Session::getCurrentTime()) + $CFG_GLPI['password_init_token_delay'];
         } else {
             $event = 'passwordforget';
-            $token_date = strtotime($_SESSION["glpi_currenttime"]) + DAY_TIMESTAMP;
+            $token_date = strtotime(Session::getCurrentTime()) + DAY_TIMESTAMP;
         }
         $condition = [
             'glpi_users.is_active'  => 1,
@@ -6312,7 +6493,7 @@ HTML;
         // save this token in db
         $this->update(['id' => $this->getID(),
             $field => $token,
-            $field . "_date" => $_SESSION['glpi_currenttime'],
+            $field . "_date" => Session::getCurrentTime(),
         ]);
 
         return $token;
@@ -6571,9 +6752,9 @@ HTML;
     public static function showSwitchLangForm()
     {
         $params = [
-            'value'     => $_SESSION["glpilanguage"],
-            'display'   => false,
-            'on_change' => 'this.form.submit()',
+            'value'               => Session::getLanguage(),
+            'display'             => false,
+            'add_data_attributes' => ['glpi-submit-on-change' => ''],
         ];
 
         $out = "<form method='post' name='switchlang' action='" . htmlescape(User::getFormURL()) . "' autocomplete='off'>";
@@ -7126,7 +7307,7 @@ HTML;
     {
         if (
             $enable_anonymization
-            && $this->fields['id'] != $_SESSION['glpiID']
+            && $this->fields['id'] != Session::getLoginUserID()
             && Session::getCurrentInterface() == 'helpdesk'
             && ($anon = $this->getAnonymizedName()) !== null
         ) {

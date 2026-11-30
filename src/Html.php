@@ -35,10 +35,10 @@
 
 use donatj\UserAgent\UserAgentParser;
 use Glpi\Application\Environment;
+use Glpi\Application\View\ScriptType;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Asset\AssetDefinition;
 use Glpi\Asset\AssetDefinitionManager;
-use Glpi\Config\ConfigContainer;
 use Glpi\Config\DataAndPrivacyConfig;
 use Glpi\Console\Application;
 use Glpi\Dashboard\Dashboard;
@@ -53,6 +53,7 @@ use Glpi\Inventory\Inventory;
 use Glpi\Kernel\Kernel;
 use Glpi\Locale\LanguageRegistry;
 use Glpi\Plugin\Hooks;
+use Glpi\Security\ContentSecurityPolicy\NonceContext;
 use Glpi\Security\SecurityConfig;
 use Glpi\System\Log\LogViewer;
 use Glpi\Toolbox\FrontEnd;
@@ -527,65 +528,6 @@ class Html
         return $referer;
     }
 
-
-    /**
-     * Add confirmation on button or link before action
-     *
-     * @param string $string             to display or array of string for using multilines
-     * @param string $additionalactions  additional actions to do on success confirmation
-     *                                     (default '')
-     *
-     * @return string
-     **/
-    public static function addConfirmationOnAction($string, $additionalactions = '')
-    {
-        return "onclick=\"" . htmlescape(Html::getConfirmationOnActionScript($string, $additionalactions)) . "\"";
-    }
-
-
-    /**
-     * Get confirmation on button or link before action
-     *
-     * @since 0.85
-     *
-     * @param string $string             to display or array of string for using multilines
-     * @param string $additionalactions  additional actions to do on success confirmation
-     *                                     (default '')
-     *
-     * @return string confirmation script
-     **/
-    public static function getConfirmationOnActionScript($string, $additionalactions = '')
-    {
-
-        if (!is_array($string)) {
-            $string = [$string];
-        }
-        $additionalactions = trim($additionalactions);
-        $out               = "";
-        $multiple          = false;
-        $close_string      = '';
-        // Manage multiple confirmation
-        foreach ($string as $tab) {
-            if (is_array($tab)) {
-                $multiple      = true;
-                $out          .= "if (window.confirm(";
-                $out          .= json_encode(htmlescape(implode("\n", $tab)));
-                $out          .= ")){ ";
-                $close_string .= "return true;} else { return false;}";
-            }
-        }
-        // manage simple confirmation
-        if (!$multiple) {
-            $out          .= "if (window.confirm(";
-            $out          .= json_encode(htmlescape(implode("\n", $string)));
-            $out          .= ")){ ";
-            $close_string .= "return true;} else { return false;}";
-        }
-        $out .= $additionalactions . (!str_ends_with($additionalactions, ';') ? ';' : '') . $close_string;
-        return $out;
-    }
-
-
     /**
      * Returns a static progress bar HTML snippet.
      *
@@ -656,7 +598,7 @@ TWIG,
         self::header_nocache();
 
         $theme = ThemeManager::getInstance()->getCurrentTheme();
-        $lang = $_SESSION['glpilanguage'] ?? Session::getPreferredLanguage();
+        $lang = Session::getLanguage() ?? Session::getPreferredLanguage();
 
         $tpl_vars = [
             'lang'               => LanguageRegistry::get($lang)->getPageLang(),
@@ -1291,7 +1233,6 @@ TWIG,
         if (isset($CFG_GLPI['notifications_ajax']) && $CFG_GLPI['notifications_ajax'] && Session::getLoginUserID() !== false && !Session::isImpersonateActive()) {
             $options = [
                 'interval'  => ($CFG_GLPI['notifications_ajax_check_interval'] ?: 5) * 1000,
-                'sound'     => $CFG_GLPI['notifications_ajax_sound'] ?: false,
                 'icon'      => ($CFG_GLPI["notifications_ajax_icon_url"] ? $CFG_GLPI['root_doc'] . $CFG_GLPI['notifications_ajax_icon_url'] : false),
                 'user_id'   => Session::getLoginUserID(),
             ];
@@ -1323,7 +1264,7 @@ TWIG,
             // select2
             $filename = sprintf(
                 'lib/select2/js/i18n/%s.js',
-                LanguageRegistry::get($_SESSION['glpilanguage'])->jquery_code
+                LanguageRegistry::get(Session::getLanguage())->jquery_code
             );
             if (file_exists(GLPI_ROOT . '/public/' . $filename)) {
                 $tpl_vars['js_files'][] = ['path' => $filename];
@@ -1684,9 +1625,8 @@ TWIG,
         }
 
         $out  = "<input title='" . __s('Check all as') . "' type='checkbox' class='form-check-input massive_action_checkbox'
-                      title='" . __s('Check all as') . "'
                       name='_checkall_$rand' id='checkall_$rand'
-                      onclick= \"if ( checkAsCheckboxes(this, '" . htmlescape(jsescape($container_id)) . "', '.massive_action_checkbox')) {return true;}\">";
+                      data-glpi-check-all='" . htmlescape($container_id) . "'>";
 
         // permit to shift select checkboxes
         $out .= Html::scriptBlock("\$(function() {\$('#" . jsescape($container_id) . " input[type=\"checkbox\"]').shiftSelectable();});");
@@ -1800,19 +1740,10 @@ TWIG,
         }
 
         $out .= "<input type='checkbox' class='form-check-input " . htmlescape($params['class']) . "' title=\"" . htmlescape($params['title']) . "\" ";
-        if (isset($params['onclick'])) {
-            $out .= " onclick='" . htmlescape($params['onclick']) . "'";
-        }
-
         foreach (['id', 'name', 'title', 'value'] as $field) {
             if (!empty($params[$field])) {
                 $out .= " $field='" . htmlescape($params[$field]) . "'";
             }
-        }
-
-        $criterion = self::getCriterionForMassiveCheckboxes($params['criterion']);
-        if (!empty($criterion)) {
-            $out .= " onClick='massiveUpdateCheckbox(\"" . htmlescape(jsescape($criterion)) . "\", this)'";
         }
 
         if (!empty($params['massive_tags'])) {
@@ -1840,8 +1771,18 @@ TWIG,
 
         $out .= ">";
 
+        $criterion = self::getCriterionForMassiveCheckboxes($params['criterion']);
         if (!empty($criterion)) {
-            $out .= Html::scriptBlock("\$(function() {\$('" . jsescape($criterion) . "').shiftSelectable();});");
+            $id = jsescape($params['id']);
+            $criterion = jsescape($criterion);
+            $out .= Html::scriptBlock(<<<JAVASCRIPT
+                $(function() {
+                    $("$criterion").shiftSelectable();
+                });
+                document.getElementById("$id").addEventListener("click", (e) => {
+                    massiveUpdateCheckbox("$criterion", e.currentTarget);
+                });
+            JAVASCRIPT);
         }
 
         return $out;
@@ -2105,20 +2046,29 @@ TWIG,
                     ]
                 );
             }
-            $out .= "<a role=\"button\" title='" . __s('Massive actions') . "'
+            $button_id = 'massiveaction_button_' . mt_rand();
+            $out .= "<button id=\"$button_id\" type=\"button\" title='" . __s('Massive actions') . "'
                      data-bs-toggle='tooltip' data-bs-placement='" . ($p['ontop'] ? "bottom" : "top") . "'
                      class='" . htmlescape($p['action_button_classes']) . "' ";
-            if (is_array($p['confirm']) || strlen($p['confirm'])) {
-                $out .= self::addConfirmationOnAction($p['confirm'], "modal_massiveaction_window$identifier.show();");
-            } else {
-                $out .= "onclick='modal_massiveaction_window$identifier.show();'";
+
+            if (is_array($p['confirm'])) {
+                $p['confirm'] = implode("\n", $p['confirm']);
             }
-            $out .= " href='#modal_massaction_content$identifier' title=\"" . htmlescape($p['title']) . "\">";
+            if (strlen($p['confirm'])) {
+                $out .= sprintf(' data-glpi-confirm="%s"', htmlescape($p['confirm']));
+            }
+            $out .= ">";
             if ($p['display_arrow']) {
                 $out .= "<i class='ti ti-corner-left-" . ($p['ontop'] ? 'down' : 'up') . " mt-1' style='margin-left: -2px;' aria-hidden='true'></i>";
             }
             $out .= "<span>" . htmlescape($p['title']) . "</span>";
-            $out .= "</a>";
+            $out .= "</button>";
+
+            $out .= Html::scriptBlock(<<<JAVASCRIPT
+                document.getElementById("$button_id").addEventListener("click", () => {
+                    modal_massiveaction_window$identifier.show();
+                });
+            JAVASCRIPT);
 
             if (
                 !$p['ontop']
@@ -2242,7 +2192,7 @@ HTML;
 
         $value = json_encode($p['value']);
 
-        $locale = Locale::parseLocale($_SESSION['glpilanguage']);
+        $locale = Locale::parseLocale(Session::getLanguage());
         $locale_language = jsescape($locale['language']);
         $locale_region   = jsescape($locale['region']);
         $js = <<<JS
@@ -2428,7 +2378,7 @@ HTML;
         $max_attr = !empty($p['maxdate']) ? sprintf("maxDate: '%s',", jsescape($p['maxdate'])) : "";
         $timestep = (int) $p['timestep'];
 
-        $locale = Locale::parseLocale($_SESSION['glpilanguage']);
+        $locale = Locale::parseLocale(Session::getLanguage());
         $locale_language = jsescape($locale['language']);
         $locale_region   = jsescape($locale['region']);
         $js = <<<JS
@@ -2710,7 +2660,7 @@ JS;
     {
 
         if (empty($specifictime)) {
-            $specifictime = strtotime($_SESSION["glpi_currenttime"]);
+            $specifictime = strtotime(Session::getCurrentTime());
         }
 
         $format_use = "Y-m-d H:i:s";
@@ -3085,7 +3035,7 @@ JS;
         bool $init_on_demand = false,
         array $plugins_to_remove = [],
     ) {
-        global $CFG_GLPI, $DB;
+        global $DB;
 
         // Apply all GLPI styles to editor content
         $theme = ThemeManager::getInstance()->getCurrentTheme();
@@ -3141,28 +3091,11 @@ JS;
 
         $pluginsjs = json_encode(array_values($plugins));
 
-        $language_RFC5646    = str_replace('_', '-', $_SESSION['glpilanguage']);      // convert to RFC5646 format (fr_FR -> fr-FR)
-        $language_regionless = preg_replace('/_.*$/', '', $_SESSION['glpilanguage']); // fallback to regionless locale (fr_FR -> fr)
-        $expected_languages  = [$language_RFC5646, $language_regionless];
-        $main_language       = LanguageRegistry::getMainLanguage($language_regionless);
-        if ($main_language !== null) {
-            $expected_languages[] = str_replace('_', '-', $main_language); // fallback to main language (fr_CA -> fr_FR)
-        }
-        $language_opts = '';
-        foreach ($expected_languages as $language) {
-            if (str_starts_with($language, 'en')) {
-                // No need to hit filesystem for english, this is the default language and there is no translation files
-                // for it.
-                continue;
-            }
-            if (file_exists(GLPI_ROOT . "/public/lib/tinymce-i18n/langs8/$language.js")) {
-                $language_opts = json_encode([
-                    'language' => $language,
-                    'language_url' => $CFG_GLPI['root_doc'] . '/lib/tinymce-i18n/langs8/' . $language . '.js',
-                ]);
-                break;
-            }
-        }
+        // Note: "language_url" is not set here because tinymce doesn't have an option
+        // to supply the CSP nonce to be used for the script found at that url.
+        // This mean we must load the scrip ourselves in the "case tinymce" of self::requireJs().
+        $language = self::getTinymceLanguage();
+        $language_opts = $language !== null ? json_encode(['language' => $language]) : '';
 
         $mandatory_field_msg = jsescape(__('The %s field is mandatory'));
 
@@ -3397,6 +3330,32 @@ JS;
     }
 
     /**
+     * Get the TinyMCE language matching the session language, or null if none is available.
+     */
+    private static function getTinymceLanguage(): ?string
+    {
+        $language_RFC5646    = str_replace('_', '-', Session::getLanguage());      // convert to RFC5646 format (fr_FR -> fr-FR)
+        $language_regionless = preg_replace('/_.*$/', '', Session::getLanguage()); // fallback to regionless locale (fr_FR -> fr)
+        $expected_languages  = [$language_RFC5646, $language_regionless];
+        $main_language       = LanguageRegistry::getMainLanguage($language_regionless);
+        if ($main_language !== null) {
+            $expected_languages[] = str_replace('_', '-', $main_language); // fallback to main language (fr_CA -> fr_FR)
+        }
+        foreach ($expected_languages as $language) {
+            if (str_starts_with($language, 'en')) {
+                // No need to hit filesystem for english, this is the default language and there is no translation files
+                // for it.
+                continue;
+            }
+            if (file_exists(GLPI_ROOT . "/public/lib/tinymce-i18n/langs8/$language.js")) {
+                return $language;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Activate autocompletion for user templates in rich text editor.
      *
      * @param string $selector Selector of the textarea to activate autocompletion for
@@ -3543,12 +3502,12 @@ JAVASCRIPT
 
         // Back and fast backward button
         if (!$start == 0) {
-            $out .= "<th class='left'><a class='btn btn-sm btn-icon btn-ghost-secondary' href='javascript:reloadTab(\"start=0" . htmlescape(jsescape($additional_params)) . "\");'
+            $out .= "<th class='left'><button type='button' class='btn btn-sm btn-icon btn-ghost-secondary' data-glpi-reload-tab='" . htmlescape("start=0" . $additional_params) . "'
                      data-bs-toggle='tooltip' data-bs-placement='bottom' title=\"" . __s('Start') . "\">
-                     <i class='ti ti-chevrons-left' aria-hidden='true'></i></a></th>";
-            $out .= "<th class='left'><a class='btn btn-sm btn-icon btn-ghost-secondary' href='javascript:reloadTab(\"start=$back" . htmlescape(jsescape($additional_params)) . "\");'
+                     <i class='ti ti-chevrons-left' aria-hidden='true'></i></button></th>";
+            $out .= "<th class='left'><button type='button' class='btn btn-sm btn-icon btn-ghost-secondary' data-glpi-reload-tab='" . htmlescape("start=$back" . $additional_params) . "'
                      data-bs-toggle='tooltip' data-bs-placement='bottom' title=\"" . __s('Previous') . "\">
-                     <i class='ti ti-chevron-left' aria-hidden='true'></i></a></th>";
+                     <i class='ti ti-chevron-left' aria-hidden='true'></i></button></th>";
         }
 
         $out .= "<td width='50%' class='tab_bg_2'>";
@@ -3567,12 +3526,12 @@ JAVASCRIPT
 
         // Forward and fast forward button
         if ($forward < $numrows) {
-            $out .= "<th class='right'><a class='btn btn-sm btn-icon btn-ghost-secondary' href='javascript:reloadTab(\"start=$forward" . htmlescape(jsescape($additional_params)) . "\");'
+            $out .= "<th class='right'><button type='button' class='btn btn-sm btn-icon btn-ghost-secondary' data-glpi-reload-tab='" . htmlescape("start=$forward" . $additional_params) . "'
                      data-bs-toggle='tooltip' data-bs-placement='bottom' title=\"" . __s('Next') . "\">
-                     <i class='ti ti-chevron-right' aria-hidden='true'></i></a></th>";
-            $out .= "<th class='right'><a class='btn btn-sm btn-icon btn-ghost-secondary' href='javascript:reloadTab(\"start=$end" . htmlescape(jsescape($additional_params)) . "\");'
+                     <i class='ti ti-chevron-right' aria-hidden='true'></i></button></th>";
+            $out .= "<th class='right'><button type='button' class='btn btn-sm btn-icon btn-ghost-secondary' data-glpi-reload-tab='" . htmlescape("start=$end" . $additional_params) . "'
                      data-bs-toggle='tooltip' data-bs-placement='bottom' title=\"" . __s('End') . "\">
-                     <i class='ti ti-chevrons-right' aria-hidden='true'></i></a></th>";
+                     <i class='ti ti-chevrons-right' aria-hidden='true'></i></button></th>";
         }
 
         // End pager
@@ -3585,72 +3544,6 @@ JAVASCRIPT
 
         return $out;
     }
-
-
-    /**
-     * Clean Printing of and array in a table
-     * ONLY FOR DEBUG
-     *
-     * @param array   $tab       the array to display
-     * @param int $pad       Pad used
-     * @param bool $jsexpand  Expand using JS ?
-     *
-     * @return void
-     **/
-    public static function printCleanArray($tab, $pad = 0, $jsexpand = false)
-    {
-
-        if (count($tab)) {
-            echo "<table class='array-debug table table-striped'>";
-            // For debug / no gettext
-            echo "<tr><th>KEY</th><th>=></th><th>VALUE</th></tr>";
-
-            foreach ($tab as $key => $val) {
-                echo "<tr><td>";
-                echo htmlescape($key);
-                echo "</td><td>";
-                $is_array = is_array($val);
-                $rand     = mt_rand();
-                if ($jsexpand && $is_array) {
-                    echo "<a href=\"javascript:showHideDiv('content" . htmlescape(jsescape($key . $rand)) . "','','','')\">";
-                    echo "=></a>";
-                } else {
-                    echo "=>";
-                }
-                echo "</td><td>";
-
-                if ($is_array) {
-                    echo "<div id='content" . htmlescape($key . $rand) . "' " . ($jsexpand ? "style=\"display:none;\"" : '') . ">";
-                    self::printCleanArray($val, $pad + 1);
-                    echo "</div>";
-                } else {
-                    if (is_bool($val)) {
-                        if ($val) {
-                            echo 'true';
-                        } else {
-                            echo 'false';
-                        }
-                    } else {
-                        if (is_object($val)) {
-                            if (method_exists($val, '__toString')) {
-                                echo htmlescape((string) $val);
-                            } else {
-                                echo htmlescape("(object) " . get_class($val));
-                            }
-                        } else {
-                            echo htmlescape($val);
-                        }
-                    }
-                }
-                echo "</td></tr>";
-            }
-            echo "</table>";
-        } else {
-            echo __s('Empty array');
-        }
-    }
-
-
 
     /**
      * Print pager for search option (first/previous/next/last)
@@ -3828,11 +3721,17 @@ JAVASCRIPT
         if ($action) {
             $out .= "<form method='POST' action=\"" . htmlescape($action) . "\">";
             $out .= "<span class='responsive_hidden'>" . __s('Display (number of items)') . "</span>&nbsp;";
-            $out .= Dropdown::showListLimit("submit()", false);
+            $out .= Dropdown::showListLimit('', false, [
+                'add_data_attributes' => ['glpi-submit-on-change' => ''],
+            ]);
         } else {
             $out .= "<form method='POST' action =''>\n";
             $out .= "<span class='responsive_hidden'>" . __s('Display (number of items)') . "</span>&nbsp;";
-            $out .= Dropdown::showListLimit("reloadTab(\"glpilist_limit=\"+this.value+\"" . jsescape($additional_params) . "\")", false);
+            $out .= Dropdown::showListLimit('', false, [
+                'add_data_attributes' => [
+                    'glpi-reload-tab-on-change' => 'glpilist_limit=%value%' . $additional_params,
+                ],
+            ]);
         }
         $out .= Html::closeForm(false);
 
@@ -3903,7 +3802,7 @@ JAVASCRIPT
             $button[$btname] = $btname;
         }
         $fields          = array_merge($button, $fields);
-        $link = "<a ";
+        $link = "<button type='button'";
 
         if (!empty($btoption)) {
             $link .= ' ' . $btoption . ' ';
@@ -3913,15 +3812,17 @@ JAVASCRIPT
             if (empty($btimage)) {
                 $link .= " class='btn btn-primary' ";
             } else {
-                $link .= " class='pointer' ";
+                $link .= " class='pointer btn-as-link' ";
             }
         }
-        $action  = " submitGetLink('" . jsescape($action) . "', " . json_encode($fields) . ");";
+        $link .= ' data-glpi-submit-get-link="' . htmlescape($action) . '"';
+        $link .= ' data-glpi-submit-get-link-fields="' . htmlescape(json_encode($fields)) . '"';
 
-        if (is_array($confirm) || strlen($confirm)) {
-            $link .= self::addConfirmationOnAction($confirm, $action);
-        } else {
-            $link .= " onclick=\"" . htmlescape($action) . "\" ";
+        if (is_array($confirm)) {
+            $confirm = implode("\n", $confirm);
+        }
+        if (strlen($confirm)) {
+            $link .= sprintf(' data-glpi-confirm="%s"', htmlescape($confirm));
         }
 
         // Ensure $btlabel is properly escaped
@@ -3939,7 +3840,7 @@ JAVASCRIPT
                 $link .= "<img src='$btimage' title='$btlabel' alt='$btlabel' class='pointer'>";
             }
         }
-        $link .= "</a>";
+        $link .= "</button>";
 
         return $link;
     }
@@ -4327,53 +4228,6 @@ JS;
         return $image;
     }
 
-
-    /**
-     * Creates an HTML link.
-     *
-     * @since 0.85
-     *
-     * @param string $text     The content to be wrapped by a tags.
-     * @param string $url      URL parameter
-     * @param array  $options  Array of HTML attributes:
-     *     - `confirm` JavaScript confirmation message.
-     *     - `confirmaction` optional action to do on confirmation
-     * @return string an `a` element.
-     *
-     * @deprecated 12.0.0
-     **/
-    public static function link($text, $url, $options = [])
-    {
-        Toolbox::deprecated();
-
-        if (isset($options['confirm'])) {
-            if (!empty($options['confirm'])) {
-                $confirmAction  = '';
-                if (isset($options['confirmaction'])) {
-                    if (!empty($options['confirmaction'])) {
-                        $confirmAction = $options['confirmaction'];
-                    }
-                    unset($options['confirmaction']);
-                }
-                $options['onclick'] = Html::getConfirmationOnActionScript(
-                    $options['confirm'],
-                    $confirmAction
-                );
-            }
-            unset($options['confirm']);
-        }
-
-        $text = htmlescape($text);
-
-        return sprintf(
-            '<a href="%1$s" %2$s>%3$s</a>',
-            htmlescape($url),
-            Html::parseAttributes($options),
-            $text
-        );
-    }
-
-
     /**
      * Creates a hidden input field.
      *
@@ -4498,7 +4352,6 @@ JS;
      * @param array  $options  Array of options.
      *     - image : will use a submit image input
      *     - `confirm` JavaScript confirmation message.
-     *     - `confirmaction` optional action to do on confirmation
      *
      * @return string A HTML submit button
      **/
@@ -4519,19 +4372,17 @@ JS;
         }
         if (isset($options['confirm'])) {
             if (!empty($options['confirm'])) {
-                $confirmAction  = '';
-                if (isset($options['confirmaction'])) {
-                    if (!empty($options['confirmaction'])) {
-                        $confirmAction = $options['confirmaction'];
-                    }
-                    unset($options['confirmaction']);
+                if (is_array($options['confirm'])) {
+                    $options['confirm'] = implode("\n", $options['confirm']);
                 }
-                $options['onclick'] = Html::getConfirmationOnActionScript(
-                    $options['confirm'],
-                    $confirmAction
-                );
+                $options['data-glpi-confirm'] = $options['confirm'];
             }
             unset($options['confirm']);
+        }
+
+        if (isset($options['confirmaction'])) {
+            trigger_error("The 'confirmaction' option was removed.", E_USER_WARNING);
+            unset($options['confirmaction']);
         }
 
         if ($image) {
@@ -4600,7 +4451,6 @@ JS;
               id="progress{$rand}"
               data-progressid="progress{$rand}"
               data-append-percent="{$append_percent}"
-              onchange="updateProgress('progress{$rand}')"
               max="{$max}"
               value="{$value}"
               title="{$tooltip}" data-bs-toggle="tooltip">
@@ -4672,11 +4522,14 @@ HTML;
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
      */
-    public static function scriptBlock($script)
+    public static function scriptBlock($script, ScriptType $type = ScriptType::Javascript)
     {
-        $script = "\n" . '//<![CDATA[' . "\n\n" . $script . "\n\n" . '//]]>' . "\n";
-
-        return sprintf('<script type="text/javascript">%s</script>', $script);
+        return sprintf(
+            '<script type="%s" nonce="%s">%s</script>',
+            htmlescape($type->value),
+            htmlescape(NonceContext::getServiceInstance()->getNonce()),
+            $script,
+        );
     }
 
 
@@ -4716,7 +4569,12 @@ HTML;
         // Convert filesystem path to URL path (fix issues with Windows directory separator)
         $url = str_replace(DIRECTORY_SEPARATOR, '/', $url);
 
-        return sprintf('<script type="%s" src="%s"></script>', htmlescape($type), htmlescape($url));
+        return sprintf(
+            '<script type="%s" src="%s" nonce="%s"></script>',
+            htmlescape($type),
+            htmlescape($url),
+            htmlescape(NonceContext::getServiceInstance()->getNonce()),
+        );
     }
 
 
@@ -5141,17 +4999,12 @@ JS;
                 $display .= Html::hidden($name, ['value' => $tag['name']]);
 
                 // show button to delete the upload
-                $getEditor = 'null';
-                if ($p['editor_id'] != '') {
-                    $getEditor = "tinymce.get('" . jsescape($p['editor_id']) . "')";
-                }
-                $textTag = json_encode($tag['tag']);
-                $domItems = json_encode([
-                    0 => $upload['id'],
-                    1 => $upload['id'] . '2',
-                ]);
-                $deleteUpload = "deleteImagePasted({$domItems}, {$textTag}, {$getEditor})";
-                $display .= '<button class="btn btn-icon btn-sm btn-link ti ti-circle-x" onclick="' . htmlescape($deleteUpload) . '"></span>';
+                $display .= '<button type="button" class="btn btn-icon btn-sm btn-link ti ti-circle-x"'
+                    . ' title="' . htmlescape(__('Delete')) . '" aria-label="' . htmlescape(__('Delete')) . '"'
+                    . ' data-glpi-fileupload-remove'
+                    . ' data-upload-id="' . htmlescape($upload['id']) . '"'
+                    . ' data-tag="' . htmlescape($tag['tag']) . '"'
+                    . ' data-editor-id="' . htmlescape($p['editor_id']) . '"></button>';
 
                 $display .= "</p>";
             }
@@ -5538,6 +5391,10 @@ JS);
                 break;
             case 'tinymce':
                 $_SESSION['glpi_js_toload'][$name][] = 'lib/tinymce.js';
+                $tinymce_language = self::getTinymceLanguage();
+                if ($tinymce_language !== null) {
+                    $_SESSION['glpi_js_toload'][$name][] = "lib/tinymce-i18n/langs8/$tinymce_language.js";
+                }
                 $_SESSION['glpi_js_toload'][$name][] = 'js/RichText/FormTags.js';
                 $_SESSION['glpi_js_toload'][$name][] = 'js/RichText/UserMention.js';
                 $_SESSION['glpi_js_toload'][$name][] = 'js/RichText/ContentTemplatesParameters.js';
@@ -5547,7 +5404,7 @@ JS);
                 $_SESSION['glpi_js_toload'][$name][] = 'js/flatpickr_buttons_plugin.js';
                 if (isset($_SESSION['glpilanguage'])) {
                     $filename = "lib/flatpickr/l10n/"
-                    . strtolower(LanguageRegistry::get($_SESSION['glpilanguage'])->js_code) . ".js";
+                    . strtolower(LanguageRegistry::get(Session::getLanguage())->js_code) . ".js";
                     if (file_exists(GLPI_ROOT . '/public/' . $filename)) {
                         $_SESSION['glpi_js_toload'][$name][] = $filename;
                         break;
@@ -5647,7 +5504,7 @@ JS);
         if (isset($_SESSION['glpilanguage'])) {
             // select2
             $filename = "lib/select2/js/i18n/"
-                     . LanguageRegistry::get($_SESSION['glpilanguage'])->jquery_code . ".js";
+                     . LanguageRegistry::get(Session::getLanguage())->jquery_code . ".js";
             if (file_exists(GLPI_ROOT . '/public/' . $filename)) {
                 echo Html::script($filename);
             }
@@ -5660,7 +5517,6 @@ JS);
         if (isset($CFG_GLPI['notifications_ajax']) && $CFG_GLPI['notifications_ajax'] && Session::getLoginUserID() !== false && !Session::isImpersonateActive()) {
             $options = [
                 'interval'  => ($CFG_GLPI['notifications_ajax_check_interval'] ?: 5) * 1000,
-                'sound'     => $CFG_GLPI['notifications_ajax_sound'] ?: false,
                 'icon'      => ($CFG_GLPI["notifications_ajax_icon_url"] ? $CFG_GLPI['root_doc'] . $CFG_GLPI['notifications_ajax_icon_url'] : false),
                 'user_id'   => Session::getLoginUserID(),
             ];
@@ -5711,45 +5567,6 @@ JS);
         if (file_exists(GLPI_ROOT . "/js/analytics.js")) {
             echo Html::script("js/analytics.js");
         }
-    }
-
-
-    /**
-     * transfer some var of php to javascript
-     * (warning, don't expose all keys of $CFG_GLPI, some shouldn't be available client side)
-     *
-     * @param bool $full if false, don't expose all variables from CFG_GLPI (only url_base & root_doc)
-     *
-     * @since 9.5
-     * @return string
-     */
-    public static function getCoreVariablesForJavascript(bool $full = false)
-    {
-        /** @var ConfigContainer $CFG_GLPI */
-        global $CFG_GLPI;
-
-        // prevent leak of data for non logged sessions
-        $full = $full && (Session::getLoginUserID(true) !== false);
-
-        $cfg_glpi = "var CFG_GLPI  = {
-            'url_base': '" . jsescape((isset($CFG_GLPI['url_base']) ? $CFG_GLPI["url_base"] : '')) . "',
-            'root_doc': '" . jsescape($CFG_GLPI["root_doc"]) . "',
-        };";
-
-        if ($full) {
-            $cfg_glpi = "var CFG_GLPI  = " . json_encode($CFG_GLPI->getSafeConfig(true), JSON_PRETTY_PRINT) . ";";
-        }
-
-        $plugins_path = [];
-        foreach (Plugin::getPlugins() as $key) {
-            $plugins_path[$key] = "/plugins/{$key}";
-        }
-        $plugins_path = 'var GLPI_PLUGINS_PATH = ' . json_encode($plugins_path) . ';';
-
-        return self::scriptBlock("
-            $cfg_glpi
-            $plugins_path
-        ");
     }
 
     /**
@@ -6231,9 +6048,9 @@ CSS;
         $ts_date = new DateTime();
         $ts_date->setTimestamp($ts);
 
-        $diff = strtotime($_SESSION['glpi_currenttime']) - $ts;
+        $diff = strtotime(Session::getCurrentTime()) - $ts;
         $date = new DateTime(date('Y-m-d', $ts));
-        $today = new DateTime(date('Y-m-d', strtotime($_SESSION['glpi_currenttime'])));
+        $today = new DateTime(date('Y-m-d', strtotime(Session::getCurrentTime())));
         if ($diff == 0) {
             return __('Now');
         } elseif ($diff > 0) {
@@ -6298,7 +6115,7 @@ CSS;
             }
         }
 
-        return IntlDateFormatter::formatObject($ts_date, 'MMMM y', $_SESSION['glpilanguage'] ?? 'en_GB');
+        return IntlDateFormatter::formatObject($ts_date, 'MMMM y', Session::getLanguage() ?? 'en_GB');
     }
 
     /**
