@@ -390,24 +390,15 @@ $break_s_screen: 1400px;
                     .misc-right {
                         width: calc(100% - 85px);
                         text-align: left;
-                        display: flex;
-                        align-items: baseline;
-                        gap: 0.5em;
 
                         i {
                             margin-right: 5px;
                         }
 
                         .authors {
-                            min-width: 0;
                             overflow: hidden;
                             text-overflow: ellipsis;
                             white-space: nowrap;
-                        }
-
-                        .license,
-                        .version {
-                            flex-shrink: 0;
                         }
                     }
                 }
