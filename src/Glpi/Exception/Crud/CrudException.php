@@ -34,7 +34,7 @@
 
 namespace Glpi\Exception\Crud;
 
-use Exception;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -42,8 +42,11 @@ use Throwable;
  *
  * The exception message is intended for logs and developers; it must not be displayed to the
  * end user. Use `getUserMessage()` to get a message that can safely be displayed.
+ *
+ * It extends `RuntimeException` so that the callers that already catch the database errors raised
+ * by the CRUD methods keep catching them now that they are wrapped into a `CrudException`.
  */
-class CrudException extends Exception
+class CrudException extends RuntimeException
 {
     private string $user_message;
 

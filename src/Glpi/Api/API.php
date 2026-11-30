@@ -59,7 +59,6 @@ use Glpi\Config\ConfigContainer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
-use Glpi\Exception\Crud\CrudException;
 use Glpi\Exception\ForgetPasswordException;
 use Glpi\Exception\PasswordTooWeakException;
 use Glpi\Search\Provider\SQLProvider;
@@ -1943,7 +1942,7 @@ abstract class API
                     try {
                         $new_id = $item->add($object);
                         $message = $this->getGlpiLastMessage();
-                    } catch (RuntimeException|CrudException $e) {
+                    } catch (RuntimeException $e) {
                         $new_id = false;
                         $message = $e->getMessage();
                     }
@@ -2085,7 +2084,7 @@ abstract class API
                             $object = $this->inputObjectToArray($object);
                             $update_return = $item->update($object);
                             $message = $this->getGlpiLastMessage();
-                        } catch (RuntimeException|CrudException $e) {
+                        } catch (RuntimeException $e) {
                             $update_return = false;
                             $message = $e->getMessage();
                         }
@@ -2217,7 +2216,7 @@ abstract class API
                                 $params['history']
                             );
                             $message = $this->getGlpiLastMessage();
-                        } catch (RuntimeException|CrudException $e) {
+                        } catch (RuntimeException $e) {
                             $message = $e->getMessage();
                             $delete_return = false;
                         }

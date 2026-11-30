@@ -36,6 +36,7 @@
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryParam;
 use Glpi\DBAL\QuerySubQuery;
+use Glpi\Exception\Crud\AddException;
 use Glpi\Exception\Crud\CloneException;
 use Glpi\Exception\Crud\CrudException;
 use Glpi\Exception\Database\StatementException;
@@ -300,14 +301,14 @@ class ProfileRight extends CommonDBChild
                     ];
                     try {
                         $me->add($input);
-                    } catch (RuntimeException $e) {
+                    } catch (AddException $e) {
                         // A concurrent request may have inserted this
                         // (profiles_id, name) between our check above and this
                         // insert (e.g. through fillProfileRights(), which only
                         // sets the default rights). Recover from the duplicate
                         // entry error by updating the existing row so it ends up
                         // with the rights value we intended.
-                        if (!str_contains($e->getMessage(), '(1062)')) {
+                        if (!str_contains($e->getPrevious()?->getMessage() ?? '', '(1062)')) {
                             throw $e;
                         }
                         if ($me->getFromDBByCrit(['profiles_id' => $profiles_id, 'name' => $name])) {
