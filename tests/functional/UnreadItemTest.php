@@ -128,9 +128,14 @@ class UnreadItemTest extends DbTestCase
         $this->assertTrue((new UnreadItem())->getFromDB($other_message_id));
     }
 
-    public function testPurgeAnyParentDeletesItsItems(): void
+    public function testPurgeRegisteredParentDeletesItsItems(): void
     {
+        global $CFG_GLPI;
+
         $this->login();
+
+        // Plugins can register their own parent types
+        $CFG_GLPI['unread_parent_types'][] = Computer::class;
 
         $computer = $this->createItem(Computer::class, [
             'name'        => __FUNCTION__,
@@ -142,6 +147,22 @@ class UnreadItemTest extends DbTestCase
         $this->assertTrue($computer->delete(['id' => $computer->getID()], true));
 
         $this->assertFalse((new UnreadItem())->getFromDB($message_id));
+    }
+
+    public function testPurgeUnregisteredTypeKeepsItems(): void
+    {
+        $this->login();
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $users_id = getItemByTypeName(User::class, 'post-only', true);
+        $message_id = $this->createMessage($users_id, $computer, Computer::class, $computer->getID());
+
+        $this->assertTrue($computer->delete(['id' => $computer->getID()], true));
+
+        $this->assertTrue((new UnreadItem())->getFromDB($message_id));
     }
 
     public function testPurgeUserDeletesItsMessages(): void

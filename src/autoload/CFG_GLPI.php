@@ -486,6 +486,12 @@ $CFG_GLPI['unread_types'] = [
     TicketValidation::class,
 ];
 
+$CFG_GLPI['unread_parent_types'] = [
+    Ticket::class,
+    Change::class,
+    Problem::class,
+];
+
 $reservations_libs = ['fullcalendar', 'reservations'];
 
 $CFG_GLPI['javascript'] = [

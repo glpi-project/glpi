@@ -103,6 +103,7 @@ class SearchEngineTest extends DbTestCase
             'admin_types',
             'environment_types',
             'unread_types',
+            'unread_parent_types',
         ];
         $fails = [];
         foreach ($CFG_GLPI as $key => $value) {
