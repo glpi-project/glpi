@@ -2428,4 +2428,95 @@ class EntityTest extends DbTestCase
             $this->assertStringNotContainsString($unexpected, $result);
         }
     }
+
+    public function testUnreadItemsActorTypesAreSavedAsJson(): void
+    {
+        $this->login();
+
+        $entity = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__,
+            'entities_id'              => $this->getTestRootEntity(true),
+            'unread_items_mode'        => Entity::UNREAD_ITEMS_PER_USER,
+            'unread_items_actor_types' => [(string) CommonITILActor::REQUESTER, (string) CommonITILActor::OBSERVER],
+        ], ['unread_items_actor_types']);
+        $this->assertSame('[1,3]', $entity->fields['unread_items_actor_types']);
+
+        // A multiple select without any selected option sends an empty string
+        $this->updateItem(Entity::class, $entity->getID(), ['unread_items_actor_types' => ''], ['unread_items_actor_types']);
+        $this->assertTrue($entity->getFromDB($entity->getID()));
+        $this->assertSame('[]', $entity->fields['unread_items_actor_types']);
+    }
+
+    public function testUnreadItemsConfigInheritance(): void
+    {
+        $this->login();
+
+        $parent = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__ . ' parent',
+            'entities_id'              => $this->getTestRootEntity(true),
+            'unread_items_mode'        => Entity::UNREAD_ITEMS_PER_USER,
+            'unread_items_actor_types' => [CommonITILActor::REQUESTER, CommonITILActor::ASSIGN],
+        ], ['unread_items_actor_types']);
+        $child = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' child',
+            'entities_id'       => $parent->getID(),
+            'unread_items_mode' => Entity::CONFIG_PARENT,
+        ]);
+
+        // Actor types are read on the entity that defines the mode
+        $this->assertSame(Entity::UNREAD_ITEMS_PER_USER, Entity::getUsedConfig('unread_items_mode', $child->getID()));
+        $this->assertSame(
+            [CommonITILActor::REQUESTER, CommonITILActor::ASSIGN],
+            importArrayFromDB(Entity::getUsedConfig('unread_items_mode', $child->getID(), 'unread_items_actor_types'))
+        );
+
+        $this->updateItem(Entity::class, $child->getID(), ['unread_items_mode' => Entity::UNREAD_ITEMS_GLOBAL]);
+        $this->assertSame(Entity::UNREAD_ITEMS_GLOBAL, Entity::getUsedConfig('unread_items_mode', $child->getID()));
+    }
+
+    public function testUnreadItemsFormFields(): void
+    {
+        $this->login();
+
+        $parent = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' parent',
+            'entities_id'       => $this->getTestRootEntity(true),
+            'unread_items_mode' => Entity::UNREAD_ITEMS_GLOBAL,
+        ]);
+        $child = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__ . ' child',
+            'entities_id'              => $parent->getID(),
+            'unread_items_mode'        => Entity::CONFIG_PARENT,
+            'unread_items_actor_types' => [CommonITILActor::OBSERVER],
+        ], ['unread_items_actor_types']);
+
+        ob_start();
+        Entity::showHelpdeskOptions($child);
+        $crawler = new Crawler(ob_get_clean());
+
+        $mode_options = $crawler->filter('select[name="unread_items_mode"] option');
+        $this->assertSame(
+            [(string) Entity::CONFIG_PARENT, '0', '1', '2'],
+            $mode_options->each(static fn(Crawler $option) => $option->attr('value'))
+        );
+        $this->assertSame(
+            (string) Entity::CONFIG_PARENT,
+            $crawler->filter('select[name="unread_items_mode"] option[selected]')->attr('value')
+        );
+        // Inherited value badge displayed next to the field
+        $this->assertSame(
+            'Global',
+            trim($crawler->filter('select[name="unread_items_mode"]')->ancestors()->first()->filter('.badge')->text())
+        );
+
+        $actor_select = $crawler->filter('select[name="unread_items_actor_types[]"]');
+        $this->assertSame(
+            ['1', '2', '3'],
+            $actor_select->filter('option')->each(static fn(Crawler $option) => $option->attr('value'))
+        );
+        $this->assertSame(
+            ['3'],
+            $actor_select->filter('option[selected]')->each(static fn(Crawler $option) => $option->attr('value'))
+        );
+    }
 }

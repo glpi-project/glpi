@@ -97,6 +97,14 @@ class Entity extends CommonTreeDropdown implements
     public const ANONYMIZE_USE_NICKNAME_USER   = 4;
     /** @var int Replace the group's name with a generic name */
     public const ANONYMIZE_USE_GENERIC_GROUP   = 5;
+
+    // Possibles values for unread_items_mode setting
+    /** @var int Unread items are not tracked */
+    public const UNREAD_ITEMS_DISABLED         = 0;
+    /** @var int One unread item per user for the configured actor types */
+    public const UNREAD_ITEMS_PER_USER         = 1;
+    /** @var int One unread item shared by all users */
+    public const UNREAD_ITEMS_GLOBAL           = 2;
     /** @var int Maximum number of days that can be configured for survey validity */
     public const MAX_INQUEST_DURATION_DAYS = 180;
 
@@ -187,6 +195,7 @@ class Entity extends CommonTreeDropdown implements
             'custom_helpdesk_home_scene_left', 'custom_helpdesk_home_scene_right',
             'custom_helpdesk_home_title', 'enable_helpdesk_home_search_bar', 'enable_helpdesk_service_catalog',
             'expand_service_catalog', 'service_catalog_default_sort_strategy',
+            'unread_items_mode', 'unread_items_actor_types',
         ],
         // Configuration
         'config' => ['enable_custom_css', 'custom_css_code'],
@@ -423,6 +432,7 @@ class Entity extends CommonTreeDropdown implements
         }
 
         $input = $this->handleConfigStrategyFields($input);
+        $input = $this->handleUnreadItemsActorTypes($input);
 
         $input['max_closedate'] = Session::getCurrentTime();
 
@@ -464,6 +474,7 @@ class Entity extends CommonTreeDropdown implements
         }
 
         $input = $this->handleConfigStrategyFields($input);
+        $input = $this->handleUnreadItemsActorTypes($input);
         $input = $this->handleSatisfactionSurveyConfigOnUpdate($input);
 
         if (array_key_exists('custom_css_code', $input) && $input['custom_css_code'] === null) {
@@ -2190,6 +2201,7 @@ class Entity extends CommonTreeDropdown implements
             'suppliers_as_private' => $entity->getInheritedValueBadge('suppliers_as_private'),
             'anonymize_support_agents' => $entity->getInheritedValueBadge('anonymize_support_agents'),
             'display_users_initials' => $entity->getInheritedValueBadge('display_users_initials'),
+            'unread_items_mode' => $entity->getInheritedValueBadge('unread_items_mode'),
             'contracts_id_default' => $entity->getInheritedValueBadge('contracts_id_default', 'contracts_strategy_default'),
             'inquest_config' => $entity->getInheritedValueBadge('inquest_config'),
             'inquest_config_change' => $entity->getInheritedValueBadge('inquest_config_change'),
@@ -2200,6 +2212,7 @@ class Entity extends CommonTreeDropdown implements
         TemplateRenderer::getInstance()->display('pages/admin/entity/assistance.html.twig', [
             'item' => $entity,
             'inheritance_labels' => $inheritance_labels,
+            'unread_items_actor_types' => importArrayFromDB($entity->fields['unread_items_actor_types']),
             'closeticket_disabled' => (bool) $crontask->getFromDBByCrit([
                 'itemtype'  => Ticket::class,
                 'name'      => 'closeticket',
@@ -2559,6 +2572,53 @@ class Entity extends CommonTreeDropdown implements
     }
 
     /**
+     * Get values for unread_items_mode
+     *
+     * @return array<int, string>
+     **/
+    public static function getUnreadItemsModeValues(): array
+    {
+        return [
+            self::CONFIG_PARENT         => __('Inheritance of the parent entity'),
+            self::UNREAD_ITEMS_DISABLED => __('Disabled'),
+            self::UNREAD_ITEMS_PER_USER => __('Per user'),
+            self::UNREAD_ITEMS_GLOBAL   => __('Global'),
+        ];
+    }
+
+
+    /**
+     * Get values for unread_items_actor_types
+     *
+     * @return array<int, string>
+     **/
+    public static function getUnreadItemsActorTypesValues(): array
+    {
+        return [
+            CommonITILActor::REQUESTER  => __('Requester'),
+            CommonITILActor::ASSIGN  => __('Technician'),
+            CommonITILActor::OBSERVER  => __('Observer'),
+        ];
+
+    }
+
+    /**
+     * Encode the selected actor types before saving them
+     *
+     * @param array<string, mixed> $input
+     *
+     * @return array<string, mixed>
+     */
+    private function handleUnreadItemsActorTypes(array $input): array
+    {
+        if (array_key_exists('unread_items_actor_types', $input)) {
+            $actor_types = is_array($input['unread_items_actor_types']) ? $input['unread_items_actor_types'] : [];
+            $input['unread_items_actor_types'] = exportArrayToDB(array_values(array_map('intval', $actor_types)));
+        }
+        return $input;
+    }
+
+    /**
      * @param array $options
      * @return int|string Returns the HTML code if the `display` option is false. Otherwise, the random number used for the dropdown is returned.
      */
@@ -2815,6 +2875,8 @@ class Entity extends CommonTreeDropdown implements
                 return htmlescape($states[$values[$field]]);
             case 'anonymize_support_agents':
                 return htmlescape(self::getAnonymizeSupportAgentsValues()[$values[$field]] ?? $values[$field]);
+            case 'unread_items_mode':
+                return htmlescape(self::getUnreadItemsModeValues()[$values[$field]] ?? $values[$field]);
             case 'autoclose_delay':
             case 'autopurge_delay':
                 return match ($values[$field]) {

@@ -223,4 +223,31 @@
         } + inheritable_params
     ) }}
 
+    {{ fields.smallTitle(__('Unread items')) }}
+    {{ fields.dropdownArrayField(
+        'unread_items_mode',
+        item.fields['unread_items_mode'],
+        inheritable_params.toadd + {
+            (constant('Entity::UNREAD_ITEMS_DISABLED')): __('Disabled'),
+            (constant('Entity::UNREAD_ITEMS_PER_USER')): __('Per user'),
+            (constant('Entity::UNREAD_ITEMS_GLOBAL')): __('Global'),
+        },
+        __('Unread items mode'),
+        {
+            add_field_html: inheritance_labels['unread_items_mode']|default(null)
+        } + inheritable_params
+    ) }}
+
+    {{ fields.dropdownArrayField(
+        'unread_items_actor_types',
+        null,
+        call('Entity::getUnreadItemsActorTypesValues'),
+        __('Actors to notify'),
+        {
+            multiple: true,
+            values: unread_items_actor_types,
+            full_width: true,
+        }
+    ) }}
+
 {% endblock %}
