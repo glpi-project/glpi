@@ -36,6 +36,7 @@ namespace tests\units;
 
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\HasOperatingSystemCapacity;
+use Glpi\Exception\Crud\AddException;
 use Glpi\Features\Clonable;
 use Glpi\Tests\DbTestCase;
 use Item_OperatingSystem;
@@ -141,8 +142,13 @@ class Item_OperatingSystemTest extends DbTestCase
         );
 
         $expected_error = "/Duplicate entry '{$computer->getID()}-Computer-{$objects['']->getID()}-{$objects['Architecture']->getID()}' for key '(glpi_items_operatingsystems\.)?unicity'/";
-        $this->expectExceptionMessageMatches($expected_error);
-        $this->assertFalse($ios->add($input));
+        try {
+            $ios->add($input);
+            $this->fail('An AddException was expected.');
+        } catch (AddException $e) {
+            // The database error is wrapped into the CRUD exception
+            $this->assertMatchesRegularExpression($expected_error, $e->getPrevious()?->getMessage() ?? '');
+        }
 
         $this->assertSame(
             1,
