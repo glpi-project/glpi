@@ -529,19 +529,26 @@ class Location extends CommonTreeDropdown
         $entity_name_cache = [];
         foreach ($iterator as $data) {
             $item = getItemForItemtype($data['type']);
-            $item->getFromDB($data['id']);
+
+            if (!($item instanceof CommonDBTM)) {
+                continue;
+            }
+
+            $can_read = $item->can($data['id'], READ);
+
             if (!isset($entity_name_cache[$item->getEntityID()])) {
                 $entity_name_cache[$item->getEntityID()] = Dropdown::getDropdownName(
                     "glpi_entities",
                     $item->getEntityID()
                 );
             }
+
             $entries[] = [
                 'type'         => $item::getTypeName(1),
                 'entity'       => $entity_name_cache[$item->getEntityID()],
                 'name'         => $item->getLink(),
-                'serial'       => $item->fields["serial"] ?? "-",
-                'otherserial' => $item->fields["otherserial"] ?? "-",
+                'serial'       => $can_read ? ($item->fields["serial"] ?? "-") : '',
+                'otherserial'  => $can_read ? ($item->fields["otherserial"] ?? "-") : '',
             ];
         }
 
