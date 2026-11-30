@@ -122,4 +122,46 @@ class TicketRecurrentTest extends CommonITILRecurrentTest
         $this->assertTrue($recurrent->getFromDB($recurrent->getID()));
         $this->assertGreaterThan($due_date, $recurrent->fields['next_creation_date']);
     }
+
+    public function testNextCreationDateWithCalendarAndAnticipationIsAfterNow(): void
+    {
+        $this->login();
+
+        $calendar = $this->createItem(\Calendar::class, [
+            'name' => $this->getUniqueString(),
+        ]);
+        for ($day = 0; $day <= 6; $day++) {
+            $this->createItem(\CalendarSegment::class, [
+                'calendars_id' => $calendar->getID(),
+                'day'          => $day,
+                'begin'        => '09:00:00',
+                'end'          => '17:00:00',
+            ]);
+        }
+
+        // Daily at 18:00, outside working hours: the occurrence is moved to 09:00, so the item is created at 07:00.
+        // Once today's 07:00 creation is done, the next one must be tomorrow, not today's 07:00 again.
+        $recurrent = new \TicketRecurrent();
+        $cases = [
+            // Cron run a few seconds after the creation date
+            ['now' => '2025-01-27 07:00:30', 'min_time' => null],
+            // Cron run later, still before the occurrence
+            ['now' => '2025-01-27 08:00:00', 'min_time' => null],
+            // Cron run exactly at the creation date: createItem() requires a date after the current one
+            ['now' => '2025-01-27 07:00:00', 'min_time' => strtotime('2025-01-27 07:00:00') + 1],
+        ];
+        foreach ($cases as $case) {
+            $_SESSION['glpi_currenttime'] = $case['now'];
+            $next_creation_date = $recurrent->computeNextCreationDate(
+                '2020-01-01 18:00:00',
+                null,
+                DAY_TIMESTAMP,
+                2 * HOUR_TIMESTAMP,
+                $calendar->getID(),
+                $case['min_time']
+            );
+            $this->assertGreaterThan($case['now'], $next_creation_date, "Current time: {$case['now']}");
+            $this->assertSame('2025-01-28 07:00:00', $next_creation_date, "Current time: {$case['now']}");
+        }
+    }
 }

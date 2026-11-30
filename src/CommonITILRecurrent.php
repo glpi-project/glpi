@@ -510,12 +510,13 @@ abstract class CommonITILRecurrent extends CommonDropdown
                     // On the first iteration, we work with the start of the day
                     $tmp_search_time = date('Y-m-d', $occurence_time);
 
-                    // Find the first calendar segment that is after the current date
+                    // Find the first calendar segment whose creation date (occurrence minus
+                    // anticipation delay) is not before the current date
                     while (
                         ($occurence_date = $calendar->computeEndDate(
                             $tmp_search_time,
                             0 // 0 second delay to get the first working "second"
-                        )) < date('Y-m-d H:i:s', $now)
+                        )) < date('Y-m-d H:i:s', $now + $create_before)
                     ) {
                         $tmp_search_time = date(
                             'Y-m-d H:i:s',
