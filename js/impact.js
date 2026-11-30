@@ -1556,8 +1556,8 @@ var GLPIImpact = {
                 GLPIImpact.eventData.newEdge = null;
             }
         };
-        $(GLPIImpact.selectors.edgeName).on('keypress', (e) => {
-            if (e.key === 'Enter') {
+        $(GLPIImpact.selectors.edgeName).on('keydown', (e) => {
+            if (e.key === 'Enter' && !e.isComposing) {
                 e.preventDefault();
                 saveEdgeName();
             }
