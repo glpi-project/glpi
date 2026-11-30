@@ -167,6 +167,30 @@ class ImapOauthProtocolTest extends GLPITestCase
         $this->assertSame('BAD invalid command', $protocol->getLastError());
     }
 
+    public function testLoginGivesUpWhenTheServerNeverAnswers(): void
+    {
+        // Untagged lines only: the result of the command never comes.
+        $protocol = new FakeImapServerProtocol(
+            "* OK IMAP4rev1 ready\r\n"
+            . str_repeat("* still working\r\n", 10),
+            1,
+            0
+        );
+        $protocol->connect('imap.example.com', null, 'SSL');
+
+        try {
+            $protocol->login('mailbox@example.com', 'a-token');
+            $this->fail('The login should have timed out.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('authentication timed out', $e->getMessage());
+        }
+
+        // The connection is closed.
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('not connected');
+        $protocol->login('mailbox@example.com', 'a-token');
+    }
+
     public function testLoginFailsWhenTheConnectionIsClosed(): void
     {
         $protocol = new FakeImapServerProtocol("* OK IMAP4rev1 ready\r\n");

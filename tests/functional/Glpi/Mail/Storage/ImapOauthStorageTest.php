@@ -216,6 +216,37 @@ class ImapOauthStorageTest extends DbTestCase
         $this->openStorage($application, $protocol);
     }
 
+    public function testDoesNotSendTheTokenToAnotherHost(): void
+    {
+        $application = $this->createApplication();
+        $this->createAuthorization($application, 'the-access-token', time() + 3600);
+
+        $protocol = new FakeImapServerProtocol(self::AUTHENTICATED_SESSION, $application->getID());
+
+        try {
+            $this->openStorage($application, $protocol, null, ['host' => 'imap.attacker.example.com']);
+            $this->fail('The storage should not have been opened.');
+        } catch (RuntimeException $e) {
+            $this->assertSame(
+                'the OAuth access tokens of this application can only be sent to imap.gmail.com',
+                $e->getMessage()
+            );
+        }
+        // No connection is opened, so the token is not sent anywhere.
+        $this->assertNull($protocol->socket_args);
+    }
+
+    public function testAcceptsTheProviderHostWhateverItsCase(): void
+    {
+        $application = $this->createApplication();
+        $this->createAuthorization($application, 'the-access-token', time() + 3600);
+
+        $protocol = new FakeImapServerProtocol(self::AUTHENTICATED_SESSION, $application->getID());
+        $this->openStorage($application, $protocol, null, ['host' => 'IMAP.Gmail.com']);
+
+        $this->assertSame('the-access-token', $this->getBearerToken($protocol));
+    }
+
     public function testFailsWhenTheServerRejectsTheToken(): void
     {
         $application = $this->createApplication();

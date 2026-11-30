@@ -40,6 +40,7 @@ use Laminas\Mail\Storage\Exception\InvalidArgumentException;
 use Laminas\Mail\Storage\Exception\RuntimeException;
 use Laminas\Mail\Storage\Imap;
 use Laminas\Mail\Storage\ParamsNormalizer;
+use OAuthApplication;
 use OAuthAuthorization;
 
 /**
@@ -78,6 +79,9 @@ class ImapOauthStorage extends Imap
 
         $application_id = (int) $params['application_id'];
         $user           = (string) $params['user'];
+        $host           = (string) ($params['host'] ?? 'localhost');
+
+        $this->checkHost($application_id, $host);
 
         $token = $this->resolveAccessToken($application_id, $user);
 
@@ -91,19 +95,41 @@ class ImapOauthStorage extends Imap
 
         $ssl = $params['ssl'] ?? false;
         $protocol->connect(
-            (string) ($params['host'] ?? 'localhost'),
+            $host,
             isset($params['port']) && $params['port'] !== '' ? (int) $params['port'] : null,
             is_string($ssl) ? $ssl : (bool) $ssl
         );
         if (!$protocol->login($user, $token)) {
             throw new RuntimeException(sprintf(
-                'cannot authenticate with OAuth access token of %s%s',
+                __('cannot authenticate with OAuth access token of %s%s'),
                 $user,
                 $protocol->getLastError() !== null ? ': ' . $protocol->getLastError() : ''
             ));
         }
 
         $this->selectFolder((string) ($params['folder'] ?? 'INBOX'));
+    }
+
+    /**
+     * Ensures the access token is only sent to the IMAP server of the
+     * application provider, whatever host the mail receiver defines.
+     *
+     * @throws RuntimeException when the host is not the provider one
+     */
+    protected function checkHost(int $application_id, string $host): void
+    {
+        $application = new OAuthApplication();
+        if (!$application->getFromDB($application_id)) {
+            throw new RuntimeException(__('OAuth application not found'));
+        }
+
+        $expected_host = $application->getImapDefaults()['host'];
+        if (strcasecmp($host, $expected_host) !== 0) {
+            throw new RuntimeException(sprintf(
+                __('the OAuth access tokens of this application can only be sent to %s'),
+                $expected_host
+            ));
+        }
     }
 
     /**
@@ -115,15 +141,15 @@ class ImapOauthStorage extends Imap
     {
         $authorization = $this->createAuthorization();
         if (!$authorization->getFromDBForApplicationAndEmail($application_id, $user, OAuthAuthorization::TYPE_IMAP)) {
-            throw new RuntimeException(sprintf('mailbox %s is not authorized on the OAuth application', $user));
+            throw new RuntimeException(sprintf(__('mailbox %s is not authorized on the OAuth application'), $user));
         }
 
         $token = $authorization->getValidAccessToken();
         if ($token === null) {
             throw new RuntimeException(sprintf(
-                'unable to get an access token for %s: %s',
+                __('unable to get an access token for %s: %s'),
                 $user,
-                $authorization->getLastError() ?? 'unknown error'
+                $authorization->getLastError() ?? __('unknown error')
             ));
         }
 

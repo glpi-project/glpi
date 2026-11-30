@@ -68,8 +68,9 @@ final class FakeImapServerProtocol extends ImapOauthProtocol
     public function __construct(
         private readonly string $server_answers,
         int $application_id = 1,
+        int $timeout = 1,
     ) {
-        parent::__construct($application_id, 1);
+        parent::__construct($application_id, $timeout);
     }
 
     protected function setupSocket(string $transport, string $host, ?int $port, int $timeout)

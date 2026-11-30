@@ -41,6 +41,7 @@ use Safe\Exceptions\FilesystemException;
 use Throwable;
 
 use function Safe\base64_decode;
+use function Safe\fclose;
 use function Safe\fwrite;
 use function Safe\json_decode;
 use function Safe\preg_match;
@@ -132,6 +133,10 @@ class ImapOauthProtocol extends Imap implements ProtocolInterface
             throw new RuntimeException('not connected');
         }
 
+        // The read timeout applies to each line: a server sending untagged
+        // lines without ever answering must not block the login forever.
+        $deadline = microtime(true) + $this->timeout;
+
         $tag = null;
         $this->sendRequest(
             'AUTHENTICATE',
@@ -141,6 +146,14 @@ class ImapOauthProtocol extends Imap implements ProtocolInterface
 
         $challenge = null;
         while (true) {
+            if (microtime(true) > $deadline) {
+                if (is_resource($this->socket)) {
+                    fclose($this->socket);
+                }
+                $this->socket = null;
+                throw new RuntimeException('authentication timed out');
+            }
+
             // Lines are split by hand: a bare `+` continuation line (without
             // trailing space) cannot be handled by `nextTaggedLine()`.
             $line = rtrim($this->nextLine(), "\r\n");
