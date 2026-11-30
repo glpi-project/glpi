@@ -137,7 +137,7 @@ class OAuthClientTest extends DbTestCase
 
     public function testNewClientHasNoQRCode(): void
     {
-        $this->assertNull((new \OAuthClient())->getQRCode());
+        $this->assertNull((new \OAuthClient())->getQRCodeDataUri());
     }
 
     public function testConfigurationPayload(): void
@@ -154,6 +154,6 @@ class OAuthClientTest extends DbTestCase
             ],
             json_decode($client->getConfigurationPayload(), true)
         );
-        $this->assertStringStartsWith('<img src="data:image/png;base64,', $client->getQRCode());
+        $this->assertStringStartsWith('data:image/png;base64,', $client->getQRCodeDataUri());
     }
 }

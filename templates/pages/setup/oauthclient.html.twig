@@ -83,8 +83,13 @@
                                 field_options
                             ) }}
                             {% if qrcode is not empty %}
+                                {% set qrcode_image %}
+                                    <div class="text-center">
+                                        <img src="{{ qrcode }}" alt="{{ __('QR code containing the GLPI URL, the client ID and the client secret') }}" />
+                                    </div>
+                                {% endset %}
                                 {% set qrcode_field %}
-                                    {{ modals.modal(__('QR code'), '<div class="text-center">' ~ qrcode ~ '</div>', {
+                                    {{ modals.modal(__('QR code'), qrcode_image, {
                                         id: 'modal_qrcode_' ~ rand,
                                     }) }}
                                     <button

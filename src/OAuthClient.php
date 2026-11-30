@@ -78,7 +78,7 @@ final class OAuthClient extends CommonDBTM
             'item' => $this,
             'params' => $options,
             'allowed_scopes' => Server::getAllowedScopes(),
-            'qrcode' => $this->getQRCode(),
+            'qrcode' => $this->getQRCodeDataUri(),
         ]);
         return true;
     }
@@ -94,7 +94,7 @@ final class OAuthClient extends CommonDBTM
         ], JSON_UNESCAPED_SLASHES);
     }
 
-    public function getQRCode(): ?string
+    public function getQRCodeDataUri(): ?string
     {
         if ($this->isNewItem()) {
             return null;
@@ -109,7 +109,7 @@ final class OAuthClient extends CommonDBTM
             [10, 10, 10, 10]
         )->setBackgroundColor('white');
 
-        return '<img src="data:image/png;base64,' . base64_encode($qrcode->getPngData()) . '" />';
+        return 'data:image/png;base64,' . base64_encode($qrcode->getPngData());
     }
 
     public function rawSearchOptions()
