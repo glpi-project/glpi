@@ -1066,10 +1066,11 @@ class Auth extends CommonGLPI
 
         $totp = new TOTPManager();
         if (
-            $refuse_login_for_2fa_users
+            $this->auth_succeded
+            && $refuse_login_for_2fa_users
             && (
-                ($this->user_present && $totp->is2FAEnabled($this->user->fields['id']))
-                || $totp->get2FAEnforcement($this->user->fields['id']) === TOTPManager::ENFORCEMENT_MANDATORY
+                $totp->is2FAEnabled($this->user->getID())
+                || $totp->get2FAEnforcement($this->user->getID()) === TOTPManager::ENFORCEMENT_MANDATORY
             )
         ) {
             $this->auth_succeded = false;
