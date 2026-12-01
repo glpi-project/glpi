@@ -141,7 +141,7 @@
             $('#TranslationModal{{ rand }} select[name=language]').val('').trigger('change');
 
             $('#translation-modal-button-icon{{ rand }}').attr('class', '').addClass('ti ti-plus');
-            $('#translation-modal-button-text{{ rand }}').text("{{ __("Add") }}");
+            $('#translation-modal-button-text{{ rand }}').text("{{ __("Add")|e('js') }}");
         });
 
         $('.edit-translation').on('click', (e) => {
@@ -154,7 +154,7 @@
             setModalLanguagePlural(field, language, plurals);
 
             $('#translation-modal-button-icon{{ rand }}').attr('class', '').addClass('ti ti-device-floppy');
-            $('#translation-modal-button-text{{ rand }}').text("{{ __("Save") }}");
+            $('#translation-modal-button-text{{ rand }}').text("{{ __("Save")|e('js') }}");
 
             $('#TranslationModal{{ rand }}').modal('show');
         });
@@ -177,7 +177,7 @@
             avoid_language_recursion = false;
 
             const plurals_promise = (field === null || parseInt(field) === 0) ?
-                $.ajax({url: "{{ path('ajax/getPlurals.php') }}", data: {language: language}})
+                $.ajax({url: "{{ path('ajax/getPlurals.php')|e('js') }}", data: {language: language}})
                 : Promise.resolve([
                     {id: 'one', formula: 'n = 1', examples: '1'},
                 ]);
@@ -193,14 +193,14 @@
                     const plural_value = plurals_values[pluralForm.id] || '';
                     const plural_html = `
                     <div class="mb-2">
-                        <label class="form-label" for="plural_${pluralForm.id}{{ rand }}">
+                        <label class="form-label" for="plural_${_.escape(pluralForm.id)}{{ rand }}">
                             ${pluralForm.id}
                             <span class="form-help" data-bs-toggle="popover" data-bs-placement="top" data-bs-html="true"
-                                  data-bs-content="${helper}">
+                                  data-bs-content="${_.escape(helper)}">
                                 <i class="ti ti-help"></i>
                             </span>
                         </label>
-                        <input type="text" class="form-control" id="plural_${pluralForm.id}{{ rand }}" name="plurals[${pluralForm.id}]" value="${plural_value}">
+                        <input type="text" class="form-control" id="plural_${_.escape(pluralForm.id)}{{ rand }}" name="plurals[${_.escape(pluralForm.id)}]" value="${_.escape(plural_value)}">
                     </div>
                 `;
                     $('#translations_panel{{ rand }}').append(plural_html);
