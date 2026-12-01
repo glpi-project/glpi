@@ -526,6 +526,10 @@ abstract class CommonITILRecurrent extends CommonDropdown
 
                     $occurence_time = strtotime($occurence_date);
                 }
+                // Stop if the calendar moved the occurrence after the end date
+                if ($has_end_date && $occurence_time > strtotime($end_date)) {
+                    return 'NULL';
+                }
                 $creation_time  = $occurence_time - $create_before;
             }
         } else {

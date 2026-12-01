@@ -164,4 +164,43 @@ class TicketRecurrentTest extends CommonITILRecurrentTest
             $this->assertSame('2025-01-28 07:00:00', $next_creation_date, "Current time: {$case['now']}");
         }
     }
+
+    public function testNextCreationDateWithCalendarRespectsEndDate(): void
+    {
+        $this->login();
+
+        $calendar = $this->createItem(\Calendar::class, [
+            'name' => $this->getUniqueString(),
+        ]);
+        for ($day = 0; $day <= 6; $day++) {
+            $this->createItem(\CalendarSegment::class, [
+                'calendars_id' => $calendar->getID(),
+                'day'          => $day,
+                'begin'        => '09:00:00',
+                'end'          => '17:00:00',
+            ]);
+        }
+
+        // Daily at 18:00, moved by the calendar to the next day at 09:00.
+        $_SESSION['glpi_currenttime'] = '2025-01-27 07:00:30';
+        $recurrent = new \TicketRecurrent();
+
+        // The moved occurrence (2025-01-28 09:00) is after the end date: no next creation
+        $this->assertSame('NULL', $recurrent->computeNextCreationDate(
+            '2020-01-01 18:00:00',
+            '2025-01-28 08:00:00',
+            DAY_TIMESTAMP,
+            2 * HOUR_TIMESTAMP,
+            $calendar->getID()
+        ));
+
+        // The moved occurrence is exactly at the end date: still created
+        $this->assertSame('2025-01-28 07:00:00', $recurrent->computeNextCreationDate(
+            '2020-01-01 18:00:00',
+            '2025-01-28 09:00:00',
+            DAY_TIMESTAMP,
+            2 * HOUR_TIMESTAMP,
+            $calendar->getID()
+        ));
+    }
 }
