@@ -37,7 +37,6 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Asset\AssetDefinitionManager;
 use Glpi\DBAL\QueryParam;
-use Glpi\DBAL\QuerySubQuery;
 use Glpi\Error\ErrorHandler;
 use Glpi\Plugin\Hooks;
 use Glpi\Socket;
@@ -2593,7 +2592,7 @@ final class Transfer extends CommonDBTM
             $document = new Document();
             // Get documents for the item
             $documents_items_query = [
-                'SELECT' => ['id', 'documents_id'],
+                'SELECT' => ['id', 'documents_id', 'timeline_position'],
                 'FROM'   => 'glpi_documents_items',
                 'WHERE'  => [
                     'items_id'  => $ID,
@@ -2711,11 +2710,7 @@ final class Transfer extends CommonDBTM
                                 'documents_id'      => $newdocID,
                                 'itemtype'          => $itemtype,
                                 'items_id'          => $newID,
-                                'timeline_position' => new QuerySubQuery([
-                                    'SELECT' => 'timeline_position',
-                                    'FROM'   => 'glpi_documents_items',
-                                    'WHERE'  => ['id' => $data['id']],
-                                ]),
+                                'timeline_position' => $data['timeline_position'],
                                 'NOT'               => ['id' => $data['id']],
                             ],
                         ])->current();
@@ -2739,7 +2734,7 @@ final class Transfer extends CommonDBTM
                 } else { // Same Item -> update links
                     // Copy Item -> copy links
                     if ($item_ID != $newdocID) {
-                        // Get timeline_position to check for duplicates
+                        // Check if the target relation already exists
                         $existing = $DB->request([
                             'COUNT'  => 'cpt',
                             'FROM'   => 'glpi_documents_items',
@@ -2747,11 +2742,7 @@ final class Transfer extends CommonDBTM
                                 'documents_id'      => $newdocID,
                                 'itemtype'          => $itemtype,
                                 'items_id'          => $newID,
-                                'timeline_position' => new QuerySubQuery([
-                                    'SELECT' => 'timeline_position',
-                                    'FROM'   => 'glpi_documents_items',
-                                    'WHERE'  => ['id' => $data['id']],
-                                ]),
+                                'timeline_position' => $data['timeline_position'],
                             ],
                         ])->current();
 
@@ -2763,13 +2754,13 @@ final class Transfer extends CommonDBTM
                                     'documents_id'      => $newdocID,
                                     'items_id'          => $newID,
                                     'itemtype'          => $itemtype,
-                                    'timeline_position' => $existing['timeline_position'],
+                                    'timeline_position' => $data['timeline_position'],
                                 ]
                             );
                         }
                         // If relation already exists, we simply skip the insert (no error)
                     } else { // same doc for new item update link
-                        // Get timeline_position to check for duplicates
+                        // Check if the target relation already exists
                         $existing = $DB->request([
                             'COUNT' => 'cpt',
                             'FROM'  => 'glpi_documents_items',
@@ -2777,11 +2768,7 @@ final class Transfer extends CommonDBTM
                                 'documents_id' => $item_ID,
                                 'itemtype'     => $itemtype,
                                 'items_id'     => $newID,
-                                'timeline_position' => [
-                                    'SELECT' => 'timeline_position',
-                                    'FROM'   => 'glpi_documents_items',
-                                    'WHERE'  => ['id' => $data['id']],
-                                ],
+                                'timeline_position' => $data['timeline_position'],
                                 'NOT' => ['id' => $data['id']],
                             ],
                         ])->current();

@@ -39,6 +39,7 @@ use Certificate_Item;
 use Computer;
 use Glpi\Tests\DbTestCase;
 use Item_SoftwareVersion;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Software;
 use SoftwareVersion;
 
@@ -1281,6 +1282,122 @@ class TransferTest extends DbTestCase
             'items_id' => $ticketId,
         ]);
         $this->assertCount(0, $docItems);
+    }
+
+    public static function transferDocumentsOfCopiedItemProvider(): iterable
+    {
+        // Document also linked to an item that is not transferred: the document is copied
+        yield 'shared document' => [true];
+        // Document only linked to the contract: the document link is moved to the contract copy
+        yield 'contract only document' => [false];
+    }
+
+    #[DataProvider('transferDocumentsOfCopiedItemProvider')]
+    public function testTransferDocumentsOfCopiedItem(bool $is_document_shared): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $source_entity = $this->getTestRootEntity(only_id: true);
+        $destination_entity = (int) getItemByTypeName('Entity', '_test_child_2', true);
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'computer to transfer',
+            'entities_id' => $source_entity,
+        ]);
+        $other_computer = $this->createItem(Computer::class, [
+            'name'        => 'computer kept in source entity',
+            'entities_id' => $source_entity,
+        ]);
+
+        // Contract also linked to a computer that is not transferred: it will be copied
+        $contract = $this->createItem(\Contract::class, [
+            'name'         => 'contract to copy',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $this->createItems(\Contract_Item::class, [
+            [
+                'contracts_id' => $contract->getID(),
+                'itemtype'     => Computer::class,
+                'items_id'     => $computer->getID(),
+            ],
+            [
+                'contracts_id' => $contract->getID(),
+                'itemtype'     => Computer::class,
+                'items_id'     => $other_computer->getID(),
+            ],
+        ]);
+
+        $document = $this->createItem(\Document::class, [
+            'name'         => 'contract document',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $this->createItem(\Document_Item::class, [
+            'documents_id'      => $document->getID(),
+            'itemtype'          => \Contract::class,
+            'items_id'          => $contract->getID(),
+            'timeline_position' => \CommonITILObject::TIMELINE_LEFT,
+        ]);
+        if ($is_document_shared) {
+            $this->createItem(\Document_Item::class, [
+                'documents_id' => $document->getID(),
+                'itemtype'     => Computer::class,
+                'items_id'     => $other_computer->getID(),
+            ]);
+        }
+
+        $this->updateItem(\Transfer::class, 1, [
+            'keep_contract' => 1,
+            'keep_document' => 1,
+        ]);
+
+        $transfer = new \Transfer();
+        $this->assertTrue($transfer->getFromDB(1));
+        $transfer->moveItems(
+            [Computer::class => [$computer->getID() => $computer->getID()]],
+            $destination_entity,
+            $transfer->fields
+        );
+
+        $this->assertTrue($computer->getFromDB($computer->getID()));
+        $this->assertEquals($destination_entity, $computer->fields['entities_id']);
+
+        // Computer is now linked to a copy of the contract in the destination entity
+        $contract_item = new \Contract_Item();
+        $this->assertTrue($contract_item->getFromDBByCrit([
+            'itemtype' => Computer::class,
+            'items_id' => $computer->getID(),
+        ]));
+        $new_contract_id = $contract_item->fields['contracts_id'];
+        $this->assertNotEquals($contract->getID(), $new_contract_id);
+
+        // Copied contract is linked to the document, with the same timeline position
+        $links = iterator_to_array($DB->request([
+            'SELECT' => ['documents_id', 'timeline_position'],
+            'FROM'   => \Document_Item::getTable(),
+            'WHERE'  => [
+                'itemtype' => \Contract::class,
+                'items_id' => $new_contract_id,
+            ],
+        ]), false);
+        $this->assertCount(1, $links);
+        $this->assertEquals(\CommonITILObject::TIMELINE_LEFT, $links[0]['timeline_position']);
+
+        if ($is_document_shared) {
+            // Contract copy is linked to a copy of the document, original contract keeps its link
+            $this->assertNotEquals($document->getID(), $links[0]['documents_id']);
+            $this->assertEquals(1, countElementsInTable(\Document_Item::getTable(), [
+                'documents_id' => $document->getID(),
+                'itemtype'     => \Contract::class,
+                'items_id'     => $contract->getID(),
+            ]));
+        } else {
+            // Document link has been moved to the contract copy
+            $this->assertEquals($document->getID(), $links[0]['documents_id']);
+        }
     }
 
     /**
