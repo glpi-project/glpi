@@ -184,7 +184,7 @@ export class GlpiKnowbasePermissionsFormController
     {
         // Resetting the type dropdown triggers the change handler, which hides
         // the item/recursive/submit controls and clears the advanced options.
-        $(this.#dropdown).val('').trigger('change');
+        $(this.#dropdown).val('0').trigger('change');
     }
 
     #bindEvents()
@@ -197,7 +197,7 @@ export class GlpiKnowbasePermissionsFormController
             this.#resetAdvanced();
 
             // No type selected: hide item dropdown
-            if (e.target.value === '' || e.target.value === 0) {
+            if (e.target.value === '' || e.target.value === '0') {
                 this.#visibility.innerHTML = '';
                 this.#visibility.classList.add('d-none');
                 this.#visibilityRecursive.classList.add('d-none');
