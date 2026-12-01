@@ -40,6 +40,7 @@ require_once(__DIR__ . '/_check_webserver_config.php');
  */
 
 use Glpi\Event;
+use Glpi\Features\VisibilityTargetSelection;
 
 if (!isset($_GET["id"])) {
     $_GET["id"] = "";
@@ -88,61 +89,35 @@ if (isset($_POST["add"])) {
     );
     Html::back();
 } elseif (isset($_POST["addvisibility"])) {
-    if (
-        isset($_POST["_type"]) && !empty($_POST["_type"])
-        && isset($_POST["rssfeeds_id"]) && $_POST["rssfeeds_id"]
-    ) {
-        if (
-            in_array($_POST['_type'], ['Group', 'Profile'], true)
-            && array_key_exists('entities_id', $_POST)
-            && $_POST['entities_id'] == -1
-        ) {
-            // "No restriction" value selected
-            $_POST['entities_id'] = 'NULL';
-            $_POST['no_entity_restriction'] = 1;
-        }
-        $item = null;
-        switch ($_POST["_type"]) {
-            case 'User':
-                if (isset($_POST['users_id']) && (int) $_POST['users_id'] > 0) {
-                    $item = new RSSFeed_User();
-                }
-                break;
+    $target_class = match ($_POST['_type'] ?? null) {
+        User::class => RSSFeed_User::class,
+        Group::class => Group_RSSFeed::class,
+        Profile::class => Profile_RSSFeed::class,
+        Entity::class => Entity_RSSFeed::class,
+        default => null,
+    };
+    if (empty($_POST["rssfeeds_id"]) || $target_class === null) {
+        Html::back();
+    }
 
-            case 'Group':
-                if (isset($_POST['groups_id']) && (int) $_POST['groups_id'] > 0) {
-                    $item = new Group_RSSFeed();
-                }
-                break;
+    $input = (new VisibilityTargetSelection())->prepareInput($_POST);
+    if ($input === null) {
+        $rssfeed->check($_POST["rssfeeds_id"], UPDATE);
+        Session::addMessageAfterRedirect(__s('Please select an item to add'), false, ERROR);
+        Html::back();
+    }
 
-            case 'Profile':
-                if (isset($_POST['profiles_id']) && (int) $_POST['profiles_id'] > 0) {
-                    $item = new Profile_RSSFeed();
-                }
-                break;
-
-            case 'Entity':
-                if (isset($_POST['entities_id']) && is_numeric($_POST['entities_id']) && (int) $_POST['entities_id'] >= 0) {
-                    $item = new Entity_RSSFeed();
-                }
-                break;
-        }
-        if (!is_null($item)) {
-            $item->check(-1, CREATE, $_POST);
-            if ($item->add($_POST)) {
-                Event::log(
-                    $_POST["rssfeeds_id"],
-                    "rssfeed",
-                    4,
-                    "tools",
-                    //TRANS: %s is the user login
-                    sprintf(__('%s adds a target'), $_SESSION["glpiname"])
-                );
-            }
-        } elseif (in_array($_POST['_type'], ['User', 'Group', 'Profile', 'Entity'], true)) {
-            $rssfeed->check($_POST["rssfeeds_id"], UPDATE);
-            Session::addMessageAfterRedirect(__s('Please select an item to add'), false, ERROR);
-        }
+    $item = new $target_class();
+    $item->check(-1, CREATE, $input);
+    if ($item->add($input)) {
+        Event::log(
+            $input["rssfeeds_id"],
+            "rssfeed",
+            4,
+            "tools",
+            //TRANS: %s is the user login
+            sprintf(__('%s adds a target'), $_SESSION["glpiname"])
+        );
     }
     Html::back();
 } else {
