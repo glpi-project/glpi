@@ -109,6 +109,7 @@ class StateTest extends DbTestCase
         // Same name in the same entity is refused with a message
         $input = ['name' => 'Test', 'entities_id' => $entity_b_id, 'states_id' => 0];
         $state = new \State();
+        $state->check(-1, CREATE, $input); // as done by DropdownFormController
         $this->assertFalse($state->add($input));
         $this->hasSessionMessages(ERROR, ['Status of items must be unique!']);
 
