@@ -35,6 +35,7 @@
 namespace Glpi\Controller\Knowbase;
 
 use CommonDBTM;
+use Dropdown;
 use Entity;
 use Entity_KnowbaseItem;
 use Glpi\Controller\AbstractController;
@@ -137,10 +138,11 @@ final class PermissionDropdownController extends AbstractController
             $dropdown_options['used'] = $used;
 
             // Dropdown::show keeps the preselected value selectable even when it
-            // is listed in `used`. Clear the default (active entity) when it is
-            // already a target so it gets excluded like the others.
+            // is listed in `used`. Use a distinct empty value so root entity ID 0
+            // also stays excluded when it is already a target.
             if (in_array((int) $dropdown_options['value'], $used, true)) {
-                $dropdown_options['value'] = '';
+                $dropdown_options['toadd'] = [-1 => Dropdown::EMPTY_VALUE];
+                $dropdown_options['value'] = -1;
             }
         }
 

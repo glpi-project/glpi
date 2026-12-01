@@ -49,6 +49,11 @@ class KnowbaseItem_Profile extends CommonDBRelation
 
     public function prepareInputForAdd($input)
     {
+        $input = parent::prepareInputForAdd($input);
+        if (!is_array($input)) {
+            return false;
+        }
+
         // Avoid duplicate entry.
         // This application-level check is required because MySQL UNIQUE keys
         // do not deduplicate NULL values (NULL != NULL), so the DB constraint
@@ -74,7 +79,7 @@ class KnowbaseItem_Profile extends CommonDBRelation
             return false;
         }
 
-        return parent::prepareInputForAdd($input);
+        return $input;
     }
 
     /**
