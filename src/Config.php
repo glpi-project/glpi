@@ -463,7 +463,10 @@ class Config extends CommonDBTM
             if ($has_oauth_settings_changed) {
                 // clean credentials, they will have to be replaced by new ones
                 $input['smtp_oauth_refresh_token'] = '';
-                $input['smtp_username']            = '';
+                if (!array_key_exists('smtp_username', $input)) {
+                    // SMTP login will be retrieved from the new token, unless explicitly defined
+                    $input['smtp_username'] = '';
+                }
             }
 
             // remember whether the SMTP Oauth flow has to be triggered

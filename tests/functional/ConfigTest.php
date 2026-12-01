@@ -36,6 +36,7 @@ namespace tests\units;
 
 use Config;
 use Glpi\DBAL\QueryExpression;
+use Glpi\Mail\SMTP\OauthProvider\Azure;
 use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 use Log;
@@ -595,6 +596,53 @@ class ConfigTest extends DbTestCase
 
         $this->assertSame(MAIL_SMTPOAUTH, (int) $values['smtp_mode']);
         $this->assertSame('', $values['smtp_passwd']);
+    }
+
+    /**
+     * Test that the SMTP login is kept when explicitly defined while configuring SMTP OAuth,
+     * as it may differ from the email address provided by the OAuth token (e.g. Entra ID UPN).
+     */
+    public function testSmtpUsernameIsKeptWhenDefinedWithSmtpOauth(): void
+    {
+        $conf = new Config();
+
+        Config::setConfigurationValues('core', [
+            'smtp_mode'     => MAIL_SMTP,
+            'smtp_username' => 'previous@example.com',
+        ]);
+
+        $conf->update([
+            'id'                  => 1,
+            'smtp_mode'           => MAIL_SMTPOAUTH,
+            'smtp_oauth_provider' => Azure::class,
+            'smtp_username'       => 'upn@example.com',
+        ]);
+
+        $values = Config::getConfigurationValues('core', ['smtp_username']);
+        $this->assertSame('upn@example.com', $values['smtp_username']);
+    }
+
+    /**
+     * Test that the SMTP login is cleared when SMTP OAuth settings change and no login is defined,
+     * so that it will be retrieved from the new OAuth token.
+     */
+    public function testSmtpUsernameIsClearedWhenNotDefinedWithSmtpOauth(): void
+    {
+        $conf = new Config();
+
+        Config::setConfigurationValues('core', [
+            'smtp_mode'     => MAIL_SMTP,
+            'smtp_username' => 'previous@example.com',
+        ]);
+
+        $conf->update([
+            'id'                  => 1,
+            'smtp_mode'           => MAIL_SMTPOAUTH,
+            'smtp_oauth_provider' => Azure::class,
+        ]);
+
+        $values = Config::getConfigurationValues('core', ['smtp_username']);
+        $this->assertSame('', $values['smtp_username']);
     }
 
     /**
