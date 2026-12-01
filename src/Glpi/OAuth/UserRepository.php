@@ -55,9 +55,9 @@ class UserRepository implements UserRepositoryInterface
         global $CFG_GLPI;
 
         $auth = new Auth();
-        $valid_login = $auth->validateLogin($username, $password, true, '', (bool) $CFG_GLPI['refuse_password_login_for_2fa_users']);
+        $valid_login = $auth->validateLogin($username, $password, true);
 
-        if (!$valid_login || !$auth->applyValidatedLogin() || empty($auth->user->fields['id'])) {
+        if (!$valid_login || !$auth->applyValidatedLogin((bool) $CFG_GLPI['refuse_password_login_for_2fa_users']) || empty($auth->user->fields['id'])) {
             return null;
         }
 

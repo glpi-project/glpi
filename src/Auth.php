@@ -829,10 +829,9 @@ class Auth extends CommonGLPI
      * @param string $login_password Password
      * @param bool $noauto
      * @param string $login_auth Type of auth
-     * @param bool $refuse_login_for_2fa_users Indicates whether login should be denied for users with active 2FA
      * @return bool True if the user could log in, false otherwise
      */
-    public function validateLogin(string $login_name, string $login_password, bool $noauto = false, string $login_auth = '', bool $refuse_login_for_2fa_users = false): bool
+    public function validateLogin(string $login_name, string $login_password, bool $noauto = false, string $login_auth = ''): bool
     {
         $this->getAuthMethods();
         $this->user_present  = true;
@@ -1064,19 +1063,6 @@ class Auth extends CommonGLPI
             $this->auth_succeded = false;
         }
 
-        $totp = new TOTPManager();
-        if (
-            $this->auth_succeded
-            && $refuse_login_for_2fa_users
-            && (
-                $totp->is2FAEnabled($this->user->getID())
-                || $totp->get2FAEnforcement($this->user->getID()) === TOTPManager::ENFORCEMENT_MANDATORY
-            )
-        ) {
-            $this->auth_succeded = false;
-            $this->denied_by_2fa = true;
-        }
-
         return $this->auth_succeded;
     }
 
@@ -1090,9 +1076,11 @@ class Auth extends CommonGLPI
      *
      * Automatically called by {@link login()}.
      *
+     * @param bool $refuse_login_for_2fa_users Indicates whether login should be denied for users with active 2FA
+     *
      * @return bool True if the user is authorized and present in the database, false otherwise
      */
-    public function applyValidatedLogin(): bool
+    public function applyValidatedLogin(bool $refuse_login_for_2fa_users = false): bool
     {
         global $CFG_GLPI, $DB;
 
@@ -1152,6 +1140,20 @@ class Auth extends CommonGLPI
             }
         }
 
+        $totp = new TOTPManager();
+        if (
+            $this->auth_succeded
+            && $refuse_login_for_2fa_users
+            && (
+                $totp->is2FAEnabled($this->user->getID())
+                || $totp->get2FAEnforcement($this->user->getID()) === TOTPManager::ENFORCEMENT_MANDATORY
+            )
+        ) {
+            $this->addToError(__('Login is denied by 2FA configuration'));
+            $this->auth_succeded = false;
+            $this->denied_by_2fa = true;
+        }
+
         return $this->auth_succeded;
     }
 
@@ -1181,8 +1183,8 @@ class Auth extends CommonGLPI
             $this->auth_succeded = $this->user->getFromDB($_SESSION['mfa_pre_auth']['user_id']);
 
             unset($_SESSION['mfa_pre_auth'], $_SESSION['mfa_success'], $_SESSION['mfa_exploit_grace_period']);
-        } elseif ($this->validateLogin($login_name, $login_password, $noauto, $login_auth, $refuse_login_for_2fa_users)) {
-            $this->applyValidatedLogin();
+        } elseif ($this->validateLogin($login_name, $login_password, $noauto, $login_auth)) {
+            $this->applyValidatedLogin($refuse_login_for_2fa_users);
 
             $check_mfa = $this->auth_succeded
                 && !isAPI()
