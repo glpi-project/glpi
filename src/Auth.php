@@ -71,6 +71,8 @@ class Auth extends CommonGLPI
     public $password_expired = false;
     /** @var bool Indicates the login was valid by explicitly denied by a rule */
     public $denied_by_rule = false;
+    /** @var bool Indicates the login was valid by explicitly denied by MFA */
+    public $denied_by_2fa = false;
 
     /**
      * Indicated if user was found in the directory.
@@ -827,9 +829,10 @@ class Auth extends CommonGLPI
      * @param string $login_password Password
      * @param bool $noauto
      * @param string $login_auth Type of auth
+     * @param bool $refuse_login_for_2fa_users Indicates whether login should be denied for users with active 2FA
      * @return bool True if the user could log in, false otherwise
      */
-    public function validateLogin(string $login_name, string $login_password, bool $noauto = false, string $login_auth = ''): bool
+    public function validateLogin(string $login_name, string $login_password, bool $noauto = false, string $login_auth = '', bool $refuse_login_for_2fa_users = false): bool
     {
         $this->getAuthMethods();
         $this->user_present  = true;
@@ -1061,6 +1064,18 @@ class Auth extends CommonGLPI
             $this->auth_succeded = false;
         }
 
+        $totp = new TOTPManager();
+        if (
+            $refuse_login_for_2fa_users
+            && (
+                ($this->user_present && $totp->is2FAEnabled($this->user->fields['id']))
+                || $totp->get2FAEnforcement($this->user->fields['id']) === TOTPManager::ENFORCEMENT_MANDATORY
+            )
+        ) {
+            $this->auth_succeded = false;
+            $this->denied_by_2fa = true;
+        }
+
         return $this->auth_succeded;
     }
 
@@ -1144,13 +1159,14 @@ class Auth extends CommonGLPI
      *
      * @param string  $login_name      Login
      * @param string  $login_password  Password
-     * @param bool $noauto          (false by default)
+     * @param bool    $noauto          (false by default)
      * @param bool    $remember_me
      * @param string  $login_auth      Type of auth - id of the auth
+     * @param bool    $refuse_login_for_2fa_users   Indicates whether login should be denied for users with active 2FA
      *
      * @return bool (success)
      */
-    public function login($login_name, $login_password, $noauto = false, $remember_me = false, $login_auth = '')
+    public function login($login_name, $login_password, $noauto = false, $remember_me = false, $login_auth = '', bool $refuse_login_for_2fa_users = false)
     {
         global $CFG_GLPI, $DB;
 
@@ -1164,7 +1180,7 @@ class Auth extends CommonGLPI
             $this->auth_succeded = $this->user->getFromDB($_SESSION['mfa_pre_auth']['user_id']);
 
             unset($_SESSION['mfa_pre_auth'], $_SESSION['mfa_success'], $_SESSION['mfa_exploit_grace_period']);
-        } elseif ($this->validateLogin($login_name, $login_password, $noauto, $login_auth)) {
+        } elseif ($this->validateLogin($login_name, $login_password, $noauto, $login_auth, $refuse_login_for_2fa_users)) {
             $this->applyValidatedLogin();
 
             $check_mfa = $this->auth_succeded
@@ -1220,6 +1236,12 @@ class Auth extends CommonGLPI
                 if ($this->denied_by_rule) {
                     Event::log(0, "system", 3, "login", sprintf(
                         __('Login for %1$s denied by authorization rules from IP %2$s'),
+                        $login_name,
+                        $ip
+                    ));
+                } elseif ($this->denied_by_2fa) {
+                    Event::log(0, "system", 3, "login", sprintf(
+                        __('Login for %1$s denied by 2FA configuration'),
                         $login_name,
                         $ip
                     ));
