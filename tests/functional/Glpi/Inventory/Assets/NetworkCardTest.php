@@ -838,6 +838,12 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertEquals('NetXtreme BCM5720 Gigabit Ethernet PCIe', $result[1]->designation);
         $this->assertEquals('20:47:47:90:78:44', $result[1]->mac);
 
+        // Matched controller must be marked ignored so Controller does not duplicate it
+        $this->assertSame(
+            ['NetXtreme BCM5720 Gigabit Ethernet PCIe' => 'NetXtreme BCM5720 Gigabit Ethernet PCIe'],
+            $asset->getIgnored('controllers')
+        );
+
         // The virtual LoadBalance adapter should be filtered out from the physical components
         // but remain in ports.
         $ports = $asset->getNetworkPorts();
@@ -852,15 +858,40 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertEquals('20:47:47:90:78:44', $ports['Ethernet 2-20:47:47:90:78:44']->mac);
         $this->assertEquals('20:47:47:90:78:42', $ports['LoadBalance-20:47:47:90:78:42']->mac);
 
-        // Check Speed mapping
+        // Check normalized speed (in Mbit/s) and MTU -> ifmtu mapping on prepared ports
         $this->assertEquals(1000, $ports['Ethernet-20:47:47:90:78:42']->speed);
         $this->assertEquals(1000, $ports['Ethernet 2-20:47:47:90:78:44']->speed);
         $this->assertEquals(2000, $ports['LoadBalance-20:47:47:90:78:42']->speed);
 
-        // Check MTU mapping
-        $this->assertEquals(1500, $ports['Ethernet-20:47:47:90:78:42']->mtu);
-        $this->assertEquals(1500, $ports['Ethernet 2-20:47:47:90:78:44']->mtu);
-        $this->assertEquals(1500, $ports['LoadBalance-20:47:47:90:78:42']->mtu);
+        $this->assertEquals(1500, $ports['Ethernet-20:47:47:90:78:42']->ifmtu);
+        $this->assertEquals(1500, $ports['Ethernet 2-20:47:47:90:78:44']->ifmtu);
+        $this->assertEquals(1500, $ports['LoadBalance-20:47:47:90:78:42']->ifmtu);
+
+        // Persist ports and check ifspeed (in bit/s) and ifmtu in database
+        $mainAsset = new Computer($computer, []);
+        $mainAsset->checkConf($conf);
+        $mainAsset->addNetworkPorts($ports);
+        $mainAsset->handlePorts($computer::class, $computer->fields['id']);
+
+        $networkport = new \NetworkPort();
+        foreach (
+            [
+                ['name' => 'Ethernet', 'mac' => '20:47:47:90:78:42', 'ifspeed' => 1_000_000_000, 'ifmtu' => 1500],
+                ['name' => 'Ethernet 2', 'mac' => '20:47:47:90:78:44', 'ifspeed' => 1_000_000_000, 'ifmtu' => 1500],
+                ['name' => 'LoadBalance', 'mac' => '20:47:47:90:78:42', 'ifspeed' => 2_000_000_000, 'ifmtu' => 1500],
+            ] as $expected_port
+        ) {
+            $this->assertTrue(
+                $networkport->getFromDBByCrit([
+                    'itemtype' => 'Computer',
+                    'items_id' => $computer->fields['id'],
+                    'name'     => $expected_port['name'],
+                    'mac'      => $expected_port['mac'],
+                ])
+            );
+            $this->assertSame($expected_port['ifspeed'], $networkport->fields['ifspeed']);
+            $this->assertSame($expected_port['ifmtu'], $networkport->fields['ifmtu']);
+        }
     }
 
     public function testInventoryUpdate()
@@ -1391,19 +1422,49 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertTrue($computers_id);
         $computers_id = $computer->fields['id'];
 
-        // LoadBalance is discarded as a component because it shares a MAC address with Ethernet,
-        // failing the MAC unicity check. (Virtual network components are enabled by default
-        // via 'component_networkcardvirtual', but the unicity check still applies).
+        // LoadBalance is discarded as a component in NetworkCard::prepare() because its description/model
+        // matches no controller in CONTROLLERS.
         $cards = $item_net->find(['itemtype' => 'Computer', 'items_id' => $computers_id]);
         $this->assertCount(2, $cards);
 
         // Check if the designations were populated correctly based on model and controller matching
+        $cards_by_mac = [];
         $device_cards = [];
         foreach ($cards as $card) {
+            $cards_by_mac[$card['mac']] = $card['id'];
             $device_net->getFromDB($card['devicenetworkcards_id']);
             $device_cards[] = $device_net->fields['designation'];
         }
 
         $this->assertContains('NetXtreme BCM5720 Gigabit Ethernet PCIe', $device_cards);
+
+        $item_control = new \Item_DeviceControl();
+        $this->assertCount(0, $item_control->find(['itemtype' => 'Computer', 'items_id' => $computers_id]));
+
+        // Ports must be linked to their Item_DeviceNetworkCard components on first inventory
+        $networkport = new \NetworkPort();
+        $networkport_ethernet = new \NetworkPortEthernet();
+        foreach (
+            [
+                'Ethernet'   => '00:11:22:33:44:55',
+                'Ethernet 2' => '00:11:22:33:44:66',
+            ] as $port_name => $mac
+        ) {
+            $this->assertTrue(
+                $networkport->getFromDBByCrit([
+                    'itemtype' => 'Computer',
+                    'items_id' => $computers_id,
+                    'name'     => $port_name,
+                    'mac'      => $mac,
+                ])
+            );
+            $this->assertTrue(
+                $networkport_ethernet->getFromDBByCrit([
+                    'networkports_id' => $networkport->fields['id'],
+                ])
+            );
+            $this->assertGreaterThan(0, $networkport_ethernet->fields['items_devicenetworkcards_id']);
+            $this->assertSame($cards_by_mac[$mac], $networkport_ethernet->fields['items_devicenetworkcards_id']);
+        }
     }
 }

@@ -292,7 +292,7 @@ trait InventoryNetworkPort
         }
 
         if (!isset($input['ifspeed']) && isset($input['speed'])) {
-            $input['ifspeed'] = $input['speed'] * 1000000;
+            $input['ifspeed'] = (int) round($input['speed'] * 1000000);
         }
 
         $netports_id = $networkport->add($input);
@@ -393,12 +393,6 @@ trait InventoryNetworkPort
             $ports += $this->getManagementPorts();
         }
         foreach ($ports as $key => $data) {
-            if (property_exists($data, 'speed')) {
-                $data->ifspeed = (int) round($data->speed * 1000000);
-            }
-            if (property_exists($data, 'mtu')) {
-                $data->ifmtu = $data->mtu;
-            }
             foreach ($db_ports as $keydb => $datadb) {
                 $dbdata_copy = [];
                 foreach (array_merge(['instantiation_type'], $np_dyn_props) as $k) {
@@ -428,7 +422,7 @@ trait InventoryNetworkPort
                 }
 
                 if (!isset($criteria['ifspeed']) && !property_exists($data, 'ifspeed') && property_exists($data, 'speed')) {
-                    $computed_ifspeed = $data->speed * 1000000;
+                    $computed_ifspeed = (int) round($data->speed * 1000000);
                     if ($computed_ifspeed != $dbdata_copy['ifspeed']) {
                         $criteria['ifspeed'] = $computed_ifspeed;
                     }
@@ -740,12 +734,6 @@ trait InventoryNetworkPort
             $ports += $this->getManagementPorts();
         }
         foreach ($ports as $port) {
-            if (property_exists($port, 'speed')) {
-                $port->ifspeed = (int) round($port->speed * 1000000);
-            }
-            if (property_exists($port, 'mtu')) {
-                $port->ifmtu = $port->mtu;
-            }
             // force NetworkPortEthernet type if no instantiation_type and mac is set
             if (!property_exists($port, 'instantiation_type') && property_exists($port, 'mac') && !empty($port->mac)) {
                 $port->instantiation_type = 'NetworkPortEthernet';
