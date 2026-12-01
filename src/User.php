@@ -3535,7 +3535,8 @@ HTML;
             case 'delete_emails':
                 foreach ($ids as $id) {
                     // Check rights
-                    if (!$item->can($id, UPDATE)) {
+                    $user = new User();
+                    if (!$user->can($id, UPDATE) || !$user->currentUserHaveMoreRightThan($id)) {
                         $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_NORIGHT);
                         $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
                         continue;
