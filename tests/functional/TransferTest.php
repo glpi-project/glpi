@@ -37,6 +37,7 @@ namespace tests\units;
 use Certificate;
 use Certificate_Item;
 use Computer;
+use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Tests\DbTestCase;
 use Item_SoftwareVersion;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -1286,9 +1287,9 @@ class TransferTest extends DbTestCase
 
     public static function transferDocumentsOfCopiedItemProvider(): iterable
     {
-        // Document also linked to an item that is not transferred: the document is copied
+        // Document also linked to an item that is not transferred
         yield 'shared document' => [true];
-        // Document only linked to the contract: the document link is moved to the contract copy
+        // Document only linked to the contract, that is kept in source entity
         yield 'contract only document' => [false];
     }
 
@@ -1386,18 +1387,193 @@ class TransferTest extends DbTestCase
         $this->assertCount(1, $links);
         $this->assertEquals(\CommonITILObject::TIMELINE_LEFT, $links[0]['timeline_position']);
 
-        if ($is_document_shared) {
-            // Contract copy is linked to a copy of the document, original contract keeps its link
-            $this->assertNotEquals($document->getID(), $links[0]['documents_id']);
-            $this->assertEquals(1, countElementsInTable(\Document_Item::getTable(), [
+        // Contract copy is linked to a copy of the document
+        $this->assertNotEquals($document->getID(), $links[0]['documents_id']);
+
+        // Original contract keeps its document, in source entity
+        $this->assertTrue($document->getFromDB($document->getID()));
+        $this->assertEquals($source_entity, $document->fields['entities_id']);
+        $this->assertEquals(1, countElementsInTable(\Document_Item::getTable(), [
+            'documents_id' => $document->getID(),
+            'itemtype'     => \Contract::class,
+            'items_id'     => $contract->getID(),
+        ]));
+    }
+
+    public function testTransferAlreadyTransferredDocumentOfCopiedItem(): void
+    {
+        $this->login();
+
+        $source_entity = $this->getTestRootEntity(only_id: true);
+        $destination_entity = (int) getItemByTypeName('Entity', '_test_child_2', true);
+
+        $computer_with_document = $this->createItem(Computer::class, [
+            'name'        => 'computer with document',
+            'entities_id' => $source_entity,
+        ]);
+        $computer_with_contract = $this->createItem(Computer::class, [
+            'name'        => 'computer with contract',
+            'entities_id' => $source_entity,
+        ]);
+        $other_computer = $this->createItem(Computer::class, [
+            'name'        => 'computer kept in source entity',
+            'entities_id' => $source_entity,
+        ]);
+
+        // Contract also linked to a computer that is not transferred: it will be copied
+        $contract = $this->createItem(\Contract::class, [
+            'name'         => 'contract to copy',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $this->createItems(\Contract_Item::class, [
+            [
+                'contracts_id' => $contract->getID(),
+                'itemtype'     => Computer::class,
+                'items_id'     => $computer_with_contract->getID(),
+            ],
+            [
+                'contracts_id' => $contract->getID(),
+                'itemtype'     => Computer::class,
+                'items_id'     => $other_computer->getID(),
+            ],
+        ]);
+
+        // Document is transferred with the first computer, before the contract is copied
+        $document = $this->createItem(\Document::class, [
+            'name'         => 'shared document',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $this->createItems(\Document_Item::class, [
+            [
+                'documents_id' => $document->getID(),
+                'itemtype'     => Computer::class,
+                'items_id'     => $computer_with_document->getID(),
+            ],
+            [
                 'documents_id' => $document->getID(),
                 'itemtype'     => \Contract::class,
                 'items_id'     => $contract->getID(),
+            ],
+        ]);
+
+        $this->updateItem(\Transfer::class, 1, [
+            'keep_contract' => 1,
+            'keep_document' => 1,
+        ]);
+
+        $transfer = new \Transfer();
+        $this->assertTrue($transfer->getFromDB(1));
+        $transfer->moveItems(
+            [
+                Computer::class => [
+                    $computer_with_document->getID() => $computer_with_document->getID(),
+                    $computer_with_contract->getID() => $computer_with_contract->getID(),
+                ],
+            ],
+            $destination_entity,
+            $transfer->fields
+        );
+
+        $contract_item = new \Contract_Item();
+        $this->assertTrue($contract_item->getFromDBByCrit([
+            'itemtype' => Computer::class,
+            'items_id' => $computer_with_contract->getID(),
+        ]));
+        $new_contract_id = $contract_item->fields['contracts_id'];
+        $this->assertNotEquals($contract->getID(), $new_contract_id);
+
+        // Both original contract and its copy are linked to the document
+        foreach ([$contract->getID(), $new_contract_id] as $contract_id) {
+            $this->assertEquals(1, countElementsInTable(\Document_Item::getTable(), [
+                'documents_id' => $document->getID(),
+                'itemtype'     => \Contract::class,
+                'items_id'     => $contract_id,
             ]));
-        } else {
-            // Document link has been moved to the contract copy
-            $this->assertEquals($document->getID(), $links[0]['documents_id']);
         }
+    }
+
+    public function testTransferContractsOfCopiedItem(): void
+    {
+        $this->login();
+
+        $source_entity = $this->getTestRootEntity(only_id: true);
+        $destination_entity = (int) getItemByTypeName('Entity', '_test_child_2', true);
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'computer to transfer',
+            'entities_id' => $source_entity,
+        ]);
+        $other_computer = $this->createItem(Computer::class, [
+            'name'        => 'computer kept in source entity',
+            'entities_id' => $source_entity,
+        ]);
+
+        // Global monitor also connected to a computer that is not transferred: it will be copied
+        $monitor = $this->createItem(\Monitor::class, [
+            'name'        => 'global monitor',
+            'entities_id' => $source_entity,
+            'is_global'   => 1,
+        ]);
+        foreach ([$computer, $other_computer] as $connected_computer) {
+            $this->createItem(Asset_PeripheralAsset::class, [
+                'itemtype_asset'      => Computer::class,
+                'items_id_asset'      => $connected_computer->getID(),
+                'itemtype_peripheral' => \Monitor::class,
+                'items_id_peripheral' => $monitor->getID(),
+            ]);
+        }
+
+        $contract = $this->createItem(\Contract::class, [
+            'name'         => 'monitor contract',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $this->createItem(\Contract_Item::class, [
+            'contracts_id' => $contract->getID(),
+            'itemtype'     => \Monitor::class,
+            'items_id'     => $monitor->getID(),
+        ]);
+
+        $this->updateItem(\Transfer::class, 1, [
+            'keep_dc_monitor' => 1,
+            'keep_contract'   => 1,
+        ]);
+
+        $transfer = new \Transfer();
+        $this->assertTrue($transfer->getFromDB(1));
+        $transfer->moveItems(
+            [Computer::class => [$computer->getID() => $computer->getID()]],
+            $destination_entity,
+            $transfer->fields
+        );
+
+        $connection = new Asset_PeripheralAsset();
+        $this->assertTrue($connection->getFromDBByCrit([
+            'itemtype_asset'      => Computer::class,
+            'items_id_asset'      => $computer->getID(),
+            'itemtype_peripheral' => \Monitor::class,
+        ]));
+        $new_monitor_id = $connection->fields['items_id_peripheral'];
+        $this->assertNotEquals($monitor->getID(), $new_monitor_id);
+
+        // Monitor copy is linked to a copy of the contract
+        $contract_item = new \Contract_Item();
+        $this->assertTrue($contract_item->getFromDBByCrit([
+            'itemtype' => \Monitor::class,
+            'items_id' => $new_monitor_id,
+        ]));
+        $this->assertNotEquals($contract->getID(), $contract_item->fields['contracts_id']);
+
+        // Original monitor keeps its contract, in source entity
+        $this->assertTrue($contract->getFromDB($contract->getID()));
+        $this->assertEquals($source_entity, $contract->fields['entities_id']);
+        $this->assertEquals(1, countElementsInTable(\Contract_Item::getTable(), [
+            'contracts_id' => $contract->getID(),
+            'itemtype'     => \Monitor::class,
+            'items_id'     => $monitor->getID(),
+        ]));
     }
 
     /**

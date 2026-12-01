@@ -1996,8 +1996,9 @@ final class Transfer extends CommonDBTM
                 } else {
                     // No
                     // Can be transfer without copy ? = all linked items need to be transfer (so not copy)
-                    $canbetransfer = true;
-                    $types_iterator = Certificate_Item::getDistinctTypes($item_ID);
+                    // When the item is copied, the original item stays linked, so it cannot be moved
+                    $canbetransfer = $ID === $newID;
+                    $types_iterator = $canbetransfer ? Certificate_Item::getDistinctTypes($item_ID) : [];
 
                     foreach ($types_iterator as $data_type) {
                         $dtype = $data_type['itemtype'];
@@ -2090,14 +2091,13 @@ final class Transfer extends CommonDBTM
                                 'itemtype'        => $itemtype,
                             ]
                         );
-                    } else { // same certificate for new item update link
-                        $DB->update(
+                    } else { // same certificate for new item: original item keeps its link, add one for the copy
+                        $DB->insert(
                             'glpi_certificates_items',
                             [
-                                'items_id' => $newID,
-                            ],
-                            [
-                                'id' => $data['id'],
+                                'certificates_id' => $item_ID,
+                                'items_id'        => $newID,
+                                'itemtype'        => $itemtype,
                             ]
                         );
                     }
@@ -2182,8 +2182,9 @@ final class Transfer extends CommonDBTM
                 } else {
                     // No
                     // Can be transfer without copy ? = all linked items need to be transfer (so not copy)
-                    $canbetransfer = true;
-                    $types_iterator = Contract_Item::getDistinctTypes($item_ID);
+                    // When the item is copied, the original item stays linked, so it cannot be moved
+                    $canbetransfer = $ID === $newID;
+                    $types_iterator = $canbetransfer ? Contract_Item::getDistinctTypes($item_ID) : [];
 
                     foreach ($types_iterator as $data_type) {
                         $dtype = $data_type['itemtype'];
@@ -2277,14 +2278,13 @@ final class Transfer extends CommonDBTM
                                 'itemtype'     => $itemtype,
                             ]
                         );
-                    } else { // same contract for new item update link
-                        $DB->update(
+                    } else { // same contract for new item: original item keeps its link, add one for the copy
+                        $DB->insert(
                             'glpi_contracts_items',
                             [
-                                'items_id' => $newID,
-                            ],
-                            [
-                                'id' => $data['id'],
+                                'contracts_id' => $item_ID,
+                                'items_id'     => $newID,
+                                'itemtype'     => $itemtype,
                             ]
                         );
                     }
@@ -2621,8 +2621,9 @@ final class Transfer extends CommonDBTM
                 } else {
                     // No
                     // Can be transfer without copy ? = all linked items need to be transfer (so not copy)
-                    $canbetransfer = true;
-                    $types_iterator = Document_Item::getDistinctTypes($item_ID);
+                    // When the item is copied, the original item stays linked, so it cannot be moved
+                    $canbetransfer = $ID === $newID;
+                    $types_iterator = $canbetransfer ? Document_Item::getDistinctTypes($item_ID) : [];
 
                     foreach ($types_iterator as $data_type) {
                         $dtype = $data_type['itemtype'];
@@ -2731,63 +2732,29 @@ final class Transfer extends CommonDBTM
                             );
                         }
                     }
-                } else { // Same Item -> update links
-                    // Copy Item -> copy links
-                    if ($item_ID != $newdocID) {
-                        // Check if the target relation already exists
-                        $existing = $DB->request([
-                            'COUNT'  => 'cpt',
-                            'FROM'   => 'glpi_documents_items',
-                            'WHERE'  => [
+                } else {
+                    // Copy Item -> copy links, the original item keeps its own links
+                    $existing = $DB->request([
+                        'COUNT'  => 'cpt',
+                        'FROM'   => 'glpi_documents_items',
+                        'WHERE'  => [
+                            'documents_id'      => $newdocID,
+                            'itemtype'          => $itemtype,
+                            'items_id'          => $newID,
+                            'timeline_position' => $data['timeline_position'],
+                        ],
+                    ])->current();
+
+                    if ($existing['cpt'] == 0) {
+                        $DB->insert(
+                            'glpi_documents_items',
+                            [
                                 'documents_id'      => $newdocID,
-                                'itemtype'          => $itemtype,
                                 'items_id'          => $newID,
+                                'itemtype'          => $itemtype,
                                 'timeline_position' => $data['timeline_position'],
-                            ],
-                        ])->current();
-
-                        if ($existing['cpt'] == 0) {
-                            // No duplicate, safe to insert
-                            $DB->insert(
-                                'glpi_documents_items',
-                                [
-                                    'documents_id'      => $newdocID,
-                                    'items_id'          => $newID,
-                                    'itemtype'          => $itemtype,
-                                    'timeline_position' => $data['timeline_position'],
-                                ]
-                            );
-                        }
-                        // If relation already exists, we simply skip the insert (no error)
-                    } else { // same doc for new item update link
-                        // Check if the target relation already exists
-                        $existing = $DB->request([
-                            'COUNT' => 'cpt',
-                            'FROM'  => 'glpi_documents_items',
-                            'WHERE' => [
-                                'documents_id' => $item_ID,
-                                'itemtype'     => $itemtype,
-                                'items_id'     => $newID,
-                                'timeline_position' => $data['timeline_position'],
-                                'NOT' => ['id' => $data['id']],
-                            ],
-                        ])->current();
-
-                        if ($existing['cpt'] > 0) {
-                            // Relation already exists, delete the old one
-                            $DB->delete('glpi_documents_items', ['id' => $data['id']]);
-                        } else {
-                            // No duplicate, safe to update
-                            $DB->update(
-                                'glpi_documents_items',
-                                [
-                                    'items_id' => $newID,
-                                ],
-                                [
-                                    'id' => $data['id'],
-                                ]
-                            );
-                        }
+                            ]
+                        );
                     }
                 }
 
