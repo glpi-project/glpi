@@ -22,7 +22,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 03:17+0000\n"
+"POT-Creation-Date: 2026-11-30 03:17+0000\n"
 "PO-Revision-Date: 2022-09-16 06:53+0000\n"
 "Last-Translator: Mantas Kasparaitis, 2026\n"
 "Language-Team: Lithuanian (Lithuania) (https://app.transifex.com/glpi/teams/1637/lt_LT/)\n"
@@ -111,7 +111,7 @@ msgstr ""
 #: src/Report.php:1348 src/Report.php:1523 src/RuleCollection.php:584
 #: src/AuthMail.php:119 src/CronTask.php:1389 src/Contract_Supplier.php:208
 #: src/Contract_Supplier.php:333 src/Software.php:586 src/Software.php:994
-#: src/Cable.php:153 src/User.php:5346 src/ProjectTask.php:966
+#: src/Cable.php:153 src/User.php:5396 src/ProjectTask.php:966
 #: src/ProjectTask.php:1843 src/NotificationTargetSavedSearch_Alert.php:103
 #: src/Blacklist.php:248 src/NetworkPort.php:1542 src/SLM.php:202
 #: src/Plugin.php:2734 src/IPNetwork_Vlan.php:174 src/Transfer.php:130
@@ -200,7 +200,7 @@ msgstr "Pavadinimas"
 #: src/AuthMail.php:180 src/CronTask.php:1465 src/ProjectTaskTemplate.php:104
 #: src/Software.php:387 src/Software.php:632
 #: src/NotificationTargetReservation.php:180 src/Cable.php:289
-#: src/Peripheral.php:334 src/User.php:3742 src/ProjectTask.php:1117
+#: src/Peripheral.php:334 src/User.php:3792 src/ProjectTask.php:1117
 #: src/NetworkPort.php:1608 src/SLM.php:228 src/Monitor.php:361
 #: src/Transfer.php:157 src/ReservationItem.php:136
 #: src/ReservationItem.php:206 src/ReservationItem.php:659 src/Domain.php:170
@@ -240,7 +240,7 @@ msgstr[3] "Komentarai"
 #: templates/pages/admin/customobjects/main.html.twig
 #: templates/generic_show_form.html.twig
 #: templates/components/form/pictures.html.twig src/AuthLDAP.php:848
-#: src/User.php:4029 src/User.php:6932 src/CommonDCModelDropdown.php:458
+#: src/User.php:4079 src/User.php:6982 src/CommonDCModelDropdown.php:458
 #: src/CommonDropdown.php:180 src/CommonDropdown.php:203
 msgid "Picture"
 msgid_plural "Pictures"
@@ -322,8 +322,8 @@ msgstr "Perkėlimų sąrašas"
 #: templates/pages/admin/profile/setup.html.twig
 #: templates/pages/admin/profile/setup_simple.html.twig src/Html.php:1328
 #: src/NotificationSetting.php:104 src/Glpi/Event.php:214 src/Profile.php:193
-#: src/Profile.php:202 src/Profile.php:2033 src/Config.php:114
-#: src/Auth.php:173 front/plugin.php:48 front/displaypreference.form.php:44
+#: src/Profile.php:202 src/Profile.php:2033 src/Config.php:116
+#: src/Auth.php:174 front/plugin.php:48 front/displaypreference.form.php:44
 #: front/documenttype.list.php:38 front/dropdown.php:40
 #: front/rulesengine.test.php:66 front/rule.test.php:65
 msgid "Setup"
@@ -490,7 +490,7 @@ msgstr "Tik skaitymo režimas"
 #: templates/components/itilobject/timeline/timeline_item_header.html.twig
 #: templates/components/user/info_card.html.twig
 #: templates/components/notepad/form.html.twig src/KnowbaseItem.php:253
-#: src/KnowbaseItemTranslation.php:90 src/CommonITILValidation.php:1248
+#: src/KnowbaseItemTranslation.php:90 src/CommonITILValidation.php:1250
 #: js/src/vue/CustomObject/FieldPreview/Field.vue:30
 msgid "Edit"
 msgstr "Redaguoti"
@@ -541,7 +541,7 @@ msgstr "Uždaryti šį skyrių"
 #: src/CommonDevice.php:88 src/CommonDevice.php:102 src/CommonDevice.php:125
 #: src/Log.php:1127 src/Log.php:1150 src/Log.php:1203 src/Log.php:1217
 #: src/Glpi/Migration/GenericobjectPluginMigration.php:1281
-#: src/Glpi/Dashboard/Grid.php:1685 src/Auth.php:167
+#: src/Glpi/Dashboard/Grid.php:1685 src/Auth.php:168
 msgid "Others"
 msgstr "Kiti"
 
@@ -550,8 +550,8 @@ msgid "Filter list"
 msgstr "Filtruoti sąrašą"
 
 #: templates/layout/parts/menu.html.twig src/Html.php:6356
-#: src/Glpi/Helpdesk/HomePageTabs.php:108 src/Central.php:95
-#: src/Config.php:702
+#: src/Glpi/Helpdesk/HomePageTabs.php:108 src/Central.php:96
+#: src/Config.php:725
 msgid "Dashboard"
 msgstr "Ataskaitų skydelis"
 
@@ -655,8 +655,8 @@ msgstr "Prisijunkite prie savo paskyros"
 #: templates/pages/admin/user/user.html.twig
 #: templates/pages/admin/ldap.user_criteria.html.twig
 #: templates/password_form.html.twig src/NotificationTargetUser.php:202
-#: src/MailCollector.php:425 src/AuthMail.php:242 src/User.php:3584
-#: src/User.php:4896 src/RuleRight.php:229 src/Glpi/Inventory/Conf.php:414
+#: src/MailCollector.php:425 src/AuthMail.php:242 src/User.php:3634
+#: src/User.php:4946 src/RuleRight.php:229 src/Glpi/Inventory/Conf.php:414
 #: src/Glpi/ContentTemplates/Parameters/UserParameters.php:74
 #: src/Glpi/Console/User/AbstractUserCommand.php:49
 msgid "Login"
@@ -737,7 +737,7 @@ msgstr "Nuo kada naudojama"
 #: src/Contract.php:817 src/Report.php:1086 src/Report.php:1359
 #: src/Report.php:1972 src/NotificationTargetReservation.php:179
 #: src/NotificationTargetReservation.php:202
-#: src/NotificationTargetPlanningRecall.php:259 src/User.php:3899
+#: src/NotificationTargetPlanningRecall.php:259 src/User.php:3949
 #: src/CommonITILCost.php:146 src/CommonITILCost.php:599
 #: src/NotificationTargetCommonITILObject.php:2169
 #: src/NotificationTargetCommonITILObject.php:2212 src/Cartridge.php:903
@@ -931,7 +931,7 @@ msgstr "Sistema pavadinimas"
 #: src/Itil_Project.php:216 src/ProjectTaskTemplate.php:64
 #: src/ProjectTaskTemplate.php:134 src/Item_RemoteManagement.php:216
 #: src/Item_RemoteManagement.php:255 src/SoftwareLicenseType.php:48
-#: src/Peripheral.php:230 src/User.php:5339 src/ProjectTask.php:1012
+#: src/Peripheral.php:230 src/User.php:5389 src/ProjectTask.php:1012
 #: src/ProjectTask.php:1261 src/ProjectTask.php:1633 src/Blacklist.php:98
 #: src/Blacklist.php:128 src/NetworkPort.php:1616 src/Monitor.php:249
 #: src/Stat.php:1827 src/Stat.php:1857 src/RuleDictionnaryComputerType.php:47
@@ -1067,7 +1067,7 @@ msgstr "Daikto tipas"
 #: src/Domain_Item.php:236 src/Document_Item.php:358
 #: src/Appliance_Item.php:174 src/Appliance_Item.php:270
 #: src/CommonTreeDropdown.php:543
-#: src/CommonITILObject_CommonITILObject.php:125 src/ITILTemplateField.php:220
+#: src/CommonITILObject_CommonITILObject.php:124 src/ITILTemplateField.php:220
 #: src/Appliance_Item_Relation.php:264 src/CommonItilObject_Item.php:429
 #: src/CommonItilObject_Item.php:1412 src/Item_Devices.php:791
 #: src/Contract_Item.php:284 src/ITILFollowup.php:992
@@ -1118,7 +1118,7 @@ msgstr "Endpoint %s"
 #: src/Glpi/Asset/AssetDefinitionManager.php:360 src/Glpi/Event.php:207
 #: src/Glpi/Socket.php:876
 #: src/Glpi/ContentTemplates/Parameters/AssetParameters.php:57
-#: src/Profile.php:196 src/Profile.php:1582 src/Config.php:1034
+#: src/Profile.php:196 src/Profile.php:1582 src/Config.php:1057
 msgid "Asset"
 msgid_plural "Assets"
 msgstr[0] "Įrenginys"
@@ -1328,7 +1328,7 @@ msgstr "Patvirtinti galutinį panaikinimą ?"
 #: src/Profile_User.php:432 src/Profile_User.php:626
 #: src/Item_SoftwareVersion.php:717 src/Item_SoftwareVersion.php:1112
 #: src/Item_SoftwareVersion.php:1343 src/LevelAgreement.php:489
-#: src/CommonITILObject_CommonITILObject.php:135 src/Rule.php:3105
+#: src/CommonITILObject_CommonITILObject.php:133 src/Rule.php:3105
 #: src/CommonItilObject_Item.php:1415 src/CommonDBVisible.php:305
 #: src/Itil_Project.php:241 src/ProjectTask.php:1464
 #: src/Item_SoftwareLicense.php:937 src/DisplayPreference.php:698
@@ -1353,7 +1353,7 @@ msgctxt "quantity"
 msgid "Number of lines"
 msgstr "Eilučių skaičius"
 
-#: templates/pages/assets/rack.html.twig ajax/dcroom_size.php:62
+#: templates/pages/assets/rack.html.twig
 msgid "No room found or selected"
 msgstr "Kambarių nerasta arba pasirinkta"
 
@@ -1493,7 +1493,7 @@ msgstr "Produkto ID"
 #: src/Enclosure.php:164 src/NotificationTargetProject.php:689
 #: src/Budget.php:516 src/CommonItilObject_Item.php:521
 #: src/Item_Project.php:157 src/Item_Devices.php:398 src/Item_Devices.php:399
-#: src/Contract_Item.php:606 src/Peripheral.php:255 src/User.php:5347
+#: src/Contract_Item.php:606 src/Peripheral.php:255 src/User.php:5397
 #: src/Blacklist.php:243 src/Monitor.php:274 src/Item_SoftwareLicense.php:972
 #: src/Printer.php:415 src/PDU.php:132 src/NetworkEquipment.php:332
 #: src/RuleImportAsset.php:151 src/Phone.php:295
@@ -1654,7 +1654,7 @@ msgstr "Neprivaloma"
 msgid "2FA enabled"
 msgstr "2FA įjungta"
 
-#: templates/pages/2fa/2fa_status.html.twig src/User.php:3384
+#: templates/pages/2fa/2fa_status.html.twig src/User.php:3434
 msgid "Disable 2FA"
 msgstr "Išjungti 2FA"
 
@@ -1754,7 +1754,7 @@ msgstr "Tėvinio padalinio paveldėjimas"
 #: src/RuleImportAsset.php:269 src/Glpi/Search/Provider/SQLProvider.php:2033
 #: src/Glpi/Asset/Asset_PeripheralAsset.php:368
 #: src/Glpi/Asset/Asset_PeripheralAsset.php:525
-#: src/Glpi/Marketplace/View.php:1072 src/Config.php:946
+#: src/Glpi/Marketplace/View.php:1072 src/Config.php:969
 #: src/SavedSearch.php:123 src/SavedSearch.php:923 src/SavedSearch.php:976
 msgid "No"
 msgstr "Ne"
@@ -1907,7 +1907,7 @@ msgstr ""
 #: src/SavedSearch_Alert.php:219 src/NotificationMailingSetting.php:122
 #: src/Printer_CartridgeInfo.php:149 src/Blacklist.php:93
 #: src/Blacklist.php:120 src/DropdownTranslation.php:421
-#: src/Item_Environment.php:164 src/Config.php:1744
+#: src/Item_Environment.php:164 src/Config.php:1767
 msgid "Value"
 msgstr "Kaina"
 
@@ -1931,7 +1931,7 @@ msgstr "Kaina"
 #: src/TaskCategory.php:80 src/FieldUnicity.php:76 src/FieldUnicity.php:424
 #: src/SavedSearch_Alert.php:220 src/MailCollector.php:408
 #: src/RuleCollection.php:596 src/AuthMail.php:154 src/Group_User.php:540
-#: src/User.php:3643 src/ReservationItem.php:145 src/ItemAntivirus.php:196
+#: src/User.php:3693 src/ReservationItem.php:145 src/ItemAntivirus.php:196
 #: src/ItemAntivirus.php:355 src/Domain.php:246 src/RuleRight.php:305
 #: src/LevelAgreementLevel.php:146 src/LevelAgreementLevel.php:519
 #: src/RequestType.php:49 src/RequestType.php:124
@@ -2142,7 +2142,7 @@ msgstr "Pridėti atsakymą"
 #: src/KnowbaseItem.php:1999 src/DatabaseInstanceCategory.php:45
 #: src/DatabaseInstance.php:248 src/RuleDictionnarySoftware.php:111
 #: src/RuleCommonITILObject.php:699 src/RuleCommonITILObject.php:848
-#: src/RuleCommonITILObject.php:854 src/Software.php:395 src/User.php:3866
+#: src/RuleCommonITILObject.php:854 src/Software.php:395 src/User.php:3916
 #: src/Stat.php:1818 src/Stat.php:1840
 #: src/NotificationTargetCommonITILObject.php:2041
 #: src/NotificationTargetCommonITILObject.php:2066
@@ -2259,9 +2259,9 @@ msgstr[3] "Datos"
 #: src/DevicePci.php:124 src/Change.php:1339 src/Change.php:1560
 #: src/SoftwareLicense.php:747 src/SoftwareLicense.php:751
 #: src/SoftwareLicense.php:769 src/Problem.php:1045 src/Problem.php:1268
-#: src/Dropdown.php:4561 src/NotificationTarget.php:1142
-#: src/NotificationTarget.php:1173 src/NotificationTarget.php:1180
-#: src/NotificationTarget.php:1190 src/DBConnection.php:785
+#: src/Dropdown.php:4561 src/NotificationTarget.php:1149
+#: src/NotificationTarget.php:1180 src/NotificationTarget.php:1187
+#: src/NotificationTarget.php:1197 src/DBConnection.php:785
 #: src/DBConnection.php:792 src/DBConnection.php:798
 #: src/NotificationTargetMailCollector.php:92 src/NotificationMailing.php:208
 #: src/DeviceMemory.php:263 src/DeviceMemory.php:275
@@ -2292,8 +2292,8 @@ msgstr[3] "Datos"
 #: src/CommonGLPI.php:1339 src/CommonGLPI.php:1340 src/CommonGLPI.php:1341
 #: src/CommonGLPI.php:1342 src/CommonGLPI.php:1343 src/CronTask.php:883
 #: src/CronTask.php:896 src/CronTask.php:915 src/CronTask.php:927
-#: src/CronTask.php:934 src/NotificationEventMailing.php:453
-#: src/NotificationEventMailing.php:508 src/User.php:3538 src/User.php:4956
+#: src/CronTask.php:934 src/NotificationEventMailing.php:456
+#: src/NotificationEventMailing.php:511 src/User.php:3588 src/User.php:5006
 #: src/ProjectTask.php:2154 src/ProjectTask.php:2161 src/ProjectTask.php:2171
 #: src/ProjectTask.php:2179 src/ProjectTask.php:2197 src/NetworkPort.php:1509
 #: src/Plugin.php:2954 src/Plugin.php:2991 src/ReservationItem.php:809
@@ -2405,7 +2405,7 @@ msgstr[3] "Datos"
 #: src/DeviceSoundCard.php:173 src/DeviceSoundCard.php:185
 #: src/Supplier.php:578 src/Supplier.php:600 src/Infocom.php:742
 #: src/Infocom.php:750 src/Infocom.php:770
-#: src/NotificationTargetContract.php:216 src/Auth.php:1384 src/Auth.php:1415
+#: src/NotificationTargetContract.php:216 src/Auth.php:1410 src/Auth.php:1441
 #: front/stat.graph.php:97 front/stat.graph.php:109 front/stat.graph.php:121
 #: front/stat.graph.php:143 front/stat.graph.php:165 front/stat.graph.php:176
 #: front/stat.graph.php:196 front/stat.graph.php:208 front/stat.graph.php:222
@@ -2440,7 +2440,7 @@ msgstr[3] "%d views"
 #: src/AuthLDAP.php:847 src/AuthLDAP.php:1083
 #: src/NotificationTemplateTranslation.php:177
 #: src/NotificationTemplateTranslation.php:266
-#: src/KnowbaseItemTranslation.php:225 src/User.php:3750 src/RuleRight.php:340
+#: src/KnowbaseItemTranslation.php:225 src/User.php:3800 src/RuleRight.php:340
 #: src/ReminderTranslation.php:177 src/DropdownTranslation.php:419
 msgid "Language"
 msgstr "Pasirinkti kalbą"
@@ -2590,7 +2590,7 @@ msgstr "Klaida gaunant RSS šaltinį"
 #: src/NotificationTargetProject.php:648 src/Budget.php:190
 #: src/Contract.php:558 src/Item_Project.php:309 src/Lockedfield.php:166
 #: src/CommonDevice.php:371 src/CronTask.php:1516 src/Software.php:412
-#: src/Cable.php:366 src/Peripheral.php:325 src/User.php:3769
+#: src/Cable.php:366 src/Peripheral.php:325 src/User.php:3819
 #: src/ProjectTask.php:1020 src/Notepad.php:257 src/Reminder.php:440
 #: src/Monitor.php:352 src/KnowbaseItem_Revision.php:225 src/Transfer.php:148
 #: src/Domain.php:221 src/Printer.php:501 src/PDU.php:263
@@ -2623,7 +2623,7 @@ msgstr "Sukurimo data"
 #: src/CommonDevice.php:362 src/RuleCommonITILObject.php:687
 #: src/AuthMail.php:171 src/CronTask.php:1507 src/Software.php:403
 #: src/NotificationTargetPlanningRecall.php:251 src/Cable.php:326
-#: src/Peripheral.php:316 src/User.php:3760 src/ProjectTask.php:1029
+#: src/Peripheral.php:316 src/User.php:3810 src/ProjectTask.php:1029
 #: src/Notepad.php:288 src/Reminder.php:431 src/Monitor.php:343
 #: src/Transfer.php:139 src/ReservationItem.php:234 src/Domain.php:213
 #: src/Printer.php:492 src/PDU.php:187
@@ -2691,7 +2691,7 @@ msgstr "Kaip atšaka"
 #: templates/pages/tools/project.html.twig
 #: templates/pages/tools/project_task.html.twig src/Project.php:905
 #: src/NotificationTargetProject.php:638 src/NotificationTargetProject.php:651
-#: src/CommonITILValidation.php:1312 src/ProjectTaskTemplate.php:59
+#: src/CommonITILValidation.php:1314 src/ProjectTaskTemplate.php:59
 #: src/ProjectTaskTemplate.php:126 src/ProjectTask.php:1004
 #: src/NotificationTargetProjectTask.php:547
 #: src/NotificationTargetProjectTask.php:562 src/Cartridge.php:897
@@ -2968,7 +2968,7 @@ msgstr "Išsamiau"
 #: src/CommonITILTask.php:1989 src/ProjectCost.php:137
 #: src/NotificationTargetProject.php:711 src/NotificationTargetProject.php:716
 #: src/NotificationTargetProject.php:721 src/RuleCommonITILObject.php:677
-#: src/NotificationTargetPlanningRecall.php:252 src/User.php:3858
+#: src/NotificationTargetPlanningRecall.php:252 src/User.php:3908
 #: src/Reminder.php:350 src/NotificationTargetProjectTask.php:614
 #: src/Contact.php:380 src/CommonITILCost.php:111
 #: src/NotificationTargetCommonITILObject.php:2039
@@ -3024,9 +3024,9 @@ msgstr "Pabaiga"
 #: src/Contract.php:513 src/Item_Devices.php:424 src/Item_Devices.php:425
 #: src/RuleCommonITILObject.php:809 src/RuleCommonITILObject.php:969
 #: src/Contract_Item.php:608 src/Report.php:110 src/CronTask.php:1281
-#: src/CronTask.php:1419 src/CommonITILValidation.php:1416
+#: src/CronTask.php:1419 src/CommonITILValidation.php:1418
 #: src/Software.php:614 src/NotificationTargetPlanningRecall.php:258
-#: src/Cable.php:375 src/Peripheral.php:246 src/User.php:5350
+#: src/Cable.php:375 src/Peripheral.php:246 src/User.php:5400
 #: src/ProjectTask.php:1262 src/TaskTemplate.php:83 src/TaskTemplate.php:176
 #: src/Plugin.php:2772 src/Reminder.php:370 src/Monitor.php:265
 #: src/Item_SoftwareLicense.php:975 src/Printer.php:406 src/PDU.php:204
@@ -3130,8 +3130,8 @@ msgstr "Ši rinkmena"
 #: src/Item_Project.php:125 src/Item_DeviceHardDrive.php:51
 #: src/RuleCommonITILObject.php:854 src/RuleCommonITILObject.php:883
 #: src/RuleCommonITILObject.php:911 src/RuleCommonITILObject.php:948
-#: src/Html.php:5359 src/Item_DeviceGraphicCard.php:52 src/User.php:3779
-#: src/User.php:3837 src/User.php:5282 src/User.php:7204
+#: src/Html.php:5359 src/Item_DeviceGraphicCard.php:52 src/User.php:3829
+#: src/User.php:3887 src/User.php:5332 src/User.php:7254
 #: src/NetworkPort.php:978 src/IPNetwork_Vlan.php:188 src/GLPIPDF.php:187
 #: src/Item_SoftwareLicense.php:1020 src/Log.php:193 src/Log.php:201
 #: src/Log.php:488 src/Log.php:663 src/Log.php:685 src/Log.php:753
@@ -3209,7 +3209,7 @@ msgstr "Naudoti serveryje įkeltą failą"
 #: templates/pages/management/cost.html.twig src/CommonITILTask.php:1339
 #: src/ProjectCost.php:164 src/ProjectCost.php:277 src/ProjectCost.php:366
 #: src/NotificationTargetProject.php:725 src/Contract.php:804
-#: src/User.php:3891 src/CommonITILCost.php:138 src/CommonITILCost.php:598
+#: src/User.php:3941 src/CommonITILCost.php:138 src/CommonITILCost.php:598
 #: src/NotificationTargetCommonITILObject.php:2164
 #: src/Glpi/Console/Ldap/SynchronizeUsersCommand.php:285
 #: src/Glpi/Csv/PlanningCsv.php:75 src/ContractCost.php:157
@@ -3485,7 +3485,7 @@ msgstr "Sertifikatas užklausa (CSR)"
 #: templates/pages/management/dcroom_racks.html.twig src/NetworkName.php:793
 #: src/Item_SoftwareVersion.php:700 src/Item_SoftwareVersion.php:1063
 #: src/Item_SoftwareVersion.php:1073 src/ProjectCost.php:377
-#: src/Appliance_Item.php:142 src/NotificationTarget.php:1916
+#: src/Appliance_Item.php:142 src/NotificationTarget.php:1923
 #: src/Item_Project.php:166 src/Item_Devices.php:726 src/Item_Devices.php:755
 #: src/NetworkPort.php:780 src/Item_SoftwareLicense.php:962
 #: src/Item_Rack.php:405 src/Glpi/Search/Output/Spreadsheet.php:289
@@ -3544,7 +3544,7 @@ msgstr "Nuoseklusis"
 #: src/DeviceGraphicCard.php:248 src/CommonItilObject_Item.php:522
 #: src/DeviceNetworkCard.php:268 src/Item_Project.php:158
 #: src/Item_Devices.php:410 src/Item_Devices.php:411 src/Contract_Item.php:607
-#: src/Cable.php:188 src/Peripheral.php:263 src/User.php:5348
+#: src/Cable.php:188 src/Peripheral.php:263 src/User.php:5398
 #: src/Monitor.php:282 src/ReservationItem.php:198
 #: src/Item_SoftwareLicense.php:973 src/Item_Rack.php:851 src/Printer.php:423
 #: src/PDU.php:140 src/NetworkEquipment.php:340 src/Phone.php:303
@@ -3893,7 +3893,7 @@ msgstr "„OpenLDAP“"
 
 #: templates/pages/setup/ldap/form.html.twig
 #: templates/pages/setup/general/preferences_setup.html.twig
-#: src/Config.php:1033
+#: src/Config.php:1056
 msgid "Default values"
 msgstr "Numatytoji reikšmė(s)"
 
@@ -3959,7 +3959,7 @@ msgstr "Prisijungimo Laukas"
 #: templates/pages/setup/ldap/form.html.twig
 #: templates/pages/admin/user/user.html.twig
 #: templates/pages/admin/ldap.user_criteria.html.twig src/AuthLDAP.php:1136
-#: src/AuthLDAP.php:1715 src/User.php:3632
+#: src/AuthLDAP.php:1715 src/User.php:3682
 msgid "Synchronization field"
 msgstr "Sinchronizuojamas laukas"
 
@@ -4114,7 +4114,7 @@ msgstr "Galiojimo pabaigos delsa"
 #: templates/pages/admin/entity/survey_config.html.twig
 #: templates/pages/admin/entity/assistance.html.twig src/Entity.php:2546
 #: src/Entity.php:2704 src/CronTask.php:747 src/CronTask.php:765
-#: src/User.php:4034 src/PendingReason.php:172 src/PendingReason.php:238
+#: src/User.php:4084 src/PendingReason.php:172 src/PendingReason.php:238
 #: src/PendingReason.php:316 src/PendingReason.php:321
 #: src/Glpi/Dashboard/Grid.php:1846 src/Glpi/Inventory/Conf.php:976
 #: src/Glpi/Console/Database/AbstractConfigureCommand.php:602
@@ -4614,7 +4614,7 @@ msgstr "Pridėti dokumentus"
 #: src/AuthLDAP.php:841 src/AuthLDAP.php:1020 src/AuthLDAP.php:1029
 #: src/AuthLDAP.php:1038 src/AuthLDAP.php:1047 src/Contact_Supplier.php:290
 #: src/Dropdown.php:751 src/Dropdown.php:764 src/Entity.php:957
-#: src/User.php:3619 src/Blacklist.php:245 src/UserEmail.php:52
+#: src/User.php:3669 src/Blacklist.php:245 src/UserEmail.php:52
 #: src/Contact.php:325 src/RuleRight.php:222
 #: src/NotificationTargetCommonITILObject.php:2064
 #: src/NotificationTargetCommonITILObject.php:2073
@@ -4900,7 +4900,7 @@ msgid "Notifications are disabled."
 msgstr "Pranešimai yra išjungta."
 
 #: templates/pages/setup/notification/mailing_setting.html.twig
-#: src/Central.php:609
+#: src/Central.php:610 src/Central.php:623 src/Central.php:633
 msgid "See configuration"
 msgstr "Peržiūrėti konfigūracija"
 
@@ -5006,6 +5006,15 @@ msgid "Enabled"
 msgstr "Įjungtas/Įgalintas"
 
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
+#: src/Central.php:628
+msgid ""
+"No certificate has been configured in the CAS authentication settings. As a "
+"result, the authentication flow is not protected against man-in-the-middle "
+"attacks, which could allow a malicious actor to bypass authentication with "
+"the CAS server."
+msgstr ""
+
+#: templates/pages/setup/authentication/other_ext_setup.html.twig
 msgid "CAS Host"
 msgstr "„CAS“ skleidėjas/vedėjas"
 
@@ -5018,11 +5027,19 @@ msgid "Root directory (optional)"
 msgstr "Šakninis aplankas (nebūtinas)"
 
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
+msgid "CAS certificate file"
+msgstr ""
+
+#: templates/pages/setup/authentication/other_ext_setup.html.twig
+msgid "Path of the CAS certificate file on the server filesystem."
+msgstr ""
+
+#: templates/pages/setup/authentication/other_ext_setup.html.twig
 msgid "Log out fallback URL"
 msgstr "Žurnalas out fallback URL"
 
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
-#: src/Auth.php:1322 src/Auth.php:1342
+#: src/Auth.php:1348 src/Auth.php:1368
 msgid "x509 certificate authentication"
 msgstr "x509 autentifikacijos sertifikatas"
 
@@ -5040,8 +5057,9 @@ msgid "Other authentication sent in the HTTP request"
 msgstr "Kiti autentifikacijos metodai, siunčiami HTTP užklausoje"
 
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
-#: src/SsoVariable.php:101 src/Central.php:602
+#: src/SsoVariable.php:101 src/Central.php:603
 #: install/migrations/update_11.0.11_to_11.0.12/config.php:65
+#: install/migrations/update_11.0.13_to_11.0.14/config.php:66
 #, php-format
 msgid "The %s variable is unsafe. It should not be used for authentication."
 msgstr ""
@@ -5058,7 +5076,7 @@ msgstr "Pašalinti prisijungimų (forma prisijungimas@domenas) domeną"
 #: templates/pages/admin/user/user.html.twig
 #: templates/pages/admin/ldap.user_criteria.html.twig
 #: templates/generic_show_form.html.twig src/AuthLDAP.php:834
-#: src/AuthLDAP.php:949 src/User.php:6921
+#: src/AuthLDAP.php:949 src/User.php:6971
 #: src/Glpi/ContentTemplates/Parameters/UserParameters.php:81
 msgid "Surname"
 msgstr "Pavardė"
@@ -5067,15 +5085,15 @@ msgstr "Pavardė"
 #: templates/pages/admin/user/user.html.twig
 #: templates/pages/admin/ldap.user_criteria.html.twig
 #: templates/generic_show_form.html.twig src/AuthLDAP.php:835
-#: src/AuthLDAP.php:958 src/NotificationTargetUser.php:204 src/User.php:3611
-#: src/User.php:6942 src/Contact.php:276
+#: src/AuthLDAP.php:958 src/NotificationTargetUser.php:204 src/User.php:3661
+#: src/User.php:6992 src/Contact.php:276
 #: src/Glpi/ContentTemplates/Parameters/UserParameters.php:80
 msgid "First name"
 msgstr "Vardas"
 
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
 #: templates/generic_show_form.html.twig src/AuthLDAP.php:837
-#: src/User.php:3809
+#: src/User.php:3859
 msgctxt "user"
 msgid "Administrative number"
 msgstr "Administracinis numeris"
@@ -5140,7 +5158,7 @@ msgstr "%1$s %2$s"
 #: templates/pages/admin/ldap.user_criteria.html.twig
 #: templates/generic_show_form.html.twig src/AuthLDAP.php:844
 #: src/AuthLDAP.php:985 src/Contact_Supplier.php:288 src/Dropdown.php:749
-#: src/User.php:3667 src/Contact.php:309
+#: src/User.php:3717 src/Contact.php:309
 #: src/NotificationTargetCommonITILObject.php:2061
 #: src/NotificationTargetCommonITILObject.php:2092
 #: src/NotificationTargetCommonITILObject.php:2128
@@ -5178,11 +5196,11 @@ msgstr "Antraštė"
 msgid "Save"
 msgstr "Išsaugoti"
 
-#: templates/pages/setup/authentication/sync.html.twig src/User.php:3380
+#: templates/pages/setup/authentication/sync.html.twig src/User.php:3430
 msgid "Force synchronization"
 msgstr "Priverstinė sinchronizacija"
 
-#: templates/pages/setup/authentication/sync.html.twig src/User.php:3382
+#: templates/pages/setup/authentication/sync.html.twig src/User.php:3432
 msgid "Clean LDAP fields and force synchronisation"
 msgstr "Valyti LDAP laukai ir force synchronisation"
 
@@ -5200,7 +5218,7 @@ msgstr "Pridėti API klientą"
 
 #: templates/pages/setup/general/preferences_setup.html.twig
 #: src/Glpi/Features/PlanningEvent.php:831 src/Profile.php:1102
-#: src/Profile.php:1175 src/Profile.php:2126 src/Config.php:1019
+#: src/Profile.php:1175 src/Profile.php:2126 src/Config.php:1042
 msgid "Personalization"
 msgstr "Personalizãcija"
 
@@ -5267,8 +5285,8 @@ msgstr "Pranešimai apie mano pakeitimus"
 msgid "Results to display on home page"
 msgstr "Pagrindiniame puslapyje rodomi rezultatai"
 
-#: templates/pages/setup/general/preferences_setup.html.twig src/User.php:7436
-#: src/Config.php:361
+#: templates/pages/setup/general/preferences_setup.html.twig src/User.php:7486
+#: src/Config.php:381
 msgid "PDF export font"
 msgstr "PDF eksportuoti font"
 
@@ -5365,7 +5383,7 @@ msgstr "Rodyti Paieška pagination above rezultatai"
 #: src/Glpi/Dashboard/Grid.php:1627 src/Glpi/Dashboard/Grid.php:1644
 #: src/Glpi/Dashboard/Grid.php:1664 src/Glpi/Dashboard/Dashboard.php:1331
 #: src/Glpi/Event.php:209 src/Profile.php:189 src/Profile.php:197
-#: src/Profile.php:2738 src/Config.php:1035
+#: src/Profile.php:2738 src/Config.php:1058
 msgid "Assistance"
 msgstr "Pagalba"
 
@@ -5846,7 +5864,7 @@ msgstr "Skubiai"
 
 #: templates/pages/setup/general/general_setup.html.twig
 #: templates/pages/admin/entity/notifications.html.twig src/Entity.php:1242
-#: src/NotificationTarget.php:1719
+#: src/NotificationTarget.php:1726
 msgid "URL of the application"
 msgstr "Paraiškos URL"
 
@@ -5927,7 +5945,7 @@ msgstr "Globali paieška"
 #: templates/components/datatable.html.twig
 #: src/NotificationTemplateTranslation.php:347 src/Change.php:749
 #: src/Problem.php:741 src/Dropdown.php:2542 src/Dropdown.php:4973
-#: src/CommonGLPI.php:1017 src/CommonITILValidation.php:696 src/User.php:4723
+#: src/CommonGLPI.php:1017 src/CommonITILValidation.php:698 src/User.php:4773
 #: src/RuleImportAssetCollection.php:140 src/Ticket.php:3476
 #: src/RuleDictionnarySoftwareCollection.php:77
 #: src/Glpi/Search/Input/QueryBuilder.php:477
@@ -5995,7 +6013,7 @@ msgid "Display source dropdown on login page"
 msgstr "Rodyti šaltinio išskleidžiamąjį sąrašą prisijungimo puslapyje"
 
 #: templates/pages/setup/general/systeminfo_form.html.twig
-#: src/Glpi/Event.php:198 src/Config.php:1040
+#: src/Glpi/Event.php:198 src/Config.php:1063
 msgid "System"
 msgstr "Sistema"
 
@@ -6032,7 +6050,7 @@ msgid "Logs in files (SQL, email, automatic action...)"
 msgstr "Įrašyti į failus (SQL, el.paštas, automatiniai veiksmai...)"
 
 #: templates/pages/setup/general/systeminfo_form.html.twig
-#: src/DBConnection.php:83 src/Config.php:1051
+#: src/DBConnection.php:83 src/Config.php:1074
 msgid "SQL replica"
 msgid_plural "SQL replicas"
 msgstr[0] "SQL replica"
@@ -6087,7 +6105,7 @@ msgid "The \"%s\" extension is installed"
 msgstr "Plėtinys „%s“ įdiegtas"
 
 #: templates/pages/setup/general/performance.html.twig
-#: src/Glpi/System/Requirement/Extension.php:80 src/Config.php:1311
+#: src/Glpi/System/Requirement/Extension.php:80 src/Config.php:1334
 #, php-format
 msgid "%s extension is installed"
 msgstr "%s plėtinys įdiegtas"
@@ -6098,7 +6116,7 @@ msgid "Installing and enabling the \"%s\" extension may improve GLPI performance
 msgstr "Plėtinio „%s“ įdiegimas ir įjungimas gali pagerinti GLPI našumą"
 
 #: templates/pages/setup/general/performance.html.twig
-#: src/Glpi/System/Requirement/Extension.php:82 src/Config.php:1324
+#: src/Glpi/System/Requirement/Extension.php:82 src/Config.php:1347
 #, php-format
 msgid "%s extension is not present"
 msgstr "%s plėtinio nėra"
@@ -6303,15 +6321,15 @@ msgstr "Atverti GLPI Network prekyvietę"
 msgid "Logs purge configuration"
 msgstr "Žurnalų išvalymo konfigūracija"
 
-#: templates/pages/setup/general/logs_setup.html.twig src/Config.php:1664
+#: templates/pages/setup/general/logs_setup.html.twig src/Config.php:1687
 msgid "Delete all"
 msgstr "Ištrinti visus"
 
-#: templates/pages/setup/general/logs_setup.html.twig src/Config.php:1665
+#: templates/pages/setup/general/logs_setup.html.twig src/Config.php:1688
 msgid "Keep all"
 msgstr "Laikyti visus"
 
-#: templates/pages/setup/general/logs_setup.html.twig src/Config.php:1670
+#: templates/pages/setup/general/logs_setup.html.twig src/Config.php:1693
 #, php-format
 msgid "Delete if older than %s month"
 msgid_plural "Delete if older than %s months"
@@ -6392,7 +6410,7 @@ msgstr "Pridėti / pašalinti naudotojų grupes"
 msgid "User authentication method changes"
 msgstr "Naudotojas autentifikavimo metodas pakeitimai"
 
-#: templates/pages/setup/general/logs_setup.html.twig src/User.php:3826
+#: templates/pages/setup/general/logs_setup.html.twig src/User.php:3876
 msgid "Deleted user in LDAP directory"
 msgstr "Panaikintas vartotojas LDAP kataloge"
 
@@ -6424,8 +6442,8 @@ msgstr "Visos sekcijos"
 msgid "Purge all log entries"
 msgstr "Išvalyti visus žurnalo įrašus"
 
-#: templates/pages/setup/general/api_setup.html.twig src/Config.php:1043
-#: src/Auth.php:1325
+#: templates/pages/setup/general/api_setup.html.twig src/Config.php:1066
+#: src/Auth.php:1351
 msgid "API"
 msgstr "„API“"
 
@@ -6473,6 +6491,12 @@ msgstr ""
 msgid "API inline Documentation"
 msgstr "API įterptoji dokumentacija"
 
+#: templates/pages/setup/general/api_setup.html.twig src/Central.php:618
+msgid ""
+"The legacy API does not support the 2FA authentication. Therefore, enabling "
+"the login with credentials option is discouraged when the 2FA is active."
+msgstr ""
+
 #: templates/pages/setup/general/api_setup.html.twig
 msgid "Enable login with credentials"
 msgstr "Įjungti prisijungimą su kredencialais"
@@ -6496,11 +6520,11 @@ msgstr ""
 "išorinį naudotojo raktą. Žr. nuotolinės prieigos raktą naudotojo nustatymų "
 "skirtuke"
 
-#: templates/pages/setup/general/assets_setup.html.twig src/Config.php:944
+#: templates/pages/setup/general/assets_setup.html.twig src/Config.php:967
 msgid "Yes - Restrict to unit management"
 msgstr "Yes - Restrict į unit management"
 
-#: templates/pages/setup/general/assets_setup.html.twig src/Config.php:945
+#: templates/pages/setup/general/assets_setup.html.twig src/Config.php:968
 msgid "Yes - Restrict to global management"
 msgstr "Yes - Restrict į globalus management"
 
@@ -6662,7 +6686,7 @@ msgid "2FA grace period (in days)"
 msgstr "2FA atidėjimo laikotarpis (dienomis)"
 
 #: templates/pages/setup/authentication.html.twig src/Dropdown.php:1411
-#: src/Auth.php:1270
+#: src/Auth.php:1296
 msgid "External authentications"
 msgstr "Išorinis tapatybės nustatymas"
 
@@ -6763,8 +6787,8 @@ msgstr ""
 "pridėtas prie blokuojamų siuntėjų."
 
 #: templates/pages/setup/mailcollector/setup_form.html.twig
-#: templates/pages/admin/user/user.html.twig src/User.php:3703
-#: src/Glpi/Controller/IndexController.php:117 src/Auth.php:136
+#: templates/pages/admin/user/user.html.twig src/User.php:3753
+#: src/Glpi/Controller/IndexController.php:117 src/Auth.php:137
 #: front/knowbaseitemtranslation.form.php:91 front/helpdesk.faq.php:51
 msgid "Authentication"
 msgstr "Tapatybės nustatymas"
@@ -6905,7 +6929,7 @@ msgstr "Pakeitimas picture"
 
 #: templates/pages/admin/user/user_picture_field.html.twig
 #: templates/components/form/basic_inputs_macros.html.twig src/Entity.php:2794
-#: src/Html.php:2643 src/Html.php:2833 src/User.php:6937
+#: src/Html.php:2643 src/Html.php:2833 src/User.php:6987
 msgid "Clear"
 msgstr "Išvalyti"
 
@@ -6913,6 +6937,11 @@ msgstr "Išvalyti"
 msgid "Send an email to the user to set their own new password."
 msgstr ""
 "Siųsti el. paštas į naudotojas į nustatyti jų savo naujas slaptažodis."
+
+#: templates/pages/admin/user/change_other_password.html.twig
+#: templates/password_form.html.twig
+msgid "Current password"
+msgstr "Dabartinis slaptažodis"
 
 #: templates/pages/admin/user/change_other_password.html.twig
 #: src/Glpi/Console/User/AbstractUserCommand.php:65
@@ -6943,8 +6972,8 @@ msgstr "Paskutinis sinchronizavimas %s"
 msgid "Last login on %s"
 msgstr "Paskutinis prisijungimas – %s"
 
-#: templates/pages/admin/user/user.html.twig src/User.php:3800
-#: src/User.php:6024
+#: templates/pages/admin/user/user.html.twig src/User.php:3850
+#: src/User.php:6074
 msgid "User DN"
 msgstr "Vartotojo DN"
 
@@ -6952,7 +6981,7 @@ msgstr "Vartotojo DN"
 msgid "User missing in LDAP directory"
 msgstr "Naudotojo nėra LDAP kataloge"
 
-#: templates/pages/admin/user/user.html.twig src/User.php:3412
+#: templates/pages/admin/user/user.html.twig src/User.php:3462
 msgid ""
 "If 2FA is mandatory for this user, they will be required to set it back up "
 "the next time they log in."
@@ -6960,7 +6989,7 @@ msgstr ""
 "Jei šiam naudotojui 2FA privalomas, kitą kartą prisijungdamas jis turės jį "
 "nustatyti iš naujo."
 
-#: templates/pages/admin/user/user.html.twig src/AuthLDAP.php:3977
+#: templates/pages/admin/user/user.html.twig src/AuthLDAP.php:3999
 #: src/Plugin.php:3189 src/Glpi/Marketplace/View.php:791
 msgid "Disable"
 msgstr "Deaktyvuoti"
@@ -6979,12 +7008,12 @@ msgstr "Rekursinis"
 
 #: templates/pages/admin/user/user.html.twig
 #: templates/pages/admin/profile/form.html.twig
-#: src/RuleCommonITILObject.php:796 src/User.php:3874 src/RuleRight.php:333
+#: src/RuleCommonITILObject.php:796 src/User.php:3924 src/RuleRight.php:333
 #: src/Profile.php:1556
 msgid "Default profile"
 msgstr "Numatytasis profilis"
 
-#: templates/pages/admin/user/user.html.twig src/User.php:3883
+#: templates/pages/admin/user/user.html.twig src/User.php:3933
 #: src/RuleRight.php:315 src/Glpi/Inventory/Conf.php:661
 msgid "Default entity"
 msgstr "Numatytasis padalinys"
@@ -7000,7 +7029,7 @@ msgid "Default group"
 msgstr "Numatyta grupė"
 
 #: templates/pages/admin/user/user.html.twig src/AuthLDAP.php:852
-#: src/AuthLDAP.php:1145 src/User.php:3963
+#: src/AuthLDAP.php:1145 src/User.php:4013
 #: src/Glpi/ContentTemplates/Parameters/UserParameters.php:82
 msgid "Supervisor"
 msgstr "Supervisor"
@@ -7029,7 +7058,7 @@ msgstr "Kontaktas informacija"
 #: templates/pages/admin/ldap.user_criteria.html.twig
 #: templates/generic_show_form.html.twig src/AuthLDAP.php:843
 #: src/AuthLDAP.php:976 src/Contact_Supplier.php:287 src/Dropdown.php:748
-#: src/User.php:3659 src/Contact.php:301
+#: src/User.php:3709 src/Contact.php:301
 #: src/NotificationTargetCommonITILObject.php:2063
 #: src/NotificationTargetCommonITILObject.php:2094
 #: src/NotificationTargetCommonITILObject.php:2130
@@ -7174,7 +7203,7 @@ msgstr "Jei phones yra nėra daugiau naudota"
 #: templates/pages/admin/profile/management.html.twig src/Webhook.php:475
 #: src/Dropdown.php:1341 src/Html.php:1296
 #: src/Glpi/Form/QuestionType/QuestionTypeItem.php:195 src/Glpi/Event.php:212
-#: src/Profile.php:199 src/Profile.php:1741 src/Config.php:1036
+#: src/Profile.php:199 src/Profile.php:1741 src/Config.php:1059
 #: src/Infocom.php:172
 msgid "Management"
 msgstr "Valdymas"
@@ -7216,7 +7245,7 @@ msgstr "Tęsti visų aktyvių papildinių vykdymą"
 msgid "Suspend execution of all plugins"
 msgstr "Sustabdyti visų papildinių vykdymą"
 
-#: templates/pages/admin/plugins/updatable_alert.html.twig src/Central.php:727
+#: templates/pages/admin/plugins/updatable_alert.html.twig src/Central.php:751
 #, php-format
 msgid "You have %d plugin to update"
 msgid_plural "You have %d plugins to update"
@@ -7670,10 +7699,10 @@ msgstr "Elementai perkėlimui"
 #: src/Budget.php:172 src/Contract.php:487 src/Item_Devices.php:161
 #: src/CommonDevice.php:323 src/Contract_Item.php:142 src/ITILFollowup.php:695
 #: src/AuthMail.php:128 src/CronTask.php:1398
-#: src/CommonITILValidation.php:1389 src/Item_RemoteManagement.php:207
+#: src/CommonITILValidation.php:1391 src/Item_RemoteManagement.php:207
 #: src/Item_RemoteManagement.php:242 src/Software.php:376
 #: src/Group_User.php:612 src/Cable.php:163 src/Peripheral.php:219
-#: src/User.php:3594 src/User.php:6096
+#: src/User.php:3644 src/User.php:6146
 #: src/NotificationTargetSavedSearch_Alert.php:105 src/NetworkPort.php:1552
 #: src/NetworkPort.php:1626 src/SLM.php:211 src/Monitor.php:238
 #: src/ReservationItem.php:170 src/Item_SoftwareLicense.php:80
@@ -8629,11 +8658,11 @@ msgstr ""
 "Deleguotojai yra naudotojai, suteikę jums teisę jų vardu patvirtinti arba "
 "atmesti paraiškas."
 
-#: templates/pages/admin/user.substitute.html.twig src/User.php:3975
+#: templates/pages/admin/user.substitute.html.twig src/User.php:4025
 msgid "Substitution start date"
 msgstr "Substitution pradėti data"
 
-#: templates/pages/admin/user.substitute.html.twig src/User.php:3983
+#: templates/pages/admin/user.substitute.html.twig src/User.php:4033
 msgid "Substitution end date"
 msgstr "Substitution end data"
 
@@ -8719,7 +8748,7 @@ msgid "Inherited title preview"
 msgstr "Inherited pavadinimas peržiūra"
 
 #: templates/pages/admin/helpdesk_home_config_for_entity.html.twig
-#: src/User.php:4034
+#: src/User.php:4084
 #: src/Glpi/Console/Database/AbstractConfigureCommand.php:602
 msgid "Enabled"
 msgstr "Įjungtas"
@@ -8788,7 +8817,7 @@ msgstr "Matosi paraiškoje"
 #: templates/components/itilobject/timeline/form_validation.html.twig
 #: src/NotificationTargetTicket.php:707 src/Change.php:1325
 #: src/Problem.php:1031 src/RuleCommonITILObject.php:716
-#: src/RuleCommonITILObject.php:865 src/CommonITILValidation.php:1561
+#: src/RuleCommonITILObject.php:865 src/CommonITILValidation.php:1563
 #: src/NotificationTargetReservation.php:66
 #: src/NotificationTargetPlanningRecall.php:54 src/Stat.php:1834
 #: src/Stat.php:1835 src/Log.php:649 src/Ticket.php:4660
@@ -8963,7 +8992,7 @@ msgstr "Veiksmo tipas"
 #: templates/pages/admin/rules/import_preview.html.twig
 #: src/Ticket_Ticket.php:66 src/Item_SoftwareVersion.php:185
 #: src/Item_SoftwareVersion.php:197 src/Change_Ticket.php:117
-#: src/State.php:389 src/User.php:3408 src/User.php:3414
+#: src/State.php:389 src/User.php:3458 src/User.php:3464
 #: src/Item_SoftwareLicense.php:153 src/Item_SoftwareLicense.php:164
 #: src/Item_SoftwareLicense.php:224 src/Domain.php:482 src/Domain.php:487
 #: src/Domain.php:496 src/Domain.php:505 src/DisplayPreference.php:170
@@ -9077,7 +9106,7 @@ msgstr "Nėra rodytinų taisyklės kriterijų"
 #: templates/pages/admin/rules/preview_criteria.html.twig
 #: templates/pages/admin/rules/form.html.twig
 #: templates/pages/admin/rules/engine_preview_criteria.html.twig
-#: src/AuthLDAP.php:614 src/AuthLDAP.php:4070 src/Rule.php:943
+#: src/AuthLDAP.php:614 src/AuthLDAP.php:4092 src/Rule.php:943
 #: src/AuthMail.php:244 src/AuthMail.php:379 src/RuleRight.php:415
 msgctxt "button"
 msgid "Test"
@@ -9271,7 +9300,7 @@ msgid "Network inventory timeout"
 msgstr "Tinklo inventorizavimo skirtasis laikas"
 
 #: templates/pages/admin/inventory/agent.html.twig src/Profile.php:2111
-#: src/Config.php:1032
+#: src/Config.php:1055
 msgid "General setup"
 msgstr "Bendra sąranka"
 
@@ -9961,7 +9990,7 @@ msgstr "Ieškoti Rezultatai"
 msgid "Quick Access"
 msgstr "Quick Prieiga"
 
-#: templates/pages/helpdesk/index.html.twig src/Central.php:577
+#: templates/pages/helpdesk/index.html.twig src/Central.php:578
 msgid "Update my password"
 msgstr "Atnaujinti mano slaptažodį"
 
@@ -10123,15 +10152,11 @@ msgstr ""
 "Jūsų slaptažodžio galiojimas baigėsi. Norėdami prisijungti, turite jį "
 "pakeisti."
 
-#: templates/password_form.html.twig src/User.php:5743
+#: templates/password_form.html.twig src/User.php:5793
 msgid ""
 "Your password reset request has expired or is invalid. Please renew it."
 msgstr ""
 "Jūsų slaptažodžio pakeitimo prašymas negalioja. Prašome jį atnaujinti."
-
-#: templates/password_form.html.twig
-msgid "Current password"
-msgstr "Dabartinis slaptažodis"
 
 #: templates/password_form.html.twig
 msgid "New password"
@@ -10648,7 +10673,7 @@ msgstr "Atsakymai El.paštu"
 msgid "Number of tickets already assigned"
 msgstr "Skaičius paraiškos jau assigned"
 
-#: templates/components/itilobject/actors/field.html.twig src/User.php:3907
+#: templates/components/itilobject/actors/field.html.twig src/User.php:3957
 msgid "Number of tickets as requester"
 msgstr "Paraiškų skaičius (kaip užsakovo)"
 
@@ -10762,8 +10787,8 @@ msgstr[3] "Patvirtinimo žingsniai"
 
 #: templates/components/itilobject/timeline/form_validation.html.twig
 #: src/NotificationTargetTicket.php:696 src/NotificationTargetTicket.php:726
-#: src/ITILValidationTemplate.php:82 src/CommonITILValidation.php:1451
-#: src/CommonITILValidation.php:1581
+#: src/ITILValidationTemplate.php:82 src/CommonITILValidation.php:1453
+#: src/CommonITILValidation.php:1583
 #: src/NotificationTargetCommonITILObject.php:993
 #: src/NotificationTargetChange.php:324
 msgid "Approver"
@@ -10854,7 +10879,7 @@ msgid "Accepted"
 msgstr "Priimta"
 
 #: templates/components/itilobject/timeline/form_solution.html.twig
-#: src/CommonITILValidation.php:684
+#: src/CommonITILValidation.php:686
 msgctxt "validation"
 msgid "Refused"
 msgstr "Atmesta"
@@ -12108,7 +12133,7 @@ msgid "Speaker"
 msgstr "Garsiakalbis"
 
 #: templates/components/form/basic_inputs_macros.html.twig
-#: src/CommonITILValidation.php:1836
+#: src/CommonITILValidation.php:1838
 msgid "Validate"
 msgstr "Tvirtinti"
 
@@ -12223,7 +12248,7 @@ msgstr "Redaguoti pastabą"
 #: templates/components/notepad/form.html.twig src/RuleAsset.php:75
 #: src/RuleAsset.php:79 src/Webhook.php:315 src/Item_Devices.php:1073
 #: src/RuleCommonITILObject.php:101 src/RuleCommonITILObject.php:105
-#: src/User.php:5385 src/Plugin.php:2927 src/Plugin.php:2928
+#: src/User.php:5435 src/Plugin.php:2927 src/Plugin.php:2928
 #: src/Glpi/Dashboard/Grid.php:1716 src/Glpi/Marketplace/View.php:768
 #: src/CommonDBTM.php:5491 src/Profile.php:998 src/Profile.php:1006
 #: src/Profile.php:1017 src/Profile.php:1032 src/Profile.php:1100
@@ -12503,7 +12528,7 @@ msgstr "Reikalinga/-s"
 #: src/Entity.php:704 src/User.php:406 src/Group.php:155
 #: src/Glpi/Event.php:215
 #: src/Glpi/Console/System/CheckRequirementsCommand.php:96 src/Profile.php:194
-#: src/Profile.php:203 src/Config.php:1041
+#: src/Profile.php:203 src/Config.php:1064
 msgid "Security"
 msgstr "Saugumas"
 
@@ -14676,7 +14701,7 @@ msgstr "D=Dynamic, R=Recursive"
 #: src/Item_Devices.php:154 src/CommonDevice.php:307
 #: src/NetworkPortFiberchannel.php:143 src/ITILFollowup.php:688
 #: src/CronTask.php:1382 src/Item_RemoteManagement.php:200
-#: src/Group_User.php:605 src/Cable.php:146 src/User.php:3577
+#: src/Group_User.php:605 src/Cable.php:146 src/User.php:3627
 #: src/NetworkPortEthernet.php:138 src/ProjectTask.php:959
 #: src/NetworkPort.php:1535 src/SLM.php:195 src/Plugin.php:2727
 #: src/Reminder.php:343 src/Stat.php:1842 src/Transfer.php:123
@@ -14689,7 +14714,7 @@ msgstr "D=Dynamic, R=Recursive"
 #: src/ContractCost.php:123 src/ITILSolution.php:488 src/Link.php:232
 #: src/CommonDBTM.php:3935 src/Supplier.php:163 src/Profile.php:1503
 #: src/QueuedNotification.php:209 src/Notification.php:344
-#: src/CommonDBRelation.php:351 src/Config.php:1737 src/Infocom.php:1729
+#: src/CommonDBRelation.php:351 src/Config.php:1760 src/Infocom.php:1729
 #: src/SoftwareVersion.php:140
 msgid "Characteristics"
 msgstr "Savybės"
@@ -15255,7 +15280,7 @@ msgstr[2] "LDAP direktorija"
 msgstr[3] "LDAP direktorija"
 
 #: src/AuthLDAP.php:542 src/Glpi/System/Requirement/Extension.php:84
-#: src/Config.php:1318
+#: src/Config.php:1341
 #, php-format
 msgid "%s extension is missing"
 msgstr "Trūksta %s plėtinio"
@@ -15268,7 +15293,7 @@ msgstr "Nesudarytos sąlygos naudoti LDAP kaip išorinį prisijungimo šaltinį"
 msgid "List of LDAP directory replicates"
 msgstr "LDAP katalogo replikacijų sąrašas"
 
-#: src/AuthLDAP.php:660 src/AuthLDAP.php:4078
+#: src/AuthLDAP.php:660 src/AuthLDAP.php:4100
 msgid "Replicate"
 msgid_plural "Replicates"
 msgstr[0] "Replikuoti"
@@ -15384,60 +15409,60 @@ msgstr "Paskutinis LDAP katalogo atnaujinimas"
 msgid "Destination entity"
 msgstr "Paskirties padalinys"
 
-#: src/AuthLDAP.php:3253
+#: src/AuthLDAP.php:3273
 msgid "User not found or several users found"
 msgstr "Vartotojas nerastas arba rasti keli vartotojai"
 
-#: src/AuthLDAP.php:3256
+#: src/AuthLDAP.php:3276
 msgid "Unable to add. The user already exist."
 msgstr "Nepavyko pridėti. naudotojas jau exist."
 
-#: src/AuthLDAP.php:3928 src/Auth.php:332 src/Auth.php:364
+#: src/AuthLDAP.php:3948 src/Auth.php:333 src/Auth.php:365
 msgid "Unable to connect to the LDAP directory"
 msgstr "Nepavyksta prisijungti prie LDAP"
 
-#: src/AuthLDAP.php:3976 src/AuthLDAP.php:3990 src/AuthLDAP.php:4004
-#: src/AuthLDAP.php:4019
+#: src/AuthLDAP.php:3998 src/AuthLDAP.php:4012 src/AuthLDAP.php:4026
+#: src/AuthLDAP.php:4041
 msgid "Do nothing"
 msgstr "Nieko nedaryti"
 
-#: src/AuthLDAP.php:3978
+#: src/AuthLDAP.php:4000
 msgid "Move to trashbin"
 msgstr "Move į šiukšlinė"
 
-#: src/AuthLDAP.php:3991
+#: src/AuthLDAP.php:4013
 msgid "Delete dynamic groups"
 msgstr "Ištrinti Dynamic grupės"
 
-#: src/AuthLDAP.php:3992
+#: src/AuthLDAP.php:4014
 msgid "Delete all groups"
 msgstr "Ištrinti Visi grupės"
 
-#: src/AuthLDAP.php:4005
+#: src/AuthLDAP.php:4027
 msgid "Delete dynamic authorizations"
 msgstr "Ištrinti Dynamic authorizations"
 
-#: src/AuthLDAP.php:4006
+#: src/AuthLDAP.php:4028
 msgid "Delete all authorizations"
 msgstr "Ištrinti Visi authorizations"
 
-#: src/AuthLDAP.php:4020
+#: src/AuthLDAP.php:4042
 msgid "Restore (move out of trashbin)"
 msgstr "Atkurti (perkelti iš šiukšlinės)"
 
-#: src/AuthLDAP.php:4021 src/Plugin.php:3186 src/Glpi/Marketplace/View.php:797
+#: src/AuthLDAP.php:4043 src/Plugin.php:3186 src/Glpi/Marketplace/View.php:797
 msgid "Enable"
 msgstr "Aktyvuoti"
 
-#: src/AuthLDAP.php:4073 src/Entity.php:688 src/Entity.php:1075
+#: src/AuthLDAP.php:4095 src/Entity.php:688 src/Entity.php:1075
 msgid "Advanced information"
 msgstr "Išplėstinė informacija"
 
-#: src/AuthLDAP.php:4430
+#: src/AuthLDAP.php:4456
 msgid "TLS certificate path is incorrect"
 msgstr "„TLS“ sertifikato kelias yra neteisingas"
 
-#: src/AuthLDAP.php:4443
+#: src/AuthLDAP.php:4473
 msgid "TLS key file path is incorrect"
 msgstr "„TLS“ rakto failo kelias yra neteisingas"
 
@@ -15733,7 +15758,7 @@ msgstr "Automatinis veiksmai OLA"
 msgid "Password expires"
 msgstr "Slaptažodis expires"
 
-#: src/NotificationTargetUser.php:49 src/User.php:5718 src/User.php:5904
+#: src/NotificationTargetUser.php:49 src/User.php:5768 src/User.php:5954
 msgid "Password initialization"
 msgstr "Slaptažodis initialization"
 
@@ -16438,7 +16463,7 @@ msgstr "Daiktas yra reikalingas"
 msgid "An appliance is required"
 msgstr "Įrenginys yra privalomas"
 
-#: src/RSSFeed.php:62 src/Central.php:87 src/Config.php:698
+#: src/RSSFeed.php:62 src/Central.php:88 src/Config.php:721
 msgid "RSS feed"
 msgid_plural "RSS feed"
 msgstr[0] "RSS šaltinis"
@@ -16733,25 +16758,25 @@ msgstr[1] "Susieta assistance objektai"
 msgstr[2] "Susieta assistance objektai"
 msgstr[3] "Susieta assistance objektai"
 
-#: src/CommonITILObject_CommonITILObject.php:448 src/Ticket.php:2323
+#: src/CommonITILObject_CommonITILObject.php:446 src/Ticket.php:2323
 #: src/Link.php:632
 msgid "Linked to"
 msgstr "Susiję su"
 
-#: src/CommonITILObject_CommonITILObject.php:452 src/FieldUnicity.php:116
+#: src/CommonITILObject_CommonITILObject.php:450 src/FieldUnicity.php:116
 #: src/Ticket.php:2324
 msgid "Duplicates"
 msgstr "Dublikatai"
 
-#: src/CommonITILObject_CommonITILObject.php:456 src/Ticket.php:2325
+#: src/CommonITILObject_CommonITILObject.php:454 src/Ticket.php:2325
 msgid "Son of"
 msgstr "Son"
 
-#: src/CommonITILObject_CommonITILObject.php:461 src/Ticket.php:2326
+#: src/CommonITILObject_CommonITILObject.php:459 src/Ticket.php:2326
 msgid "Parent of"
 msgstr "Tėvinis"
 
-#: src/CommonITILObject_CommonITILObject.php:506
+#: src/CommonITILObject_CommonITILObject.php:504
 msgid "Duplicated by"
 msgstr "Duplicated pagal"
 
@@ -16876,7 +16901,7 @@ msgstr "Checking duomenų bazė structure…"
 
 #: src/Update.php:314 src/Glpi/Console/Migration/Utf8mb4Command.php:118
 #: src/Glpi/Console/Migration/DynamicRowFormatCommand.php:87
-#: src/Central.php:614
+#: src/Central.php:638
 #, php-format
 msgid "%d tables are using the deprecated MyISAM storage engine."
 msgstr "%d lentelių naudoja pasenusį MyISAM saugojimo variklį."
@@ -16885,25 +16910,25 @@ msgstr "%d lentelių naudoja pasenusį MyISAM saugojimo variklį."
 #: src/Glpi/Console/Migration/Utf8mb4Command.php:120
 #: src/Glpi/Console/Migration/Utf8mb4Command.php:128
 #: src/Glpi/Console/Migration/DynamicRowFormatCommand.php:89
-#: src/Glpi/Console/Database/EnableTimezonesCommand.php:96 src/Central.php:616
-#: src/Central.php:621 src/Central.php:626 src/Central.php:631
-#: src/Central.php:644 src/Central.php:654
+#: src/Glpi/Console/Database/EnableTimezonesCommand.php:96 src/Central.php:640
+#: src/Central.php:645 src/Central.php:650 src/Central.php:655
+#: src/Central.php:668 src/Central.php:678
 #, php-format
 msgid "Run the \"%1$s\" command to migrate them."
 msgstr "Run \"%1$s\" command į migrate them."
 
 #: src/Update.php:322 src/Glpi/Console/Database/EnableTimezonesCommand.php:94
-#: src/Central.php:619
+#: src/Central.php:643
 #, php-format
 msgid "%1$s columns are using the deprecated datetime storage field type."
 msgstr "%1$s stulpelių naudoja pasenusį datetime saugojimo lauko tipą."
 
-#: src/Update.php:330 src/Central.php:624
+#: src/Update.php:330 src/Central.php:648
 #, php-format
 msgid "%1$s tables are using the deprecated utf8mb3 storage charset."
 msgstr "%1$s lentelių naudoja pasenusį utf8mb3 saugojimo koduotės rinkinį."
 
-#: src/Update.php:338 src/Central.php:629
+#: src/Update.php:338 src/Central.php:653
 #, php-format
 msgid "%d primary or foreign keys columns are using signed integers."
 msgstr ""
@@ -17850,7 +17875,7 @@ msgstr "Jūsų vykdomos problemos"
 msgid "No problem in progress."
 msgstr "Vykdomų problemų nėra."
 
-#: src/Dropdown.php:377 src/User.php:4808
+#: src/Dropdown.php:377 src/User.php:4858
 #, php-format
 msgid "Show %1$s"
 msgstr "Rodyti – %1$s"
@@ -18306,21 +18331,21 @@ msgstr "Įrenginys elementas yra privaloma"
 msgid "New relation"
 msgstr "Naujas ryšys"
 
-#: src/NotificationTarget.php:1181
+#: src/NotificationTarget.php:1188
 msgid "Manager of group"
 msgstr "Grupės vadovas"
 
-#: src/NotificationTarget.php:1191
+#: src/NotificationTarget.php:1198
 msgid "Group except manager users"
 msgstr "Grupė, išskyrus vadovus"
 
-#: src/NotificationTarget.php:1212 src/NotificationTargetDBConnection.php:48
+#: src/NotificationTarget.php:1219 src/NotificationTargetDBConnection.php:48
 #: src/Glpi/Marketplace/NotificationTargetController.php:54
 #: src/NotificationTargetKnowbaseItem.php:57
 msgid "Administrator"
 msgstr "Administratorius"
 
-#: src/NotificationTarget.php:1214
+#: src/NotificationTarget.php:1221
 msgid "Entity administrator"
 msgstr "Padalinio administratorius"
 
@@ -18469,7 +18494,7 @@ msgstr "Negalima initialize mailer, klaida yra: %s"
 msgid "This is a test email."
 msgstr "Tai testinis el. laiškas."
 
-#: src/NotificationMailing.php:132 src/NotificationEventMailing.php:429
+#: src/NotificationMailing.php:132 src/NotificationEventMailing.php:432
 #, php-format
 msgid "Original email address was %1$s"
 msgstr "Originalas el. paštas adresas buvo %1$s"
@@ -18732,7 +18757,7 @@ msgstr[1] "Webhook kategorijos"
 msgstr[2] "Webhook kategorijų"
 msgstr[3] "Webhook kategorijos"
 
-#: src/DbUtils.php:1842 src/User.php:4122 src/User.php:4716
+#: src/DbUtils.php:1842 src/User.php:4172 src/User.php:4766
 #: src/Glpi/Search/Input/QueryBuilder.php:340
 #: src/Glpi/Dashboard/Filters/UserTechFilter.php:151
 msgid "Myself"
@@ -18963,7 +18988,7 @@ msgstr "%s yra ne writable"
 msgid "From %s"
 msgstr "Nuo %s"
 
-#: src/MailCollector.php:1432 src/Auth.php:260
+#: src/MailCollector.php:1432 src/Auth.php:261
 #, php-format
 msgid "Unsupported mail server type:%s."
 msgstr "Nepalaikomas pašto serverio tipas: %s."
@@ -20105,7 +20130,7 @@ msgstr[1] "Papildiniai"
 msgstr[2] "Papildiniai"
 msgstr[3] "Papildiniai"
 
-#: src/Html.php:1669 src/Central.php:734
+#: src/Html.php:1669 src/Central.php:758
 msgid "SQL replica: read only"
 msgstr "SQL replika: tik skaitymui"
 
@@ -20843,26 +20868,26 @@ msgstr "Negalite keisti šio naudotojo pavaduotojų."
 msgid "A user cannot be their own substitute."
 msgstr "Naudotojas negali būti savo paties pavaduotojas."
 
-#: src/NotificationEventMailing.php:455
+#: src/NotificationEventMailing.php:458
 #, php-format
 msgid "An email was sent to %s"
 msgstr "Laiškas išsiųstas %s"
 
-#: src/NotificationEventMailing.php:486
+#: src/NotificationEventMailing.php:489
 msgid "Error in sending the email"
 msgstr "Klaida siunčiant el.laišką"
 
-#: src/NotificationEventMailing.php:493
+#: src/NotificationEventMailing.php:496
 #, php-format
 msgid "%1$s. Message: %2$s, Error: %3$s"
 msgstr "%1$s. Pranešimas: %2$s, Klaida: %3$s"
 
-#: src/NotificationEventMailing.php:495
+#: src/NotificationEventMailing.php:498
 #, php-format
 msgid "Warning: an email was undeliverable to %s with %d retries remaining"
 msgstr "Įspėjimas: el. paštas buvo undeliverable į %s su %d retries remaining"
 
-#: src/NotificationEventMailing.php:510
+#: src/NotificationEventMailing.php:513
 #, php-format
 msgid "Fatal error: giving up delivery of email to %s"
 msgstr "Fatal klaida: giving up delivery el. paštas į %s"
@@ -20876,7 +20901,7 @@ msgstr[2] "Sistema board modeliai"
 msgstr[3] "Sistema board modeliai"
 
 #: src/CommonITILValidation.php:470 src/CommonITILValidation.php:484
-#: src/CommonITILValidation.php:637
+#: src/CommonITILValidation.php:639
 #, php-format
 msgid "Approval request sent to %s"
 msgstr "Patvirtinimo užklausa išsiųsta %s"
@@ -20895,129 +20920,129 @@ msgid "If approval is denied, specify a reason."
 msgstr "Jei atsisakote patvirtinimo, nurodykite priežastį."
 
 #. TRANS: %s is the username
-#: src/CommonITILValidation.php:618
+#: src/CommonITILValidation.php:620
 #, php-format
 msgid "Approval granted by %s"
 msgstr "Patvirtinti atsižvelgiant į %s"
 
 #. TRANS: %s is the username
-#: src/CommonITILValidation.php:621
+#: src/CommonITILValidation.php:623
 #, php-format
 msgid "Update the approval request to %s"
 msgstr "Atnaujinti patvirtinimo užklausimą %s"
 
-#: src/CommonITILValidation.php:640
+#: src/CommonITILValidation.php:642
 #, php-format
 msgid "Cancel the approval request to %s"
 msgstr "Atšaukti patvirtinimo užklausimą %s"
 
-#: src/CommonITILValidation.php:683 src/ITILSolution.php:470
+#: src/CommonITILValidation.php:685 src/ITILSolution.php:470
 msgid "Waiting for approval"
 msgstr "Patvirtinimo laukimas"
 
-#: src/CommonITILValidation.php:685
+#: src/CommonITILValidation.php:687
 msgid "Granted"
 msgstr "Atsižvelgiant"
 
-#: src/CommonITILValidation.php:688
+#: src/CommonITILValidation.php:690
 msgid "Not subject to approval"
 msgstr "Nėra subjektų, kuriuos reikėtų patvirtinti"
 
-#: src/CommonITILValidation.php:691
+#: src/CommonITILValidation.php:693
 msgid "Granted + Not subject to approval"
 msgstr "Granted + Ne subject į patvirtinimas"
 
-#: src/CommonITILValidation.php:948 src/CommonITILValidation.php:1901
+#: src/CommonITILValidation.php:950 src/CommonITILValidation.php:1903
 msgid "Group user(s)"
 msgstr "Grupė naudotojas(s)"
 
-#: src/CommonITILValidation.php:1182
+#: src/CommonITILValidation.php:1184
 msgid "Edit approval step"
 msgstr "Redaguoti Patvirtinimo žingsnis"
 
-#: src/CommonITILValidation.php:1183
+#: src/CommonITILValidation.php:1185
 #, php-format
 msgid "Progress: %1$s%% of %2$s%% required"
 msgstr "Progress: %1$s%% %2$s%% privaloma"
 
-#: src/CommonITILValidation.php:1184
+#: src/CommonITILValidation.php:1186
 msgid "Approval step accepted"
 msgstr "Patvirtinimo žingsnis priimta"
 
-#: src/CommonITILValidation.php:1185
+#: src/CommonITILValidation.php:1187
 msgid "Approval step refused"
 msgstr "Patvirtinimo žingsnis refused"
 
-#: src/CommonITILValidation.php:1186
+#: src/CommonITILValidation.php:1188
 msgid "Approval step pending"
 msgstr "Patvirtinimo žingsnis laukiama"
 
-#: src/CommonITILValidation.php:1313 src/CommonITILValidation.php:1425
-#: src/CommonITILValidation.php:1535
+#: src/CommonITILValidation.php:1315 src/CommonITILValidation.php:1427
+#: src/CommonITILValidation.php:1537
 msgid "Request date"
 msgstr "Prašymo data"
 
-#: src/CommonITILValidation.php:1314 src/CommonITILValidation.php:1441
+#: src/CommonITILValidation.php:1316 src/CommonITILValidation.php:1443
 #: src/NotificationTargetCommonITILObject.php:990
 msgid "Approval requester"
 msgstr "Patvirtinimo užklausėjas"
 
-#: src/CommonITILValidation.php:1315 src/CommonITILValidation.php:1398
-#: src/CommonITILValidation.php:1493
+#: src/CommonITILValidation.php:1317 src/CommonITILValidation.php:1400
+#: src/CommonITILValidation.php:1495
 msgid "Request comments"
 msgstr "Prašymo komentaras"
 
-#: src/CommonITILValidation.php:1316 src/CommonITILValidation.php:1433
-#: src/CommonITILValidation.php:1548
+#: src/CommonITILValidation.php:1318 src/CommonITILValidation.php:1435
+#: src/CommonITILValidation.php:1550
 msgid "Approval date"
 msgstr "Patvirtinimo data"
 
-#: src/CommonITILValidation.php:1317 src/CommonITILValidation.php:1460
+#: src/CommonITILValidation.php:1319 src/CommonITILValidation.php:1462
 msgid "Requested approver type"
 msgstr "Requested approver tipas"
 
-#: src/CommonITILValidation.php:1318
+#: src/CommonITILValidation.php:1320
 msgid "Requested approver"
 msgstr "Requested approver"
 
-#: src/CommonITILValidation.php:1319
+#: src/CommonITILValidation.php:1321
 msgid "Approval Comment"
 msgstr "Patvirtinimas Komentaras"
 
-#: src/CommonITILValidation.php:1320
+#: src/CommonITILValidation.php:1322
 #: src/NotificationTargetKnowbaseItem.php:226
 msgid "Documents"
 msgstr "Dokumentus"
 
-#: src/CommonITILValidation.php:1407 src/CommonITILValidation.php:1507
+#: src/CommonITILValidation.php:1409 src/CommonITILValidation.php:1509
 msgid "Approval comments"
 msgstr "Patvirtinimo komentarai"
 
-#: src/CommonITILValidation.php:1522
+#: src/CommonITILValidation.php:1524
 msgid "Approval status"
 msgstr "Patvirtinimo statusas"
 
-#: src/CommonITILValidation.php:1604
+#: src/CommonITILValidation.php:1606
 msgid "Approver substitute"
 msgstr "Tvirtintojo pavaduotojas"
 
-#: src/CommonITILValidation.php:1664
+#: src/CommonITILValidation.php:1666
 msgid "Approver group"
 msgstr "Approver grupė"
 
-#: src/CommonITILValidation.php:1686
+#: src/CommonITILValidation.php:1688
 msgid "Substitute of a member of approver group"
 msgstr "Tvirtintojų grupės nario pavaduotojas"
 
-#: src/CommonITILValidation.php:1757
+#: src/CommonITILValidation.php:1759
 msgid "Approval status by users"
 msgstr "Patvirtinimas būsena pagal naudotojai"
 
-#: src/CommonITILValidation.php:1914
+#: src/CommonITILValidation.php:1916
 msgid "Approver type"
 msgstr "Approver tipas"
 
-#: src/CommonITILValidation.php:2021
+#: src/CommonITILValidation.php:2023
 msgid ""
 "This item is waiting for approval, do you really want to resolve or close "
 "it?"
@@ -21025,11 +21050,11 @@ msgstr ""
 "Šis elementas laukia patvirtinimo. Ar tikrai norite jį išspręsti arba "
 "uždaryti?"
 
-#: src/CommonITILValidation.php:2059
+#: src/CommonITILValidation.php:2061
 msgid "This item is waiting for approval."
 msgstr "šis elementas yra waiting skirta patvirtinimas."
 
-#: src/CommonITILValidation.php:2060
+#: src/CommonITILValidation.php:2062
 msgid "Do you really want to resolve or close it?"
 msgstr "Ar tikrai norite jį išspręsti arba uždaryti?"
 
@@ -21539,165 +21564,173 @@ msgstr "Prisijungimo vardas neteisingas. Nepavyko pridėti naudotojo."
 msgid "Unable to add. The user already exists."
 msgstr "Nepavyko pridėti. Toks naudotojas jau yra."
 
-#: src/User.php:973 src/User.php:1268
+#: src/User.php:973 src/User.php:1267
 msgid "Error: the two passwords do not match"
 msgstr "Klaida: slaptažodžiai nesutampa."
 
-#: src/User.php:1181
+#: src/User.php:1184
 msgid "The file is valid. Upload is successful."
 msgstr "Rinkmena nepažeista. Išsiuntimas sėkmingas."
 
-#: src/User.php:1190
+#: src/User.php:1193
 msgid "Moving temporary file failed."
 msgstr "Moving temporary failas nepavyko."
 
-#: src/User.php:1198
+#: src/User.php:1201
 msgid "The file is not an image file."
 msgstr "Dokumentas nėra nuotrauka."
 
-#: src/User.php:1245 front/updatepassword.php:86
+#: src/User.php:1244 front/updatepassword.php:86
 msgid "An error occurred during password update"
 msgstr "Įvyko klaida bandant atnaujinti slaptažodį/-žius"
 
-#: src/User.php:1330 src/User.php:1345
+#: src/User.php:1289
+msgid "You must input your current password."
+msgstr ""
+
+#: src/User.php:1299
+msgid "The current password does not match."
+msgstr ""
+
+#: src/User.php:1361 src/User.php:1376
 #, php-format
 msgid "You are not allowed to update the following fields: %s"
 msgstr "Jums neleidžiama atnaujinti šių laukų: %s"
 
-#: src/User.php:1528
+#: src/User.php:1559
 msgid ""
 "Can't set user as inactive as it is the only remaining super administrator."
 msgstr ""
 "Negalima nustatyti naudotojo kaip neaktyvaus, nes jis yra vienintelis likęs "
 "superadministratorius."
 
-#: src/User.php:3058
+#: src/User.php:3108
 msgid "Download user VCard"
 msgstr "Atsisiųsti naudotojas VCard"
 
-#: src/User.php:3073 src/User.php:6368 src/Glpi/Event.php:222
+#: src/User.php:3123 src/User.php:6418 src/Glpi/Event.php:222
 msgid "Impersonate"
 msgstr "Apsimesti naudotoju"
 
-#: src/User.php:3276
+#: src/User.php:3326
 msgid "Unable to update login. A user already exists."
 msgstr ""
 "Prisijungimo vardo pakeitimas negalimas. Naudotojas tokiu vardu jau yra."
 
-#: src/User.php:3287
+#: src/User.php:3337
 msgid "The login is not valid. Unable to update login."
 msgstr ""
 "Prisijungimo vardas neteisingas. Nepavyko atnaujinti prisijungimo vardo."
 
-#: src/User.php:3360
+#: src/User.php:3410
 msgid "Associate to a group"
 msgstr "Susieti su grupe"
 
-#: src/User.php:3363
+#: src/User.php:3413
 msgid "Dissociate from a group"
 msgstr "Dissociate iš grupė"
 
-#: src/User.php:3366
+#: src/User.php:3416
 msgid "Associate to a profile"
 msgstr "Susieti su profiliu"
 
-#: src/User.php:3369
+#: src/User.php:3419
 msgid "Dissociate from a profile"
 msgstr "Dissociate iš profilis"
 
-#: src/User.php:3372
+#: src/User.php:3422
 msgid "Move to group"
 msgstr "Move į grupė"
 
-#: src/User.php:3373
+#: src/User.php:3423
 msgid "Delete associated emails"
 msgstr "Ištrinti Susietas el. laiškai"
 
-#: src/User.php:3378
+#: src/User.php:3428
 msgctxt "button"
 msgid "Change the authentication method"
 msgstr "Keisti autentifikavimo metodą"
 
-#: src/User.php:3385
+#: src/User.php:3435
 msgid "Send password reset email"
 msgstr "Siųsti slaptažodis atstatyti el. paštas"
 
-#: src/User.php:3387
+#: src/User.php:3437
 msgid "Reapply authorization assignment rules"
 msgstr "Reapply autorizacija assignment taisyklės"
 
-#: src/User.php:3603 src/Contact.php:267
+#: src/User.php:3653 src/Contact.php:267
 msgid "Last name"
 msgstr "Pavardė"
 
-#: src/User.php:3694
+#: src/User.php:3744
 msgid "Last login"
 msgstr "Paskutinį kartą jungtasi"
 
-#: src/User.php:3717
+#: src/User.php:3767
 msgid "LDAP directory for authentication"
 msgstr "LDAP katalogas skirtas autentifikacijai"
 
-#: src/User.php:3730
+#: src/User.php:3780
 msgid "Email server for authentication"
 msgstr "Pašto serveris skirtas autentifikacijai"
 
-#: src/User.php:3818
+#: src/User.php:3868
 msgid "Last synchronization"
 msgstr "Paskutinis sinchronizavimas"
 
-#: src/User.php:3927
+#: src/User.php:3977
 msgid "Number of written tickets"
 msgstr "Pateiktų paraiškų skaičius"
 
-#: src/User.php:3942
+#: src/User.php:3992
 msgid "Number of assigned tickets"
 msgstr "Priskirtų bilietų kiekis"
 
-#: src/User.php:3991
+#: src/User.php:4041
 msgid "2FA status"
 msgstr "2FA būsena"
 
-#: src/User.php:4002
+#: src/User.php:4052
 msgid "Notifications to myself"
 msgstr ""
 
-#: src/User.php:4718 src/TaskTemplate.php:204 src/TaskTemplate.php:235
+#: src/User.php:4768 src/TaskTemplate.php:204 src/TaskTemplate.php:235
 #: src/TaskTemplate.php:263
 msgid "Current logged-in user"
 msgstr "Dabartinis logged-lauke naudotojas"
 
-#: src/User.php:4851 src/User.php:4855 src/User.php:4858
+#: src/User.php:4901 src/User.php:4905 src/User.php:4908
 msgid "Import a user"
 msgstr "Importuoti vartotoją"
 
-#: src/User.php:4894
+#: src/User.php:4944
 msgid "Automatically add a user of an external source"
 msgstr "Pridėti išorinio šaltinio vartotoją automatiškai"
 
-#: src/User.php:4901
+#: src/User.php:4951
 msgid "Import from directories"
 msgstr "Importuoti iš katalogų"
 
-#: src/User.php:4907
+#: src/User.php:4957
 msgid "Import from other sources"
 msgstr "Importuoti iš kitų šaltinių"
 
-#: src/User.php:4957
+#: src/User.php:5007
 msgid "Update authentification method to"
 msgstr "Atnaujinti Authentification metodas į"
 
-#: src/User.php:5690
+#: src/User.php:5740
 msgid "Password Initialization"
 msgstr "Slaptažodis Initialization"
 
-#: src/User.php:5751 src/User.php:5761
+#: src/User.php:5801 src/User.php:5811
 #: src/Glpi/Console/User/ResetPasswordCommand.php:83
 msgid "Unable to reset password, please contact your administrator"
 msgstr ""
 "Nepavyko atstatyti slaptažodis, prašome kontaktas jūsų administratorius"
 
-#: src/User.php:5768 src/Glpi/Console/User/ResetPasswordCommand.php:66
+#: src/User.php:5818 src/Glpi/Console/User/ResetPasswordCommand.php:66
 msgid ""
 "The authentication method configuration doesn't allow you to change your "
 "password."
@@ -21705,16 +21738,16 @@ msgstr ""
 "Autentifikavimo metodo konfigūracija, neleidžia jums pakeisti savo "
 "slaptažodio."
 
-#: src/User.php:5786
+#: src/User.php:5836
 msgid "Invalid or missing authentication code."
 msgstr ""
 
-#: src/User.php:5847 src/Glpi/Api/API.php:2307
+#: src/User.php:5897 src/Glpi/Api/API.php:2307
 #: src/Glpi/Console/User/ResetPasswordCommand.php:80
 msgid "Reset password successful."
 msgstr "Slaptažodžio keitimas sėkmingas."
 
-#: src/User.php:5879 src/Glpi/Api/API.php:2291
+#: src/User.php:5929 src/Glpi/Api/API.php:2291
 msgid ""
 "If the given email address corresponds to one and only one GLPI user, you "
 "will receive an email containing the information required to reset your "
@@ -21724,7 +21757,7 @@ msgstr ""
 "gausite el. laišką su informacija, reikalinga slaptažodžiui atstatyti. Jei "
 "el. laiško negausite, kreipkitės į administratorių."
 
-#: src/User.php:5901
+#: src/User.php:5951
 msgid ""
 "The given email address will receive the information required to define "
 "password."
@@ -21732,118 +21765,118 @@ msgstr ""
 "Nurodytu el. pašto adresu bus išsiųsta slaptažodžiui nustatyti reikalinga "
 "informacija."
 
-#: src/User.php:5975 src/CommonITILObject.php:2165
+#: src/User.php:6025 src/CommonITILObject.php:2165
 #: src/CommonITILObject.php:2236 src/CommonITILActor.php:262
 #: src/CommonITILActor.php:292
 msgid "Invalid email address"
 msgstr "Neteisingas el-pašto adresas"
 
-#: src/User.php:6082
+#: src/User.php:6132
 msgid "No LDAP information to display"
 msgstr "Nėra LDAP informacija į rodyti"
 
-#: src/User.php:6086
+#: src/User.php:6136
 msgid "Connection failed"
 msgstr "Nepavyko prijungti"
 
 #. TRANS: short for : Add users from an external source
-#: src/User.php:6357
+#: src/User.php:6407
 msgid "Add external"
 msgstr "Pridėti išorinį"
 
-#: src/User.php:6358
+#: src/User.php:6408
 msgid "Add users from an external source"
 msgstr "Pridėti vartotojus iš išorinio šaltinio"
 
 #. TRANS: short for : Read method for user authentication and synchronization
-#: src/User.php:6361
+#: src/User.php:6411
 msgid "Read auth"
 msgstr "Read auth"
 
-#: src/User.php:6362
+#: src/User.php:6412
 msgid "Read user authentication, synchronization method and 2FA"
 msgstr "Read naudotojas autentifikavimas, synchronization metodas ir 2FA"
 
 #. TRANS: short for : Update method for user authentication and
 #. synchronization
-#: src/User.php:6365
+#: src/User.php:6415
 msgid "Update auth, sync and 2FA"
 msgstr "Atnaujinti Auth, sync ir 2FA"
 
-#: src/User.php:6366
+#: src/User.php:6416
 msgid "Update method for user authentication, synchronization and 2FA"
 msgstr ""
 "Atnaujinti metodas skirta naudotojas autentifikavimas, synchronization ir "
 "2FA"
 
-#: src/User.php:6369
+#: src/User.php:6419
 msgid "Impersonate users with the same or less rights"
 msgstr "Apsimesti naudotojais, turinčiais tokias pačias arba mažesnes teises"
 
-#: src/User.php:6476
+#: src/User.php:6526
 msgid "Handle users passwords expiration policy"
 msgstr "Handle naudotojai passwords expiration politika"
 
-#: src/User.php:6477
+#: src/User.php:6527
 msgid "Maximum expiration notifications to send at once"
 msgstr ""
 "Didžiausias vienu metu siunčiamų galiojimo pabaigos pranešimų skaičius"
 
-#: src/User.php:6721
+#: src/User.php:6771
 msgid "Your password has expired."
 msgstr "Slaptažodžio galiojimo laikas baigėsi."
 
-#: src/User.php:6724
+#: src/User.php:6774
 #, php-format
 msgid "Your password will expire on %s."
 msgstr "Jūsų slaptažodis baigs galioti %s."
 
-#: src/User.php:6860 src/User.php:6885
+#: src/User.php:6910 src/User.php:6935
 msgid "Helpdesk user"
 msgstr "Pagalbos tarnyba naudotojas"
 
-#: src/User.php:6954
+#: src/User.php:7004
 msgid "This is a special user used for automated actions. "
 msgstr "šis yra special naudotojas naudota skirta automated veiksmai."
 
-#: src/User.php:6956
+#: src/User.php:7006
 msgid "You can set its name to your organisation's name. "
 msgstr "You gali nustatyti its pavadinimas į jūsų organisation's pavadinimas."
 
-#: src/User.php:7207 src/KnowbaseItem_Revision.php:176
+#: src/User.php:7257 src/KnowbaseItem_Revision.php:176
 msgid "Unknown user"
 msgstr "Nežinomas naudotojas"
 
-#: src/User.php:7330
+#: src/User.php:7380
 msgid "Password too short!"
 msgstr "Slaptažodis per trumpas!"
 
-#: src/User.php:7333
+#: src/User.php:7383
 msgid "Password must include at least a digit!"
 msgstr "Slaptažodyje turi būti skaičius!"
 
-#: src/User.php:7336
+#: src/User.php:7386
 msgid "Password must include at least a lowercase letter!"
 msgstr "Slaptažodyje turi būti bent 1 mažoji raidė!"
 
-#: src/User.php:7339
+#: src/User.php:7389
 msgid "Password must include at least a uppercase letter!"
 msgstr "Slaptažodyje turi būti bent 1 didžioji raidė!"
 
-#: src/User.php:7342
+#: src/User.php:7392
 msgid "Password must include at least a symbol!"
 msgstr "Slaptažodyje turi būti bent 1 simbolis!"
 
-#: src/User.php:7348
+#: src/User.php:7398
 msgid "Password was used too recently."
 msgstr "Slaptažodis buvo naudota too recently."
 
-#: src/User.php:7435 src/Glpi/CustomObject/AbstractDefinition.php:409
+#: src/User.php:7485 src/Glpi/CustomObject/AbstractDefinition.php:409
 #: src/Glpi/CustomObject/AbstractDefinition.php:515
 #: src/Glpi/CustomObject/AbstractDefinition.php:531
 #: src/Glpi/Asset/AssetDefinition.php:327
 #: src/Glpi/Asset/CustomFieldDefinition.php:173
-#: src/Glpi/Asset/CustomFieldDefinition.php:221 src/Config.php:360
+#: src/Glpi/Asset/CustomFieldDefinition.php:221 src/Config.php:380
 #, php-format
 msgid "The following field has an incorrect value: \"%s\"."
 msgstr "following laukas turi incorrect reikšmė: \"%s\"."
@@ -23383,11 +23416,11 @@ msgid "Reset to default"
 msgstr "Atstatyti Į numatytasis"
 
 #: src/DisplayPreference.php:732 src/DisplayPreference.php:745
-#: src/Central.php:77 src/Config.php:695
+#: src/Central.php:78 src/Config.php:718
 msgid "Personal View"
 msgstr "Asmeninis"
 
-#: src/DisplayPreference.php:743 src/Central.php:78 src/Config.php:697
+#: src/DisplayPreference.php:743 src/Central.php:79 src/Config.php:720
 msgid "Global View"
 msgstr "Bendras"
 
@@ -25523,7 +25556,7 @@ msgstr "Matched taisyklės"
 msgid "Import information"
 msgstr "Importuoti informaciją"
 
-#: src/PurgeLogs.php:44 src/Config.php:1039
+#: src/PurgeLogs.php:44 src/Config.php:1062
 msgid "Logs purge"
 msgstr "Žurnalai purge"
 
@@ -25950,7 +25983,7 @@ msgid "This asset doesn't have any dependencies."
 msgstr "šis turtas doesn't turi any dependencies."
 
 #: src/Impact.php:398 src/Impact.php:508 src/Impact.php:1108
-#: src/Impact.php:1167 src/Preference.php:44 src/Config.php:1026
+#: src/Impact.php:1167 src/Preference.php:44 src/Config.php:1049
 msgid "Settings"
 msgstr "Nustatymai"
 
@@ -30307,7 +30340,7 @@ msgstr "Naudotojas įrenginiai"
 msgid "Attachments"
 msgstr "Attachments"
 
-#: src/Glpi/Security/TOTPManager.php:431
+#: src/Glpi/Security/TOTPManager.php:433
 msgid "Too many failed MFA attempts. Please try again later."
 msgstr ""
 
@@ -32102,7 +32135,7 @@ msgid "Text to display during maintenance"
 msgstr "Tekstas, rodomas priežiūros metu"
 
 #: src/Glpi/Console/Maintenance/EnableMaintenanceModeCommand.php:78
-#: src/Config.php:327
+#: src/Config.php:347
 #, php-format
 msgid "Maintenance mode activated. Backdoor using: %s"
 msgstr "Priežiūros režimas aktyvuotas. Atsarginė prieiga: %s"
@@ -33365,49 +33398,49 @@ msgstr[1] "Įrenginys kontrolė modeliai"
 msgstr[2] "Įrenginys kontrolė modeliai"
 msgstr[3] "Įrenginys kontrolė modeliai"
 
-#: src/Central.php:58 src/Profile.php:3359
+#: src/Central.php:59 src/Profile.php:3359
 msgid "Standard interface"
 msgstr "Standartinė sąsaja"
 
-#: src/Central.php:82 src/Config.php:696
+#: src/Central.php:83 src/Config.php:719
 msgid "Group View"
 msgstr "Grupės"
 
-#: src/Central.php:591
+#: src/Central.php:592
 #, php-format
 msgid ""
 "For security reasons, please change the password for the default users: %s"
 msgstr ""
 "Saugumo sumetimais prašome pakeisti standartinius vartotojų slaptažodius %s"
 
-#: src/Central.php:642
+#: src/Central.php:666
 msgid "You have some forms from the 'Formcreator' plugin."
 msgstr "Turite formų iš „Formcreator“ papildinio."
 
-#: src/Central.php:652
+#: src/Central.php:676
 msgid "You have some assets from the 'Generic object' plugin."
 msgstr "Turite turto iš papildinio „Generic object“."
 
-#: src/Central.php:681
+#: src/Central.php:705
 msgid "notification"
 msgstr "Pranešimas"
 
-#: src/Central.php:684
+#: src/Central.php:708
 #, php-format
 msgid "You have defined pending reasons without any respective active %s."
 msgstr "Esate apibrėžę laukimo priežasčių be atitinkamo aktyvaus %s."
 
-#: src/Central.php:696
+#: src/Central.php:720
 msgid ""
 "Some obsolete data should be removed, but the related automatic action is "
 "disabled."
 msgstr ""
 
-#: src/Central.php:701
+#: src/Central.php:725
 msgid "See automatic action"
 msgstr ""
 
-#: src/Central.php:729
+#: src/Central.php:753
 msgid "View plugins"
 msgstr "Peržiūrėti Papildiniai"
 
@@ -34299,7 +34332,7 @@ msgstr "Finansinė ir administracinė imformacija"
 msgid "Managed domain records types"
 msgstr "Managed domenas įrašai tipai"
 
-#: src/Profile.php:3050 src/Auth.php:1323 src/Auth.php:1347
+#: src/Profile.php:3050 src/Auth.php:1349 src/Auth.php:1373
 msgid "Other"
 msgstr "Kitas"
 
@@ -34445,20 +34478,24 @@ msgstr[3] "Drives"
 msgid "Writing ability"
 msgstr "Įrašymo galimybė"
 
-#: src/Config.php:122
+#: src/Config.php:124
 msgctxt "setup"
 msgid "General"
 msgstr "Bendri"
 
-#: src/Config.php:211
+#: src/Config.php:213
 msgid "Invalid base URL!"
 msgstr "Neteisingas bazinis URL!"
 
-#: src/Config.php:218
+#: src/Config.php:229
+msgid "The CAS certificate file path is not valid."
+msgstr ""
+
+#: src/Config.php:238
 msgid "Invalid SSO logout URL."
 msgstr "Neteisingas SSO logout URL."
 
-#: src/Config.php:348
+#: src/Config.php:368
 msgid ""
 "The specified profile doesn't exist or is not allowed to access the central "
 "interface."
@@ -34466,27 +34503,27 @@ msgstr ""
 "specified profilis doesn't exist arba yra ne leidžiama į prieiga central "
 "sąsaja."
 
-#: src/Config.php:904
+#: src/Config.php:927
 msgid ""
 "GLPI network related calls (marketplace, versions check, telemetry, ..."
 msgstr ""
 "Su GLPI tinklu susiję iškvietimai (prekyvietė, versijų tikrinimas, "
 "telemetrija, ..."
 
-#: src/Config.php:916
+#: src/Config.php:939
 msgid "SMTP OAuth Authentication"
 msgstr "SMTP OAuth Autentifikavimas"
 
-#: src/Config.php:1042
+#: src/Config.php:1065
 msgid "Performance"
 msgstr "Našumas"
 
-#: src/Config.php:1153
+#: src/Config.php:1176
 #, php-format
 msgid "Database version seems correct (%s) - Perfect!"
 msgstr "Duomenų bazė versija seems correct (%s) - Perfect!"
 
-#: src/Config.php:1154
+#: src/Config.php:1177
 #, php-format
 msgid "Your database engine version seems too old: %s."
 msgstr "Jūsų duomenų bazės variklio versija atrodo per sena: %s."
@@ -34777,33 +34814,33 @@ msgstr "„MSIN“"
 msgid "MSIN is the last 8 or 10 digits of IMSI"
 msgstr "MSIN yra paskutinis 8 arba 10 digits IMSI"
 
-#: src/Auth.php:212 src/Auth.php:336 src/Auth.php:359 src/Auth.php:541
+#: src/Auth.php:213 src/Auth.php:337 src/Auth.php:360 src/Auth.php:542
 msgid "Incorrect username or password"
 msgstr "Klaidingas naudotojo vardas arba slaptažodis"
 
-#: src/Auth.php:351 src/Auth.php:1058 src/Auth.php:1080 src/Auth.php:1108
+#: src/Auth.php:352 src/Auth.php:1084 src/Auth.php:1106 src/Auth.php:1134
 msgid "User not authorized to connect in GLPI"
 msgstr "Vartotojui nesuteikta teisė prisijungti prie GLPI"
 
-#: src/Auth.php:482
+#: src/Auth.php:483
 msgid ""
 "For security reasons, your password has expired. Please contact your "
 "administrator to reset it."
 msgstr ""
 
-#: src/Auth.php:683
+#: src/Auth.php:709
 msgid "Login with external token disabled"
 msgstr "Prisijungimas su išoriniu prieigos raktu išjungtas"
 
-#: src/Auth.php:708 src/Auth.php:712
+#: src/Auth.php:734 src/Auth.php:738
 msgid "Invalid cookie data"
 msgstr "Negalimi slapukų duomenys"
 
-#: src/Auth.php:715
+#: src/Auth.php:741
 msgid "Auto login disabled"
 msgstr "Automatinis prisijungimas išjungtas/neįgalintas"
 
-#: src/Auth.php:937
+#: src/Auth.php:963
 msgid "Connection to LDAP directory failed"
 msgid_plural "Connection to LDAP directories failed"
 msgstr[0] "Ryšys į LDAP katalogas nepavyko"
@@ -34811,7 +34848,7 @@ msgstr[1] "Ryšys į LDAP directories nepavyko"
 msgstr[2] "Ryšys į LDAP directories nepavyko"
 msgstr[3] "Ryšys į LDAP directories nepavyko"
 
-#: src/Auth.php:946
+#: src/Auth.php:972
 msgid "User not found in LDAP directory"
 msgid_plural "User not found in LDAP directories"
 msgstr[0] "Naudotojas ne rasta lauke LDAP katalogas"
@@ -34819,65 +34856,65 @@ msgstr[1] "Naudotojas ne rasta lauke LDAP directories"
 msgstr[2] "Naudotojas ne rasta lauke LDAP directories"
 msgstr[3] "Naudotojas ne rasta lauke LDAP directories"
 
-#: src/Auth.php:958 src/Auth.php:967
+#: src/Auth.php:984 src/Auth.php:993
 msgid "Empty login or password"
 msgstr "Neįvestas naudotojo vardas arba slaptažodis"
 
-#: src/Auth.php:1189
+#: src/Auth.php:1215
 #, php-format
 msgid "%1$s log in from IP %2$s"
 msgstr "%1$s prisijungimas iš IP – %2$s"
 
-#: src/Auth.php:1196
+#: src/Auth.php:1222
 #, php-format
 msgid "Login for %1$s denied by authorization rules from IP %2$s"
 msgstr ""
 "Prisijungimas naudotojui %1$s atmestas pagal autorizacijos taisykles iš IP "
 "%2$s"
 
-#: src/Auth.php:1203
+#: src/Auth.php:1229
 #, php-format
 msgid "Failed login for %1$s from IP %2$s"
 msgstr "Nepavyko %1$s prisijungimas iš IP %2$s"
 
-#: src/Auth.php:1269
+#: src/Auth.php:1295
 msgid "Authentication on GLPI database"
 msgstr "Tapatybės nustatymas iš GLPI duomenų bazės"
 
-#: src/Auth.php:1282
+#: src/Auth.php:1308
 msgid "Authentication on a LDAP directory"
 msgstr "Autentifikacija per LDAP katalogą"
 
-#: src/Auth.php:1294
+#: src/Auth.php:1320
 msgid "Authentication on mail server"
 msgstr "Autentifikacija per pašto serverį"
 
-#: src/Auth.php:1309
+#: src/Auth.php:1335
 msgid "Version 1"
 msgstr "Versija 1"
 
-#: src/Auth.php:1310
+#: src/Auth.php:1336
 msgid "Version 2"
 msgstr "Versija 2"
 
-#: src/Auth.php:1311
+#: src/Auth.php:1337
 msgid "Version 3+"
 msgstr "Versija 3+"
 
-#: src/Auth.php:1321 src/Auth.php:1337
+#: src/Auth.php:1347 src/Auth.php:1363
 msgid "CAS"
 msgstr "„CAS“"
 
-#: src/Auth.php:1324 src/Auth.php:1758
+#: src/Auth.php:1350 src/Auth.php:1784
 msgid "GLPI internal database"
 msgstr "Įdiegtasis GLPI"
 
-#: src/Auth.php:1336 src/Auth.php:1341 src/Auth.php:1346
+#: src/Auth.php:1362 src/Auth.php:1367 src/Auth.php:1372
 #, php-format
 msgid "%1$s + %2$s"
 msgstr "%1$s + %2$s"
 
-#: src/Auth.php:1703
+#: src/Auth.php:1729
 msgid "Synchronization"
 msgstr "Duomenų sinchronizacija"
 
@@ -35924,8 +35961,8 @@ msgstr ""
 "Klaida jungiantis prie duomenų bazės, patikrinkite prisijungimo parametrus "
 "config_db.php rinkmenoje"
 
-#: install/empty_data.php:2504 install/empty_data.php:2506
-#: install/empty_data.php:9526 install/empty_data.php:9570
+#: install/empty_data.php:2505 install/empty_data.php:2507
+#: install/empty_data.php:9527 install/empty_data.php:9571
 msgid "Root entity"
 msgstr "Pagrindinis padalinys"
 
