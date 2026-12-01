@@ -236,6 +236,48 @@ class ImapOauthStorageTest extends DbTestCase
         $this->assertNull($protocol->socket_args);
     }
 
+    public static function unencryptedSslProvider(): iterable
+    {
+        yield 'no ssl parameter' => [null];
+        yield 'ssl disabled' => [false];
+        yield 'empty ssl' => [''];
+    }
+
+    #[DataProvider('unencryptedSslProvider')]
+    public function testDoesNotSendTheTokenOverAnUnencryptedConnection(mixed $ssl): void
+    {
+        $application = $this->createApplication();
+        $provider = new FakeOauthProvider();
+        // An expired token: resolving it would call the provider.
+        $this->createAuthorization($application, 'the-expired-token', time() - 60);
+
+        $protocol = new FakeImapServerProtocol(self::AUTHENTICATED_SESSION, $application->getID());
+
+        try {
+            $this->openStorage($application, $protocol, $provider, ['ssl' => $ssl]);
+            $this->fail('The storage should not have been opened.');
+        } catch (RuntimeException $e) {
+            $this->assertSame(
+                'the OAuth access tokens can only be sent over an SSL or TLS connection',
+                $e->getMessage()
+            );
+        }
+        // The token is neither resolved nor sent.
+        $this->assertNull($provider->last_grant);
+        $this->assertNull($protocol->socket_args);
+    }
+
+    public function testAlwaysValidatesTheCertificate(): void
+    {
+        $application = $this->createApplication();
+        $this->createAuthorization($application, 'the-access-token', time() + 3600);
+
+        $protocol = new FakeImapServerProtocol(self::AUTHENTICATED_SESSION, $application->getID());
+        $this->openStorage($application, $protocol, null, ['novalidatecert' => true]);
+
+        $this->assertTrue($protocol->validateCert());
+    }
+
     public function testAcceptsTheProviderHostWhateverItsCase(): void
     {
         $application = $this->createApplication();

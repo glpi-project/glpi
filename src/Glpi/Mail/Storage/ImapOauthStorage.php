@@ -83,21 +83,25 @@ class ImapOauthStorage extends Imap
 
         $this->checkHost($application_id, $host);
 
+        // The access token must never be sent unencrypted.
+        $ssl = $params['ssl'] ?? false;
+        if (!is_string($ssl) || !in_array(strtolower($ssl), ['ssl', 'tls'], true)) {
+            throw new RuntimeException(__('the OAuth access tokens can only be sent over an SSL or TLS connection'));
+        }
+
         $token = $this->resolveAccessToken($application_id, $user);
 
         $this->has['flags'] = true;
 
+        // The `novalidatecert` option is ignored: the certificate of the provider is always validated,
+        // so that the access token cannot be captured by a man-in-the-middle.
         $protocol = $this->createProtocol($application_id);
-        if (array_key_exists('novalidatecert', $params)) {
-            $protocol->setNoValidateCert((bool) $params['novalidatecert']);
-        }
         $this->protocol = $protocol;
 
-        $ssl = $params['ssl'] ?? false;
         $protocol->connect(
             $host,
             isset($params['port']) && $params['port'] !== '' ? (int) $params['port'] : null,
-            is_string($ssl) ? $ssl : (bool) $ssl
+            $ssl
         );
         if (!$protocol->login($user, $token)) {
             throw new RuntimeException(sprintf(
