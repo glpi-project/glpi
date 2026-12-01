@@ -47,7 +47,6 @@ use Safe\DateTime;
 use function Safe\json_decode;
 use function Safe\json_encode;
 use function Safe\preg_match;
-use function Safe\preg_replace;
 
 /**
  * @since 10.0.0
@@ -676,7 +675,8 @@ class Agent extends CommonDBTM
      */
     private static function isValidHostname(string $name): bool
     {
-        return preg_match('/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/i', $name) === 1;
+        // A single terminal dot (absolute host name) is allowed.
+        return preg_match('/^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?$/i', $name) === 1;
     }
 
     /**
@@ -822,7 +822,13 @@ class Agent extends CommonDBTM
 
         switch ($request) {
             case self::ACTION_STATUS:
-                $data['answer'] = preg_replace('/status: /', '', $raw_content);
+                // Only keep the agent status line, never the rest of the response body.
+                $matches = [];
+                preg_match('/\Astatus: *([^\r\n]*)/', $raw_content, $matches);
+                $status = trim($matches[1] ?? '');
+                $data['answer'] = $status !== ''
+                    ? mb_substr($status, 0, 255)
+                    : __('Unknown');
                 break;
             case self::ACTION_INVENTORY:
                 $now = new DateTime();

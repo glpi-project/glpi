@@ -45,7 +45,9 @@ use Glpi\Inventory\MainAsset\GenericNetworkAsset;
 use Glpi\Inventory\MainAsset\GenericPrinterAsset;
 use Glpi\Tests\DbTestCase;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Response;
 use NetworkEquipment;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Safe\json_decode;
 
@@ -946,10 +948,14 @@ XML;
             'name'        => 'example.org',
             'entities_id' => $this->getTestRootEntity(only_id: true),
         ]);
-        $create_agent = function (string $name) use ($domain): \Agent {
+        $absolute_domain = $this->createItem(\Domain::class, [
+            'name'        => 'example.org.',
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+        $create_agent = function (string $name, ?\Domain $item_domain = null) use ($domain): \Agent {
             $agent = $this->createAgentWithAddress($name, '127.0.0.2', 62354);
             $this->createItem(\Domain_Item::class, [
-                'domains_id' => $domain->getID(),
+                'domains_id' => ($item_domain ?? $domain)->getID(),
                 'itemtype'   => Computer::class,
                 'items_id'   => $agent->fields['items_id'],
             ]);
@@ -973,6 +979,42 @@ XML;
         $this->assertSame(
             ['pc-01_lab.local', '127.0.0.2', 'pc-01_lab.local.example.org'],
             $create_agent('pc-01_lab.local')->guessAddresses()
+        );
+
+        // Absolute host names (with a terminal dot) are still used.
+        $this->assertSame(
+            ['pc-01.example.org.', '127.0.0.2'],
+            $create_agent('pc-01.example.org.')->guessAddresses()
+        );
+        $this->assertSame(
+            ['pc-01', '127.0.0.2', 'pc-01.example.org.'],
+            $create_agent('pc-01', $absolute_domain)->guessAddresses()
+        );
+    }
+
+    public static function agentStatusResponseProvider(): iterable
+    {
+        yield 'status line only' => ["status: waiting", 'waiting'];
+        yield 'status line with trailing newline' => ["status: waiting\n", 'waiting'];
+        yield 'status line followed by other content' => ["status: waiting\r\nextra response content\n<html>", 'waiting'];
+        yield 'no status line' => ["<html><body>internal page</body></html>", null];
+        yield 'status line not first' => ["some content\nstatus: waiting", null];
+        yield 'empty status value' => ["status:\r\nextra response content", null];
+        yield 'blank status value' => ["status:   \n", null];
+        yield 'empty body' => ['', null];
+    }
+
+    #[DataProvider('agentStatusResponseProvider')]
+    public function testHandleAgentStatusResponseOnlyKeepsStatusLine(string $body, ?string $expected): void
+    {
+        $this->assertSame(
+            ['answer' => $expected ?? __('Unknown')],
+            $this->callPrivateMethod(
+                new \Agent(),
+                'handleAgentResponse',
+                new Response(200, [], $body),
+                \Agent::ACTION_STATUS
+            )
         );
     }
 
