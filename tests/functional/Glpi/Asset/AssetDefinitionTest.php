@@ -42,7 +42,10 @@ use Glpi\Asset\Capacity\HasDocumentsCapacity;
 use Glpi\Asset\Capacity\HasInfocomCapacity;
 use Glpi\Asset\Capacity\IsInventoriableCapacity;
 use Glpi\Asset\CapacityConfig;
+use Glpi\Asset\CustomFieldDefinition;
+use Glpi\Asset\CustomFieldType\DropdownType;
 use Glpi\Dashboard\Grid;
+use Glpi\Dropdown\DropdownDefinition;
 use Glpi\Inventory\MainAsset\GenericAsset;
 use Glpi\Inventory\MainAsset\GenericNetworkAsset;
 use Glpi\Inventory\MainAsset\GenericPrinterAsset;
@@ -1032,5 +1035,133 @@ class AssetDefinitionTest extends DbTestCase
 
         $fields = array_keys($definition->getAllFields());
         $this->assertSame($expected, array_values(array_intersect($fields, $inventory_fields)));
+    }
+
+    public function testCustomFieldLinkedToInactiveCustomObjectIsNotAvailable(): void
+    {
+        $dropdown_definition = $this->initDropdownDefinition();
+        $linked_asset_definition = $this->initAssetDefinition();
+        $asset_definition = $this->initAssetDefinition();
+
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'linkeddropdown',
+            'label' => 'Linked dropdown',
+            'type' => DropdownType::class,
+            'itemtype' => $dropdown_definition->getDropdownClassName(),
+        ]);
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'linkedasset',
+            'label' => 'Linked asset',
+            'type' => DropdownType::class,
+            'itemtype' => $linked_asset_definition->getAssetClassName(),
+        ]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $fields = array_keys($definition->getAllFields());
+        $this->assertContains('custom_linkeddropdown', $fields);
+        $this->assertContains('custom_linkedasset', $fields);
+
+        // Deactivate the linked custom dropdown, the field linked to the active custom asset remains available
+        $this->updateItem(DropdownDefinition::class, $dropdown_definition->getID(), ['is_active' => 0]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $fields = array_keys($definition->getAllFields());
+        $this->assertNotContains('custom_linkeddropdown', $fields);
+        $this->assertContains('custom_linkedasset', $fields);
+
+        // Deactivate the linked custom asset
+        $this->updateItem(AssetDefinition::class, $linked_asset_definition->getID(), ['is_active' => 0]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $fields = array_keys($definition->getAllFields());
+        $this->assertNotContains('custom_linkeddropdown', $fields);
+        $this->assertNotContains('custom_linkedasset', $fields);
+        $this->assertCount(0, $definition->getCustomFieldDefinitions());
+    }
+
+    public function testFieldsDisplayOfFieldLinkedToInactiveCustomObjectIsKept(): void
+    {
+        $dropdown_definition = $this->initDropdownDefinition();
+        $asset_definition = $this->initAssetDefinition();
+
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'linkeddropdown',
+            'label' => 'Linked dropdown',
+            'type' => DropdownType::class,
+            'itemtype' => $dropdown_definition->getDropdownClassName(),
+        ]);
+
+        // Layout saved while the linked custom dropdown is active
+        $this->updateItem(
+            AssetDefinition::class,
+            $asset_definition->getID(),
+            [
+                'fields_display' => ['name', 'custom_linkeddropdown', 'serial'],
+                'field_options'  => ['custom_linkeddropdown' => ['full_width' => '1']],
+            ],
+            ['fields_display', 'field_options']
+        );
+
+        // Layout saved from the UI while the linked custom dropdown is inactive: the field is not submitted
+        $this->updateItem(DropdownDefinition::class, $dropdown_definition->getID(), ['is_active' => 0]);
+        $this->updateItem(
+            AssetDefinition::class,
+            $asset_definition->getID(),
+            [
+                'fields_display' => ['serial', 'name'],
+            ],
+            ['fields_display']
+        );
+
+        $this->updateItem(DropdownDefinition::class, $dropdown_definition->getID(), ['is_active' => 1]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $this->assertEquals(
+            [
+                ['key' => 'serial', 'order' => 0, 'field_options' => []],
+                ['key' => 'name', 'order' => 1, 'field_options' => []],
+                ['key' => 'custom_linkeddropdown', 'order' => 2, 'field_options' => ['full_width' => '1']],
+            ],
+            $definition->getDecodedFieldsField()
+        );
+        $this->assertContains('custom_linkeddropdown', $definition->getFieldOrder());
+    }
+
+    public function testFieldsDisplayOfFieldLinkedToInactiveCustomObjectIsKeptWithDefaultLayout(): void
+    {
+        $dropdown_definition = $this->initDropdownDefinition();
+        $asset_definition = $this->initAssetDefinition();
+
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'linkeddropdown',
+            'label' => 'Linked dropdown',
+            'type' => DropdownType::class,
+            'itemtype' => $dropdown_definition->getDropdownClassName(),
+        ]);
+
+        // Layout never customized, then saved from the UI while the linked custom dropdown is inactive
+        $this->updateItem(DropdownDefinition::class, $dropdown_definition->getID(), ['is_active' => 0]);
+        $this->updateItem(
+            AssetDefinition::class,
+            $asset_definition->getID(),
+            [
+                'fields_display' => ['name', 'serial'],
+            ],
+            ['fields_display']
+        );
+
+        $this->updateItem(DropdownDefinition::class, $dropdown_definition->getID(), ['is_active' => 1]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $this->assertSame(['name', 'serial', 'custom_linkeddropdown'], $definition->getFieldOrder());
     }
 }
