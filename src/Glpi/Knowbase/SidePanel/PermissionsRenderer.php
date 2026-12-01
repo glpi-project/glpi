@@ -191,7 +191,7 @@ final class PermissionsRenderer implements RendererInterface
      */
     private function formatGroupEntry(array $data): array
     {
-        $entities_id = $data['entities_id'] !== null ? (int) $data['entities_id'] : null;
+        $entities_id = !$data['no_entity_restriction'] && $data['entities_id'] !== null ? (int) $data['entities_id'] : null;
         $entity_name = $entities_id !== null
             ? Dropdown::getDropdownName('glpi_entities', $entities_id)
             : null;
@@ -235,7 +235,7 @@ final class PermissionsRenderer implements RendererInterface
      */
     private function formatProfileEntry(array $data): array
     {
-        $entities_id = $data['entities_id'] !== null ? (int) $data['entities_id'] : null;
+        $entities_id = !$data['no_entity_restriction'] && $data['entities_id'] !== null ? (int) $data['entities_id'] : null;
         $entity_name = $entities_id !== null
             ? Dropdown::getDropdownName('glpi_entities', $entities_id)
             : null;

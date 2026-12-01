@@ -46,6 +46,8 @@ use Glpi\Knowbase\EditorAction;
 use Glpi\Knowbase\EditorActionType;
 use Glpi\Search\Provider\SQLProvider;
 use Glpi\Tests\DbTestCase;
+use Group;
+use Group_KnowbaseItem;
 use InvalidArgumentException;
 use KnowbaseItem;
 use KnowbaseItem_Comment;
@@ -141,7 +143,7 @@ class KnowbaseItemTest extends DbTestCase
         );
 
         //add an entity
-        $kbe = new \Entity_KnowbaseItem();
+        $kbe = new Entity_KnowbaseItem();
         $this->assertGreaterThan(
             0,
             (int) $kbe->add([
@@ -158,7 +160,7 @@ class KnowbaseItemTest extends DbTestCase
                 'name'   => 'KB group',
             ])
         );
-        $kbg = new \Group_KnowbaseItem();
+        $kbg = new Group_KnowbaseItem();
         $this->assertGreaterThan(
             0,
             (int) $kbg->add([
@@ -194,8 +196,8 @@ class KnowbaseItemTest extends DbTestCase
             $comment->getTable(),
             \KnowbaseItem_Revision::getTable(),
             KnowbaseItem_User::getTable(),
-            \Entity_KnowbaseItem::getTable(),
-            \Group_KnowbaseItem::getTable(),
+            Entity_KnowbaseItem::getTable(),
+            Group_KnowbaseItem::getTable(),
             \KnowbaseItem_Profile::getTable(),
             \KnowbaseItem_Item::getTable(),
         ];
@@ -912,7 +914,7 @@ HTML,
                 'begin_date'  => $dates['begin_date'],
                 'end_date'    => $dates['end_date'],
             ]);
-            $this->createItem(\Entity_KnowbaseItem::class, [
+            $this->createItem(Entity_KnowbaseItem::class, [
                 'knowbaseitems_id' => $articles[$key]->getID(),
                 'entities_id'      => $entity,
                 'is_recursive'     => 1,
@@ -1141,7 +1143,7 @@ HTML,
             'entities_id' => $entity,
             '_parents'    => [$parent->getID()],
         ]);
-        $this->createItem(\Entity_KnowbaseItem::class, [
+        $this->createItem(Entity_KnowbaseItem::class, [
             'knowbaseitems_id' => $parent->getID(),
             'entities_id'      => $entity,
             'is_recursive'     => 1,
@@ -1197,13 +1199,13 @@ HTML,
                 'begin_date'  => $dates['begin_date'],
                 'end_date'    => $dates['end_date'],
             ]);
-            $this->createItem(\Entity_KnowbaseItem::class, [
+            $this->createItem(Entity_KnowbaseItem::class, [
                 'knowbaseitems_id' => $children[$key]->getID(),
                 'entities_id'      => $entity,
                 'is_recursive'     => 1,
             ]);
         }
-        $this->createItem(\Entity_KnowbaseItem::class, [
+        $this->createItem(Entity_KnowbaseItem::class, [
             'knowbaseitems_id' => $parent->getID(),
             'entities_id'      => $entity,
             'is_recursive'     => 1,
@@ -1243,7 +1245,7 @@ HTML,
             '_parents'    => [$parent->getID()],
         ]);
         foreach ([$parent->getID(), $child->getID()] as $article_id) {
-            $this->createItem(\Entity_KnowbaseItem::class, [
+            $this->createItem(Entity_KnowbaseItem::class, [
                 'knowbaseitems_id' => $article_id,
                 'entities_id'      => $entity,
                 'is_recursive'     => 1,
@@ -1290,7 +1292,7 @@ HTML,
             'entities_id' => $entity,
             '_parents'    => [$mid->getID()],
         ]);
-        $this->createItem(\Entity_KnowbaseItem::class, [
+        $this->createItem(Entity_KnowbaseItem::class, [
             'knowbaseitems_id' => $grandchild->getID(),
             'entities_id'      => $entity,
             'is_recursive'     => 1,
@@ -1606,7 +1608,7 @@ HTML,
             'entities_id' => $entity,
             '_parents'    => [$mid2->getID()],
         ]);
-        $this->createItem(\Entity_KnowbaseItem::class, [
+        $this->createItem(Entity_KnowbaseItem::class, [
             'knowbaseitems_id' => $leaf->getID(),
             'entities_id'      => $entity,
             'is_recursive'     => 1,
@@ -1658,7 +1660,7 @@ HTML,
             'entities_id' => $entity,
             '_parents'    => [$branch1->getID(), $branch2->getID()],
         ]);
-        $this->createItem(\Entity_KnowbaseItem::class, [
+        $this->createItem(Entity_KnowbaseItem::class, [
             'knowbaseitems_id' => $leaf->getID(),
             'entities_id'      => $entity,
             'is_recursive'     => 1,
@@ -1700,7 +1702,7 @@ HTML,
             'entities_id' => $entity,
             'end_date'    => date('Y-m-d H:i:s', strtotime('-1 year')),
         ]);
-        $this->createItem(\Entity_KnowbaseItem::class, [
+        $this->createItem(Entity_KnowbaseItem::class, [
             'knowbaseitems_id' => $mid->getID(),
             'entities_id'      => $entity,
             'is_recursive'     => 1,
@@ -1713,7 +1715,7 @@ HTML,
             'entities_id' => $entity,
             '_parents'    => [$mid->getID()],
         ]);
-        $this->createItem(\Entity_KnowbaseItem::class, [
+        $this->createItem(Entity_KnowbaseItem::class, [
             'knowbaseitems_id' => $leaf->getID(),
             'entities_id'      => $entity,
             'is_recursive'     => 1,
@@ -2566,7 +2568,7 @@ HTML,
                 'name'  => 'Test kb clone',
             ])
         );
-        $kbentity = new \Entity_KnowbaseItem();
+        $kbentity = new Entity_KnowbaseItem();
         $this->assertGreaterThan(
             0,
             $kbentity->add([
@@ -2643,7 +2645,7 @@ HTML,
 
         //check relations
         $relations = [
-            \Entity_KnowbaseItem::class => 1,
+            Entity_KnowbaseItem::class => 1,
             \KnowbaseItem_Item::class => 1,
         ];
 
@@ -2883,7 +2885,7 @@ HTML,
                 'answer'   => $name,
                 'is_faq'   => true,
             ] + $fields, ['begin_date', 'end_date']);
-            $this->createItem(\Entity_KnowbaseItem::class, [
+            $this->createItem(Entity_KnowbaseItem::class, [
                 'knowbaseitems_id' => $kb_item->getID(),
                 'entities_id'      => 0,
                 'is_recursive'     => 1,
@@ -2921,7 +2923,7 @@ HTML,
                 'answer' => $name,
                 'is_faq' => true,
             ] + $fields, ['end_date']);
-            $this->createItem(\Entity_KnowbaseItem::class, [
+            $this->createItem(Entity_KnowbaseItem::class, [
                 'knowbaseitems_id' => $kb_item->getID(),
                 'entities_id'      => 0,
                 'is_recursive'     => 1,
@@ -3156,7 +3158,7 @@ HTML,
         $parent = new KnowbaseItem();
         $parent_id = (int) $parent->add(['name' => 'Section', 'answer' => '', 'users_id' => $glpi_user]);
         // grant the parent to the user's active entity
-        (new \Entity_KnowbaseItem())->add([
+        (new Entity_KnowbaseItem())->add([
             'knowbaseitems_id' => $parent_id, 'entities_id' => $entity, 'is_recursive' => 1,
         ]);
 
@@ -3171,7 +3173,7 @@ HTML,
         $this->assertContains($child_id, $visible_ids, 'child visible via ancestor');
 
         // remove the parent grant -> child no longer visible
-        $ekb = new \Entity_KnowbaseItem();
+        $ekb = new Entity_KnowbaseItem();
         $ekb->getFromDBByCrit(['knowbaseitems_id' => $parent_id]);
         $ekb->delete(['id' => $ekb->getID()], true);
 
@@ -4389,7 +4391,7 @@ HTML,
             'users_id'    => $glpi_user,
             'entities_id' => $entity,
         ]);
-        $this->createItem(\Entity_KnowbaseItem::class, [
+        $this->createItem(Entity_KnowbaseItem::class, [
             'knowbaseitems_id' => $shared->getID(),
             'entities_id'      => $entity,
             'is_recursive'     => 1,
@@ -4470,7 +4472,7 @@ HTML,
         ]);
         // All the anonymous branch checks on its own.
         foreach ([$faq, $not_faq] as $item) {
-            $this->createItem(\Entity_KnowbaseItem::class, [
+            $this->createItem(Entity_KnowbaseItem::class, [
                 'knowbaseitems_id' => $item->getID(),
                 'entities_id'      => 0,
                 'is_recursive'     => 1,
@@ -4512,7 +4514,7 @@ HTML,
                 'begin_date' => $begin === null ? null : date('Y-m-d H:i:s', strtotime($begin)),
                 'end_date'   => $end === null ? null : date('Y-m-d H:i:s', strtotime($end)),
             ]);
-            $this->createItem(\Entity_KnowbaseItem::class, [
+            $this->createItem(Entity_KnowbaseItem::class, [
                 'knowbaseitems_id' => $articles[$key]->getID(),
                 'entities_id'      => 0,
                 'is_recursive'     => 1,
@@ -4568,7 +4570,7 @@ HTML,
             'users_id'    => $glpi_user,
             'entities_id' => $entity,
         ]);
-        $this->createItem(\Entity_KnowbaseItem::class, [
+        $this->createItem(Entity_KnowbaseItem::class, [
             'knowbaseitems_id' => $article->getID(),
             'entities_id'      => $entity,
             'is_recursive'     => 1,
@@ -4674,7 +4676,7 @@ HTML,
             'is_faq'   => 0,
             'users_id' => $glpi_user,
         ]);
-        $this->createItem(\Entity_KnowbaseItem::class, [
+        $this->createItem(Entity_KnowbaseItem::class, [
             'knowbaseitems_id' => $not_faq->getID(),
             'entities_id'      => 0,
             'is_recursive'     => 1,
@@ -4846,7 +4848,7 @@ HTML,
             'entities_id'  => $this->getTestRootEntity(only_id: true),
             'illustration' => 'antivirus',
         ]);
-        $this->createItem(\Entity_KnowbaseItem::class, [
+        $this->createItem(Entity_KnowbaseItem::class, [
             'knowbaseitems_id' => $article->getID(),
             'entities_id'      => 0,
             'is_recursive'     => 1,
@@ -5113,6 +5115,50 @@ HTML,
                 json_decode((string) $dup_response->getContent(), true)
             );
             $this->assertEmpty($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? []);
+        }
+    }
+
+    public function testLegacyUnrestrictedPermissionAndRootScope(): void
+    {
+        $this->login();
+        $this->setEntity(0, true);
+
+        $kb = $this->createItem(KnowbaseItem::class, [
+            'name'        => 'KB permission scope ' . $this->getUniqueString(),
+            'answer'      => 'Content',
+            'entities_id' => 0,
+        ]);
+        $group = $this->createItem(Group::class, ['name' => 'KB perm group ' . $this->getUniqueString()]);
+
+        foreach (
+            [
+                [Group::class, Group_KnowbaseItem::class, 'groups_id', $group->getID()],
+                [Profile::class, KnowbaseItem_Profile::class, 'profiles_id', getItemByTypeName(Profile::class, 'Admin', true)],
+            ] as [$type, $relation_type, $target_field, $target_id]
+        ) {
+            $this->createItem($relation_type, [
+                'knowbaseitems_id'      => $kb->getID(),
+                $target_field           => $target_id,
+                'entities_id'           => 0,
+                'no_entity_restriction' => 1,
+            ]);
+
+            $payload = [
+                'knowbaseitems_id' => $kb->getID(),
+                '_type'            => $type,
+                $target_field      => $target_id,
+            ];
+
+            $controller = new AddPermissionController();
+            $duplicate = $controller(Request::create('/Knowbase/AddPermission', 'POST', $payload + ['entities_id' => -1]));
+            $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $duplicate->getStatusCode());
+            $this->assertSame(
+                ['message' => 'This target already exists for this article.'],
+                json_decode((string) $duplicate->getContent(), true)
+            );
+
+            $root = $controller(Request::create('/Knowbase/AddPermission', 'POST', $payload + ['entities_id' => 0]));
+            $this->assertSame(Response::HTTP_OK, $root->getStatusCode());
         }
     }
 }

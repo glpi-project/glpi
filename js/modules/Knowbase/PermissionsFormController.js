@@ -136,6 +136,16 @@ export class GlpiKnowbasePermissionsFormController
         const response = await post('Knowbase/PermissionSubvisibility', params);
         const html = await response.text();
         $(this.#advancedContent).html(html); // jQuery is needed here to run scripts
+
+        const entityDropdown = this.#advancedContent.querySelector('select[name="entities_id"]');
+        const childEntitiesField = this.#advancedContent.querySelector('[data-glpi-child-entities-field]');
+        if (entityDropdown && childEntitiesField) {
+            const updateChildEntities = () => {
+                childEntitiesField.classList.toggle('d-none', entityDropdown.value === '-1');
+            };
+            $(entityDropdown).on('change', updateChildEntities);
+            updateChildEntities();
+        }
     }
 
     /**

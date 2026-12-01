@@ -3241,7 +3241,7 @@ CREATE TABLE `glpi_groups_knowbaseitems` (
   `is_recursive` tinyint NOT NULL DEFAULT '0',
   `no_entity_restriction` tinyint NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unicity` (`knowbaseitems_id`,`groups_id`,`entities_id`),
+  UNIQUE KEY `unicity_with_scope` (`knowbaseitems_id`,`groups_id`,`entities_id`,`no_entity_restriction`),
   KEY `groups_id` (`groups_id`),
   KEY `entities_id` (`entities_id`),
   KEY `is_recursive` (`is_recursive`)
@@ -4234,7 +4234,7 @@ CREATE TABLE `glpi_knowbaseitems_profiles` (
   `is_recursive` tinyint NOT NULL DEFAULT '0',
   `no_entity_restriction` tinyint NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unicity` (`knowbaseitems_id`,`profiles_id`,`entities_id`),
+  UNIQUE KEY `unicity_with_scope` (`knowbaseitems_id`,`profiles_id`,`entities_id`,`no_entity_restriction`),
   KEY `profiles_id` (`profiles_id`),
   KEY `entities_id` (`entities_id`),
   KEY `is_recursive` (`is_recursive`)
