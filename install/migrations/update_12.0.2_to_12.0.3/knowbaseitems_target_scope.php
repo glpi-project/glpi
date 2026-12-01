@@ -34,12 +34,12 @@
 
 /** @var Migration $migration */
 
-foreach (
-    [
-        'glpi_groups_knowbaseitems'   => 'groups_id',
-        'glpi_knowbaseitems_profiles' => 'profiles_id',
-    ] as $table => $target_field
-) {
+$target_fields = [
+    'glpi_groups_knowbaseitems'   => 'groups_id',
+    'glpi_knowbaseitems_profiles' => 'profiles_id',
+];
+
+foreach ($target_fields as $table => $target_field) {
     $migration->dropKey($table, 'unicity');
     $migration->addKey(
         $table,

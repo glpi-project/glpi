@@ -48,11 +48,23 @@ export class KnowbaseItemPage extends GlpiPage
     private _readModeCommentBubbleHelper: ReadModeCommentBubbleHelper | null = null;
 
     public readonly aside_resizer: Locator;
+    public readonly permission_target_dropdown: Locator;
+    public readonly permission_advanced_options_button: Locator;
+    public readonly permission_advanced_content: Locator;
+    public readonly permission_entity_dropdown: Locator;
+    public readonly permission_child_entities_label: Locator;
 
     public constructor(page: Page)
     {
         super(page);
         this.aside_resizer = this.aside.getByRole('separator', { name: 'Resize articles list' });
+
+        const visibility_modal = this.getVisibilityModal();
+        this.permission_target_dropdown = this.getDropdownByLabel('Add access for', visibility_modal);
+        this.permission_advanced_options_button = visibility_modal.getByRole('button', { name: 'Show advanced options' });
+        this.permission_advanced_content = visibility_modal.getByTestId('advanced-content');
+        this.permission_entity_dropdown = this.getDropdownByLabel('Entity', this.permission_advanced_content);
+        this.permission_child_entities_label = this.permission_advanced_content.getByText('Child entities', { exact: true });
     }
 
     public get editor(): TipTapEditorHelper
@@ -707,6 +719,11 @@ export class KnowbaseItemPage extends GlpiPage
     {
         await this.articleActionsMenu.click();
         await this.getButton('Permissions').click();
+    }
+
+    public async doShowPermissionAdvancedOptions(): Promise<void>
+    {
+        await this.permission_advanced_options_button.click();
     }
 
     public getVisibilityModal(): Locator

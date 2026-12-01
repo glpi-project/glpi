@@ -52,6 +52,7 @@ use InvalidArgumentException;
 use KnowbaseItem;
 use KnowbaseItem_Comment;
 use KnowbaseItem_KnowbaseItem;
+use KnowbaseItem_Profile;
 use KnowbaseItem_User;
 use KnowbaseItemTranslation;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -153,7 +154,7 @@ class KnowbaseItemTest extends DbTestCase
         );
 
         //add a group
-        $group = new \Group();
+        $group = new Group();
         $this->assertGreaterThan(
             0,
             (int) $group->add([
@@ -171,7 +172,7 @@ class KnowbaseItemTest extends DbTestCase
 
         //add a profile
         $profiles_id = getItemByTypeName('Profile', 'Admin', true);
-        $kbp = new \KnowbaseItem_Profile();
+        $kbp = new KnowbaseItem_Profile();
         $this->assertGreaterThan(
             0,
             (int) $kbp->add([
@@ -198,7 +199,7 @@ class KnowbaseItemTest extends DbTestCase
             KnowbaseItem_User::getTable(),
             Entity_KnowbaseItem::getTable(),
             Group_KnowbaseItem::getTable(),
-            \KnowbaseItem_Profile::getTable(),
+            KnowbaseItem_Profile::getTable(),
             \KnowbaseItem_Item::getTable(),
         ];
 
@@ -1990,7 +1991,7 @@ HTML,
         ]);
 
         // Target group
-        $group = new \Group();
+        $group = new Group();
         $postonly_group = (int) $group->add([
             'name' => 'Post-only group',
             'entities_id' => getItemByTypeName("Entity", "_test_root_entity", true),
@@ -2318,7 +2319,7 @@ HTML,
                 '_visibility' => [
                     'entities_id' => -1,
                     'is_recursive' => 1,
-                    '_type' => \Group::class,
+                    '_type' => Group::class,
                     'groups_id' => $group_a,
                 ],
             ],
@@ -2332,7 +2333,7 @@ HTML,
                 '_visibility' => [
                     'entities_id' => -1,
                     'is_recursive' => 1,
-                    '_type' => \Group::class,
+                    '_type' => Group::class,
                     'groups_id' => $group_b,
                 ],
             ],
@@ -2529,7 +2530,7 @@ HTML,
             '_visibility'  => [
                 'entities_id'  => -1,
                 'is_recursive' => 1,
-                '_type'        => \Group::class,
+                '_type'        => Group::class,
                 'groups_id'    => $parent_group->getID(),
             ],
         ]);

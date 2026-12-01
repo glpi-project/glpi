@@ -218,21 +218,16 @@ test('Child entities is hidden for unrestricted Group and Profile permissions', 
     await kb.goto(id);
     await kb.doOpenVisibilityModal();
 
-    const modal = kb.getVisibilityModal();
-    const advanced = modal.getByTestId('advanced-content');
-    const entityDropdown = kb.getDropdownByLabel('Entity', advanced);
-    const childEntities = advanced.getByText('Child entities', { exact: true });
-
     for (const target of ['Group', 'Profile']) {
-        await kb.doSetDropdownValue(kb.getDropdownByLabel('Add access for'), target);
-        await modal.getByRole('button', { name: 'Show advanced options' }).click();
-        await expect(childEntities).toBeVisible();
+        await kb.doSetDropdownValue(kb.permission_target_dropdown, target);
+        await kb.doShowPermissionAdvancedOptions();
+        await expect(kb.permission_child_entities_label).toBeVisible();
 
-        await kb.doSetDropdownValue(entityDropdown, 'No restriction');
-        await expect(childEntities).toBeHidden();
+        await kb.doSetDropdownValue(kb.permission_entity_dropdown, 'No restriction');
+        await expect(kb.permission_child_entities_label).toBeHidden();
 
-        await kb.doSearchAndClickDropdownValue(entityDropdown, getWorkerEntityName());
-        await expect(childEntities).toBeVisible();
+        await kb.doSearchAndClickDropdownValue(kb.permission_entity_dropdown, getWorkerEntityName());
+        await expect(kb.permission_child_entities_label).toBeVisible();
     }
 });
 
