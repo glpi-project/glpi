@@ -141,7 +141,7 @@
             $('#TranslationModal{{ rand }} select[name=language]').val('').trigger('change');
 
             $('#translation-modal-button-icon{{ rand }}').attr('class', '').addClass('ti ti-plus');
-            $('#translation-modal-button-text{{ rand }}').text("{{ __("Add") }}");
+            $('#translation-modal-button-text{{ rand }}').text("{{ __("Add")|e('js') }}");
         });
 
         $('.edit-translation').on('click', (e) => {
