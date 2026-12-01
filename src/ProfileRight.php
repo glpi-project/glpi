@@ -70,6 +70,8 @@ class ProfileRight extends CommonDBChild
         unset($input['id']);
 
         $input = $new_item->prepareInputForClone($input);
+        // Written below without CommonDBTM::add(): apply the same filter as prepareInputForAdd().
+        $input['rights'] = self::removeRightsNotHeldByCurrentUser($input['name'], (int) $input['rights'], 0);
 
         $DB->updateOrInsert(static::getTable(), $input, [
             'name' => $input['name'],

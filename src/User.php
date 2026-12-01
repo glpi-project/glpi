@@ -1119,6 +1119,24 @@ class User extends CommonDBTM implements TreeBrowseInterface
                 // Default right as dynamic. If dynamic rights are set it will disappear.
                 $affectation['is_dynamic'] = 1;
                 $affectation['is_default_profile'] = 1;
+
+                // The default profile is granted on behalf of the creating user:
+                // it must not have more rights than their own.
+                if (
+                    $profile
+                    && Session::getLoginUserID() !== false
+                    && !Session::isCron()
+                    && !Session::isInventory()
+                    && !Session::isRightChecksDisabled()
+                    && !Profile::currentUserHaveMoreRightThan([$profile])
+                ) {
+                    Session::addMessageAfterRedirect(
+                        __s('The default profile has more rights than yours, it has not been assigned.'),
+                        false,
+                        WARNING
+                    );
+                    $profile = 0;
+                }
             }
 
             if ($profile) {
