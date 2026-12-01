@@ -30,6 +30,9 @@
  * ---------------------------------------------------------------------
  */
 
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { JSDOM } from 'jsdom';
 import * as common from '/js/common.js';
 
 describe('Common', () => {
@@ -39,6 +42,36 @@ describe('Common', () => {
 
     afterEach(() => {
         window.AjaxMock.end();
+    });
+
+    it('schedules tooltip initialization on the document window', async () => {
+        const require = createRequire(import.meta.url);
+        const jquery_source = readFileSync(require.resolve('jquery'), 'utf8');
+        const common_source = readFileSync(require.resolve('../../js/common.js'), 'utf8');
+        const { window: tooltip_window } = new JSDOM('<button data-bs-toggle="tooltip"></button>', {
+            runScripts: 'outside-only',
+        });
+        const host_timeout = vi.fn();
+        const init_tooltip = vi.fn();
+
+        try {
+            tooltip_window.eval(jquery_source);
+            tooltip_window.bootstrap = {
+                Tooltip: class {
+                    constructor() {
+                        init_tooltip();
+                    }
+                },
+            };
+            // Model a test runner that exposes the host timer as the global setTimeout.
+            tooltip_window.Function('setTimeout', common_source)(host_timeout);
+            await new Promise((resolve) => tooltip_window.$(resolve));
+
+            expect(host_timeout).not.toHaveBeenCalled();
+            await vi.waitFor(() => expect(init_tooltip).toHaveBeenCalledOnce());
+        } finally {
+            tooltip_window.close();
+        }
     });
 
     it('markCheckboxes', async () => {

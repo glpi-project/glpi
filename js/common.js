@@ -1374,10 +1374,8 @@ $(
             }
         );
 
-        // init tooltips after a little time on dom load
-        setTimeout(function() {
-            initTooltips();
-        }, 50);
+        // Use the document window so closing it cancels the pending tooltip initialization.
+        document.defaultView.setTimeout(initTooltips, 50);
     }
 );
 
