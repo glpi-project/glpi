@@ -49,7 +49,7 @@
         "gettext.js": "^2.0.3",
         "gridstack": "^12.6.0",
         "html5sortable": "^0.14.0",
-        "jquery": "^3.7.1",
+        "jquery": "^4.1.0",
         "jquery-migrate": "^3.6.0",
         "jquery-ui": "^1.14.2",
         "leaflet": "^1.9.4",
