@@ -79,9 +79,12 @@ export class Select2Page extends GlpiPage
      */
     public async assertHighlightedOptionIsAnnounced(previous_id: string | null = null): Promise<string>
     {
+        if (previous_id !== null) {
+            // Wait for the highlight to move before reading the announced option
+            await expect(this.focused_element).not.toHaveAttribute('aria-activedescendant', previous_id);
+        }
         await expect(this.focused_element).toHaveAttribute('aria-activedescendant', /.+/);
         const active_id = await this.focused_element.getAttribute('aria-activedescendant') ?? '';
-        expect(active_id).not.toBe(previous_id);
 
         // eslint-disable-next-line playwright/no-raw-locators
         const active_option = this.page.locator(`[id="${active_id}"]`);
