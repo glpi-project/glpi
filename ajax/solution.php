@@ -62,6 +62,9 @@ $template = new SolutionTemplate();
 if (!$template->getFromDB($solutiontemplates_id)) {
     throw new BadRequestHttpException("Unable to load template: $solutiontemplates_id");
 }
+if (Session::haveAccessToEntity($template->getEntityID(), $template->isRecursive()) === false) {
+    throw new AccessDeniedHttpException();
+}
 
 if ($parents_id > 0 && !empty($parents_itemtype) && is_a($parents_itemtype, CommonITILObject::class, true)) {
     // Load parent item
