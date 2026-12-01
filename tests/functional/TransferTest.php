@@ -1600,12 +1600,14 @@ class TransferTest extends DbTestCase
 
     public static function transferCertificatesOfCopiedItemProvider(): iterable
     {
-        yield 'certificate copied' => [false];
-        yield 'certificate found in destination entity' => [true];
+        yield 'certificate copied' => [false, 1];
+        yield 'certificate found in destination entity' => [true, 1];
+        // Both certificates resolve to the same one in destination entity
+        yield 'certificates with the same name' => [false, 2];
     }
 
     #[DataProvider('transferCertificatesOfCopiedItemProvider')]
-    public function testTransferCertificatesOfCopiedItem(bool $exists_in_destination): void
+    public function testTransferCertificatesOfCopiedItem(bool $exists_in_destination, int $certificates_count): void
     {
         $this->login();
 
@@ -1636,16 +1638,19 @@ class TransferTest extends DbTestCase
             ]);
         }
 
-        $certificate = $this->createItem(Certificate::class, [
-            'name'         => 'peripheral certificate',
-            'entities_id'  => $source_entity,
-            'is_recursive' => 0,
-        ]);
-        $this->createItem(Certificate_Item::class, [
-            'certificates_id' => $certificate->getID(),
-            'itemtype'        => \Peripheral::class,
-            'items_id'        => $peripheral->getID(),
-        ]);
+        $certificates = [];
+        for ($i = 0; $i < $certificates_count; $i++) {
+            $certificates[] = $this->createItem(Certificate::class, [
+                'name'         => 'peripheral certificate',
+                'entities_id'  => $source_entity,
+                'is_recursive' => 0,
+            ]);
+            $this->createItem(Certificate_Item::class, [
+                'certificates_id' => end($certificates)->getID(),
+                'itemtype'        => \Peripheral::class,
+                'items_id'        => $peripheral->getID(),
+            ]);
+        }
 
         $existing_certificate = null;
         if ($exists_in_destination) {
@@ -1678,7 +1683,7 @@ class TransferTest extends DbTestCase
         $new_peripheral_id = $connection->fields['items_id_peripheral'];
         $this->assertNotEquals($peripheral->getID(), $new_peripheral_id);
 
-        // Peripheral copy is linked to a certificate of the destination entity
+        // Peripheral copy is linked to a single certificate of the destination entity
         $certificate_item = new Certificate_Item();
         $this->assertTrue($certificate_item->getFromDBByCrit([
             'itemtype' => \Peripheral::class,
@@ -1686,19 +1691,109 @@ class TransferTest extends DbTestCase
         ]));
         $new_certificate = new Certificate();
         $this->assertTrue($new_certificate->getFromDB($certificate_item->fields['certificates_id']));
-        $this->assertNotEquals($certificate->getID(), $new_certificate->getID());
         $this->assertEquals($destination_entity, $new_certificate->fields['entities_id']);
         if ($existing_certificate !== null) {
             $this->assertEquals($existing_certificate->getID(), $new_certificate->getID());
         }
 
-        // Original peripheral keeps its certificate, in source entity
-        $this->assertTrue($certificate->getFromDB($certificate->getID()));
-        $this->assertEquals($source_entity, $certificate->fields['entities_id']);
-        $this->assertEquals(1, countElementsInTable(Certificate_Item::getTable(), [
-            'certificates_id' => $certificate->getID(),
-            'itemtype'        => \Peripheral::class,
-            'items_id'        => $peripheral->getID(),
+        // Original peripheral keeps its certificates, in source entity
+        foreach ($certificates as $certificate) {
+            $this->assertNotEquals($certificate->getID(), $new_certificate->getID());
+            $this->assertTrue($certificate->getFromDB($certificate->getID()));
+            $this->assertEquals($source_entity, $certificate->fields['entities_id']);
+            $this->assertEquals(1, countElementsInTable(Certificate_Item::getTable(), [
+                'certificates_id' => $certificate->getID(),
+                'itemtype'        => \Peripheral::class,
+                'items_id'        => $peripheral->getID(),
+            ]));
+        }
+    }
+
+    public static function transferSupplierContactsOfCopiedSupplierProvider(): iterable
+    {
+        yield 'contacts kept' => [true];
+        yield 'contacts not kept' => [false];
+    }
+
+    #[DataProvider('transferSupplierContactsOfCopiedSupplierProvider')]
+    public function testTransferSupplierContactsOfCopiedSupplier(bool $keep_contact): void
+    {
+        $this->login();
+
+        $source_entity = $this->getTestRootEntity(only_id: true);
+        $destination_entity = (int) getItemByTypeName('Entity', '_test_child_2', true);
+
+        $supplier = $this->createItem(\Supplier::class, [
+            'name'         => 'shared supplier',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $contact = $this->createItem(\Contact::class, [
+            'name'         => 'supplier contact',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $this->createItem(\Contact_Supplier::class, [
+            'contacts_id'  => $contact->getID(),
+            'suppliers_id' => $supplier->getID(),
+        ]);
+
+        // Supplier is also used by a computer that is not transferred: it will be copied
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'computer to transfer',
+            'entities_id' => $source_entity,
+        ]);
+        $other_computer = $this->createItem(Computer::class, [
+            'name'        => 'computer kept in source entity',
+            'entities_id' => $source_entity,
+        ]);
+        foreach ([$computer, $other_computer] as $supplied_computer) {
+            $this->createItem(\Infocom::class, [
+                'itemtype'     => Computer::class,
+                'items_id'     => $supplied_computer->getID(),
+                'suppliers_id' => $supplier->getID(),
+            ]);
+        }
+
+        $this->updateItem(\Transfer::class, 1, [
+            'keep_infocom'  => 1,
+            'keep_supplier' => 1,
+            'keep_contact'  => (int) $keep_contact,
+        ]);
+
+        $transfer = new \Transfer();
+        $this->assertTrue($transfer->getFromDB(1));
+        $transfer->moveItems(
+            [Computer::class => [$computer->getID() => $computer->getID()]],
+            $destination_entity,
+            $transfer->fields
+        );
+
+        $infocom = new \Infocom();
+        $this->assertTrue($infocom->getFromDBByCrit([
+            'itemtype' => Computer::class,
+            'items_id' => $computer->getID(),
+        ]));
+        $new_supplier_id = $infocom->fields['suppliers_id'];
+        $this->assertNotEquals($supplier->getID(), $new_supplier_id);
+
+        // Supplier copy is linked to a copy of the contact, if contacts are kept
+        $contact_supplier = new \Contact_Supplier();
+        if ($keep_contact) {
+            $this->assertTrue($contact_supplier->getFromDBByCrit(['suppliers_id' => $new_supplier_id]));
+            $this->assertNotEquals($contact->getID(), $contact_supplier->fields['contacts_id']);
+        } else {
+            $this->assertEquals(0, countElementsInTable(\Contact_Supplier::getTable(), [
+                'suppliers_id' => $new_supplier_id,
+            ]));
+        }
+
+        // Original supplier keeps its contact, in source entity
+        $this->assertTrue($contact->getFromDB($contact->getID()));
+        $this->assertEquals($source_entity, $contact->fields['entities_id']);
+        $this->assertEquals(1, countElementsInTable(\Contact_Supplier::getTable(), [
+            'contacts_id'  => $contact->getID(),
+            'suppliers_id' => $supplier->getID(),
         ]));
     }
 
