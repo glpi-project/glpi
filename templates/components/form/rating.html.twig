@@ -71,9 +71,9 @@
           }
        }
     </style>
-    {# Stars are whole items: a non-integer value (e.g. an average) would make range() fail #}
-    {% set filled_stars = value|round(0, 'floor')|number_format(0, '.', '') + 0 %}
-    {% set total_stars = max|round(0, 'floor')|number_format(0, '.', '') + 0 %}
+    {# Stars are whole items: a non-integer value (e.g. an average) is rounded to the nearest star #}
+    {% set filled_stars = value|round %}
+    {% set total_stars = max|round(0, 'floor') %}
     {% if filled_stars > 0 %}
         {% for i in range(0, filled_stars - 1) %}
             <span class="ti star-selectable star-selected {{ not readonly ? 'cursor-pointer' : '' }}"></span>
