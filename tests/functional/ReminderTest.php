@@ -147,6 +147,12 @@ class ReminderTest extends DbTestCase
         ]));
         $this->hasSessionMessages(ERROR, ['Relation already exists.']);
 
+        $this->assertGreaterThan(0, (int) (new \Profile_Reminder())->add([
+            'reminders_id' => $reminder->getID(),
+            'profiles_id'  => $profile_id,
+            'entities_id'  => $sub_entity,
+        ]));
+
         // Entity
         $this->assertGreaterThan(0, (int) (new \Entity_Reminder())->add([
             'reminders_id' => $reminder->getID(),

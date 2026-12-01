@@ -135,6 +135,12 @@ class RSSFeedTest extends DbTestCase
         ]));
         $this->hasSessionMessages(ERROR, ['Relation already exists.']);
 
+        $this->assertGreaterThan(0, (int) (new \Profile_RSSFeed())->add([
+            'rssfeeds_id' => $rssfeed->getID(),
+            'profiles_id' => $profile_id,
+            'entities_id' => $sub_entity,
+        ]));
+
         // Entity
         $this->assertGreaterThan(0, (int) (new \Entity_RSSFeed())->add([
             'rssfeeds_id' => $rssfeed->getID(),
