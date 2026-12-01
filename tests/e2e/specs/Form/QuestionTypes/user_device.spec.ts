@@ -58,7 +58,8 @@ test.describe('User device form question type', () => {
     };
 
     // Both dropdowns always exist in the DOM, only one of them is displayed at
-    // a time. The underlying <select> is always disabled.
+    // a time. The dropdown is always disabled (select2 exposes it through
+    // `aria-disabled` on its combobox).
     const assertSingleDeviceDropdownIsDisplayed = async (
         form: FormPage,
         container: Locator,
@@ -67,7 +68,7 @@ test.describe('User device form question type', () => {
             form.getDropdownByLabel('Select device...', container)
         ).toBeVisible();
         await expect(
-            container.getByLabel('Select device...', { exact: true })
+            form.getDropdownByLabel('Select device...', container)
         ).toBeDisabled();
         await expect(
             form.getDropdownByLabel('Select devices...', container)
@@ -82,7 +83,7 @@ test.describe('User device form question type', () => {
             form.getDropdownByLabel('Select devices...', container)
         ).toBeVisible();
         await expect(
-            container.getByLabel('Select devices...', { exact: true })
+            form.getDropdownByLabel('Select devices...', container)
         ).toBeDisabled();
         await expect(
             form.getDropdownByLabel('Select device...', container)
