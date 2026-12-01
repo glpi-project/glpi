@@ -103,6 +103,8 @@ final class Server
 
     public function __construct()
     {
+        global $CFG_GLPI;
+
         //check for keys
         self::checkKeys();
 
@@ -128,13 +130,15 @@ final class Server
             new DateInterval(self::GLPI_OAUTH_ACCESS_TOKEN_EXPIRES)
         );
 
-        $this->auth_server->enableGrantType(
-            new PasswordGrant(
-                new UserRepository(),
-                new RefreshTokenRepository()
-            ),
-            new DateInterval(self::GLPI_OAUTH_ACCESS_TOKEN_EXPIRES)
-        );
+        if (!$CFG_GLPI['refuse_password_login_for_2fa_users']) {
+            $this->auth_server->enableGrantType(
+                new PasswordGrant(
+                    new UserRepository(),
+                    new RefreshTokenRepository()
+                ),
+                new DateInterval(self::GLPI_OAUTH_ACCESS_TOKEN_EXPIRES)
+            );
+        }
 
         $this->auth_server->enableGrantType(
             new AuthCodeGrant(

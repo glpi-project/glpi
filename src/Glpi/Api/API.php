@@ -60,6 +60,7 @@ use Glpi\Exception\ForgetPasswordException;
 use Glpi\Exception\PasswordTooWeakException;
 use Glpi\Search\Provider\SQLProvider;
 use Glpi\Search\SearchOption;
+use Glpi\Security\TOTPManager;
 use Glpi\Toolbox\MarkdownRenderer;
 use GLPIKey;
 use Html;
@@ -360,6 +361,19 @@ abstract class API
 
             $auth = new Auth();
             $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '');
+
+            $totp_manager = new TOTPManager();
+            if (
+                $CFG_GLPI['refuse_password_login_for_2fa_users']
+                && (
+                    $totp_manager->is2FAEnabled($auth->user->getID())
+                    || $totp_manager->get2FAEnforcement($auth->user->getID()) === TOTPManager::ENFORCEMENT_MANDATORY
+                )
+            ) {
+                $authenticated = false;
+                $auth->addToError(__('Authentication with credentials is refused for users using the 2FA.'));
+            }
+
             $error_code    = 'ERROR_GLPI_LOGIN';
             $error_msg     = implode(' ', $auth->getErrors());
         }

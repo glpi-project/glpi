@@ -35,6 +35,7 @@
 
 namespace Glpi\CalDAV\Backend;
 
+use Glpi\Security\TOTPManager;
 use Sabre\DAV\Auth\Backend\AbstractBasic;
 use Session;
 
@@ -49,10 +50,24 @@ class Auth extends AbstractBasic
 
     protected function validateUserPass($username, $password)
     {
+        global $CFG_GLPI;
+
         // TODO Enforce security by accepting here only CalDAV application dedicated password
 
         $auth = new \Auth();
         if ($auth->validateLogin($username, $password, true)) {
+            $totp_manager = new TOTPManager();
+            if (
+                $CFG_GLPI['refuse_password_login_for_2fa_users']
+                && (
+                    $totp_manager->is2FAEnabled($auth->user->getID())
+                    || $totp_manager->get2FAEnforcement($auth->user->getID()) === TOTPManager::ENFORCEMENT_MANDATORY
+                )
+            ) {
+                return false;
+            }
+
+
             Session::init($auth);
             return $auth->auth_succeded;
         }

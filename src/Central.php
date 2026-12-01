@@ -613,6 +613,7 @@ class Central extends CommonGLPI
 
             if (
                 $CFG_GLPI['enable_api_login_credentials']
+                && !$CFG_GLPI['refuse_password_login_for_2fa_users']
                 && (new TOTPManager())->is2FAUsed()
             ) {
                 $messages['warnings'][] = __s('The legacy API does not support the 2FA authentication. Therefore, enabling the login with credentials option is discouraged when the 2FA is active.')
