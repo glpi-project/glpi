@@ -4117,7 +4117,7 @@ final class Transfer extends CommonDBTM
         }
 
         $options = [
-            'target' => URL::sanitizeURL($options['target']),
+            'target' => URL::isGLPIRelativeUrl($options['target']) ? $options['target'] : '',
             'canedit' => Session::haveRight("transfer", READ),
         ];
 
