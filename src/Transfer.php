@@ -2045,7 +2045,7 @@ final class Transfer extends CommonDBTM
                         ]);
 
                         if (count($certificate_iterator)) {
-                            $result = $iterator->current();
+                            $result = $certificate_iterator->current();
                             $newcertificateID = $result['id'];
                             $this->addToAlreadyTransfer(Certificate::class, $item_ID, $newcertificateID);
                         }
@@ -2080,27 +2080,16 @@ final class Transfer extends CommonDBTM
                             ]
                         );
                     }
-                } else { // Same Item -> update links
-                    // Copy Item -> copy links
-                    if ($item_ID != $newcertificateID) {
-                        $DB->insert(
-                            'glpi_certificates_items',
-                            [
-                                'certificates_id' => $newcertificateID,
-                                'items_id'        => $newID,
-                                'itemtype'        => $itemtype,
-                            ]
-                        );
-                    } else { // same certificate for new item: original item keeps its link, add one for the copy
-                        $DB->insert(
-                            'glpi_certificates_items',
-                            [
-                                'certificates_id' => $item_ID,
-                                'items_id'        => $newID,
-                                'itemtype'        => $itemtype,
-                            ]
-                        );
-                    }
+                } else {
+                    // Copy Item -> copy links, the original item keeps its own links
+                    $DB->insert(
+                        'glpi_certificates_items',
+                        [
+                            'certificates_id' => $newcertificateID,
+                            'items_id'        => $newID,
+                            'itemtype'        => $itemtype,
+                        ]
+                    );
                 }
 
                 // If clean and unused ->
@@ -2124,7 +2113,7 @@ final class Transfer extends CommonDBTM
                     }
                 }
             }
-        } else {// else unlink
+        } elseif ($ID === $newID) {// else unlink, the original item of a copy keeps its links
             $DB->delete(
                 'glpi_certificates_items',
                 [
@@ -2267,27 +2256,16 @@ final class Transfer extends CommonDBTM
                             ]
                         );
                     }
-                } else { // Same Item -> update links
-                    // Copy Item -> copy links
-                    if ($item_ID != $newcontractID) {
-                        $DB->insert(
-                            'glpi_contracts_items',
-                            [
-                                'contracts_id' => $newcontractID,
-                                'items_id'     => $newID,
-                                'itemtype'     => $itemtype,
-                            ]
-                        );
-                    } else { // same contract for new item: original item keeps its link, add one for the copy
-                        $DB->insert(
-                            'glpi_contracts_items',
-                            [
-                                'contracts_id' => $item_ID,
-                                'items_id'     => $newID,
-                                'itemtype'     => $itemtype,
-                            ]
-                        );
-                    }
+                } else {
+                    // Copy Item -> copy links, the original item keeps its own links
+                    $DB->insert(
+                        'glpi_contracts_items',
+                        [
+                            'contracts_id' => $newcontractID,
+                            'items_id'     => $newID,
+                            'itemtype'     => $itemtype,
+                        ]
+                    );
                 }
 
                 // If clean and unused ->
@@ -2311,7 +2289,7 @@ final class Transfer extends CommonDBTM
                     }
                 }
             }
-        } else {// else unlink
+        } elseif ($ID === $newID) {// else unlink, the original item of a copy keeps its links
             $contract = new Contract();
             $iterator = $DB->request([
                 'SELECT' => ['contracts_id'],
@@ -2781,7 +2759,7 @@ final class Transfer extends CommonDBTM
                     }
                 }
             }
-        } else {// else unlink
+        } elseif ($ID === $newID) {// else unlink, the original item of a copy keeps its links
             $DB->delete(
                 'glpi_documents_items',
                 [

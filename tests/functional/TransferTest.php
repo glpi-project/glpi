@@ -1536,9 +1536,22 @@ class TransferTest extends DbTestCase
             'items_id'     => $monitor->getID(),
         ]);
 
+        // Documents are not kept: the contract copy gets none, the original contract keeps its own
+        $document = $this->createItem(\Document::class, [
+            'name'         => 'contract document',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $this->createItem(\Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'itemtype'     => \Contract::class,
+            'items_id'     => $contract->getID(),
+        ]);
+
         $this->updateItem(\Transfer::class, 1, [
             'keep_dc_monitor' => 1,
             'keep_contract'   => 1,
+            'keep_document'   => 0,
         ]);
 
         $transfer = new \Transfer();
@@ -1573,6 +1586,119 @@ class TransferTest extends DbTestCase
             'contracts_id' => $contract->getID(),
             'itemtype'     => \Monitor::class,
             'items_id'     => $monitor->getID(),
+        ]));
+        $this->assertEquals(1, countElementsInTable(\Document_Item::getTable(), [
+            'documents_id' => $document->getID(),
+            'itemtype'     => \Contract::class,
+            'items_id'     => $contract->getID(),
+        ]));
+        $this->assertEquals(0, countElementsInTable(\Document_Item::getTable(), [
+            'itemtype' => \Contract::class,
+            'items_id' => $contract_item->fields['contracts_id'],
+        ]));
+    }
+
+    public static function transferCertificatesOfCopiedItemProvider(): iterable
+    {
+        yield 'certificate copied' => [false];
+        yield 'certificate found in destination entity' => [true];
+    }
+
+    #[DataProvider('transferCertificatesOfCopiedItemProvider')]
+    public function testTransferCertificatesOfCopiedItem(bool $exists_in_destination): void
+    {
+        $this->login();
+
+        $source_entity = $this->getTestRootEntity(only_id: true);
+        $destination_entity = (int) getItemByTypeName('Entity', '_test_child_2', true);
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'computer to transfer',
+            'entities_id' => $source_entity,
+        ]);
+        $other_computer = $this->createItem(Computer::class, [
+            'name'        => 'computer kept in source entity',
+            'entities_id' => $source_entity,
+        ]);
+
+        // Global peripheral also connected to a computer that is not transferred: it will be copied
+        $peripheral = $this->createItem(\Peripheral::class, [
+            'name'        => 'global peripheral',
+            'entities_id' => $source_entity,
+            'is_global'   => 1,
+        ]);
+        foreach ([$computer, $other_computer] as $connected_computer) {
+            $this->createItem(Asset_PeripheralAsset::class, [
+                'itemtype_asset'      => Computer::class,
+                'items_id_asset'      => $connected_computer->getID(),
+                'itemtype_peripheral' => \Peripheral::class,
+                'items_id_peripheral' => $peripheral->getID(),
+            ]);
+        }
+
+        $certificate = $this->createItem(Certificate::class, [
+            'name'         => 'peripheral certificate',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $this->createItem(Certificate_Item::class, [
+            'certificates_id' => $certificate->getID(),
+            'itemtype'        => \Peripheral::class,
+            'items_id'        => $peripheral->getID(),
+        ]);
+
+        $existing_certificate = null;
+        if ($exists_in_destination) {
+            $existing_certificate = $this->createItem(Certificate::class, [
+                'name'         => 'peripheral certificate',
+                'entities_id'  => $destination_entity,
+                'is_recursive' => 0,
+            ]);
+        }
+
+        $this->updateItem(\Transfer::class, 1, [
+            'keep_dc_peripheral' => 1,
+            'keep_certificate'   => 1,
+        ]);
+
+        $transfer = new \Transfer();
+        $this->assertTrue($transfer->getFromDB(1));
+        $transfer->moveItems(
+            [Computer::class => [$computer->getID() => $computer->getID()]],
+            $destination_entity,
+            $transfer->fields
+        );
+
+        $connection = new Asset_PeripheralAsset();
+        $this->assertTrue($connection->getFromDBByCrit([
+            'itemtype_asset'      => Computer::class,
+            'items_id_asset'      => $computer->getID(),
+            'itemtype_peripheral' => \Peripheral::class,
+        ]));
+        $new_peripheral_id = $connection->fields['items_id_peripheral'];
+        $this->assertNotEquals($peripheral->getID(), $new_peripheral_id);
+
+        // Peripheral copy is linked to a certificate of the destination entity
+        $certificate_item = new Certificate_Item();
+        $this->assertTrue($certificate_item->getFromDBByCrit([
+            'itemtype' => \Peripheral::class,
+            'items_id' => $new_peripheral_id,
+        ]));
+        $new_certificate = new Certificate();
+        $this->assertTrue($new_certificate->getFromDB($certificate_item->fields['certificates_id']));
+        $this->assertNotEquals($certificate->getID(), $new_certificate->getID());
+        $this->assertEquals($destination_entity, $new_certificate->fields['entities_id']);
+        if ($existing_certificate !== null) {
+            $this->assertEquals($existing_certificate->getID(), $new_certificate->getID());
+        }
+
+        // Original peripheral keeps its certificate, in source entity
+        $this->assertTrue($certificate->getFromDB($certificate->getID()));
+        $this->assertEquals($source_entity, $certificate->fields['entities_id']);
+        $this->assertEquals(1, countElementsInTable(Certificate_Item::getTable(), [
+            'certificates_id' => $certificate->getID(),
+            'itemtype'        => \Peripheral::class,
+            'items_id'        => $peripheral->getID(),
         ]));
     }
 
