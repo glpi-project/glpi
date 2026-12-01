@@ -273,6 +273,10 @@ class LexerTest extends GLPITestCase
         return [
             ['(id=like=1'],
             ['name==Test1,((id=like=1),(name==Test2)'],
+            // Same number of open and close tokens, but a group is closed before being opened
+            ['id=gt=0),(id==0'],
+            ['id==1)('],
+            ['(id==1))(('],
         ];
     }
 
