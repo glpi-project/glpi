@@ -50,7 +50,7 @@
         "league/oauth2-server": "^9.5",
         "matomo/device-detector": "^6.5",
         "mexitek/phpcolors": "^1.0",
-        "monolog/monolog": "^3.12",
+        "monolog/monolog": "^3.13",
         "paragonie/sodium_compat": "^2.6",
         "phpdocumentor/reflection-docblock": "^6.0",
         "phpoffice/phpspreadsheet": "^5.12",
