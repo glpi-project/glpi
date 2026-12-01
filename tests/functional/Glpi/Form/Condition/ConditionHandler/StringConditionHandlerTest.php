@@ -465,6 +465,48 @@ final class StringConditionHandlerTest extends AbstractConditionHandlerTest
                 'submitted_answer'   => "Une école primaire", // accents are ignored
                 'expected_result'    => false,
             ];
+            yield "Contains check - final sigma for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "Σ",
+                'submitted_answer'   => "ΟΣ", // final sigma folds to the same letter
+                'expected_result'    => true,
+            ];
+            yield "Not contains check - final sigma for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_CONTAINS,
+                'condition_value'    => "Σ",
+                'submitted_answer'   => "ΟΣ", // final sigma folds to the same letter
+                'expected_result'    => false,
+            ];
+            yield "Contains check - cyrillic marks are kept (чаи) for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "чаи",
+                'submitted_answer'   => "Чай", // й is not и
+                'expected_result'    => false,
+            ];
+            yield "Not contains check - cyrillic marks are kept (чаи) for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_CONTAINS,
+                'condition_value'    => "чаи",
+                'submitted_answer'   => "Чай", // й is not и
+                'expected_result'    => true,
+            ];
+            yield "Equals check - cyrillic marks are kept (чаи) for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::EQUALS,
+                'condition_value'    => "чаи",
+                'submitted_answer'   => "ЧАЙ", // й is not и
+                'expected_result'    => false,
+            ];
+            yield "Contains check - cyrillic marks are kept (чай) for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "чай",
+                'submitted_answer'   => "ЧАЙ", // й is not и
+                'expected_result'    => true,
+            ];
         }
     }
 }

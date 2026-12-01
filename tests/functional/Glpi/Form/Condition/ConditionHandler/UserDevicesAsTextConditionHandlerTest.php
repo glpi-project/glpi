@@ -194,7 +194,7 @@ final class UserDevicesAsTextConditionHandlerTest extends AbstractConditionHandl
 
         // Arrange: create a computer with multibyte characters in its name
         $computer = $this->createItem(\Computer::class, [
-            'name'        => 'Ordinateur Écran Приветствие',
+            'name'        => 'Ordinateur Écran Приветствие ΟΣ Чай',
             'entities_id' => $this->getTestRootEntity(true),
         ]);
         $handler = new UserDevicesAsTextConditionHandler(new QuestionTypeUserDevicesConfig(
@@ -206,6 +206,15 @@ final class UserDevicesAsTextConditionHandlerTest extends AbstractConditionHandl
         $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ÉCRAN'));
         $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ПРИВЕТСТВИЕ'));
         $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'écran'));
+
+        // Assert: marks that distinguish Cyrillic letters are kept (й is not и)
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'чай'));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'чаи'));
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'чаи'));
+
+        // Assert: final sigma is folded
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'Σ'));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'Σ'));
 
         // Assert: accents are ignored
         $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ecran'));

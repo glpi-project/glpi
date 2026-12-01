@@ -65,8 +65,8 @@ abstract class AbstractDateTimeConditionHandler implements ConditionHandlerInter
         mixed $b,
     ): bool {
         // Date can be compared as simple strings.
-        $a = (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', mb_strtolower((string) $a));
-        $b = (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', mb_strtolower((string) $b));
+        $a = (string) \Normalizer::normalize(preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', (string) \Normalizer::normalize(mb_strtolower((string) $a), \Normalizer::FORM_D)), \Normalizer::FORM_C);
+        $b = (string) \Normalizer::normalize(preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', (string) \Normalizer::normalize(mb_strtolower((string) $b), \Normalizer::FORM_D)), \Normalizer::FORM_C);
 
         return match ($operator) {
             ValueOperator::EQUALS                 => $a === $b,

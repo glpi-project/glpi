@@ -108,7 +108,7 @@ final class ItemAsTextConditionHandlerTest extends AbstractConditionHandlerTest
         $this->login();
 
         // Arrange: create a location with multibyte characters in its name
-        $location = $this->createItem(Location::class, ['name' => 'Écôle Приветствие']);
+        $location = $this->createItem(Location::class, ['name' => 'Écôle Приветствие ΟΣ Чай']);
         $handler  = new ItemAsTextConditionHandler(Location::class);
         $answer   = ['itemtype' => Location::class, 'items_id' => $location->getID()];
 
@@ -116,6 +116,15 @@ final class ItemAsTextConditionHandlerTest extends AbstractConditionHandlerTest
         $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ÉCÔLE'));
         $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ПРИВЕТСТВИЕ'));
         $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'écôle'));
+
+        // Assert: marks that distinguish Cyrillic letters are kept (й is not и)
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'чай'));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'чаи'));
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'чаи'));
+
+        // Assert: final sigma is folded
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'Σ'));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'Σ'));
 
         // Assert: accents are ignored
         $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ecole'));

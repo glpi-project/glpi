@@ -86,8 +86,8 @@ final class ItemAsTextConditionHandler implements ConditionHandlerInterface
         $a = $item->getName(['complete' => true]);
 
         // Normalize values
-        $a = (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', mb_strtolower((string) $a));
-        $b = (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', mb_strtolower((string) $b));
+        $a = (string) \Normalizer::normalize(preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', (string) \Normalizer::normalize(mb_convert_case((string) $a, MB_CASE_FOLD), \Normalizer::FORM_D)), \Normalizer::FORM_C);
+        $b = (string) \Normalizer::normalize(preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', (string) \Normalizer::normalize(mb_convert_case((string) $b, MB_CASE_FOLD), \Normalizer::FORM_D)), \Normalizer::FORM_C);
 
         return match ($operator) {
             ValueOperator::CONTAINS     => str_contains($a, $b),
