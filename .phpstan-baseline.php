@@ -1880,15 +1880,9 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/CommonGLPI.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#2 \\$string of function explode expects string, int\\|string given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/CommonGLPI.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Cannot access offset \'type\' on array\\<string, mixed\\>\\|false\\.$#',
 	'identifier' => 'offsetAccess.nonOffsetAccessible',
-	'count' => 3,
+	'count' => 1,
 	'path' => __DIR__ . '/src/CommonITILActor.php',
 ];
 $ignoreErrors[] = [
@@ -2027,18 +2021,6 @@ $ignoreErrors[] = [
 	'message' => '#^Cannot call method update\\(\\) on ITIL_ValidationStep\\|null\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 1,
-	'path' => __DIR__ . '/src/CommonITILObject.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Method CommonITILObject\\:\\:computeCloseDelayStat\\(\\) should return int but returns float\\|int\\<0, max\\>\\.$#',
-	'identifier' => 'return.type',
-	'count' => 2,
-	'path' => __DIR__ . '/src/CommonITILObject.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Method CommonITILObject\\:\\:computeSolveDelayStat\\(\\) should return int but returns float\\|int\\<0, max\\>\\.$#',
-	'identifier' => 'return.type',
-	'count' => 2,
 	'path' => __DIR__ . '/src/CommonITILObject.php',
 ];
 $ignoreErrors[] = [
@@ -2243,12 +2225,6 @@ $ignoreErrors[] = [
 	'message' => '#^Parameter \\#2 \\$impact of static method CommonITILObject\\:\\:computePriority\\(\\) expects int\\<1, 5\\>, int given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 2,
-	'path' => __DIR__ . '/src/CommonITILObject.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#2 \\$items_id of closure expects int, float\\|int\\|string\\|false\\|null given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
 	'path' => __DIR__ . '/src/CommonITILObject.php',
 ];
 $ignoreErrors[] = [
@@ -2992,7 +2968,7 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Offset \'periodicity\'\\|\'periodicitynotice\' might not exist on non\\-empty\\-array\\{periodicity\\?\\: non\\-falsy\\-string, periodicitynotice\\?\\: non\\-falsy\\-string\\}\\.$#',
 	'identifier' => 'offsetAccess.notFound',
-	'count' => 2,
+	'count' => 3,
 	'path' => __DIR__ . '/src/Contract.php',
 ];
 $ignoreErrors[] = [
@@ -6332,13 +6308,13 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Debug/ProfilerSection.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Property Glpi\\\\Debug\\\\ProfilerSection\\:\\:\\$pauses \\(array\\<array\\{start\\: int, end\\?\\: int\\}\\>\\) does not accept non\\-empty\\-array\\<array\\{start\\: float\\}\\|array\\{start\\: int, end\\?\\: int\\}\\>\\.$#',
+	'message' => '#^Property Glpi\\\\Debug\\\\ProfilerSection\\:\\:\\$pauses \\(array\\<array\\{start\\: int, end\\?\\: int\\}\\>\\) does not accept non\\-empty\\-array\\<array\\{start\\: float\\<0\\.0, max\\>\\}\\|array\\{start\\: int, end\\?\\: int\\}\\>\\.$#',
 	'identifier' => 'assign.propertyType',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Debug/ProfilerSection.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Property Glpi\\\\Debug\\\\ProfilerSection\\:\\:\\$pauses \\(array\\<array\\{start\\: int, end\\?\\: int\\}\\>\\) does not accept non\\-empty\\-array\\<array\\{start\\: int, end\\?\\: float\\|int\\}\\>\\.$#',
+	'message' => '#^Property Glpi\\\\Debug\\\\ProfilerSection\\:\\:\\$pauses \\(array\\<array\\{start\\: int, end\\?\\: int\\}\\>\\) does not accept non\\-empty\\-array\\<array\\{start\\: int, end\\?\\: float\\<0\\.0, max\\>\\|int\\}\\>\\.$#',
 	'identifier' => 'assign.propertyType',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Debug/ProfilerSection.php',
@@ -7906,7 +7882,7 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Access to an undefined property object\\:\\:\\$name\\.$#',
 	'identifier' => 'property.notFound',
-	'count' => 4,
+	'count' => 5,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/Monitor.php',
 ];
 $ignoreErrors[] = [
@@ -9092,6 +9068,12 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
 ];
 $ignoreErrors[] = [
+	'message' => '#^Loose comparison using \\!\\= between array\\{mixed\\} and \'\' will always evaluate to true\\.$#',
+	'identifier' => 'notEqual.alwaysTrue',
+	'count' => 2,
+	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
+];
+$ignoreErrors[] = [
 	'message' => '#^Method Glpi\\\\Inventory\\\\Asset\\\\VirtualMachine\\:\\:addNetworkName\\(\\) should return int but returns int\\|false\\.$#',
 	'identifier' => 'return.type',
 	'count' => 1,
@@ -9478,7 +9460,7 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Access to an undefined property object\\:\\:\\$states_id\\.$#',
 	'identifier' => 'property.notFound',
-	'count' => 4,
+	'count' => 3,
 	'path' => __DIR__ . '/src/Glpi/Inventory/MainAsset/MainAsset.php',
 ];
 $ignoreErrors[] = [
@@ -10586,6 +10568,18 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Search/Provider/SQLProvider.php',
 ];
 $ignoreErrors[] = [
+	'message' => '#^Loose comparison using \\!\\= between float\\|int\\|numeric\\-string and \'NULL\' will always evaluate to true\\.$#',
+	'identifier' => 'notEqual.alwaysTrue',
+	'count' => 1,
+	'path' => __DIR__ . '/src/Glpi/Search/Provider/SQLProvider.php',
+];
+$ignoreErrors[] = [
+	'message' => '#^Loose comparison using \\!\\= between float\\|int\\|numeric\\-string and \'null\' will always evaluate to true\\.$#',
+	'identifier' => 'notEqual.alwaysTrue',
+	'count' => 1,
+	'path' => __DIR__ . '/src/Glpi/Search/Provider/SQLProvider.php',
+];
+$ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$haystack of function str_contains expects string, int\\|string given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 3,
@@ -10964,19 +10958,13 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/System/Requirement/DbConfiguration.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$size of static method Toolbox\\:\\:getSize\\(\\) expects int, int\\|string given\\.$#',
+	'message' => '#^Parameter \\#1 \\$size of static method Toolbox\\:\\:getSize\\(\\) expects int, int\\<min, \\-2\\>\\|int\\<0, max\\>\\|string given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/System/Requirement/MemoryLimit.php',
 ];
 $ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$array of function array_pop expects array, array\\|null given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Glpi/System/Requirement/SeLinux.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$string of function ucfirst expects string, int\\<min, \\-1\\>\\|int\\<2, max\\>\\|string given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/System/Requirement/SeLinux.php',
@@ -11396,9 +11384,15 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/IPNetmask.php',
 ];
 $ignoreErrors[] = [
+	'message' => '#^Parameter \\#2 \\$times of function str_repeat expects int, float\\|int\\<0, max\\> given\\.$#',
+	'identifier' => 'argument.type',
+	'count' => 1,
+	'path' => __DIR__ . '/src/IPNetmask.php',
+];
+$ignoreErrors[] = [
 	'message' => '#^Parameter \\#2 \\$times of function str_repeat expects int, float\\|int\\<min, 128\\> given\\.$#',
 	'identifier' => 'argument.type',
-	'count' => 2,
+	'count' => 1,
 	'path' => __DIR__ . '/src/IPNetmask.php',
 ];
 $ignoreErrors[] = [
@@ -11762,7 +11756,7 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Infocom.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Binary operation "\\+" between float\\|int\\|string\\|null and float\\|int results in an error\\.$#',
+	'message' => '#^Binary operation "\\+" between float\\|int\\|string\\|null and float\\<min, max\\>\\|int results in an error\\.$#',
 	'identifier' => 'binaryOp.invalid',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Infocom.php',
