@@ -35,6 +35,7 @@
 namespace test\units;
 
 use Entity;
+use Glpi\Controller\Knowbase\PermissionDropdownController;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Debug\Profile as DebugProfile;
@@ -57,6 +58,7 @@ use Psr\Log\LogLevel;
 use RuntimeException;
 use Session;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 use User;
 
 use function Safe\file_get_contents;
@@ -78,6 +80,35 @@ class KnowbaseItemTest extends DbTestCase
         $this->assertSame($expected, KnowbaseItem::getTypeName(0));
         $this->assertSame($expected, KnowbaseItem::getTypeName(2));
         $this->assertSame($expected, KnowbaseItem::getTypeName(10));
+    }
+
+    public function testEntityPermissionDropdownUsesTheActiveEntityScope(): void
+    {
+        $this->login();
+        $child = $this->createItem(Entity::class, [
+            'name'        => 'Child A',
+            'entities_id' => 0,
+        ]);
+        $this->setEntity(0, true);
+        $article = $this->createItem(KnowbaseItem::class, [
+            'name'         => 'KB entity permission scope',
+            'answer'       => 'Content',
+            'entities_id'  => $child->getID(),
+            'is_recursive' => 0,
+        ]);
+
+        $request = Request::create('/Knowbase/PermissionDropdown', 'POST', [
+            'type'             => Entity::class,
+            'right'            => 'knowbase',
+            'knowbaseitems_id' => $article->getID(),
+            'entity'           => $child->getID(),
+            'is_recursive'     => 0,
+        ]);
+        $response = (new PermissionDropdownController())->__invoke($request);
+
+        $html = $response->getContent();
+        $this->assertIsString($html);
+        $this->assertStringContainsString('"entity_restrict":-1', $html);
     }
 
     public function testCleanDBonPurge()
