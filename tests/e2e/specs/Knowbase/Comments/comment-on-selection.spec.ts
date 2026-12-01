@@ -50,15 +50,7 @@ test.describe('Knowledge Base - Comment on a text selection', () => {
         await kb.goto(id);
         await kb.selectTextInReadMode('Selectable passage of text');
 
-        // Check the quote as soon as the composer is ready, while the panel can still be opening.
-        const quoteWhenLoaded = page.evaluate(() => new Promise<string | null>((resolve) => {
-            document.addEventListener('glpi:kb:panel-loaded', (event) => {
-                const panel = event.target as HTMLElement;
-                queueMicrotask(() => {
-                    resolve(panel.querySelector('[data-glpi-pending-anchor-quote]')?.textContent ?? null);
-                });
-            }, { once: true });
-        }));
+        const quoteWhenLoaded = kb.getPendingAnchorQuoteWhenPanelLoads();
         await kb.readModeCommentBubble.click();
 
         expect(await quoteWhenLoaded).toBe('Selectable passage of text');

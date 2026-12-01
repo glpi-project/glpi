@@ -40,6 +40,8 @@ import { BubbleMenuHelper } from "../utils/BubbleMenuHelper";
 import { TableEditorHelper } from "../utils/TableEditorHelper";
 import { ReadModeCommentBubbleHelper } from "../utils/ReadModeCommentBubbleHelper";
 
+const PENDING_ANCHOR_QUOTE_TEST_ID = 'pending-anchor-quote';
+
 export class KnowbaseItemPage extends GlpiPage
 {
     private _editorHelper: TipTapEditorHelper | null = null;
@@ -625,7 +627,21 @@ export class KnowbaseItemPage extends GlpiPage
 
     public getPendingAnchorQuote(): Locator
     {
-        return this.page.getByTestId('pending-anchor-quote').filter({ visible: true });
+        return this.page.getByTestId(PENDING_ANCHOR_QUOTE_TEST_ID).filter({ visible: true });
+    }
+
+    public async getPendingAnchorQuoteWhenPanelLoads(): Promise<string | null>
+    {
+        return this.page.evaluate((testId) => new Promise<string | null>((resolve) => {
+            document.addEventListener('glpi:kb:panel-loaded', (event) => {
+                const panel = event.target as HTMLElement;
+                // Read after the load listeners run, while the panel can still be opening.
+                queueMicrotask(() => {
+                    const quote = panel.querySelector(`[data-testid="${testId}"]`);
+                    resolve(quote?.textContent ?? null);
+                });
+            }, { once: true });
+        }), PENDING_ANCHOR_QUOTE_TEST_ID);
     }
 
     /**
