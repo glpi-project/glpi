@@ -124,6 +124,22 @@ test('Can add user permission', async ({ page, profile, api }) => {
     await expect(entry.getByTestId("entry-context")).not.toBeAttached();
 });
 
+test('Selecting the empty permission type hides the target controls', async ({ page, profile, api }) => {
+    await profile.set(Profiles.SuperAdmin);
+    const kb = new KnowbaseItemPage(page);
+    const id = await api.knowbase.createArticle();
+
+    await kb.goto(id);
+    await kb.doOpenVisibilityModal();
+    const type = kb.getDropdownByLabel("Add access for");
+    await kb.doSetDropdownValue(type, "User");
+    await expect(kb.getDropdownByLabel("User")).toBeVisible();
+
+    await kb.doSetDropdownValue(type, "Select a type...");
+    await expect(kb.getDropdownByLabel("User")).toBeHidden();
+    await expect(kb.getVisibilityModal().getByRole('button', { name: "Add", exact: true })).toBeHidden();
+});
+
 test('Can add entity permission', async ({ page, profile, api }) => {
     await profile.set(Profiles.SuperAdmin);
     const kb = new KnowbaseItemPage(page);
