@@ -469,9 +469,13 @@ class Config extends CommonDBTM
                 }
             }
 
+            // an empty SMTP login has to be retrieved from a new token
+            $is_smtp_username_empty = array_key_exists('smtp_username', $input) && (string) $input['smtp_username'] === '';
+
             // remember whether the SMTP Oauth flow has to be triggered
             $_SESSION['redirect_to_smtp_oauth'] = (bool) ($input['_force_redirect_to_smtp_oauth'] ?? false) === true
                 || $has_oauth_settings_changed
+                || $is_smtp_username_empty
                 || (string) $CFG_GLPI['smtp_oauth_refresh_token'] === '';
 
             // ensure value is not saved in DB

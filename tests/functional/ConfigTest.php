@@ -646,6 +646,43 @@ class ConfigTest extends DbTestCase
     }
 
     /**
+     * Test whether the SMTP OAuth flow is triggered when the SMTP login is updated
+     * on an already authorized SMTP OAuth configuration.
+     */
+    public function testSmtpOauthFlowIsTriggeredWhenSmtpUsernameIsEmptied(): void
+    {
+        global $CFG_GLPI;
+
+        $authorized_config = [
+            'smtp_mode'                => MAIL_SMTPOAUTH,
+            'smtp_oauth_provider'      => Azure::class,
+            'smtp_oauth_client_id'     => 'client-id',
+            'smtp_oauth_refresh_token' => 'refresh-token',
+            'smtp_username'            => 'upn@example.com',
+        ];
+        Config::setConfigurationValues('core', $authorized_config);
+        foreach (Config::getConfigurationValues('core', array_keys($authorized_config)) as $key => $value) {
+            $CFG_GLPI[$key] = $value;
+        }
+
+        $conf = new Config();
+        $base_input = [
+            'id'                   => 1,
+            'smtp_mode'            => MAIL_SMTPOAUTH,
+            'smtp_oauth_provider'  => Azure::class,
+            'smtp_oauth_client_id' => 'client-id',
+        ];
+
+        // Another login does not require a new authorization.
+        $conf->update($base_input + ['smtp_username' => 'other@example.com']);
+        $this->assertFalse($_SESSION['redirect_to_smtp_oauth']);
+
+        // An empty login has to be retrieved from a new token.
+        $conf->update($base_input + ['smtp_username' => '']);
+        $this->assertTrue($_SESSION['redirect_to_smtp_oauth']);
+    }
+
+    /**
      * Test password expiration delay configuration update.
      */
     public function testPasswordExpirationDelayUpdate()
