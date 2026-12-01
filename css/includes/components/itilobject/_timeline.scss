@@ -268,6 +268,11 @@
             }
         }
 
+        // Each Enter in the editor creates a paragraph: keep them close, to match the compact cards
+        .rich_text_container p {
+            margin-block-end: 0.25rem;
+        }
+
         .read-only-content > :last-child,
         .rich_text_container > :last-child {
             margin-block-end: 0;
