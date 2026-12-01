@@ -109,7 +109,7 @@ if (isset($_POST["add"])) {
 
     $item = new $target_class();
     $item->check(-1, CREATE, $input);
-    if ($item->add($input)) {
+    if ($input !== null && $item->add($input)) {
         Event::log(
             $input["rssfeeds_id"],
             "rssfeed",
