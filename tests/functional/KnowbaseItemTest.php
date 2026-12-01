@@ -35,7 +35,6 @@
 namespace test\units;
 
 use Entity;
-use Glpi\Controller\Knowbase\PermissionDropdownController;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Debug\Profile as DebugProfile;
@@ -58,7 +57,6 @@ use Psr\Log\LogLevel;
 use RuntimeException;
 use Session;
 use Symfony\Component\DomCrawler\Crawler;
-use Symfony\Component\HttpFoundation\Request;
 use User;
 
 use function Safe\file_get_contents;
@@ -97,14 +95,14 @@ class KnowbaseItemTest extends DbTestCase
             'is_recursive' => 0,
         ]);
 
-        $request = Request::create('/Knowbase/PermissionDropdown', 'POST', [
+        $request = \Symfony\Component\HttpFoundation\Request::create('/Knowbase/PermissionDropdown', 'POST', [
             'type'             => Entity::class,
             'right'            => 'knowbase',
             'knowbaseitems_id' => $article->getID(),
             'entity'           => $child->getID(),
             'is_recursive'     => 0,
         ]);
-        $response = (new PermissionDropdownController())->__invoke($request);
+        $response = (new \Glpi\Controller\Knowbase\PermissionDropdownController())->__invoke($request);
 
         $html = $response->getContent();
         $this->assertIsString($html);
