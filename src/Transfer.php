@@ -37,7 +37,6 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Asset\AssetDefinitionManager;
 use Glpi\DBAL\QueryParam;
-use Glpi\DBAL\QuerySubQuery;
 use Glpi\Error\ErrorHandler;
 use Glpi\Plugin\Hooks;
 use Glpi\Socket;
@@ -1997,8 +1996,9 @@ final class Transfer extends CommonDBTM
                 } else {
                     // No
                     // Can be transfer without copy ? = all linked items need to be transfer (so not copy)
-                    $canbetransfer = true;
-                    $types_iterator = Certificate_Item::getDistinctTypes($item_ID);
+                    // When the item is copied, the original item stays linked, so it cannot be moved
+                    $canbetransfer = $ID === $newID;
+                    $types_iterator = $canbetransfer ? Certificate_Item::getDistinctTypes($item_ID) : [];
 
                     foreach ($types_iterator as $data_type) {
                         $dtype = $data_type['itemtype'];
@@ -2045,7 +2045,7 @@ final class Transfer extends CommonDBTM
                         ]);
 
                         if (count($certificate_iterator)) {
-                            $result = $iterator->current();
+                            $result = $certificate_iterator->current();
                             $newcertificateID = $result['id'];
                             $this->addToAlreadyTransfer(Certificate::class, $item_ID, $newcertificateID);
                         }
@@ -2080,28 +2080,13 @@ final class Transfer extends CommonDBTM
                             ]
                         );
                     }
-                } else { // Same Item -> update links
-                    // Copy Item -> copy links
-                    if ($item_ID != $newcertificateID) {
-                        $DB->insert(
-                            'glpi_certificates_items',
-                            [
-                                'certificates_id' => $newcertificateID,
-                                'items_id'        => $newID,
-                                'itemtype'        => $itemtype,
-                            ]
-                        );
-                    } else { // same certificate for new item update link
-                        $DB->update(
-                            'glpi_certificates_items',
-                            [
-                                'items_id' => $newID,
-                            ],
-                            [
-                                'id' => $data['id'],
-                            ]
-                        );
-                    }
+                } else {
+                    // Copy Item -> copy links, the original item keeps its own links
+                    $this->addLinkIfMissing('glpi_certificates_items', [
+                        'certificates_id' => $newcertificateID,
+                        'items_id'        => $newID,
+                        'itemtype'        => $itemtype,
+                    ]);
                 }
 
                 // If clean and unused ->
@@ -2125,7 +2110,7 @@ final class Transfer extends CommonDBTM
                     }
                 }
             }
-        } else {// else unlink
+        } elseif ($ID === $newID) {// else unlink, the original item of a copy keeps its links
             $DB->delete(
                 'glpi_certificates_items',
                 [
@@ -2183,8 +2168,9 @@ final class Transfer extends CommonDBTM
                 } else {
                     // No
                     // Can be transfer without copy ? = all linked items need to be transfer (so not copy)
-                    $canbetransfer = true;
-                    $types_iterator = Contract_Item::getDistinctTypes($item_ID);
+                    // When the item is copied, the original item stays linked, so it cannot be moved
+                    $canbetransfer = $ID === $newID;
+                    $types_iterator = $canbetransfer ? Contract_Item::getDistinctTypes($item_ID) : [];
 
                     foreach ($types_iterator as $data_type) {
                         $dtype = $data_type['itemtype'];
@@ -2267,28 +2253,13 @@ final class Transfer extends CommonDBTM
                             ]
                         );
                     }
-                } else { // Same Item -> update links
-                    // Copy Item -> copy links
-                    if ($item_ID != $newcontractID) {
-                        $DB->insert(
-                            'glpi_contracts_items',
-                            [
-                                'contracts_id' => $newcontractID,
-                                'items_id'     => $newID,
-                                'itemtype'     => $itemtype,
-                            ]
-                        );
-                    } else { // same contract for new item update link
-                        $DB->update(
-                            'glpi_contracts_items',
-                            [
-                                'items_id' => $newID,
-                            ],
-                            [
-                                'id' => $data['id'],
-                            ]
-                        );
-                    }
+                } else {
+                    // Copy Item -> copy links, the original item keeps its own links
+                    $this->addLinkIfMissing('glpi_contracts_items', [
+                        'contracts_id' => $newcontractID,
+                        'items_id'     => $newID,
+                        'itemtype'     => $itemtype,
+                    ]);
                 }
 
                 // If clean and unused ->
@@ -2312,7 +2283,7 @@ final class Transfer extends CommonDBTM
                     }
                 }
             }
-        } else {// else unlink
+        } elseif ($ID === $newID) {// else unlink, the original item of a copy keeps its links
             $contract = new Contract();
             $iterator = $DB->request([
                 'SELECT' => ['contracts_id'],
@@ -2593,7 +2564,7 @@ final class Transfer extends CommonDBTM
             $document = new Document();
             // Get documents for the item
             $documents_items_query = [
-                'SELECT' => ['id', 'documents_id'],
+                'SELECT' => ['id', 'documents_id', 'timeline_position'],
                 'FROM'   => 'glpi_documents_items',
                 'WHERE'  => [
                     'items_id'  => $ID,
@@ -2622,8 +2593,9 @@ final class Transfer extends CommonDBTM
                 } else {
                     // No
                     // Can be transfer without copy ? = all linked items need to be transfer (so not copy)
-                    $canbetransfer = true;
-                    $types_iterator = Document_Item::getDistinctTypes($item_ID);
+                    // When the item is copied, the original item stays linked, so it cannot be moved
+                    $canbetransfer = $ID === $newID;
+                    $types_iterator = $canbetransfer ? Document_Item::getDistinctTypes($item_ID) : [];
 
                     foreach ($types_iterator as $data_type) {
                         $dtype = $data_type['itemtype'];
@@ -2711,11 +2683,7 @@ final class Transfer extends CommonDBTM
                                 'documents_id'      => $newdocID,
                                 'itemtype'          => $itemtype,
                                 'items_id'          => $newID,
-                                'timeline_position' => new QuerySubQuery([
-                                    'SELECT' => 'timeline_position',
-                                    'FROM'   => 'glpi_documents_items',
-                                    'WHERE'  => ['id' => $data['id']],
-                                ]),
+                                'timeline_position' => $data['timeline_position'],
                                 'NOT'               => ['id' => $data['id']],
                             ],
                         ])->current();
@@ -2736,72 +2704,14 @@ final class Transfer extends CommonDBTM
                             );
                         }
                     }
-                } else { // Same Item -> update links
-                    // Copy Item -> copy links
-                    if ($item_ID != $newdocID) {
-                        // Get timeline_position to check for duplicates
-                        $existing = $DB->request([
-                            'COUNT'  => 'cpt',
-                            'FROM'   => 'glpi_documents_items',
-                            'WHERE'  => [
-                                'documents_id'      => $newdocID,
-                                'itemtype'          => $itemtype,
-                                'items_id'          => $newID,
-                                'timeline_position' => new QuerySubQuery([
-                                    'SELECT' => 'timeline_position',
-                                    'FROM'   => 'glpi_documents_items',
-                                    'WHERE'  => ['id' => $data['id']],
-                                ]),
-                            ],
-                        ])->current();
-
-                        if ($existing['cpt'] == 0) {
-                            // No duplicate, safe to insert
-                            $DB->insert(
-                                'glpi_documents_items',
-                                [
-                                    'documents_id'      => $newdocID,
-                                    'items_id'          => $newID,
-                                    'itemtype'          => $itemtype,
-                                    'timeline_position' => $existing['timeline_position'],
-                                ]
-                            );
-                        }
-                        // If relation already exists, we simply skip the insert (no error)
-                    } else { // same doc for new item update link
-                        // Get timeline_position to check for duplicates
-                        $existing = $DB->request([
-                            'COUNT' => 'cpt',
-                            'FROM'  => 'glpi_documents_items',
-                            'WHERE' => [
-                                'documents_id' => $item_ID,
-                                'itemtype'     => $itemtype,
-                                'items_id'     => $newID,
-                                'timeline_position' => [
-                                    'SELECT' => 'timeline_position',
-                                    'FROM'   => 'glpi_documents_items',
-                                    'WHERE'  => ['id' => $data['id']],
-                                ],
-                                'NOT' => ['id' => $data['id']],
-                            ],
-                        ])->current();
-
-                        if ($existing['cpt'] > 0) {
-                            // Relation already exists, delete the old one
-                            $DB->delete('glpi_documents_items', ['id' => $data['id']]);
-                        } else {
-                            // No duplicate, safe to update
-                            $DB->update(
-                                'glpi_documents_items',
-                                [
-                                    'items_id' => $newID,
-                                ],
-                                [
-                                    'id' => $data['id'],
-                                ]
-                            );
-                        }
-                    }
+                } else {
+                    // Copy Item -> copy links, the original item keeps its own links
+                    $this->addLinkIfMissing('glpi_documents_items', [
+                        'documents_id'      => $newdocID,
+                        'items_id'          => $newID,
+                        'itemtype'          => $itemtype,
+                        'timeline_position' => $data['timeline_position'],
+                    ]);
                 }
 
                 // If clean and unused ->
@@ -2827,7 +2737,7 @@ final class Transfer extends CommonDBTM
                     }
                 }
             }
-        } else {// else unlink
+        } elseif ($ID === $newID) {// else unlink, the original item of a copy keeps its links
             $DB->delete(
                 'glpi_documents_items',
                 [
@@ -3616,6 +3526,26 @@ final class Transfer extends CommonDBTM
     }
 
     /**
+     * Add a link between two items, unless it already exists.
+     *
+     * Several source items may resolve to the same item in the destination entity (e.g. when
+     * an item with the same name already exists there), so the link may already have been added.
+     *
+     * @param string               $table  Link table
+     * @param array<string, mixed> $fields Link fields, also used to look for an existing link
+     *
+     * @return void
+     */
+    private function addLinkIfMissing(string $table, array $fields): void
+    {
+        global $DB;
+
+        if (countElementsInTable($table, $fields) === 0) {
+            $DB->insert($table, $fields);
+        }
+    }
+
+    /**
      * Transfer contacts of a supplier
      *
      * @param int $ID           Original ID of the supplier
@@ -3655,9 +3585,10 @@ final class Transfer extends CommonDBTM
                         $need_clean_process = true;
                     }
                 } else {
-                    $canbetransfer = true;
+                    // When the supplier is copied, the original supplier stays linked, so the contact cannot be moved
+                    $canbetransfer = $ID === $newID;
                     // Transfer supplier : is the contact used for another supplier ?
-                    if ($ID == $newID) {
+                    if ($canbetransfer) {
                         $scriteria = [
                             'COUNT'  => 'cpt',
                             'FROM'   => 'glpi_contacts_suppliers',
@@ -3730,27 +3661,12 @@ final class Transfer extends CommonDBTM
                             ]
                         );
                     }
-                } else { // Same Item -> update links
-                    // Copy Item -> copy links
-                    if ($item_ID != $newcontactID) {
-                        $DB->insert(
-                            'glpi_contacts_suppliers',
-                            [
-                                'contacts_id'  => $newcontactID,
-                                'suppliers_id' => $newID,
-                            ]
-                        );
-                    } else { // transfer contact but copy supplier : update link
-                        $DB->update(
-                            'glpi_contacts_suppliers',
-                            [
-                                'suppliers_id' => $newID,
-                            ],
-                            [
-                                'id' => $data['id'],
-                            ]
-                        );
-                    }
+                } else {
+                    // Copy Item -> copy links, the original supplier keeps its own links
+                    $this->addLinkIfMissing('glpi_contacts_suppliers', [
+                        'contacts_id'  => $newcontactID,
+                        'suppliers_id' => $newID,
+                    ]);
                 }
 
                 // If clean and unused ->
@@ -3774,7 +3690,7 @@ final class Transfer extends CommonDBTM
                     }
                 }
             }
-        } else {// else unlink
+        } elseif ($ID === $newID) {// else unlink, the original supplier of a copy keeps its links
             $DB->delete(
                 'glpi_contacts_suppliers',
                 [
@@ -4130,7 +4046,7 @@ final class Transfer extends CommonDBTM
         }
 
         $options = [
-            'target' => URL::sanitizeURL($options['target']),
+            'target' => URL::isGLPIRelativeUrl($options['target']) ? $options['target'] : '',
             'canedit' => Session::haveRight("transfer", READ),
         ];
 

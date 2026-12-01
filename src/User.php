@@ -3546,7 +3546,10 @@ HTML;
                     $status = MassiveAction::ACTION_OK;
                     foreach ($emails as $email) {
                         // Delete each emails found
-                        if (!(new UserEmail())->delete(['id' => $email['id']])) {
+                        $useremail = new UserEmail();
+                        if (!$useremail->can($email['id'], PURGE)) {
+                            $status = MassiveAction::ACTION_NORIGHT;
+                        } elseif (!$useremail->delete(['id' => $email['id']])) {
                             $status = MassiveAction::ACTION_KO;
                         }
                     }

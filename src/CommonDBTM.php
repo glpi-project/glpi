@@ -1491,7 +1491,7 @@ class CommonDBTM extends CommonGLPI
 
         $label = $this->getNameID(['complete' => $p['complete'], 'additional' => $p['additional']]);
 
-        $comment = $p['comments']
+        $comment = $p['comments'] && $this->can($this->fields['id'], READ)
             ? $this->getComments()
             : '';
 
@@ -1502,7 +1502,6 @@ class CommonDBTM extends CommonGLPI
         $link_title = $link_url !== ''
             ? $this->getName(['complete' => true])
             : '';
-
 
         $icon = $p['icon']
             ? static::getIcon()
