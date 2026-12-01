@@ -580,9 +580,9 @@ JAVASCRIPT;
             $options = [
                 'full_view'    => false,
                 'fullcalendar_options' => [
-                    'initialView' => 'listFull',
-                    'header'       => false,
-                    'height'       => 'auto',
+                    'initialView'   => 'listFull',
+                    'headerToolbar' => false,
+                    'height'        => 'auto',
                 ],
                 'now'          => date("Y-m-d H:i:s"),
                 'active_entity' => [

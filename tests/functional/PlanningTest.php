@@ -368,6 +368,19 @@ class PlanningTest extends DbTestCase
         $this->assertStringContainsString('edit_event_form', ob_get_clean());
     }
 
+    public function testShowPlanningShortViewHidesToolbar()
+    {
+        $this->login();
+
+        ob_start();
+        \Planning::showPlanning(false);
+        $output = ob_get_clean();
+
+        $this->assertStringContainsString('headerToolbar', $output);
+        $this->assertStringNotContainsString('&quot;header&quot;', $output);
+        $this->assertStringNotContainsString('"header"', $output);
+    }
+
     public function testEditEventFormRefusesNonPlanningItemtype()
     {
         $this->login();
