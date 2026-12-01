@@ -1128,8 +1128,7 @@ export class GlpiKnowbaseArticleController
         if (this.#item_id === null) {
             return;
         }
-        await this.#side_panel.load(this.#item_id, 'comments');
-        this.#side_panel.setPendingCommentAnchor(anchor);
+        await this.#side_panel.load(this.#item_id, 'comments', anchor);
     }
 
     /**
