@@ -54,7 +54,7 @@ class Auth extends AbstractBasic
         $auth = new \Auth();
         if ($auth->validateLogin($username, $password, true)) {
             Session::init($auth);
-            return true;
+            return $auth->auth_succeded;
         }
 
         return false;
