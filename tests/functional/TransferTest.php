@@ -39,6 +39,7 @@ use Certificate_Item;
 use Computer;
 use Glpi\Tests\DbTestCase;
 use Item_SoftwareVersion;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Software;
 use SoftwareVersion;
 
@@ -1283,7 +1284,16 @@ class TransferTest extends DbTestCase
         $this->assertCount(0, $docItems);
     }
 
-    public function testTransferDocumentsOfCopiedItem(): void
+    public static function transferDocumentsOfCopiedItemProvider(): iterable
+    {
+        // Document also linked to an item that is not transferred: the document is copied
+        yield 'shared document' => [true];
+        // Document only linked to the contract: the document link is moved to the contract copy
+        yield 'contract only document' => [false];
+    }
+
+    #[DataProvider('transferDocumentsOfCopiedItemProvider')]
+    public function testTransferDocumentsOfCopiedItem(bool $is_document_shared): void
     {
         global $DB;
 
@@ -1331,12 +1341,13 @@ class TransferTest extends DbTestCase
             'items_id'          => $contract->getID(),
             'timeline_position' => \CommonITILObject::TIMELINE_LEFT,
         ]);
-        // Document also linked to an item that is not transferred: it will be copied
-        $this->createItem(\Document_Item::class, [
-            'documents_id' => $document->getID(),
-            'itemtype'     => Computer::class,
-            'items_id'     => $other_computer->getID(),
-        ]);
+        if ($is_document_shared) {
+            $this->createItem(\Document_Item::class, [
+                'documents_id' => $document->getID(),
+                'itemtype'     => Computer::class,
+                'items_id'     => $other_computer->getID(),
+            ]);
+        }
 
         $this->updateItem(\Transfer::class, 1, [
             'keep_contract' => 1,
@@ -1373,15 +1384,20 @@ class TransferTest extends DbTestCase
             ],
         ]), false);
         $this->assertCount(1, $links);
-        $this->assertNotEquals($document->getID(), $links[0]['documents_id']);
         $this->assertEquals(\CommonITILObject::TIMELINE_LEFT, $links[0]['timeline_position']);
 
-        // Original contract keeps its document link
-        $this->assertEquals(1, countElementsInTable(\Document_Item::getTable(), [
-            'documents_id' => $document->getID(),
-            'itemtype'     => \Contract::class,
-            'items_id'     => $contract->getID(),
-        ]));
+        if ($is_document_shared) {
+            // Contract copy is linked to a copy of the document, original contract keeps its link
+            $this->assertNotEquals($document->getID(), $links[0]['documents_id']);
+            $this->assertEquals(1, countElementsInTable(\Document_Item::getTable(), [
+                'documents_id' => $document->getID(),
+                'itemtype'     => \Contract::class,
+                'items_id'     => $contract->getID(),
+            ]));
+        } else {
+            // Document link has been moved to the contract copy
+            $this->assertEquals($document->getID(), $links[0]['documents_id']);
+        }
     }
 
     /**
