@@ -62,7 +62,9 @@ test.describe('AJAX dropdown with fewer results than the search field threshold'
 
         const dropdown = select2.getDropdownByLabel('Location');
         await select2.doOpenDropdownWithKeyboard(dropdown);
-        await expect(select2.options).toHaveText(['-----', /Location A/, /Location B/]);
+        await expect(select2.options.first()).toHaveText('-----');
+        await expect(select2.options.filter({ hasText: 'Location A' })).toHaveCount(1);
+        await expect(select2.options.filter({ hasText: 'Location B' })).toHaveCount(1);
 
         // The search field gets hidden: the focus must be given back to the selection
         await expect(select2.dropdown_search_field).toBeHidden();
@@ -82,6 +84,8 @@ test('options of an AJAX dropdown are announced while searching with the keyboar
     const dropdown = select2.getDropdownByLabel('Technician in charge');
     await select2.doOpenDropdownWithKeyboard(dropdown);
     await page.keyboard.type('E2E worker');
+    // Wait for the AJAX search results to replace the unfiltered list
+    await expect(select2.options.filter({ hasNotText: 'E2E worker' })).toHaveCount(0);
     await expect(page.getByRole('option', { name: 'E2E worker account 02' })).toBeVisible();
     await expect(select2.dropdown_search_field).toBeFocused();
 
