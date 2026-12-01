@@ -48,6 +48,36 @@ class Reminder_User extends CommonDBRelation
 
     public static bool $checkAlwaysBothItems   = true;
 
+    public function prepareInputForAdd($input)
+    {
+        $input = parent::prepareInputForAdd($input);
+        if (!is_array($input)) {
+            return false;
+        }
+
+        if (
+            countElementsInTable(
+                static::getTable(),
+                [
+                    'WHERE' => [
+                        'reminders_id' => $input['reminders_id'],
+                        'users_id'     => $input['users_id'],
+                    ],
+                    'LIMIT' => 1,
+                ]
+            ) > 0
+        ) {
+            Session::addMessageAfterRedirect(
+                __s('Relation already exists.'),
+                false,
+                ERROR
+            );
+            return false;
+        }
+
+        return $input;
+    }
+
     /**
      * Get users for a reminder
      *
