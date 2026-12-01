@@ -103,7 +103,7 @@ final class ItemAsTextConditionHandlerTest extends AbstractConditionHandlerTest
         ));
     }
 
-    public function testComparisonIsCaseInsensitiveForMultibyteCharacters(): void
+    public function testComparisonIsCaseAndAccentInsensitive(): void
     {
         $this->login();
 
@@ -117,9 +117,9 @@ final class ItemAsTextConditionHandlerTest extends AbstractConditionHandlerTest
         $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ПРИВЕТСТВИЕ'));
         $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'écôle'));
 
-        // Assert: accents are still significant
-        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ecole'));
-        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'ecole'));
+        // Assert: accents are ignored
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ecole'));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'ecole'));
     }
 
     #[Override]

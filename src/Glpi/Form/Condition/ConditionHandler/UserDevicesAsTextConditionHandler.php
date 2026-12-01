@@ -88,8 +88,8 @@ final class UserDevicesAsTextConditionHandler implements ConditionHandlerInterfa
         $a = (new QuestionTypeUserDevice())->transformConditionValueForComparisons($a, $this->question_config);
 
         // Normalize values
-        $a = array_map(static fn(string $item) => mb_strtolower((string) $item), $a);
-        $b = mb_strtolower((string) $b);
+        $a = array_map(fn(string $item) => (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', mb_strtolower((string) $item)), $a);
+        $b = (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', mb_strtolower((string) $b));
 
         return match ($operator) {
             ValueOperator::CONTAINS     => array_reduce(

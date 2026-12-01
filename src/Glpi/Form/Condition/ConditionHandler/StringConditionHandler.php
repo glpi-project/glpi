@@ -88,8 +88,9 @@ class StringConditionHandler implements ConditionHandlerInterface
         mixed $b,
     ): bool {
         // Normalize strings.
-        $a = mb_strtolower((string) $a);
-        $b = mb_strtolower((string) $b);
+        $length = mb_strlen((string) $a);
+        $a = (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', mb_strtolower((string) $a));
+        $b = (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', mb_strtolower((string) $b));
 
         return match ($operator) {
             ValueOperator::EQUALS          => $a === $b,
@@ -98,10 +99,10 @@ class StringConditionHandler implements ConditionHandlerInterface
             ValueOperator::NOT_CONTAINS    => !str_contains($a, $b),
 
             // Length comparison operators
-            ValueOperator::LENGTH_GREATER_THAN           => mb_strlen($a) > (int) $b,
-            ValueOperator::LENGTH_GREATER_THAN_OR_EQUALS => mb_strlen($a) >= (int) $b,
-            ValueOperator::LENGTH_LESS_THAN              => mb_strlen($a) < (int) $b,
-            ValueOperator::LENGTH_LESS_THAN_OR_EQUALS    => mb_strlen($a) <= (int) $b,
+            ValueOperator::LENGTH_GREATER_THAN           => $length > (int) $b,
+            ValueOperator::LENGTH_GREATER_THAN_OR_EQUALS => $length >= (int) $b,
+            ValueOperator::LENGTH_LESS_THAN              => $length < (int) $b,
+            ValueOperator::LENGTH_LESS_THAN_OR_EQUALS    => $length <= (int) $b,
 
             // Unsupported operators
             default => false,

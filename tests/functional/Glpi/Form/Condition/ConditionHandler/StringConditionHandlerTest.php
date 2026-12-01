@@ -366,7 +366,7 @@ final class StringConditionHandlerTest extends AbstractConditionHandlerTest
                 'expected_result'    => false,
             ];
 
-            // Test multibyte characters are compared case-insensitively
+            // Test multibyte characters are compared case and accent insensitively
             yield "Equals check - multibyte case 1 for $type" => [
                 'question_type'      => $type,
                 'condition_operator' => ValueOperator::EQUALS,
@@ -385,8 +385,8 @@ final class StringConditionHandlerTest extends AbstractConditionHandlerTest
                 'question_type'      => $type,
                 'condition_operator' => ValueOperator::EQUALS,
                 'condition_value'    => "école",
-                'submitted_answer'   => "ecole", // accented vs unaccented differ
-                'expected_result'    => false,
+                'submitted_answer'   => "ecole", // accents are ignored
+                'expected_result'    => true,
             ];
             yield "Not equals check - multibyte case 4 for $type" => [
                 'question_type'      => $type,
@@ -399,8 +399,8 @@ final class StringConditionHandlerTest extends AbstractConditionHandlerTest
                 'question_type'      => $type,
                 'condition_operator' => ValueOperator::NOT_EQUALS,
                 'condition_value'    => "école",
-                'submitted_answer'   => "ecole", // accented vs unaccented differ
-                'expected_result'    => true,
+                'submitted_answer'   => "ecole", // accents are ignored
+                'expected_result'    => false,
             ];
             yield "Contains check - multibyte case 6 for $type" => [
                 'question_type'      => $type,
@@ -420,8 +420,8 @@ final class StringConditionHandlerTest extends AbstractConditionHandlerTest
                 'question_type'      => $type,
                 'condition_operator' => ValueOperator::CONTAINS,
                 'condition_value'    => "ecole",
-                'submitted_answer'   => "Une école primaire", // accented vs unaccented differ
-                'expected_result'    => false,
+                'submitted_answer'   => "Une école primaire", // accents are ignored
+                'expected_result'    => true,
             ];
             yield "Not contains check - multibyte case 9 for $type" => [
                 'question_type'      => $type,
@@ -434,8 +434,36 @@ final class StringConditionHandlerTest extends AbstractConditionHandlerTest
                 'question_type'      => $type,
                 'condition_operator' => ValueOperator::NOT_CONTAINS,
                 'condition_value'    => "ecole",
-                'submitted_answer'   => "Une école primaire", // accented vs unaccented differ
+                'submitted_answer'   => "Une école primaire", // accents are ignored
+                'expected_result'    => false,
+            ];
+            yield "Equals check - accent-insensitive reversed for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::EQUALS,
+                'condition_value'    => "ecole primaire",
+                'submitted_answer'   => "ÉCOLE PRIMAIRE", // accents are ignored
                 'expected_result'    => true,
+            ];
+            yield "Not equals check - accent-insensitive reversed for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_EQUALS,
+                'condition_value'    => "ecole primaire",
+                'submitted_answer'   => "ÉCOLE PRIMAIRE", // accents are ignored
+                'expected_result'    => false,
+            ];
+            yield "Contains check - accent-insensitive reversed for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "Ecole",
+                'submitted_answer'   => "Une école primaire", // accents are ignored
+                'expected_result'    => true,
+            ];
+            yield "Not contains check - accent-insensitive reversed for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_CONTAINS,
+                'condition_value'    => "ecole",
+                'submitted_answer'   => "Une école primaire", // accents are ignored
+                'expected_result'    => false,
             ];
         }
     }

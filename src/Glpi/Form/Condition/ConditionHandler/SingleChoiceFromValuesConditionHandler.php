@@ -86,8 +86,8 @@ final class SingleChoiceFromValuesConditionHandler implements
         if (is_array($b)) {
             $b = array_pop($b);
         }
-        $a = mb_strtolower((string) $a);
-        $b = mb_strtolower((string) $b);
+        $a = (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', mb_strtolower((string) $a));
+        $b = (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', mb_strtolower((string) $b));
 
         return match ($operator) {
             ValueOperator::EQUALS                 => $a === $b,
