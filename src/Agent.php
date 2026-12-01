@@ -676,7 +676,7 @@ class Agent extends CommonDBTM
     private static function isValidHostname(string $name): bool
     {
         // A single terminal dot (absolute host name) is allowed.
-        return preg_match('/^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?$/i', $name) === 1;
+        return preg_match('/^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?\z/i', $name) === 1;
     }
 
     /**
