@@ -220,7 +220,7 @@
                 tbody.append(`
                <li data-opt-id="${num}" class="cursor-grab list-group-item py-2 d-flex px-2 align-items-center">
                   <i class="ti ti-grip-vertical"></i>
-                  <span class="flex-fill ms-1">${label}</span>
+                  <span class="flex-fill ms-1">${_.escape(label)}</span>
                   <span>
                         <button type="button" name="remove_opt" class="btn btn-icon btn-sm btn-ghost-danger" title="{{ _x('button', 'Delete permanently') }}">
                            <i class="ti ti-x"></i>
