@@ -3535,8 +3535,7 @@ HTML;
             case 'delete_emails':
                 foreach ($ids as $id) {
                     // Check rights
-                    $user = new User();
-                    if (!$user->can($id, UPDATE) || !$user->currentUserHaveMoreRightThan($id)) {
+                    if (!$item->can($id, UPDATE)) {
                         $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_NORIGHT);
                         $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
                         continue;
@@ -3547,7 +3546,10 @@ HTML;
                     $status = MassiveAction::ACTION_OK;
                     foreach ($emails as $email) {
                         // Delete each emails found
-                        if (!(new UserEmail())->delete(['id' => $email['id']])) {
+                        $useremail = new UserEmail();
+                        if (!$useremail->can($email['id'], PURGE)) {
+                            $status = MassiveAction::ACTION_NORIGHT;
+                        } elseif (!$useremail->delete(['id' => $email['id']])) {
                             $status = MassiveAction::ACTION_KO;
                         }
                     }
