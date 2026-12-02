@@ -1,12 +1,19 @@
 version: 2
 
 updates:
-  # Keep Github Actions dependencies up-to-date
+  # 11.0/bugfixes branch only
+  # other branches will be updated by cascading merge operations
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
-
+    # Wait a few days before adopting a new release, so a compromised one has time to be caught
+    cooldown:
+      default-days: 3
+    target-branch: "11.0/bugfixes"
+    groups:
+      github-actions:
+        patterns: ["*"]
 
   # 11.0/bugfixes branch
   # -> patch (bugfixes) updates for both production and developement dependencies (new policy applied since GLPI 11.0)

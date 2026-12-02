@@ -35,11 +35,13 @@
 namespace test\units;
 
 use Entity;
+use Glpi\Controller\Knowbase\PermissionDropdownController;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Debug\Profile as DebugProfile;
 use Glpi\Knowbase\EditorAction;
 use Glpi\Knowbase\EditorActionType;
+use Glpi\Search\Provider\SQLProvider;
 use Glpi\Tests\DbTestCase;
 use InvalidArgumentException;
 use KnowbaseItem;
@@ -56,6 +58,7 @@ use Psr\Log\LogLevel;
 use RuntimeException;
 use Session;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 use User;
 
 use function Safe\file_get_contents;
@@ -77,6 +80,42 @@ class KnowbaseItemTest extends DbTestCase
         $this->assertSame($expected, KnowbaseItem::getTypeName(0));
         $this->assertSame($expected, KnowbaseItem::getTypeName(2));
         $this->assertSame($expected, KnowbaseItem::getTypeName(10));
+    }
+
+    public function testEntityPermissionDropdownUsesTheActiveEntityScope(): void
+    {
+        $this->login();
+        $child = $this->createItem(Entity::class, [
+            'name'        => 'Child A',
+            'entities_id' => 0,
+        ]);
+        $this->setEntity(0, true);
+        $article = $this->createItem(KnowbaseItem::class, [
+            'name'         => 'KB entity permission scope',
+            'answer'       => 'Content',
+            'entities_id'  => $child->getID(),
+            'is_recursive' => 0,
+        ]);
+
+        $request = Request::create('/Knowbase/PermissionDropdown', 'POST', [
+            'type'             => Entity::class,
+            'right'            => 'knowbase',
+            'knowbaseitems_id' => $article->getID(),
+            'entity'           => $child->getID(),
+            'is_recursive'     => 0,
+        ]);
+
+        $controller = new PermissionDropdownController();
+        foreach ([0, $child->getID()] as $active_entity) {
+            $this->setEntity($active_entity, true);
+            $html = $controller($request)->getContent();
+
+            $this->assertIsString($html);
+            $this->assertStringContainsString('"entity_restrict":-1', $html);
+            $options = (new Crawler($html))->filter('select[name="entities_id"] option');
+            $this->assertCount(1, $options);
+            $this->assertSame((string) $active_entity, $options->attr('value'));
+        }
     }
 
     public function testCleanDBonPurge()
@@ -472,7 +511,7 @@ HTML,
         ];
         yield [
             'search'   => 'unicode😃unicode',
-            'expected' => 'unicodeunicode*', // * added when there is no boolean operators
+            'expected' => '"unicode unicode"', // symbols inside a term are words separators, resulting words are searched as a phrase
         ];
         yield [
             'search'   => '+underscore -_',
@@ -483,7 +522,8 @@ HTML,
             'expected' => 'Бесплатное* программное* обеспечение*', // * added when there is no boolean operators
         ];
 
-        // Ponderation chars are preserved only when they are located before a search term
+        // Ponderation chars are preserved only when they are located before a search term,
+        // they are handled as words separators when located inside a search term (resulting words are searched as a phrase)
         yield [
             'search'   => '+(>IMAP <auth) -test ~unit',
             'expected' => '+(>IMAP <auth) -test ~unit',
@@ -494,7 +534,7 @@ HTML,
         ];
         yield [
             'search'   => 'search wi+th ope-rators in~side t<ext>s',
-            'expected' => 'search* with* operators* inside* texts*', // * added when there is no boolean operators
+            'expected' => 'search "wi th" "ope rators" "in side" "t ext s"',
         ];
         yield [
             'search'   => '++search --with +~-surnumerous >><<+operators',
@@ -502,11 +542,29 @@ HTML,
         ];
         yield [
             'search'   => '+collector IMAP+OAuth',
-            'expected' => '+collector IMAPOAuth',
+            'expected' => '+collector "IMAP OAuth"',
         ];
         yield [
             'search'   => '+прогр~аммное Беспл>атное обесп<ечение',
-            'expected' => '+программное Бесплатное обеспечение',
+            'expected' => '+"прогр аммное" "Беспл атное" "обесп ечение"',
+        ];
+        yield [
+            'search'   => "+search\t-with\n~whitespaces\u{00A0}>before\r\n<operators",
+            'expected' => '+search -with ~whitespaces >before <operators',
+        ];
+
+        // Symbols located at the end of a search term are not handled as words separators
+        yield [
+            'search'   => 'test.**',
+            'expected' => 'test*',
+        ];
+        yield [
+            'search'   => '"test-"',
+            'expected' => '"test"',
+        ];
+        yield [
+            'search'   => '+base-de* -"foo-bar"',
+            'expected' => '+"base de" -"foo bar"',
         ];
 
         // Parenthesis are removed when inside texts, when odd or when empty
@@ -801,6 +859,28 @@ HTML,
                 'type' => 'search',
                 'count' => 2,
                 'sort' => ['_knowbaseitem01', '_knowbaseitem02'],
+            ],
+            [
+                'params' => [
+                    'knowbaseitemcategories_id' => 0,
+                    'faq' => false,
+                    'contains' => 'apple-macintosh',
+                    // Hyphen inside a term is handled as a words separator, resulting words are searched as a phrase
+                ],
+                'type' => 'search',
+                'count' => 1,
+                'sort' => ['_knowbaseitem02'],
+            ],
+            [
+                'params' => [
+                    'knowbaseitemcategories_id' => 0,
+                    'faq' => false,
+                    'contains' => 'macintosh.strudel',
+                    // Symbols inside a term are handled as words separators, resulting words are searched as a phrase
+                ],
+                'type' => 'search',
+                'count' => 1,
+                'sort' => ['_knowbaseitem02'],
             ],
         ];
     }
@@ -2806,6 +2886,97 @@ HTML,
         return new Crawler($html);
     }
 
+    public static function visibilityDatesInSearchProvider(): iterable
+    {
+        // Technician and Self-Service do not have KNOWBASEADMIN: dates are enforced, except on their own articles
+        yield 'tech' => ['tech', 'tech', ['KB dates control', 'KB dates expired by tech']];
+        yield 'post-only' => ['post-only', 'postonly', ['KB dates control']];
+        // KB admins see every article, whatever its dates
+        yield 'glpi' => ['glpi', 'glpi', ['KB dates control', 'KB dates expired', 'KB dates expired by tech', 'KB dates scheduled']];
+    }
+
+    #[DataProvider('visibilityDatesInSearchProvider')]
+    public function testVisibilityDatesInSearch(string $login, string $password, array $expected): void
+    {
+        $this->login();
+
+        $past = date('Y-m-d H:i:s', strtotime('-1 day'));
+        $tech_id = getItemByTypeName(User::class, 'tech', true);
+        $articles = [
+            'KB dates expired'         => ['begin_date' => null, 'end_date' => $past, 'users_id' => $_SESSION['glpiID']],
+            'KB dates expired by tech' => ['begin_date' => null, 'end_date' => $past, 'users_id' => $tech_id],
+            'KB dates scheduled'       => ['begin_date' => date('Y-m-d H:i:s', strtotime('+1 day')), 'end_date' => null, 'users_id' => $_SESSION['glpiID']],
+            'KB dates control'         => ['begin_date' => null, 'end_date' => null, 'users_id' => $_SESSION['glpiID']],
+        ];
+        foreach ($articles as $name => $fields) {
+            $kb_item = $this->createItem(KnowbaseItem::class, [
+                'name'     => $name,
+                'answer'   => $name,
+                'is_faq'   => true,
+            ] + $fields, ['begin_date', 'end_date']);
+            $this->createItem(\Entity_KnowbaseItem::class, [
+                'knowbaseitems_id' => $kb_item->getID(),
+                'entities_id'      => 0,
+                'is_recursive'     => 1,
+            ]);
+        }
+
+        $this->login($login, $password);
+
+        $params = \Search::manageParams(KnowbaseItem::class, [
+            'criteria' => [['field' => 1, 'searchtype' => 'contains', 'value' => 'KB dates']],
+        ], false);
+        $data = \Search::getDatas(KnowbaseItem::class, $params);
+        $names = array_map(static fn($row) => $row['raw']['ITEM_KnowbaseItem_1'], $data['data']['rows']);
+        sort($names);
+
+        $this->assertSame($expected, $names);
+    }
+
+    public function testVisibilityDatesInPublicFaqSearch(): void
+    {
+        global $CFG_GLPI, $DB;
+
+        $this->login();
+
+        // users_id = 0 is what remains on articles once their author has been purged
+        $past = date('Y-m-d H:i:s', strtotime('-1 day'));
+        $articles = [
+            'Public FAQ expired orphan' => ['end_date' => $past, 'users_id' => 0],
+            'Public FAQ expired'        => ['end_date' => $past, 'users_id' => $_SESSION['glpiID']],
+            'Public FAQ control'        => ['end_date' => null, 'users_id' => $_SESSION['glpiID']],
+        ];
+        foreach ($articles as $name => $fields) {
+            $kb_item = $this->createItem(KnowbaseItem::class, [
+                'name'   => $name,
+                'answer' => $name,
+                'is_faq' => true,
+            ] + $fields, ['end_date']);
+            $this->createItem(\Entity_KnowbaseItem::class, [
+                'knowbaseitems_id' => $kb_item->getID(),
+                'entities_id'      => 0,
+                'is_recursive'     => 1,
+            ]);
+        }
+
+        $this->logOut();
+        $CFG_GLPI['use_public_faq'] = true;
+
+        // Default search engine restrictions, as applied to the public FAQ "Browse" tab
+        $already_linked = [];
+        $criteria = SQLProvider::getDefaultJoinCriteria(KnowbaseItem::class, KnowbaseItem::getTable(), $already_linked);
+        $criteria['SELECT'] = ['glpi_knowbaseitems.name'];
+        $criteria['DISTINCT'] = true;
+        $criteria['FROM'] = KnowbaseItem::getTable();
+        $criteria['WHERE'] = [
+            SQLProvider::getDefaultWhereCriteria(KnowbaseItem::class),
+            'glpi_knowbaseitems.name' => ['LIKE', 'Public FAQ%'],
+        ];
+        $names = array_column(iterator_to_array($DB->request($criteria)), 'name');
+
+        $this->assertSame(['Public FAQ control'], $names);
+    }
+
     public function testRelinkEmbeddedDocumentsFromTicketSolution(): void
     {
         $this->login();
@@ -2815,7 +2986,7 @@ HTML,
             'content' => __FUNCTION__,
         ]);
 
-        $document = $this->createItem(\Document::class, [
+        $document = $this->createDocumentWithFilename([
             'name'     => __FUNCTION__,
             'filename' => 'test.txt',
         ]);
@@ -2858,13 +3029,14 @@ HTML,
     public function testRelinkEmbeddedDocumentsBlockedWithoutSourceAccess(): void
     {
         $this->login();
+        $this->setEntity('Root entity', true);
 
         $ticket = $this->createItem(\Ticket::class, [
             'name'    => __FUNCTION__,
             'content' => __FUNCTION__,
         ]);
 
-        $document = $this->createItem(\Document::class, [
+        $document = $this->createDocumentWithFilename([
             'name'     => __FUNCTION__,
             'filename' => 'test.txt',
         ]);
@@ -4689,5 +4861,100 @@ HTML,
         $this->assertSame(1, countElementsInTable(KnowbaseItem_KnowbaseItem::getTable(), [
             'knowbaseitems_id_parent' => $parent->getID(),
         ]));
+    }
+
+    /**
+     * A FAQ article with an illustration, readable by anonymous visitors when
+     * the public FAQ is enabled.
+     */
+    private function createPublicFaqArticle(string $name): int
+    {
+        $this->login();
+        $article = $this->createItem(KnowbaseItem::class, [
+            'name'         => $name,
+            'answer'       => '<p>Public</p>',
+            'is_faq'       => 1,
+            'users_id'     => getItemByTypeName(User::class, 'glpi', true),
+            'entities_id'  => $this->getTestRootEntity(only_id: true),
+            'illustration' => 'antivirus',
+        ]);
+        $this->createItem(\Entity_KnowbaseItem::class, [
+            'knowbaseitems_id' => $article->getID(),
+            'entities_id'      => 0,
+            'is_recursive'     => 1,
+        ]);
+
+        return $article->getID();
+    }
+
+    private function renderArticle(int $id): string
+    {
+        $item = new KnowbaseItem();
+        $this->assertTrue($item->getFromDB($id));
+        $html = $item->showFull(['display' => false]);
+        $this->assertIsString($html);
+
+        return $html;
+    }
+
+    public function testShowFullSendsNoEditorMarkupToReaders(): void
+    {
+        global $CFG_GLPI;
+
+        $id = $this->createPublicFaqArticle(__FUNCTION__);
+
+        $this->login();
+        $html = $this->renderArticle($id);
+        $this->assertStringContainsString('data-glpi-kb-translation-alert', $html);
+        $this->assertStringContainsString('data-testid="illustration-picker-modal"', $html);
+        $this->assertStringContainsString('documenttypelist_', $html);
+
+        $this->login('post-only', 'postonly');
+        $readers = ['post-only' => $this->renderArticle($id)];
+
+        $this->resetSession();
+        $CFG_GLPI['use_public_faq'] = true;
+        try {
+            $readers['anonymous'] = $this->renderArticle($id);
+        } finally {
+            $CFG_GLPI['use_public_faq'] = false;
+        }
+
+        foreach ($readers as $reader => $html) {
+            $this->assertStringNotContainsString('data-glpi-kb-translation-alert', $html, $reader);
+            $this->assertStringNotContainsString('data-glpi-illustration-picker', $html, $reader);
+            $this->assertStringNotContainsString('documenttypelist_', $html, $reader);
+            // The illustration itself is still shown.
+            $this->assertStringContainsString('#antivirus"', $html, $reader);
+        }
+    }
+
+    public function testAnonymousViewIsCountedOncePerSession(): void
+    {
+        global $CFG_GLPI;
+
+        $id = $this->createPublicFaqArticle(__FUNCTION__);
+        $views = function () use ($id): int {
+            $item = new KnowbaseItem();
+            $this->assertTrue($item->getFromDB($id));
+            return (int) $item->fields['view'];
+        };
+        $initial = $views();
+
+        $this->resetSession();
+        $CFG_GLPI['use_public_faq'] = true;
+        try {
+            $this->renderArticle($id);
+            $this->renderArticle($id);
+        } finally {
+            $CFG_GLPI['use_public_faq'] = false;
+        }
+        $this->assertSame($initial + 1, $views());
+
+        // Logged-in readers still count on every view.
+        $this->login('post-only', 'postonly');
+        $this->renderArticle($id);
+        $this->renderArticle($id);
+        $this->assertSame($initial + 3, $views());
     }
 }

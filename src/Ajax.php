@@ -365,6 +365,8 @@ class Ajax
                 // Format the badge with parentheses before stripping tags for option and aria-label
                 $title_clean = preg_replace('/<span[^>]*class="[^"]*\bbadge\b[^"]*"[^>]*>(.*?)<\/span>/', '($1)', $title);
                 $title_clean = strip_tags($title_clean);
+                // Since this will land in an HTML attribute, ensure all special chars are properly escaped.
+                $title_clean = htmlescape(html_entity_decode($title_clean));
 
                 // Compute direct link that user can reach in a new tab using
                 // middle mouse click.
@@ -414,7 +416,9 @@ HTML;
             echo "<div class='tab-content p-2 flex-grow-1 card $border' style='min-height: 150px'>";
             foreach ($tabs as $val) {
                 $id = str_replace('\\', '_', $val['id']);
-                echo "<div data-glpi-tab-content class='tab-pane fade' role='tabpanel' id='" . htmlescape($id) . "'></div>";
+                // Without this, Bootstrap keeps the initial pane transparent for 155 ms, then fades it in.
+                $pane_state = $id === $active_id ? ' show active' : '';
+                echo "<div data-glpi-tab-content class='tab-pane fade{$pane_state}' role='tabpanel' id='" . htmlescape($id) . "'></div>";
             }
             echo  "</div>"; // .tab-content
             echo "</div>"; // .container-fluid

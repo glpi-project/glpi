@@ -355,13 +355,16 @@ class Conf extends CommonGLPI
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
         if ($item instanceof self) {
+            // Rights are checked here: `ajax/common.tabs.php` does not check them for an item that is not stored in the database.
             /** @var self $item */
             switch ($tabnum) {
                 case 1:
+                    Session::checkRight(self::$rightname, self::UPDATECONFIG);
                     $item->showConfigForm();
                     break;
 
                 case 2:
+                    Session::checkRight(self::$rightname, self::IMPORTFROMFILE);
                     if ($item->enabled_inventory) {
                         $item->showUploadForm();
                     }
@@ -698,7 +701,7 @@ class Conf extends CommonGLPI
             'import_volume'                  => 1,
             'import_antivirus'               => 1,
             'import_registry'                => 1,
-            'import_process'                 => 1,
+            'import_process'                 => 0,
             'import_pdu'                     => 1,
             'import_vm'                      => 1,
             'import_monitor_on_partial_sn'   => 0,

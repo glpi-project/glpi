@@ -348,7 +348,7 @@ abstract class API
             unset($_REQUEST['user_token']);
 
             $auth = new Auth();
-            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '');
+            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '', (bool) $CFG_GLPI['refuse_password_login_for_2fa_users']);
             $error_code    = 'ERROR_GLPI_LOGIN';
             $error_msg     = implode(' ', $auth->getErrors());
         }
@@ -2591,7 +2591,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
             if (is_array($value)) {
                 $value = self::parseDropdowns($value, $params);
             }
-            if (is_integer($key)) {
+            if (is_int($key)) {
                 continue;
             }
             if (isForeignKeyField($key)) {
@@ -2614,7 +2614,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
                 }
 
                 if (
-                    is_integer($value)
+                    is_int($value)
                     && ($value > 0 || ($key === 'entities_id' && $value >= 0))
                 ) {
                     $tablename = getTableNameForForeignKeyField($key);

@@ -4,7 +4,71 @@ The present file will list all changes made to the project; according to the
 [Keep a Changelog](http://keepachangelog.com/) project.
 
 
-## [12.0.1] unreleased
+## [12.0.4] unreleased
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [12.0.3] 2026-12-02
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+- `Glpi\Plugin\Hooks::USER_PREFERENCE_ALLOWED_FIELDS` hook to allow the fields that a plugin adds to the user form to be updated from the user settings page.
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [12.0.2] 2026-11-12
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [12.0.1] 2026-10-28
 
 ### Added
 
@@ -259,9 +323,77 @@ The present file will list all changes made to the project; according to the
 - `Toolbox::stripslashes_deep()`
 
 
-## [11.0.12] unreleased
+## [11.0.15] unreleased
 
 ### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [11.0.14] 2026-12-02
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+- `Glpi\Plugin\Hooks::USER_PREFERENCE_ALLOWED_FIELDS` hook to allow the fields that a plugin adds to the user form to be updated from the user settings page.
+
+#### Changes
+- Updating the password of the user you are logged in as through the legacy REST API or the High-Level API now requires supplying the current password in the `current_password` field.
+
+#### Deprecated
+
+#### Removed
+
+
+## [11.0.13] 2026-11-12
+
+### Added
+
+### Changed
+- The session cookie name now includes the GLPI version. Users will have to log in again after each GLPI update, unless they use the "remember me" feature.
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+- `Auth::getRememberMeCookieName()` to get the "remember me" cookie name, which no longer derives from the session name.
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [11.0.12] 2026-10-28
+
+### Added
+- Georgian language
 
 ### Changed
 - The "Other financial and administrative information" report now includes the licenses that are not linked to any software, so its totals can change.
@@ -269,6 +401,8 @@ The present file will list all changes made to the project; according to the
 - Default behavior when submitting a Form that has only one destination is now redirecting to created item instead of showing the feedback page. Previous behavior is obtained by unchecking "Go to created item after creation" in General configuration > Default values.
 
 - Webhooks on ITIL tasks now match the entity of their parent item. A non-recursive task webhook defined in the root entity is no longer triggered by tasks of sub-entities: enable "Sub-entities" on the webhook to keep the previous behavior.
+
+- The "Refused equipments" setting of the logs purge now purges the history of refused equipments instead of the refused equipments themselves.
 
 ### Deprecated
 

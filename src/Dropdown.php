@@ -816,17 +816,24 @@ class Dropdown
                     $address = $data['address'];
                     $town    = $data['town'];
                     $country = $data['country'];
+                    $postcode = $data['postcode'];
                     if (!empty($address)) {
                         $address_comment .= $address;
                     }
-                    if (!empty($address) && (!empty($town) || !empty($country))) {
+                    if (!empty($address) && (!empty($town) || !empty($country) || !empty($postcode))) {
                         $address_comment .= "\n";
                     }
+                    if ($postcode != null && $postcode != '') {
+                        $address_comment .= $postcode;
+                    }
                     if (!empty($town)) {
+                        if ($postcode != null && $postcode != '') {
+                            $address_comment .= ' - ';
+                        }
                         $address_comment .= $town;
                     }
                     if (!empty($country)) {
-                        if (!empty($town)) {
+                        if (!empty($town) || ($postcode != null && $postcode != '')) {
                             $address_comment .= ' - ';
                         }
                         $address_comment .= $country;
@@ -1923,7 +1930,16 @@ HTML;
 
         // We check $options as the caller will set $options['default_itemtype'] only if it needs a
         // default itemtype and the default value can be '' thus empty won't be valid !
-        if (array_key_exists('default_itemtype', $options)) {
+        if (array_key_exists('default_itemtype', $options) && empty($params['default_itemtype'])) {
+            // No itemtype to preselect: the server has no item dropdown to return for it,
+            // so both fields are reset in the page, without any request.
+            $out .= Html::scriptBlock("
+                $(function() {
+                    $('#" . jsescape($field_id) . "').val('').trigger('change.select2');
+                    $('#" . jsescape($show_id) . "').empty();
+                });
+            ");
+        } elseif (array_key_exists('default_itemtype', $options)) {
             $out .= Html::scriptBlock("
                 $(function() {
                     $('#" . jsescape($field_id) . "').trigger('setValue', '" . jsescape($params['default_itemtype']) . "');
@@ -2878,6 +2894,37 @@ HTML;
     }
 
     /**
+     * Filter values whose label matches a search text, case-insensitively.
+     * Follows the dropdown SQL search: "contains" by default, `^` and `$` anchor the start and end.
+     *
+     * @param array<int|string, mixed> $values      Values to filter (key => label)
+     * @param string                   $search_text Search text
+     *
+     * @return array<int|string, mixed>
+     */
+    private static function filterValuesBySearchText(array $values, string $search_text): array
+    {
+        $search_text = trim($search_text);
+        if ($search_text === '' || $search_text === '^') {
+            return $values;
+        }
+
+        //Search may be a regex
+        $starts_with = str_starts_with($search_text, '^');
+        $ends_with   = str_ends_with($search_text, '$');
+        $search_text = trim(substr($search_text, $starts_with ? 1 : 0, $ends_with ? -1 : null));
+
+        // Ignore accents, as the SQL collation does
+        $remove_accents = static fn(string $value): string => (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', $value);
+        $pattern = '/' . ($starts_with ? '^' : '') . preg_quote($remove_accents($search_text), '/') . ($ends_with ? '$' : '') . '/iu';
+
+        return array_filter(
+            $values,
+            static fn($label) => is_scalar($label) && preg_match($pattern, $remove_accents((string) $label))
+        );
+    }
+
+    /**
      * Get dropdown value
      *
      * @param array   $post Posted values
@@ -2975,6 +3022,10 @@ HTML;
             $toadd = $post['toadd'];
         } else {
             $toadd = [];
+        }
+        // Keep only the added values matching the search, otherwise they are listed (and highlighted) first
+        if (!empty($post['searchText']) && is_array($toadd)) {
+            $toadd = self::filterValuesBySearchText($toadd, (string) $post['searchText']);
         }
 
         $ljoin = [];
@@ -4022,11 +4073,6 @@ HTML;
     {
         global $CFG_GLPI, $DB;
 
-        // Security
-        if (!$DB->tableExists($post['table'])) {
-            return false;
-        }
-
         // check if asked itemtype is the one originally requested by the form
         if (!Session::validateIDOR($post)) {
             return false;
@@ -4035,6 +4081,8 @@ HTML;
         if (!$item = getItemForItemtype($post['itemtype'])) {
             return false;
         }
+
+        $table = $item->getTable();
 
         $where = $item->getSystemSQLCriteria();
 
@@ -4070,13 +4118,13 @@ HTML;
                 $orwhere[] = ['id' => $post['searchText']];
             }
 
-            if ($DB->fieldExists($post['table'], "contact")) {
+            if ($DB->fieldExists($table, "contact")) {
                 $orwhere['contact'] = $search;
             }
-            if ($DB->fieldExists($post['table'], "serial")) {
+            if ($DB->fieldExists($table, "serial")) {
                 $orwhere['serial'] = $search;
             }
-            if ($DB->fieldExists($post['table'], "otherserial")) {
+            if ($DB->fieldExists($table, "otherserial")) {
                 $orwhere['otherserial'] = $search;
             }
             $where[] = ['OR' => $orwhere];
@@ -4084,14 +4132,6 @@ HTML;
 
         // If software or plugins : filter to display only the objects that are allowed to be visible in Helpdesk
         $filterHelpdesk = in_array($post['itemtype'], $CFG_GLPI["helpdesk_visible_types"]);
-
-        if (
-            isset($post['context'])
-            && $post['context'] == "impact"
-            && Impact::isEnabled($post['itemtype'])
-        ) {
-            $filterHelpdesk = false;
-        }
 
         if ($filterHelpdesk) {
             $where['is_helpdesk_visible'] = 1;
@@ -4106,7 +4146,7 @@ HTML;
 
             // allow opening ticket on recursive object (printer, software, ...)
             $recursive = $item->maybeRecursive();
-            $where += getEntitiesRestrictCriteria($post['table'], '', $entity, $recursive);
+            $where += getEntitiesRestrictCriteria($table, '', $entity, $recursive);
         }
 
         if (!isset($post['page'])) {
@@ -4118,7 +4158,7 @@ HTML;
         $limit = (int) $post['page_limit'];
 
         $iterator = $DB->request([
-            'FROM'   => $post['table'],
+            'FROM'   => $table,
             'WHERE'  => $where,
             'ORDER'  => $item->getNameField(),
             'LIMIT'  => $limit,
@@ -4261,7 +4301,7 @@ HTML;
                     if (is_numeric($post['searchText'])) {
                         $orwhere['id'] = $post['searchText'];
                     }
-                    if (!empty($orwhere)) {
+                    if ($orwhere !== []) {
                         $criteria['WHERE'][] = ['OR' => $orwhere];
                     }
                 }
@@ -4390,7 +4430,7 @@ HTML;
                             if (is_numeric($post['searchText'])) {
                                 $orwhere['id'] = $post['searchText'];
                             }
-                            if (!empty($orwhere)) {
+                            if ($orwhere !== []) {
                                 $criteria['WHERE'][] = ['OR' => $orwhere];
                             }
                         }
@@ -5005,6 +5045,12 @@ HTML;
             $entity_restrict = Toolbox::jsonDecode($post['entity_restrict']);
             $entity_restrict = Session::getMatchingActiveEntities($entity_restrict);
         }
+        $default_use_notif = Entity::getUsedConfig(
+            'is_notif_enable_default',
+            $post['item']['entities_id'] ?? $_SESSION['glpiactive_entity'],
+            '',
+            1
+        );
 
         // prevent instanciation of bad classes
         if (!is_subclass_of($post['itiltemplate_class'], ITILTemplate::class)) {
@@ -5039,7 +5085,7 @@ HTML;
                     'title'             => sprintf(__('%1$s - %2$s'), $text, $user['name']),
                     'itemtype'          => "User",
                     'items_id'          => $ID,
-                    'use_notification'  => ((string) ($user['default_email'] ?? "")) !== '' ? 1 : 0,
+                    'use_notification'  => ($default_use_notif && (string) ($user['default_email'] ?? "") !== '') ? 1 : 0,
                     'default_email'     => $user['default_email'],
                     'alternative_email' => '',
                 ];
@@ -5113,7 +5159,7 @@ HTML;
                         $children['items_id']          = $children['id'];
                         $children['id']                = "Supplier_" . $children['id'];
                         $children['itemtype']          = "Supplier";
-                        $children['use_notification']  = ((string) $supplier_obj->fields['email']) !== '' ? 1 : 0;
+                        $children['use_notification']  = ($default_use_notif && (string) ($supplier_obj->fields['email'] ?? '') !== '') ? 1 : 0;
                         $children['default_email']     = $supplier_obj->fields['email'];
                         $children['alternative_email'] = '';
                     }

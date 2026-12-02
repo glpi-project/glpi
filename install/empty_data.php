@@ -44,6 +44,7 @@ use Glpi\Inventory\Inventory;
 use Glpi\Marketplace\Controller;
 use Glpi\RichText\UserMention;
 use Glpi\Socket;
+use Glpi\System\HousekeepingCron;
 
 use function Safe\ini_get;
 use function Safe\json_encode;
@@ -197,6 +198,7 @@ $empty_data_builder = new class {
             'cas_uri' => '',
             'cas_logout' => '',
             'cas_version' => 'CAS_VERSION_2_0',
+            'cas_certificate_filepath' => '',
             'existing_auth_server_field_clean_domain' => '0',
             'planning_begin' => '08:00:00',
             'planning_end' => '20:00:00',
@@ -420,6 +422,7 @@ $empty_data_builder = new class {
             'must_unsanitize_db_data' => 0,
             'login_history_retention_days' => 90,
             'root_knowbaseitems_id' => self::KB_ROOT_ARTICLE,
+            'refuse_password_login_for_2fa_users' => 1,
         ];
 
         $tables['glpi_configs'] = [];
@@ -1018,6 +1021,18 @@ $empty_data_builder = new class {
                 'hourmax' => 24,
             ], [
                 'id' => 51,
+                'itemtype' => HousekeepingCron::class,
+                'name' => HousekeepingCron::TASK_NAME,
+                'frequency' => HOUR_TIMESTAMP,
+                'param' => HousekeepingCron::DEFAULT_MAX_ROWS,
+                'state' => CronTask::STATE_DISABLE,
+                'mode' => CronTask::MODE_EXTERNAL,
+                'lastrun' => null,
+                'logs_lifetime' => 30,
+                'hourmin' => 0,
+                'hourmax' => 6,
+            ], [
+                'id' => 52,
                 'itemtype' => 'ProjectTask',
                 'name' => 'projecttasksreminder',
                 'frequency' => HOUR_TIMESTAMP,
@@ -1029,7 +1044,7 @@ $empty_data_builder = new class {
                 'hourmin' => 0,
                 'hourmax' => 24,
             ], [
-                'id' => 52,
+                'id' => 53,
                 'itemtype' => DataAndPrivacyConfig::class,
                 'name' => 'purgesessionhistory',
                 'frequency' => DAY_TIMESTAMP,
@@ -9375,22 +9390,13 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
         $tables['glpi_ssovariables'] = [
             [
                 'id' => 1,
-                'name' => 'HTTP_AUTH_USER',
-            ], [
-                'id' => 2,
                 'name' => 'REMOTE_USER',
             ], [
-                'id' => 3,
-                'name' => 'PHP_AUTH_USER',
-            ], [
-                'id' => 4,
+                'id' => 2,
                 'name' => 'USERNAME',
             ], [
-                'id' => 5,
+                'id' => 3,
                 'name' => 'REDIRECT_REMOTE_USER',
-            ], [
-                'id' => 6,
-                'name' => 'HTTP_REMOTE_USER',
             ],
         ];
 

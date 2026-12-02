@@ -630,6 +630,61 @@ class Document_ItemTest extends DbTestCase
         $this->login();
     }
 
+    public function testPostAddItemOnlyCopiesTicketLinksToMergedTickets(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        // Ticket B is merged (SON_OF) into ticket A and soft-deleted
+        $ticket_a = $this->createItem(\Ticket::class, ['name' => __FUNCTION__ . ' A', 'content' => 'a']);
+        $ticket_b = $this->createItem(\Ticket::class, ['name' => __FUNCTION__ . ' B', 'content' => 'b']);
+        $ticket_c = $this->createItem(\Ticket::class, ['name' => __FUNCTION__ . ' C', 'content' => 'c']);
+
+        // A followup of ticket C sharing the id of ticket B
+        $followup = $this->createItem(\ITILFollowup::class, [
+            'itemtype' => \Ticket::class,
+            'items_id' => $ticket_c->getID(),
+            'content'  => 'followup',
+        ]);
+        $shared_id = max($ticket_c->getID(), $followup->getID()) + 1;
+        $this->assertTrue($DB->update(\Ticket::getTable(), ['id' => $shared_id], ['id' => $ticket_b->getID()]));
+        $this->assertTrue($DB->update(\ITILFollowup::getTable(), ['id' => $shared_id], ['id' => $followup->getID()]));
+        $this->assertTrue($DB->update(\Ticket::getTable(), ['is_deleted' => 1], ['id' => $shared_id]));
+        $this->createItem(\Ticket_Ticket::class, [
+            'tickets_id_1' => $shared_id,
+            'tickets_id_2' => $ticket_a->getID(),
+            'link'         => \Ticket_Ticket::SON_OF,
+        ]);
+        $this->assertSame([$ticket_a->getID()], \Ticket::getMergedTickets($shared_id));
+
+        $document = $this->createItem(\Document::class, ['name' => __FUNCTION__]);
+
+        // A document of the followup must not be linked to the followup having the id of ticket A
+        $this->createItem(Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'itemtype'     => \ITILFollowup::class,
+            'items_id'     => $shared_id,
+        ]);
+        $this->assertSame(0, countElementsInTable(Document_Item::getTable(), [
+            'documents_id' => $document->getID(),
+            'itemtype'     => \ITILFollowup::class,
+            'items_id'     => $ticket_a->getID(),
+        ]));
+
+        // A document of the merged ticket is still copied to ticket A
+        $this->createItem(Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'itemtype'     => \Ticket::class,
+            'items_id'     => $shared_id,
+        ]);
+        $this->assertSame(1, countElementsInTable(Document_Item::getTable(), [
+            'documents_id' => $document->getID(),
+            'itemtype'     => \Ticket::class,
+            'items_id'     => $ticket_a->getID(),
+        ]));
+    }
+
     public function testGetTypeItemsForKnowbaseItemDoesNotLeakUnrelatedArticles()
     {
         $this->login();
@@ -801,10 +856,8 @@ class Document_ItemTest extends DbTestCase
         // --- arrange : glpi user attaches a private and a public document to a ticket ---
         $this->login('glpi', 'glpi');
 
-        [$private_document, $public_document] = $this->createItems(\Document::class, [
-            ['name' => 'private document', 'filename' => 'private.xls'],
-            ['name' => 'public document', 'filename' => 'public.xls'],
-        ]);
+        $private_document = $this->createDocumentWithFilename(['name' => 'private document', 'filename' => 'private.xls']);
+        $public_document  = $this->createDocumentWithFilename(['name' => 'public document', 'filename' => 'public.xls']);
 
         $ticket = $this->createItem(\Ticket::class, [
             'name'    => 'New ticket',
@@ -862,7 +915,7 @@ class Document_ItemTest extends DbTestCase
 
         $this->login('glpi', 'glpi');
 
-        $document = $this->createItem(\Document::class, [
+        $document = $this->createDocumentWithFilename([
             'name'     => 'private document',
             'filename' => 'private.xls',
         ]);
@@ -906,10 +959,8 @@ class Document_ItemTest extends DbTestCase
         // --- arrange : a private link whose document is the browsed one ---
         $this->login('glpi', 'glpi');
 
-        [$browsed_document, $linked_document] = $this->createItems(\Document::class, [
-            ['name' => 'browsed document', 'filename' => 'browsed.xls'],
-            ['name' => 'privately linked document', 'filename' => 'linked.xls'],
-        ]);
+        $browsed_document = $this->createDocumentWithFilename(['name' => 'browsed document', 'filename' => 'browsed.xls']);
+        $linked_document  = $this->createDocumentWithFilename(['name' => 'privately linked document', 'filename' => 'linked.xls']);
 
         // `filepath` is derived from the upload, so it is set aside of the add(). Without it the
         // rendering emits a deprecation, which the test case treats as a failure.
@@ -992,5 +1043,82 @@ class Document_ItemTest extends DbTestCase
         $_SESSION['glpiactiveprofile']['ticket'] = READ | UPDATE;
         $this->assertTrue($link->can($link_id, DELETE));
         $this->assertTrue($link->can($link_id, PURGE));
+    }
+
+    /**
+     * A user with no rights on a document must not be able to attach it to an
+     * item by setting `is_private` + `users_id` to themselves. The private flag
+     * only hides a link, it must not grant the right to create one.
+     *
+     * @see CommonDBTM::can()
+     */
+    public function testPrivateFlagDoesNotBypassCreateRights(): void
+    {
+        $this->login();
+
+        // KB article authored by someone else and not shared with the actor.
+        $kb_id = $this->createItem(\KnowbaseItem::class, [
+            'name'        => __FUNCTION__,
+            'answer'      => '<p>x</p>',
+            'entities_id' => $this->getTestRootEntity(true),
+            'users_id'    => getItemByTypeName('User', 'glpi', true),
+            'is_faq'      => 0,
+        ])->getID();
+
+        $doc_id = $this->createItem(\Document::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ])->getID();
+
+        // Session with no rights at all on documents.
+        $this->login('normal', 'normal');
+        $_SESSION['glpiactiveprofile'][\Document::$rightname] = 0;
+
+        $base_input = [
+            'documents_id' => $doc_id,
+            'itemtype'     => \KnowbaseItem::class,
+            'items_id'     => $kb_id,
+        ];
+
+        // Baseline: creation is refused without any right on the article.
+        $this->assertFalse((new Document_Item())->can(-1, CREATE, $base_input));
+
+        // The forged `is_private` + `users_id` must NOT grant creation.
+        $private_input = $base_input + [
+            'is_private' => 1,
+            'users_id'   => \Session::getLoginUserID(),
+        ];
+        $this->assertFalse((new Document_Item())->can(-1, CREATE, $private_input));
+    }
+
+    /**
+     * Without the ownership shortcut, the owner of a private link must still be
+     * able to see it through the standard rights checks.
+     */
+    public function testPrivateDocumentLinkStillVisibleToItsOwner(): void
+    {
+        $this->login();
+        $computer = $this->createItem(\Computer::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $document = $this->createItem(\Document::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $owner_id = getItemByTypeName('User', 'normal', true);
+        $link = $this->createItem(Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'itemtype'     => \Computer::class,
+            'items_id'     => $computer->getID(),
+            'is_private'   => 1,
+            'users_id'     => $owner_id,
+        ]);
+
+        // The owner, without SEEPRIVATE, still sees the private link.
+        $this->login('normal', 'normal');
+        $_SESSION['glpiactiveprofile'][\Document::$rightname] = READ;
+        $_SESSION['glpiactiveprofile'][\Computer::$rightname] = READ;
+        $this->assertTrue($link->can($link->getID(), READ));
     }
 }

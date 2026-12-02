@@ -141,28 +141,32 @@ class DocumentTest extends DbTestCase
     #[AllowMockObjectsWithoutExpectations]
     public function testPrepareInputForAdd()
     {
+        // filename/mime are set by GLPI from the uploaded file, never kept from client input.
         $input = [
+            'name'       => 'A_name.pdf',
             'filename'   => 'A_name.pdf',
+            'mime'       => 'text/html',
         ];
 
         $doc = new \Document();
         $prepare = $doc->prepareInputForAdd($input);
         $this->assertArrayHasKey('tag', $prepare);
-        $this->assertArrayHasKey('filename', $prepare);
+        $this->assertArrayNotHasKey('filename', $prepare);
+        $this->assertArrayNotHasKey('mime', $prepare);
         $this->assertArrayHasKey('name', $prepare);
-        $this->assertSame('A_name.pdf', $prepare['filename']);
         $this->assertSame('A_name.pdf', $prepare['name']);
-        $this->assertCount(3, $prepare);
+        $this->assertCount(2, $prepare);
 
         $this->login();
         $uid = getItemByTypeName('User', TU_USER, true);
         $prepare = $doc->prepareInputForAdd($input);
         $this->assertArrayHasKey('users_id', $prepare);
         $this->assertArrayHasKey('tag', $prepare);
-        $this->assertArrayHasKey('filename', $prepare);
+        $this->assertArrayNotHasKey('filename', $prepare);
+        $this->assertArrayNotHasKey('mime', $prepare);
         $this->assertArrayHasKey('name', $prepare);
         $this->assertSame($uid, $prepare['users_id']);
-        $this->assertCount(4, $prepare);
+        $this->assertCount(3, $prepare);
 
         $item = new \Computer();
         $cid = $item->add([
@@ -188,13 +192,14 @@ class DocumentTest extends DbTestCase
         $this->assertArrayHasKey('tag', $prepare);
         $this->assertArrayHasKey('itemtype', $prepare);
         $this->assertArrayHasKey('items_id', $prepare);
-        $this->assertArrayHasKey('filename', $prepare);
+        // The mock does not move a real file, so filename stays unset (the client value is dropped).
+        $this->assertArrayNotHasKey('filename', $prepare);
         $this->assertArrayHasKey('name', $prepare);
         $this->assertSame($uid, $prepare['users_id']);
         $this->assertSame('Computer', $prepare['itemtype']);
         $this->assertSame($cid, $prepare['items_id']);
         $this->assertSame('A_name.pdf', $prepare['name']);
-        $this->assertCount(6, $prepare);
+        $this->assertCount(5, $prepare);
     }
 
     public function testPrepareInputForAddIgnoreBlacklistedFields(): void
@@ -202,6 +207,8 @@ class DocumentTest extends DbTestCase
         $_ignored = 'should_be_ignored';
         $input = [
             'name'              => 'legit name',
+            'filename'          => "evil\r\n.html",
+            'mime'              => 'text/html',
             'filepath'          => $_ignored,
             'sha1sum'           => $_ignored,
             'current_filename'  => $_ignored,
@@ -209,6 +216,8 @@ class DocumentTest extends DbTestCase
         ];
         $prepare = (new \Document())->prepareInputForAdd($input);
 
+        $this->assertArrayNotHasKey('filename', $prepare);
+        $this->assertArrayNotHasKey('mime', $prepare);
         $this->assertArrayNotHasKey('filepath', $prepare);
         $this->assertArrayNotHasKey('sha1sum', $prepare);
         $this->assertArrayNotHasKey('current_filename', $prepare);
@@ -495,6 +504,74 @@ class DocumentTest extends DbTestCase
     public function testIsImage($file, $expected)
     {
         $this->assertSame($expected, \Document::isImage($file));
+    }
+
+    public function testCanCreateStandaloneDocumentRequiresDocumentRight(): void
+    {
+        $entity_id = $this->getTestRootEntity(true);
+        $post_only_id = getItemByTypeName('User', 'post-only', true);
+
+        $this->login();
+        $closed_ticket = $this->createItem(\Ticket::class, [
+            'name'                => __FUNCTION__ . ' closed',
+            'content'             => __FUNCTION__,
+            'entities_id'         => $entity_id,
+            'status'              => \CommonITILObject::CLOSED,
+            '_users_id_requester' => $post_only_id,
+        ]);
+
+        // post-only has the followup right but no document right
+        $this->login('post-only', 'postonly');
+        $this->assertFalse((bool) \Session::haveRight('document', CREATE));
+        $this->assertTrue((bool) \Session::haveRight('followup', \ITILFollowup::ADDMY));
+
+        $ticket = $this->createItem(\Ticket::class, [
+            'name'                => __FUNCTION__,
+            'content'             => __FUNCTION__,
+            'entities_id'         => $entity_id,
+            '_users_id_requester' => $post_only_id,
+        ]);
+
+        // A document attached to nothing is refused
+        $doc = new \Document();
+        $input = ['name' => 'standalone', 'entities_id' => $entity_id];
+        $this->assertFalse($doc->can(-1, CREATE, $input));
+
+        // The legacy `tickets_id` field links the document to nothing: refused as well
+        $doc = new \Document();
+        $input = ['name' => 'standalone', 'tickets_id' => $ticket->getID(), 'entities_id' => $entity_id];
+        $this->assertFalse($doc->can(-1, CREATE, $input));
+
+        // Attaching a document to its own ticket is still allowed (ticket "Documents" tab request)
+        $doc = new \Document();
+        $input = [
+            'name'        => 'attached',
+            'itemtype'    => \Ticket::class,
+            'items_id'    => $ticket->getID(),
+            'tickets_id'  => $ticket->getID(),
+            'entities_id' => $entity_id,
+        ];
+        $this->assertTrue($doc->can(-1, CREATE, $input));
+
+        // ... but not to its own closed ticket
+        $doc = new \Document();
+        $input = [
+            'name'        => 'attached',
+            'itemtype'    => \Ticket::class,
+            'items_id'    => $closed_ticket->getID(),
+            'entities_id' => $entity_id,
+        ];
+        $this->assertFalse($doc->can(-1, CREATE, $input));
+        $doc = new \Document();
+        $input = ['name' => 'standalone', 'tickets_id' => $closed_ticket->getID(), 'entities_id' => $entity_id];
+        $this->assertFalse($doc->can(-1, CREATE, $input));
+
+        // A profile with the document right can still create a standalone document
+        $this->login('tech', 'tech');
+        $this->assertTrue((bool) \Session::haveRight('document', CREATE));
+        $doc = new \Document();
+        $input = ['name' => 'standalone', 'entities_id' => $entity_id];
+        $this->assertTrue($doc->can(-1, CREATE, $input));
     }
 
     /**
@@ -953,10 +1030,8 @@ class DocumentTest extends DbTestCase
         $this->login('glpi', 'glpi');
 
         // Create documents
-        [$private_document, $own_document] = $this->createItems(\Document::class, [
-            ['name' => 'private document', 'filename' => 'private.xls'],
-            ['name' => 'own private document', 'filename' => 'own.xls'],
-        ]);
+        $private_document = $this->createDocumentWithFilename(['name' => 'private document', 'filename' => 'private.xls']);
+        $own_document     = $this->createDocumentWithFilename(['name' => 'own private document', 'filename' => 'own.xls']);
 
         // Create itilobject
         $item = $this->createItem($itemtype, [
@@ -1162,8 +1237,7 @@ class DocumentTest extends DbTestCase
         $computer_id = \getItemByTypeName(\Computer::class, '_test_pc01', true);
         $printer_id  = \getItemByTypeName(\Printer::class, '_test_printer_all', true);
 
-        $document_1 = $this->createItem(
-            \Document::class,
+        $document_1 = $this->createDocumentWithFilename(
             [
                 'name'     => 'document 1',
                 'filename' => 'doc.xls',
@@ -1179,8 +1253,7 @@ class DocumentTest extends DbTestCase
                 'users_id'     => $glpi_user_id,
             ]
         );
-        $document_2 = $this->createItem(
-            \Document::class,
+        $document_2 = $this->createDocumentWithFilename(
             [
                 'name'     => 'document 2',
                 'filename' => 'whatever.xls',
