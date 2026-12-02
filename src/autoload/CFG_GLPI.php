@@ -475,6 +475,23 @@ $CFG_GLPI['line_types'] = $CFG_GLPI['itemdevicesimcard_types'];
 
 $CFG_GLPI['itil_types'] = [Ticket::class, Change::class, Problem::class];
 
+$CFG_GLPI['unread_types'] = [
+    ITILFollowup::class,
+    TicketTask::class,
+    ProblemTask::class,
+    ChangeTask::class,
+    Document_Item::class,
+    ITILSolution::class,
+    ChangeValidation::class,
+    TicketValidation::class,
+];
+
+$CFG_GLPI['unread_parent_types'] = [
+    Ticket::class,
+    Change::class,
+    Problem::class,
+];
+
 $reservations_libs = ['fullcalendar', 'reservations'];
 
 $CFG_GLPI['javascript'] = [

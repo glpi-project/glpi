@@ -1118,6 +1118,14 @@ class CommonDBTM extends CommonGLPI
             $note->cleanDBonItemDelete(static::class, $this->fields['id']);
         }
 
+        if (
+            $this instanceof User
+            || in_array(static::class, $CFG_GLPI['unread_types'], true)
+            || in_array(static::class, $CFG_GLPI['unread_parent_types'], true)
+        ) {
+            UnreadItem::cleanForItem($this);
+        }
+
         if (in_array(static::class, $CFG_GLPI['ticket_types'], true)) {
             // Clean ticket open against the item
             $job         = new Ticket();
