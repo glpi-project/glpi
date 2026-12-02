@@ -98,7 +98,7 @@ class Entity extends CommonTreeDropdown implements
     /** @var int Replace the group's name with a generic name */
     public const ANONYMIZE_USE_GENERIC_GROUP   = 5;
 
-    // Possibles values for unread_items_mode setting
+    // Possible values for "unread_items_mode" setting
     /** @var int Unread items are not tracked */
     public const UNREAD_ITEMS_DISABLED         = 0;
     /** @var int One unread item per user for the configured actor types */
@@ -432,7 +432,7 @@ class Entity extends CommonTreeDropdown implements
         }
 
         $input = $this->handleConfigStrategyFields($input);
-        $input = $this->handleUnreadItemsActorTypes($input);
+        $input = $this->handleUnreadItemsFields($input);
 
         $input['max_closedate'] = Session::getCurrentTime();
 
@@ -474,7 +474,7 @@ class Entity extends CommonTreeDropdown implements
         }
 
         $input = $this->handleConfigStrategyFields($input);
-        $input = $this->handleUnreadItemsActorTypes($input);
+        $input = $this->handleUnreadItemsFields($input);
         $input = $this->handleSatisfactionSurveyConfigOnUpdate($input);
 
         if (array_key_exists('custom_css_code', $input) && $input['custom_css_code'] === null) {
@@ -2202,6 +2202,7 @@ class Entity extends CommonTreeDropdown implements
             'anonymize_support_agents' => $entity->getInheritedValueBadge('anonymize_support_agents'),
             'display_users_initials' => $entity->getInheritedValueBadge('display_users_initials'),
             'unread_items_mode' => $entity->getInheritedValueBadge('unread_items_mode'),
+            'unread_items_actor_types' => $entity->getUnreadItemsActorTypesInheritedBadge(),
             'contracts_id_default' => $entity->getInheritedValueBadge('contracts_id_default', 'contracts_strategy_default'),
             'inquest_config' => $entity->getInheritedValueBadge('inquest_config'),
             'inquest_config_change' => $entity->getInheritedValueBadge('inquest_config_change'),
@@ -2574,18 +2575,24 @@ class Entity extends CommonTreeDropdown implements
     /**
      * Get values for unread_items_mode
      *
+     * @param bool $with_inheritance Include the inheritance value (not available for the root entity)
+     *
      * @return array<int, string>
      **/
-    public static function getUnreadItemsModeValues(): array
+    public static function getUnreadItemsModeValues(bool $with_inheritance = true): array
     {
-        return [
-            self::CONFIG_PARENT         => __('Inheritance of the parent entity'),
+        $values = [
             self::UNREAD_ITEMS_DISABLED => __('Disabled'),
             self::UNREAD_ITEMS_PER_USER => __('Per user'),
             self::UNREAD_ITEMS_GLOBAL   => __('Global'),
         ];
-    }
 
+        if ($with_inheritance) {
+            $values = [self::CONFIG_PARENT => __('Inheritance of the parent entity')] + $values;
+        }
+
+        return $values;
+    }
 
     /**
      * Get values for unread_items_actor_types
@@ -2599,22 +2606,64 @@ class Entity extends CommonTreeDropdown implements
             CommonITILActor::ASSIGN  => __('Technician'),
             CommonITILActor::OBSERVER  => _n('Observer', 'Observers', 1),
         ];
-
     }
 
     /**
-     * Encode the selected actor types before saving them
+     * Get the badge listing the actor types inherited from the parent entity,
+     * when the mode is inherited and the parent uses the "per user" mode.
+     */
+    public function getUnreadItemsActorTypesInheritedBadge(): ?string
+    {
+        if ($this->getID() <= 0 || (int) $this->fields['unread_items_mode'] !== self::CONFIG_PARENT) {
+            return null;
+        }
+
+        $parent_id = (int) $this->fields['entities_id'];
+        if (self::getUsedConfig('unread_items_mode', $parent_id) !== self::UNREAD_ITEMS_PER_USER) {
+            return null;
+        }
+
+        $actor_types = importArrayFromDB(self::getUsedConfig('unread_items_mode', $parent_id, 'unread_items_actor_types'));
+        $labels = array_intersect_key(self::getUnreadItemsActorTypesValues(), array_flip($actor_types));
+
+        return self::inheritedValue(
+            htmlescape(sprintf(__('%1$s: %2$s'), __('Actors to notify'), $labels !== [] ? implode(', ', $labels) : __('None'))),
+            false,
+            false
+        );
+    }
+
+    /**
+     * Validate the unread items mode and encode the selected actor types before saving them.
+     * Invalid values are ignored.
      *
      * @param array<string, mixed> $input
      *
      * @return array<string, mixed>
      */
-    private function handleUnreadItemsActorTypes(array $input): array
+    private function handleUnreadItemsFields(array $input): array
     {
-        if (array_key_exists('unread_items_actor_types', $input)) {
-            $actor_types = is_array($input['unread_items_actor_types']) ? $input['unread_items_actor_types'] : [];
-            $input['unread_items_actor_types'] = exportArrayToDB(array_values(array_map('intval', $actor_types)));
+        if (array_key_exists('unread_items_mode', $input)) {
+            // The root entity has no parent to inherit from
+            $is_root = array_key_exists('id', $input) && (int) $input['id'] === 0;
+            $mode = filter_var($input['unread_items_mode'], FILTER_VALIDATE_INT);
+            if ($mode === false || !array_key_exists($mode, self::getUnreadItemsModeValues(!$is_root))) {
+                unset($input['unread_items_mode']);
+            }
         }
+
+        if (array_key_exists('unread_items_actor_types', $input)) {
+            $allowed_actor_types = array_keys(self::getUnreadItemsActorTypesValues());
+            $actor_types = [];
+            foreach (is_array($input['unread_items_actor_types']) ? $input['unread_items_actor_types'] : [] as $actor_type) {
+                $actor_type = filter_var($actor_type, FILTER_VALIDATE_INT);
+                if (in_array($actor_type, $allowed_actor_types, true) && !in_array($actor_type, $actor_types, true)) {
+                    $actor_types[] = $actor_type;
+                }
+            }
+            $input['unread_items_actor_types'] = exportArrayToDB($actor_types);
+        }
+
         return $input;
     }
 

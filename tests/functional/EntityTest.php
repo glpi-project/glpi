@@ -2519,4 +2519,112 @@ class EntityTest extends DbTestCase
             $actor_select->filter('option[selected]')->each(static fn(Crawler $option) => $option->attr('value'))
         );
     }
+
+    public function testUnreadItemsInvalidValuesAreIgnored(): void
+    {
+        $this->login();
+
+        $entity = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__,
+            'entities_id'       => $this->getTestRootEntity(true),
+            'unread_items_mode' => Entity::UNREAD_ITEMS_PER_USER,
+        ]);
+
+        // Unknown and non numeric actor types are dropped, duplicates are removed
+        $this->updateItem(Entity::class, $entity->getID(), [
+            'unread_items_actor_types' => ['2', '99', 'abc', '0', '2', '1.5'],
+        ], ['unread_items_actor_types']);
+        $this->assertTrue($entity->getFromDB($entity->getID()));
+        $this->assertSame('[2]', $entity->fields['unread_items_actor_types']);
+
+        // Unknown or non numeric modes are ignored
+        foreach (['7', 'abc', '', '1.5'] as $invalid_mode) {
+            $this->updateItem(Entity::class, $entity->getID(), ['unread_items_mode' => $invalid_mode], ['unread_items_mode']);
+            $this->assertTrue($entity->getFromDB($entity->getID()));
+            $this->assertSame(Entity::UNREAD_ITEMS_PER_USER, $entity->fields['unread_items_mode']);
+        }
+
+        // The root entity cannot inherit
+        $root = new Entity();
+        $this->assertTrue($root->update(['id' => 0, 'unread_items_mode' => Entity::CONFIG_PARENT]));
+        $this->assertTrue($root->getFromDB(0));
+        $this->assertNotSame(Entity::CONFIG_PARENT, $root->fields['unread_items_mode']);
+    }
+
+    public function testUnreadItemsRootFormHasNoInheritance(): void
+    {
+        $this->login();
+        $this->setEntity('Root entity', true);
+
+        $root = new Entity();
+        $this->assertTrue($root->getFromDB(0));
+
+        ob_start();
+        Entity::showHelpdeskOptions($root);
+        $crawler = new Crawler(ob_get_clean());
+
+        $this->assertSame(
+            ['0', '1', '2'],
+            $crawler->filter('select[name="unread_items_mode"] option')->each(static fn(Crawler $option) => $option->attr('value'))
+        );
+    }
+
+    public static function unreadItemsActorTypesInheritedBadgeProvider(): iterable
+    {
+        yield 'parent per user' => [
+            'parent_mode'     => Entity::UNREAD_ITEMS_PER_USER,
+            'parent_actors'   => [CommonITILActor::ASSIGN, CommonITILActor::REQUESTER],
+            'child_mode'      => Entity::CONFIG_PARENT,
+            'expected_badge'  => 'Actors to notify: Requester, Technician',
+        ];
+        yield 'parent per user without actors' => [
+            'parent_mode'     => Entity::UNREAD_ITEMS_PER_USER,
+            'parent_actors'   => [],
+            'child_mode'      => Entity::CONFIG_PARENT,
+            'expected_badge'  => 'Actors to notify: None',
+        ];
+        yield 'parent global' => [
+            'parent_mode'     => Entity::UNREAD_ITEMS_GLOBAL,
+            'parent_actors'   => [CommonITILActor::ASSIGN],
+            'child_mode'      => Entity::CONFIG_PARENT,
+            'expected_badge'  => null,
+        ];
+        yield 'child not inheriting' => [
+            'parent_mode'     => Entity::UNREAD_ITEMS_PER_USER,
+            'parent_actors'   => [CommonITILActor::ASSIGN],
+            'child_mode'      => Entity::UNREAD_ITEMS_PER_USER,
+            'expected_badge'  => null,
+        ];
+    }
+
+    /**
+     * @param int[] $parent_actors
+     */
+    #[DataProvider('unreadItemsActorTypesInheritedBadgeProvider')]
+    public function testUnreadItemsActorTypesInheritedBadge(
+        int $parent_mode,
+        array $parent_actors,
+        int $child_mode,
+        ?string $expected_badge
+    ): void {
+        $this->login();
+
+        $parent = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__ . ' parent',
+            'entities_id'              => $this->getTestRootEntity(true),
+            'unread_items_mode'        => $parent_mode,
+            'unread_items_actor_types' => $parent_actors,
+        ], ['unread_items_actor_types']);
+        $child = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' child',
+            'entities_id'       => $parent->getID(),
+            'unread_items_mode' => $child_mode,
+        ]);
+
+        $badge = $child->getUnreadItemsActorTypesInheritedBadge();
+        $this->assertSame(
+            $expected_badge,
+            $badge === null ? null : trim((new Crawler($badge))->filter('.badge')->text())
+        );
+    }
 }
