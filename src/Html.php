@@ -677,7 +677,7 @@ class Html
      *
      * @return string
      *
-     * @deprecated 11.0.14 Use the `data-glpi-confirm="<message>"` attribute instead.
+     * @deprecated 11.0.15 Use the `data-glpi-confirm="<message>"` attribute instead.
      **/
     public static function addConfirmationOnAction($string, $additionalactions = '')
     {
@@ -702,7 +702,7 @@ class Html
      *
      * @return string confirmation script
      *
-     * @deprecated 11.0.14 Use the `data-glpi-confirm="<message>"` attribute instead.
+     * @deprecated 11.0.15 Use the `data-glpi-confirm="<message>"` attribute instead.
      **/
     public static function getConfirmationOnActionScript($string, $additionalactions = '')
     {
@@ -4080,7 +4080,7 @@ JAVASCRIPT
      *
      * @return void
      *
-     * @deprecated 11.0.14 Use Symfony's `dump()` or `dd()` functions instead.
+     * @deprecated 11.0.15 Use Symfony's `dump()` or `dd()` functions instead.
      **/
     public static function printCleanArray($tab, $pad = 0, $jsexpand = false)
     {
@@ -4895,7 +4895,7 @@ JS;
      *     - `confirmaction` optional action to do on confirmation
      * @return string an `a` element.
      *
-     * @deprecated 11.0.14
+     * @deprecated 11.0.15
      **/
     public static function link($text, $url, $options = [])
     {
@@ -5057,7 +5057,7 @@ JS;
      * @param array  $options  Array of options.
      *     - image : will use a submit image input
      *     - `confirm` JavaScript confirmation message.
-     *     - `confirmaction` optional action to do on confirmation (deprecated since 11.0.14,
+     *     - `confirmaction` optional action to do on confirmation (deprecated since 11.0.15,
      *                       ignored when the Content-Security-Policy is enforced)
      *
      * @return string A HTML submit button
