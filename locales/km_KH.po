@@ -11,7 +11,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 10:10+0000\n"
+"POT-Creation-Date: 2026-12-02 09:06+0000\n"
 "PO-Revision-Date: 2022-09-16 06:53+0000\n"
 "Last-Translator: NHEM Vichika <nhemvichika.rsa@gmail.com>, 2025\n"
 "Language-Team: Khmer (Cambodia) (https://app.transifex.com/glpi/teams/1637/km_KH/)\n"
@@ -25,7 +25,7 @@ msgstr ""
 msgid "Your password has expired. You must change it to be able to login."
 msgstr ""
 
-#: templates/password_form.html.twig src/User.php:5793
+#: templates/password_form.html.twig src/User.php:5796
 msgid ""
 "Your password reset request has expired or is invalid. Please renew it."
 msgstr ""
@@ -35,7 +35,7 @@ msgstr ""
 #: templates/pages/admin/ldap.user_criteria.html.twig
 #: templates/pages/setup/mailcollector/setup_form.html.twig
 #: templates/pages/setup/general/systeminfo_form.html.twig
-#: src/MailCollector.php:425 src/User.php:3634 src/User.php:4946
+#: src/MailCollector.php:425 src/User.php:3637 src/User.php:4949
 #: src/NotificationTargetUser.php:202 src/AuthMail.php:242
 #: src/RuleRight.php:229
 #: src/Glpi/ContentTemplates/Parameters/UserParameters.php:74
@@ -90,7 +90,7 @@ msgstr ""
 #: src/NotificationTargetCommonITILObject.php:2127
 #: src/NotificationTargetCommonITILObject.php:2233
 #: src/Contact_Supplier.php:290 src/Contact.php:325 src/UserEmail.php:52
-#: src/Notification_NotificationTemplate.php:386 src/User.php:3669
+#: src/Notification_NotificationTemplate.php:386 src/User.php:3672
 #: src/AuthLDAP.php:838 src/AuthLDAP.php:839 src/AuthLDAP.php:840
 #: src/AuthLDAP.php:841 src/AuthLDAP.php:1020 src/AuthLDAP.php:1029
 #: src/AuthLDAP.php:1038 src/AuthLDAP.php:1047 src/Entity.php:957
@@ -202,13 +202,13 @@ msgstr ""
 #: src/SNMPCredential.php:79 src/Notification.php:351
 #: src/Document_Item.php:474 src/Document_Item.php:633
 #: src/RuleLocation.php:104 src/NotificationTargetSoftwareLicense.php:100
-#: src/Appliance.php:379 src/RefusedEquipment.php:189 src/CommonDBTM.php:3943
+#: src/Appliance.php:379 src/RefusedEquipment.php:189 src/CommonDBTM.php:3942
 #: src/Item_Plug.php:147 src/NetworkPort.php:1542 src/Project.php:505
 #: src/Project.php:876 src/Project.php:1130 src/Project.php:1982
 #: src/Project.php:2024 src/Project.php:2433 src/Cable.php:153
 #: src/DatabaseInstance.php:492 src/Item_Project.php:156
 #: src/Item_Project.php:304 src/Document.php:893
-#: src/NotificationTargetCronTask.php:96 src/User.php:5396
+#: src/NotificationTargetCronTask.php:96 src/User.php:5399
 #: src/AuthLDAP.php:659 src/AuthLDAP.php:881 src/Group.php:782
 #: src/ProjectTask.php:966 src/ProjectTask.php:1843
 #: src/SavedSearch_Alert.php:217 src/Contract.php:228 src/Contract.php:478
@@ -233,7 +233,7 @@ msgstr ""
 #: src/Domain_Item.php:356 src/Domain_Item.php:652 src/Appliance_Item.php:296
 #: src/Transfer.php:129 src/ReservationItem.php:158 src/Agent.php:108
 #: src/Agent.php:307 src/SLM.php:202 src/CommonITILObject.php:10475
-#: src/ITILTemplateField.php:285 src/Location.php:564
+#: src/ITILTemplateField.php:285 src/Location.php:576
 #: src/SoftwareVersion.php:147 src/NotificationTargetCertificate.php:128
 #: src/DeviceHardDrive.php:259 src/Glpi/Features/PlanningEvent.php:1021
 #: src/Glpi/Socket.php:751 src/Glpi/Socket.php:874
@@ -303,7 +303,7 @@ msgstr ""
 #: src/CommonITILSatisfaction.php:436 src/Appliance.php:164
 #: src/NetworkPort.php:1608 src/Project.php:689 src/Project.php:1090
 #: src/Cable.php:289 src/DatabaseInstance.php:265 src/Document.php:997
-#: src/User.php:3792 src/AuthLDAP.php:836 src/AuthLDAP.php:1012
+#: src/User.php:3795 src/AuthLDAP.php:836 src/AuthLDAP.php:1012
 #: src/ProjectTask.php:1117 src/Contract.php:682 src/Entity.php:1037
 #: src/Cluster.php:134 src/CommonTreeDropdown.php:661
 #: src/CommonTreeDropdown.php:829 src/NotificationTargetProjectTask.php:537
@@ -335,7 +335,7 @@ msgstr[0] ""
 #: templates/pages/admin/customobjects/main.html.twig
 #: templates/pages/admin/ldap.user_criteria.html.twig
 #: src/CommonDropdown.php:180 src/CommonDropdown.php:203
-#: src/CommonDCModelDropdown.php:458 src/User.php:4079 src/User.php:6982
+#: src/CommonDCModelDropdown.php:458 src/User.php:4082 src/User.php:6985
 #: src/AuthLDAP.php:848
 msgid "Picture"
 msgid_plural "Pictures"
@@ -509,7 +509,7 @@ msgstr ""
 #: src/NotificationTargetCommonITILObject.php:2206
 #: src/RuleSoftwareCategory.php:84 src/CommonITILTask.php:1177
 #: src/DatabaseInstanceCategory.php:45 src/RuleDictionnarySoftware.php:111
-#: src/DatabaseInstance.php:248 src/User.php:3916 src/AuthLDAP.php:846
+#: src/DatabaseInstance.php:248 src/User.php:3919 src/AuthLDAP.php:846
 #: src/AuthLDAP.php:1003 src/Item_SoftwareVersion.php:1083
 #: src/PlanningExternalEventTemplate.php:70 src/Stat.php:1818
 #: src/Stat.php:1840 src/KnowbaseItem.php:1574 src/KnowbaseItem.php:1639
@@ -705,10 +705,10 @@ msgstr ""
 #: src/Document_Item.php:423 src/NotificationTarget.php:1149
 #: src/NotificationTarget.php:1180 src/NotificationTarget.php:1187
 #: src/NotificationTarget.php:1197 src/DeviceGraphicCard.php:236
-#: src/DeviceGraphicCard.php:248 src/CommonDBTM.php:1594
-#: src/CommonDBTM.php:2003 src/CommonDBTM.php:3665 src/CommonDBTM.php:4409
-#: src/CommonDBTM.php:4519 src/NetworkPort.php:1509 src/User.php:3588
-#: src/User.php:5006 src/ProjectTask.php:2154 src/ProjectTask.php:2161
+#: src/DeviceGraphicCard.php:248 src/CommonDBTM.php:1593
+#: src/CommonDBTM.php:2002 src/CommonDBTM.php:3664 src/CommonDBTM.php:4408
+#: src/CommonDBTM.php:4518 src/NetworkPort.php:1509 src/User.php:3591
+#: src/User.php:5009 src/ProjectTask.php:2154 src/ProjectTask.php:2161
 #: src/ProjectTask.php:2171 src/ProjectTask.php:2179 src/ProjectTask.php:2197
 #: src/Contract.php:1218 src/Contract.php:1305 src/Contract.php:1347
 #: src/Contract.php:1351 src/Contract.php:1371 src/DBConnection.php:785
@@ -741,8 +741,8 @@ msgstr ""
 #: src/NotificationTargetProjectTask.php:669
 #: src/NotificationTargetProjectTask.php:674 src/Supplier.php:578
 #: src/Supplier.php:600 src/DeviceNetworkCard.php:256
-#: src/DeviceNetworkCard.php:268 src/Dropdown.php:4561
-#: src/KnowbaseItem.php:1574 src/Auth.php:1410 src/Auth.php:1441
+#: src/DeviceNetworkCard.php:268 src/Dropdown.php:4557
+#: src/KnowbaseItem.php:1574 src/Auth.php:1435 src/Auth.php:1466
 #: src/ReservationItem.php:809 src/ReservationItem.php:816
 #: src/ReservationItem.php:833 src/CommonITILObject.php:6770
 #: src/CommonITILObject.php:7203 src/CommonITILObject.php:11118
@@ -1079,7 +1079,7 @@ msgstr ""
 #: src/Profile_User.php:432 src/Profile_User.php:626 src/MassiveAction.php:652
 #: src/MassiveAction.php:704 src/CommonDBRelation.php:1360
 #: src/DisplayPreference.php:698 src/Notification_NotificationTemplate.php:205
-#: src/Notification_NotificationTemplate.php:282 src/CommonDBTM.php:5493
+#: src/Notification_NotificationTemplate.php:282 src/CommonDBTM.php:5492
 #: src/ProjectTask.php:1464 src/Item_SoftwareVersion.php:717
 #: src/Item_SoftwareVersion.php:1112 src/Item_SoftwareVersion.php:1343
 #: src/CommonDBVisible.php:305 src/ReminderTranslation.php:190
@@ -1227,7 +1227,7 @@ msgstr ""
 #: templates/pages/admin/form/form_question.html.twig
 #: templates/pages/assistance/planning/single_filter.html.twig
 #: src/RuleAction.php:404 src/Webhook.php:316 src/Notification.php:485
-#: src/CommonDBTM.php:5501 src/Profile.php:1019 js/impact.js:1415
+#: src/CommonDBTM.php:5500 src/Profile.php:1019 js/impact.js:1415
 #: js/planning.js:289 js/src/vue/Kanban/SearchInput.js:416
 #: js/fileupload.js:202 js/modules/Screenshot/Screenshot.js:207
 #: js/modules/Screenshot/Screenshot.js:237 js/src/vue/Kanban/Card.vue:122
@@ -1242,8 +1242,8 @@ msgstr ""
 
 #: templates/components/notepad/form.html.twig src/Plugin.php:2927
 #: src/Plugin.php:2928 src/Item_Devices.php:1073 src/RuleAsset.php:75
-#: src/RuleAsset.php:79 src/Webhook.php:315 src/CommonDBTM.php:5491
-#: src/User.php:5435 src/Glpi/Marketplace/View.php:768
+#: src/RuleAsset.php:79 src/Webhook.php:315 src/CommonDBTM.php:5490
+#: src/User.php:5438 src/Glpi/Marketplace/View.php:768
 #: src/Glpi/Dashboard/Grid.php:1716 src/RuleCommonITILObject.php:101
 #: src/RuleCommonITILObject.php:105 src/Profile.php:998 src/Profile.php:1006
 #: src/Profile.php:1017 src/Profile.php:1032 src/Profile.php:1100
@@ -1289,11 +1289,11 @@ msgstr ""
 #: src/Domain.php:238 src/Domain.php:262 src/Monitor.php:238
 #: src/Notification_NotificationTemplate.php:190
 #: src/Notification_NotificationTemplate.php:267 src/ConsumableItem.php:169
-#: src/Appliance.php:309 src/Appliance.php:335 src/CommonDBTM.php:4440
+#: src/Appliance.php:309 src/Appliance.php:335 src/CommonDBTM.php:4439
 #: src/NetworkPort.php:1552 src/NetworkPort.php:1626 src/Project.php:515
 #: src/Cable.php:163 src/DatabaseInstance.php:167
 #: src/Item_RemoteManagement.php:207 src/Item_RemoteManagement.php:242
-#: src/Document.php:902 src/User.php:3644 src/User.php:6146
+#: src/Document.php:902 src/User.php:3647 src/User.php:6149
 #: src/AuthLDAP.php:890 src/Contract.php:487 src/Item_SoftwareVersion.php:73
 #: src/QueuedNotification.php:225 src/PassiveDCEquipment.php:113
 #: src/Entity.php:912 src/NotificationTargetProblem.php:252
@@ -1424,7 +1424,7 @@ msgstr ""
 #: templates/pages/assets/networkport/form.html.twig
 #: ajax/dropdownMassiveActionAddValidator.php:65
 #: ajax/dropdownMassiveActionAddValidator.php:80
-#: ajax/dropdownMassiveActionAddValidator.php:138 src/CommonDBTM.php:3656
+#: ajax/dropdownMassiveActionAddValidator.php:138 src/CommonDBTM.php:3655
 #: src/Item_SoftwareVersion.php:1488 src/Item_SoftwareVersion.php:1576
 #: src/Glpi/ContentTemplates/Parameters/AssetParameters.php:73
 #: src/Lock.php:541 src/ProjectCost.php:282 src/LevelAgreement.php:174
@@ -1570,14 +1570,14 @@ msgstr ""
 #: templates/pages/setup/general/general_setup.html.twig
 #: templates/pages/assistance/planning/availability.html.twig
 #: src/Problem.php:741 src/Ticket.php:3476 src/CommonGLPI.php:1017
-#: src/NotificationTemplateTranslation.php:347 src/User.php:4773
-#: src/CommonITILValidation.php:698 src/Change.php:749 src/Dropdown.php:2542
-#: src/Dropdown.php:4973 src/RuleImportAssetCollection.php:140
-#: src/Location.php:577 src/RuleDictionnarySoftwareCollection.php:77
+#: src/NotificationTemplateTranslation.php:347 src/User.php:4776
+#: src/CommonITILValidation.php:698 src/Change.php:749 src/Dropdown.php:2549
+#: src/Dropdown.php:4969 src/RuleImportAssetCollection.php:140
+#: src/Location.php:589 src/RuleDictionnarySoftwareCollection.php:77
 #: src/Glpi/Asset/CustomFieldOption/ProfileRestrictOption.php:52
 #: src/Glpi/Marketplace/View.php:328 src/Glpi/Inventory/Conf.php:1028
 #: src/Glpi/Search/Output/Spreadsheet.php:244
-#: src/Glpi/Search/Input/QueryBuilder.php:477
+#: src/Glpi/Search/Input/QueryBuilder.php:481
 msgid "All"
 msgstr "ទាំងអស់"
 
@@ -1600,7 +1600,7 @@ msgstr "ទាំងអស់"
 #: src/Item_SoftwareVersion.php:1177 src/Entity.php:1991 src/Entity.php:2515
 #: src/Entity.php:2531 src/Report.php:1111 src/Report.php:1384
 #: src/CommonDBChild.php:1054 src/RuleDefineItemtype.php:105
-#: src/Dropdown.php:1165 src/Dropdown.php:1185 src/SavedSearch_User.php:55
+#: src/Dropdown.php:1172 src/Dropdown.php:1192 src/SavedSearch_User.php:55
 #: src/SavedSearch_User.php:77 src/Glpi/Asset/Asset_PeripheralAsset.php:368
 #: src/Glpi/Asset/Asset_PeripheralAsset.php:525
 #: src/Glpi/Marketplace/View.php:1066
@@ -1628,7 +1628,7 @@ msgstr ""
 #: src/Entity.php:1990 src/Entity.php:2492 src/Entity.php:2514
 #: src/Entity.php:2530 src/Entity.php:2619 src/Entity.php:2851
 #: src/Report.php:1111 src/Report.php:1384 src/CommonDBChild.php:1058
-#: src/Dropdown.php:1161 src/Dropdown.php:1187 src/SavedSearch_User.php:57
+#: src/Dropdown.php:1168 src/Dropdown.php:1194 src/SavedSearch_User.php:57
 #: src/SavedSearch_User.php:78 src/Glpi/Asset/Asset_PeripheralAsset.php:368
 #: src/Glpi/Asset/Asset_PeripheralAsset.php:525
 #: src/Glpi/Marketplace/View.php:1072
@@ -1751,23 +1751,23 @@ msgstr ""
 #: src/NotificationTargetContract.php:143 src/Infocom.php:704
 #: src/NetworkPortInstantiation.php:326 src/NetworkPortInstantiation.php:526
 #: src/NetworkPortInstantiation.php:565 src/Document_Item.php:427
-#: src/IPNetwork.php:1118 src/CommonDBTM.php:3763 src/CommonDBTM.php:3767
-#: src/CommonDBTM.php:4523 src/CommonDBTM.php:4529 src/CommonDBTM.php:5713
-#: src/CommonDBTM.php:6557 src/CommonDBTM.php:6573 src/Html.php:1042
+#: src/IPNetwork.php:1118 src/CommonDBTM.php:3762 src/CommonDBTM.php:3766
+#: src/CommonDBTM.php:4522 src/CommonDBTM.php:4528 src/CommonDBTM.php:5712
+#: src/CommonDBTM.php:6556 src/CommonDBTM.php:6572 src/Html.php:1042
 #: src/Contract.php:804 src/Contract.php:817 src/Contract.php:830
 #: src/Contract.php:843 src/Contract.php:1508 src/Contract.php:1509
-#: src/Item_SoftwareVersion.php:692 src/Stat.php:1682 src/Dropdown.php:3337
-#: src/Dropdown.php:3411 src/Dropdown.php:3742 src/Dropdown.php:3747
-#: src/Dropdown.php:3762 src/Dropdown.php:3782 src/Dropdown.php:4013
-#: src/Dropdown.php:4016 src/Dropdown.php:4172 src/Dropdown.php:4175
-#: src/Dropdown.php:4178 src/Dropdown.php:4308 src/Dropdown.php:4311
-#: src/Dropdown.php:4440 src/Dropdown.php:4443 src/Dropdown.php:4689
-#: src/Dropdown.php:4692 src/Dropdown.php:4985 src/Dropdown.php:5074
-#: src/State.php:513 src/State.php:531 src/State.php:551 src/State.php:568
-#: src/State.php:585 src/State.php:602 src/State.php:620 src/State.php:641
-#: src/State.php:662 src/State.php:683 src/State.php:704 src/State.php:725
-#: src/State.php:746 src/State.php:767 src/State.php:788 src/State.php:809
-#: src/State.php:830 src/State.php:851 src/State.php:872 src/State.php:903
+#: src/Item_SoftwareVersion.php:692 src/Stat.php:1682 src/Dropdown.php:3344
+#: src/Dropdown.php:3418 src/Dropdown.php:3749 src/Dropdown.php:3754
+#: src/Dropdown.php:3769 src/Dropdown.php:3789 src/Dropdown.php:4020
+#: src/Dropdown.php:4023 src/Dropdown.php:4168 src/Dropdown.php:4171
+#: src/Dropdown.php:4174 src/Dropdown.php:4304 src/Dropdown.php:4307
+#: src/Dropdown.php:4436 src/Dropdown.php:4439 src/Dropdown.php:4685
+#: src/Dropdown.php:4688 src/Dropdown.php:4981 src/Dropdown.php:5070
+#: src/State.php:516 src/State.php:534 src/State.php:554 src/State.php:571
+#: src/State.php:588 src/State.php:605 src/State.php:623 src/State.php:644
+#: src/State.php:665 src/State.php:686 src/State.php:707 src/State.php:728
+#: src/State.php:749 src/State.php:770 src/State.php:791 src/State.php:812
+#: src/State.php:833 src/State.php:854 src/State.php:875 src/State.php:906
 #: src/ReservationItem.php:381 src/ReservationItem.php:619
 #: src/ReservationItem.php:784 src/CommonITILObject.php:6729
 #: src/CommonITILObject.php:7170 src/CommonITILObject.php:10807
@@ -1849,7 +1849,7 @@ msgstr ""
 #: src/CommonDBVisible.php:245 src/CommonDBVisible.php:251
 #: src/CommonDBVisible.php:270 src/CommonDBVisible.php:287 src/Change.php:1381
 #: src/Change.php:1579 src/Change.php:1619 src/Dropdown.php:619
-#: src/Dropdown.php:1072 src/Dropdown.php:2106 src/CommonITILObject.php:6735
+#: src/Dropdown.php:1079 src/Dropdown.php:2113 src/CommonITILObject.php:6735
 #: src/CommonITILObject.php:6813 src/CommonITILObject.php:6848
 #: src/CommonITILObject.php:6957 src/CommonITILObject.php:7176
 #: src/CommonITILObject.php:7237 src/CommonITILObject.php:7266
@@ -1957,7 +1957,7 @@ msgstr ""
 msgid "All pages"
 msgstr ""
 
-#: templates/components/search/controls.html.twig src/Dropdown.php:2808
+#: templates/components/search/controls.html.twig src/Dropdown.php:2815
 msgid "Copy names to clipboard"
 msgstr ""
 
@@ -1997,7 +1997,7 @@ msgid "No personal criteria. Create personal parameters?"
 msgstr ""
 
 #: templates/components/search/displaypreference_config.html.twig
-#: src/CommonDBTM.php:5489 src/Glpi/Dashboard/Grid.php:1717
+#: src/CommonDBTM.php:5488 src/Glpi/Dashboard/Grid.php:1717
 #: src/Profile.php:997 src/Profile.php:1110
 msgid "Create"
 msgstr ""
@@ -2061,7 +2061,7 @@ msgid "Delete a global rule"
 msgstr ""
 
 #: templates/components/search/query_builder/search_option_value.html.twig
-#: src/Glpi/Search/Input/QueryBuilder.php:394
+#: src/Glpi/Search/Input/QueryBuilder.php:398
 msgid "Criteria value"
 msgstr ""
 
@@ -2131,7 +2131,7 @@ msgstr[0] ""
 #: ajax/subvisibility.php:61 src/Database.php:188 src/CommonDropdown.php:470
 #: src/SavedSearch.php:134 src/Contact.php:422 src/Profile_User.php:983
 #: src/LevelAgreementLevel.php:163 src/Infocom.php:1963 src/Domain.php:230
-#: src/Notification.php:446 src/Appliance.php:326 src/CommonDBTM.php:3954
+#: src/Notification.php:446 src/Appliance.php:326 src/CommonDBTM.php:3953
 #: src/Project.php:734 src/Document.php:962 src/AuthLDAP.php:2231
 #: src/ProjectTask.php:1152 src/Contract.php:708
 #: src/CommonTreeDropdown.php:849 src/Supplier.php:331 src/Budget.php:259
@@ -2228,7 +2228,7 @@ msgstr ""
 #: src/NetworkPort.php:1616 src/Project.php:564 src/Project.php:927
 #: src/Project.php:1477 src/DatabaseInstance.php:178 src/Item_Project.php:150
 #: src/Item_RemoteManagement.php:216 src/Item_RemoteManagement.php:255
-#: src/ProjectTask_Ticket.php:328 src/User.php:5389 src/DeviceCase.php:51
+#: src/ProjectTask_Ticket.php:328 src/User.php:5392 src/DeviceCase.php:51
 #: src/DeviceCase.php:70 src/Group.php:779 src/ProjectTask.php:1012
 #: src/ProjectTask.php:1261 src/ProjectTask.php:1633 src/PDU_Rack.php:578
 #: src/Contract.php:250 src/Contract.php:522 src/QueuedNotification.php:364
@@ -2242,9 +2242,9 @@ msgstr ""
 #: src/RuleDictionnaryPrinterType.php:47 src/RuleDictionnaryPrinterType.php:56
 #: src/Supplier.php:530 src/Budget.php:199 src/Budget.php:513
 #: src/Certificate_Item.php:267 src/Certificate_Item.php:400
-#: src/Dropdown.php:782 src/Dropdown.php:1269 src/Printer.php:390
+#: src/Dropdown.php:782 src/Dropdown.php:1276 src/Printer.php:390
 #: src/DeviceSimcard.php:53 src/DeviceSimcard.php:88 src/QueuedWebhook.php:409
-#: src/Domain_Item.php:355 src/Domain_Item.php:660 src/Location.php:556
+#: src/Domain_Item.php:355 src/Domain_Item.php:660 src/Location.php:568
 #: src/DeviceFirmware.php:52 src/DeviceFirmware.php:98
 #: src/DeviceFirmware.php:160 src/DeviceFirmware.php:260
 #: src/NotificationTargetCertificate.php:129
@@ -2600,7 +2600,7 @@ msgstr ""
 msgid "Number of tickets already assigned"
 msgstr ""
 
-#: templates/components/itilobject/actors/field.html.twig src/User.php:3957
+#: templates/components/itilobject/actors/field.html.twig src/User.php:3960
 msgid "Number of tickets as requester"
 msgstr ""
 
@@ -2697,9 +2697,9 @@ msgstr ""
 #: src/NotificationTargetContract.php:197 src/Rack.php:203
 #: src/Certificate.php:265 src/Monitor.php:265
 #: src/NotificationTargetPlanningRecall.php:258 src/Appliance.php:350
-#: src/CommonDBTM.php:3573 src/Project.php:1131 src/Cable.php:375
+#: src/CommonDBTM.php:3572 src/Project.php:1131 src/Cable.php:375
 #: src/DatabaseInstance.php:256 src/ProjectTask_Ticket.php:329
-#: src/User.php:5400 src/ProjectTask.php:1262 src/Contract.php:513
+#: src/User.php:5403 src/ProjectTask.php:1262 src/Contract.php:513
 #: src/Item_SoftwareVersion.php:499 src/Item_SoftwareVersion.php:1130
 #: src/Item_SoftwareVersion.php:1365 src/PlanningExternalEventTemplate.php:66
 #: src/PassiveDCEquipment.php:194 src/Cluster.php:117 src/Report.php:110
@@ -2901,7 +2901,7 @@ msgstr ""
 #: src/NotificationTargetProject.php:711 src/NotificationTargetProject.php:716
 #: src/NotificationTargetProject.php:721 src/CommonITILTask.php:1989
 #: src/NotificationTargetChange.php:398 src/NotificationTargetChange.php:403
-#: src/NotificationTargetPlanningRecall.php:252 src/User.php:3908
+#: src/NotificationTargetPlanningRecall.php:252 src/User.php:3911
 #: src/NotificationTargetProblem.php:255 src/NotificationTargetProblem.php:260
 #: src/NotificationTargetProjectTask.php:614 src/CommonITILObject.php:4459
 #: src/CommonITILObject.php:7032 src/CommonITILObject.php:7079
@@ -3222,7 +3222,7 @@ msgstr ""
 #: templates/components/itilobject/footer.html.twig
 #: templates/components/form/buttons.html.twig
 #: templates/pages/admin/transfer.html.twig src/MassiveAction.php:698
-#: src/CommonDBTM.php:5502 src/ProjectTask.php:1462 src/Profile.php:1020
+#: src/CommonDBTM.php:5501 src/ProjectTask.php:1462 src/Profile.php:1020
 msgctxt "button"
 msgid "Put in trashbin"
 msgstr ""
@@ -3375,7 +3375,7 @@ msgstr ""
 
 #: templates/components/form/item_device.html.twig front/devices.php:40
 #: src/CommonDevice.php:53 src/Item_Devices.php:326 src/Item_Devices.php:614
-#: src/Item_Devices.php:678 src/Dropdown.php:1219 src/Glpi/Event.php:199
+#: src/Item_Devices.php:678 src/Dropdown.php:1226 src/Glpi/Event.php:199
 #: src/Lock.php:866 src/Lock.php:1340 src/Profile.php:1122
 #: src/Profile.php:2054
 msgid "Component"
@@ -3393,13 +3393,13 @@ msgstr[0] ""
 #: src/Certificate.php:121 src/Certificate.php:412 src/Document_Item.php:476
 #: src/RuleLocation.php:107 src/Monitor.php:274
 #: src/NotificationTargetSoftwareLicense.php:101 src/Appliance.php:295
-#: src/RefusedEquipment.php:108 src/CommonDBTM.php:3557
-#: src/CommonDBTM.php:4441 src/Item_Project.php:157 src/User.php:5397
+#: src/RefusedEquipment.php:108 src/CommonDBTM.php:3556
+#: src/CommonDBTM.php:4440 src/Item_Project.php:157 src/User.php:5400
 #: src/Item_SoftwareVersion.php:496 src/Item_SoftwareVersion.php:1487
 #: src/Item_SoftwareVersion.php:1575 src/PassiveDCEquipment.php:130
 #: src/NotificationTargetProblem.php:203 src/Supplier.php:536
 #: src/Budget.php:516 src/Certificate_Item.php:273 src/Printer.php:415
-#: src/Domain_Item.php:362 src/Location.php:568
+#: src/Domain_Item.php:362 src/Location.php:580
 #: src/NotificationTargetCertificate.php:130 src/Peripheral.php:255
 #: src/PDU.php:132 src/Glpi/ContentTemplates/Parameters/AssetParameters.php:72
 #: src/Glpi/Asset/Asset.php:192 src/Glpi/Asset/Asset_PeripheralAsset.php:416
@@ -3425,13 +3425,13 @@ msgstr ""
 #: src/Contract_Item.php:607 src/Rack.php:220 src/Certificate.php:129
 #: src/Certificate.php:423 src/DevicePowerSupply.php:186
 #: src/Document_Item.php:477 src/Monitor.php:282 src/DeviceGraphicCard.php:248
-#: src/ConsumableItem.php:186 src/Appliance.php:302 src/CommonDBTM.php:3564
-#: src/Cable.php:188 src/Item_Project.php:158 src/User.php:5398
+#: src/ConsumableItem.php:186 src/Appliance.php:302 src/CommonDBTM.php:3563
+#: src/Cable.php:188 src/Item_Project.php:158 src/User.php:5401
 #: src/PDU_Rack.php:593 src/Item_SoftwareVersion.php:497
 #: src/PassiveDCEquipment.php:138 src/NotificationTargetProblem.php:204
 #: src/Supplier.php:537 src/Budget.php:517 src/Certificate_Item.php:274
 #: src/DeviceNetworkCard.php:268 src/Printer.php:423 src/Domain_Item.php:363
-#: src/Appliance_Item.php:203 src/ReservationItem.php:198 src/Location.php:572
+#: src/Appliance_Item.php:203 src/ReservationItem.php:198 src/Location.php:584
 #: src/DeviceFirmware.php:233 src/Peripheral.php:263
 #: src/DeviceHardDrive.php:327 src/DeviceSoundCard.php:185 src/PDU.php:140
 #: src/Glpi/Asset/Asset.php:200 src/Glpi/Asset/AssetDefinition.php:800
@@ -3762,7 +3762,7 @@ msgstr ""
 
 #: templates/components/form/basic_inputs_macros.html.twig
 #: templates/pages/admin/user/user_picture_field.html.twig src/Html.php:2643
-#: src/Html.php:2833 src/User.php:6987 src/Entity.php:2794
+#: src/Html.php:2833 src/User.php:6990 src/Entity.php:2794
 msgid "Clear"
 msgstr ""
 
@@ -3895,10 +3895,10 @@ msgstr ""
 #: src/NetworkEquipment.php:463 src/Session.php:541 src/Session.php:546
 #: src/Session.php:553 src/Session.php:558 src/Item_DeviceProcessor.php:52
 #: src/Item_DeviceProcessor.php:53 src/Document_Item.php:439
-#: src/CommonDBTM.php:3845 src/CommonDBTM.php:5405 src/GLPIPDF.php:187
+#: src/CommonDBTM.php:3844 src/CommonDBTM.php:5404 src/GLPIPDF.php:187
 #: src/NetworkPort.php:978 src/Html.php:5359 src/Item_Project.php:125
-#: src/Document.php:988 src/User.php:3829 src/User.php:3887 src/User.php:5332
-#: src/User.php:7254 src/Contract.php:1505 src/Item_SoftwareVersion.php:777
+#: src/Document.php:988 src/User.php:3832 src/User.php:3890 src/User.php:5335
+#: src/User.php:7257 src/Contract.php:1505 src/Item_SoftwareVersion.php:777
 #: src/Item_SoftwareVersion.php:820 src/Item_SoftwareVersion.php:1427
 #: src/Item_SoftwareVersion.php:1478 src/Item_SoftwareVersion.php:1549
 #: src/Item_SoftwareVersion.php:1561 src/Item_DeviceMemory.php:57
@@ -3906,9 +3906,9 @@ msgstr ""
 #: src/NotificationTargetProjectTask.php:659
 #: src/NotificationTargetProjectTask.php:664 src/Supplier.php:590
 #: src/IPNetwork_Vlan.php:188 src/DbUtils.php:1787 src/Dropdown.php:624
-#: src/Dropdown.php:3385 src/Dropdown.php:3769 src/Dropdown.php:4010
-#: src/Dropdown.php:4185 src/Dropdown.php:4303 src/Dropdown.php:4436
-#: src/Dropdown.php:4558 src/Dropdown.php:4567 src/Dropdown.php:4685
+#: src/Dropdown.php:3392 src/Dropdown.php:3776 src/Dropdown.php:4017
+#: src/Dropdown.php:4181 src/Dropdown.php:4299 src/Dropdown.php:4432
+#: src/Dropdown.php:4554 src/Dropdown.php:4563 src/Dropdown.php:4681
 #: src/CommonITILObject.php:6726 src/CommonITILObject.php:7167
 #: src/SoftwareVersion.php:251 src/Item_DeviceHardDrive.php:51
 #: src/Glpi/Asset/Capacity/IsInventoriableCapacity.php:126
@@ -3973,7 +3973,7 @@ msgstr ""
 msgid "Specify a time"
 msgstr ""
 
-#: templates/components/form/header_content.html.twig src/CommonDBTM.php:6559
+#: templates/components/form/header_content.html.twig src/CommonDBTM.php:6558
 #: src/KnowbaseItem.php:877 src/KnowbaseItem.php:899
 msgid "New item"
 msgstr ""
@@ -4072,7 +4072,7 @@ msgstr ""
 #: templates/pages/admin/user/user.html.twig
 #: templates/pages/admin/ldap.user_criteria.html.twig
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
-#: src/User.php:6971 src/AuthLDAP.php:834 src/AuthLDAP.php:949
+#: src/User.php:6974 src/AuthLDAP.php:834 src/AuthLDAP.php:949
 #: src/Glpi/ContentTemplates/Parameters/UserParameters.php:81
 msgid "Surname"
 msgstr ""
@@ -4081,7 +4081,7 @@ msgstr ""
 #: templates/pages/admin/user/user.html.twig
 #: templates/pages/admin/ldap.user_criteria.html.twig
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
-#: src/Contact.php:276 src/User.php:3661 src/User.php:6992
+#: src/Contact.php:276 src/User.php:3664 src/User.php:6995
 #: src/AuthLDAP.php:835 src/AuthLDAP.php:958
 #: src/NotificationTargetUser.php:204
 #: src/Glpi/ContentTemplates/Parameters/UserParameters.php:80
@@ -4119,7 +4119,7 @@ msgstr ""
 
 #: templates/generic_show_form.html.twig
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
-#: src/User.php:3859 src/AuthLDAP.php:837
+#: src/User.php:3862 src/AuthLDAP.php:837
 msgctxt "user"
 msgid "Administrative number"
 msgstr ""
@@ -4137,7 +4137,7 @@ msgstr ""
 #: src/NotificationTargetCommonITILObject.php:2063
 #: src/NotificationTargetCommonITILObject.php:2094
 #: src/NotificationTargetCommonITILObject.php:2130
-#: src/Contact_Supplier.php:287 src/Contact.php:301 src/User.php:3709
+#: src/Contact_Supplier.php:287 src/Contact.php:301 src/User.php:3712
 #: src/AuthLDAP.php:843 src/AuthLDAP.php:976 src/Dropdown.php:748
 #: src/Glpi/ContentTemplates/Parameters/UserParameters.php:78
 msgid "Phone 2"
@@ -4150,7 +4150,7 @@ msgstr ""
 #: src/NotificationTargetCommonITILObject.php:2061
 #: src/NotificationTargetCommonITILObject.php:2092
 #: src/NotificationTargetCommonITILObject.php:2128
-#: src/Contact_Supplier.php:288 src/Contact.php:309 src/User.php:3717
+#: src/Contact_Supplier.php:288 src/Contact.php:309 src/User.php:3720
 #: src/AuthLDAP.php:844 src/AuthLDAP.php:985 src/Dropdown.php:749
 msgid "Mobile phone"
 msgstr ""
@@ -4188,7 +4188,7 @@ msgstr ""
 #: src/NotificationTargetCommonITILObject.php:2238
 #: src/NotificationTargetTicket.php:648 src/NotificationTargetTicket.php:688
 #: src/Contact.php:333 src/Entity.php:687 src/Entity.php:930
-#: src/Supplier.php:188 src/Dropdown.php:823 src/Location.php:76
+#: src/Supplier.php:188 src/Dropdown.php:830 src/Location.php:76
 #: src/Location.php:160 src/Location.php:291 src/Location.php:345
 #: src/Glpi/ContentTemplates/Parameters/SupplierParameters.php:69
 msgid "Address"
@@ -4275,7 +4275,7 @@ msgstr ""
 #: src/RuleAsset.php:210 src/NetworkEquipment.php:488 src/ITILCategory.php:63
 #: src/ITILCategory.php:164 src/Rack.php:287 src/Certificate.php:256
 #: src/Domain.php:146 src/Monitor.php:453 src/ConsumableItem.php:262
-#: src/Appliance.php:240 src/CommonDBTM.php:3619 src/Cable.php:336
+#: src/Appliance.php:240 src/CommonDBTM.php:3618 src/Cable.php:336
 #: src/DatabaseInstance.php:309 src/PassiveDCEquipment.php:204
 #: src/Cluster.php:161 src/Printer.php:644 src/Item_DeviceSimcard.php:150
 #: src/Item_DeviceSimcard.php:151 src/Domain_Item.php:659
@@ -4331,7 +4331,7 @@ msgstr ""
 #: src/RuleDictionnaryPrinterModel.php:60 src/RuleDictionnaryPhoneModel.php:47
 #: src/RuleDictionnaryPhoneModel.php:60 src/DeviceDrive.php:63
 #: src/DeviceDrive.php:102 src/DeviceNetworkCard.php:78
-#: src/DeviceNetworkCard.php:114 src/Dropdown.php:1303 src/Printer.php:398
+#: src/DeviceNetworkCard.php:114 src/Dropdown.php:1310 src/Printer.php:398
 #: src/RuleDictionnaryComputerModel.php:47
 #: src/RuleDictionnaryComputerModel.php:60 src/DeviceControl.php:65
 #: src/DeviceControl.php:101 src/DeviceFirmware.php:67
@@ -4355,7 +4355,7 @@ msgstr[0] ""
 #: src/NotificationTargetTicket.php:672 src/NotificationTargetProject.php:694
 #: src/RuleAsset.php:117 src/NotificationTargetChange.php:290
 #: src/NetworkEquipment.php:356 src/Certificate.php:223 src/Monitor.php:298
-#: src/Appliance.php:223 src/CommonDBTM.php:3634
+#: src/Appliance.php:223 src/CommonDBTM.php:3633
 #: src/NotificationTargetProblem.php:208 src/Printer.php:439
 #: src/Peripheral.php:279 src/Glpi/Asset/Asset.php:224
 #: src/Glpi/Asset/AssetDefinition.php:788 src/Glpi/Search/SearchOption.php:250
@@ -4368,7 +4368,7 @@ msgstr ""
 #: src/NotificationTargetTicket.php:671 src/NotificationTargetProject.php:693
 #: src/RuleAsset.php:115 src/NotificationTargetChange.php:289
 #: src/NetworkEquipment.php:348 src/Certificate.php:215 src/Monitor.php:290
-#: src/Appliance.php:215 src/CommonDBTM.php:3627
+#: src/Appliance.php:215 src/CommonDBTM.php:3626
 #: src/NotificationTargetProblem.php:207 src/Printer.php:431
 #: src/Peripheral.php:271 src/Glpi/Asset/Asset.php:216
 #: src/Glpi/Asset/AssetDefinition.php:796 src/Glpi/Search/SearchOption.php:245
@@ -4477,7 +4477,7 @@ msgstr ""
 #: src/MailCollector.php:408 src/RuleCollection.php:596
 #: src/LevelAgreementLevel.php:146 src/LevelAgreementLevel.php:519
 #: src/Webhook.php:171 src/Group_User.php:540 src/Domain.php:246
-#: src/Notification.php:421 src/User.php:3693 src/AuthLDAP.php:1128
+#: src/Notification.php:421 src/User.php:3696 src/AuthLDAP.php:1128
 #: src/SavedSearch_Alert.php:220 src/Supplier.php:366 src/AuthMail.php:154
 #: src/ReservationItem.php:145 src/RuleRight.php:305
 #: src/Glpi/CustomObject/AbstractDefinition.php:802 src/Glpi/Form/Form.php:279
@@ -4895,7 +4895,7 @@ msgstr[0] ""
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
 #: src/KnowbaseItemTranslation.php:225
 #: src/NotificationTemplateTranslation.php:177
-#: src/NotificationTemplateTranslation.php:266 src/User.php:3800
+#: src/NotificationTemplateTranslation.php:266 src/User.php:3803
 #: src/AuthLDAP.php:847 src/AuthLDAP.php:1083 src/DropdownTranslation.php:419
 #: src/ReminderTranslation.php:177 src/RuleRight.php:340
 msgid "Language"
@@ -4954,7 +4954,7 @@ msgstr ""
 #: src/Cartridge.php:1185 src/Reservation.php:1212 src/ContractCost.php:165
 #: src/ContractCost.php:392 src/NotificationTargetProject.php:726
 #: src/CommonITILTask.php:1355 src/NotificationTargetPlanningRecall.php:259
-#: src/CommonITILSatisfaction.php:479 src/User.php:3949 src/Contract.php:320
+#: src/CommonITILSatisfaction.php:479 src/User.php:3952 src/Contract.php:320
 #: src/Contract.php:567 src/Contract.php:817 src/Report.php:1086
 #: src/Report.php:1359 src/Report.php:1972 src/Budget.php:215
 #: src/Dropdown.php:792 src/Glpi/Csv/PlanningCsv.php:76
@@ -5071,7 +5071,7 @@ msgstr ""
 #: templates/pages/tools/search_knowbaseitem.html.twig
 #: templates/pages/admin/form/form_translation.html.twig
 #: src/Glpi/Search/Provider/SQLProvider.php:6517 js/common.js:2100
-#: js/modules/Forms/EditorController.js:1904
+#: js/modules/Forms/EditorController.js:1905
 #: js/modules/Search/GenericView.js:69
 msgid "Loading..."
 msgstr ""
@@ -5104,7 +5104,7 @@ msgstr ""
 #: src/Monitor.php:352 src/CommonITILSatisfaction.php:399
 #: src/KnowbaseItem_Revision.php:225 src/Project.php:581 src/Project.php:717
 #: src/Project.php:948 src/Cable.php:366 src/DatabaseInstance.php:282
-#: src/Item_Project.php:309 src/Document.php:979 src/User.php:3819
+#: src/Item_Project.php:309 src/Document.php:979 src/User.php:3822
 #: src/AuthLDAP.php:1074 src/ProjectTask.php:1020 src/Contract.php:558
 #: src/QueuedNotification.php:234 src/PassiveDCEquipment.php:253
 #: src/Entity.php:1054 src/Lockedfield.php:166 src/Cluster.php:151
@@ -5137,7 +5137,7 @@ msgstr ""
 #: src/NotificationTargetPlanningRecall.php:251 src/Appliance.php:270
 #: src/Project.php:697 src/Project.php:962 src/Project.php:1133
 #: src/Cable.php:326 src/DatabaseInstance.php:273 src/Document.php:970
-#: src/User.php:3810 src/AuthLDAP.php:1065 src/ProjectTask.php:1029
+#: src/User.php:3813 src/AuthLDAP.php:1065 src/ProjectTask.php:1029
 #: src/Contract.php:549 src/PassiveDCEquipment.php:177 src/Entity.php:1045
 #: src/Cluster.php:142 src/CommonTreeDropdown.php:859
 #: src/NotificationTargetProjectTask.php:539
@@ -5329,12 +5329,12 @@ msgstr ""
 #: templates/pages/tools/reminder.html.twig
 #: templates/pages/tools/savedsearch/form.html.twig
 #: templates/pages/admin/profile/assistance.html.twig src/Impact.php:1110
-#: src/SavedSearch.php:139 src/State.php:74 src/State.php:349
-#: src/State.php:513 src/State.php:532 src/State.php:551 src/State.php:568
-#: src/State.php:585 src/State.php:602 src/State.php:621 src/State.php:642
-#: src/State.php:663 src/State.php:684 src/State.php:705 src/State.php:726
-#: src/State.php:747 src/State.php:768 src/State.php:789 src/State.php:810
-#: src/State.php:831 src/State.php:852 src/State.php:873 src/State.php:904
+#: src/SavedSearch.php:139 src/State.php:74 src/State.php:352
+#: src/State.php:516 src/State.php:535 src/State.php:554 src/State.php:571
+#: src/State.php:588 src/State.php:605 src/State.php:624 src/State.php:645
+#: src/State.php:666 src/State.php:687 src/State.php:708 src/State.php:729
+#: src/State.php:750 src/State.php:771 src/State.php:792 src/State.php:813
+#: src/State.php:834 src/State.php:855 src/State.php:876 src/State.php:907
 msgid "Visibility"
 msgstr ""
 
@@ -5362,7 +5362,7 @@ msgstr ""
 #: templates/pages/assistance/planning/external_event.html.twig
 #: src/CommonITILRecurrent.php:217 src/CommonITILRecurrent.php:378
 #: src/Calendar.php:80 src/PlanningExternalEventTemplate.php:79
-#: src/Entity.php:1474 src/Dropdown.php:1352 src/SLM.php:220
+#: src/Entity.php:1474 src/Dropdown.php:1359 src/SLM.php:220
 #: src/LevelAgreement.php:416 src/Profile.php:2156 js/planning.js:413
 msgid "Calendar"
 msgid_plural "Calendars"
@@ -5534,7 +5534,7 @@ msgstr ""
 #: templates/pages/management/budget.html.twig
 #: src/NotificationTargetCommonITILObject.php:2164 src/ContractCost.php:157
 #: src/ContractCost.php:391 src/NotificationTargetProject.php:725
-#: src/CommonITILTask.php:1339 src/User.php:3941 src/Contract.php:804
+#: src/CommonITILTask.php:1339 src/User.php:3944 src/Contract.php:804
 #: src/Glpi/Csv/PlanningCsv.php:75
 #: src/Glpi/Console/Ldap/SynchronizeUsersCommand.php:285
 #: src/ProjectCost.php:164 src/ProjectCost.php:277 src/ProjectCost.php:366
@@ -5632,7 +5632,7 @@ msgstr ""
 #: templates/pages/management/dcroom_racks.html.twig src/Database.php:425
 #: src/Item_SoftwareLicense.php:962 src/Item_Rack.php:405
 #: src/Item_Devices.php:726 src/Item_Devices.php:755
-#: src/NotificationTarget.php:1923 src/CommonDBTM.php:4475
+#: src/NotificationTarget.php:1923 src/CommonDBTM.php:4474
 #: src/NetworkPort.php:780 src/Item_Project.php:166
 #: src/Item_SoftwareVersion.php:700 src/Item_SoftwareVersion.php:1063
 #: src/Item_SoftwareVersion.php:1073 src/Supplier.php:615
@@ -5718,7 +5718,7 @@ msgstr ""
 #: templates/pages/management/softwarelicense.html.twig src/Log.php:552
 #: src/Log.php:562 src/Log.php:1099 src/Software.php:83
 #: src/RuleDictionnarySoftware.php:66 src/RuleDictionnarySoftware.php:88
-#: src/NotificationTargetSoftwareLicense.php:99 src/Dropdown.php:1394
+#: src/NotificationTargetSoftwareLicense.php:99 src/Dropdown.php:1401
 #: src/SoftwareLicense.php:1095 src/Rule.php:320 src/Profile.php:1617
 msgid "Software"
 msgid_plural "Software"
@@ -6123,7 +6123,7 @@ msgstr ""
 
 #: templates/pages/admin/user/user.html.twig
 #: templates/pages/admin/ldap.user_criteria.html.twig
-#: templates/pages/setup/ldap/form.html.twig src/User.php:3682
+#: templates/pages/setup/ldap/form.html.twig src/User.php:3685
 #: src/AuthLDAP.php:1136 src/AuthLDAP.php:1715
 msgid "Synchronization field"
 msgstr ""
@@ -6174,8 +6174,8 @@ msgstr ""
 msgid "Last login on %s"
 msgstr ""
 
-#: templates/pages/admin/user/user.html.twig src/User.php:3850
-#: src/User.php:6074
+#: templates/pages/admin/user/user.html.twig src/User.php:3853
+#: src/User.php:6077
 msgid "User DN"
 msgstr ""
 
@@ -6197,7 +6197,7 @@ msgstr ""
 #: templates/pages/admin/user/user.html.twig
 #: templates/pages/setup/mailcollector/setup_form.html.twig
 #: front/helpdesk.faq.php:51 front/knowbaseitemtranslation.form.php:91
-#: src/User.php:3753 src/Auth.php:137
+#: src/User.php:3756 src/Auth.php:139
 #: src/Glpi/Controller/IndexController.php:117
 msgid "Authentication"
 msgstr ""
@@ -6222,12 +6222,12 @@ msgid "Recursive"
 msgstr ""
 
 #: templates/pages/admin/user/user.html.twig
-#: templates/pages/admin/profile/form.html.twig src/User.php:3924
+#: templates/pages/admin/profile/form.html.twig src/User.php:3927
 #: src/RuleRight.php:333 src/RuleCommonITILObject.php:796 src/Profile.php:1556
 msgid "Default profile"
 msgstr ""
 
-#: templates/pages/admin/user/user.html.twig src/User.php:3933
+#: templates/pages/admin/user/user.html.twig src/User.php:3936
 #: src/RuleRight.php:315 src/Glpi/Inventory/Conf.php:661
 msgid "Default entity"
 msgstr ""
@@ -6237,7 +6237,7 @@ msgstr ""
 msgid "Full structure"
 msgstr ""
 
-#: templates/pages/admin/user/user.html.twig src/User.php:4013
+#: templates/pages/admin/user/user.html.twig src/User.php:4016
 #: src/AuthLDAP.php:852 src/AuthLDAP.php:1145
 #: src/Glpi/ContentTemplates/Parameters/UserParameters.php:82
 msgid "Supervisor"
@@ -6302,7 +6302,7 @@ msgstr ""
 #: templates/pages/admin/entity/notifications.html.twig
 #: templates/pages/admin/helpdesk_home_config_for_entity.html.twig
 #: templates/pages/admin/form/form_translation_content.html.twig
-#: src/CommonDBTM.php:5031
+#: src/CommonDBTM.php:5030
 #: src/Glpi/Form/QuestionType/QuestionTypeLongText.php:139
 #: src/Glpi/Form/QuestionType/QuestionTypeLongText.php:231
 #: src/Glpi/Form/QuestionType/QuestionTypeShortText.php:87
@@ -6626,7 +6626,7 @@ msgstr ""
 msgid "Suspend execution of all plugins"
 msgstr ""
 
-#: templates/pages/admin/plugins/updatable_alert.html.twig src/Central.php:751
+#: templates/pages/admin/plugins/updatable_alert.html.twig src/Central.php:752
 #, php-format
 msgid "You have %d plugin to update"
 msgid_plural "You have %d plugins to update"
@@ -6890,7 +6890,7 @@ msgstr ""
 #: templates/pages/admin/transfer.html.twig
 #: templates/pages/admin/profile/management.html.twig src/Config.php:1059
 #: src/Webhook.php:475 src/Infocom.php:172 src/Html.php:1296
-#: src/Dropdown.php:1341 src/Glpi/Event.php:212
+#: src/Dropdown.php:1348 src/Glpi/Event.php:212
 #: src/Glpi/Form/QuestionType/QuestionTypeItem.php:195 src/Profile.php:199
 #: src/Profile.php:1741
 msgid "Management"
@@ -7100,9 +7100,9 @@ msgstr ""
 #: templates/pages/setup/crontask/crontask.html.twig src/APIClient.php:258
 #: src/CronTask.php:747 src/CronTask.php:765 src/PendingReason.php:172
 #: src/PendingReason.php:238 src/PendingReason.php:316
-#: src/PendingReason.php:321 src/User.php:4084 src/Entity.php:2546
+#: src/PendingReason.php:321 src/User.php:4087 src/Entity.php:2546
 #: src/Entity.php:2704
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:602
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:606
 #: src/Glpi/Inventory/Conf.php:976 src/Glpi/Dashboard/Grid.php:1846
 msgid "Disabled"
 msgstr "បិទ​មិនដំណើការ"
@@ -7531,8 +7531,8 @@ msgstr ""
 msgid "Automatically update of the elements related to the computers"
 msgstr ""
 
-#: templates/pages/admin/entity/assets.html.twig src/Dropdown.php:2676
-#: src/Dropdown.php:2689 src/Dropdown.php:2691 src/Dropdown.php:2771
+#: templates/pages/admin/entity/assets.html.twig src/Dropdown.php:2683
+#: src/Dropdown.php:2696 src/Dropdown.php:2698 src/Dropdown.php:2778
 msgid "Unit management"
 msgstr ""
 
@@ -7654,8 +7654,8 @@ msgid "Inherited title preview"
 msgstr ""
 
 #: templates/pages/admin/helpdesk_home_config_for_entity.html.twig
-#: src/User.php:4084
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:602
+#: src/User.php:4087
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:606
 msgid "Enabled"
 msgstr ""
 
@@ -7703,11 +7703,11 @@ msgid ""
 "their behalf."
 msgstr ""
 
-#: templates/pages/admin/user.substitute.html.twig src/User.php:4025
+#: templates/pages/admin/user.substitute.html.twig src/User.php:4028
 msgid "Substitution start date"
 msgstr ""
 
-#: templates/pages/admin/user.substitute.html.twig src/User.php:4033
+#: templates/pages/admin/user.substitute.html.twig src/User.php:4036
 msgid "Substitution end date"
 msgstr ""
 
@@ -7724,7 +7724,7 @@ msgstr ""
 #: templates/pages/admin/profile/assistance_simple.html.twig
 #: templates/pages/setup/general/preferences_setup.html.twig
 #: src/Config.php:1058 src/Webhook.php:471 src/Html.php:1281
-#: src/Entity.php:698 src/Entity.php:1398 src/Dropdown.php:1246
+#: src/Entity.php:698 src/Entity.php:1398 src/Dropdown.php:1253
 #: src/Glpi/Event.php:209 src/Glpi/Form/QuestionType/QuestionTypeItem.php:189
 #: src/Glpi/Dashboard/Grid.php:1539 src/Glpi/Dashboard/Grid.php:1555
 #: src/Glpi/Dashboard/Grid.php:1572 src/Glpi/Dashboard/Grid.php:1581
@@ -7797,7 +7797,7 @@ msgstr ""
 
 #: templates/pages/admin/profile/tools_simple.html.twig
 #: templates/pages/admin/profile/tools.html.twig src/Ticket.php:3232
-#: src/Html.php:1305 src/Dropdown.php:1348 src/Glpi/Event.php:211
+#: src/Html.php:1305 src/Dropdown.php:1355 src/Glpi/Event.php:211
 #: src/Glpi/Form/QuestionType/QuestionTypeItem.php:202
 #: src/Glpi/Dashboard/Grid.php:1677 src/Profile.php:192 src/Profile.php:200
 #: src/Profile.php:1957
@@ -7883,7 +7883,7 @@ msgstr ""
 #: front/documenttype.list.php:38 front/dropdown.php:40
 #: front/displaypreference.form.php:44 front/plugin.php:48
 #: front/rulesengine.test.php:66 src/Config.php:116 src/Html.php:1328
-#: src/Auth.php:174 src/Glpi/Event.php:214 src/Profile.php:193
+#: src/Auth.php:176 src/Glpi/Event.php:214 src/Profile.php:193
 #: src/Profile.php:202 src/Profile.php:2033 src/NotificationSetting.php:104
 msgid "Setup"
 msgstr "ការតម្លើង"
@@ -8736,7 +8736,7 @@ msgstr ""
 
 #: templates/pages/admin/rules/backup_header.html.twig
 #: templates/pages/assistance/planning/single_filter.html.twig
-#: src/Dropdown.php:2814 src/Dropdown.php:2815 src/Rule.php:659
+#: src/Dropdown.php:2821 src/Dropdown.php:2822 src/Rule.php:659
 msgctxt "button"
 msgid "Export"
 msgstr ""
@@ -8794,7 +8794,7 @@ msgstr ""
 #: src/Domain.php:487 src/Domain.php:496 src/Domain.php:505
 #: src/Change_Ticket.php:117 src/Appliance.php:532 src/User.php:3458
 #: src/User.php:3464 src/Item_SoftwareVersion.php:185
-#: src/Item_SoftwareVersion.php:197 src/State.php:389
+#: src/Item_SoftwareVersion.php:197 src/State.php:392
 #: src/CommonITILObject.php:4319 src/RuleDictionnarySoftwareCollection.php:75
 #: src/Lock.php:1356 src/Lock.php:1373
 msgctxt "button"
@@ -8965,7 +8965,7 @@ msgid "Typical ports: IMAP (143), IMAPS (993), POP (110), POPS (995)"
 msgstr ""
 
 #: templates/pages/setup/mailcollector/server_config_fields.html.twig
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:602
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:606
 msgid "SSL"
 msgstr ""
 
@@ -9551,12 +9551,12 @@ msgstr ""
 #: src/HTMLTableMain.php:232 src/Contract.php:1611 src/DBConnection.php:798
 #: src/Entity.php:2682 src/Entity.php:2744 src/Entity.php:2752
 #: src/Entity.php:2759 src/Entity.php:2767 src/Entity.php:2775
-#: src/Dropdown.php:2543 src/Glpi/Features/Inventoriable.php:221
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:604
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:605
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:606
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:607
+#: src/Dropdown.php:2550 src/Glpi/Features/Inventoriable.php:221
 #: src/Glpi/Console/Database/AbstractConfigureCommand.php:608
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:609
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:610
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:611
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:612
 #: src/Glpi/Inventory/Conf.php:404
 #: src/Glpi/Search/Provider/SQLProvider.php:6384
 msgid "None"
@@ -9734,7 +9734,7 @@ msgid "Results to display on home page"
 msgstr ""
 
 #: templates/pages/setup/general/preferences_setup.html.twig
-#: src/Config.php:381 src/User.php:7486
+#: src/Config.php:381 src/User.php:7489
 msgid "PDF export font"
 msgstr ""
 
@@ -10063,7 +10063,7 @@ msgid "Check if a new version is available"
 msgstr ""
 
 #: templates/pages/setup/general/api_setup.html.twig src/Config.php:1066
-#: src/Auth.php:1351
+#: src/Auth.php:1376
 msgid "API"
 msgstr ""
 
@@ -10108,7 +10108,11 @@ msgstr ""
 msgid "API inline Documentation"
 msgstr ""
 
-#: templates/pages/setup/general/api_setup.html.twig src/Central.php:618
+#: templates/pages/setup/general/api_setup.html.twig
+msgid "Users using the 2FA will not be able to login with their credentials."
+msgstr ""
+
+#: templates/pages/setup/general/api_setup.html.twig src/Central.php:619
 msgid ""
 "The legacy API does not support the 2FA authentication. Therefore, enabling "
 "the login with credentials option is discouraged when the 2FA is active."
@@ -10294,8 +10298,8 @@ msgstr ""
 
 #: templates/pages/setup/general/general_setup.html.twig
 #: src/Glpi/Search/Output/Spreadsheet.php:248
-#: src/Glpi/Search/Input/QueryBuilder.php:452
-#: src/Glpi/Search/Input/QueryBuilder.php:474
+#: src/Glpi/Search/Input/QueryBuilder.php:456
+#: src/Glpi/Search/Input/QueryBuilder.php:478
 msgid "Items seen"
 msgstr ""
 
@@ -10453,6 +10457,16 @@ msgstr ""
 msgid "2FA grace period (in days)"
 msgstr ""
 
+#: templates/pages/setup/general/security_setup.html.twig
+msgid "Refuse password login for users using the 2FA"
+msgstr ""
+
+#: templates/pages/setup/general/security_setup.html.twig
+msgid ""
+"This will prevent users using the 2FA to login with their credentials on the"
+" API and the CalDAV endpoints."
+msgstr ""
+
 #: templates/pages/setup/general/logs_setup.html.twig
 msgid "Logs purge configuration"
 msgstr ""
@@ -10533,7 +10547,7 @@ msgstr ""
 msgid "User authentication method changes"
 msgstr ""
 
-#: templates/pages/setup/general/logs_setup.html.twig src/User.php:3876
+#: templates/pages/setup/general/logs_setup.html.twig src/User.php:3879
 msgid "Deleted user in LDAP directory"
 msgstr ""
 
@@ -10890,7 +10904,7 @@ msgid "Notifications are disabled."
 msgstr ""
 
 #: templates/pages/setup/notification/mailing_setting.html.twig
-#: src/Central.php:610 src/Central.php:623 src/Central.php:633
+#: src/Central.php:610 src/Central.php:624 src/Central.php:634
 msgid "See configuration"
 msgstr ""
 
@@ -11131,7 +11145,7 @@ msgid "Enabled"
 msgstr ""
 
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
-#: src/Central.php:628
+#: src/Central.php:629
 msgid ""
 "No certificate has been configured in the CAS authentication settings. As a "
 "result, the authentication flow is not protected against man-in-the-middle "
@@ -11164,7 +11178,7 @@ msgid "Log out fallback URL"
 msgstr ""
 
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
-#: src/Auth.php:1348 src/Auth.php:1368
+#: src/Auth.php:1373 src/Auth.php:1393
 msgid "x509 certificate authentication"
 msgstr ""
 
@@ -11183,7 +11197,7 @@ msgstr ""
 
 #: templates/pages/setup/authentication/other_ext_setup.html.twig
 #: install/migrations/update_11.0.11_to_11.0.12/config.php:65
-#: install/migrations/update_11.0.13_to_11.0.14/config.php:66
+#: install/migrations/update_11.0.13_to_11.0.14/config.php:69
 #: src/SsoVariable.php:101 src/Central.php:603
 #, php-format
 msgid "The %s variable is unsafe. It should not be used for authentication."
@@ -11245,8 +11259,8 @@ msgstr ""
 msgid "Change of the authentication method"
 msgstr ""
 
-#: templates/pages/setup/authentication.html.twig src/Dropdown.php:1411
-#: src/Auth.php:1296
+#: templates/pages/setup/authentication.html.twig src/Dropdown.php:1418
+#: src/Auth.php:1321
 msgid "External authentications"
 msgstr ""
 
@@ -11339,7 +11353,7 @@ msgid "Minimal time"
 msgstr ""
 
 #. TRANS: %s is a number of seconds
-#: templates/pages/setup/crontask/statistics.html.twig src/Dropdown.php:2090
+#: templates/pages/setup/crontask/statistics.html.twig src/Dropdown.php:2097
 #: src/Glpi/Inventory/Inventory.php:938
 #, php-format
 msgid "%s second"
@@ -12055,8 +12069,8 @@ msgstr ""
 
 #: templates/layout/parts/saved_searches.html.twig src/Log.php:1127
 #: src/Log.php:1150 src/Log.php:1203 src/Log.php:1217 src/CommonDevice.php:88
-#: src/CommonDevice.php:102 src/CommonDevice.php:125 src/Dropdown.php:1425
-#: src/Auth.php:168 src/Glpi/Migration/GenericobjectPluginMigration.php:1281
+#: src/CommonDevice.php:102 src/CommonDevice.php:125 src/Dropdown.php:1432
+#: src/Auth.php:170 src/Glpi/Migration/GenericobjectPluginMigration.php:1281
 #: src/Glpi/Dashboard/Grid.php:1685
 msgid "Others"
 msgstr ""
@@ -15316,7 +15330,7 @@ msgid "%s ticket in progress or recently solved on this item."
 msgid_plural "%s tickets in progress or recently solved on this item."
 msgstr[0] ""
 
-#: ajax/dropdownTrackingDeviceType.php:68
+#: ajax/dropdownTrackingDeviceType.php:64
 msgid "Enter the first letters (user, item name, serial or asset number)"
 msgstr ""
 
@@ -15352,8 +15366,8 @@ msgstr ""
 msgid "No restriction"
 msgstr ""
 
-#: install/empty_data.php:2505 install/empty_data.php:2507
-#: install/empty_data.php:9527 install/empty_data.php:9571
+#: install/empty_data.php:2506 install/empty_data.php:2508
+#: install/empty_data.php:9528 install/empty_data.php:9572
 msgid "Root entity"
 msgstr ""
 
@@ -15377,7 +15391,7 @@ msgstr ""
 msgid "Impossible to use the database:"
 msgstr ""
 
-#: install/install.php:347 src/Glpi/Console/Database/InstallCommand.php:323
+#: install/install.php:347 src/Glpi/Console/Database/InstallCommand.php:327
 msgid "Initializing database tables and default data..."
 msgstr ""
 
@@ -15743,7 +15757,7 @@ msgstr ""
 msgid "Send a queued webhook"
 msgstr ""
 
-#: src/Log.php:1460 src/RSSFeed.php:864 src/CommonDBTM.php:5490
+#: src/Log.php:1460 src/RSSFeed.php:864 src/CommonDBTM.php:5489
 #: src/Stat.php:1903 src/Report.php:1913 src/ReservationItem.php:849
 #: src/Glpi/Event.php:654 src/Glpi/Inventory/Conf.php:1234
 #: src/Glpi/Dashboard/Grid.php:1715 src/Profile.php:1005 src/Profile.php:1016
@@ -15958,11 +15972,11 @@ msgstr[0] ""
 #: src/CronTask.php:1382 src/Config.php:1760 src/CommonDBRelation.php:351
 #: src/LevelAgreementLevel.php:101 src/Group_User.php:605 src/Infocom.php:1729
 #: src/NetworkPortFiberchannel.php:143 src/Notification.php:344
-#: src/CommonDBTM.php:3935 src/NetworkPort.php:1535 src/Project.php:498
+#: src/CommonDBTM.php:3934 src/NetworkPort.php:1535 src/Project.php:498
 #: src/NetworkPortEthernet.php:138 src/Cable.php:146
 #: src/Item_RemoteManagement.php:200 src/Document.php:886
 #: src/NotificationMailingSetting.php:115 src/NetworkPortWifi.php:96
-#: src/User.php:3627 src/ProjectTask.php:959 src/Contract.php:471
+#: src/User.php:3630 src/ProjectTask.php:959 src/Contract.php:471
 #: src/Item_SoftwareVersion.php:66 src/QueuedNotification.php:209
 #: src/Stat.php:1842 src/PassiveDCEquipment.php:97 src/Entity.php:896
 #: src/CommonTreeDropdown.php:785 src/Supplier.php:163 src/Budget.php:156
@@ -16982,7 +16996,7 @@ msgid "Web link to approval the solution"
 msgstr ""
 
 #: src/NotificationTargetCommonITILObject.php:2343
-#: src/NotificationTargetProject.php:741 src/CommonDBTM.php:3550
+#: src/NotificationTargetProject.php:741 src/CommonDBTM.php:3549
 #: src/Entity.php:903 src/CommonTreeDropdown.php:792
 #: src/NotificationTargetProjectTask.php:661 src/Dropdown.php:740
 #: src/Glpi/ContentTemplates/Parameters/TreeDropdownParameters.php:51
@@ -17306,7 +17320,7 @@ msgid_plural "%d years"
 msgstr[0] ""
 
 #: src/CommonITILRecurrent.php:286 src/PlanningRecall.php:314
-#: src/Entity.php:2600 src/Dropdown.php:2599 src/LevelAgreement.php:662
+#: src/Entity.php:2600 src/Dropdown.php:2606 src/LevelAgreement.php:662
 #, php-format
 msgid "%d hour"
 msgid_plural "%d hours"
@@ -17314,7 +17328,7 @@ msgstr[0] ""
 
 #: src/CommonITILRecurrent.php:291 src/PlanningRecall.php:318
 #: src/Entity.php:2620 src/Entity.php:2640 src/Entity.php:2713
-#: src/Entity.php:2817 src/Dropdown.php:2242 src/Dropdown.php:2605
+#: src/Entity.php:2817 src/Dropdown.php:2249 src/Dropdown.php:2612
 #: src/LevelAgreement.php:664
 #, php-format
 msgid "%d day"
@@ -17326,21 +17340,21 @@ msgstr[0] ""
 msgid "Next creation on %s"
 msgstr ""
 
-#: src/CommonITILRecurrent.php:465
+#: src/CommonITILRecurrent.php:471
 msgid "Invalid frequency. It must be greater than the preliminary creation."
 msgstr ""
 
-#: src/CommonITILRecurrent.php:672
+#: src/CommonITILRecurrent.php:683
 #, php-format
 msgid "%s %d successfully created"
 msgstr ""
 
-#: src/CommonITILRecurrent.php:695
+#: src/CommonITILRecurrent.php:706
 #, php-format
 msgid "%s creation failed (check mandatory fields)"
 msgstr ""
 
-#: src/CommonITILRecurrent.php:701
+#: src/CommonITILRecurrent.php:712
 #, php-format
 msgid "%s creation failed (no template)"
 msgstr ""
@@ -18150,7 +18164,7 @@ msgstr ""
 msgid "From %s"
 msgstr ""
 
-#: src/MailCollector.php:1432 src/Auth.php:261
+#: src/MailCollector.php:1432 src/Auth.php:263
 #, php-format
 msgid "Unsupported mail server type:%s."
 msgstr ""
@@ -18578,7 +18592,7 @@ msgstr ""
 msgid "Input/Output"
 msgstr ""
 
-#: src/CommonDevice.php:84 src/CommonDevice.php:101 src/Dropdown.php:1414
+#: src/CommonDevice.php:84 src/CommonDevice.php:101 src/Dropdown.php:1421
 msgid "Power management"
 msgstr ""
 
@@ -18856,13 +18870,13 @@ msgstr ""
 
 #: src/NotificationTargetTicket.php:633 src/NotificationTargetTicket.php:685
 #: src/Entity.php:1010 src/Location.php:111 src/Location.php:250
-#: src/Location.php:318 src/Glpi/Search/Output/HTMLSearchOutput.php:186
+#: src/Location.php:318 src/Glpi/Search/Output/HTMLSearchOutput.php:190
 msgid "Latitude"
 msgstr ""
 
 #: src/NotificationTargetTicket.php:638 src/NotificationTargetTicket.php:686
 #: src/Entity.php:1019 src/Location.php:116 src/Location.php:259
-#: src/Location.php:327 src/Glpi/Search/Output/HTMLSearchOutput.php:187
+#: src/Location.php:327 src/Glpi/Search/Output/HTMLSearchOutput.php:191
 msgid "Longitude"
 msgstr ""
 
@@ -18941,7 +18955,7 @@ msgctxt "button"
 msgid "Add a supplier"
 msgstr ""
 
-#: src/Contact.php:267 src/User.php:3653
+#: src/Contact.php:267 src/User.php:3656
 msgid "Last name"
 msgstr ""
 
@@ -18999,7 +19013,7 @@ msgid ""
 "We can help you solve them. Sign up for support on %s."
 msgstr ""
 
-#: src/CommonITILActor.php:262 src/CommonITILActor.php:292 src/User.php:6025
+#: src/CommonITILActor.php:262 src/CommonITILActor.php:292 src/User.php:6028
 #: src/CommonITILObject.php:2165 src/CommonITILObject.php:2236
 msgid "Invalid email address"
 msgstr ""
@@ -19020,7 +19034,7 @@ msgstr ""
 msgid "Last"
 msgstr ""
 
-#: src/CommonGLPI.php:1249 src/CommonDBTM.php:1582 src/CommonDBTM.php:2031
+#: src/CommonGLPI.php:1249 src/CommonDBTM.php:1581 src/CommonDBTM.php:2030
 #: src/CommonITILObject.php:670 src/CommonItilObject_Item.php:1575
 #, php-format
 msgid "%1$s - ID %2$d"
@@ -19377,7 +19391,7 @@ msgid "%1$s of %2$s: %3$s"
 msgstr ""
 
 #: src/Item_Devices.php:1075 src/KnowbaseItem.php:1946
-#: src/Glpi/Search/Output/HTMLSearchOutput.php:175
+#: src/Glpi/Search/Output/HTMLSearchOutput.php:179
 msgid "View"
 msgid_plural "Views"
 msgstr[0] ""
@@ -20122,7 +20136,7 @@ msgid ""
 "interface."
 msgstr ""
 
-#: src/Config.php:380 src/User.php:7485
+#: src/Config.php:380 src/User.php:7488
 #: src/Glpi/CustomObject/AbstractDefinition.php:409
 #: src/Glpi/CustomObject/AbstractDefinition.php:515
 #: src/Glpi/CustomObject/AbstractDefinition.php:531
@@ -20711,7 +20725,7 @@ msgid "Planning reminder"
 msgid_plural "Planning reminders"
 msgstr[0] ""
 
-#: src/PlanningRecall.php:307 src/Dropdown.php:2590 src/Dropdown.php:2594
+#: src/PlanningRecall.php:307 src/Dropdown.php:2597 src/Dropdown.php:2601
 #: src/LevelAgreement.php:660
 #, php-format
 msgid "%d minute"
@@ -21061,7 +21075,7 @@ msgstr ""
 msgid "send infocom alert failed"
 msgstr ""
 
-#: src/Infocom.php:805 src/Infocom.php:1600 src/CommonDBTM.php:3643
+#: src/Infocom.php:805 src/Infocom.php:1600 src/CommonDBTM.php:3642
 #: src/Entity.php:1971 src/Report.php:1083 src/Report.php:1356
 #: src/Report.php:1534
 msgid "Warranty expiration date"
@@ -21642,8 +21656,8 @@ msgid "Monitor"
 msgid_plural "Monitors"
 msgstr[0] ""
 
-#: src/Monitor.php:503 src/Dropdown.php:2651 src/Dropdown.php:2677
-#: src/Dropdown.php:2689 src/Dropdown.php:2691 src/Dropdown.php:2774
+#: src/Monitor.php:503 src/Dropdown.php:2658 src/Dropdown.php:2684
+#: src/Dropdown.php:2696 src/Dropdown.php:2698 src/Dropdown.php:2781
 #: src/Printer.php:694 src/Peripheral.php:409 src/Phone.php:517
 msgid "Global management"
 msgstr ""
@@ -21759,7 +21773,7 @@ msgstr ""
 msgid "Checking the database structure…"
 msgstr ""
 
-#: src/Update.php:314 src/Central.php:638
+#: src/Update.php:314 src/Central.php:639
 #: src/Glpi/Console/Migration/DynamicRowFormatCommand.php:87
 #: src/Glpi/Console/Migration/Utf8mb4Command.php:118
 #, php-format
@@ -21767,8 +21781,8 @@ msgid "%d tables are using the deprecated MyISAM storage engine."
 msgstr ""
 
 #: src/Update.php:316 src/Update.php:324 src/Update.php:332 src/Update.php:340
-#: src/Central.php:640 src/Central.php:645 src/Central.php:650
-#: src/Central.php:655 src/Central.php:668 src/Central.php:678
+#: src/Central.php:641 src/Central.php:646 src/Central.php:651
+#: src/Central.php:656 src/Central.php:669 src/Central.php:679
 #: src/Glpi/Console/Database/EnableTimezonesCommand.php:96
 #: src/Glpi/Console/Migration/DynamicRowFormatCommand.php:89
 #: src/Glpi/Console/Migration/Utf8mb4Command.php:120
@@ -21777,18 +21791,18 @@ msgstr ""
 msgid "Run the \"%1$s\" command to migrate them."
 msgstr ""
 
-#: src/Update.php:322 src/Central.php:643
+#: src/Update.php:322 src/Central.php:644
 #: src/Glpi/Console/Database/EnableTimezonesCommand.php:94
 #, php-format
 msgid "%1$s columns are using the deprecated datetime storage field type."
 msgstr ""
 
-#: src/Update.php:330 src/Central.php:648
+#: src/Update.php:330 src/Central.php:649
 #, php-format
 msgid "%1$s tables are using the deprecated utf8mb3 storage charset."
 msgstr ""
 
-#: src/Update.php:338 src/Central.php:653
+#: src/Update.php:338 src/Central.php:654
 #, php-format
 msgid "%d primary or foreign keys columns are using signed integers."
 msgstr ""
@@ -21959,107 +21973,107 @@ msgstr ""
 msgid "Escalations defined in the SLA will be triggered under this new date."
 msgstr ""
 
-#: src/CommonDBTM.php:1595 src/CommonItilObject_Item.php:1587
+#: src/CommonDBTM.php:1594 src/CommonItilObject_Item.php:1587
 msgid "Item successfully added"
 msgstr ""
 
-#: src/CommonDBTM.php:2037 src/Glpi/Form/Form.php:409
+#: src/CommonDBTM.php:2036 src/Glpi/Form/Form.php:409
 #: src/Glpi/Form/Form.php:416
 #: src/Glpi/Controller/Translation/AbstractTranslationController.php:201
 msgid "Item successfully updated"
 msgstr ""
 
-#: src/CommonDBTM.php:2284 src/CommonItilObject_Item.php:1624
+#: src/CommonDBTM.php:2283 src/CommonItilObject_Item.php:1624
 msgid "Item successfully deleted"
 msgstr ""
 
-#: src/CommonDBTM.php:2319
+#: src/CommonDBTM.php:2318
 msgid "Item successfully purged"
 msgstr ""
 
-#: src/CommonDBTM.php:2428
+#: src/CommonDBTM.php:2427
 msgid "Item successfully restored"
 msgstr ""
 
-#: src/CommonDBTM.php:4182
+#: src/CommonDBTM.php:4181
 msgctxt "button"
 msgid "Unlock items"
 msgstr ""
 
-#: src/CommonDBTM.php:4193
+#: src/CommonDBTM.php:4192
 msgctxt "button"
 msgid "Associate to an appliance"
 msgstr ""
 
-#: src/CommonDBTM.php:4198
+#: src/CommonDBTM.php:4197
 msgctxt "button"
 msgid "Remove from a rack"
 msgstr ""
 
-#: src/CommonDBTM.php:4410
+#: src/CommonDBTM.php:4409
 msgid "At least one field has an incorrect value"
 msgstr ""
 
-#: src/CommonDBTM.php:4480
+#: src/CommonDBTM.php:4479
 #, php-format
 msgid "Impossible record for %s"
 msgstr ""
 
-#: src/CommonDBTM.php:4485
+#: src/CommonDBTM.php:4484
 #, php-format
 msgid "Item successfully added but duplicate record on %s"
 msgstr ""
 
-#: src/CommonDBTM.php:4489
+#: src/CommonDBTM.php:4488
 msgid "Other item exist"
 msgstr ""
 
-#: src/CommonDBTM.php:4529
+#: src/CommonDBTM.php:4528
 msgid "Item in the trashbin"
 msgstr ""
 
-#: src/CommonDBTM.php:4706
+#: src/CommonDBTM.php:4705
 #, php-format
 msgid "%1$s trying to add an item that already exists: %2$s"
 msgstr ""
 
-#: src/CommonDBTM.php:5395
+#: src/CommonDBTM.php:5394
 msgid "Blank Template"
 msgstr ""
 
-#: src/CommonDBTM.php:5492 src/Glpi/Dashboard/Grid.php:1719
+#: src/CommonDBTM.php:5491 src/Glpi/Dashboard/Grid.php:1719
 #: src/Profile.php:1008 src/Profile.php:1023 src/Profile.php:1034
 #: src/Profile.php:1112 js/src/vue/Kanban/Card.vue:122
 msgid "Purge"
 msgstr ""
 
-#: src/CommonDBTM.php:5507
+#: src/CommonDBTM.php:5506
 msgid "Read notes"
 msgstr ""
 
-#: src/CommonDBTM.php:5508
+#: src/CommonDBTM.php:5507
 msgid "Read the item's notes"
 msgstr ""
 
-#: src/CommonDBTM.php:5511
+#: src/CommonDBTM.php:5510
 msgid "Update notes"
 msgstr ""
 
-#: src/CommonDBTM.php:5512
+#: src/CommonDBTM.php:5511
 msgid "Update the item's notes"
 msgstr ""
 
 #. TRANS: Default document to files attached to tickets : %d is the ticket id
-#: src/CommonDBTM.php:5685
+#: src/CommonDBTM.php:5684
 #, php-format
 msgid "Document Ticket %d"
 msgstr ""
 
-#: src/CommonDBTM.php:5793
+#: src/CommonDBTM.php:5792
 msgid "You can define an autofill template"
 msgstr ""
 
-#: src/CommonDBTM.php:5805
+#: src/CommonDBTM.php:5804
 msgid "Autofilled from template"
 msgstr ""
 
@@ -22084,7 +22098,7 @@ msgstr ""
 msgid "restore"
 msgstr ""
 
-#: src/KnowbaseItem_Revision.php:176 src/User.php:7257
+#: src/KnowbaseItem_Revision.php:176 src/User.php:7260
 msgid "Unknown user"
 msgstr ""
 
@@ -22317,7 +22331,7 @@ msgid "Domain type"
 msgid_plural "Domain types"
 msgstr[0] ""
 
-#: src/RuleRightCollection.php:54 src/Dropdown.php:1403 src/Profile.php:1043
+#: src/RuleRightCollection.php:54 src/Dropdown.php:1410 src/Profile.php:1043
 #: src/Profile.php:2444
 msgid "Authorizations assignment rules"
 msgstr ""
@@ -22405,7 +22419,7 @@ msgstr ""
 msgid "%s equipments connected to the hub"
 msgstr ""
 
-#: src/NetworkPort.php:1408 src/Dropdown.php:1368
+#: src/NetworkPort.php:1408 src/Dropdown.php:1375
 msgid "Networking"
 msgstr ""
 
@@ -22716,7 +22730,7 @@ msgstr[0] ""
 msgid "Progress"
 msgstr ""
 
-#: src/Html.php:1669 src/Central.php:758
+#: src/Html.php:1669 src/Central.php:759
 msgid "SQL replica: read only"
 msgstr ""
 
@@ -23319,7 +23333,7 @@ msgstr ""
 msgid "Download user VCard"
 msgstr ""
 
-#: src/User.php:3123 src/User.php:6418 src/Glpi/Event.php:222
+#: src/User.php:3123 src/User.php:6421 src/Glpi/Event.php:222
 msgid "Impersonate"
 msgstr ""
 
@@ -23368,205 +23382,205 @@ msgstr ""
 msgid "Reapply authorization assignment rules"
 msgstr ""
 
-#: src/User.php:3744
+#: src/User.php:3747
 msgid "Last login"
 msgstr ""
 
-#: src/User.php:3767
+#: src/User.php:3770
 msgid "LDAP directory for authentication"
 msgstr ""
 
-#: src/User.php:3780
+#: src/User.php:3783
 msgid "Email server for authentication"
 msgstr ""
 
-#: src/User.php:3868
+#: src/User.php:3871
 msgid "Last synchronization"
 msgstr ""
 
-#: src/User.php:3977
+#: src/User.php:3980
 msgid "Number of written tickets"
 msgstr ""
 
-#: src/User.php:3992
+#: src/User.php:3995
 msgid "Number of assigned tickets"
 msgstr ""
 
-#: src/User.php:4041
+#: src/User.php:4044
 msgid "2FA status"
 msgstr ""
 
-#: src/User.php:4052
+#: src/User.php:4055
 msgid "Notifications to myself"
 msgstr ""
 
-#: src/User.php:4172 src/User.php:4766 src/DbUtils.php:1842
+#: src/User.php:4175 src/User.php:4769 src/DbUtils.php:1842
 #: src/Glpi/Dashboard/Filters/UserTechFilter.php:151
-#: src/Glpi/Search/Input/QueryBuilder.php:340
+#: src/Glpi/Search/Input/QueryBuilder.php:344
 msgid "Myself"
 msgstr ""
 
-#: src/User.php:4768 src/TaskTemplate.php:204 src/TaskTemplate.php:235
+#: src/User.php:4771 src/TaskTemplate.php:204 src/TaskTemplate.php:235
 #: src/TaskTemplate.php:263
 msgid "Current logged-in user"
 msgstr ""
 
-#: src/User.php:4858 src/Dropdown.php:377
+#: src/User.php:4861 src/Dropdown.php:377
 #, php-format
 msgid "Show %1$s"
 msgstr ""
 
-#: src/User.php:4901 src/User.php:4905 src/User.php:4908
+#: src/User.php:4904 src/User.php:4908 src/User.php:4911
 msgid "Import a user"
 msgstr ""
 
-#: src/User.php:4944
+#: src/User.php:4947
 msgid "Automatically add a user of an external source"
 msgstr ""
 
-#: src/User.php:4951
+#: src/User.php:4954
 msgid "Import from directories"
 msgstr ""
 
-#: src/User.php:4957
+#: src/User.php:4960
 msgid "Import from other sources"
 msgstr ""
 
-#: src/User.php:5007
+#: src/User.php:5010
 msgid "Update authentification method to"
 msgstr ""
 
-#: src/User.php:5740
+#: src/User.php:5743
 msgid "Password Initialization"
 msgstr ""
 
-#: src/User.php:5768 src/User.php:5954 src/NotificationTargetUser.php:49
+#: src/User.php:5771 src/User.php:5957 src/NotificationTargetUser.php:49
 msgid "Password initialization"
 msgstr ""
 
-#: src/User.php:5801 src/User.php:5811
+#: src/User.php:5804 src/User.php:5814
 #: src/Glpi/Console/User/ResetPasswordCommand.php:83
 msgid "Unable to reset password, please contact your administrator"
 msgstr ""
 
-#: src/User.php:5818 src/Glpi/Console/User/ResetPasswordCommand.php:66
+#: src/User.php:5821 src/Glpi/Console/User/ResetPasswordCommand.php:66
 msgid ""
 "The authentication method configuration doesn't allow you to change your "
 "password."
 msgstr ""
 
-#: src/User.php:5836
+#: src/User.php:5839
 msgid "Invalid or missing authentication code."
 msgstr ""
 
-#: src/User.php:5897 src/Glpi/Api/API.php:2307
+#: src/User.php:5900 src/Glpi/Api/API.php:2307
 #: src/Glpi/Console/User/ResetPasswordCommand.php:80
 msgid "Reset password successful."
 msgstr ""
 
-#: src/User.php:5929 src/Glpi/Api/API.php:2291
+#: src/User.php:5932 src/Glpi/Api/API.php:2291
 msgid ""
 "If the given email address corresponds to one and only one GLPI user, you "
 "will receive an email containing the information required to reset your "
 "password. Please contact your administrator if you do not receive an email."
 msgstr ""
 
-#: src/User.php:5951
+#: src/User.php:5954
 msgid ""
 "The given email address will receive the information required to define "
 "password."
 msgstr ""
 
-#: src/User.php:6132
+#: src/User.php:6135
 msgid "No LDAP information to display"
 msgstr ""
 
-#: src/User.php:6136
+#: src/User.php:6139
 msgid "Connection failed"
 msgstr ""
 
 #. TRANS: short for : Add users from an external source
-#: src/User.php:6407
+#: src/User.php:6410
 msgid "Add external"
 msgstr ""
 
-#: src/User.php:6408
+#: src/User.php:6411
 msgid "Add users from an external source"
 msgstr ""
 
 #. TRANS: short for : Read method for user authentication and synchronization
-#: src/User.php:6411
+#: src/User.php:6414
 msgid "Read auth"
 msgstr ""
 
-#: src/User.php:6412
+#: src/User.php:6415
 msgid "Read user authentication, synchronization method and 2FA"
 msgstr ""
 
 #. TRANS: short for : Update method for user authentication and
 #. synchronization
-#: src/User.php:6415
+#: src/User.php:6418
 msgid "Update auth, sync and 2FA"
 msgstr ""
 
-#: src/User.php:6416
+#: src/User.php:6419
 msgid "Update method for user authentication, synchronization and 2FA"
 msgstr ""
 
-#: src/User.php:6419
+#: src/User.php:6422
 msgid "Impersonate users with the same or less rights"
 msgstr ""
 
-#: src/User.php:6526
+#: src/User.php:6529
 msgid "Handle users passwords expiration policy"
 msgstr ""
 
-#: src/User.php:6527
+#: src/User.php:6530
 msgid "Maximum expiration notifications to send at once"
 msgstr ""
 
-#: src/User.php:6771
+#: src/User.php:6774
 msgid "Your password has expired."
 msgstr ""
 
-#: src/User.php:6774
+#: src/User.php:6777
 #, php-format
 msgid "Your password will expire on %s."
 msgstr ""
 
-#: src/User.php:6910 src/User.php:6935
+#: src/User.php:6913 src/User.php:6938
 msgid "Helpdesk user"
 msgstr ""
 
-#: src/User.php:7004
+#: src/User.php:7007
 msgid "This is a special user used for automated actions. "
 msgstr ""
 
-#: src/User.php:7006
+#: src/User.php:7009
 msgid "You can set its name to your organisation's name. "
 msgstr ""
 
-#: src/User.php:7380
+#: src/User.php:7383
 msgid "Password too short!"
 msgstr ""
 
-#: src/User.php:7383
+#: src/User.php:7386
 msgid "Password must include at least a digit!"
 msgstr ""
 
-#: src/User.php:7386
+#: src/User.php:7389
 msgid "Password must include at least a lowercase letter!"
 msgstr ""
 
-#: src/User.php:7389
+#: src/User.php:7392
 msgid "Password must include at least a uppercase letter!"
 msgstr ""
 
-#: src/User.php:7392
+#: src/User.php:7395
 msgid "Password must include at least a symbol!"
 msgstr ""
 
-#: src/User.php:7398
+#: src/User.php:7401
 msgid "Password was used too recently."
 msgstr ""
 
@@ -23702,7 +23716,7 @@ msgstr ""
 msgid "Unable to add. The user already exist."
 msgstr ""
 
-#: src/AuthLDAP.php:3948 src/Auth.php:333 src/Auth.php:365
+#: src/AuthLDAP.php:3948 src/Auth.php:335 src/Auth.php:367
 msgid "Unable to connect to the LDAP directory"
 msgstr ""
 
@@ -23881,7 +23895,7 @@ msgid "A linked project is mandatory"
 msgstr ""
 
 #. TRANS: %s is a number of days
-#: src/ProjectTask.php:836 src/Dropdown.php:2078 src/Dropdown.php:5242
+#: src/ProjectTask.php:836 src/Dropdown.php:2085 src/Dropdown.php:5238
 #, php-format
 msgid "%s day"
 msgid_plural "%s days"
@@ -24714,17 +24728,17 @@ msgid ""
 "a generic name"
 msgstr ""
 
-#: src/Entity.php:2630 src/Dropdown.php:2603
+#: src/Entity.php:2630 src/Dropdown.php:2610
 #: src/Glpi/Features/PlanningEvent.php:801 src/Alert.php:122
 msgid "Each day"
 msgstr ""
 
-#: src/Entity.php:2631 src/Dropdown.php:2608
+#: src/Entity.php:2631 src/Dropdown.php:2615
 #: src/Glpi/Features/PlanningEvent.php:802 src/Alert.php:128
 msgid "Each week"
 msgstr ""
 
-#: src/Entity.php:2632 src/Dropdown.php:2609
+#: src/Entity.php:2632 src/Dropdown.php:2616
 #: src/Glpi/Features/PlanningEvent.php:803 src/Alert.php:129
 msgid "Each month"
 msgstr ""
@@ -25453,177 +25467,177 @@ msgstr ""
 msgid "Display on datacenter"
 msgstr ""
 
-#: src/Dropdown.php:1043
+#: src/Dropdown.php:1050
 msgid "Error reading icon directory"
 msgstr ""
 
-#: src/Dropdown.php:1073 src/Dropdown.php:1080
+#: src/Dropdown.php:1080 src/Dropdown.php:1087
 msgid "GMT"
 msgstr ""
 
 #. TRANS: %s is a number of hours
-#: src/Dropdown.php:1075 src/Dropdown.php:2082
+#: src/Dropdown.php:1082 src/Dropdown.php:2089
 #, php-format
 msgid "%s hour"
 msgid_plural "%s hours"
 msgstr[0] ""
 
-#: src/Dropdown.php:1237
+#: src/Dropdown.php:1244
 msgid "Common"
 msgstr ""
 
-#: src/Dropdown.php:1335 src/ItemVirtualMachine.php:522
+#: src/Dropdown.php:1342 src/ItemVirtualMachine.php:522
 msgid "Virtual machine"
 msgid_plural "Virtual machines"
 msgstr[0] ""
 
-#: src/Dropdown.php:1381
+#: src/Dropdown.php:1388
 msgid "Cable management"
 msgstr ""
 
-#: src/Dropdown.php:1387 src/Profile.php:947 src/Profile.php:1715
+#: src/Dropdown.php:1394 src/Profile.php:947 src/Profile.php:1715
 msgid "Internet"
 msgstr ""
 
-#: src/Dropdown.php:1407 src/FieldUnicity.php:53
+#: src/Dropdown.php:1414 src/FieldUnicity.php:53
 msgid "Fields unicity"
 msgstr ""
 
-#: src/Dropdown.php:1417
+#: src/Dropdown.php:1424
 msgid "Appliances"
 msgstr ""
 
-#: src/Dropdown.php:1435 src/Dropdown.php:1437
+#: src/Dropdown.php:1442 src/Dropdown.php:1444
 msgid "Custom dropdowns"
 msgstr ""
 
 #. TRANS: %s is a number of years
-#: src/Dropdown.php:2070
+#: src/Dropdown.php:2077
 #, php-format
 msgid "%s year"
 msgid_plural "%s years"
 msgstr[0] ""
 
 #. TRANS: %s is a number of months
-#: src/Dropdown.php:2074
+#: src/Dropdown.php:2081
 #, php-format
 msgid "%s month"
 msgid_plural "%s months"
 msgstr[0] ""
 
 #. TRANS: %s is a number of minutes
-#: src/Dropdown.php:2086
+#: src/Dropdown.php:2093
 #, php-format
 msgid "%s minute"
 msgid_plural "%s minutes"
 msgstr[0] ""
 
 #. TRANS: %s is a number of milliseconds
-#: src/Dropdown.php:2094
+#: src/Dropdown.php:2101
 #, php-format
 msgid "%s millisecond"
 msgid_plural "%s milliseconds"
 msgstr[0] ""
 
-#: src/Dropdown.php:2097
+#: src/Dropdown.php:2104
 #, php-format
 msgid "%d unit"
 msgid_plural "%d units"
 msgstr[0] ""
 
-#: src/Dropdown.php:2103
+#: src/Dropdown.php:2110
 #, php-format
 msgid "%s%%"
 msgstr ""
 
-#: src/Dropdown.php:2236
+#: src/Dropdown.php:2243
 #, php-format
 msgid "%1$d day %2$dh%3$s"
 msgid_plural "%1$d days %2$dh%3$s"
 msgstr[0] ""
 
 #. TRANS: %1$d the number of hours, %2$s the number of minutes : display 3h15
-#: src/Dropdown.php:2250
+#: src/Dropdown.php:2257
 #, php-format
 msgid "%1$dh%2$s"
 msgstr ""
 
-#: src/Dropdown.php:2513
+#: src/Dropdown.php:2520
 msgid "Other..."
 msgstr ""
 
-#: src/Dropdown.php:2658
+#: src/Dropdown.php:2665
 msgid "Use unitary management"
 msgstr ""
 
-#: src/Dropdown.php:2663
+#: src/Dropdown.php:2670
 msgid "Do you really want to use unitary management for this item?"
 msgstr ""
 
-#: src/Dropdown.php:2664 src/Dropdown.php:2670 src/Dropdown.php:2671
+#: src/Dropdown.php:2671 src/Dropdown.php:2677 src/Dropdown.php:2678
 msgid "Duplicate the element as many times as there are connections"
 msgstr ""
 
-#: src/Dropdown.php:2795
+#: src/Dropdown.php:2802
 msgid "Current page in landscape PDF"
 msgstr ""
 
-#: src/Dropdown.php:2796
+#: src/Dropdown.php:2803
 msgid "Current page in portrait PDF"
 msgstr ""
 
-#: src/Dropdown.php:2797
+#: src/Dropdown.php:2804
 msgid "Current page in CSV"
 msgstr ""
 
-#: src/Dropdown.php:2798
+#: src/Dropdown.php:2805
 msgid "Current page as Open Document format (.ods)"
 msgstr ""
 
-#: src/Dropdown.php:2799
+#: src/Dropdown.php:2806
 msgid "Current page as Office Open XML (.xlsx)"
 msgstr ""
 
-#: src/Dropdown.php:2800
+#: src/Dropdown.php:2807
 msgid "All pages in landscape PDF"
 msgstr ""
 
-#: src/Dropdown.php:2801
+#: src/Dropdown.php:2808
 msgid "All pages in portrait PDF"
 msgstr ""
 
-#: src/Dropdown.php:2802
+#: src/Dropdown.php:2809
 msgid "All pages in CSV"
 msgstr ""
 
-#: src/Dropdown.php:2803
+#: src/Dropdown.php:2810
 msgid "All pages as Open Document format (.ods)"
 msgstr ""
 
-#: src/Dropdown.php:2804
+#: src/Dropdown.php:2811
 msgid "All pages as Office Open XML (.xlsx)"
 msgstr ""
 
 #. TRANS: Always a plural form: My computers, My monitors
-#: src/Dropdown.php:4318
+#: src/Dropdown.php:4314
 #, php-format
 msgid "My %s"
 msgstr ""
 
-#: src/Dropdown.php:4448
+#: src/Dropdown.php:4444
 #, php-format
 msgid "My groups %s"
 msgstr ""
 
-#: src/Dropdown.php:4562 src/CommonItilObject_Item.php:974
+#: src/Dropdown.php:4558 src/CommonItilObject_Item.php:974
 msgid "version"
 msgstr ""
 
-#: src/Dropdown.php:4572 src/CommonItilObject_Item.php:979
+#: src/Dropdown.php:4568 src/CommonItilObject_Item.php:979
 msgid "Installed software"
 msgstr ""
 
-#: src/Dropdown.php:4697
+#: src/Dropdown.php:4693
 #, php-format
 msgid "Connected %s"
 msgstr ""
@@ -25670,34 +25684,34 @@ msgid ""
 "For security reasons, please change the password for the default users: %s"
 msgstr ""
 
-#: src/Central.php:666
+#: src/Central.php:667
 msgid "You have some forms from the 'Formcreator' plugin."
 msgstr ""
 
-#: src/Central.php:676
+#: src/Central.php:677
 msgid "You have some assets from the 'Generic object' plugin."
 msgstr ""
 
-#: src/Central.php:705
+#: src/Central.php:706
 msgid "notification"
 msgstr ""
 
-#: src/Central.php:708
+#: src/Central.php:709
 #, php-format
 msgid "You have defined pending reasons without any respective active %s."
 msgstr ""
 
-#: src/Central.php:720
+#: src/Central.php:721
 msgid ""
 "Some obsolete data should be removed, but the related automatic action is "
 "disabled."
 msgstr ""
 
-#: src/Central.php:725
+#: src/Central.php:726
 msgid "See automatic action"
 msgstr ""
 
-#: src/Central.php:753
+#: src/Central.php:754
 msgid "View plugins"
 msgstr ""
 
@@ -25757,7 +25771,7 @@ msgid "Status of items"
 msgid_plural "Statuses of items"
 msgstr[0] ""
 
-#: src/State.php:69 src/State.php:892
+#: src/State.php:69 src/State.php:895
 msgid "Show items with this status in assistance"
 msgstr ""
 
@@ -25770,20 +25784,20 @@ msgstr ""
 msgid "Set status: %s"
 msgstr ""
 
-#: src/State.php:305
+#: src/State.php:308
 #, php-format
 msgid "%1$s must be unique!"
 msgstr ""
 
-#: src/State.php:376 src/Lock.php:379
+#: src/State.php:379 src/Lock.php:379
 msgid "Asset type"
 msgstr ""
 
-#: src/State.php:384
+#: src/State.php:387
 msgid "Visible"
 msgstr ""
 
-#: src/State.php:927
+#: src/State.php:930
 #, php-format
 msgid "%1$s must be unique per level!"
 msgstr ""
@@ -26061,103 +26075,112 @@ msgstr ""
 msgid "An appliance is required"
 msgstr ""
 
-#: src/Auth.php:213 src/Auth.php:337 src/Auth.php:360 src/Auth.php:542
+#: src/Auth.php:215 src/Auth.php:339 src/Auth.php:362 src/Auth.php:544
 msgid "Incorrect username or password"
 msgstr ""
 
-#: src/Auth.php:352 src/Auth.php:1084 src/Auth.php:1106 src/Auth.php:1134
+#: src/Auth.php:354 src/Auth.php:1088 src/Auth.php:1110 src/Auth.php:1138
 msgid "User not authorized to connect in GLPI"
 msgstr ""
 
-#: src/Auth.php:483
+#: src/Auth.php:485
 msgid ""
 "For security reasons, your password has expired. Please contact your "
 "administrator to reset it."
 msgstr ""
 
-#: src/Auth.php:709
+#: src/Auth.php:711
 msgid "Login with external token disabled"
 msgstr ""
 
-#: src/Auth.php:734 src/Auth.php:738
+#: src/Auth.php:736 src/Auth.php:740
 msgid "Invalid cookie data"
 msgstr ""
 
-#: src/Auth.php:741
+#: src/Auth.php:743
 msgid "Auto login disabled"
 msgstr ""
 
-#: src/Auth.php:963
+#: src/Auth.php:965
 msgid "Connection to LDAP directory failed"
 msgid_plural "Connection to LDAP directories failed"
 msgstr[0] ""
 
-#: src/Auth.php:972
+#: src/Auth.php:974
 msgid "User not found in LDAP directory"
 msgid_plural "User not found in LDAP directories"
 msgstr[0] ""
 
-#: src/Auth.php:984 src/Auth.php:993
+#: src/Auth.php:986 src/Auth.php:995
 msgid "Empty login or password"
 msgstr ""
 
-#: src/Auth.php:1215
+#: src/Auth.php:1152
+msgid "Login is denied by 2FA configuration"
+msgstr ""
+
+#: src/Auth.php:1234
 #, php-format
 msgid "%1$s log in from IP %2$s"
 msgstr ""
 
-#: src/Auth.php:1222
+#: src/Auth.php:1241
 #, php-format
 msgid "Login for %1$s denied by authorization rules from IP %2$s"
 msgstr ""
 
-#: src/Auth.php:1229
+#: src/Auth.php:1247
+#, php-format
+msgid "Login for %1$s denied by 2FA configuration"
+msgstr ""
+
+#: src/Auth.php:1254
 #, php-format
 msgid "Failed login for %1$s from IP %2$s"
 msgstr ""
 
-#: src/Auth.php:1295
+#: src/Auth.php:1320
 msgid "Authentication on GLPI database"
 msgstr ""
 
-#: src/Auth.php:1308
+#: src/Auth.php:1333
 msgid "Authentication on a LDAP directory"
 msgstr ""
 
-#: src/Auth.php:1320
+#: src/Auth.php:1345
 msgid "Authentication on mail server"
 msgstr ""
 
-#: src/Auth.php:1335
+#: src/Auth.php:1360
 msgid "Version 1"
 msgstr ""
 
-#: src/Auth.php:1336
+#: src/Auth.php:1361
 msgid "Version 2"
 msgstr ""
 
-#: src/Auth.php:1337
+#: src/Auth.php:1362
 msgid "Version 3+"
 msgstr ""
 
-#: src/Auth.php:1347 src/Auth.php:1363
+#: src/Auth.php:1372 src/Auth.php:1388
 msgid "CAS"
 msgstr ""
 
-#: src/Auth.php:1349 src/Auth.php:1373 src/Profile.php:3050
+#: src/Auth.php:1374 src/Auth.php:1398 src/Profile.php:3050
 msgid "Other"
 msgstr ""
 
-#: src/Auth.php:1350 src/Auth.php:1784
+#: src/Auth.php:1375 src/Auth.php:1809
 msgid "GLPI internal database"
 msgstr ""
 
-#: src/Auth.php:1362 src/Auth.php:1367 src/Auth.php:1372
+#: src/Auth.php:1387 src/Auth.php:1392 src/Auth.php:1397
 #, php-format
 msgid "%1$s + %2$s"
 msgstr ""
 
-#: src/Auth.php:1729
+#: src/Auth.php:1754
 msgid "Synchronization"
 msgstr ""
 
@@ -29458,7 +29481,7 @@ msgstr ""
 msgid "Register on %1$s"
 msgstr ""
 
-#: src/Glpi/Marketplace/View.php:187 js/modules/Forms/EditorController.js:2329
+#: src/Glpi/Marketplace/View.php:187 js/modules/Forms/EditorController.js:2330
 msgid "and"
 msgstr ""
 
@@ -29902,19 +29925,19 @@ msgstr ""
 
 #: src/Glpi/Console/Database/UpdateCommand.php:191
 #: src/Glpi/Console/Database/AbstractConfigureCommand.php:109
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:599
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:603
 msgid "Database host"
 msgstr ""
 
 #: src/Glpi/Console/Database/UpdateCommand.php:192
 #: src/Glpi/Console/Database/AbstractConfigureCommand.php:117
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:600
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:604
 msgid "Database name"
 msgstr ""
 
 #: src/Glpi/Console/Database/UpdateCommand.php:193
 #: src/Glpi/Console/Database/AbstractConfigureCommand.php:138
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:601
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:605
 msgid "Database user"
 msgstr ""
 
@@ -29999,7 +30022,7 @@ msgid "Enable timezones usage."
 msgstr ""
 
 #: src/Glpi/Console/Database/EnableTimezonesCommand.php:83
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:637
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:641
 msgid "Timezones usage cannot be activated due to following errors:"
 msgstr ""
 
@@ -30107,54 +30130,54 @@ msgid ""
 "existing configuration."
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:340
-#: src/Glpi/Console/Database/InstallCommand.php:257
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:344
+#: src/Glpi/Console/Database/InstallCommand.php:261
 #, php-format
 msgid "Database connection failed with message \"(%s) %s\"."
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:413
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:417
 msgid "Saving configuration file..."
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:436
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:440
 #, php-format
 msgid "Cannot write configuration file \"%s\"."
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:549
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:553
 msgid "Database name defined by --db-name option cannot be empty."
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:555
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:559
 msgid "Database user defined by --db-user option cannot be empty."
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:562
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:566
 msgid "--db-password option value cannot be null."
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:604
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:608
 msgid "SSL CA certificate"
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:605
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:609
 msgid "SSL client certificate"
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:606
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:610
 msgid "SSL client key"
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:607
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:611
 msgid "SSL CA path"
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:608
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:612
 msgid "SSL cipher"
 msgstr ""
 
-#: src/Glpi/Console/Database/AbstractConfigureCommand.php:647
+#: src/Glpi/Console/Database/AbstractConfigureCommand.php:651
 #, php-format
 msgid "Fix them and run the \"%1$s\" command to enable timezones."
 msgstr ""
@@ -30177,27 +30200,27 @@ msgstr ""
 msgid "Do you want to reconfigure database?"
 msgstr ""
 
-#: src/Glpi/Console/Database/InstallCommand.php:277
+#: src/Glpi/Console/Database/InstallCommand.php:281
 #: src/Glpi/Console/Migration/Utf8mb4Command.php:109
 msgid "Database configuration is not compatible with \"utf8mb4\" usage."
 msgstr ""
 
-#: src/Glpi/Console/Database/InstallCommand.php:288
+#: src/Glpi/Console/Database/InstallCommand.php:292
 msgid "Creating the database..."
 msgstr ""
 
-#: src/Glpi/Console/Database/InstallCommand.php:296
+#: src/Glpi/Console/Database/InstallCommand.php:300
 #, php-format
 msgid "Database creation failed with message \"(%s) %s\"."
 msgstr ""
 
-#: src/Glpi/Console/Database/InstallCommand.php:317
+#: src/Glpi/Console/Database/InstallCommand.php:321
 msgid ""
 "Database already contains \"glpi_*\" tables. Use --force option to override "
 "existing database."
 msgstr ""
 
-#: src/Glpi/Console/Database/InstallCommand.php:336
+#: src/Glpi/Console/Database/InstallCommand.php:340
 #, php-format
 msgid ""
 "An error occurred during the database initialization. The error was: %s"
@@ -32539,7 +32562,7 @@ msgid "Group / Requester group"
 msgstr ""
 
 #: src/Glpi/Dashboard/Filters/AbstractGroupFilter.php:183
-#: src/Glpi/Search/Input/QueryBuilder.php:304
+#: src/Glpi/Search/Input/QueryBuilder.php:308
 msgid "My groups"
 msgstr "ក្រុមរបស់​ខ្ញុំ"
 
@@ -32922,12 +32945,12 @@ msgstr ""
 msgid "Search results for %1$s"
 msgstr ""
 
-#: src/Glpi/Search/Output/HTMLSearchOutput.php:190
+#: src/Glpi/Search/Output/HTMLSearchOutput.php:194
 #, php-format
 msgid "Filtered by %s"
 msgstr ""
 
-#: src/Glpi/Search/Output/HTMLSearchOutput.php:206
+#: src/Glpi/Search/Output/HTMLSearchOutput.php:210
 #, php-format
 msgid "Sorted by %s"
 msgstr ""
@@ -32974,29 +32997,29 @@ msgstr ""
 msgid "after"
 msgstr ""
 
-#: src/Glpi/Search/Input/QueryBuilder.php:931
+#: src/Glpi/Search/Input/QueryBuilder.php:935
 msgid "Some search criteria were removed because they are invalid"
 msgstr ""
 
-#: src/Glpi/Search/Input/QueryBuilder.php:1050
+#: src/Glpi/Search/Input/QueryBuilder.php:1054
 msgid "must be a boolean (0 or 1)"
 msgstr ""
 
-#: src/Glpi/Search/Input/QueryBuilder.php:1055
+#: src/Glpi/Search/Input/QueryBuilder.php:1059
 msgid "must be a color (6 hexadecimal characters)"
 msgstr ""
 
-#: src/Glpi/Search/Input/QueryBuilder.php:1065
+#: src/Glpi/Search/Input/QueryBuilder.php:1069
 msgid "must be a number"
 msgstr ""
 
-#: src/Glpi/Search/Input/QueryBuilder.php:1070
+#: src/Glpi/Search/Input/QueryBuilder.php:1074
 msgid ""
 "must be a date time (YYYY-MM-DD HH:mm:SS) or be a relative number of months "
 "(e.g. > -6 for dates higher than 6 months ago)"
 msgstr ""
 
-#: src/Glpi/Search/Input/QueryBuilder.php:1076
+#: src/Glpi/Search/Input/QueryBuilder.php:1080
 msgid ""
 "must be a date (YYYY-MM-DD) or be a relative number of months (e.g. > -6 for"
 " dates higher than 6 months ago)"
@@ -34588,32 +34611,32 @@ msgstr ""
 msgid "Item NOT unlocked!"
 msgstr ""
 
-#: js/modules/Forms/EditorController.js:1409
+#: js/modules/Forms/EditorController.js:1410
 msgid "Submit button visibility"
 msgstr ""
 
-#: js/modules/Forms/EditorController.js:2321
+#: js/modules/Forms/EditorController.js:2322
 msgid "question"
 msgid_plural "questions"
 msgstr[0] ""
 
-#: js/modules/Forms/EditorController.js:2325
+#: js/modules/Forms/EditorController.js:2326
 msgid "comment"
 msgid_plural "comments"
 msgstr[0] ""
 
-#: js/modules/Forms/EditorController.js:2330
+#: js/modules/Forms/EditorController.js:2331
 #, javascript-format
 msgid ""
 "Deleting this section will also delete %s. This action cannot be undone."
 msgstr ""
 
-#: js/modules/Forms/EditorController.js:2702
+#: js/modules/Forms/EditorController.js:2703
 #, javascript-format
 msgid "Move section: %1$d"
 msgstr ""
 
-#: js/modules/Forms/EditorController.js:3294
+#: js/modules/Forms/EditorController.js:3295
 msgid "UUID copied successfully to clipboard."
 msgstr ""
 
