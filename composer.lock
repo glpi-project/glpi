@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "7eb40b7f95c24dc915afedacaa552bf3",
+    "content-hash": "8a05b19fa2dd392d5968c3dcf10400fd",
     "packages": [
         {
             "name": "altcha-org/altcha",
-            "version": "v2.3.0",
+            "version": "v2.4.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/altcha-org/altcha-lib-php.git",
-                "reference": "afcdf1592749726aac37b7671e33b501e06ea99e"
+                "reference": "4de2c0c2909a567428ca566a749af23ddffa58e2"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/altcha-org/altcha-lib-php/zipball/afcdf1592749726aac37b7671e33b501e06ea99e",
-                "reference": "afcdf1592749726aac37b7671e33b501e06ea99e",
+                "url": "https://api.github.com/repos/altcha-org/altcha-lib-php/zipball/4de2c0c2909a567428ca566a749af23ddffa58e2",
+                "reference": "4de2c0c2909a567428ca566a749af23ddffa58e2",
                 "shasum": ""
             },
             "require": {
@@ -49,9 +49,9 @@
             "description": "A lightweight PHP library for creating and verifying ALTCHA challenges.",
             "support": {
                 "issues": "https://github.com/altcha-org/altcha-lib-php/issues",
-                "source": "https://github.com/altcha-org/altcha-lib-php/tree/v2.3.0"
+                "source": "https://github.com/altcha-org/altcha-lib-php/tree/v2.4.0"
             },
-            "time": "2026-10-04T08:28:24+00:00"
+            "time": "2026-11-17T06:29:59+00:00"
         },
         {
             "name": "apereo/phpcas",
