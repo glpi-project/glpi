@@ -1062,10 +1062,12 @@ EOT;
     {
         $schema = $this->getSchema();
 
-        $custom_asset_classes = AssetDefinitionManager::getInstance()->getCustomObjectClassNames()
-            + AssetDefinitionManager::getInstance()->getAssetModelsClassesNames()
-            + AssetDefinitionManager::getInstance()->getAssetTypesClassesNames()
-            + DropdownDefinitionManager::getInstance()->getCustomObjectClassNames();
+        $custom_asset_classes = [
+            ...AssetDefinitionManager::getInstance()->getCustomObjectClassNames(),
+            ...AssetDefinitionManager::getInstance()->getAssetModelsClassesNames(),
+            ...AssetDefinitionManager::getInstance()->getAssetTypesClassesNames(),
+            ...DropdownDefinitionManager::getInstance()->getCustomObjectClassNames(),
+        ];
         $custom_asset_schemas = array_map(fn(string $class_name) => Schemas::getInstance($this->api_version)->getSchemaNameForItemtype($class_name), $custom_asset_classes);
 
         $schema_components = [];
