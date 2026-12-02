@@ -532,9 +532,13 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         if (isset($this->input["_visibility"]['_type']) && !empty($this->input["_visibility"]["_type"])) {
             $this->input["_visibility"]['knowbaseitems_id'] = $this->getID();
             $item                                           = null;
-            if (isset($this->input["_visibility"]['entities_id']) && $this->input["_visibility"]['entities_id'] == -1) {
+            if (
+                in_array($this->input["_visibility"]['_type'], ['Group', 'Profile'], true)
+                && isset($this->input["_visibility"]['entities_id'])
+                && $this->input["_visibility"]['entities_id'] == -1
+            ) {
                 // "No restriction" value selected
-                $this->input["_visibility"]['entities_id'] = null;
+                $this->input["_visibility"]['entities_id'] = 'NULL';
                 $this->input["_visibility"]['no_entity_restriction'] = 1;
             }
             switch ($this->input["_visibility"]['_type']) {
@@ -566,11 +570,16 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
                     break;
 
                 case 'Entity':
-                    $item = new Entity_KnowbaseItem();
+                    if (
+                        isset($this->input["_visibility"]['entities_id'])
+                        && is_numeric($this->input["_visibility"]['entities_id'])
+                        && (int) $this->input["_visibility"]['entities_id'] >= 0
+                    ) {
+                        $item = new Entity_KnowbaseItem();
+                    }
                     break;
             }
-            if (!is_null($item)) {
-                $item->add($this->input["_visibility"]);
+            if (!is_null($item) && $item->add($this->input["_visibility"])) {
                 Event::log(
                     $this->getID(),
                     "knowbaseitem",

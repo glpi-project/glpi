@@ -49,19 +49,29 @@ class KnowbaseItem_Profile extends CommonDBRelation
 
     public function prepareInputForAdd($input)
     {
-        // Avoid duplicate entry.
-        // This application-level check is required because MySQL UNIQUE keys
-        // do not deduplicate NULL values (NULL != NULL), so the DB constraint
-        // alone cannot prevent duplicates when entities_id is NULL.
+        $input = parent::prepareInputForAdd($input);
+        if (!is_array($input)) {
+            return false;
+        }
+
+        // Root-only and older "No restriction" rows can both have entities_id = 0.
+        // Match no_entity_restriction first so these count as separate permissions.
+        $unrestricted = (bool) ($input['no_entity_restriction'] ?? false);
+        $criteria = [
+            'knowbaseitems_id'      => $input['knowbaseitems_id'],
+            'profiles_id'           => $input['profiles_id'],
+            'no_entity_restriction' => (int) $unrestricted,
+        ];
+        if (!$unrestricted) {
+            $criteria['entities_id'] = $input['entities_id'] ?? 0;
+        }
+
+        // Check for duplicates here because MySQL allows repeated NULL entity IDs in a unique index.
         if (
             countElementsInTable(
                 static::getTable(),
                 [
-                    'WHERE' => [
-                        'knowbaseitems_id' => $input['knowbaseitems_id'],
-                        'profiles_id'      => $input['profiles_id'],
-                        'entities_id'      => $input['entities_id'] ?? 0,
-                    ],
+                    'WHERE' => $criteria,
                     'LIMIT' => 1,
                 ]
             ) > 0
@@ -74,7 +84,7 @@ class KnowbaseItem_Profile extends CommonDBRelation
             return false;
         }
 
-        return parent::prepareInputForAdd($input);
+        return $input;
     }
 
     /**

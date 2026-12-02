@@ -136,6 +136,16 @@ export class GlpiKnowbasePermissionsFormController
         const response = await post('Knowbase/PermissionSubvisibility', params);
         const html = await response.text();
         $(this.#advancedContent).html(html); // jQuery is needed here to run scripts
+
+        const entityDropdown = this.#advancedContent.querySelector('select[name="entities_id"]');
+        const childEntitiesField = this.#advancedContent.querySelector('[data-glpi-child-entities-field]');
+        if (entityDropdown && childEntitiesField) {
+            const updateChildEntities = () => {
+                childEntitiesField.classList.toggle('d-none', entityDropdown.value === '-1');
+            };
+            $(entityDropdown).on('change', updateChildEntities);
+            updateChildEntities();
+        }
     }
 
     /**
@@ -161,9 +171,13 @@ export class GlpiKnowbasePermissionsFormController
             // programmatically, so flag the action explicitly.
             formData.set('addvisibility', '1');
 
-            const response = await post('Knowbase/AddPermission', formData);
+            const response = await post('Knowbase/AddPermission', formData, [422]);
 
             const data = await response.json();
+            if (!response.ok) {
+                glpi_toast_error(data.message || __('An unexpected error occurred.'));
+                return;
+            }
 
             // Drop the "not visible to anyone" placeholder if it is present
             list.querySelector('[data-testid="empty-permissions"]')?.remove();

@@ -209,6 +209,28 @@ test('Can add group permission', async ({ page, profile, api }) => {
     await expect(entry.getByTestId("entry-context")).not.toBeAttached();
 });
 
+test('Child entities is hidden for unrestricted Group and Profile permissions', async ({ page, profile, api, entity }) => {
+    await profile.set(Profiles.SuperAdmin);
+    const kb = new KnowbaseItemPage(page);
+    const id = await api.knowbase.createArticle();
+    await entity.switchToWithRecursion(0);
+
+    await kb.goto(id);
+    await kb.doOpenVisibilityModal();
+
+    for (const target of ['Group', 'Profile']) {
+        await kb.doSetDropdownValue(kb.permission_target_dropdown, target);
+        await kb.doShowPermissionAdvancedOptions();
+        await expect(kb.permission_child_entities_label).toBeVisible();
+
+        await kb.doSetDropdownValue(kb.permission_entity_dropdown, 'No restriction');
+        await expect(kb.permission_child_entities_label).toBeHidden();
+
+        await kb.doSearchAndClickDropdownValue(kb.permission_entity_dropdown, getWorkerEntityName());
+        await expect(kb.permission_child_entities_label).toBeVisible();
+    }
+});
+
 test('Can add group permission with recursive context', async ({
     page,
     profile,

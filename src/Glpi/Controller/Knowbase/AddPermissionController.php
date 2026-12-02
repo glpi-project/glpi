@@ -38,7 +38,6 @@ use Entity;
 use Entity_KnowbaseItem;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Controller\AbstractController;
-use Glpi\Controller\CrudControllerTrait;
 use Glpi\Event;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
@@ -57,8 +56,6 @@ use User;
 
 final class AddPermissionController extends AbstractController
 {
-    use CrudControllerTrait;
-
     #[Route('/Knowbase/AddPermission', name: 'glpi_knowbaseitem_add_permission', methods: ['POST'])]
     public function __invoke(Request $request): Response
     {
@@ -75,32 +72,90 @@ final class AddPermissionController extends AbstractController
         }
 
         if ($type === User::class) {
-            $input['users_id'] = $request->request->getInt('users_id');
+            $users_id = $request->request->getInt('users_id');
+            if ($users_id <= 0) {
+                return new JsonResponse(
+                    ['message' => __s('Please select an item to add')],
+                    Response::HTTP_UNPROCESSABLE_ENTITY
+                );
+            }
+            $input['users_id'] = $users_id;
             $class             = KnowbaseItem_User::class;
         } elseif ($type === Group::class) {
-            $input['groups_id']    = $request->request->getInt('groups_id');
+            $groups_id = $request->request->getInt('groups_id');
+            if ($groups_id <= 0) {
+                return new JsonResponse(
+                    ['message' => __s('Please select an item to add')],
+                    Response::HTTP_UNPROCESSABLE_ENTITY
+                );
+            }
+            $input['groups_id']    = $groups_id;
             $input['entities_id']  = $request->request->getInt('entities_id');
             $input['is_recursive'] = $request->request->getBoolean('is_recursive');
             $class                 = Group_KnowbaseItem::class;
         } elseif ($type === Profile::class) {
-            $input['profiles_id']  = $request->request->getInt('profiles_id');
+            $profiles_id = $request->request->getInt('profiles_id');
+            if ($profiles_id <= 0) {
+                return new JsonResponse(
+                    ['message' => __s('Please select an item to add')],
+                    Response::HTTP_UNPROCESSABLE_ENTITY
+                );
+            }
+            $input['profiles_id']  = $profiles_id;
             $input['entities_id']  = $request->request->getInt('entities_id');
             $input['is_recursive'] = $request->request->getBoolean('is_recursive');
             $class                 = KnowbaseItem_Profile::class;
         } elseif ($type === Entity::class) {
-            $input['entities_id']  = $request->request->getInt('entities_id');
+            $entities_id = $request->request->getInt('entities_id', -1);
+            if ($entities_id < 0) {
+                return new JsonResponse(
+                    ['message' => __s('Please select an item to add')],
+                    Response::HTTP_UNPROCESSABLE_ENTITY
+                );
+            }
+            $input['entities_id']  = $entities_id;
             $input['is_recursive'] = $request->request->getBoolean('is_recursive');
             $class                 = Entity_KnowbaseItem::class;
         } else {
             throw new BadRequestHttpException();
         }
 
-        if (isset($input['entities_id']) && $input['entities_id'] == -1) {
-            $input['entities_id'] = null;
+        if (
+            in_array($type, [Group::class, Profile::class], true)
+            && isset($input['entities_id'])
+            && $input['entities_id'] == -1
+        ) {
+            $input['entities_id'] = 'NULL';
             $input['no_entity_restriction'] = 1;
         }
 
-        $relation = $this->add($class, $input);
+        $relation = getItemForItemtype($class);
+        if (!$relation) {
+            throw new BadRequestHttpException();
+        }
+        if (!$relation->can(-1, CREATE, $input)) {
+            throw new AccessDeniedHttpException();
+        }
+
+        $errors_before = $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? [];
+        if (!$relation->add($input)) {
+            $current_errors = $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? [];
+            $new_errors = array_slice($current_errors, count($errors_before));
+            if ($errors_before === []) {
+                unset($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
+            } else {
+                $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] = $errors_before;
+            }
+
+            $message = $new_errors !== []
+                ? implode('<br>', $new_errors)
+                : __s('An unexpected error occurred.');
+
+            return new JsonResponse(
+                ['message' => $message],
+                Response::HTTP_UNPROCESSABLE_ENTITY
+            );
+        }
         Event::log(
             $id,
             "knowbaseitem",
