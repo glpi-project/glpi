@@ -276,7 +276,7 @@ final class Schemas
                     self::$itemtype_schema_name_map_cache[$api_version][$schema['x-itemtype']] = $schema_name;
                 }
             }
-            $GLPI_CACHE->set('hlapi_itemtype_schema_name_map_' . $api_version, self::$itemtype_schema_name_map_cache[$api_version]);
+            $GLPI_CACHE->set('hlapi_itemtype_schema_name_map_' . $api_version, self::$itemtype_schema_name_map_cache[$api_version], 5 * MINUTE_TIMESTAMP);
         }
         return self::$itemtype_schema_name_map_cache[$api_version];
     }
