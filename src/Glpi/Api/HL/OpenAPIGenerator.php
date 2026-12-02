@@ -765,11 +765,13 @@ EOT;
             ];
 
             $default_responses = [
-                '200' => [
+                [
+                    'status' => 200,
                     'description' => 'Success',
                     'methods' => ['GET', 'PATCH'], // Usually only GET and PATCH methods return 200
                 ],
-                '201' => [
+                [
+                    'status' => 201,
                     'description' => 'Success (created)',
                     'methods' => ['POST'],
                     'headers' => [
@@ -797,28 +799,40 @@ EOT;
                         ],
                     ],
                 ],
-                '204' => [
-                    'description' => 'Success (no content)',
-                    'methods' => ['DELETE'],
+                [
+                    'status' => 201,
+                    'methods' => ['PUT'],
+                    'description' => 'Success (created)',
                 ],
-                '400' => [
+                [
+                    'status' => 204,
+                    'description' => 'Success (no content)',
+                    'methods' => ['DELETE', 'PUT'],
+                ],
+                [
+                    'status' => 400,
                     'description' => 'Bad request',
                 ],
-                '401' => [
+                [
+                    'status' => 401,
                     'description' => 'Unauthorized',
                 ],
-                '403' => [
+                [
+                    'status' => 403,
                     'description' => 'Forbidden',
                 ],
-                '404' => [
+                [
+                    'status' => 404,
                     'description' => 'Not found',
                 ],
-                '500' => [
+                [
+                    'status' => 500,
                     'description' => 'Internal server error',
                 ],
             ];
 
-            foreach ($default_responses as $code => $info) {
+            foreach ($default_responses as $info) {
+                $code = (string) $info['status'];
                 if (isset($info['methods']) && !in_array(strtoupper($method), $info['methods'], true)) {
                     continue;
                 }
