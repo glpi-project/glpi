@@ -46,6 +46,9 @@
 
 var timeoutglobalvar;
 
+// Official documentations root URL (duplicate of the `GLPI_DOCUMENTATION_ROOT_URL` PHP constant default value)
+var GLPI_DOCUMENTATION_ROOT_URL = 'https://links.glpi-project.org';
+
 // Store configuration of tinymce editors
 // This is needed if an editor need to be destroyed and recreated as tinymce
 // api does not provide any method to get the current configuration
@@ -1669,14 +1672,14 @@ document.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
 
-    const help_url = `${CFG_GLPI.root_doc}/CSP/Plugins`;
+    const help_url = `${GLPI_DOCUMENTATION_ROOT_URL}/csp`;
     glpi_html_dialog({
         title: __('Warning'),
         body: `
             <p>${_.escape(element.dataset.glpiCspConfirm)}</p>
             <p>
-                <a href="${_.escape(help_url)}" target="_blank">
-                    ${_.escape(__('How to make a plugin compatible with the CSP'))}
+                <a href="${_.escape(help_url)}" target="_blank" rel="noopener noreferrer">
+                    ${_.escape(__('Forward this link to your plugin maintainers'))}
                 </a>
             </p>
         `,

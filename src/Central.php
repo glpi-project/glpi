@@ -812,9 +812,9 @@ class Central extends CommonGLPI
                     ),
                     implode(', ', $plugins_names)
                 ) . ' ' . sprintf(
-                    '<a href="%s">%s</a>',
-                    htmlescape($CFG_GLPI['root_doc'] . '/CSP/Plugins'),
-                    __s('How to make a plugin compatible with the CSP')
+                    '<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
+                    htmlescape(GLPI_DOCUMENTATION_ROOT_URL . '/csp'),
+                    __s('Forward this link to your plugin maintainers')
                 );
             }
         }
