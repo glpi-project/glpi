@@ -285,11 +285,4 @@ final class Schemas
     {
         return $this->getItemtypeSchemaNameMap()[$itemtype] ?? null;
     }
-
-    public function getItemtypeForSchemaName(string $schema_name): ?string
-    {
-        $map = $this->getItemtypeSchemaNameMap();
-        $itemtype = array_search($schema_name, $map, true);
-        return $itemtype !== false ? $itemtype : null;
-    }
 }
