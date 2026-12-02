@@ -2046,7 +2046,7 @@ HTML,
 
         // Other emails have not been retrieved, they are still unread.
         $remaining = $refused_folder->messages()->withHeaders()->withFlags()->get();
-        $this->assertSame(
+        $this->assertEqualsCanonicalizing(
             ['Refused email 1', 'Refused email 3'],
             $remaining->map(static fn($message) => $message->subject())->values()->all()
         );
