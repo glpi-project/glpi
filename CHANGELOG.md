@@ -6,7 +6,7 @@ The present file will list all changes made to the project; according to the
 ## [11.0.12] unreleased
 
 ### Added
-- `thumbnail` query parameter for `/User/Me/Picture`, `/User/{id}/Picture`, and `/User/username/{username}/Picture` endpoints to return the thumbnail version of the picture.
+- `thumbnail` query parameter for the `/User/Me/Picture`, `/User/{id}/Picture`, and `/User/username/{username}/Picture` endpoints in High-Level API (not version-specific).
 
 ### Changed
 - The "Other financial and administrative information" report now includes the licenses that are not linked to any software, so its totals can change.
