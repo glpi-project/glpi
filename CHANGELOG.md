@@ -3,7 +3,7 @@
 The present file will list all changes made to the project; according to the
 [Keep a Changelog](http://keepachangelog.com/) project.
 
-## [11.0.14] unreleased
+## [11.0.14] 2026-12-02
 
 ### Added
 
