@@ -74,4 +74,93 @@ class RSSFeedTest extends DbTestCase
         $names = array_column(iterator_to_array($DB->request($criteria)), 'name');
         $this->assertContains('RSS feed visible to parent group', $names);
     }
+
+    public function testDuplicateVisibilityTargetIsRejected(): void
+    {
+        $this->login();
+        $rssfeed = $this->createItem('RSSFeed', [
+            'name'      => 'RSS duplicate visibility test',
+            'url'       => 'https://glpi-project.org/feed',
+            'users_id'  => \Session::getLoginUserID(),
+            'is_active' => 1,
+        ]);
+        $group_id   = $this->createItem('Group', ['name' => 'RSS dup group'])->getID();
+        $profile_id = getItemByTypeName('Profile', 'Admin', true);
+        $user_id    = getItemByTypeName('User', TU_USER, true);
+        $sub_entity = $this->createItem('Entity', ['name' => 'RSS sub entity', 'entities_id' => 0])->getID();
+
+        // Group: same entity rejected, different entity allowed, "NULL" (no restriction) duplicate rejected
+        $this->assertGreaterThan(0, (int) (new \Group_RSSFeed())->add([
+            'rssfeeds_id' => $rssfeed->getID(),
+            'groups_id'   => $group_id,
+            'entities_id' => 0,
+        ]));
+        $this->assertFalse((new \Group_RSSFeed())->add([
+            'rssfeeds_id' => $rssfeed->getID(),
+            'groups_id'   => $group_id,
+            'entities_id' => 0,
+        ]));
+        $this->hasSessionMessages(ERROR, ['Relation already exists.']);
+
+        $this->assertGreaterThan(0, (int) (new \Group_RSSFeed())->add([
+            'rssfeeds_id' => $rssfeed->getID(),
+            'groups_id'   => $group_id,
+            'entities_id' => $sub_entity,
+        ]));
+
+        $this->assertGreaterThan(0, (int) (new \Group_RSSFeed())->add([
+            'rssfeeds_id'           => $rssfeed->getID(),
+            'groups_id'             => $group_id,
+            'entities_id'           => 'NULL',
+            'no_entity_restriction' => 1,
+        ]));
+        $this->assertFalse((new \Group_RSSFeed())->add([
+            'rssfeeds_id'           => $rssfeed->getID(),
+            'groups_id'             => $group_id,
+            'entities_id'           => 'NULL',
+            'no_entity_restriction' => 1,
+        ]));
+        $this->hasSessionMessages(ERROR, ['Relation already exists.']);
+
+        // Profile
+        $this->assertGreaterThan(0, (int) (new \Profile_RSSFeed())->add([
+            'rssfeeds_id' => $rssfeed->getID(),
+            'profiles_id' => $profile_id,
+            'entities_id' => 0,
+        ]));
+        $this->assertFalse((new \Profile_RSSFeed())->add([
+            'rssfeeds_id' => $rssfeed->getID(),
+            'profiles_id' => $profile_id,
+            'entities_id' => 0,
+        ]));
+        $this->hasSessionMessages(ERROR, ['Relation already exists.']);
+
+        $this->assertGreaterThan(0, (int) (new \Profile_RSSFeed())->add([
+            'rssfeeds_id' => $rssfeed->getID(),
+            'profiles_id' => $profile_id,
+            'entities_id' => $sub_entity,
+        ]));
+
+        // Entity
+        $this->assertGreaterThan(0, (int) (new \Entity_RSSFeed())->add([
+            'rssfeeds_id' => $rssfeed->getID(),
+            'entities_id' => 0,
+        ]));
+        $this->assertFalse((new \Entity_RSSFeed())->add([
+            'rssfeeds_id' => $rssfeed->getID(),
+            'entities_id' => 0,
+        ]));
+        $this->hasSessionMessages(ERROR, ['Relation already exists.']);
+
+        // User
+        $this->assertGreaterThan(0, (int) (new \RSSFeed_User())->add([
+            'rssfeeds_id' => $rssfeed->getID(),
+            'users_id'    => $user_id,
+        ]));
+        $this->assertFalse((new \RSSFeed_User())->add([
+            'rssfeeds_id' => $rssfeed->getID(),
+            'users_id'    => $user_id,
+        ]));
+        $this->hasSessionMessages(ERROR, ['Relation already exists.']);
+    }
 }

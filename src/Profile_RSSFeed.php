@@ -49,6 +49,37 @@ class Profile_RSSFeed extends CommonDBRelation
     public static bool $checkAlwaysBothItems   = true;
 
 
+    public function prepareInputForAdd($input)
+    {
+        $input = parent::prepareInputForAdd($input);
+        if (!is_array($input)) {
+            return false;
+        }
+
+        if (
+            countElementsInTable(
+                static::getTable(),
+                [
+                    'WHERE' => [
+                        'rssfeeds_id' => $input['rssfeeds_id'],
+                        'profiles_id' => $input['profiles_id'],
+                        'entities_id' => $input['entities_id'] ?? 0,
+                    ],
+                    'LIMIT' => 1,
+                ]
+            ) > 0
+        ) {
+            Session::addMessageAfterRedirect(
+                __s('Relation already exists.'),
+                false,
+                ERROR
+            );
+            return false;
+        }
+
+        return $input;
+    }
+
     /**
      * Get profiles for a rssfeed
      *
