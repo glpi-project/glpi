@@ -875,6 +875,10 @@ class Entity extends CommonTreeDropdown implements
         $updated_fields = in_array('entities_id', $this->updates, true)
             ? array_keys($this->fields)
             : $this->updates;
+        // Actor types are read on the entity that defines the mode, so a mode change also stales them
+        if (in_array('unread_items_mode', $updated_fields, true)) {
+            $updated_fields[] = 'unread_items_actor_types';
+        }
         $cache_entries = [];
         foreach ($updated_fields as $field) {
             if (in_array($field, $ignored_fields, true)) {
@@ -2609,6 +2613,21 @@ class Entity extends CommonTreeDropdown implements
     }
 
     /**
+     * Get the actor types used by the given entity, read on the entity that defines the mode.
+     *
+     * @return int[]
+     */
+    public static function getUsedUnreadItemsActorTypes(int $entities_id): array
+    {
+        $value = self::getUsedConfig('unread_items_mode', $entities_id, 'unread_items_actor_types');
+
+        // The value is null (returned as the -2 default) when no actor type has ever been saved
+        $actor_types = is_string($value) ? importArrayFromDB($value) : [];
+
+        return is_array($actor_types) ? array_values(array_filter($actor_types, is_int(...))) : [];
+    }
+
+    /**
      * Get the badge listing the actor types inherited from the parent entity,
      * when the mode is inherited and the parent uses the "per user" mode.
      */
@@ -2623,8 +2642,10 @@ class Entity extends CommonTreeDropdown implements
             return null;
         }
 
-        $actor_types = importArrayFromDB(self::getUsedConfig('unread_items_mode', $parent_id, 'unread_items_actor_types'));
-        $labels = array_intersect_key(self::getUnreadItemsActorTypesValues(), array_flip($actor_types));
+        $labels = array_intersect_key(
+            self::getUnreadItemsActorTypesValues(),
+            array_flip(self::getUsedUnreadItemsActorTypes($parent_id))
+        );
 
         return self::inheritedValue(
             htmlescape(sprintf(__('%1$s: %2$s'), __('Actors to notify'), $labels !== [] ? implode(', ', $labels) : __('None'))),
@@ -2654,8 +2675,13 @@ class Entity extends CommonTreeDropdown implements
 
         if (array_key_exists('unread_items_actor_types', $input)) {
             $allowed_actor_types = array_keys(self::getUnreadItemsActorTypesValues());
+            $submitted_actor_types = $input['unread_items_actor_types'];
+            if (is_string($submitted_actor_types) && $submitted_actor_types !== '') {
+                // Stored JSON value, e.g. when an entity is cloned
+                $submitted_actor_types = importArrayFromDB($submitted_actor_types);
+            }
             $actor_types = [];
-            foreach (is_array($input['unread_items_actor_types']) ? $input['unread_items_actor_types'] : [] as $actor_type) {
+            foreach (is_array($submitted_actor_types) ? $submitted_actor_types : [] as $actor_type) {
                 $actor_type = filter_var($actor_type, FILTER_VALIDATE_INT);
                 if (in_array($actor_type, $allowed_actor_types, true) && !in_array($actor_type, $actor_types, true)) {
                     $actor_types[] = $actor_type;

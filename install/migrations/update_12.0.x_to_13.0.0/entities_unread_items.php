@@ -39,15 +39,20 @@
 if (!$DB->fieldExists('glpi_entities', 'unread_items_mode')) {
     $migration->addField('glpi_entities', 'unread_items_mode', 'tinyint NOT NULL DEFAULT -2');
     $migration->addField('glpi_entities', 'unread_items_actor_types', 'text');
-    // Disabled on existing databases; the plugin migration command restores the plugin configuration
-    $migration->addPostQuery(
-        $DB->buildUpdate(
-            'glpi_entities',
-            [
-                'unread_items_mode'        => 0,
-                'unread_items_actor_types' => '[1,2,3]',
-            ],
-            ['id' => 0]
-        )
-    );
 }
+
+// Disabled on existing databases; the plugin migration command restores the plugin configuration.
+// Done outside the field check, so an interrupted update cannot leave the root entity inheriting.
+$migration->addPostQuery(
+    $DB->buildUpdate(
+        'glpi_entities',
+        [
+            'unread_items_mode'        => 0,
+            'unread_items_actor_types' => '[1,2,3]',
+        ],
+        [
+            'id'                => 0,
+            'unread_items_mode' => -2,
+        ]
+    )
+);

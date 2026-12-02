@@ -50,6 +50,7 @@ use Glpi\Helpdesk\HomePageTabs;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
 use ITILSolution;
+use Migration;
 use NotificationTarget;
 use NotificationTargetTicket;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -2626,5 +2627,112 @@ class EntityTest extends DbTestCase
             $expected_badge,
             $badge === null ? null : trim((new Crawler($badge))->filter('.badge')->text())
         );
+    }
+
+    public function testUnreadItemsActorTypesNeverSaved(): void
+    {
+        $this->login();
+
+        // Per user mode without any actor type field submitted: the column stays NULL
+        $parent = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' parent',
+            'entities_id'       => $this->getTestRootEntity(true),
+            'unread_items_mode' => Entity::UNREAD_ITEMS_PER_USER,
+        ]);
+        $this->assertNull($parent->fields['unread_items_actor_types']);
+        $child = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' child',
+            'entities_id'       => $parent->getID(),
+            'unread_items_mode' => Entity::CONFIG_PARENT,
+        ]);
+
+        $this->assertSame([], Entity::getUsedUnreadItemsActorTypes($child->getID()));
+        $badge = $child->getUnreadItemsActorTypesInheritedBadge();
+        $this->assertNotNull($badge);
+        $this->assertSame('Actors to notify: None', trim((new Crawler($badge))->filter('.badge')->text()));
+    }
+
+    public function testUnreadItemsActorTypesFollowParentModeChange(): void
+    {
+        $this->login();
+
+        $grandparent = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__ . ' grandparent',
+            'entities_id'              => $this->getTestRootEntity(true),
+            'unread_items_mode'        => Entity::UNREAD_ITEMS_PER_USER,
+            'unread_items_actor_types' => [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER],
+        ], ['unread_items_actor_types']);
+        $parent = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__ . ' parent',
+            'entities_id'              => $grandparent->getID(),
+            'unread_items_mode'        => Entity::UNREAD_ITEMS_PER_USER,
+            'unread_items_actor_types' => [CommonITILActor::ASSIGN],
+        ], ['unread_items_actor_types']);
+        $child = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' child',
+            'entities_id'       => $parent->getID(),
+            'unread_items_mode' => Entity::CONFIG_PARENT,
+        ]);
+
+        // Fill the cache
+        $this->assertSame([CommonITILActor::ASSIGN], Entity::getUsedUnreadItemsActorTypes($child->getID()));
+
+        // The parent now inherits: the child must get the grandparent actor types.
+        // The mode is read first, as the inherited badge does.
+        $this->updateItem(Entity::class, $parent->getID(), ['unread_items_mode' => Entity::CONFIG_PARENT]);
+        $this->assertSame(Entity::UNREAD_ITEMS_PER_USER, Entity::getUsedConfig('unread_items_mode', $child->getID()));
+        $this->assertSame(
+            [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER],
+            Entity::getUsedUnreadItemsActorTypes($child->getID())
+        );
+    }
+
+    public function testUnreadItemsActorTypesAreCloned(): void
+    {
+        $this->login();
+
+        $entity = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__,
+            'entities_id'              => $this->getTestRootEntity(true),
+            'unread_items_mode'        => Entity::UNREAD_ITEMS_PER_USER,
+            'unread_items_actor_types' => [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER],
+        ], ['unread_items_actor_types']);
+
+        $clone_id = $entity->clone();
+        $this->assertGreaterThan(0, $clone_id);
+
+        $clone = new Entity();
+        $this->assertTrue($clone->getFromDB($clone_id));
+        $this->assertSame(Entity::UNREAD_ITEMS_PER_USER, $clone->fields['unread_items_mode']);
+        $this->assertSame('[1,3]', $clone->fields['unread_items_actor_types']);
+    }
+
+    public function testUnreadItemsMigrationFixesInheritingRoot(): void
+    {
+        global $DB;
+
+        // Root left inheriting by an interrupted update: the migration must fix it when run again
+        $this->assertTrue($DB->update(Entity::getTable(), ['unread_items_mode' => Entity::CONFIG_PARENT, 'unread_items_actor_types' => null], ['id' => 0]));
+        $this->runUnreadItemsMigration();
+        $root = new Entity();
+        $this->assertTrue($root->getFromDB(0));
+        $this->assertSame(Entity::UNREAD_ITEMS_DISABLED, $root->fields['unread_items_mode']);
+        $this->assertSame('[1,2,3]', $root->fields['unread_items_actor_types']);
+
+        // A value chosen by an administrator is kept
+        $this->assertTrue($DB->update(Entity::getTable(), ['unread_items_mode' => Entity::UNREAD_ITEMS_GLOBAL, 'unread_items_actor_types' => '[2]'], ['id' => 0]));
+        $this->runUnreadItemsMigration();
+        $this->assertTrue($root->getFromDB(0));
+        $this->assertSame(Entity::UNREAD_ITEMS_GLOBAL, $root->fields['unread_items_mode']);
+        $this->assertSame('[2]', $root->fields['unread_items_actor_types']);
+    }
+
+    private function runUnreadItemsMigration(): void
+    {
+        global $DB;
+
+        $migration = new Migration(GLPI_VERSION);
+        require GLPI_ROOT . '/install/migrations/update_12.0.x_to_13.0.0/entities_unread_items.php';
+        $migration->executeMigration();
     }
 }
