@@ -360,9 +360,11 @@ class GenericNetworkAssetInventoryTest extends InventoryTestCase
         ];
 
         $i = 0;
+        $initial_port_ids = [];
         $netport = new \NetworkPort();
         foreach ($iterator as $port) {
             $ports_id = $port['id'];
+            $initial_port_ids[] = $ports_id;
             $this->assertTrue($netport->getFromDB($ports_id));
             $instantiation = $netport->getInstantiation();
             if ($port['instantiation_type'] === null) {
@@ -477,6 +479,26 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
             $this->assertSame('Global import (by ip+ifdescr)', $unmanaged['name']);
             $this->assertSame(Request::INVENT_QUERY, $unmanaged['method']);
         }
+
+        // Re-run inventory and ensure existing port IDs are preserved (no delete+recreate)
+        $json = json_decode(file_get_contents(self::INV_FIXTURES . 'networkequipment_1.json'));
+        $json->itemtype = $classname;
+        $json->deviceid = 'a-network-deviceid';
+        $this->doInventory($json);
+
+        $re_iterator = $DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => \NetworkPort::getTable(),
+            'WHERE'  => [
+                'items_id' => $equipments_id,
+                'itemtype' => $classname,
+            ],
+            'ORDER'  => 'id',
+        ]);
+        $reinventoried_port_ids = array_column(iterator_to_array($re_iterator, false), 'id');
+        sort($initial_port_ids);
+        $this->assertCount($expected_count, $reinventoried_port_ids);
+        $this->assertSame($initial_port_ids, $reinventoried_port_ids);
     }
 
     /**

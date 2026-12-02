@@ -979,7 +979,9 @@ abstract class MainAsset extends InventoryAsset
             $this->handleAssets();
         }
 
-        //Ports are handled a different way on network equipments and printers
+        // SNMP assets (GenericNetworkAsset, GenericPrinterAsset and PDU)
+        // handle ports via Asset\NetworkPort during handleAssets(); non-SNMP assets (e.g. Computer)
+        // handle ports here after handleAssets() has created the network card components, so ports can link to them.
         if (!$this instanceof \Glpi\Inventory\MainAsset\NetworkEquipment) {
             if (!$this->isPartial() || count($this->ports)) {
                 $this->handlePorts();

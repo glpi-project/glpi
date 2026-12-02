@@ -117,6 +117,8 @@ class NetworkCard extends Device
 
             if (isset($this->extra_data['controllers'])) {
                 $found_controller = false;
+                $pci = property_exists($val, 'pciid') ? explode(':', strtolower((string) $val->pciid)) : [];
+                $has_pci = count($pci) >= 2 && $pci[0] !== '' && $pci[1] !== '';
                 // Search in controller if find NAME = CONTROLLER TYPE
                 foreach ($this->extra_data['controllers'] as $controller) {
                     if (
@@ -133,15 +135,27 @@ class NetworkCard extends Device
                             )
                         )
                     ) {
-                        $found_controller = $controller;
-                        if (property_exists($val, 'macaddr')) {
-                            $found_controller->macaddr = $val->macaddr;
-                            break; //found, stop the loop
+                        $pci_match = $has_pci
+                            && property_exists($controller, 'vendorid')
+                            && property_exists($controller, 'productid')
+                            && strtolower((string) $controller->vendorid) === $pci[0]
+                            && strtolower((string) $controller->productid) === $pci[1];
+
+                        if ($pci_match) {
+                            $found_controller = $controller;
+                            break; // exact PCI match found, stop the loop
+                        }
+
+                        if (!$found_controller) {
+                            $found_controller = $controller;
                         }
                     }
                 }
 
                 if ($found_controller) {
+                    if (property_exists($val, 'mac')) {
+                        $found_controller->macaddr = $val->mac;
+                    }
                     if (property_exists($found_controller, 'pciid')) {
                         $exploded = explode(":", $found_controller->pciids);
 

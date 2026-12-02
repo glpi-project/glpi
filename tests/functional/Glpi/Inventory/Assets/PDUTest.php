@@ -890,4 +890,76 @@ class PDUTest extends AbstractInventoryAsset
         );
         $this->assertCount(1, $plug->find($kept_criteria));
     }
+
+    public function testPortsPreservedOnReinventory(): void
+    {
+        $xml = '<?xml version="1.0" encoding="UTF-8" ?>
+<REQUEST>
+  <CONTENT>
+    <DEVICE>
+      <INFO>
+        <COMMENTS>APC Rack PDU Switched, 2G, Metered-by-Outlet</COMMENTS>
+        <CONTACT>Schneider Electric Support</CONTACT>
+        <FIRMWARE>6.9.6</FIRMWARE>
+        <ID>1</ID>
+        <IPS>
+          <IP>192.168.1.50</IP>
+        </IPS>
+        <MAC>00:C0:B7:65:DE:01</MAC>
+        <MANUFACTURER>APC</MANUFACTURER>
+        <MODEL>AP8853</MODEL>
+        <NAME>PDU-WITH-PORTS</NAME>
+        <SERIAL>ZA-PORTS-001</SERIAL>
+        <TYPE>PDU</TYPE>
+      </INFO>
+      <PORTS>
+        <PORT>
+          <IFDESCR>eth0</IFDESCR>
+          <IFNAME>eth0</IFNAME>
+          <IFNUMBER>1</IFNUMBER>
+          <IFSTATUS>1</IFSTATUS>
+          <IFTYPE>6</IFTYPE>
+          <MAC>00:c0:b7:65:de:11</MAC>
+        </PORT>
+        <PORT>
+          <IFDESCR>eth1</IFDESCR>
+          <IFNAME>eth1</IFNAME>
+          <IFNUMBER>2</IFNUMBER>
+          <IFSTATUS>1</IFSTATUS>
+          <IFTYPE>6</IFTYPE>
+          <MAC>00:c0:b7:65:de:12</MAC>
+        </PORT>
+      </PORTS>
+      <PDU>
+        <TYPE>C13/C19</TYPE>
+        <PLUGs>
+          <NAME>Server_Blade_01</NAME>
+          <NUMBER>1</NUMBER>
+          <TYPE>C15</TYPE>
+        </PLUGs>
+      </PDU>
+    </DEVICE>
+    <MODULEVERSION>4.1</MODULEVERSION>
+    <PROCESSNUMBER>1</PROCESSNUMBER>
+  </CONTENT>
+  <DEVICEID>APC-PDU-PORTS</DEVICEID>
+  <QUERY>SNMPQUERY</QUERY>
+</REQUEST>';
+
+        $inventory = $this->doInventory($xml, true);
+        $pdus_id = $inventory->getItem()->fields['id'];
+        $this->assertGreaterThan(0, $pdus_id);
+
+        $networkport = new \NetworkPort();
+        $ports = $networkport->find(['itemtype' => \PDU::class, 'items_id' => $pdus_id], ['id']);
+        $this->assertCount(3, $ports);
+        $initial_port_ids = array_keys($ports);
+
+        // Re-run inventory and ensure existing port IDs are preserved
+        $this->doInventory($xml, true);
+
+        $updated_ports = $networkport->find(['itemtype' => \PDU::class, 'items_id' => $pdus_id], ['id']);
+        $this->assertCount(3, $updated_ports);
+        $this->assertSame($initial_port_ids, array_keys($updated_ports));
+    }
 }
