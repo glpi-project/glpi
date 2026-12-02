@@ -49,8 +49,11 @@ test.describe('Knowledge Base - Comment on a text selection', () => {
 
         await kb.goto(id);
         await kb.selectTextInReadMode('Selectable passage of text');
+
+        const quoteWhenLoaded = kb.getPendingAnchorQuoteWhenPanelLoads();
         await kb.readModeCommentBubble.click();
 
+        expect(await quoteWhenLoaded).toBe('Selectable passage of text');
         await expect(kb.getPendingAnchorQuote()).toHaveText('Selectable passage of text');
         await kb.getNewCommentTextarea().fill('A comment on the selection');
         await page.getByRole('button', { name: 'Add comment' }).click();
@@ -484,6 +487,7 @@ test.describe('Knowledge Base - Comment on a text selection', () => {
         await kb.goto(id);
         await kb.selectTextInReadMode(QUOTED_MIDDLE);
         await kb.readModeCommentBubble.click();
+        await expect(kb.getPendingAnchorQuote()).toHaveText(QUOTED_MIDDLE);
         await kb.getNewCommentTextarea().fill('Comment kept through an in-place deletion');
         await page.getByRole('button', { name: 'Add comment' }).click();
         await expect(kb.getComment('Comment kept through an in-place deletion')).toBeVisible();
@@ -510,6 +514,7 @@ test.describe('Knowledge Base - Comment on a text selection', () => {
         await kb.goto(id);
         await kb.selectTextInReadMode(QUOTED_MIDDLE);
         await kb.readModeCommentBubble.click();
+        await expect(kb.getPendingAnchorQuote()).toHaveText(QUOTED_MIDDLE);
         await kb.getNewCommentTextarea().fill('Comment kept through an in-place insertion');
         await page.getByRole('button', { name: 'Add comment' }).click();
         await expect(kb.getComment('Comment kept through an in-place insertion')).toBeVisible();
@@ -536,6 +541,7 @@ test.describe('Knowledge Base - Comment on a text selection', () => {
         await kb.goto(id);
         await kb.selectTextInReadMode(QUOTED_MIDDLE);
         await kb.readModeCommentBubble.click();
+        await expect(kb.getPendingAnchorQuote()).toHaveText(QUOTED_MIDDLE);
         await kb.getNewCommentTextarea().fill('Comment whose quote is refreshed on save');
         await page.getByRole('button', { name: 'Add comment' }).click();
         await expect(kb.getComment('Comment whose quote is refreshed on save')).toBeVisible();
@@ -543,6 +549,7 @@ test.describe('Knowledge Base - Comment on a text selection', () => {
         await kb.editor.enterEditMode();
         await kb.selectTextInEditMode('second ');
         await kb.editor.pressKey('Backspace');
+        await expect(kb.editor.getEditor()).toContainText(EDITED_MIDDLE);
         await kb.editor.save();
 
         // Reloading resolves against the stored anchor: it has to carry the edited quote.
@@ -573,13 +580,16 @@ test.describe('Knowledge Base - Comment on a text selection', () => {
         await kb.goto(id);
         await kb.selectTextInReadMode(QUOTED_MIDDLE);
         await kb.readModeCommentBubble.click();
+        await expect(kb.getPendingAnchorQuote()).toHaveText(QUOTED_MIDDLE);
         await kb.getNewCommentTextarea().fill('Comment restored by undo');
         await page.getByRole('button', { name: 'Add comment' }).click();
         await expect(kb.getComment('Comment restored by undo')).toBeVisible();
 
         await kb.editor.enterEditMode();
+        await expect(kb.getCommentHighlightByText(QUOTED_MIDDLE)).toBeVisible();
         await kb.selectTextInEditMode(QUOTED_MIDDLE);
         await kb.editor.pressKey('Backspace');
+        await expect(kb.editor.getEditor()).not.toContainText(QUOTED_MIDDLE);
         await expect(kb.getCommentHighlights()).toHaveCount(0);
 
         await kb.editor.pressKey('Control+z');

@@ -31,6 +31,7 @@
  */
 
 import { expect, Locator, Page } from "@playwright/test";
+import type { Editor } from "@tiptap/core";
 import path from 'path';
 import { GlpiPage } from "./GlpiPage";
 import { TipTapEditorHelper } from "../utils/TipTapEditorHelper";
@@ -38,6 +39,8 @@ import { SlashMenuHelper } from "../utils/SlashMenuHelper";
 import { BubbleMenuHelper } from "../utils/BubbleMenuHelper";
 import { TableEditorHelper } from "../utils/TableEditorHelper";
 import { ReadModeCommentBubbleHelper } from "../utils/ReadModeCommentBubbleHelper";
+
+const PENDING_ANCHOR_QUOTE_TEST_ID = 'pending-anchor-quote';
 
 export class KnowbaseItemPage extends GlpiPage
 {
@@ -499,34 +502,8 @@ export class KnowbaseItemPage extends GlpiPage
     public async selectTextInReadMode(text: string): Promise<void>
     {
         await this.waitForArticleReady();
-        await this.selectTextIn('[data-glpi-kb-content]', text, true);
-    }
-
-    /**
-     * Select `text` inside the editor so the next keystroke replaces exactly that
-     * run. Lets a test edit within a comment's quoted passage the way a user does,
-     * instead of replacing the whole document through setContent().
-     */
-    public async selectTextInEditMode(text: string): Promise<void>
-    {
-        // eslint-disable-next-line playwright/no-raw-locators -- ProseMirror's own root, as TipTapEditorHelper uses
-        const editor = this.page.locator('.ProseMirror[contenteditable="true"]');
-        await editor.waitFor();
-        await editor.focus();
-        await this.selectTextIn('.ProseMirror[contenteditable="true"]', text, false);
-    }
-
-    /**
-     * Scripted Range shared by the read-mode and edit-mode selection helpers.
-     */
-    private async selectTextIn(
-        container_selector: string,
-        text: string,
-        dispatch_selectionchange: boolean,
-    ): Promise<void>
-    {
-        await this.page.evaluate(({ selector, needle, dispatch }) => {
-            const container = document.querySelector(selector);
+        await this.page.evaluate((needle) => {
+            const container = document.querySelector('[data-glpi-kb-content]');
             if (!container) {
                 return;
             }
@@ -544,14 +521,43 @@ export class KnowbaseItemPage extends GlpiPage
                     }
                     selection.removeAllRanges();
                     selection.addRange(range);
-                    if (dispatch) {
-                        document.dispatchEvent(new Event('selectionchange'));
-                    }
+                    document.dispatchEvent(new Event('selectionchange'));
                     return;
                 }
                 node = walker.nextNode();
             }
-        }, { selector: container_selector, needle: text, dispatch: dispatch_selectionchange });
+        }, text);
+    }
+
+    /**
+     * Select `text` in TipTap's document so the next keystroke can use the selection
+     * immediately, even if the editor redraws its comment highlights.
+     */
+    public async selectTextInEditMode(text: string): Promise<void>
+    {
+        const editor = this.editor.getEditor();
+        await expect(editor).toHaveAttribute('contenteditable', 'true');
+
+        await editor.evaluate((element, needle) => {
+            const tiptap = (element as HTMLElement & { editor: Editor }).editor;
+            let from: number | undefined;
+            tiptap.state.doc.descendants((node, pos) => {
+                if (from !== undefined) {
+                    return false;
+                }
+                const index = node.text?.indexOf(needle) ?? -1;
+                if (index >= 0) {
+                    from = pos + index;
+                }
+                return true;
+            });
+            if (from === undefined) {
+                throw new Error(`Could not find "${needle}" in the editor`);
+            }
+
+            tiptap.view.focus();
+            tiptap.commands.setTextSelection({ from, to: from + needle.length });
+        }, text);
     }
 
     /**
@@ -621,7 +627,21 @@ export class KnowbaseItemPage extends GlpiPage
 
     public getPendingAnchorQuote(): Locator
     {
-        return this.page.getByTestId('pending-anchor-quote').filter({ visible: true });
+        return this.page.getByTestId(PENDING_ANCHOR_QUOTE_TEST_ID).filter({ visible: true });
+    }
+
+    public async getPendingAnchorQuoteWhenPanelLoads(): Promise<string | null>
+    {
+        return this.page.evaluate((testId) => new Promise<string | null>((resolve) => {
+            document.addEventListener('glpi:kb:panel-loaded', (event) => {
+                const panel = event.target as HTMLElement;
+                // Read after the load listeners run, while the panel can still be opening.
+                queueMicrotask(() => {
+                    const quote = panel.querySelector(`[data-testid="${testId}"]`);
+                    resolve(quote?.textContent ?? null);
+                });
+            }, { once: true });
+        }), PENDING_ANCHOR_QUOTE_TEST_ID);
     }
 
     /**
