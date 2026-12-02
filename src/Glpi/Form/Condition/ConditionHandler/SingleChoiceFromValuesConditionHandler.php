@@ -39,6 +39,7 @@ use Glpi\Form\Condition\ValueOperator;
 use Glpi\Form\Migration\ConditionHandlerDataConverterInterface;
 use Glpi\Form\Migration\UnresolvedConditionValueException;
 use Override;
+use Toolbox;
 
 final class SingleChoiceFromValuesConditionHandler implements
     ConditionHandlerInterface,
@@ -86,8 +87,8 @@ final class SingleChoiceFromValuesConditionHandler implements
         if (is_array($b)) {
             $b = array_pop($b);
         }
-        $a = (string) \Normalizer::normalize(preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', (string) \Normalizer::normalize(mb_strtolower((string) $a), \Normalizer::FORM_D)), \Normalizer::FORM_C);
-        $b = (string) \Normalizer::normalize(preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', (string) \Normalizer::normalize(mb_strtolower((string) $b), \Normalizer::FORM_D)), \Normalizer::FORM_C);
+        $a = Toolbox::removeLatinDiacritics(mb_strtolower((string) $a));
+        $b = Toolbox::removeLatinDiacritics(mb_strtolower((string) $b));
 
         return match ($operator) {
             ValueOperator::EQUALS                 => $a === $b,

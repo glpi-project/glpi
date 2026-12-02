@@ -36,6 +36,7 @@ namespace Glpi\Form\Condition\ConditionHandler;
 
 use Glpi\Form\Condition\ValueOperator;
 use Override;
+use Toolbox;
 
 abstract class AbstractDateTimeConditionHandler implements ConditionHandlerInterface
 {
@@ -65,8 +66,8 @@ abstract class AbstractDateTimeConditionHandler implements ConditionHandlerInter
         mixed $b,
     ): bool {
         // Date can be compared as simple strings.
-        $a = (string) \Normalizer::normalize(preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', (string) \Normalizer::normalize(mb_strtolower((string) $a), \Normalizer::FORM_D)), \Normalizer::FORM_C);
-        $b = (string) \Normalizer::normalize(preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', (string) \Normalizer::normalize(mb_strtolower((string) $b), \Normalizer::FORM_D)), \Normalizer::FORM_C);
+        $a = Toolbox::removeLatinDiacritics(mb_strtolower((string) $a));
+        $b = Toolbox::removeLatinDiacritics(mb_strtolower((string) $b));
 
         return match ($operator) {
             ValueOperator::EQUALS                 => $a === $b,

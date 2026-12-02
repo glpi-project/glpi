@@ -2060,4 +2060,21 @@ HTML;
     {
         return GLPI_LOG_DIR . "/" . self::TEST_CUSTOM_LOG_FILE_NAME . ".log";
     }
+
+    public static function removeLatinDiacriticsProvider(): iterable
+    {
+        yield 'accented latin letters' => ['école für ÉCÔLE', 'ecole fur ECOLE'];
+        yield 'decomposed latin letters' => ["e\u{0301}cole", 'ecole'];
+        yield 'casing is untouched' => ['Été', 'Ete'];
+        yield 'cyrillic marks are kept' => ['чай ёж', 'чай ёж'];
+        yield 'decomposed cyrillic is recomposed' => ["чаи\u{0306}", 'чай'];
+        yield 'plain ascii' => ['plain text 123', 'plain text 123'];
+        yield 'empty string' => ['', ''];
+    }
+
+    #[DataProvider('removeLatinDiacriticsProvider')]
+    public function testRemoveLatinDiacritics(string $value, string $expected): void
+    {
+        $this->assertSame($expected, \Toolbox::removeLatinDiacritics($value));
+    }
 }

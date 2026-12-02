@@ -3584,4 +3584,18 @@ class Toolbox
             );
         }
     }
+
+    /**
+     * Remove the diacritical marks of Latin letters (e.g. "école" => "ecole").
+     *
+     * Marks that distinguish letters of other scripts are kept (e.g. "й" is not "и").
+     * Casing is left untouched, apply the desired case policy before calling this method.
+     */
+    public static function removeLatinDiacritics(string $value): string
+    {
+        $decomposed = (string) Normalizer::normalize($value, Normalizer::FORM_D);
+        $stripped   = (string) preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', $decomposed);
+
+        return (string) Normalizer::normalize($stripped, Normalizer::FORM_C);
+    }
 }
