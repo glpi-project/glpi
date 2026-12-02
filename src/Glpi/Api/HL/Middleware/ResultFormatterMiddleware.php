@@ -95,7 +95,12 @@ class ResultFormatterMiddleware extends AbstractMiddleware implements ResponseMi
         }
         $csv = implode(',', array_map(static fn($value) => '"' . str_replace('"', '""', $value) . '"', $columns)) . "\n";
         foreach ($rows as $row) {
-            $csv .= implode(',', array_map(static fn($value) => '"' . str_replace('"', '""', $value) . '"', $row)) . "\n";
+            // Rows may have different keys (e.g. unions of schemas). Align cells with the headers, using blanks for missing data.
+            $cells = [];
+            foreach ($columns as $column) {
+                $cells[] = '"' . str_replace('"', '""', (string) ($row[$column] ?? '')) . '"';
+            }
+            $csv .= implode(',', $cells) . "\n";
         }
         return $csv;
     }
