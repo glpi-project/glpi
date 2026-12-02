@@ -804,17 +804,24 @@ class Dropdown
                     $address = $data['address'];
                     $town    = $data['town'];
                     $country = $data['country'];
+                    $postcode = $data['postcode'];
                     if (!empty($address)) {
                         $address_comment .= $address;
                     }
-                    if (!empty($address) && (!empty($town) || !empty($country))) {
+                    if (!empty($address) && (!empty($town) || !empty($country) || !empty($postcode))) {
                         $address_comment .= "\n";
                     }
+                    if ($postcode != null && $postcode != '') {
+                        $address_comment .= $postcode;
+                    }
                     if (!empty($town)) {
+                        if ($postcode != null && $postcode != '') {
+                            $address_comment .= ' - ';
+                        }
                         $address_comment .= $town;
                     }
                     if (!empty($country)) {
-                        if (!empty($town)) {
+                        if (!empty($town) || ($postcode != null && $postcode != '')) {
                             $address_comment .= ' - ';
                         }
                         $address_comment .= $country;
