@@ -240,7 +240,7 @@ class CentralTest extends DbTestCase
         $warnings = $get_csp_warnings();
         $this->assertCount(1, $warnings);
         $this->assertStringContainsString('the following plugin is not compatible with it: cspnotcompliant.', $warnings[0]);
-        $this->assertStringContainsString('/CSP/Plugins', $warnings[0]);
+        $this->assertStringContainsString(GLPI_DOCUMENTATION_ROOT_URL . '/csp', $warnings[0]);
 
         // Several incompatible plugins
         $this->setActivePlugins(['cspnotcompliant', 'cspexplicitlynotcompliant']);
