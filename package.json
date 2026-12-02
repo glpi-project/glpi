@@ -34,7 +34,7 @@
         "@tiptap/pm": "^3.35.1",
         "@tiptap/starter-kit": "^3.35.1",
         "@tiptap/suggestion": "^3.35.1",
-        "altcha": "^3.5.0",
+        "altcha": "^3.7.0",
         "animate.css": "^4.1.1",
         "cropperjs": "^2.3.1",
         "cytoscape": "^3.35.0",
