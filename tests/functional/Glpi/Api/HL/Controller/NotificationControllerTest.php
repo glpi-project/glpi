@@ -133,5 +133,35 @@ class NotificationControllerTest extends HLAPITestCase
                     $this->assertSame([$sensitive->getID()], array_column($content, 'id'));
                 });
         });
+
+        // Filtering on the computed property in GraphQL without selecting it
+        $this->graphql->call('query { QueuedNotification(filter: "name=like=' . __FUNCTION__ . '*;is_body_disclosed==false") { id } }', function ($call) use ($sensitive) {
+            $call->response
+                ->isOK()
+                ->data('QueuedNotification', function ($results) use ($sensitive) {
+                    $this->assertSame([$sensitive->getID()], array_column($results, 'id'));
+                });
+        });
+
+        // The total count must ignore START/LIMIT even when a HAVING-based filter is present
+        $this->graphql->call('query { QueuedNotification(filter: "name=like=' . __FUNCTION__ . '*;is_body_disclosed=notnull=", limit: 1) { id } }', function ($call) {
+            $call->response
+                ->isOK()
+                ->data('QueuedNotification', function ($results) {
+                    $this->assertCount(1, $results);
+                })
+                ->extensions(function ($extensions) {
+                    $this->assertSame(2, $extensions['pagination']['QueuedNotification']['total_count']);
+                });
+        });
+
+        // A major-only version header must still resolve to the v3 schema
+        $this->api->withVersion('3')->call(new Request('GET', '/Notifications/QueuedNotification/' . $sensitive->getID()), function ($call) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) {
+                    $this->assertSame('', $content['body_text']);
+                });
+        });
     }
 }
