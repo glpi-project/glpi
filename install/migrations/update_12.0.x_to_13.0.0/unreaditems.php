@@ -44,8 +44,8 @@ if (!$DB->tableExists('glpi_unreaditems')) {
     $query = "CREATE TABLE `glpi_unreaditems` (
         `id` int {$default_key_sign} NOT NULL AUTO_INCREMENT,
         `users_id` int {$default_key_sign} NOT NULL DEFAULT '0',
-        `parent_itemtype` varchar(255) NOT NULL,
-        `parent_items_id` int {$default_key_sign} NOT NULL DEFAULT '0',
+        `itemtype_parent` varchar(255) NOT NULL,
+        `items_id_parent` int {$default_key_sign} NOT NULL DEFAULT '0',
         `itemtype` varchar(255) NOT NULL,
         `items_id` int {$default_key_sign} NOT NULL DEFAULT '0',
         `date` timestamp NULL DEFAULT NULL,
@@ -55,8 +55,8 @@ if (!$DB->tableExists('glpi_unreaditems')) {
         KEY `users_id` (`users_id`),
         KEY `item` (`itemtype`,`items_id`),
         KEY `items_id` (`items_id`),
-        KEY `parent_item` (`parent_itemtype`,`parent_items_id`),
-        KEY `parent_items_id` (`parent_items_id`),
+        KEY `item_parent` (`itemtype_parent`,`items_id_parent`),
+        KEY `items_id_parent` (`items_id_parent`),
         KEY `is_read` (`is_read`),
         KEY `date` (`date`)
       ) ENGINE=InnoDB DEFAULT CHARSET={$default_charset} COLLATE={$default_collation} ROW_FORMAT=DYNAMIC";

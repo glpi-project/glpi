@@ -10641,8 +10641,8 @@ DROP TABLE IF EXISTS `glpi_unreaditems`;
 CREATE TABLE `glpi_unreaditems` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
   `users_id` int unsigned NOT NULL DEFAULT '0',
-  `parent_itemtype` varchar(255) NOT NULL,
-  `parent_items_id` int unsigned NOT NULL DEFAULT '0',
+  `itemtype_parent` varchar(255) NOT NULL,
+  `items_id_parent` int unsigned NOT NULL DEFAULT '0',
   `itemtype` varchar(255) NOT NULL,
   `items_id` int unsigned NOT NULL DEFAULT '0',
   `date` timestamp NULL DEFAULT NULL,
@@ -10652,8 +10652,8 @@ CREATE TABLE `glpi_unreaditems` (
   KEY `users_id` (`users_id`),
   KEY `item` (`itemtype`,`items_id`),
   KEY `items_id` (`items_id`),
-  KEY `parent_item` (`parent_itemtype`,`parent_items_id`),
-  KEY `parent_items_id` (`parent_items_id`),
+  KEY `item_parent` (`itemtype_parent`,`items_id_parent`),
+  KEY `items_id_parent` (`items_id_parent`),
   KEY `is_read` (`is_read`),
   KEY `date` (`date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;

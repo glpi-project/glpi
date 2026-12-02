@@ -38,7 +38,7 @@ use Glpi\DBAL\QueryFunction;
 /**
  * Item (e.g. a timeline entry) added to a parent object and not yet read by a user.
  *
- * The parent object (`parent_itemtype`, `parent_items_id`) can be reached
+ * The parent object (`itemtype_parent`, `items_id_parent`) can be reached
  * through the item; it is stored here to avoid joins when filtering.
  * Supported item types are listed in `$CFG_GLPI['unread_types']`,
  * supported parent types in `$CFG_GLPI['unread_parent_types']`.
@@ -119,8 +119,8 @@ class UnreadItem extends CommonDBChild
 
         if (in_array($item::class, self::getSupportedParentTypes(), true)) {
             $DB->delete(self::getTable(), [
-                'parent_itemtype' => $item::class,
-                'parent_items_id' => $item->getID(),
+                'itemtype_parent' => $item::class,
+                'items_id_parent' => $item->getID(),
             ]);
         }
 

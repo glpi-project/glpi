@@ -219,8 +219,8 @@ class UnreadItemTest extends DbTestCase
 
         $DB->insert(UnreadItem::getTable(), [
             'users_id'        => $users_id,
-            'parent_itemtype' => $parent::class,
-            'parent_items_id' => $parent->getID(),
+            'itemtype_parent' => $parent::class,
+            'items_id_parent' => $parent->getID(),
             'itemtype'        => $itemtype,
             'items_id'        => $items_id,
             'date'            => date('Y-m-d H:i:s', strtotime("-{$months_ago} months")),
