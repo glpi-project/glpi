@@ -1681,7 +1681,7 @@ EOT,
      * @param bool $restrict_by_profile Whether to restrict the list of associable types to those allowed by the current user's profile.
      * @return string[] List of schema names that may be associated with an assistance item.
      */
-    private static function getAssociatedItemSchemas(bool $restrict_by_profile, string $api_version): array
+    private static function getAssociatedItemSchemas(bool $restrict_by_profile): array
     {
         $associable_types = array_keys(Profile::getHelpdeskItemtypes());
 
