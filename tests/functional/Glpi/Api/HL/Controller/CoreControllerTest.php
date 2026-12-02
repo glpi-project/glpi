@@ -286,6 +286,104 @@ class CoreControllerTest extends HLAPITestCase
         });
     }
 
+    public function testOAuthPasswordGrantFailedWhen2FALoginRefused()
+    {
+        global $DB, $CFG_GLPI;
+
+        $CFG_GLPI['2fa_enforced'] = 1;
+        $CFG_GLPI['refuse_password_login_for_2fa_users'] = 1;
+
+        // Create an OAuth client
+        $client = new \OAuthClient();
+        $client_id = $client->add([
+            'name' => __FUNCTION__,
+            'is_active' => 1,
+            'is_confidential' => 1,
+            'grants' => ['password'],
+        ]);
+        $this->assertGreaterThan(0, $client_id);
+
+        // get client ID and secret
+        $it = $DB->request([
+            'SELECT' => ['identifier', 'secret'],
+            'FROM' => \OAuthClient::getTable(),
+            'WHERE' => ['id' => $client_id],
+        ]);
+        $this->assertCount(1, $it);
+        $client_data = $it->current();
+        $auth_data = [
+            'grant_type' => 'password',
+            'client_id' => $client_data['identifier'],
+            'client_secret' => (new \GLPIKey())->decrypt($client_data['secret']),
+            'username' => TU_USER,
+            'password' => TU_PASS,
+            'scope' => '',
+        ];
+
+        $request = new Request('POST', '/Token', ['Content-Type' => 'application/json'], json_encode($auth_data));
+        $this->api->call($request, function ($call) {
+            $call->response
+                ->status(fn($status) => $this->assertEquals(400, $status))
+                ->jsonContent(function ($content) {
+                    $this->assertArrayHasKey('error', $content);
+                    $this->assertArrayHasKey('error_description', $content);
+
+                    $this->assertEquals('invalid_grant', $content['error']);
+                    $this->assertEquals('The user credentials were incorrect.', $content['error_description']);
+                });
+        });
+    }
+
+    public function testOAuthPasswordGrantSuccessWhen2FALoginNotRefused()
+    {
+        global $DB, $CFG_GLPI;
+
+        $CFG_GLPI['2fa_enforced'] = 1;
+        $CFG_GLPI['refuse_password_login_for_2fa_users'] = 0;
+
+        // Create an OAuth client
+        $client = new \OAuthClient();
+        $client_id = $client->add([
+            'name' => __FUNCTION__,
+            'is_active' => 1,
+            'is_confidential' => 1,
+            'grants' => ['password'],
+        ]);
+        $this->assertGreaterThan(0, $client_id);
+
+        // get client ID and secret
+        $it = $DB->request([
+            'SELECT' => ['identifier', 'secret'],
+            'FROM' => \OAuthClient::getTable(),
+            'WHERE' => ['id' => $client_id],
+        ]);
+        $this->assertCount(1, $it);
+        $client_data = $it->current();
+        $auth_data = [
+            'grant_type' => 'password',
+            'client_id' => $client_data['identifier'],
+            'client_secret' => (new \GLPIKey())->decrypt($client_data['secret']),
+            'username' => TU_USER,
+            'password' => TU_PASS,
+            'scope' => '',
+        ];
+
+        $request = new Request('POST', '/Token', ['Content-Type' => 'application/json'], json_encode($auth_data));
+        $this->api->call($request, function ($call) {
+            $call->response
+                ->status(fn($status) => $this->assertEquals(200, $status))
+                ->jsonContent(function ($content) {
+                    $this->assertArrayHasKey('token_type', $content);
+                    $this->assertArrayHasKey('access_token', $content);
+                    $this->assertArrayHasKey('expires_in', $content);
+
+                    $this->assertEquals('Bearer', $content['token_type']);
+                    $this->assertNotEmpty($content['access_token']);
+                    $this->assertGreaterThan(0, $content['expires_in']);
+                });
+        });
+    }
+
     public function testOAuthPasswordGrantHeader()
     {
         global $DB;

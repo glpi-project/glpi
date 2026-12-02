@@ -415,6 +415,7 @@ $empty_data_builder = new class {
             'glpi_11_form_migration' => 0,
             'glpi_11_assets_migration' => 0,
             'must_unsanitize_db_data' => 0,
+            'refuse_password_login_for_2fa_users' => 1,
         ];
 
         $tables['glpi_configs'] = [];
