@@ -162,7 +162,7 @@ enum LinkedITILObjectsFieldStrategy: string
 
             $linked_itil_objects[] = [
                 'itemtype' => $value['itemtype'],
-                'items_id' => $value['items_id'],
+                'items_id' => $value['items_ids'],
                 'linktype' => $linktype,
             ];
         }
