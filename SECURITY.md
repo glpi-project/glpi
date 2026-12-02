@@ -91,7 +91,7 @@ Reports scoring an attacker with a standard-interface profile as PR:L will be re
 
 Only **High and Critical** vulnerabilities will receive a GHSA identifier and a CVE identifier.
 Their advisory will be published one month after the fix release.
-You will receive credit on the advisory unless you request anonymity. Unilateral disclosure before a fix ships ends our engagement.
+You will receive credit on the advisory if you provide a GitHub account id. Unilateral disclosure before a fix ships ends our engagement.
 
 **Medium and Low** vulnerabilities are handled in public GitHub issues and fixed in public pull requests. They do not receive a security advisory, a GHSA identifier, or a CVE identifier.
 
