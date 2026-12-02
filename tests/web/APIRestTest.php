@@ -2195,6 +2195,68 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('session_token', $data);
     }
 
+    public function testInitSessionCredentialsFailIf2FALoginRefused()
+    {
+        Config::setConfigurationValues(
+            'core',
+            [
+                'enable_api_login_credentials' => true,
+                '2fa_enforced' => true,
+                'refuse_password_login_for_2fa_users' => true,
+            ]
+        );
+
+        try {
+            $this->query(
+                'initSession',
+                ['query' => ['login' => TU_USER, 'password' => TU_PASS]],
+                401,
+                'ERROR_GLPI_LOGIN'
+            );
+        } finally {
+            Config::setConfigurationValues(
+                'core',
+                [
+                    'enable_api_login_credentials' => false,
+                    '2fa_enforced' => false,
+                    'refuse_password_login_for_2fa_users' => true,
+                ]
+            );
+        }
+    }
+
+    public function testInitSessionCredentialsSuccessIf2FALoginNotRefused()
+    {
+        Config::setConfigurationValues(
+            'core',
+            [
+                'enable_api_login_credentials' => true,
+                '2fa_enforced' => true,
+                'refuse_password_login_for_2fa_users' => false,
+            ]
+        );
+
+        try {
+            $data = $this->query(
+                'initSession',
+                ['query' => ['login' => TU_USER, 'password' => TU_PASS]],
+                200,
+            );
+
+            $this->assertIsArray($data);
+            $this->assertArrayHasKey('session_token', $data);
+        } finally {
+            Config::setConfigurationValues(
+                'core',
+                [
+                    'enable_api_login_credentials' => false,
+                    '2fa_enforced' => false,
+                    'refuse_password_login_for_2fa_users' => true,
+                ]
+            );
+        }
+    }
+
 
     public function testBadEndpoint()
     {
