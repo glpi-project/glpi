@@ -55,11 +55,13 @@ use Glpi\Search\SearchOption;
 use Glpi\Socket;
 use Glpi\Toolbox\UuidStore;
 use Glpi\UI\IllustrationManager;
+use Safe\Exceptions\FilesystemException;
 
 use function Safe\getimagesize;
 use function Safe\preg_grep;
 use function Safe\preg_match;
 use function Safe\preg_replace;
+use function Safe\realpath;
 use function Safe\unlink;
 
 /**
@@ -5575,6 +5577,19 @@ class CommonDBTM extends CommonGLPI
         $disablenotif = $input['_disablenotif'] ?? 0;
 
         foreach ($input[$uploadName] as $key => $file) {
+            if (
+                !is_string($file)
+                || $file === ''
+                || $file !== basename($file)
+                || str_contains($file, '\\')
+                || $file === '.'
+                || $file === '..'
+            ) {
+                // Uploaded files are stored directly in GLPI_TMP_DIR, their name is not supposed to contain any path.
+                trigger_error(sprintf('Using uploaded file `%s` is forbidden for security reasons.', is_string($file) ? $file : get_debug_type($file)), E_USER_WARNING);
+                continue;
+            }
+
             $doc      = new Document();
             $docitem  = new Document_Item();
             $docID    = 0;
@@ -5601,8 +5616,14 @@ class CommonDBTM extends CommonGLPI
                 && !str_contains($input[$options['content_field']], $input['_tag'][$key])
             ) {
                 // Pasted image was deleted from editor before save - skip it
-                if (file_exists($filename)) {
-                    unlink($filename);
+                // Only ever delete a file located inside GLPI_TMP_DIR.
+                try {
+                    $realpath = realpath($filename);
+                    if (str_starts_with($realpath, realpath(GLPI_TMP_DIR) . DIRECTORY_SEPARATOR) && is_file($realpath)) {
+                        unlink($realpath);
+                    }
+                } catch (FilesystemException $e) {
+                    // File does not exist (anymore), nothing to clean.
                 }
                 continue;
             }
