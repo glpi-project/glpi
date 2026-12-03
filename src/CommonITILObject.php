@@ -9913,8 +9913,22 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     ? $this->input[$actors_deleted_input_key]
                     : [];
                 foreach ($deleted as $actor) {
+                    // the key gives the actor type: an entry of another type would bypass the checks made on that key (e.g. read-only fields)
+                    if (($actor['itemtype'] ?? $actor_itemtype) !== $actor_itemtype) {
+                        trigger_error(
+                            sprintf(
+                                'Invalid itemtype "%s" found for actor in "%s".',
+                                $actor['itemtype'],
+                                $actors_deleted_input_key
+                            ),
+                            E_USER_WARNING
+                        );
+
+                        continue;
+                    }
+
                     // check that the actor_obj references the current itil, only links with current item can be deleted
-                    $actor_obj_check = $this->getActorObjectForItem($actor['itemtype']); // $actor['itemtype'] = User, Group, etc
+                    $actor_obj_check = $this->getActorObjectForItem($actor_itemtype);
                     if (!$actor_obj_check->getFromDBByCrit(
                         [
                             'id' => $actor['id'],
@@ -9935,7 +9949,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     }
 
                     // process delete
-                    $actor_obj = $this->getActorObjectForItem($actor['itemtype']);
+                    $actor_obj = $this->getActorObjectForItem($actor_itemtype);
                     $actor_obj->delete(['id' => $actor['id']]);
                 }
             }
