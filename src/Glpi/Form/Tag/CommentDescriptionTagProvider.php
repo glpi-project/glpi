@@ -39,10 +39,13 @@ use Glpi\Form\AnswersSet;
 use Glpi\Form\Comment;
 use Glpi\Form\Form;
 use Glpi\Form\FormTranslation;
+use Glpi\RichText\RichText;
 use Override;
 
 final class CommentDescriptionTagProvider implements TagProviderInterface, TagWithIdValueInterface
 {
+    private const LABEL_MAX_LENGTH = 100;
+
     #[Override]
     public function getTagColor(): string
     {
@@ -93,8 +96,17 @@ final class CommentDescriptionTagProvider implements TagProviderInterface, TagWi
 
     public function getDescriptionTagForComment(Comment $comment): Tag
     {
+        // Description is rich text: use a truncated plain text version as label
+        $description = RichText::getTextFromHtml(
+            $comment->fields['description'],
+            keep_presentation: false
+        );
+        if (mb_strlen($description) > self::LABEL_MAX_LENGTH) {
+            $description = mb_substr($description, 0, self::LABEL_MAX_LENGTH) . '...';
+        }
+
         return new Tag(
-            label: sprintf(__('Comment description: %s'), $comment->fields['description']),
+            label: sprintf(__('Comment description: %s'), $description),
             value: $comment->getId(),
             provider: $this,
         );
