@@ -42,6 +42,7 @@ use ITILCategory;
 use ITILTemplate;
 use ITILTemplatePredefinedField;
 use ITILTemplateReadonlyField;
+use Psr\Log\LogLevel;
 use Ticket;
 use User;
 
@@ -438,6 +439,43 @@ abstract class AbstractITILTemplateReadonlyFieldTest extends DbTestCase
         // --- assert ---
         $item = $this->reloadItem($item);
         $this->assertTrue($item->isUser(CommonITILActor::REQUESTER, $initial_requester_id));
+    }
+
+    /**
+     * A read-only requester group cannot be removed through the deleted key of requester users.
+     */
+    public function testRemoveReadonlyRequesterGroupThroughDeletedKeyOfAnotherType(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $category_id = $this->createTemplateAndCategory(['_groups_id_requester']);
+        $initial_requester_group_id = getItemByTypeName(Group::class, '_test_group_1')->getID();
+        // add() does not apply read-only fields, only the form does
+        $item = $this->createItem($itil_object::class, $this->getItilObjectInput($category_id) + ['_groups_id_requester' => $initial_requester_group_id]);
+        $group_link = $item->getActorObjectForItem(Group::class);
+        $is_link_found = $group_link->getFromDBByCrit([
+            $itil_object::getForeignKeyField() => $item->getID(),
+            'groups_id'                        => $initial_requester_group_id,
+            'type'                             => CommonITILActor::REQUESTER,
+        ]);
+        assert($is_link_found, 'the requester group link must exist to be targeted by the deletion');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields([
+            'id'                          => $item->getID(),
+            'name'                        => $new_name,
+            // group link sent in the key of requester users, which is not read-only
+            '_users_id_requester_deleted' => [['itemtype' => Group::class, 'id' => $group_link->getID()]],
+        ]);
+        $this->updateItem($itil_object::class, $item->getID(), $input);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertTrue($item->isGroup(CommonITILActor::REQUESTER, $initial_requester_group_id));
+        // the forged entry is reported
+        $this->hasPhpLogRecordThatContains('Invalid itemtype "Group" found for actor in "_users_id_requester_deleted".', LogLevel::WARNING);
     }
 
     public function testCreateWithReadonlyAssigneeAppliesPredefinedAssignee(): void
