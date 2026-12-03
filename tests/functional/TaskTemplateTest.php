@@ -203,12 +203,15 @@ class TaskTemplateTest extends AbstractITILChildTemplateTest
     {
         global $CFG_GLPI;
 
+        $this->login();
+
         // Arrange: a template whose duration does not match the configured time step
         $CFG_GLPI['time_step'] = 30;
         $template = $this->createItem(TaskTemplate::class, [
-            'name'       => 'template 0h25',
-            'content'    => '<p>test</p>',
-            'actiontime' => 25 * MINUTE_TIMESTAMP,
+            'name'        => 'template 0h25',
+            'content'     => '<p>test</p>',
+            'actiontime'  => 25 * MINUTE_TIMESTAMP,
+            'entities_id' => $this->getTestRootEntity(true),
         ]);
         $this->login();
 
