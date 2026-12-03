@@ -3593,9 +3593,13 @@ class Toolbox
      */
     public static function removeLatinDiacritics(string $value): string
     {
-        $decomposed = (string) Normalizer::normalize($value, Normalizer::FORM_D);
-        $stripped   = (string) preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', $decomposed);
+        $decomposed = Normalizer::normalize($value, Normalizer::FORM_D);
+        if ($decomposed === false) {
+            return $value;
+        }
+        $stripped = preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', $decomposed) ?? $decomposed;
+        $composed = Normalizer::normalize($stripped, Normalizer::FORM_C);
 
-        return (string) Normalizer::normalize($stripped, Normalizer::FORM_C);
+        return $composed === false ? $stripped : $composed;
     }
 }

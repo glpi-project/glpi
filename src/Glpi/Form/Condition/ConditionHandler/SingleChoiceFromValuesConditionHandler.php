@@ -87,8 +87,8 @@ final class SingleChoiceFromValuesConditionHandler implements
         if (is_array($b)) {
             $b = array_pop($b);
         }
-        $a = Toolbox::removeLatinDiacritics(mb_strtolower((string) $a));
-        $b = Toolbox::removeLatinDiacritics(mb_strtolower((string) $b));
+        $a = Toolbox::removeLatinDiacritics(mb_convert_case((string) $a, MB_CASE_FOLD));
+        $b = Toolbox::removeLatinDiacritics(mb_convert_case((string) $b, MB_CASE_FOLD));
 
         return match ($operator) {
             ValueOperator::EQUALS                 => $a === $b,
