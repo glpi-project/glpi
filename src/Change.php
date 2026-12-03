@@ -157,6 +157,12 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
     }
 
     #[Override]
+    public static function getReopeningStatuses(): array
+    {
+        return [self::INCOMING, self::EVALUATION];
+    }
+
+    #[Override]
     public function prepareInputForAdd($input)
     {
         $input =  parent::prepareInputForAdd($input);
