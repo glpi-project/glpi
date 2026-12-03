@@ -11760,8 +11760,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $actor_id = (int) $actor_id;
 
         if ($actor_itemtype === User::class) {
-            // only assignees are restricted
-            return $role !== 'assign' || Profile::haveUserRight($actor_id, Ticket::$rightname, Ticket::OWN, $itil_entities_id);
+            // only assignees are restricted: Ticket OWN, or Ticket STEAL which allows self-assignment (see Ticket::canAssignToMe())
+            return $role !== 'assign'
+                || Profile::haveUserRight($actor_id, Ticket::$rightname, Ticket::OWN, $itil_entities_id)
+                || Profile::haveUserRight($actor_id, Ticket::$rightname, Ticket::STEAL, $itil_entities_id);
         }
 
         // a supplier can only be assigned
