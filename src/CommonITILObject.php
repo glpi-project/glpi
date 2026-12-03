@@ -1173,6 +1173,16 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         return true;
     }
 
+    /**
+     * Statuses a closed ITIL object can be reopened to.
+     *
+     * @return int[]
+     */
+    public static function getReopeningStatuses(): array
+    {
+        return [self::INCOMING, self::ASSIGNED];
+    }
+
 
     /**
      * Do the current ItilObject need to be reopened by a requester answer
@@ -1877,7 +1887,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             if (in_array($this->fields['status'], static::getClosedStatusArray())) {
                 if (
                     $this->canReopen()
-                    && isset($input['status']) && in_array($input['status'], [self::ASSIGNED, self::INCOMING])
+                    && isset($input['status']) && in_array($input['status'], static::getReopeningStatuses())
                     && self::isAllowedStatus($this->fields['status'], $input['status'])
                 ) {
                     $allowed_fields[] = 'status';

@@ -393,6 +393,11 @@ class CommonITILObjectClosedUpdateTest extends DbTestCase
                 'new_status' => CommonITILObject::ASSIGNED,
             ];
         }
+        // Change reopens to evaluation instead of assigned
+        yield Change::class . ' to evaluation' => [
+            'itil_class' => Change::class,
+            'new_status' => Change::EVALUATION,
+        ];
     }
 
     public static function missingReopeningConditionProvider(): iterable
@@ -414,6 +419,12 @@ class CommonITILObjectClosedUpdateTest extends DbTestCase
                 'restrict' => 'status_matrix',
             ];
         }
+        // Change has no ASSIGNED status
+        yield Change::class . ' to assigned' => [
+            'itil_class' => Change::class,
+            'new_status' => CommonITILObject::ASSIGNED,
+            'restrict' => null,
+        ];
     }
 
     /**
