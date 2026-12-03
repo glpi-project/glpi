@@ -46,8 +46,6 @@ use function Safe\preg_replace;
 
 final class CommentDescriptionTagProvider implements TagProviderInterface, TagWithIdValueInterface
 {
-    private const LABEL_MAX_LENGTH = 100;
-
     #[Override]
     public function getTagColor(): string
     {
@@ -98,15 +96,12 @@ final class CommentDescriptionTagProvider implements TagProviderInterface, TagWi
 
     public function getDescriptionTagForComment(Comment $comment): Tag
     {
-        // Description is rich text: use a truncated plain text version as label.
+        // Description is rich text: use its plain text version as label (not truncated, as tags are filtered on it).
         // Line breaks and block ends are replaced by spaces to keep words apart.
         $description = RichText::getTextFromHtml(
             preg_replace('/<br\s*\/?>|<\/(?:p|div|li|h[1-6]|td|th|tr|blockquote)>/i', ' ', $comment->fields['description']),
             keep_presentation: false
         );
-        if (mb_strlen($description) > self::LABEL_MAX_LENGTH) {
-            $description = mb_substr($description, 0, self::LABEL_MAX_LENGTH) . '...';
-        }
 
         return new Tag(
             label: sprintf(__('Comment description: %s'), $description),
