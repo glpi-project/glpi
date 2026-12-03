@@ -44,6 +44,7 @@ use ITILCategory;
 use ITILFollowup;
 use Location;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Planning;
 use Problem;
 use Session;
 use Ticket;
@@ -290,6 +291,56 @@ class CommonITILObjectClosedUpdateTest extends DbTestCase
         $this->assertSame($expected_status, $this->reloadItem($itil)->fields['status'], 'Status should be reopened by the followup');
     }
 
+    /**
+     * A followup reopens a closed item with an assignee to "new" when the status matrix forbids "assigned".
+     */
+    #[DataProvider('itilClassWithAssignedStatusProvider')]
+    public function testFollowupReopensClosedItemToIncomingWhenAssignedIsForbidden(string $itil_class): void
+    {
+        // --- arrange ---
+        $this->login();
+        $itil = $this->createClosedItil($itil_class, '_test_root_entity', [
+            '_users_id_assign' => getItemByTypeName(User::class, 'tech')->getID(),
+        ]);
+        $_SESSION['glpiactiveprofile'][$itil_class::STATUS_MATRIX_FIELD][CommonITILObject::CLOSED][CommonITILObject::ASSIGNED] = 0;
+        assert($itil_class::isAllowedStatus(CommonITILObject::CLOSED, CommonITILObject::INCOMING), 'The profile must still allow reopening a closed item to "new"');
+        assert($this->reloadItem($itil)->canReopen(), 'The item must remain reopenable: only the "assigned" status is forbidden');
+
+        // --- act ---
+        $this->addReopeningFollowup($itil);
+
+        // --- assert ---
+        $this->assertSame(CommonITILObject::INCOMING, $this->reloadItem($itil)->fields['status'], 'Status should be reopened to "new" by the followup');
+    }
+
+    /**
+     * A planned task added to a closed item with an assignee reopens it to "assigned".
+     */
+    #[DataProvider('itilClassWithAssignedStatusProvider')]
+    public function testPlannedTaskReopensClosedItemToAssigned(string $itil_class): void
+    {
+        // --- arrange ---
+        $this->login();
+        $tech_id = getItemByTypeName(User::class, 'tech')->getID();
+        $itil = $this->createClosedItil($itil_class, '_test_root_entity', ['_users_id_assign' => $tech_id]);
+        assert($itil_class::isAllowedStatus(CommonITILObject::CLOSED, CommonITILObject::ASSIGNED), 'The profile must allow reopening a closed item to "assigned"');
+        assert($this->reloadItem($itil)->canAddTasks(), 'The user must be able to add a task to the closed item');
+
+        // --- act ---
+        $this->createItem($itil_class::getTaskClass(), [
+            $itil_class::getForeignKeyField() => $itil->getID(),
+            'content' => 'Planned task',
+            'state' => Planning::TODO,
+            'users_id_tech' => $tech_id,
+            'plan' => ['begin' => '2020-01-10 09:00:00', 'end' => '2020-01-10 10:00:00'],
+            // "pending" toggle off in the task form: asks to reopen the parent item
+            'pending' => 0,
+        ], ['plan', 'pending']);
+
+        // --- assert ---
+        $this->assertSame(CommonITILObject::ASSIGNED, $this->reloadItem($itil)->fields['status'], 'Status should be reopened to "assigned" by the planned task');
+    }
+
     public function testRequesterReopensClosedTicketWithFollowup(): void
     {
         // --- arrange ---
@@ -376,6 +427,13 @@ class CommonITILObjectClosedUpdateTest extends DbTestCase
                 'expected_status' => $status_with_assignee,
             ];
         }
+    }
+
+    public static function itilClassWithAssignedStatusProvider(): iterable
+    {
+        // Change has no ASSIGNED status
+        yield Ticket::class => ['itil_class' => Ticket::class];
+        yield Problem::class => ['itil_class' => Problem::class];
     }
 
     public static function reopeningStatusProvider(): iterable
