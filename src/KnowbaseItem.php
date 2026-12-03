@@ -2198,7 +2198,13 @@ TWIG, $twig_params);
     public function revertTo($revid)
     {
         $revision = new KnowbaseItem_Revision();
-        $revision->getFromDB($revid);
+
+        if (
+            !$revision->getFromDB($revid)
+            || $revision->fields['knowbaseitems_id'] !== $this->getID()
+        ) {
+            throw new LogicException('Revision does not exist or is not attached to the current KB item.');
+        }
 
         $values = [
             'id'     => $this->getID(),
