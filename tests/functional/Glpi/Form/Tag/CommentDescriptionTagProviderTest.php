@@ -76,14 +76,15 @@ final class CommentDescriptionTagProviderTest extends DbTestCase
         $builder->addComment(
             "Formatted comment title",
             '<div style="border: 1px solid;"><span style="color: #2f3e7d;">Service d&#039;affectation : '
-            . '<strong>(AC) - Agence comptable</strong></span></div>'
+            . '<strong>(AC) - Agence comptable</strong></span><br /><span>Valideur : <strong>M. Martin</strong></span></div>'
+            . '<p>Fin du bloc</p>'
         );
         $builder->addComment("Long comment title", '<p>' . str_repeat('a', 150) . '</p>');
         $form = $this->createForm($builder);
 
         $this->checkTestGetTags($form, [
             new Tag(
-                label: "Comment description: Service d'affectation : (AC) - Agence comptable",
+                label: "Comment description: Service d'affectation : (AC) - Agence comptable Valideur : M. Martin Fin du bloc",
                 value: $this->getCommentId($form, 'Formatted comment title'),
                 provider: new CommentDescriptionTagProvider(),
             ),

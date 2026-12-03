@@ -42,6 +42,8 @@ use Glpi\Form\FormTranslation;
 use Glpi\RichText\RichText;
 use Override;
 
+use function Safe\preg_replace;
+
 final class CommentDescriptionTagProvider implements TagProviderInterface, TagWithIdValueInterface
 {
     private const LABEL_MAX_LENGTH = 100;
@@ -96,9 +98,10 @@ final class CommentDescriptionTagProvider implements TagProviderInterface, TagWi
 
     public function getDescriptionTagForComment(Comment $comment): Tag
     {
-        // Description is rich text: use a truncated plain text version as label
+        // Description is rich text: use a truncated plain text version as label.
+        // Line breaks and block ends are replaced by spaces to keep words apart.
         $description = RichText::getTextFromHtml(
-            $comment->fields['description'],
+            preg_replace('/<br\s*\/?>|<\/(?:p|div|li|h[1-6]|td|th|tr|blockquote)>/i', ' ', $comment->fields['description']),
             keep_presentation: false
         );
         if (mb_strlen($description) > self::LABEL_MAX_LENGTH) {
