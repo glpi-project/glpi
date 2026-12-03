@@ -41,6 +41,11 @@ class Tag_Itemtype extends CommonDBChild
     public static string $itemtype = Tag::class;
     public static string $items_id = 'tags_id';
 
+    public static function canUpdate(): bool
+    {
+        return false;
+    }
+
     /**
      * @param array<string, mixed> $input
      * @return false|array<string, mixed>
@@ -60,6 +65,15 @@ class Tag_Itemtype extends CommonDBChild
         }
 
         return $input;
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return false
+     */
+    public function prepareInputForUpdate($input)
+    {
+        return false;
     }
 
     /**
@@ -110,10 +124,11 @@ class Tag_Itemtype extends CommonDBChild
      *
      * @param class-string<CommonGLPI> $itemtype
      * @param int|null $entities_id Also restrict to the tags visible from this entity (e.g. the entity of the item to tag).
+     * @param bool $from_active_entities Restrict to the tags visible from the active entities.
      *
      * @return list<int>
      */
-    public static function getTagIdsByItemtype(string $itemtype, ?int $entities_id = null): array
+    public static function getTagIdsByItemtype(string $itemtype, ?int $entities_id = null, bool $from_active_entities = true): array
     {
         global $DB;
 
@@ -122,7 +137,7 @@ class Tag_Itemtype extends CommonDBChild
         }
 
         $ids = [];
-        foreach ($DB->request(self::getTagsByItemtypeCriteria($itemtype, $entities_id)) as $row) {
+        foreach ($DB->request(self::getTagsByItemtypeCriteria($itemtype, $entities_id, $from_active_entities)) as $row) {
             $ids[] = (int) $row['id'];
         }
 
@@ -136,12 +151,14 @@ class Tag_Itemtype extends CommonDBChild
      *
      * @return array<string, mixed>
      */
-    private static function getTagsByItemtypeCriteria(string $itemtype, ?int $entities_id): array
+    private static function getTagsByItemtypeCriteria(string $itemtype, ?int $entities_id, bool $from_active_entities = true): array
     {
         $tag_table = Tag::getTable();
 
-        // Tags must always be visible from the active entities, as they are elsewhere (search results, attachment check)
-        $entities_criteria = [getEntitiesRestrictCriteria($tag_table, '', '', true)];
+        $entities_criteria = [];
+        if ($from_active_entities || $entities_id === null) {
+            $entities_criteria[] = getEntitiesRestrictCriteria($tag_table, '', '', true);
+        }
         if ($entities_id !== null) {
             $entities_criteria[] = getEntitiesRestrictCriteria($tag_table, '', $entities_id, true);
         }
