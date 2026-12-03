@@ -33,7 +33,6 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
-use Glpi\DBAL\QuerySubQuery;
 
 /**
  * Tag class
@@ -164,38 +163,18 @@ class Tag extends CommonDropdown
     }
 
     /**
-     * Check that no tag with the same name exists, regardless of entity.
+     * Check that no other tag with the same name exists in the same entity.
      *
      * @param array<string, mixed> $input
      * @return bool
      */
     private function isUnique(array $input): bool
     {
-        $criteria = [
-            'name' => $input['name'],
-            ['id'  => ['<>', $this->getID()]],
-        ];
-        $tags = $this->find($criteria);
-
-        return count($tags) === 0;
-    }
-
-    /**
-     * Get the tag with the given name.
-     *
-     * @param string $name
-     * @return Tag|null
-     */
-    public function getTagByName(string $name): ?Tag
-    {
-        $tag = new self();
-        $tag_found = $tag->getFromDBByCrit([
-            'name' => $name,
-        ]);
-        if (!$tag_found) {
-            return null;
-        }
-        return $tag;
+        return countElementsInTable(self::getTable(), [
+            'name'        => $input['name'],
+            'entities_id' => $input['entities_id'],
+            ['id'         => ['<>', $this->getID()]],
+        ]) === 0;
     }
 
     /**
@@ -278,12 +257,7 @@ class Tag extends CommonDropdown
             return true;
         }
 
-        $has_blocking_associations = countElementsInTable(Tag_Item::getTable(), [
-            'tags_id' => $this->getID(),
-            'NOT'     => ['itemtype' => array_values($input['_itemtypes'])],
-        ]) > 0;
-
-        if (!$has_blocking_associations) {
+        if (Tag_Item::canRestrictTagItemtypes($this->getID(), array_values($input['_itemtypes']))) {
             return true;
         }
 
@@ -314,11 +288,7 @@ class Tag extends CommonDropdown
             return true;
         }
 
-        $allowed_entities = $is_recursive
-            ? array_values(array_map('intval', getSonsOf(Entity::getTable(), $entities_id)))
-            : [$entities_id];
-
-        if (!$this->hasItemsOutsideEntities($allowed_entities)) {
+        if (Tag_Item::canChangeTagScope($this->getID(), $entities_id, $is_recursive)) {
             return true;
         }
 
@@ -332,56 +302,12 @@ class Tag extends CommonDropdown
     }
 
     /**
-     * Check whether the tag is attached to at least one item whose entity is not in the given list.
-     *
-     * @param list<int> $entities_ids
-     */
-    private function hasItemsOutsideEntities(array $entities_ids): bool
-    {
-        global $DB;
-
-        $link_table = Tag_Item::getTable();
-        $itemtypes = $DB->request([
-            'SELECT'   => 'itemtype',
-            'DISTINCT' => true,
-            'FROM'     => $link_table,
-            'WHERE'    => ['tags_id' => $this->getID()],
-        ]);
-
-        $outside_conditions = [];
-        foreach ($itemtypes as $row) {
-            $item = getItemForItemtype($row['itemtype']);
-            if (!$item instanceof CommonDBTM || !$item->isEntityAssign()) {
-                continue;
-            }
-            $outside_conditions[] = [
-                'itemtype' => $item::class,
-                'items_id' => new QuerySubQuery([
-                    'SELECT' => 'id',
-                    'FROM'   => $item::getTable(),
-                    'WHERE'  => ['NOT' => getEntitiesRestrictCriteria($item::getTable(), '', $entities_ids)],
-                ]),
-            ];
-        }
-
-        return $outside_conditions !== [] && countElementsInTable($link_table, [
-            'tags_id' => $this->getID(),
-            'OR'      => $outside_conditions,
-        ]) > 0;
-    }
-
-    /**
      * @param array<string, mixed> $input
      */
     private function showConflictNameErrorMessage(array $input): void
     {
-        $conflicting_tag = $this->getTagByName($input['name']);
-
-        if ($conflicting_tag === null) {
-            return;
-        }
-
-        $entities_id = $conflicting_tag->fields['entities_id'];
+        // Tag names are unique per entity, so the conflicting tag is in the given entity
+        $entities_id = (int) $input['entities_id'];
         $message = __('A tag with this name already exists! Change its name.');
 
         if (Session::haveAccessToEntity($entities_id)) {
@@ -674,7 +600,7 @@ class Tag extends CommonDropdown
             $itemtype = get_class($item);
             $entities_id = self::getTagsEntityID($item);
             $options['multiple'] = true;
-            $options['values'] = Tag_Item::getTagsForItem($item);
+            $options['values'] = Tag_Item::getTagIdsForItem($item);
         } else {
             $options['display_emptychoice'] = true;
         }
