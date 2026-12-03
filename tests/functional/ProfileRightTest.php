@@ -34,6 +34,7 @@
 
 namespace tests\units;
 
+use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 
 class ProfileRightTest extends DbTestCase
@@ -125,5 +126,36 @@ class ProfileRightTest extends DbTestCase
         // Rights already held by the edited profile are kept, even if the current user lacks them.
         $this->assertTrue($right->update(['id' => $right->getID(), 'rights' => READ | UPDATE]));
         $this->assertSame(READ | UPDATE, \ProfileRight::getProfileRights($super_admin, ['config'])['config']);
+    }
+
+    public function testUpdateProfileRightsRecoversFromAConcurrentInsert(): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB, $PLUGIN_HOOKS;
+
+        $profiles_id = $this->createItem(\Profile::class, ['name' => __FUNCTION__])->getID();
+        $right_name = 'concurrent_' . __FUNCTION__;
+
+        // Simulate a concurrent request that inserts the same right between the existence check
+        // and the insertion done by `updateProfileRights()`
+        $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['tester'][\ProfileRight::class] = static function (\ProfileRight $item) use ($DB, $profiles_id, $right_name) {
+            if (($item->input['name'] ?? null) === $right_name) {
+                $DB->insert(\ProfileRight::getTable(), [
+                    'profiles_id' => $profiles_id,
+                    'name'        => $right_name,
+                    'rights'      => READ,
+                ]);
+            }
+        };
+        try {
+            \ProfileRight::updateProfileRights($profiles_id, [$right_name => READ | UPDATE]);
+        } finally {
+            unset($PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['tester']);
+        }
+
+        // The duplicate entry error has been recovered by updating the existing row
+        $right = new \ProfileRight();
+        $this->assertTrue($right->getFromDBByCrit(['profiles_id' => $profiles_id, 'name' => $right_name]));
+        $this->assertSame(READ | UPDATE, $right->fields['rights']);
     }
 }

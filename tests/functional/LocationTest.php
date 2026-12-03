@@ -34,6 +34,7 @@
 
 namespace tests\units;
 
+use Glpi\Exception\Crud\UpdateException;
 use Glpi\Socket;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -201,13 +202,17 @@ class LocationTest extends DbTestCase
         $this->assertEquals('Non unique location', $location2->fields['completename']);
 
 
-        $this->expectExceptionMessageMatches('/Unique location\' for key \'/');
-        $updated = $location2->update([
-            'id'           => $location2_id,
-            'name'         => 'Unique location',
-        ]);
+        try {
+            $location2->update([
+                'id'           => $location2_id,
+                'name'         => 'Unique location',
+            ]);
+            $this->fail('An UpdateException was expected.');
+        } catch (UpdateException $e) {
+            // The database error is wrapped into the CRUD exception
+            $this->assertMatchesRegularExpression('/Unique location\' for key \'/', $e->getPrevious()?->getMessage() ?? '');
+        }
 
-        $this->assertFalse($updated);
         $this->assertTrue($location2->getFromDB($location2_id));
         $this->assertEquals('Non unique location', $location2->fields['name']);
         $this->assertEquals('Non unique location', $location2->fields['completename']);

@@ -34,7 +34,10 @@
 
 namespace tests\units\Glpi\Features;
 
+use Glpi\Exception\Crud\CloneException;
+use Glpi\Features\CloneMapper;
 use Glpi\Tests\DbTestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -75,5 +78,101 @@ class ClonableTest extends DbTestCase
                 $this->assertTrue(array_key_exists($ma_prefix . 'create_template', $specific_actions));
             }
         }
+    }
+
+    public function testCloneOnReplicaThrows(): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $this->login();
+
+        $computer = $this->createItem(\Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $DB->replica = true;
+        try {
+            $this->expectException(CloneException::class);
+            $this->expectExceptionMessage(
+                \sprintf('Cannot clone the Computer #%d: the database is a read-only replica.', $computer->getID())
+            );
+            $computer->clone();
+        } finally {
+            $DB->replica = false;
+        }
+    }
+
+    public function testMapperIsCleanedAfterClone(): void
+    {
+        $this->login();
+
+        $computer = $this->createItem(\Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $clone_id = $computer->clone();
+        $this->assertGreaterThan(0, $clone_id);
+
+        // The mapper must not leak entries to the next clone operation
+        $this->expectException(InvalidArgumentException::class);
+        CloneMapper::getInstance()->getItemId(\Computer::class, $computer->getID());
+    }
+
+    public function testMapperIsCleanedWhenCloneIsRefused(): void
+    {
+        $this->login();
+
+        $computer = $this->createItem(\Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        // Refuse any computer sharing an already used name: the clone creation will be refused
+        $this->createItem(\FieldUnicity::class, [
+            'name' => 'name uniqueness',
+            'itemtype' => \Computer::class,
+            '_fields' => ['name'],
+            'is_active' => 1,
+            'action_refuse' => 1,
+            'entities_id' => $this->getTestRootEntity(true),
+        ], ['_fields']);
+
+        $this->assertFalse($computer->clone(['name' => __FUNCTION__]));
+        $this->hasSessionMessages(ERROR, [
+            'Impossible record for Name = ' . __FUNCTION__ . '<br>Other item exist<br>[<a href="/front/computer.form.php?id=' . $computer->getID() . '" data-bs-toggle="tooltip" data-bs-placement="bottom" title="' . __FUNCTION__ . '">' . __FUNCTION__ . '</a> - ID: ' . $computer->getID() . ' - Serial number:  - Entity: Root entity &gt; _test_root_entity]',
+        ]);
+
+        // Even on failure, the mapper must be cleaned
+        $this->expectException(InvalidArgumentException::class);
+        CloneMapper::getInstance()->getItemId(\Computer::class, $computer->getID());
+    }
+
+    /**
+     * `add()` with a forced id on a clonable itemtype must not be understood as a clone request
+     * when the given id does not exist.
+     */
+    public function testAddWithForcedIdIsNotAClone(): void
+    {
+        $this->login();
+
+        // Same case as the tickets with a forced id in the test dataset
+        $ticket = new \Ticket();
+        $forced_id = 99999;
+        $this->assertFalse($ticket->getFromDB($forced_id));
+
+        $this->assertSame(
+            $forced_id,
+            $ticket->add([
+                'id' => $forced_id,
+                'name' => __FUNCTION__,
+                'content' => __FUNCTION__,
+                'entities_id' => $this->getTestRootEntity(true),
+            ])
+        );
+        $this->assertTrue($ticket->getFromDB($forced_id));
+        $this->assertSame(__FUNCTION__, $ticket->fields['name']);
     }
 }

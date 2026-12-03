@@ -43,9 +43,17 @@ use Document_Item;
 use Entity;
 use FieldUnicity;
 use Glpi\Event;
+use Glpi\Exception\Crud\AddException;
+use Glpi\Exception\Crud\DeleteException;
+use Glpi\Exception\Crud\PurgeException;
+use Glpi\Exception\Crud\RestoreException;
+use Glpi\Exception\Crud\UpdateException;
+use Glpi\Exception\Crud\ValidationException;
+use Glpi\Exception\Database\QueryException;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Exception\RedirectException;
+use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\Glpi\Security\ReAuth\ReAuthTrait;
 use Group;
@@ -53,6 +61,7 @@ use Lockedfield;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
 use SoftwareVersion;
+use Throwable;
 use User;
 
 /* Test for inc/commondbtm.class.php */
@@ -1391,6 +1400,400 @@ class CommonDBTMTest extends DbTestCase
         $this->hasSessionMessages(ERROR, [$err_msg]);
     }
 
+    public function testCheckUnicityFillsValidationErrors()
+    {
+        $this->login();
+
+        $field_unicity = new FieldUnicity();
+        $this->assertGreaterThan(
+            0,
+            $field_unicity->add([
+                'name' => 'uuid uniqueness',
+                'itemtype' => 'Computer',
+                '_fields' => ['uuid'],
+                'is_active' => 1,
+                'action_refuse' => 1,
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ])
+        );
+
+        $computer = new Computer();
+        $existing_id = $computer->add([
+            'name' => __FUNCTION__ . '01',
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            'uuid' => '76873749-0813-482f-ac20-eb7102ed3367',
+        ]);
+        $this->assertGreaterThan(0, $existing_id);
+        $this->assertSame([], $computer->getValidationErrors());
+
+        // A business refusal still returns false, but tells which field is at fault
+        $this->assertFalse(
+            $computer->add([
+                'name' => __FUNCTION__ . '02',
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+                'uuid' => '76873749-0813-482f-ac20-eb7102ed3367',
+            ])
+        );
+        $this->assertSame(['uuid' => 'This value is already used'], $computer->getValidationErrors());
+        $this->hasSessionMessages(ERROR, [
+            'Impossible record for UUID = 76873749-0813-482f-ac20-eb7102ed3367<br>Other item exist<br>[<a href="/front/computer.form.php?id=' . $existing_id . '" data-bs-toggle="tooltip" data-bs-placement="bottom" title="' . __FUNCTION__ . '01">' . __FUNCTION__ . '01</a> - ID: ' . $existing_id . ' - Serial number:  - Entity: Root entity &gt; _test_root_entity]',
+        ]);
+    }
+
+    public function testValidationErrorsAreResetBetweenOperations()
+    {
+        $this->login();
+
+        $field_unicity = new FieldUnicity();
+        $this->assertGreaterThan(
+            0,
+            $field_unicity->add([
+                'name' => 'name uniqueness',
+                'itemtype' => 'Computer',
+                '_fields' => ['name'],
+                'is_active' => 1,
+                'action_refuse' => 1,
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ])
+        );
+
+        $computer = new Computer();
+        $existing_id = $computer->add([
+            'name' => __FUNCTION__ . '01',
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        $this->assertGreaterThan(0, $existing_id);
+
+        $this->assertFalse(
+            $computer->add([
+                'name' => __FUNCTION__ . '01',
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ])
+        );
+        $this->assertSame(['name' => 'This value is already used'], $computer->getValidationErrors());
+        $this->hasSessionMessages(ERROR, [
+            'Impossible record for Name = ' . __FUNCTION__ . '01<br>Other item exist<br>[<a href="/front/computer.form.php?id=' . $existing_id . '" data-bs-toggle="tooltip" data-bs-placement="bottom" title="' . __FUNCTION__ . '01">' . __FUNCTION__ . '01</a> - ID: ' . $existing_id . ' - Serial number:  - Entity: Root entity &gt; _test_root_entity]',
+        ]);
+
+        // A successful operation must clear the previously recorded errors
+        $this->assertGreaterThan(
+            0,
+            $computer->add([
+                'name' => __FUNCTION__ . '02',
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ])
+        );
+        $this->assertSame([], $computer->getValidationErrors());
+    }
+
+    public static function replicaCrudProvider(): iterable
+    {
+        yield 'add' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->add([
+                'name' => 'replica',
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ]),
+            'exception' => AddException::class,
+            'message' => 'Cannot add a Computer: the database is a read-only replica.',
+        ];
+        yield 'update' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->update([
+                'id' => $computers_id,
+                'name' => 'replica',
+            ]),
+            'exception' => UpdateException::class,
+            'message' => 'Cannot update the Computer #%d: the database is a read-only replica.',
+        ];
+        yield 'delete' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->delete(['id' => $computers_id]),
+            'exception' => DeleteException::class,
+            'message' => 'Cannot delete the Computer #%d: the database is a read-only replica.',
+        ];
+        yield 'purge' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->delete(['id' => $computers_id], true),
+            'exception' => PurgeException::class,
+            'message' => 'Cannot purge the Computer #%d: the database is a read-only replica.',
+        ];
+        yield 'restore' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->restore(['id' => $computers_id]),
+            'exception' => RestoreException::class,
+            'message' => 'Cannot restore the Computer #%d: the database is a read-only replica.',
+        ];
+    }
+
+    #[DataProvider('replicaCrudProvider')]
+    public function testCrudOnReplicaThrows(callable $callback, string $exception, string $message): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $this->login();
+
+        $computer = new Computer();
+        $computers_id = $computer->add([
+            'name' => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        $this->assertGreaterThan(0, $computers_id);
+
+        $DB->replica = true;
+        try {
+            $e = $this->getThrownException($exception, fn() => $callback($computer, $computers_id));
+        } finally {
+            $DB->replica = false;
+        }
+        $this->assertSame(\sprintf($message, $computers_id), $e->getMessage());
+        $this->assertSame('The database is in read-only mode, the changes cannot be saved.', $e->getUserMessage());
+    }
+
+    public static function databaseErrorCrudProvider(): iterable
+    {
+        yield 'add' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->add([
+                'name' => 'database error',
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ]),
+            'exception' => AddException::class,
+            'message' => 'Cannot write the new %s into the database.',
+        ];
+        yield 'update' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->update([
+                'id' => $computers_id,
+                'name' => 'database error',
+            ]),
+            'exception' => UpdateException::class,
+            'message' => 'Cannot write the changes of the %s #%d into the database.',
+        ];
+        yield 'delete' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->delete(['id' => $computers_id]),
+            'exception' => DeleteException::class,
+            'message' => 'Cannot delete the %s #%d from the database.',
+        ];
+        yield 'purge' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->delete(['id' => $computers_id], true),
+            'exception' => PurgeException::class,
+            'message' => 'Cannot purge the %s #%d from the database.',
+        ];
+        yield 'restore' => [
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->restore(['id' => $computers_id]),
+            'exception' => RestoreException::class,
+            'message' => 'Cannot restore the %s #%d in the database.',
+        ];
+    }
+
+    #[DataProvider('databaseErrorCrudProvider')]
+    public function testDatabaseErrorIsWrappedInCrudException(callable $callback, string $exception, string $message): void
+    {
+        $this->login();
+
+        $computers_id = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+            'is_deleted' => 1,
+        ])->getID();
+
+        // Every database write fails, as it would on a broken query
+        $computer = new class extends Computer {
+            public static function getTable($classname = null)
+            {
+                return Computer::getTable();
+            }
+
+            public function addToDB()
+            {
+                throw new QueryException('Simulated query failure');
+            }
+
+            public function updateInDB($updates, $oldvalues = [])
+            {
+                throw new QueryException('Simulated query failure');
+            }
+
+            public function deleteFromDB($force = false)
+            {
+                throw new QueryException('Simulated query failure');
+            }
+
+            public function restoreInDB()
+            {
+                throw new QueryException('Simulated query failure');
+            }
+        };
+
+        $e = $this->getThrownException($exception, fn() => $callback($computer, $computers_id));
+        $this->assertSame(\sprintf($message, $computer::class, $computers_id), $e->getMessage());
+        $this->assertSame('An error occurred while processing your request.', $e->getUserMessage());
+        $this->assertInstanceOf(QueryException::class, $e->getPrevious());
+        $this->assertSame('Simulated query failure', $e->getPrevious()->getMessage());
+    }
+
+    public function testAddOrFailReturnsTheNewId(): void
+    {
+        $this->login();
+
+        $computer = new Computer();
+        $id = $computer->addOrFail([
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->assertSame($computer->getID(), $id);
+        $this->assertTrue($computer->getFromDB($id));
+    }
+
+    public function testAddOrFailThrowsOnUnicityRefusal(): void
+    {
+        $this->login();
+
+        $this->createItem(FieldUnicity::class, [
+            'name' => 'name uniqueness',
+            'itemtype' => Computer::class,
+            '_fields' => ['name'],
+            'is_active' => 1,
+            'action_refuse' => 1,
+            'entities_id' => $this->getTestRootEntity(true),
+        ], ['_fields']);
+        $existing = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $computer = new Computer();
+        $name = __FUNCTION__; // `__FUNCTION__` is `{closure}` in the arrow function
+        $e = $this->getThrownException(
+            ValidationException::class,
+            fn() => $computer->addOrFail([
+                'name' => $name,
+                'entities_id' => $this->getTestRootEntity(true),
+            ])
+        );
+        $this->assertSame(['name' => 'This value is already used'], $e->getFieldErrors());
+        $this->assertSame(['name' => 'This value is already used'], $computer->getValidationErrors());
+
+        // The non strict method keeps returning false
+        $this->assertFalse($computer->add([
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]));
+        $this->assertSame(['name' => 'This value is already used'], $computer->getValidationErrors());
+
+        $this->hasSessionMessages(ERROR, [
+            'Impossible record for Name = ' . __FUNCTION__ . '<br>Other item exist<br>[<a href="/front/computer.form.php?id=' . $existing->getID() . '" data-bs-toggle="tooltip" data-bs-placement="bottom" title="' . __FUNCTION__ . '">' . __FUNCTION__ . '</a> - ID: ' . $existing->getID() . ' - Serial number:  - Entity: Root entity &gt; _test_root_entity]',
+        ]);
+    }
+
+    public static function cancellingHookProvider(): iterable
+    {
+        yield Hooks::PRE_ITEM_ADD => [
+            'hook' => Hooks::PRE_ITEM_ADD,
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->addOrFail([
+                'name' => 'cancelled',
+                'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            ]),
+        ];
+        yield Hooks::PRE_ITEM_UPDATE => [
+            'hook' => Hooks::PRE_ITEM_UPDATE,
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->updateOrFail([
+                'id' => $computers_id,
+                'name' => 'cancelled',
+            ]),
+        ];
+        yield Hooks::PRE_ITEM_DELETE => [
+            'hook' => Hooks::PRE_ITEM_DELETE,
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->deleteOrFail(['id' => $computers_id]),
+        ];
+        yield Hooks::PRE_ITEM_PURGE => [
+            'hook' => Hooks::PRE_ITEM_PURGE,
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->deleteOrFail(['id' => $computers_id], true),
+        ];
+        yield Hooks::PRE_ITEM_RESTORE => [
+            'hook' => Hooks::PRE_ITEM_RESTORE,
+            'callback' => static fn(Computer $computer, int $computers_id) => $computer->restoreOrFail(['id' => $computers_id]),
+        ];
+    }
+
+    #[DataProvider('cancellingHookProvider')]
+    public function testOrFailThrowsWhenAHookCancelsTheOperation(string $hook, callable $callback): void
+    {
+        global $PLUGIN_HOOKS;
+
+        $this->login();
+
+        $computers_id = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+            'is_deleted' => $hook === Hooks::PRE_ITEM_RESTORE ? 1 : 0,
+        ])->getID();
+
+        $PLUGIN_HOOKS[$hook]['tester'][Computer::class] = static function (Computer $item) {
+            $item->input = false;
+        };
+        try {
+            $e = $this->getThrownException(ValidationException::class, fn() => $callback(new Computer(), $computers_id));
+        } finally {
+            unset($PLUGIN_HOOKS[$hook]['tester']);
+        }
+        $this->assertStringContainsString($hook, $e->getMessage());
+    }
+
+    public static function notFoundProvider(): iterable
+    {
+        yield 'update' => [
+            'callback' => static fn(Computer $computer, int $id) => $computer->updateOrFail(['id' => $id, 'name' => 'not found']),
+        ];
+        yield 'delete' => [
+            'callback' => static fn(Computer $computer, int $id) => $computer->deleteOrFail(['id' => $id]),
+        ];
+        yield 'restore' => [
+            'callback' => static fn(Computer $computer, int $id) => $computer->restoreOrFail(['id' => $id]),
+        ];
+    }
+
+    #[DataProvider('notFoundProvider')]
+    public function testOrFailThrowsWhenTheItemCannotBeFound(callable $callback): void
+    {
+        $this->login();
+
+        $e = $this->getThrownException(ValidationException::class, fn() => $callback(new Computer(), 999999));
+        $this->assertSame('The Computer #999999 cannot be found.', $e->getMessage());
+        $this->assertSame('Item not found', $e->getUserMessage());
+    }
+
+    public function testOrFailDoesNotLeakToTheNextOperation(): void
+    {
+        $this->login();
+
+        $computer = new Computer();
+        $this->getThrownException(
+            ValidationException::class,
+            fn() => $computer->updateOrFail(['id' => 999999, 'name' => 'not found'])
+        );
+
+        // The strict mode only applies to the operation called through `*OrFail()`
+        $this->assertFalse($computer->update(['id' => 999999, 'name' => 'not found']));
+        $this->assertFalse($computer->delete(['id' => 999999]));
+    }
+
+    public function testCrudExceptionMessageIsNotTheUserMessage(): void
+    {
+        $exception = new AddException('Cannot add item to database');
+
+        // The exception message is meant for the logs, not for the end user
+        $this->assertSame('Cannot add item to database', $exception->getMessage());
+        $this->assertSame('An error occurred while processing your request.', $exception->getUserMessage());
+
+        $exception = new AddException('Cannot add item to database', 'The computer could not be created.');
+        $this->assertSame('Cannot add item to database', $exception->getMessage());
+        $this->assertSame('The computer could not be created.', $exception->getUserMessage());
+    }
+
+    public function testValidationExceptionCarriesFieldErrors(): void
+    {
+        $exception = new ValidationException('Refused', '', ['name' => 'This value is already used']);
+
+        $this->assertSame(['name' => 'This value is already used'], $exception->getFieldErrors());
+        $this->assertSame('An error occurred while processing your request.', $exception->getUserMessage());
+    }
+
     public function testCheckUnicityIgnoresLockedFields()
     {
         $this->login();
@@ -2452,7 +2855,7 @@ class CommonDBTMTest extends DbTestCase
     }
 
     #[DataProvider('checkProvider')]
-    public function testCheck(array $credentials, string $itemtype, int $items_id, ?\Throwable $exception): void
+    public function testCheck(array $credentials, string $itemtype, int $items_id, ?Throwable $exception): void
     {
         $this->login(...$credentials);
 
@@ -2484,7 +2887,7 @@ class CommonDBTMTest extends DbTestCase
     }
 
     #[DataProvider('checkGlobalProvider')]
-    public function testCheckGlobal(array $credentials, string $itemtype, ?\Throwable $exception): void
+    public function testCheckGlobal(array $credentials, string $itemtype, ?Throwable $exception): void
     {
         $this->login(...$credentials);
 
@@ -2714,7 +3117,7 @@ class CommonDBTMTest extends DbTestCase
     }
 
     #[DataProvider('displayFullPageForItemProvider')]
-    public function testDisplayFullPageForItem(array $credentials, string $itemtype, int $items_id, ?\Throwable $exception): void
+    public function testDisplayFullPageForItem(array $credentials, string $itemtype, int $items_id, ?Throwable $exception): void
     {
         $_SERVER['REQUEST_URI'] = $itemtype::getFormURLWithID($items_id);
         $_GET["id"]             = $items_id;
@@ -3061,5 +3464,28 @@ class CommonDBTMTest extends DbTestCase
         $this->setEntity($target_entities_id, false);
 
         $this->assertEquals($expected_result, $template->can($template->getID(), CREATE, $input));
+    }
+
+    /**
+     * Run the callback and return the exception it throws, failing the test if it throws nothing.
+     *
+     * @template T of Throwable
+     *
+     * @param class-string<T> $expected_class
+     *
+     * @return T
+     */
+    private function getThrownException(string $expected_class, callable $callback): Throwable
+    {
+        try {
+            $callback();
+        } catch (Throwable $e) {
+            if (!$e instanceof $expected_class) {
+                throw $e;
+            }
+            return $e;
+        }
+
+        $this->fail(\sprintf('A %s was expected.', $expected_class));
     }
 }
