@@ -30,6 +30,8 @@
         "available_searchtypes": [
             "contains",
             "notcontains",
+            "regexp",
+            "notregexp",
             "empty"
         ],
         "uid": "ComputerVirtualMachine.uuid"
@@ -44,6 +46,8 @@
         "available_searchtypes": [
             "contains",
             "notcontains",
+            "regexp",
+            "notregexp",
             "empty"
         ],
         "uid": "ComputerVirtualMachine.ram"
