@@ -45,6 +45,8 @@
         "available_searchtypes": [
             "contains",
             "notcontains",
+            "regexp",
+            "notregexp",
             "equals",
             "notequals",
             "empty"

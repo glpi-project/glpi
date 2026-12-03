@@ -12,6 +12,8 @@
         "available_searchtypes": [
             "contains",
             "notcontains",
+            "regexp",
+            "notregexp",
             "equals",
             "notequals",
             "empty"
@@ -28,6 +30,8 @@
         "available_searchtypes": [
             "contains",
             "notcontains",
+            "regexp",
+            "notregexp",
             "empty"
         ],
         "uid": "ComputerAntivirus.antivirus_version"
@@ -42,6 +46,8 @@
         "available_searchtypes": [
             "contains",
             "notcontains",
+            "regexp",
+            "notregexp",
             "empty"
         ],
         "uid": "ComputerAntivirus.signature_version"
