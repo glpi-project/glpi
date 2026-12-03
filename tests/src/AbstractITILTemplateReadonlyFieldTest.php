@@ -36,6 +36,7 @@ namespace Glpi\Tests;
 
 use CommonITILActor;
 use CommonITILObject;
+use Entity;
 use Glpi\Urgency;
 use Group;
 use ITILCategory;
@@ -43,6 +44,7 @@ use ITILTemplate;
 use ITILTemplatePredefinedField;
 use ITILTemplateReadonlyField;
 use Psr\Log\LogLevel;
+use Session;
 use Ticket;
 use User;
 
@@ -59,6 +61,41 @@ abstract class AbstractITILTemplateReadonlyFieldTest extends DbTestCase
      * @return int The ID of the created category.
      */
     protected function createTemplateAndCategory(array $readonly = [], array $predefined = []): int
+    {
+        $itil_object = $this->getITILClass();
+        $template_id = $this->createTemplate($readonly, $predefined);
+
+        // Create Category and associate template
+        $category = new ITILCategory();
+        $cat_id = $category->add(['name' => 'test_cat_' . mt_rand(), 'entities_id' => 0, 'is_recursive' => 1]);
+        $this->assertGreaterThan(0, $cat_id, 'Category creation failed');
+
+        $type = null;
+        if ($itil_object instanceof Ticket) {
+            $type = Ticket::INCIDENT_TYPE;
+        } else {
+            // For Change and Problem, the template is not type-specific in the same way.
+            $type = true;
+        }
+        $template_field_name = $itil_object->getTemplateFieldName($type);
+
+        $category->update([
+            'id' => $cat_id,
+            $template_field_name => $template_id,
+        ]);
+
+        return $cat_id;
+    }
+
+    /**
+     * Helper to create a template.
+     *
+     * @param array $readonly   Array of field names to be readonly.
+     * @param array $predefined Array of predefined field values.
+     *
+     * @return int The ID of the created template.
+     */
+    protected function createTemplate(array $readonly = [], array $predefined = []): int
     {
         $itil_object = $this->getITILClass();
         $itil_type = $itil_object->getType();
@@ -112,26 +149,13 @@ abstract class AbstractITILTemplateReadonlyFieldTest extends DbTestCase
             }
         }
 
-        // Create Category and associate template
-        $category = new ITILCategory();
-        $cat_id = $category->add(['name' => 'test_cat_' . mt_rand(), 'entities_id' => 0, 'is_recursive' => 1]);
-        $this->assertGreaterThan(0, $cat_id, 'Category creation failed');
+        return $template_id;
+    }
 
-        $type = null;
-        if ($itil_object instanceof Ticket) {
-            $type = Ticket::INCIDENT_TYPE;
-        } else {
-            // For Change and Problem, the template is not type-specific in the same way.
-            $type = true;
-        }
-        $template_field_name = $itil_object->getTemplateFieldName($type);
-
-        $category->update([
-            'id' => $cat_id,
-            $template_field_name => $template_id,
-        ]);
-
-        return $cat_id;
+    private function setEntityTemplate(int $entities_id, int $template_id): void
+    {
+        $template_field = getForeignKeyFieldForItemType($this->getITILClass()::getTemplateClass());
+        $this->updateItem(Entity::class, $entities_id, [$template_field => $template_id]);
     }
 
     protected function getIdFromSearchOptions(string $field): ?string
@@ -476,6 +500,73 @@ abstract class AbstractITILTemplateReadonlyFieldTest extends DbTestCase
         $this->assertTrue($item->isGroup(CommonITILActor::REQUESTER, $initial_requester_group_id));
         // the forged entry is reported
         $this->hasPhpLogRecordThatContains('Invalid itemtype "Group" found for actor in "_users_id_requester_deleted".', LogLevel::WARNING);
+    }
+
+    /**
+     * A read-only requester cannot be changed by sending an inaccessible entity whose template does not protect it.
+     *
+     * The move to that entity is refused, so the template of the item's current entity applies.
+     */
+    public function testCannotChangeReadonlyRequesterThroughForgedEntity(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $initial_entities_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $forged_entities_id = getItemByTypeName(Entity::class, '_test_child_2', true);
+        $this->setEntityTemplate($initial_entities_id, $this->createTemplate(readonly: ['_users_id_requester']));
+        $this->setEntityTemplate($forged_entities_id, $this->createTemplate());
+        $initial_requester_id = getItemByTypeName(User::class, 'normal')->getID();
+        $new_requester_id = getItemByTypeName(User::class, 'tech')->getID();
+        // no category: the template comes from the entity
+        $item = $this->createItem($itil_object::class, ['entities_id' => $initial_entities_id, '_users_id_requester' => $initial_requester_id] + $this->getItilObjectInput(0));
+        $this->setEntity('_test_child_1', false);
+        assert(!Session::haveAccessToEntity($forged_entities_id), 'the forged entity must not be accessible, so that the move to it is refused');
+        assert(array_key_exists('_users_id_requester', $item->getITILTemplateFromInput()->readonly), 'the template of the item entity must make the requester read-only');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields(['id' => $item->getID(), 'name' => $new_name, 'entities_id' => $forged_entities_id, '_users_id_requester' => $new_requester_id]);
+        // the forged entity is refused, so it is not stored
+        $this->updateItem($itil_object::class, $item->getID(), $input, ['entities_id']);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertSame($initial_entities_id, $item->fields['entities_id']);
+        $this->assertTrue($item->isUser(CommonITILActor::REQUESTER, $initial_requester_id));
+        $this->assertFalse($item->isUser(CommonITILActor::REQUESTER, $new_requester_id));
+    }
+
+    /**
+     * The requester can be changed while moving the item to an entity whose template does not make it read-only.
+     *
+     * The move is allowed, so the template of the target entity applies.
+     */
+    public function testChangeRequesterWhenMovingToEntityWhoseTemplateAllowsIt(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $initial_entities_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $new_entities_id = getItemByTypeName(Entity::class, '_test_child_2', true);
+        $this->setEntityTemplate($initial_entities_id, $this->createTemplate(['_users_id_requester']));
+        $this->setEntityTemplate($new_entities_id, $this->createTemplate());
+        $initial_requester_id = getItemByTypeName(User::class, 'normal')->getID();
+        $new_requester_id = getItemByTypeName(User::class, 'tech')->getID();
+        // no category: the template comes from the entity
+        $item = $this->createItem($itil_object::class, ['entities_id' => $initial_entities_id, '_users_id_requester' => $initial_requester_id] + $this->getItilObjectInput(0));
+        assert(Session::haveAccessToEntity($new_entities_id), 'the target entity must be accessible, so that the move to it is allowed');
+        assert(array_key_exists('_users_id_requester', $item->getITILTemplateFromInput()->readonly), 'the template of the item entity must make the requester read-only');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields(['id' => $item->getID(), 'name' => $new_name, 'entities_id' => $new_entities_id, '_users_id_requester' => $new_requester_id]);
+        $this->updateItem($itil_object::class, $item->getID(), $input);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertSame($new_entities_id, $item->fields['entities_id']);
+        $this->assertTrue($item->isUser(CommonITILActor::REQUESTER, $new_requester_id));
     }
 
     public function testCreateWithReadonlyAssigneeAppliesPredefinedAssignee(): void

@@ -2519,7 +2519,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             $existing_object = $this;
         }
 
-        $tt = $this->getITILTemplateFromInput($input, $existing_object);
+        // a target entity that update() will refuse must not select the template: the object stays in its entity
+        $template_input = $input;
+        if (!$isAdd && isset($template_input['entities_id']) && !$existing_object->canMoveToEntity((int) $template_input['entities_id'])) {
+            unset($template_input['entities_id']);
+        }
+
+        $tt = $this->getITILTemplateFromInput($template_input, $existing_object);
         if (!$tt) {
             return $input;
         }
