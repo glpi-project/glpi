@@ -326,20 +326,46 @@ abstract class AbstractCommonITILObjectActorEligibilityTest extends DbTestCase
     }
 
     /**
-     * Change and Problem have no OWN right of their own: the form, shared by the three ITIL objects, uses the Ticket one.
+     * An assigned user with Ticket STEAL and no Ticket OWN is assigned: STEAL allows self-assignment (Ticket::canAssignToUser()).
      */
-    public function testCannotCreateWithUserAssignedWithoutOwnRight(): void
+    public function testCreateWithUserAssignedHavingStealRight(): void
+    {
+        // --- arrange ---
+        $this->login();
+        // no stock profile has Ticket STEAL without Ticket OWN
+        $profile = $this->createItem(Profile::class, [
+            'interface' => 'central',
+            'ticket'    => Ticket::STEAL,
+        ] + $this->getMinimalCreationInput(Profile::class));
+        $user = $this->createUserWithProfile($profile->getID(), '_test_root_entity', 1);
+        assert(Profile::haveUserRight($user->getID(), 'ticket', Ticket::STEAL, $this->getTestRootEntity(true)), 'User must have Ticket STEAL in the entity of the ITIL object');
+        assert(!Profile::haveUserRight($user->getID(), 'ticket', Ticket::OWN, $this->getTestRootEntity(true)), 'User must not have Ticket OWN in the entity of the ITIL object: only STEAL makes him eligible');
+
+        // --- act ---
+        $itil = $this->createItil(['_users_id_assign' => $user->getID()]);
+
+        // --- assert ---
+        $this->assertActorLinked($itil, User::class, $user->getID(), CommonITILActor::ASSIGN, 'User with Ticket STEAL and without Ticket OWN should be assigned');
+    }
+
+    /**
+     * An assigned user without Ticket OWN nor Ticket STEAL is not assigned.
+     *
+     * Change and Problem have no OWN nor STEAL right of their own: the form, shared by the three ITIL objects, uses the Ticket ones.
+     */
+    public function testCannotCreateWithUserAssignedWithoutOwnOrStealRight(): void
     {
         // --- arrange ---
         $this->login();
         $post_only_id = getItemByTypeName(User::class, 'post-only', true);
         assert(!Profile::haveUserRight($post_only_id, 'ticket', Ticket::OWN, $this->getTestRootEntity(true)), 'post-only must not have Ticket OWN in the entity of the ITIL object');
+        assert(!Profile::haveUserRight($post_only_id, 'ticket', Ticket::STEAL, $this->getTestRootEntity(true)), 'post-only must not have Ticket STEAL in the entity of the ITIL object');
 
         // --- act ---
         $itil = $this->createItil(['_users_id_assign' => $post_only_id]);
 
         // --- assert ---
-        $this->assertActorNotLinked($itil, User::class, $post_only_id, CommonITILActor::ASSIGN, 'User without Ticket OWN should be ignored');
+        $this->assertActorNotLinked($itil, User::class, $post_only_id, CommonITILActor::ASSIGN, 'User without Ticket OWN nor Ticket STEAL should be ignored');
     }
 
     /**
@@ -382,11 +408,11 @@ abstract class AbstractCommonITILObjectActorEligibilityTest extends DbTestCase
     }
 
     /**
-     * No exception for self-assignment: the user may assign himself (canAssignToMe()), but the form does not offer him without Ticket OWN.
+     * An assigned user with Ticket STEAL and no Ticket OWN is assigned: STEAL allows self-assignment, as in Ticket::canAssignToMe().
      *
-     * Ticket: canAssignToMe() through STEAL; Change, Problem: canAssignToMe() through UPDATE on the object. No Ticket OWN.
+     * Ticket: canAssignToMe() through STEAL; Change, Problem: canAssignToMe() through UPDATE on the object. Ticket STEAL is checked for the three ITIL objects.
      */
-    public function testCannotAssignHimselfWithStealRightWithoutOwnRight(): void
+    public function testAssignHimselfWithStealRightWithoutOwnRight(): void
     {
         // --- arrange ---
         $this->login();
@@ -397,15 +423,16 @@ abstract class AbstractCommonITILObjectActorEligibilityTest extends DbTestCase
             'problem'   => CREATE | UPDATE,
         ] + $this->getMinimalCreationInput(Profile::class));
         $user = $this->createUserWithProfile($profile->getID(), '_test_root_entity', 1);
-        assert(!Profile::haveUserRight($user->getID(), 'ticket', Ticket::OWN, $this->getTestRootEntity(true)), 'User must not have Ticket OWN in the entity of the ITIL object');
+        assert(Profile::haveUserRight($user->getID(), 'ticket', Ticket::STEAL, $this->getTestRootEntity(true)), 'User must have Ticket STEAL in the entity of the ITIL object');
+        assert(!Profile::haveUserRight($user->getID(), 'ticket', Ticket::OWN, $this->getTestRootEntity(true)), 'User must not have Ticket OWN in the entity of the ITIL object: only STEAL makes him eligible');
         $this->login($user->fields['name']);
-        assert($this->getITILClass()->canAssignToMe(), 'User must be allowed to assign himself: only the missing Ticket OWN removes the assignment');
+        assert($this->getITILClass()->canAssignToMe(), 'User must be allowed to assign himself');
 
         // --- act ---
         $itil = $this->createItil(['_users_id_assign' => $user->getID()]);
 
         // --- assert ---
-        $this->assertActorNotLinked($itil, User::class, $user->getID(), CommonITILActor::ASSIGN, 'User assigning himself without Ticket OWN should be ignored');
+        $this->assertActorLinked($itil, User::class, $user->getID(), CommonITILActor::ASSIGN, 'User assigning himself with Ticket STEAL and without Ticket OWN should be assigned');
     }
 
     public function testAssignSupplier(): void
@@ -623,22 +650,23 @@ abstract class AbstractCommonITILObjectActorEligibilityTest extends DbTestCase
     }
 
     /**
-     * Same as testCannotCreateWithUserAssignedWithoutOwnRight(), on update.
+     * Same as testCannotCreateWithUserAssignedWithoutOwnOrStealRight(), on update.
      */
-    public function testCannotAssignUserWithoutOwnRight(): void
+    public function testCannotAssignUserWithoutOwnOrStealRight(): void
     {
         // --- arrange ---
         $this->login();
         $itil = $this->createItil();
         $new_assignee_id = getItemByTypeName(User::class, 'post-only', true);
         assert(!Profile::haveUserRight($new_assignee_id, 'ticket', Ticket::OWN, $itil->fields['entities_id']), 'post-only must not have Ticket OWN in the entity of the ITIL object');
+        assert(!Profile::haveUserRight($new_assignee_id, 'ticket', Ticket::STEAL, $itil->fields['entities_id']), 'post-only must not have Ticket STEAL in the entity of the ITIL object');
 
         // --- act ---
         // update() not checked: may fail when the whole input is filtered
         $itil->update(['id' => $itil->getID(), '_users_id_assign' => $new_assignee_id]);
 
         // --- assert ---
-        $this->assertActorNotLinked($itil, User::class, $new_assignee_id, CommonITILActor::ASSIGN, 'User without Ticket OWN should be ignored');
+        $this->assertActorNotLinked($itil, User::class, $new_assignee_id, CommonITILActor::ASSIGN, 'User without Ticket OWN nor Ticket STEAL should be ignored');
     }
 
     /**
@@ -913,24 +941,25 @@ abstract class AbstractCommonITILObjectActorEligibilityTest extends DbTestCase
     }
 
     /**
-     * Same as testCannotAssignUserWithoutOwnRight(), through the single actor key `_itil_assign`.
+     * Same as testCannotAssignUserWithoutOwnOrStealRight(), through the single actor key `_itil_assign`.
      *
      * `_itil_<role>` (mass action "Add an actor", "Associate myself" buttons) is only handled on update: no creation test.
      */
-    public function testCannotAssignUserWithoutOwnRightThroughSingleActorKey(): void
+    public function testCannotAssignUserWithoutOwnOrStealRightThroughSingleActorKey(): void
     {
         // --- arrange ---
         $this->login();
         $itil = $this->createItil();
         $new_assignee_id = getItemByTypeName(User::class, 'post-only', true);
         assert(!Profile::haveUserRight($new_assignee_id, 'ticket', Ticket::OWN, $itil->fields['entities_id']), 'post-only must not have Ticket OWN in the entity of the ITIL object');
+        assert(!Profile::haveUserRight($new_assignee_id, 'ticket', Ticket::STEAL, $itil->fields['entities_id']), 'post-only must not have Ticket STEAL in the entity of the ITIL object');
 
         // --- act ---
         // update() not checked: may fail when the whole input is filtered
         $itil->update(['id' => $itil->getID()] + $this->buildSingleActorInput('assign', User::class, $new_assignee_id));
 
         // --- assert ---
-        $this->assertActorNotLinked($itil, User::class, $new_assignee_id, CommonITILActor::ASSIGN, 'User without Ticket OWN should be ignored');
+        $this->assertActorNotLinked($itil, User::class, $new_assignee_id, CommonITILActor::ASSIGN, 'User without Ticket OWN nor Ticket STEAL should be ignored');
     }
 
     /**
