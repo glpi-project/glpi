@@ -2229,6 +2229,43 @@ class TicketTest extends DbTestCase
         );
     }
 
+    public function testPriorityFieldHiddenWithoutRight()
+    {
+        $this->login();
+
+        $ticket = new Ticket();
+        $this->assertGreaterThan(
+            0,
+            (int) $ticket->add([
+                'name'    => '',
+                'content' => 'A ticket to check priority field visibility',
+            ])
+        );
+
+        $auth = new \Auth();
+        $this->assertTrue((bool) $auth->login('tech', 'tech', true));
+        $this->assertTrue((bool) $ticket->getFromDB($ticket->getID()));
+        $this->assertFalse((bool) Session::haveRight(Ticket::$rightname, Ticket::CHANGEPRIORITY));
+
+        ob_start();
+        $ticket->showForm($ticket->getID());
+        $output = ob_get_contents();
+        ob_end_clean();
+        $crawler = new Crawler($output);
+        $this->assertCount(0, iterator_to_array($crawler->filter('#itil-data select[name=priority]')));
+
+        $this->login();
+        $this->assertTrue((bool) $ticket->getFromDB($ticket->getID()));
+        $this->assertTrue((bool) Session::haveRight(Ticket::$rightname, Ticket::CHANGEPRIORITY));
+
+        ob_start();
+        $ticket->showForm($ticket->getID());
+        $output = ob_get_contents();
+        ob_end_clean();
+        $crawler = new Crawler($output);
+        $this->assertCount(1, iterator_to_array($crawler->filter('#itil-data select[name=priority]')));
+    }
+
     public function testAssignAcl()
     {
         $this->login();
