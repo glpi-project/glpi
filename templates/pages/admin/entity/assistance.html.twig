@@ -223,4 +223,39 @@
         } + inheritable_params
     ) }}
 
+    {{ fields.smallTitle(__('Unread items')) }}
+    {{ fields.dropdownArrayField(
+        'unread_items_mode',
+        item.fields['unread_items_mode'],
+        call('Entity::getUnreadItemsModeValues', [item.getID() > 0]),
+        __('Unread items mode'),
+        {
+            add_field_html: (inheritance_labels['unread_items_mode']|default('')) ~ (inheritance_labels['unread_items_actor_types']|default('')),
+            full_width: true,
+        }
+    ) }}
+
+    {# Actor types are only used by the "per user" mode #}
+    {{ fields.dropdownArrayField(
+        'unread_items_actor_types',
+        null,
+        call('Entity::getUnreadItemsActorTypesValues'),
+        __('Actors to notify'),
+        {
+            multiple: true,
+            values: unread_items_actor_types,
+            full_width: true,
+        }
+    ) }}
+    <script nonce="{{ csp_nonce() }}" type="module">
+        const mode_dropdown = $('select[name="unread_items_mode"]');
+        const refresh_actor_types_field = () => {
+            $('select[name="unread_items_actor_types[]"]').closest('.form-field').toggle(
+                parseInt('' + mode_dropdown.val()) === {{ constant('Entity::UNREAD_ITEMS_PER_USER') }}
+            );
+        };
+        mode_dropdown.on('change', refresh_actor_types_field);
+        refresh_actor_types_field();
+    </script>
+
 {% endblock %}
