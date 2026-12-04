@@ -17,6 +17,8 @@ The present file will list all changes made to the project; according to the
 
 #### Added
 
+- `Glpi\Asset\Asset::isFieldHiddenForCurrentProfile()`, `Glpi\Asset\Asset::getHiddenFieldKeysForCurrentProfile()` and `Glpi\Asset\Asset::getHiddenSearchOptionIdsForCurrentProfile()` to know which fields of a custom asset are hidden for the active profile.
+
 #### Changes
 
 #### Deprecated

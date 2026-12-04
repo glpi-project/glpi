@@ -34,6 +34,7 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Asset\Asset;
 use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Asset\AssetDefinitionManager;
 use Glpi\DBAL\QueryExpression;
@@ -608,6 +609,11 @@ class Dropdown
                     $name = $data[$itemtype::getNameField()];
                 }
 
+                if (is_a($itemtype, Asset::class, true) && in_array('name', Asset::getHiddenFieldKeysForRow($data), true)) {
+                    // The name is hidden for the active profile
+                    $name = '#' . $id;
+                }
+
                 switch ($table) {
                     case "glpi_computers":
                         if (empty($name)) {
@@ -733,6 +739,12 @@ class Dropdown
         }
 
         $data = $iterator->current();
+
+        if ($itemtype !== null && is_a($itemtype, Asset::class, true) && in_array('comment', Asset::getHiddenFieldKeysForRow($data), true)) {
+            // The comment is hidden for the active profile
+            $data['comment'] = '';
+            $data['translated_comment'] = '';
+        }
 
         $extra_rows = [];
 
@@ -3502,12 +3514,24 @@ HTML;
                 $field = "itemtype";
             }
 
+            // Fields of custom assets that are hidden for the active profile must not be disclosed
+            // (neither by the displayed values nor by the search results).
+            $hidden_asset_fields = $item instanceof Asset ? array_flip($item::getHiddenFieldKeysForCurrentProfile()) : [];
+            $is_name_hidden = isset($hidden_asset_fields[$field]);
+
             if (!empty($post['searchText'])) {
                 $search = Search::makeTextSearchValue($post['searchText']);
-                $orwhere = ["$table.$field" => ['LIKE', $search]];
+                if ($is_name_hidden) {
+                    // Only the ID, that is used as label, can be searched.
+                    $searched_id = ltrim((string) $post['searchText'], '#');
+                    $orwhere = ["$table.id" => ctype_digit($searched_id) ? (int) $searched_id : 0];
+                } else {
+                    $orwhere = ["$table.$field" => ['LIKE', $search]];
+                }
 
                 if (
-                    $_SESSION['glpiis_ids_visible'] && preg_match('/^\d+$/', $post['searchText']) === 1
+                    !$is_name_hidden
+                    && $_SESSION['glpiis_ids_visible'] && preg_match('/^\d+$/', $post['searchText']) === 1
                 ) {
                     $orwhere[$table . '.' . $item::getIndexName()] = ['LIKE', "{$post['searchText']}%"];
                 }
@@ -3516,7 +3540,7 @@ HTML;
                     $orwhere[$table . '.product_number'] = ['LIKE', $search];
                 }
 
-                if (Session::haveTranslations($post['itemtype'], $field)) {
+                if (!$is_name_hidden && Session::haveTranslations($post['itemtype'], $field)) {
                     $orwhere['namet.value'] = ['LIKE', $search];
                 }
                 if ($post['itemtype'] == "SoftwareLicense") {
@@ -3706,6 +3730,16 @@ HTML;
             if (isset($post['order']) && !empty($post['order'])) {
                 $order_field = $post['order'];
             }
+            if (
+                $hidden_asset_fields !== []
+                && (
+                    !is_string($order_field)
+                    || preg_match('/\b(' . implode('|', array_map(static fn($key) => preg_quote((string) $key, '/'), array_merge(array_keys($hidden_asset_fields), ['custom_fields']))) . ')\b/i', $order_field) === 1
+                )
+            ) {
+                // Sorting by a hidden field would disclose the relative order of its values
+                $order_field = "$table.id";
+            }
             if ($multi) {
                 $criteria['ORDERBY'] = ["$table.entities_id", $order_field];
             } else {
@@ -3740,6 +3774,14 @@ HTML;
                 $prev = -1;
 
                 foreach ($iterator as $data) {
+                    if ($hidden_asset_fields !== []) {
+                        $data = array_diff_key($data, $hidden_asset_fields);
+                        if ($is_name_hidden) {
+                            $data[$field] = '#' . $data['id'];
+                            unset($data['transname']);
+                        }
+                    }
+
                     if (
                         $multi
                         && ($data["entities_id"] != $prev)
@@ -4110,23 +4152,31 @@ HTML;
             $where[] = State::getDisplayConditionForAssistance();
         }
 
+        // Fields of custom assets that are hidden for the active profile must not be disclosed
+        $hidden_asset_fields = $item instanceof Asset ? array_flip($item::getHiddenFieldKeysForCurrentProfile()) : [];
+
         if (isset($_POST['searchText']) && ((string) $post['searchText'] !== '')) {
             $search = ['LIKE', Search::makeTextSearchValue($post['searchText'])];
-            $orwhere = $item->isField('name') ? [
+            $orwhere = $item->isField('name') && !isset($hidden_asset_fields['name']) ? [
                 'name'   => $search,
             ] : [];
-            if (is_int($post['searchText']) || (is_string($post['searchText'] && ctype_digit($post['searchText'])))) {
-                $orwhere[] = ['id' => $post['searchText']];
+            $searched_id = (string) $post['searchText'];
+            if (isset($hidden_asset_fields['name'])) {
+                // The label of the asset is "#<id>": the ID can be searched with or without the prefix
+                $searched_id = ltrim($searched_id, '#');
+            }
+            if (ctype_digit($searched_id)) {
+                $orwhere[] = ['id' => (int) $searched_id];
             }
 
-            if ($DB->fieldExists($table, "contact")) {
-                $orwhere['contact'] = $search;
+            foreach (['contact', 'serial', 'otherserial'] as $searchable_field) {
+                if ($DB->fieldExists($table, $searchable_field) && !isset($hidden_asset_fields[$searchable_field])) {
+                    $orwhere[$searchable_field] = $search;
+                }
             }
-            if ($DB->fieldExists($table, "serial")) {
-                $orwhere['serial'] = $search;
-            }
-            if ($DB->fieldExists($table, "otherserial")) {
-                $orwhere['otherserial'] = $search;
+            if ($orwhere === []) {
+                // Nothing can be searched in the visible fields
+                $orwhere['id'] = 0;
             }
             $where[] = ['OR' => $orwhere];
         }
@@ -4161,7 +4211,7 @@ HTML;
         $iterator = $DB->request([
             'FROM'   => $table,
             'WHERE'  => $where,
-            'ORDER'  => $item->getNameField(),
+            'ORDER'  => isset($hidden_asset_fields[$item->getNameField()]) ? 'id' : $item->getNameField(),
             'LIMIT'  => $limit,
             'START'  => $start,
         ]);
@@ -4178,7 +4228,11 @@ HTML;
         $count = 0;
         if (count($iterator)) {
             foreach ($iterator as $data) {
-                $output = $data[$item->getNameField()];
+                $data = array_diff_key($data, $hidden_asset_fields);
+                $output = $data[$item->getNameField()] ?? '';
+                if (isset($hidden_asset_fields[$item->getNameField()])) {
+                    $output = '#' . $data['id'];
+                }
 
                 if (isset($data['contact']) && !empty($data['contact'])) {
                     $output = sprintf(__('%1$s - %2$s'), $output, $data['contact']);
@@ -4267,13 +4321,17 @@ HTML;
             ) {
                 $itemtable = getTableForItemType($itemtype);
 
+                // Fields of custom assets that are hidden for the active profile must not be disclosed
+                $hidden_asset_fields = $item instanceof Asset ? array_flip($item::getHiddenFieldKeysForCurrentProfile()) : [];
+                $is_name_hidden = isset($hidden_asset_fields[$item->getNameField()]);
+
                 $criteria = [
                     'FROM'   => $itemtable,
                     'WHERE'  => [
                         'users_id' => $userID,
                     ] + getEntitiesRestrictCriteria($itemtable, '', $entity_restrict, $item->maybeRecursive())
                     + $itemtype::getSystemSQLCriteria(),
-                    'ORDER'  => $item->getNameField(),
+                    'ORDER'  => $is_name_hidden ? 'id' : $item->getNameField(),
                 ];
 
                 if ($item->maybeDeleted()) {
@@ -4290,16 +4348,20 @@ HTML;
                 if (isset($post['searchText']) && !empty($post['searchText'])) {
                     $search = ['LIKE', Search::makeTextSearchValue($post['searchText'])];
                     $orwhere = [];
-                    if ($item->isField('name')) {
+                    if (!$is_name_hidden && $item->isField('name')) {
                         $orwhere['name'] = $search;
                     }
-                    if ($DB->fieldExists($itemtable, "serial")) {
+                    if (!isset($hidden_asset_fields['serial']) && $DB->fieldExists($itemtable, "serial")) {
                         $orwhere['serial'] = $search;
                     }
-                    if ($DB->fieldExists($itemtable, "otherserial")) {
+                    if (!isset($hidden_asset_fields['otherserial']) && $DB->fieldExists($itemtable, "otherserial")) {
                         $orwhere['otherserial'] = $search;
                     }
-                    if (is_numeric($post['searchText'])) {
+                    if ($is_name_hidden) {
+                        // The label of the asset is "#<id>": the ID can be searched with or without the prefix
+                        $searched_id = ltrim((string) $post['searchText'], '#');
+                        $orwhere['id'] = ctype_digit($searched_id) ? (int) $searched_id : 0;
+                    } elseif (is_numeric($post['searchText'])) {
                         $orwhere['id'] = $post['searchText'];
                     }
                     if ($orwhere !== []) {
@@ -4310,9 +4372,14 @@ HTML;
                 $iterator = $DB->request($criteria);
                 foreach ($iterator as $data) {
                     if (!isset($used[$itemtype]) || !in_array($data["id"], $used[$itemtype])) {
-                        $output = $data[$item->getNameField()];
-                        if (empty($output) || $_SESSION["glpiis_ids_visible"]) {
-                            $output = sprintf(__('%1$s (%2$s)'), $output, $data['id']);
+                        $data = array_diff_key($data, $hidden_asset_fields);
+                        if ($is_name_hidden) {
+                            $output = '#' . $data['id'];
+                        } else {
+                            $output = $data[$item->getNameField()];
+                            if (empty($output) || $_SESSION["glpiis_ids_visible"]) {
+                                $output = sprintf(__('%1$s (%2$s)'), $output, $data['id']);
+                            }
                         }
 
                         if ($itemtype != 'Software') {
@@ -4380,6 +4447,11 @@ HTML;
                         && Ticket::isPossibleToAssignType($itemtype)
                     ) {
                         $itemtable  = getTableForItemType($itemtype);
+
+                        // Fields of custom assets that are hidden for the active profile must not be disclosed
+                        $hidden_asset_fields = $item instanceof Asset ? array_flip($item::getHiddenFieldKeysForCurrentProfile()) : [];
+                        $is_name_hidden = isset($hidden_asset_fields[$item->getNameField()]);
+
                         $criteria = [
                             'SELECT' => [$itemtable . '.*'],
                             'FROM'   => $itemtable,
@@ -4401,7 +4473,7 @@ HTML;
                             ] + getEntitiesRestrictCriteria($itemtable, '', $entity_restrict, $item->maybeRecursive())
                             + $itemtype::getSystemSQLCriteria(),
                             'GROUPBY' => $itemtable . '.id',
-                            'ORDER'  => $item->getNameField(),
+                            'ORDER'  => $is_name_hidden ? "$itemtable.id" : $item->getNameField(),
                         ];
 
                         if (!empty($found_items[$itemtype])) {
@@ -4419,17 +4491,21 @@ HTML;
                         if (isset($post['searchText']) && !empty($post['searchText'])) {
                             $search = ['LIKE', Search::makeTextSearchValue($post['searchText'])];
                             $orwhere = [];
-                            if ($item->isField('name')) {
+                            if (!$is_name_hidden && $item->isField('name')) {
                                 $orwhere['name'] = $search;
                             }
-                            if ($DB->fieldExists($itemtable, "serial")) {
+                            if (!isset($hidden_asset_fields['serial']) && $DB->fieldExists($itemtable, "serial")) {
                                 $orwhere['serial'] = $search;
                             }
-                            if ($DB->fieldExists($itemtable, "otherserial")) {
+                            if (!isset($hidden_asset_fields['otherserial']) && $DB->fieldExists($itemtable, "otherserial")) {
                                 $orwhere['otherserial'] = $search;
                             }
-                            if (is_numeric($post['searchText'])) {
-                                $orwhere['id'] = $post['searchText'];
+                            if ($is_name_hidden) {
+                                // The label of the asset is "#<id>": the ID can be searched with or without the prefix
+                                $searched_id = ltrim((string) $post['searchText'], '#');
+                                $orwhere["$itemtable.id"] = ctype_digit($searched_id) ? (int) $searched_id : 0;
+                            } elseif (is_numeric($post['searchText'])) {
+                                $orwhere["$itemtable.id"] = $post['searchText'];
                             }
                             if ($orwhere !== []) {
                                 $criteria['WHERE'][] = ['OR' => $orwhere];
@@ -4440,12 +4516,17 @@ HTML;
                         if (count($iterator)) {
                             foreach ($iterator as $data) {
                                 if (!isset($used[$itemtype]) || !in_array($data["id"], $used[$itemtype])) {
-                                    $output = '';
-                                    if (isset($data["name"])) {
-                                        $output = $data["name"];
-                                    }
-                                    if (empty($output) || $_SESSION["glpiis_ids_visible"]) {
-                                        $output = sprintf(__('%1$s (%2$s)'), $output, $data['id']);
+                                    $data = array_diff_key($data, $hidden_asset_fields);
+                                    if ($is_name_hidden) {
+                                        $output = '#' . $data['id'];
+                                    } else {
+                                        $output = '';
+                                        if (isset($data["name"])) {
+                                            $output = $data["name"];
+                                        }
+                                        if (empty($output) || $_SESSION["glpiis_ids_visible"]) {
+                                            $output = sprintf(__('%1$s (%2$s)'), $output, $data['id']);
+                                        }
                                     }
 
                                     if (isset($data['serial'])) {
