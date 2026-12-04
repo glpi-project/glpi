@@ -769,6 +769,42 @@ class NetworkCardTest extends AbstractInventoryAsset
         //TODO: check for created values in database
     }
 
+    public function testFirstInventoryLinksEthernetPortToNetworkCard(): void
+    {
+        $inventory = $this->doInventory(<<<'XML'
+            <REQUEST>
+              <CONTENT>
+                <HARDWARE><NAME>NetworkCardLinkTest</NAME></HARDWARE>
+                <BIOS><SSN>network-card-link-test</SSN></BIOS>
+                <CONTROLLERS>
+                  <NAME>Ethernet Connection I219-LM</NAME>
+                  <TYPE>Intel(R) Ethernet Connection I219-LM</TYPE>
+                  <VENDORID>8086</VENDORID>
+                  <PRODUCTID>156f</PRODUCTID>
+                </CONTROLLERS>
+                <NETWORKS>
+                  <DESCRIPTION>Intel(R) Ethernet Connection I219-LM</DESCRIPTION>
+                  <MACADDR>18:db:f2:29:99:35</MACADDR>
+                  <TYPE>ethernet</TYPE>
+                </NETWORKS>
+              </CONTENT>
+              <DEVICEID>network-card-link-test</DEVICEID>
+              <QUERY>INVENTORY</QUERY>
+            </REQUEST>
+            XML, true);
+
+        $computer = $inventory->getItem();
+        $this->assertInstanceOf(\Computer::class, $computer);
+        $criteria = ['itemtype' => \Computer::class, 'items_id' => $computer->getID(), 'mac' => '18:db:f2:29:99:35'];
+        $card = new \Item_DeviceNetworkCard();
+        $this->assertTrue($card->getFromDBByCrit($criteria));
+        $port = new \NetworkPort();
+        $this->assertTrue($port->getFromDBByCrit($criteria));
+        $ethernet = new \NetworkPortEthernet();
+        $this->assertTrue($ethernet->getFromDB($port->getID()));
+        $this->assertSame($card->getID(), $ethernet->fields['items_devicenetworkcards_id']);
+    }
+
     public function testInventoryUpdate()
     {
         $computer = new \Computer();
