@@ -1326,9 +1326,24 @@ class PeripheralTest extends AbstractInventoryAsset
 
     public function testInventoryIgnoredUsbDevice()
     {
+        $usb_vendor = new \USBVendor();
+        $this->assertGreaterThan(0, $usb_vendor->add([
+            'vendorid' => '0bda',
+            'deviceid' => 'c829',
+            'name' => 'Resolved USB Bluetooth product',
+        ]));
+
         $xml_source = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
 <REQUEST>
   <CONTENT>
+    <USBDEVICES>
+      <CAPTION>Realtek Bluetooth Adapter</CAPTION>
+      <MANUFACTURER>Realtek Semiconductor Corp.</MANUFACTURER>
+      <NAME>Realtek Bluetooth Adapter</NAME>
+      <PRODUCTID>C829</PRODUCTID>
+      <SERIAL>00E04C000001</SERIAL>
+      <VENDORID>0BDA</VENDORID>
+    </USBDEVICES>
     <NETWORKS>
       <DESCRIPTION>Bluetooth Device (Personal Area Network)</DESCRIPTION>
       <MACADDR>3C:0A:F3:8B:09:B8</MACADDR>
@@ -1340,14 +1355,6 @@ class PeripheralTest extends AbstractInventoryAsset
       <TYPE>bluetooth</TYPE>
       <VIRTUALDEV>0</VIRTUALDEV>
     </NETWORKS>
-    <USBDEVICES>
-      <CAPTION>Realtek Bluetooth Adapter</CAPTION>
-      <MANUFACTURER>Realtek Semiconductor Corp.</MANUFACTURER>
-      <NAME>Realtek Bluetooth Adapter</NAME>
-      <PRODUCTID>C829</PRODUCTID>
-      <SERIAL>00E04C000001</SERIAL>
-      <VENDORID>0BDA</VENDORID>
-    </USBDEVICES>
     <HARDWARE>
       <NAME>pc_usb_bt_peripheral</NAME>
     </HARDWARE>
@@ -1367,6 +1374,9 @@ class PeripheralTest extends AbstractInventoryAsset
         $item_net = new Item_DeviceNetworkCard();
         $cards = $item_net->find(['itemtype' => 'Computer', 'items_id' => $computers_id]);
         $this->assertCount(1, $cards);
+        $device_network_card = new \DeviceNetworkCard();
+        $this->assertTrue($device_network_card->getFromDB(current($cards)['devicenetworkcards_id']));
+        $this->assertSame('Resolved USB Bluetooth product', $device_network_card->fields['designation']);
 
         // Check that the USB device was NOT imported as a Peripheral
         $item_peripheral = new Asset_PeripheralAsset();

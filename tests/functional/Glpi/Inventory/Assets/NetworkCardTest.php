@@ -287,8 +287,8 @@ class NetworkCardTest extends AbstractInventoryAsset
         $controller = (object) [
             'name' => 'NetXtreme BCM5720 Gigabit Ethernet PCIe',
             'type' => 'Broadcom NetXtreme Gigabit Ethernet #2',
-            'vendorid' => '14e4',
-            'productid' => '165f',
+            'vendorid' => '14E4',
+            'productid' => '165F',
         ];
         $asset = new NetworkCard($computer, $ports);
         $asset->setExtraData(['controllers' => [
@@ -330,6 +330,28 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertCount(1, $cards);
         $this->assertSame('NetXtreme BCM5720 Gigabit Ethernet PCIe', $cards[0]->designation);
         $this->assertSame([], $asset->getIgnored('controllers'));
+    }
+
+    public function testMatchedControllerWithoutProductIdProvidesCardDesignation(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $asset = new NetworkCard($computer, [(object) [
+            'description' => 'Ethernet adapter',
+            'macaddr' => '00:11:22:33:44:55',
+        ]]);
+        $asset->setExtraData(['controllers' => (object) [
+            'name' => 'Reported adapter',
+            'type' => 'Ethernet adapter',
+            'vendorid' => '8086',
+        ]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame('Intel Corporation', $cards[0]->manufacturers_id);
+        $this->assertSame('Reported adapter', $cards[0]->designation);
+        $this->assertSame('Reported adapter', $cards[0]->devicenetworkcardmodels_id);
     }
 
     public function testHandle()

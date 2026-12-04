@@ -67,13 +67,22 @@ class GraphicCard extends Device
                     $controllers = is_array($this->extra_data['controllers']) ? $this->extra_data['controllers'] : [$this->extra_data['controllers']];
                     foreach ($controllers as $controller) {
                         /** @var \stdClass $controller */
+                        if (!empty($controller->pcislot) && !empty($val->pcislot)) {
+                            if (strcasecmp($controller->pcislot, $val->pcislot) === 0) {
+                                $found_controller = $controller;
+                                break;
+                            }
+                            continue;
+                        }
+
                         if (
-                            (property_exists($controller, 'pcislot') && property_exists($val, 'pcislot') && $controller->pcislot === $val->pcislot)
-                            || (property_exists($controller, 'type') && $controller->type === $val->name)
-                            || (property_exists($controller, 'name') && isset($val->chipset) && $controller->name === $val->chipset)
+                            !$found_controller
+                            && (
+                                ($controller->type ?? null) === $val->name
+                                || (isset($val->chipset) && ($controller->name ?? null) === $val->chipset)
+                            )
                         ) {
                             $found_controller = $controller;
-                            break;
                         }
                     }
 

@@ -119,6 +119,30 @@ class GraphicCardTest extends AbstractInventoryAsset
         $this->assertEquals(json_decode($expected), $result[0]);
     }
 
+    public function testControllerMatchingPrefersPciSlotAndRejectsConflictingSlots(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $driver = 'Microsoft Basic Display Driver';
+        $asset = new GraphicCard($computer, [
+            (object) ['name' => $driver, 'pcislot' => '00:02.0'],
+            (object) ['name' => $driver, 'pcislot' => '00:03.0'],
+        ]);
+        $asset->setExtraData(['controllers' => [
+            (object) ['name' => 'Controller in a different slot', 'type' => $driver, 'pcislot' => '00:01.0'],
+            (object) ['name' => 'Controller without a slot', 'type' => $driver],
+            (object) ['name' => 'Controller in the matching slot', 'pcislot' => '00:02.0'],
+        ]]);
+
+        $this->assertSame(
+            ['Controller in the matching slot', 'Controller without a slot'],
+            array_column($asset->prepare(), 'name')
+        );
+        $this->assertSame(
+            ['Controller in the matching slot', 'Controller without a slot'],
+            array_keys($asset->getIgnored('controllers'))
+        );
+    }
+
     public function testHandle()
     {
         $computer = getItemByTypeName('Computer', '_test_pc01');

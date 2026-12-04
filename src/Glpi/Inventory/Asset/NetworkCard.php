@@ -78,7 +78,7 @@ class NetworkCard extends Device
             'ifouterrors' => 'ifouterrors',
         ];
 
-        /** @var \stdClass $val */
+        /** @var stdClass $val */
         foreach ($this->data as $k => &$val) {
             if (
                 !property_exists($val, 'description')
@@ -121,7 +121,7 @@ class NetworkCard extends Device
             if (!$found_controller && isset($this->extra_data['usbdevices'])) {
                 $usbdevices = is_array($this->extra_data['usbdevices']) ? $this->extra_data['usbdevices'] : [$this->extra_data['usbdevices']];
                 foreach ($usbdevices as $usbdevice) {
-                    /** @var \stdClass $usbdevice */
+                    /** @var stdClass $usbdevice */
                     if (
                         property_exists($usbdevice, 'name') && property_exists($val, 'model') && $val->model === $usbdevice->name
                         && property_exists($usbdevice, 'manufacturer') && property_exists($val, 'manufacturer') && $val->manufacturer === $usbdevice->manufacturer
@@ -135,6 +135,9 @@ class NetworkCard extends Device
             if (isset($this->extra_data['controllers']) || isset($this->extra_data['usbdevices'])) {
                 if ($found_controller) {
                     if ($this->applyPciInfoFromController($val, $found_controller)) {
+                        if (empty($val->designation)) {
+                            $val->designation = ($found_controller->name ?? '') ?: $val->description;
+                        }
                         $val->devicenetworkcardmodels_id = $val->designation;
                     }
 
@@ -151,7 +154,7 @@ class NetworkCard extends Device
                     }
                 } elseif (
                     isset($val->pciid)
-                    && $this->applyPciInfoFromController($val, (object) ['pciid' => strtolower($val->pciid)])
+                    && $this->applyPciInfoFromController($val, $val)
                     && !empty($val->designation)
                 ) {
                     $val->devicenetworkcardmodels_id = $val->designation;
@@ -300,7 +303,8 @@ class NetworkCard extends Device
         $pci_matches = [];
         $type_matches = [];
 
-        foreach ($controllers instanceof stdClass ? [$controllers] : ($controllers ?? []) as $key => $controller) {
+        $controllers = is_array($controllers) ? $controllers : ($controllers instanceof stdClass ? [$controllers] : []);
+        foreach ($controllers as $key => $controller) {
             /** @var stdClass $controller */
             $vendor = strtolower((string) ($controller->vendorid ?? ''));
             $product = strtolower((string) ($controller->productid ?? ''));

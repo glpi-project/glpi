@@ -34,6 +34,7 @@
 
 namespace tests\units\Glpi\Inventory\Asset;
 
+use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Inventory\Asset\SoundCard;
 use Glpi\Inventory\Converter;
 use Glpi\Tests\AbstractInventoryAsset;
@@ -268,9 +269,25 @@ class SoundCardTest extends AbstractInventoryAsset
         $this->assertCount(1, $sounds);
     }
 
-    public function testInventoryAddUsb()
+    public static function usbProductProvider(): array
+    {
+        return [
+            'vendor and product' => ['<PRODUCTID>0A8F</PRODUCTID>', 'Resolved USB audio product'],
+            'vendor only' => ['', 'H390 headset with microphone'],
+        ];
+    }
+
+    #[DataProvider('usbProductProvider')]
+    public function testInventoryAddUsb(string $product_xml, string $expected_designation): void
     {
         $device_sound = new \DeviceSoundCard();
+        $usb_vendor = new \USBVendor();
+        $this->assertGreaterThan(0, $usb_vendor->add(['vendorid' => '046d', 'name' => 'Resolved USB audio manufacturer']));
+        $this->assertGreaterThan(0, $usb_vendor->add([
+            'vendorid' => '046d',
+            'deviceid' => '0a8f',
+            'name' => 'Resolved USB audio product',
+        ]));
 
         $xml_source = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
 <REQUEST>
@@ -279,13 +296,12 @@ class SoundCardTest extends AbstractInventoryAsset
       <CAPTION>H390 headset with microphone</CAPTION>
       <MANUFACTURER>Logitech, Inc.</MANUFACTURER>
       <NAME>H390 headset with microphone</NAME>
-      <PRODUCTID>0A8F</PRODUCTID>
+      {$product_xml}
       <VENDORID>046D</VENDORID>
     </USBDEVICES>
     <SOUNDS>
       <CAPTION>Dispositivo de áudio USB</CAPTION>
       <DESCRIPTION>Dispositivo de áudio USB</DESCRIPTION>
-      <MANUFACTURER>Logitech, Inc.</MANUFACTURER>
       <NAME>H390 headset with microphone</NAME>
     </SOUNDS>
     <HARDWARE>
@@ -300,15 +316,23 @@ class SoundCardTest extends AbstractInventoryAsset
   <QUERY>INVENTORY</QUERY>
 </REQUEST>";
 
-        $this->doInventory($xml_source, true);
+        $inventory = $this->doInventory($xml_source, true);
 
         $sounds = $device_sound->find();
         $this->assertCount(1, $sounds);
 
-        $usb_vendor = new \USBVendor();
-        $designation = $usb_vendor->getProductName('046D', '0A8F') ?: 'H390 headset with microphone';
-
         $sound = current($sounds);
-        $this->assertEquals($designation, $sound['designation']);
+        $this->assertSame($expected_designation, $sound['designation']);
+        $manufacturer = new \Manufacturer();
+        $this->assertTrue($manufacturer->getFromDB($sound['manufacturers_id']));
+        $this->assertSame('Resolved USB audio manufacturer', $manufacturer->fields['name']);
+        $model = new \DeviceSoundCardModel();
+        $this->assertTrue($model->getFromDB($sound['devicesoundcardmodels_id']));
+        $this->assertSame($expected_designation, $model->fields['name']);
+        $this->assertCount(0, (new Asset_PeripheralAsset())->find([
+            'itemtype_asset' => \Computer::class,
+            'items_id_asset' => $inventory->getItem()->getID(),
+            'itemtype_peripheral' => \Peripheral::class,
+        ]));
     }
 }

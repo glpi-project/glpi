@@ -37,11 +37,11 @@ namespace Glpi\Inventory\Asset;
 
 use Glpi\Inventory\Conf;
 use Item_DeviceSoundCard;
-use USBVendor;
 
 class SoundCard extends Device
 {
     protected array $extra_data = ['usbdevices' => null];
+    protected array $ignored = ['usbdevices' => null];
 
     public function prepare(): array
     {
@@ -50,8 +50,6 @@ class SoundCard extends Device
             'manufacturer'  => 'manufacturers_id',
             'description'   => 'comment',
         ];
-
-        $usb_vendor = new USBVendor();
 
         /** @var \stdClass $val */
         foreach ($this->data as &$val) {
@@ -62,31 +60,22 @@ class SoundCard extends Device
             }
             $val->is_dynamic = 1;
 
-            if (isset($this->extra_data['usbdevices'])) {
+            if (isset($this->extra_data['usbdevices'], $val->name) && $val->name !== '') {
                 $found_usb = false;
                 $usbdevices = is_array($this->extra_data['usbdevices']) ? $this->extra_data['usbdevices'] : [$this->extra_data['usbdevices']];
                 foreach ($usbdevices as $usbdevice) {
                     /** @var \stdClass $usbdevice */
-                    $match_name = property_exists($usbdevice, 'name') && property_exists($val, 'name') && $usbdevice->name === $val->name;
-
-                    if ($match_name) {
+                    if (($usbdevice->name ?? null) === $val->name) {
                         $found_usb = $usbdevice;
                         break;
                     }
                 }
 
                 if ($found_usb) {
-                    if (property_exists($found_usb, 'vendorid') && property_exists($found_usb, 'productid')) {
-                        $manufacturer = $usb_vendor->getManufacturer($found_usb->vendorid);
-                        if ($manufacturer !== false) {
-                            $val->manufacturers_id = $manufacturer;
-                        }
-                        $product_name = $usb_vendor->getProductName($found_usb->vendorid, $found_usb->productid);
-                        if ($product_name !== false) {
-                            $val->designation = $product_name;
-                        }
+                    if ($this->applyUsbInfoFromDevice($val, $found_usb) && isset($val->designation)) {
                         $val->devicesoundcardmodels_id = $val->designation;
                     }
+                    $this->ignored['usbdevices'][$found_usb->name] = $found_usb->name;
                 }
             }
         }
