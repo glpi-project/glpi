@@ -272,6 +272,119 @@ class NetworkCardTest extends AbstractInventoryAsset
         }
     }
 
+    public function testDualPortNetworkCardMatchesPciWithSuffixedControllerCaption(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $ports = [];
+        foreach (['Ethernet' => '00:11:22:33:44:55', 'Ethernet 2' => '00:11:22:33:44:66'] as $name => $mac) {
+            $ports[] = (object) [
+                'description' => $name,
+                'model' => 'Broadcom NetXtreme Gigabit Ethernet',
+                'macaddr' => $mac,
+                'pciid' => '14E4:165F:05E5:1028',
+            ];
+        }
+        $controller = (object) [
+            'name' => 'NetXtreme BCM5720 Gigabit Ethernet PCIe',
+            'type' => 'Broadcom NetXtreme Gigabit Ethernet #2',
+            'vendorid' => '14E4',
+            'productid' => '165F',
+        ];
+        $asset = new NetworkCard($computer, $ports);
+        $asset->setExtraData(['controllers' => [
+            (object) [
+                'name' => 'Different controller using the same driver',
+                'type' => 'Broadcom NetXtreme Gigabit Ethernet',
+                'vendorid' => '14e4',
+                'productid' => '1657',
+            ],
+            $controller,
+        ]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertSame(['00:11:22:33:44:55', '00:11:22:33:44:66'], array_column($cards, 'mac_default'));
+        $this->assertSame([$controller->name, $controller->name], array_column($cards, 'designation'));
+        $this->assertSame([$controller->name => $controller->name], $asset->getIgnored('controllers'));
+        $this->assertObjectNotHasProperty('macaddr', $controller);
+    }
+
+    public function testNetworkCardWithAmbiguousControllerTypeUsesItsOwnPciId(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $asset = new NetworkCard($computer, [(object) [
+            'description' => 'Ethernet',
+            'model' => 'Shared driver name',
+            'macaddr' => '00:11:22:33:44:55',
+            'pciid' => '14E4:165F',
+        ]]);
+        $asset->setExtraData(['controllers' => [
+            (object) ['name' => 'First controller', 'type' => 'Shared driver name'],
+            (object) ['name' => 'Second controller', 'type' => 'Shared driver name'],
+        ]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame('NetXtreme BCM5720 Gigabit Ethernet PCIe', $cards[0]->designation);
+        $this->assertSame([], $asset->getIgnored('controllers'));
+    }
+
+    public static function conflictingControllerPciIdProvider(): iterable
+    {
+        yield 'contradicting vendor without a product' => [['vendorid' => '8086']];
+        yield 'contradicting product without a vendor' => [['productid' => '1657']];
+    }
+
+    #[DataProvider('conflictingControllerPciIdProvider')]
+    public function testNetworkCardRejectsControllerWithConflictingPartialPciId(array $controller_pci_id): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $asset = new NetworkCard($computer, [(object) [
+            'description' => 'Ethernet',
+            'model' => 'Shared driver name',
+            'macaddr' => '00:11:22:33:44:55',
+            'pciid' => '14E4:165F',
+        ]]);
+        $asset->setExtraData(['controllers' => [(object) ($controller_pci_id + [
+            'name' => 'Conflicting controller',
+            'type' => 'Shared driver name',
+        ])]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame('NetXtreme BCM5720 Gigabit Ethernet PCIe', $cards[0]->designation);
+        $this->assertSame([], $asset->getIgnored('controllers'));
+    }
+
+    public function testMatchedControllerWithoutProductIdProvidesCardDesignation(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $asset = new NetworkCard($computer, [(object) [
+            'description' => 'Ethernet adapter',
+            'macaddr' => '00:11:22:33:44:55',
+            'pciid' => '8086:156F',
+        ]]);
+        $asset->setExtraData(['controllers' => (object) [
+            'name' => 'Reported adapter',
+            'type' => 'Ethernet adapter',
+            'vendorid' => '8086',
+        ]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame('Intel Corporation', $cards[0]->manufacturers_id);
+        $this->assertSame('Reported adapter', $cards[0]->designation);
+        $this->assertSame('Reported adapter', $cards[0]->devicenetworkcardmodels_id);
+        $this->assertSame(['Reported adapter' => 'Reported adapter'], $asset->getIgnored('controllers'));
+    }
+
     public function testHandle()
     {
         $computer = getItemByTypeName('Computer', '_test_pc01');
@@ -728,7 +841,9 @@ class NetworkCardTest extends AbstractInventoryAsset
         $result = $asset->prepare();
 
         $this->assertIsArray($result);
-        $this->assertEmpty($result);
+        $this->assertCount(1, $result);
+        $this->assertSame(['44:85:00:2b:90:bc'], array_column($result, 'mac_default'));
+        $this->assertSame(['Wireless 8260' => 'Wireless 8260'], $asset->getIgnored('controllers'));
         $ports = $asset->getNetworkPorts();
         $this->assertIsArray($ports);
         $this->assertCount(5, $ports);
@@ -836,6 +951,7 @@ class NetworkCardTest extends AbstractInventoryAsset
         $card_1_id = $device_net->add([
             'designation' => '82540EM Gigabit Ethernet Controller',
             'manufacturers_id' => $manufacturers_id,
+            'devicenetworkcardmodels_id' => \Dropdown::importExternal('DeviceNetworkCardModel', '82540EM Gigabit Ethernet Controller'),
             'mac_default' => '08:00:27:16:9C:60',
             'entities_id'  => 0,
         ]);
@@ -852,6 +968,7 @@ class NetworkCardTest extends AbstractInventoryAsset
         $card_2_id = $device_net->add([
             'designation' => 'Ethernet Connection I219-LM',
             'manufacturers_id' => $manufacturers_id,
+            'devicenetworkcardmodels_id' => \Dropdown::importExternal('DeviceNetworkCardModel', 'Ethernet Connection I219-LM'),
             'mac_default' => '18:db:f2:29:99:35',
             'entities_id'  => 0,
         ]);
@@ -976,6 +1093,161 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertEquals('1', $network_port->fields['ifinternalstatus']);
         // but the connection is down
         $this->assertEquals('2', $network_port->fields['ifstatus']);
+    }
+
+    public function testInventoryUsbBluetooth()
+    {
+        $device_net = new \DeviceNetworkCard();
+        $item_net   = new \Item_DeviceNetworkCard();
+
+        $xml_source = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
+<REQUEST>
+  <CONTENT>
+    <NETWORKS>
+      <DESCRIPTION>Bluetooth Device (Personal Area Network)</DESCRIPTION>
+      <MACADDR>3C:0A:F3:8B:09:B8</MACADDR>
+      <MANUFACTURER>Realtek Semiconductor Corp.</MANUFACTURER>
+      <MODEL>Realtek Bluetooth Adapter</MODEL>
+      <PNPDEVICEID>BTH\\MS_BTHPAN\\6&amp;1aac2cac&amp;0&amp;2</PNPDEVICEID>
+      <SPEED>3</SPEED>
+      <STATUS>Down</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <USBDEVICES>
+      <CAPTION>Realtek Bluetooth Adapter</CAPTION>
+      <MANUFACTURER>Realtek Semiconductor Corp.</MANUFACTURER>
+      <NAME>Realtek Bluetooth Adapter</NAME>
+      <PRODUCTID>C829</PRODUCTID>
+      <SERIAL>00E04C000001</SERIAL>
+      <VENDORID>0BDA</VENDORID>
+    </USBDEVICES>
+    <HARDWARE>
+      <NAME>pc_usb_bt</NAME>
+    </HARDWARE>
+    <VERSIONCLIENT>FusionInventory-Agent_v2.3.19</VERSIONCLIENT>
+  </CONTENT>
+  <DEVICEID>test-usb-bt</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>";
+
+        $this->doInventory($xml_source, true);
+
+        $computer = new \Computer();
+        $this->assertTrue($computer->getFromDBByCrit(['name' => 'pc_usb_bt']));
+        $computers_id = $computer->fields['id'];
+
+        // The component must have been imported using the USB data
+        $cards = $item_net->find(['itemtype' => 'Computer', 'items_id' => $computers_id]);
+        $this->assertCount(1, $cards);
+
+        $card = current($cards);
+        $device_net->getFromDB($card['devicenetworkcards_id']);
+
+        $this->assertEquals('Realtek Bluetooth Adapter', $device_net->fields['designation']);
+        $this->assertEquals('3c:0a:f3:8b:09:b8', $card['mac']);
+    }
+
+    public function testPhysicalAndVirtualNetworkCardsFallback()
+    {
+        $xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
+<REQUEST>
+  <CONTENT>
+    <CONTROLLERS>
+      <CAPTION>NetXtreme BCM5720 Gigabit Ethernet PCIe</CAPTION>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <NAME>NetXtreme BCM5720 Gigabit Ethernet PCIe</NAME>
+      <PCISUBSYSTEMID>1028:05e5</PCISUBSYSTEMID>
+      <PRODUCTID>165f</PRODUCTID>
+      <TYPE>Broadcom NetXtreme Gigabit Ethernet</TYPE>
+      <VENDORID>14e4</VENDORID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet</DESCRIPTION>
+      <MACADDR>20:47:47:90:78:42</MACADDR>
+      <MANUFACTURER>Microsoft</MANUFACTURER>
+      <MODEL>Broadcom NetXtreme Gigabit Ethernet</MODEL>
+      <MTU>1500</MTU>
+      <PCIID>14E4:165F:05E5:1028</PCIID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet 2</DESCRIPTION>
+      <MACADDR>20:47:47:90:78:44</MACADDR>
+      <MANUFACTURER>Microsoft</MANUFACTURER>
+      <MODEL>Broadcom NetXtreme Gigabit Ethernet</MODEL>
+      <MTU>1500</MTU>
+      <PCIID>14E4:165F:05E5:1028</PCIID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>LoadBalance</DESCRIPTION>
+      <IPADDRESS>192.168.10.250</IPADDRESS>
+      <IPGATEWAY>192.168.10.254</IPGATEWAY>
+      <IPMASK>255.255.255.0</IPMASK>
+      <IPSUBNET>192.168.10.0</IPSUBNET>
+      <MACADDR>20:47:47:90:78:42</MACADDR>
+      <MANUFACTURER>Microsoft</MANUFACTURER>
+      <MODEL>Microsoft Network Adapter Multiplexor Driver</MODEL>
+      <MTU>1500</MTU>
+      <SPEED>2000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>1</VIRTUALDEV>
+    </NETWORKS>
+    <VERSIONCLIENT>FusionInventory-Inventory_v2.4.1</VERSIONCLIENT>
+  </CONTENT>
+  <DEVICEID>glpi-server.local-2023-11-22</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>";
+
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+
+        $converter = new Converter();
+        $data = $converter->convert($xml);
+        $json = json_decode($data);
+
+        $asset = new NetworkCard($computer, $json->content->networks);
+        $asset->setExtraData((array) $json->content);
+        $conf = new Conf();
+        $this->login();
+        $conf->saveConf(['component_networkcardvirtual' => 1]);
+        $this->logOut();
+        $asset->checkConf($conf);
+        $result = $asset->prepare();
+
+        $this->assertIsArray($result);
+        $this->assertCount(2, $result); // 2 physical network cards should be identified
+
+        // First component check
+        $this->assertEquals('NetXtreme BCM5720 Gigabit Ethernet PCIe', $result[0]->devicenetworkcardmodels_id);
+        $this->assertEquals('NetXtreme BCM5720 Gigabit Ethernet PCIe', $result[0]->designation);
+        $this->assertEquals('20:47:47:90:78:42', $result[0]->mac);
+
+        // Second component check
+        $this->assertEquals('NetXtreme BCM5720 Gigabit Ethernet PCIe', $result[1]->devicenetworkcardmodels_id);
+        $this->assertEquals('NetXtreme BCM5720 Gigabit Ethernet PCIe', $result[1]->designation);
+        $this->assertEquals('20:47:47:90:78:44', $result[1]->mac);
+
+        // The virtual LoadBalance adapter should be filtered out from the physical components
+        // but remain in ports.
+        $ports = $asset->getNetworkPorts();
+        $this->assertIsArray($ports);
+        $this->assertCount(3, $ports);
+        $this->assertArrayHasKey('Ethernet-20:47:47:90:78:42', $ports);
+        $this->assertArrayHasKey('Ethernet 2-20:47:47:90:78:44', $ports);
+        $this->assertArrayHasKey('LoadBalance-20:47:47:90:78:42', $ports);
+
+        // Check MAC Address mapping
+        $this->assertEquals('20:47:47:90:78:42', $ports['Ethernet-20:47:47:90:78:42']->mac);
+        $this->assertEquals('20:47:47:90:78:44', $ports['Ethernet 2-20:47:47:90:78:44']->mac);
+        $this->assertEquals('20:47:47:90:78:42', $ports['LoadBalance-20:47:47:90:78:42']->mac);
     }
 
     public function testComputerNetworkPortMetrics()
