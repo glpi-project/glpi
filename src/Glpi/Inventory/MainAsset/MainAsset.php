@@ -947,15 +947,6 @@ abstract class MainAsset extends InventoryAsset
             }
         }
 
-        //Ports are handled a different way on network equipments and printers
-        if (
-            !$this->item instanceof NetworkEquipment
-            && !$this->item instanceof Printer
-        ) {
-            if (!$this->isPartial() || count($this->ports)) {
-                $this->handlePorts();
-            }
-        }
 
         if (method_exists($this, 'isWirelessController') && $this->isWirelessController()) {
             if (property_exists($val, 'firmware') && $val->firmware instanceof stdClass) {
@@ -986,6 +977,15 @@ abstract class MainAsset extends InventoryAsset
 
         if (!($this->item instanceof RefusedEquipment)) {
             $this->handleAssets();
+        }
+
+        // SNMP assets (GenericNetworkAsset, GenericPrinterAsset and PDU)
+        // handle ports via Asset\NetworkPort during handleAssets(); non-SNMP assets (e.g. Computer)
+        // handle ports here after handleAssets() has created the network card components, so ports can link to them.
+        if (!$this instanceof \Glpi\Inventory\MainAsset\NetworkEquipment) {
+            if (!$this->isPartial() || count($this->ports)) {
+                $this->handlePorts();
+            }
         }
 
         $rulesmatched = new RuleMatchedLog();

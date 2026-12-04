@@ -306,13 +306,49 @@ class GenericNetworkAssetInventoryTest extends InventoryTestCase
         ]);
         $this->assertCount($expected_count, $iterator);
 
-        //first port on GenericAsset, last on std inventory
+        //first port on both GenericAsset and std inventory (since handlePorts is now correctly skipped for GenericAsset)
         $expecteds = [
             0 => [
+                'logical_number' => 83886080,
+                'name' => 'mgmt0',
+                'instantiation_type' => 'NetworkPortEthernet',
+                'mac' => '8c:60:4f:8d:ae:a1',
+                'ifmtu' => 1500,
+                'ifspeed' => 1000000000,
+                'ifinternalstatus' => '2',
+                'ifconnectionstatus' => 0,
+                'iflastchange' => '0.00 seconds',
+                'ifinbytes' => 1883240436,
+                'ifinerrors' => 0,
+                'ifoutbytes' => 0,
+                'ifouterrors' => 0,
+                'ifstatus' => '2',
+                'ifdescr' => 'mgmt0',
+                'ifalias' => null,
+                'portduplex' => '1',
+                'trunk' => 0,
+                'lastup' => null,
+            ],
+            163 => [
                 'logical_number' => 0,
                 'name' => 'Management',
                 'instantiation_type' => 'NetworkPortAggregate',
                 'mac' => '8c:60:4f:8d:ae:fc',
+                'ifmtu' => 0,
+                'ifspeed' => 0,
+                'ifinternalstatus' => null,
+                'ifconnectionstatus' => 0,
+                'iflastchange' => null,
+                'ifinbytes' => 0,
+                'ifinerrors' => 0,
+                'ifoutbytes' => 0,
+                'ifouterrors' => 0,
+                'ifstatus' => null,
+                'ifdescr' => null,
+                'ifalias' => null,
+                'portduplex' => null,
+                'trunk' => 0,
+                'lastup' => null,
             ],
         ];
 
@@ -324,9 +360,11 @@ class GenericNetworkAssetInventoryTest extends InventoryTestCase
         ];
 
         $i = 0;
+        $initial_port_ids = [];
         $netport = new \NetworkPort();
         foreach ($iterator as $port) {
             $ports_id = $port['id'];
+            $initial_port_ids[] = $ports_id;
             $this->assertTrue($netport->getFromDB($ports_id));
             $instantiation = $netport->getInstantiation();
             if ($port['instantiation_type'] === null) {
@@ -349,21 +387,6 @@ class GenericNetworkAssetInventoryTest extends InventoryTestCase
                     'is_recursive' => 0,
                     'is_deleted' => 0,
                     'is_dynamic' => 1,
-                    'ifmtu' => 0,
-                    'ifspeed' => 0,
-                    'ifinternalstatus' => null,
-                    'ifconnectionstatus' => 0,
-                    'iflastchange' => null,
-                    'ifinbytes' => 0,
-                    'ifinerrors' => 0,
-                    'ifoutbytes' => 0,
-                    'ifouterrors' => 0,
-                    'ifstatus' => null,
-                    'ifdescr' => null,
-                    'ifalias' => null,
-                    'portduplex' => null,
-                    'trunk' => 0,
-                    'lastup' => null,
                 ];
 
                 $this->assertIsArray($port);
@@ -456,6 +479,26 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
             $this->assertSame('Global import (by ip+ifdescr)', $unmanaged['name']);
             $this->assertSame(Request::INVENT_QUERY, $unmanaged['method']);
         }
+
+        // Re-run inventory and ensure existing port IDs are preserved (no delete+recreate)
+        $json = json_decode(file_get_contents(self::INV_FIXTURES . 'networkequipment_1.json'));
+        $json->itemtype = $classname;
+        $json->deviceid = 'a-network-deviceid';
+        $this->doInventory($json);
+
+        $re_iterator = $DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => \NetworkPort::getTable(),
+            'WHERE'  => [
+                'items_id' => $equipments_id,
+                'itemtype' => $classname,
+            ],
+            'ORDER'  => 'id',
+        ]);
+        $reinventoried_port_ids = array_column(iterator_to_array($re_iterator, false), 'id');
+        sort($initial_port_ids);
+        $this->assertCount($expected_count, $reinventoried_port_ids);
+        $this->assertSame($initial_port_ids, $reinventoried_port_ids);
     }
 
     /**

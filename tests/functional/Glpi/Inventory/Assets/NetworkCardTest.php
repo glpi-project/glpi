@@ -753,6 +753,147 @@ class NetworkCardTest extends AbstractInventoryAsset
         //TODO: check for created values in database
     }
 
+    public function testPhysicalAndVirtualNetworkCardsFallback()
+    {
+        $xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
+<REQUEST>
+  <CONTENT>
+    <CONTROLLERS>
+      <CAPTION>NetXtreme BCM5720 Gigabit Ethernet PCIe</CAPTION>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <NAME>NetXtreme BCM5720 Gigabit Ethernet PCIe</NAME>
+      <PCISUBSYSTEMID>1028:05e5</PCISUBSYSTEMID>
+      <PRODUCTID>165f</PRODUCTID>
+      <TYPE>Broadcom NetXtreme Gigabit Ethernet</TYPE>
+      <VENDORID>14e4</VENDORID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet</DESCRIPTION>
+      <MACADDR>20:47:47:90:78:42</MACADDR>
+      <MANUFACTURER>Microsoft</MANUFACTURER>
+      <MODEL>Broadcom NetXtreme Gigabit Ethernet</MODEL>
+      <MTU>1500</MTU>
+      <PCIID>14E4:165F:05E5:1028</PCIID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet 2</DESCRIPTION>
+      <MACADDR>20:47:47:90:78:44</MACADDR>
+      <MANUFACTURER>Microsoft</MANUFACTURER>
+      <MODEL>Broadcom NetXtreme Gigabit Ethernet</MODEL>
+      <MTU>1500</MTU>
+      <PCIID>14E4:165F:05E5:1028</PCIID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>LoadBalance</DESCRIPTION>
+      <IPADDRESS>192.168.10.250</IPADDRESS>
+      <IPGATEWAY>192.168.10.254</IPGATEWAY>
+      <IPMASK>255.255.255.0</IPMASK>
+      <IPSUBNET>192.168.10.0</IPSUBNET>
+      <MACADDR>20:47:47:90:78:42</MACADDR>
+      <MANUFACTURER>Microsoft</MANUFACTURER>
+      <MODEL>Microsoft Network Adapter Multiplexor Driver</MODEL>
+      <MTU>1500</MTU>
+      <SPEED>2000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>1</VIRTUALDEV>
+    </NETWORKS>
+    <VERSIONCLIENT>FusionInventory-Inventory_v2.4.1</VERSIONCLIENT>
+  </CONTENT>
+  <DEVICEID>glpi-server.local-2023-11-22</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>";
+
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+
+        $converter = new Converter();
+        $data = $converter->convert($xml);
+        $json = json_decode($data);
+
+        $asset = new NetworkCard($computer, $json->content->networks);
+        $asset->setExtraData((array) $json->content);
+        $conf = new Conf();
+        $this->login();
+        $conf->saveConf(['component_networkcardvirtual' => 1]);
+        $this->logOut();
+        $asset->checkConf($conf);
+        $result = $asset->prepare();
+
+        $this->assertIsArray($result);
+        $this->assertCount(2, $result); // 2 physical network cards should be identified
+
+        // First component check
+        $this->assertEquals('NetXtreme BCM5720 Gigabit Ethernet PCIe', $result[0]->designation);
+        $this->assertEquals('20:47:47:90:78:42', $result[0]->mac);
+
+        // Second component check
+        $this->assertEquals('NetXtreme BCM5720 Gigabit Ethernet PCIe', $result[1]->designation);
+        $this->assertEquals('20:47:47:90:78:44', $result[1]->mac);
+
+        // Matched controller must be marked ignored so Controller does not duplicate it
+        $this->assertSame(
+            ['NetXtreme BCM5720 Gigabit Ethernet PCIe' => 'NetXtreme BCM5720 Gigabit Ethernet PCIe'],
+            $asset->getIgnored('controllers')
+        );
+
+        // The virtual LoadBalance adapter should be filtered out from the physical components
+        // but remain in ports.
+        $ports = $asset->getNetworkPorts();
+        $this->assertIsArray($ports);
+        $this->assertCount(3, $ports);
+        $this->assertArrayHasKey('Ethernet-20:47:47:90:78:42', $ports);
+        $this->assertArrayHasKey('Ethernet 2-20:47:47:90:78:44', $ports);
+        $this->assertArrayHasKey('LoadBalance-20:47:47:90:78:42', $ports);
+
+        // Check MAC Address mapping
+        $this->assertEquals('20:47:47:90:78:42', $ports['Ethernet-20:47:47:90:78:42']->mac);
+        $this->assertEquals('20:47:47:90:78:44', $ports['Ethernet 2-20:47:47:90:78:44']->mac);
+        $this->assertEquals('20:47:47:90:78:42', $ports['LoadBalance-20:47:47:90:78:42']->mac);
+
+        // Check normalized speed (in Mbit/s) and MTU -> ifmtu mapping on prepared ports
+        $this->assertEquals(1000, $ports['Ethernet-20:47:47:90:78:42']->speed);
+        $this->assertEquals(1000, $ports['Ethernet 2-20:47:47:90:78:44']->speed);
+        $this->assertEquals(2000, $ports['LoadBalance-20:47:47:90:78:42']->speed);
+
+        $this->assertEquals(1500, $ports['Ethernet-20:47:47:90:78:42']->ifmtu);
+        $this->assertEquals(1500, $ports['Ethernet 2-20:47:47:90:78:44']->ifmtu);
+        $this->assertEquals(1500, $ports['LoadBalance-20:47:47:90:78:42']->ifmtu);
+
+        // Persist ports and check ifspeed (in bit/s) and ifmtu in database
+        $mainAsset = new Computer($computer, []);
+        $mainAsset->checkConf($conf);
+        $mainAsset->addNetworkPorts($ports);
+        $mainAsset->handlePorts($computer::class, $computer->fields['id']);
+
+        $networkport = new \NetworkPort();
+        foreach (
+            [
+                ['name' => 'Ethernet', 'mac' => '20:47:47:90:78:42', 'ifspeed' => 1_000_000_000, 'ifmtu' => 1500],
+                ['name' => 'Ethernet 2', 'mac' => '20:47:47:90:78:44', 'ifspeed' => 1_000_000_000, 'ifmtu' => 1500],
+                ['name' => 'LoadBalance', 'mac' => '20:47:47:90:78:42', 'ifspeed' => 2_000_000_000, 'ifmtu' => 1500],
+            ] as $expected_port
+        ) {
+            $this->assertTrue(
+                $networkport->getFromDBByCrit([
+                    'itemtype' => 'Computer',
+                    'items_id' => $computer->fields['id'],
+                    'name'     => $expected_port['name'],
+                    'mac'      => $expected_port['mac'],
+                ])
+            );
+            $this->assertSame($expected_port['ifspeed'], $networkport->fields['ifspeed']);
+            $this->assertSame($expected_port['ifmtu'], $networkport->fields['ifmtu']);
+        }
+    }
+
     public function testInventoryUpdate()
     {
         $computer = new \Computer();
@@ -1108,8 +1249,21 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertSame($expected_input2, $db_input2);
     }
 
-    public function testWifiNetworkPortMTUSpeed()
+    public static function wifiNetworkPortSpeedProvider(): array
     {
+        return [
+            'current agent speeds in Mbit/s' => [258, 258_000_000, 2500, 2_500_000_000],
+            'legacy agent speeds in bit/s' => [1_001_000, 1_001_000, 2_500_000, 2_500_000],
+        ];
+    }
+
+    #[DataProvider('wifiNetworkPortSpeedProvider')]
+    public function testWifiNetworkPortMTUSpeed(
+        int $initial_speed,
+        int $expected_initial_ifspeed,
+        int $updated_speed,
+        int $expected_updated_ifspeed
+    ): void {
         $networkport = new \NetworkPort();
         $networkport_wifi = new \NetworkPortWifi();
 
@@ -1121,7 +1275,7 @@ class NetworkCardTest extends AbstractInventoryAsset
               <MACADDR>12:dd:31:e6:c3:d7</MACADDR>
               <STATUS>up</STATUS>
               <TYPE>wifi</TYPE>
-              <SPEED>258</SPEED>
+              <SPEED>{$initial_speed}</SPEED>
               <MTU>1500</MTU>
             </NETWORKS>
           </CONTENT>
@@ -1155,7 +1309,7 @@ class NetworkCardTest extends AbstractInventoryAsset
         );
 
         $this->assertSame(1500, $networkport->fields['ifmtu']);
-        $this->assertSame(258000000, $networkport->fields['ifspeed']);
+        $this->assertSame($expected_initial_ifspeed, $networkport->fields['ifspeed']);
 
         // Test update of existing port (this was failing before we added ifmtu/ifspeed to $np_dyn_props)
         $xml_source2 = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
@@ -1166,7 +1320,7 @@ class NetworkCardTest extends AbstractInventoryAsset
               <MACADDR>12:dd:31:e6:c3:d7</MACADDR>
               <STATUS>up</STATUS>
               <TYPE>wifi</TYPE>
-              <SPEED>300</SPEED>
+              <SPEED>{$updated_speed}</SPEED>
               <MTU>9000</MTU>
             </NETWORKS>
           </CONTENT>
@@ -1192,6 +1346,493 @@ class NetworkCardTest extends AbstractInventoryAsset
         );
 
         $this->assertSame(9000, $networkport->fields['ifmtu']);
-        $this->assertSame(300000000, $networkport->fields['ifspeed']);
+        $this->assertSame($expected_updated_ifspeed, $networkport->fields['ifspeed']);
+    }
+
+    public function testInventoryUpdateModernAgent()
+    {
+        $computer = new \Computer();
+        $item_net = new \Item_DeviceNetworkCard();
+        $device_net = new \DeviceNetworkCard();
+
+        $xml_source = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
+<REQUEST>
+  <CONTENT>
+    <CONTROLLERS>
+      <CAPTION>NetXtreme BCM5720 Gigabit Ethernet PCIe</CAPTION>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <NAME>NetXtreme BCM5720 Gigabit Ethernet PCIe</NAME>
+      <PCISUBSYSTEMID>1028:05e5</PCISUBSYSTEMID>
+      <PRODUCTID>165f</PRODUCTID>
+      <TYPE>Broadcom NetXtreme Gigabit Ethernet</TYPE>
+      <VENDORID>14e4</VENDORID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet</DESCRIPTION>
+      <MACADDR>00:11:22:33:44:55</MACADDR>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <MODEL>Broadcom NetXtreme Gigabit Ethernet</MODEL>
+      <PCIID>14E4:165F:05E5:1028</PCIID>
+      <PNPDEVICEID>PCI\\VEN_14E4&amp;DEV_165F&amp;SUBSYS_05E51028&amp;REV_00\\000000112233445500</PNPDEVICEID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet 2</DESCRIPTION>
+      <MACADDR>00:11:22:33:44:66</MACADDR>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <MODEL>Broadcom NetXtreme Gigabit Ethernet</MODEL>
+      <PCIID>14E4:165F:05E5:1028</PCIID>
+      <PNPDEVICEID>PCI\\VEN_14E4&amp;DEV_165F&amp;SUBSYS_05E51028&amp;REV_00\\000000112233446601</PNPDEVICEID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>LoadBalance</DESCRIPTION>
+      <IPADDRESS>10.0.0.1</IPADDRESS>
+      <IPGATEWAY>10.0.0.254</IPGATEWAY>
+      <IPMASK>255.255.255.0</IPMASK>
+      <IPSUBNET>10.0.0.0</IPSUBNET>
+      <MACADDR>00:11:22:33:44:55</MACADDR>
+      <MANUFACTURER>Microsoft</MANUFACTURER>
+      <MODEL>Microsoft Network Adapter Multiplexor Driver</MODEL>
+      <PNPDEVICEID>COMPOSITEBUS\MS_IMPLAT_MP\{12345678-1234-5678-1234-123456789012}</PNPDEVICEID>
+      <SPEED>2000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>1</VIRTUALDEV>
+    </NETWORKS>
+    <HARDWARE>
+      <NAME>Server01</NAME>
+      <UUID>4C4C4544-0000-0000-0000-000000000000</UUID>
+    </HARDWARE>
+    <VERSIONCLIENT>GLPI-Agent_v1.7</VERSIONCLIENT>
+  </CONTENT>
+  <DEVICEID>test-server01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>";
+
+        $this->doInventory($xml_source, true);
+
+        $computers_id = $computer->getFromDBByCrit(['name' => 'Server01']);
+        $this->assertTrue($computers_id);
+        $computers_id = $computer->fields['id'];
+
+        // LoadBalance is discarded as a component in NetworkCard::prepare() because its description/model
+        // matches no controller in CONTROLLERS.
+        $cards = $item_net->find(['itemtype' => 'Computer', 'items_id' => $computers_id]);
+        $this->assertCount(2, $cards);
+
+        // Check if the designations were populated correctly based on model and controller matching
+        $cards_by_mac = [];
+        $device_cards = [];
+        foreach ($cards as $card) {
+            $cards_by_mac[$card['mac']] = $card['id'];
+            $device_net->getFromDB($card['devicenetworkcards_id']);
+            $device_cards[] = $device_net->fields['designation'];
+        }
+
+        $this->assertSame(
+            ['NetXtreme BCM5720 Gigabit Ethernet PCIe', 'NetXtreme BCM5720 Gigabit Ethernet PCIe'],
+            $device_cards
+        );
+
+        $item_control = new \Item_DeviceControl();
+        $this->assertCount(0, $item_control->find(['itemtype' => 'Computer', 'items_id' => $computers_id]));
+
+        // Ports must be linked to their Item_DeviceNetworkCard components on first inventory
+        $networkport = new \NetworkPort();
+        $networkport_ethernet = new \NetworkPortEthernet();
+        $initial_port_ids = [];
+        foreach (
+            [
+                'Ethernet'   => '00:11:22:33:44:55',
+                'Ethernet 2' => '00:11:22:33:44:66',
+            ] as $port_name => $mac
+        ) {
+            $this->assertTrue(
+                $networkport->getFromDBByCrit([
+                    'itemtype' => 'Computer',
+                    'items_id' => $computers_id,
+                    'name'     => $port_name,
+                    'mac'      => $mac,
+                ])
+            );
+            $initial_port_ids[$port_name] = $networkport->fields['id'];
+            $this->assertTrue(
+                $networkport_ethernet->getFromDBByCrit([
+                    'networkports_id' => $networkport->fields['id'],
+                ])
+            );
+            $this->assertGreaterThan(0, $networkport_ethernet->fields['items_devicenetworkcards_id']);
+            $this->assertSame($cards_by_mac[$mac], $networkport_ethernet->fields['items_devicenetworkcards_id']);
+        }
+
+        // Simulate a computer inventoried before this fix:
+        // generic "Network card item" designation and a duplicate dynamic controller entry
+        $legacy_device = new \DeviceNetworkCard();
+        $legacy_device_id = $legacy_device->add([
+            'designation' => 'Network card item',
+            'entities_id' => 0,
+        ]);
+        $this->assertGreaterThan(0, $legacy_device_id);
+
+        $legacy_card_ids = [];
+        foreach ($cards as $card) {
+            $legacy_card_ids[] = $card['id'];
+            $this->assertTrue(
+                $item_net->update([
+                    'id'                    => $card['id'],
+                    'devicenetworkcards_id' => $legacy_device_id,
+                ])
+            );
+        }
+
+        $device_control = new \DeviceControl();
+        $device_control_id = $device_control->add([
+            'designation' => 'NetXtreme BCM5720 Gigabit Ethernet PCIe',
+            'entities_id' => 0,
+        ]);
+        $this->assertGreaterThan(0, $device_control_id);
+        $this->assertGreaterThan(
+            0,
+            $item_control->add([
+                'itemtype'          => 'Computer',
+                'items_id'          => $computers_id,
+                'devicecontrols_id' => $device_control_id,
+                'is_dynamic'        => 1,
+            ])
+        );
+        $this->assertCount(1, $item_control->find(['itemtype' => 'Computer', 'items_id' => $computers_id]));
+
+        // Re-run inventory: duplicate controller must be removed, cards recreated with the proper
+        // designation (with no leftover legacy card rows), and ports re-linked to the new card IDs.
+        $this->doInventory($xml_source, true);
+
+        $this->assertCount(0, $item_control->find(['itemtype' => 'Computer', 'items_id' => $computers_id]));
+
+        foreach ($legacy_card_ids as $legacy_card_id) {
+            $this->assertFalse($item_net->getFromDB($legacy_card_id));
+        }
+
+        $upgraded_cards = $item_net->find(['itemtype' => 'Computer', 'items_id' => $computers_id]);
+        $this->assertCount(2, $upgraded_cards);
+
+        $upgraded_cards_by_mac = [];
+        $upgraded_device_cards = [];
+        foreach ($upgraded_cards as $card) {
+            $upgraded_cards_by_mac[$card['mac']] = $card['id'];
+            $device_net->getFromDB($card['devicenetworkcards_id']);
+            $upgraded_device_cards[] = $device_net->fields['designation'];
+        }
+
+        $this->assertSame(
+            ['NetXtreme BCM5720 Gigabit Ethernet PCIe', 'NetXtreme BCM5720 Gigabit Ethernet PCIe'],
+            $upgraded_device_cards
+        );
+
+        foreach (
+            [
+                'Ethernet'   => '00:11:22:33:44:55',
+                'Ethernet 2' => '00:11:22:33:44:66',
+            ] as $port_name => $mac
+        ) {
+            $this->assertTrue(
+                $networkport->getFromDBByCrit([
+                    'itemtype' => 'Computer',
+                    'items_id' => $computers_id,
+                    'name'     => $port_name,
+                    'mac'      => $mac,
+                ])
+            );
+            $this->assertSame($initial_port_ids[$port_name], $networkport->fields['id']);
+            $this->assertTrue(
+                $networkport_ethernet->getFromDBByCrit([
+                    'networkports_id' => $networkport->fields['id'],
+                ])
+            );
+            $this->assertSame($upgraded_cards_by_mac[$mac], $networkport_ethernet->fields['items_devicenetworkcards_id']);
+        }
+    }
+
+    public function testMultipleSameDriverFamilyNetworkCardsPciMatch(): void
+    {
+        $computer = new \Computer();
+        $item_net = new \Item_DeviceNetworkCard();
+        $device_net = new \DeviceNetworkCard();
+        $item_control = new \Item_DeviceControl();
+
+        $xml_source = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
+<REQUEST>
+  <CONTENT>
+    <CONTROLLERS>
+      <CAPTION>NetXtreme BCM5720 Gigabit Ethernet PCIe</CAPTION>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <NAME>NetXtreme BCM5720 Gigabit Ethernet PCIe</NAME>
+      <PCISUBSYSTEMID>1028:05e5</PCISUBSYSTEMID>
+      <PRODUCTID>165f</PRODUCTID>
+      <TYPE>Broadcom NetXtreme Gigabit Ethernet</TYPE>
+      <VENDORID>14e4</VENDORID>
+    </CONTROLLERS>
+    <CONTROLLERS>
+      <CAPTION>NetXtreme BCM5719 Gigabit Ethernet PCIe</CAPTION>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <NAME>NetXtreme BCM5719 Gigabit Ethernet PCIe</NAME>
+      <PCISUBSYSTEMID>1028:05e5</PCISUBSYSTEMID>
+      <PRODUCTID>1657</PRODUCTID>
+      <TYPE>Broadcom NetXtreme Gigabit Ethernet</TYPE>
+      <VENDORID>14e4</VENDORID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet</DESCRIPTION>
+      <MACADDR>00:11:22:33:44:77</MACADDR>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <MODEL>Broadcom NetXtreme Gigabit Ethernet</MODEL>
+      <PCIID>14E4:165F:05E5:1028</PCIID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet 2</DESCRIPTION>
+      <MACADDR>00:11:22:33:44:88</MACADDR>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <MODEL>Broadcom NetXtreme Gigabit Ethernet</MODEL>
+      <PCIID>14E4:1657:05E5:1028</PCIID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <HARDWARE>
+      <NAME>Server02</NAME>
+      <UUID>4C4C4544-0000-0000-0000-000000000002</UUID>
+    </HARDWARE>
+    <VERSIONCLIENT>GLPI-Agent_v1.7</VERSIONCLIENT>
+  </CONTENT>
+  <DEVICEID>test-server02</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>";
+
+        $this->doInventory($xml_source, true);
+
+        $this->assertTrue($computer->getFromDBByCrit(['name' => 'Server02']));
+        $computers_id = $computer->fields['id'];
+
+        $cards = $item_net->find(['itemtype' => 'Computer', 'items_id' => $computers_id]);
+        $this->assertCount(2, $cards);
+
+        $designations_by_mac = [];
+        foreach ($cards as $card) {
+            $this->assertTrue($device_net->getFromDB($card['devicenetworkcards_id']));
+            $designations_by_mac[$card['mac']] = $device_net->fields['designation'];
+        }
+
+        $this->assertSame([
+            '00:11:22:33:44:77' => 'NetXtreme BCM5720 Gigabit Ethernet PCIe',
+            '00:11:22:33:44:88' => 'NetXtreme BCM5719 Gigabit Ethernet PCIe',
+        ], $designations_by_mac);
+
+        $this->assertCount(0, $item_control->find(['itemtype' => 'Computer', 'items_id' => $computers_id]));
+    }
+
+    public function testWindowsPortRenamePreservesIdAndLinksNetworkCards(): void
+    {
+        $computer = new \Computer();
+        $item_net = new \Item_DeviceNetworkCard();
+        $device_net = new \DeviceNetworkCard();
+        $item_control = new \Item_DeviceControl();
+        $networkport = new \NetworkPort();
+        $networkport_ethernet = new \NetworkPortEthernet();
+
+        $xml_v118 = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
+<REQUEST>
+  <CONTENT>
+    <CONTROLLERS>
+      <CAPTION>NetXtreme BCM5720 Gigabit Ethernet PCIe</CAPTION>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <NAME>NetXtreme BCM5720 Gigabit Ethernet PCIe</NAME>
+      <PCISUBSYSTEMID>1028:05e5</PCISUBSYSTEMID>
+      <PRODUCTID>165f</PRODUCTID>
+      <TYPE>Broadcom NetXtreme Gigabit Ethernet</TYPE>
+      <VENDORID>14e4</VENDORID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>Broadcom NetXtreme Gigabit Ethernet</DESCRIPTION>
+      <MACADDR>00:11:22:33:55:11</MACADDR>
+      <PCIID>14E4:165F:05E5:1028</PCIID>
+      <PNPDEVICEID>PCI\\VEN_14E4&amp;DEV_165F&amp;SUBSYS_05E51028&amp;REV_00\\000000112233551100</PNPDEVICEID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>Broadcom NetXtreme Gigabit Ethernet #2</DESCRIPTION>
+      <MACADDR>00:11:22:33:55:22</MACADDR>
+      <PCIID>14E4:165F:05E5:1028</PCIID>
+      <PNPDEVICEID>PCI\\VEN_14E4&amp;DEV_165F&amp;SUBSYS_05E51028&amp;REV_00\\000000112233552201</PNPDEVICEID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>Microsoft Network Adapter Multiplexor Driver</DESCRIPTION>
+      <IPADDRESS>10.0.0.1</IPADDRESS>
+      <IPGATEWAY>10.0.0.254</IPGATEWAY>
+      <IPMASK>255.255.255.0</IPMASK>
+      <IPSUBNET>10.0.0.0</IPSUBNET>
+      <MACADDR>00:11:22:33:55:11</MACADDR>
+      <PNPDEVICEID>COMPOSITEBUS\MS_IMPLAT_MP\{12345678-1234-5678-1234-567890129999}</PNPDEVICEID>
+      <SPEED>2000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>1</VIRTUALDEV>
+    </NETWORKS>
+    <HARDWARE>
+      <NAME>ServerRename01</NAME>
+      <UUID>4C4C4544-0000-0000-0000-000000000099</UUID>
+    </HARDWARE>
+    <VERSIONCLIENT>GLPI-Agent_v1.18</VERSIONCLIENT>
+  </CONTENT>
+  <DEVICEID>test-server-rename01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>";
+
+        $this->doInventory($xml_v118, true);
+
+        $this->assertTrue($computer->getFromDBByCrit(['name' => 'ServerRename01']));
+        $computers_id = $computer->fields['id'];
+
+        $ports = $networkport->find(['itemtype' => 'Computer', 'items_id' => $computers_id]);
+        $this->assertCount(3, $ports);
+
+        $expected_renames = [
+            'Broadcom NetXtreme Gigabit Ethernet'          => 'Ethernet',
+            'Broadcom NetXtreme Gigabit Ethernet #2'       => 'Ethernet 2',
+            'Microsoft Network Adapter Multiplexor Driver' => 'LoadBalance',
+        ];
+        $initial_port_ids = [];
+        foreach ($ports as $port) {
+            $new_name = $expected_renames[$port['name']] ?? null;
+            $this->assertNotNull($new_name);
+            $initial_port_ids[$new_name] = $port['id'];
+        }
+        $this->assertCount(3, $initial_port_ids);
+
+        $xml_v121 = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
+<REQUEST>
+  <CONTENT>
+    <CONTROLLERS>
+      <CAPTION>NetXtreme BCM5720 Gigabit Ethernet PCIe</CAPTION>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <NAME>NetXtreme BCM5720 Gigabit Ethernet PCIe</NAME>
+      <PCISUBSYSTEMID>1028:05e5</PCISUBSYSTEMID>
+      <PRODUCTID>165f</PRODUCTID>
+      <TYPE>Broadcom NetXtreme Gigabit Ethernet</TYPE>
+      <VENDORID>14e4</VENDORID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet</DESCRIPTION>
+      <MACADDR>00:11:22:33:55:11</MACADDR>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <MODEL>Broadcom NetXtreme Gigabit Ethernet</MODEL>
+      <PCIID>14E4:165F:05E5:1028</PCIID>
+      <PNPDEVICEID>PCI\\VEN_14E4&amp;DEV_165F&amp;SUBSYS_05E51028&amp;REV_00\\000000112233551100</PNPDEVICEID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet 2</DESCRIPTION>
+      <MACADDR>00:11:22:33:55:22</MACADDR>
+      <MANUFACTURER>Broadcom Inc. and subsidiaries</MANUFACTURER>
+      <MODEL>Broadcom NetXtreme Gigabit Ethernet</MODEL>
+      <PCIID>14E4:165F:05E5:1028</PCIID>
+      <PNPDEVICEID>PCI\\VEN_14E4&amp;DEV_165F&amp;SUBSYS_05E51028&amp;REV_00\\000000112233552201</PNPDEVICEID>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>LoadBalance</DESCRIPTION>
+      <IPADDRESS>10.0.0.1</IPADDRESS>
+      <IPGATEWAY>10.0.0.254</IPGATEWAY>
+      <IPMASK>255.255.255.0</IPMASK>
+      <IPSUBNET>10.0.0.0</IPSUBNET>
+      <MACADDR>00:11:22:33:55:11</MACADDR>
+      <MANUFACTURER>Microsoft</MANUFACTURER>
+      <MODEL>Microsoft Network Adapter Multiplexor Driver</MODEL>
+      <PNPDEVICEID>COMPOSITEBUS\MS_IMPLAT_MP\{12345678-1234-5678-1234-567890129999}</PNPDEVICEID>
+      <SPEED>2000</SPEED>
+      <STATUS>Up</STATUS>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>1</VIRTUALDEV>
+    </NETWORKS>
+    <HARDWARE>
+      <NAME>ServerRename01</NAME>
+      <UUID>4C4C4544-0000-0000-0000-000000000099</UUID>
+    </HARDWARE>
+    <VERSIONCLIENT>GLPI-Agent_v1.21</VERSIONCLIENT>
+  </CONTENT>
+  <DEVICEID>test-server-rename01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>";
+
+        $this->doInventory($xml_v121, true);
+
+        $upgraded_ports = $networkport->find(['itemtype' => 'Computer', 'items_id' => $computers_id]);
+        $this->assertCount(3, $upgraded_ports);
+
+        $cards = $item_net->find(['itemtype' => 'Computer', 'items_id' => $computers_id]);
+        $this->assertCount(2, $cards);
+
+        $cards_by_mac = [];
+        $device_cards = [];
+        foreach ($cards as $card) {
+            $cards_by_mac[$card['mac']] = $card['id'];
+            $this->assertTrue($device_net->getFromDB($card['devicenetworkcards_id']));
+            $device_cards[] = $device_net->fields['designation'];
+        }
+        $this->assertSame(
+            ['NetXtreme BCM5720 Gigabit Ethernet PCIe', 'NetXtreme BCM5720 Gigabit Ethernet PCIe'],
+            $device_cards
+        );
+        $this->assertCount(0, $item_control->find(['itemtype' => 'Computer', 'items_id' => $computers_id]));
+
+        foreach (
+            [
+                'Ethernet'    => '00:11:22:33:55:11',
+                'Ethernet 2'  => '00:11:22:33:55:22',
+                'LoadBalance' => '00:11:22:33:55:11',
+            ] as $port_name => $mac
+        ) {
+            $this->assertTrue(
+                $networkport->getFromDBByCrit([
+                    'itemtype' => 'Computer',
+                    'items_id' => $computers_id,
+                    'name'     => $port_name,
+                    'mac'      => $mac,
+                ])
+            );
+            $this->assertSame($initial_port_ids[$port_name], $networkport->fields['id']);
+
+            if ($port_name !== 'LoadBalance') {
+                $this->assertTrue(
+                    $networkport_ethernet->getFromDBByCrit([
+                        'networkports_id' => $networkport->fields['id'],
+                    ])
+                );
+                $this->assertSame($cards_by_mac[$mac], $networkport_ethernet->fields['items_devicenetworkcards_id']);
+            }
+        }
     }
 }
