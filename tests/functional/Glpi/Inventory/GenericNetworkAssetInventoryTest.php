@@ -412,6 +412,8 @@ class GenericNetworkAssetInventoryTest extends InventoryTestCase
             }
         }
 
+        $this->assertSame([], $expecteds);
+
         //ports connections
         $connections = $DB->request(['FROM' => \NetworkPort_NetworkPort::getTable()]);
         $this->assertCount(5, $connections);
@@ -421,10 +423,12 @@ class GenericNetworkAssetInventoryTest extends InventoryTestCase
         $this->assertCount(5, $unmanageds);
 
         $expecteds = [
-            'sw2-mgmt-eqnx' => "Cisco IOS Software, C2960 Software (C2960-LANLITEK9-M), Version 12.2(50)SE5, RELEASE SOFTWARE (fc1)
-Technical Support: http://www.cisco.com/techsupport
-Copyright (c) 1986-2010 by Cisco Systems, Inc.
-Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
+            'sw2-mgmt-eqnx' => implode("\n", [
+                'Cisco IOS Software, C2960 Software (C2960-LANLITEK9-M), Version 12.2(50)SE5, RELEASE SOFTWARE (fc1)',
+                'Technical Support: http://www.cisco.com/techsupport',
+                'Copyright (c) 1986-2010 by Cisco Systems, Inc.',
+                'Compiled Tue 28-Sep-10 13:44 by prod_rel_team',
+            ]),
             'n9k-1-pa3' => 'Cisco Nexus Operating System (NX-OS) Software, Version 7.0(3)I7(6)',
             'n9k-2-pa3' => 'Cisco Nexus Operating System (NX-OS) Software, Version 7.0(3)I7(6)',
         ];
@@ -457,7 +461,6 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
             $this->assertSame(Request::INVENT_QUERY, $unmanaged['method']);
         }
 
-        $this->assertSame([], $expecteds);
         $json = json_decode(file_get_contents(self::INV_FIXTURES . 'networkequipment_1.json'));
         $json->itemtype = $classname;
         $json->deviceid = 'a-network-deviceid';

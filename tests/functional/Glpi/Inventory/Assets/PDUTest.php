@@ -41,6 +41,8 @@ use Glpi\Tests\AbstractInventoryAsset;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
+use function Safe\preg_replace;
+
 #[Group('single-thread')]
 
 class PDUTest extends AbstractInventoryAsset
@@ -863,7 +865,7 @@ class PDUTest extends AbstractInventoryAsset
 
         $interface_port_ids = array_keys(array_filter($updated_ports, static fn (array $port): bool => $port['name'] !== 'Management'));
         $this->assertCount(2, $interface_port_ids);
-        $xml_without_management_ip = str_replace("<IPS>\n            <IP>192.168.1.50</IP>\n          </IPS>", '', $xml, $count);
+        $xml_without_management_ip = preg_replace('~<IPS>\s*<IP>192\.168\.1\.50</IP>\s*</IPS>~', '', $xml, -1, $count);
         $this->assertSame(1, $count);
 
         $inventory = $this->doInventory($xml_without_management_ip, true);

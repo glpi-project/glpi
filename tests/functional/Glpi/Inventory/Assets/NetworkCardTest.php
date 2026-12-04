@@ -774,6 +774,7 @@ class NetworkCardTest extends AbstractInventoryAsset
         $inventory = $this->doInventory(<<<'XML'
             <REQUEST>
               <CONTENT>
+                <VERSIONCLIENT>GLPI-Agent_v1.16</VERSIONCLIENT>
                 <HARDWARE><NAME>NetworkCardLinkTest</NAME></HARDWARE>
                 <BIOS><SSN>network-card-link-test</SSN></BIOS>
                 <CONTROLLERS>
