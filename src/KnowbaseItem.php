@@ -2549,6 +2549,11 @@ TWIG, $twig_params);
                             "/\-/",
                         ];
                         $contains = preg_replace($search1, "", $params["contains"]);
+                        if ($short_word !== null) {
+                            // Drop the trailing punctuation (e.g. `TU.` is searched as `TU`),
+                            // but keep the other symbols as they may be meaningful (e.g. `C#`).
+                            $contains = rtrim(trim($contains), '.,;:!?');
+                        }
                         $like = ['LIKE', Search::makeTextSearchValue($contains)];
                         $like_fields = $numrows_search > 0 ? ['name'] : ['name', 'answer'];
                         $like_tables = ['glpi_knowbaseitems'];
