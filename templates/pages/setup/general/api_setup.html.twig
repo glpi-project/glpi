@@ -90,6 +90,13 @@
          copyable: true
       }) }}
       {{ fields.nullField() }}
+      {% if is_2fa_used and config['enable_api_login_credentials'] %}
+          {% if config['refuse_password_login_for_2fa_users'] %}
+              {{ alerts.alert_warning(__('Users using the 2FA will not be able to login with their credentials.'), [], true) }}
+          {% else %}
+              {{ alerts.alert_danger(__('The legacy API does not support the 2FA authentication. Therefore, enabling the login with credentials option is discouraged when the 2FA is active.'), [], true) }}
+          {% endif %}
+      {% endif %}
       {{ fields.sliderField('enable_api_login_credentials', config['enable_api_login_credentials'], __("Enable login with credentials"), {
          helper: __("Allow to login to API and get a session token with user credentials")
       }) }}

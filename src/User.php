@@ -44,6 +44,7 @@ use Glpi\DBAL\QueryValue;
 use Glpi\Exception\AuthenticationFailedException;
 use Glpi\Exception\ForgetPasswordException;
 use Glpi\Exception\PasswordTooWeakException;
+use Glpi\Features\AssignableItemInterface;
 use Glpi\Features\Clonable;
 use Glpi\Features\TreeBrowse;
 use Glpi\Features\TreeBrowseInterface;
@@ -397,14 +398,196 @@ class User extends CommonDBTM implements TreeBrowseInterface
     }
 
 
+    /**
+     * Get DB criteria for items linked to a user, directly or through groups.
+     *
+     * @param int  $users_id User ID
+     * @param bool $tech     false = used items, true = managed items
+     *
+     * @return array{field_user: 'users_id'|'users_id_tech', groups_ids: int[], criteria: array<string, mixed>}
+     */
+    private static function getItemsForUserCriteria(int $users_id, bool $tech): array
+    {
+        global $DB;
+
+        $field_user = $tech ? 'users_id_tech' : 'users_id';
+
+        $iterator = $DB->request([
+            'SELECT' => ['glpi_groups.id'],
+            'FROM'   => 'glpi_groups',
+            'LEFT JOIN' => [
+                'glpi_groups_users' => [
+                    'FKEY' => [
+                        'glpi_groups_users' => 'groups_id',
+                        'glpi_groups'       => 'id',
+                    ],
+                ],
+            ],
+            'WHERE' => ['glpi_groups_users.users_id' => $users_id],
+        ]);
+
+        $groups_ids = array_column(iterator_to_array($iterator), 'id');
+
+        $criteria = [$field_user => $users_id];
+
+        if (count($groups_ids) > 0) {
+            $criteria = [
+                'OR' => [
+                    $criteria,
+                    [
+                        Group_Item::getTable() . '.groups_id' => $groups_ids,
+                        Group_Item::getTable() . '.type'      => $tech
+                            ? Group_Item::GROUP_TYPE_TECH
+                            : Group_Item::GROUP_TYPE_NORMAL,
+                    ],
+                ],
+            ];
+        }
+
+        return [
+            'field_user' => $field_user,
+            'groups_ids' => $groups_ids,
+            'criteria'   => $criteria,
+        ];
+    }
+
+
+    /**
+     * Get shared query parameters for items linked to a user.
+     *
+     * @param CommonDBTM $item
+     * @param array{field_user: 'users_id'|'users_id_tech', groups_ids: int[], criteria: array<string, mixed>} $user_criteria
+     * @param int[]      $target_entities
+     *
+     * @return array<string, mixed>
+     */
+    private static function getItemsForUserQueryParams(
+        CommonDBTM $item,
+        array $user_criteria,
+        array $target_entities
+    ): array {
+        $table = $item::getTable();
+
+        $where = [$user_criteria['criteria']];
+
+        $system_criteria = $item::getSystemSQLCriteria();
+        if (count($system_criteria) > 0) {
+            $where[] = $system_criteria;
+        }
+
+        // Restrict to entities available to the current viewer and to the target user's entities.
+        $viewer_entity_criteria = getEntitiesRestrictCriteria($table, '', '', $item->maybeRecursive());
+        if (count($viewer_entity_criteria) > 0) {
+            $where[] = $viewer_entity_criteria;
+        }
+
+        $target_entity_criteria = getEntitiesRestrictCriteria($table, 'entities_id', $target_entities);
+        if (count($target_entity_criteria) > 0) {
+            $where[] = $target_entity_criteria;
+        }
+
+        if ($item instanceof AssignableItemInterface) {
+            $where[] = $item::getAssignableVisiblityCriteria();
+        }
+
+        if ($item->maybeTemplate()) {
+            $where[] = ['is_template' => 0];
+        }
+
+        if ($item->maybeDeleted()) {
+            $where[] = ['is_deleted' => 0];
+        }
+
+        return [
+            'FROM' => $table,
+            'LEFT JOIN' => [
+                Group_Item::getTable() => [
+                    'FKEY' => [
+                        $table => 'id',
+                        Group_Item::getTable() => 'items_id',
+                        [
+                            'AND' => [
+                                Group_Item::getTable() . '.itemtype' => $item::class,
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            'WHERE' => ['AND' => $where],
+        ];
+    }
+
+
+    /**
+     * Count items linked to a user.
+     *
+     * @param int  $users_id User ID
+     * @param bool $tech     false = used items, true = managed items
+     *
+     * @return int
+     */
+    public static function countItemsForUser(int $users_id, bool $tech): int
+    {
+        global $CFG_GLPI, $DB;
+
+        $user = new self();
+        if (!$user->getFromDB($users_id)) {
+            return 0;
+        }
+
+        $user_criteria = self::getItemsForUserCriteria($users_id, $tech);
+        $target_entities = $user->getEntities();
+        $count = 0;
+
+        foreach ($CFG_GLPI['assignable_types'] as $itemtype) {
+            if (!class_exists($itemtype)) {
+                continue;
+            }
+
+            $item = getItemForItemtype($itemtype);
+            if (!$item || !$item::canView()) {
+                continue;
+            }
+
+            $table = $itemtype::getTable();
+
+            if (!$DB->fieldExists($table, $user_criteria['field_user'])) {
+                continue;
+            }
+
+            $query = [
+                'SELECT' => [
+                    'COUNT DISTINCT' => "$table.id AS cpt",
+                ],
+            ] + self::getItemsForUserQueryParams(
+                $item,
+                $user_criteria,
+                $target_entities
+            );
+
+            $count += $DB->request($query)->current()['cpt'];
+        }
+
+        return $count;
+    }
+
+
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
     {
 
         switch ($item::class) {
             case self::class:
-                $ong    = [];
-                $ong[1] = self::createTabEntry(__('Used items'), 0, $item::class, 'ti ti-package');
-                $ong[2] = self::createTabEntry(__('Managed items'), 0, $item::class, 'ti ti-package');
+                $nb_used = 0;
+                $nb_managed = 0;
+
+                if ($_SESSION['glpishow_count_on_tabs']) {
+                    $nb_used = self::countItemsForUser($item->getID(), false);
+                    $nb_managed = self::countItemsForUser($item->getID(), true);
+                }
+
+                $ong = [];
+                $ong[1] = self::createTabEntry(__('Used items'), $nb_used, $item::class, 'ti ti-package');
+                $ong[2] = self::createTabEntry(__('Managed items'), $nb_managed, $item::class, 'ti ti-augmented-reality-2');
 
                 if (
                     $item->fields['authtype'] === Auth::LDAP
@@ -1047,6 +1230,36 @@ class User extends CommonDBTM implements TreeBrowseInterface
             unset($input['use_mode']);
         }
 
+        // Restrict the requested authorization scope to the creator's own entities.
+        // Done on the raw input so that authorizations granted afterwards by right
+        // rules, which may legitimately target any entity, are left untouched.
+        if (
+            Session::getLoginUserID() !== false
+            && !Session::isCron()
+            && !Session::isInventory()
+            && !Session::isRightChecksDisabled()
+        ) {
+            // Normalize first: the checked value must be the stored value.
+            if (isset($input['_entities_id'])) {
+                $input['_entities_id'] = (int) $input['_entities_id'];
+            }
+            if (isset($input['_is_recursive'])) {
+                $input['_is_recursive'] = (int) (bool) $input['_is_recursive'];
+            }
+            $entity = $input['_entities_id'] ?? (int) (Session::getActiveEntity());
+            if (
+                (isset($input['_entities_id']) && !Session::haveAccessToEntity($entity))
+                || (!empty($input['_is_recursive']) && !Session::haveRecursiveAccessToEntity($entity))
+            ) {
+                Session::addMessageAfterRedirect(
+                    __s("You don't have permission to perform this action."),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
+        }
+
         return $input;
     }
 
@@ -1100,6 +1313,24 @@ class User extends CommonDBTM implements TreeBrowseInterface
                 // Default right as dynamic. If dynamic rights are set it will disappear.
                 $affectation['is_dynamic'] = 1;
                 $affectation['is_default_profile'] = 1;
+
+                // The default profile is granted on behalf of the creating user:
+                // it must not have more rights than their own.
+                if (
+                    $profile
+                    && Session::getLoginUserID() !== false
+                    && !Session::isCron()
+                    && !Session::isInventory()
+                    && !Session::isRightChecksDisabled()
+                    && !Profile::currentUserHaveMoreRightThan([$profile])
+                ) {
+                    Session::addMessageAfterRedirect(
+                        __s('The default profile has more rights than yours, it has not been assigned.'),
+                        false,
+                        WARNING
+                    );
+                    $profile = 0;
+                }
             }
 
             if ($profile) {
@@ -1405,6 +1636,35 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     );
                     return false;
                 }
+            }
+        } elseif (Session::getLoginUserID() !== false && $this->must_process_ruleright !== true) {
+            // Security checks to prevent a user to bypass the 2FA enforcement of their own account
+            // without having the rights to manage it.
+            // They are not done when the update results from an authentication process (e.g. LDAP synchronisation at login).
+            $protected_input_keys = [];
+            if (!Session::haveRight(self::$rightname, self::UPDATEAUTHENT)) {
+                $protected_input_keys[] = '2fa_unenforced';
+            }
+            $ignored_fields = [];
+            foreach ($protected_input_keys as $input_key) {
+                if (
+                    array_key_exists($input_key, $input)
+                    && !$this->isSameScalarValue($input[$input_key], $this->getField($input_key))
+                ) {
+                    $ignored_fields[] = $input_key;
+                }
+                unset($input[$input_key]);
+            }
+            if ($ignored_fields !== []) {
+                Session::addMessageAfterRedirect(
+                    sprintf(
+                        __s('You are not allowed to update the following fields: %s'),
+                        htmlescape(implode(', ', $ignored_fields))
+                    ),
+                    false,
+                    ERROR
+                );
+                return false;
             }
         }
 
@@ -3648,7 +3908,10 @@ HTML;
                     $status = MassiveAction::ACTION_OK;
                     foreach ($emails as $email) {
                         // Delete each emails found
-                        if (!(new UserEmail())->delete(['id' => $email['id']])) {
+                        $useremail = new UserEmail();
+                        if (!$useremail->can($email['id'], PURGE)) {
+                            $status = MassiveAction::ACTION_NORIGHT;
+                        } elseif (!$useremail->delete(['id' => $email['id']])) {
                             $status = MassiveAction::ACTION_KO;
                         }
                     }
@@ -5269,51 +5532,10 @@ HTML;
             'users'       => [],
         ];
 
-        if ($tech) {
-            $field_user  = 'users_id_tech';
-        } else {
-            $field_user  = 'users_id';
-        }
+        $user_criteria = self::getItemsForUserCriteria($ID, $tech);
+        $field_user = $user_criteria['field_user'];
 
-        $groups      = [];
-
-        $iterator = $DB->request([
-            'SELECT'    => [
-                'glpi_groups.id',
-                'glpi_groups.name',
-            ],
-            'FROM'      => 'glpi_groups',
-            'LEFT JOIN' => [
-                'glpi_groups_users' => [
-                    'FKEY' => [
-                        'glpi_groups_users'  => 'groups_id',
-                        'glpi_groups'        => 'id',
-                    ],
-                ],
-            ],
-            'WHERE'     => ['glpi_groups_users.users_id' => $ID],
-        ]);
         $number = 0;
-
-        $criteria = [
-            $field_user => $ID,
-        ];
-        if ($iterator->count() > 0) {
-            $groups_ids = [];
-            foreach ($iterator as $data) {
-                $groups_ids[] = $data['id'];
-                $groups[$data["id"]] = $data["name"];
-            }
-            $criteria = [
-                'OR' => [
-                    $criteria,
-                    [
-                        Group_Item::getTable() . '.groups_id' => $groups_ids,
-                        Group_Item::getTable() . '.type' => $tech ? Group_Item::GROUP_TYPE_TECH : Group_Item::GROUP_TYPE_NORMAL,
-                    ],
-                ],
-            ];
-        }
 
         $is_filtered = count($get_filters) > 0;
 
@@ -5407,43 +5629,24 @@ HTML;
 
                 $target_entities = count($filters['entity']) > 0 ? $filters['entity'] : $this->getEntities();
 
-                $where = ['entities_id' => $target_entities] + $criteria + $item::getSystemSQLCriteria();
-                if (count($item_criteria) > 0) {
-                    $where[] = $item_criteria;
-                }
-
-                $iterator_params = [
-                    'SELECT'  => [
-                        "$itemtable.*",
-                        QueryFunction::groupConcat(
-                            expression: new QueryIdentifier($relation_table . '.groups_id'),
-                            distinct: true,
-                            alias: 'groups_ids'
-                        ),
-                        new QueryExpression(new QueryValue($itemtype), 'itemtype'),
-                    ],
-                    'FROM'    => $itemtable,
-                    'LEFT JOIN' => [
-                        Group_Item::getTable() => [
-                            'FKEY' => [
-                                $itemtable => 'id',
-                                Group_Item::getTable() => 'items_id', [
-                                    'AND' => [
-                                        Group_Item::getTable() . '.itemtype' => $itemtype,
-                                    ],
-                                ],
-                            ],
-                        ],
-                    ],
-                    'WHERE'   => $where,
-                    'GROUPBY' => "$itemtable.id",
+                $iterator_params = self::getItemsForUserQueryParams(
+                    $item,
+                    $user_criteria,
+                    $target_entities
+                );
+                $iterator_params['SELECT'] = [
+                    "$itemtable.*",
+                    QueryFunction::groupConcat(
+                        expression: new QueryIdentifier($relation_table . '.groups_id'),
+                        distinct: true,
+                        alias: 'groups_ids'
+                    ),
+                    new QueryExpression(new QueryValue($itemtype), 'itemtype'),
                 ];
+                $iterator_params['GROUPBY'] = "$itemtable.id";
 
-                if ($item->maybeTemplate()) {
-                    $iterator_params['WHERE']['is_template'] = 0;
-                }
-                if ($item->maybeDeleted()) {
-                    $iterator_params['WHERE']['is_deleted'] = 0;
+                if (count($item_criteria) > 0) {
+                    $iterator_params['WHERE']['AND'][] = $item_criteria;
                 }
 
                 $item_iterator = $DB->request($iterator_params);
@@ -7645,6 +7848,12 @@ HTML;
                 ERROR
             );
             unset($input['pdffont']);
+        }
+
+        if ($this->must_process_ruleright !== true) {
+            // `_ldap_rules` and `_groups` carry the result of the authorization rules and of the directory groups lookup.
+            // They must only be accepted when set by these processes, never from a user input.
+            unset($input['_ldap_rules'], $input['_groups']);
         }
 
         return $input;

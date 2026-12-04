@@ -421,6 +421,7 @@ $empty_data_builder = new class {
             'must_unsanitize_db_data' => 0,
             'login_history_retention_days' => 90,
             'root_knowbaseitems_id' => self::KB_ROOT_ARTICLE,
+            'refuse_password_login_for_2fa_users' => 1,
         ];
 
         $tables['glpi_configs'] = [];
@@ -1045,6 +1046,18 @@ $empty_data_builder = new class {
                 'id' => 53,
                 'itemtype' => DataAndPrivacyConfig::class,
                 'name' => 'purgesessionhistory',
+                'frequency' => DAY_TIMESTAMP,
+                'param' => null,
+                'state' => CronTask::STATE_WAITING,
+                'mode' => CronTask::MODE_EXTERNAL,
+                'lastrun' => null,
+                'logs_lifetime' => 30,
+                'hourmin' => 0,
+                'hourmax' => 24,
+            ], [
+                'id' => 54,
+                'itemtype' => UnreadItem::class,
+                'name' => 'cleanolditems',
                 'frequency' => DAY_TIMESTAMP,
                 'param' => null,
                 'state' => CronTask::STATE_WAITING,
@@ -2557,6 +2570,12 @@ $empty_data_builder = new class {
                 'enable_helpdesk_service_catalog' => 1,
                 'expand_service_catalog' => 0,
                 'service_catalog_default_sort_strategy' => 'popularity',
+                'unread_items_mode' => 1,
+                'unread_items_actor_types' => json_encode([
+                    CommonITILActor::REQUESTER,
+                    CommonITILActor::ASSIGN,
+                    CommonITILActor::OBSERVER,
+                ]),
             ],
         ];
 

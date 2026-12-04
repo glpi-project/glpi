@@ -479,6 +479,33 @@ HTML;
         $this->assertSame($expected_comments, $ret);
     }
 
+    public static function locationAddressCommentProvider(): iterable
+    {
+        $full = ['address' => '1 rue X', 'postcode' => '75001', 'town' => 'Paris', 'country' => 'France'];
+
+        yield 'full address' => [$full, "1 rue X<br />\n75001 - Paris - France"];
+        yield 'postcode only' => [['postcode' => '75001'], '75001'];
+        yield 'address and postcode' => [['address' => '1 rue X', 'postcode' => '75001'], "1 rue X<br />\n75001"];
+        yield 'postcode and town' => [['postcode' => '75001', 'town' => 'Paris'], '75001 - Paris'];
+        yield 'without postcode' => [['address' => '1 rue X', 'town' => 'Paris', 'country' => 'France'], "1 rue X<br />\nParis - France"];
+        yield 'postcode and country' => [['postcode' => '75001', 'country' => 'France'], '75001 - France'];
+    }
+
+    #[DataProvider('locationAddressCommentProvider')]
+    public function testLocationAddressComment(array $fields, string $expected_address): void
+    {
+        $location = $this->createItem(Location::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ] + $fields);
+
+        $ret = Dropdown::getDropdownComments('glpi_locations', $location->getID());
+        $this->assertStringContainsString(
+            '<span class="b">Address: </span>' . $expected_address . '<br />',
+            $ret
+        );
+    }
+
     public function testEmptyDropdownComments(): void
     {
         $item = $this->createItem(
@@ -2498,9 +2525,8 @@ HTML;
 
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2514,9 +2540,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = READ_ASSIGNED;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2529,9 +2554,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = READ_OWNED;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2545,9 +2569,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = 0;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
         $this->assertNotContains(__FUNCTION__ . '1', array_column($results, 'text'));

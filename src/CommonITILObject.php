@@ -2817,8 +2817,6 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 if (isset($this->fields['slas_id_ttr']) && ($this->fields['slas_id_ttr'] > 0)) {
                     SLA::deleteLevelsToDo($this);
                 }
-
-                OLA::deleteLevelsToDo($this);
             }
         }
 
@@ -3216,7 +3214,16 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             && count($this->input['_documents_id'])
         ) {
             $docitem = new Document_Item();
+            $document = new Document();
             foreach ($this->input['_documents_id'] as $docID) {
+                // only link a document the current user can already view.
+                if (
+                    !Session::isRightChecksDisabled()
+                    && !Session::isCron()
+                    && (!$document->getFromDB((int) $docID) || !$document->canViewFile())
+                ) {
+                    continue;
+                }
                 $docitem->add(['documents_id' => $docID,
                     '_do_notif'    => false,
                     'itemtype'     => static::class,

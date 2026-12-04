@@ -121,3 +121,32 @@ test('Survey options change by type and rate', async ({ page, profile }) => {
     await expect.soft(entity_page.valid_tags_text).toBeVisible();
     await expect.soft(entity_page.url_input).toBeVisible();
 });
+
+test('Unread items actors are only shown for the per user mode', async ({ page, profile, api }) => {
+    await profile.set(Profiles.SuperAdmin);
+    const entity_page = new EntityPage(page);
+
+    const id = await api.createItem('Entity', {
+        'name': `Test entity ${crypto.randomUUID()}`,
+        'entities_id': getWorkerEntityId(),
+    });
+    await entity_page.goto(id, EntityPageTabs.Assistance);
+
+    // Inherited mode: actors are not editable
+    await expect(entity_page.unread_items_mode_dropdown)
+        .toHaveText('Inheritance of the parent entity')
+    ;
+    await expect(entity_page.unread_items_actor_types_dropdown).toBeHidden();
+
+    // Per user mode: actors can be selected and are saved
+    await entity_page.doSetDropdownValue(entity_page.unread_items_mode_dropdown, 'Per user');
+    await expect(entity_page.unread_items_actor_types_dropdown).toBeVisible();
+    await entity_page.doSetDropdownValue(entity_page.unread_items_actor_types_dropdown, 'Observer', true, false);
+    await entity_page.save_button.click();
+    await expect(entity_page.unread_items_mode_dropdown).toHaveText('Per user');
+    await expect(entity_page.unread_items_actor_types_dropdown).toContainText('Observer');
+
+    // Global mode: actors are not used
+    await entity_page.doSetDropdownValue(entity_page.unread_items_mode_dropdown, 'Global');
+    await expect(entity_page.unread_items_actor_types_dropdown).toBeHidden();
+});

@@ -1118,6 +1118,14 @@ class CommonDBTM extends CommonGLPI
             $note->cleanDBonItemDelete(static::class, $this->fields['id']);
         }
 
+        if (
+            $this instanceof User
+            || in_array(static::class, $CFG_GLPI['unread_types'], true)
+            || in_array(static::class, $CFG_GLPI['unread_parent_types'], true)
+        ) {
+            UnreadItem::cleanForItem($this);
+        }
+
         if (in_array(static::class, $CFG_GLPI['ticket_types'], true)) {
             // Clean ticket open against the item
             $job         = new Ticket();
@@ -1496,7 +1504,7 @@ class CommonDBTM extends CommonGLPI
 
         $label = $this->getNameID(['complete' => $p['complete'], 'additional' => $p['additional']]);
 
-        $comment = $p['comments']
+        $comment = $p['comments'] && $this->can($this->fields['id'], READ)
             ? $this->getComments()
             : '';
 
@@ -1507,7 +1515,6 @@ class CommonDBTM extends CommonGLPI
         $link_title = $link_url !== ''
             ? $this->getName(['complete' => true])
             : '';
-
 
         $icon = $p['icon']
             ? static::getIcon()

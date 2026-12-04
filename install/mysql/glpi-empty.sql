@@ -3016,6 +3016,8 @@ CREATE TABLE `glpi_entities` (
   `enable_helpdesk_service_catalog` tinyint NOT NULL DEFAULT '-2',
   `expand_service_catalog` tinyint NOT NULL DEFAULT '-2',
   `service_catalog_default_sort_strategy` varchar(255) NOT NULL DEFAULT '-2',
+  `unread_items_mode` tinyint NOT NULL DEFAULT '-2',
+  `unread_items_actor_types` text,
   PRIMARY KEY (`id`),
   UNIQUE KEY `unicity` (`entities_id`,`name`),
   KEY `name` (`name`),
@@ -4048,7 +4050,7 @@ CREATE TABLE `glpi_items_processes` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
   `itemtype` varchar(255) DEFAULT NULL,
   `items_id` int unsigned NOT NULL DEFAULT '0',
-  `cmd` text,
+  `cmd` longtext,
   `cpuusage` float NOT NULL DEFAULT '0',
   `memusage` float NOT NULL DEFAULT '0',
   `pid` int NOT NULL DEFAULT '1',
@@ -7265,14 +7267,14 @@ CREATE TABLE `glpi_states` (
   `date_mod` timestamp NULL DEFAULT NULL,
   `date_creation` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unicity` (`states_id`,`name`),
+  UNIQUE KEY `unicity` (`entities_id`,`states_id`,`name`),
   KEY `name` (`name`),
-  KEY `entities_id` (`entities_id`),
   KEY `is_recursive` (`is_recursive`),
   KEY `is_helpdesk_visible` (`is_helpdesk_visible`),
   KEY `date_mod` (`date_mod`),
   KEY `date_creation` (`date_creation`),
-  KEY `level` (`level`)
+  KEY `level` (`level`),
+  KEY `states_id` (`states_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 
 DROP TABLE IF EXISTS glpi_dropdownvisibilities;
@@ -10635,6 +10637,27 @@ CREATE TABLE `glpi_users_sessionhistories` (
     KEY `users_id` (`users_id`, `logged_in_at` DESC),
     KEY `users_id_revoked_by` (`users_id_revoked_by`),
     KEY `logged_out_at` (`logged_out_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
+DROP TABLE IF EXISTS `glpi_unreaditems`;
+CREATE TABLE `glpi_unreaditems` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `users_id` int unsigned NOT NULL DEFAULT '0',
+  `itemtype_parent` varchar(255) NOT NULL,
+  `items_id_parent` int unsigned NOT NULL DEFAULT '0',
+  `itemtype` varchar(255) NOT NULL,
+  `items_id` int unsigned NOT NULL DEFAULT '0',
+  `date` timestamp NULL DEFAULT NULL,
+  `flags` int unsigned NOT NULL DEFAULT '0',
+  `is_read` tinyint NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `users_id` (`users_id`),
+  KEY `item` (`itemtype`,`items_id`),
+  KEY `items_id` (`items_id`),
+  KEY `item_parent` (`itemtype_parent`,`items_id_parent`),
+  KEY `items_id_parent` (`items_id_parent`),
+  KEY `is_read` (`is_read`),
+  KEY `date` (`date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 
 SET FOREIGN_KEY_CHECKS=1;

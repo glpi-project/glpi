@@ -95,8 +95,6 @@ final class PermissionDropdownController extends AbstractController
             Entity::class => [
                 'value'       => \Session::getActiveEntity(),
                 'name'        => 'entities_id',
-                'entity'      => $request->request->get('entity', -1),
-                'entity_sons' => $request->request->getBoolean('is_recursive'),
                 'width'       => '100%',
                 'aria_label'  => Entity::getTypeName(1),
             ],
