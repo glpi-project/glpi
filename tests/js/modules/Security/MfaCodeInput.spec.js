@@ -96,6 +96,13 @@ describe('MfaCodeInput', () => {
         expect(onSubmit).not.toHaveBeenCalled();
     });
 
+    test('a multi-digit input event fills every field and focuses the last', () => {
+        const { inputs } = setup();
+        type(inputs[0], '123456');
+        expect(inputs.map((i) => i.value).join('')).toBe('123456');
+        expect(document.activeElement).toBe(inputs[5]);
+    });
+
     test('non-numeric input is ignored and focus does not advance', () => {
         const { inputs } = setup();
         type(inputs[0], 'a');

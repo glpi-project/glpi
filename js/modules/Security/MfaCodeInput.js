@@ -71,7 +71,12 @@ export class MfaCodeInput
     #onInput(index)
     {
         const input = this.#inputs[index];
-        input.value = input.value.replace(/\D/g, '').slice(0, 1);
+        const digits = input.value.replace(/\D/g, '');
+        if (digits.length > 1) {
+            this.#fill(digits);
+            return;
+        }
+        input.value = digits.slice(0, 1);
         if (input.value !== '' && index < this.#inputs.length - 1) {
             this.#inputs[index + 1].focus();
         }
@@ -105,10 +110,16 @@ export class MfaCodeInput
     {
         e.preventDefault();
         const pasted = e.clipboardData?.getData('text') ?? '';
-        const digits = pasted.replace(/\D/g, '').slice(0, this.#inputs.length);
+        const digits = pasted.replace(/\D/g, '');
         if (digits === '') {
             return;
         }
+        this.#fill(digits);
+    }
+
+    #fill(digits)
+    {
+        digits = digits.slice(0, this.#inputs.length);
         this.#inputs.forEach((input, i) => {
             input.value = digits[i] ?? '';
         });
