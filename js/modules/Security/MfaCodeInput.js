@@ -62,16 +62,26 @@ export class MfaCodeInput
     {
         this.#inputs = [...container.querySelectorAll('input')];
         this.#inputs.forEach((input, index) => {
-            input.addEventListener('input', () => this.#onInput(index));
+            input.addEventListener('input', (e) => this.#onInput(e, index));
             input.addEventListener('keydown', (e) => this.#onKeydown(e, index));
             input.addEventListener('paste', (e) => this.#onPaste(e));
         });
     }
 
-    #onInput(index)
+    #onInput(e, index)
     {
         const input = this.#inputs[index];
-        input.value = input.value.replace(/\D/g, '').slice(0, 1);
+        const digits = input.value.replace(/\D/g, '');
+        if (digits.length > 1) {
+            const isSingleDigitEdit = e.inputType === 'insertText' && e.data?.length === 1;
+            if (!isSingleDigitEdit) {
+                this.#fill(digits);
+                return;
+            }
+            input.value = e.data.replace(/\D/g, '').slice(-1) || digits.slice(0, 1);
+        } else {
+            input.value = digits.slice(0, 1);
+        }
         if (input.value !== '' && index < this.#inputs.length - 1) {
             this.#inputs[index + 1].focus();
         }
@@ -105,10 +115,16 @@ export class MfaCodeInput
     {
         e.preventDefault();
         const pasted = e.clipboardData?.getData('text') ?? '';
-        const digits = pasted.replace(/\D/g, '').slice(0, this.#inputs.length);
+        const digits = pasted.replace(/\D/g, '');
         if (digits === '') {
             return;
         }
+        this.#fill(digits);
+    }
+
+    #fill(digits)
+    {
+        digits = digits.slice(0, this.#inputs.length);
         this.#inputs.forEach((input, i) => {
             input.value = digits[i] ?? '';
         });
