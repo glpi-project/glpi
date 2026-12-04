@@ -1780,6 +1780,23 @@ class User extends CommonDBTM implements TreeBrowseInterface
         $this->syncDynamicEmails();
         $this->applyGroupsRules();
         $this->applyRightRules();
+
+        // Persist user fields set by rule actions (default profile, default entity, default group, ...).
+        // Done after dynamic rights are applied so that the default profile/entity security checks
+        // of `prepareInputForUpdate()` find the newly assigned authorizations.
+        $changes = [];
+        foreach ($result as $field => $value) {
+            if (
+                !str_starts_with((string) $field, '_')
+                && array_key_exists($field, $this->fields)
+                && $value != $this->fields[$field]
+            ) {
+                $changes[$field] = $value;
+            }
+        }
+        if ($changes !== []) {
+            $this->update(['id' => $this->getID()] + $changes);
+        }
     }
 
     /**
