@@ -245,6 +245,22 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertEquals(json_decode($expected), $result[0]);
     }
 
+    public function testNetworkCardDesignationUsesModel(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $asset = new NetworkCard($computer, [(object) [
+            'description' => 'Ethernet 2',
+            'model' => 'Broadcom NetXtreme Gigabit Ethernet',
+            'macaddr' => '00:11:22:33:44:55',
+        ]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame('Broadcom NetXtreme Gigabit Ethernet', $cards[0]->designation);
+    }
+
     #[DataProvider('assetProvider')]
     public function testNoVirtuals($xml, $expected, $virtual)
     {
@@ -753,6 +769,43 @@ class NetworkCardTest extends AbstractInventoryAsset
         //TODO: check for created values in database
     }
 
+    public function testFirstInventoryLinksEthernetPortToNetworkCard(): void
+    {
+        $inventory = $this->doInventory(<<<'XML'
+            <REQUEST>
+              <CONTENT>
+                <VERSIONCLIENT>GLPI-Agent_v1.16</VERSIONCLIENT>
+                <HARDWARE><NAME>NetworkCardLinkTest</NAME></HARDWARE>
+                <BIOS><SSN>network-card-link-test</SSN></BIOS>
+                <CONTROLLERS>
+                  <NAME>Ethernet Connection I219-LM</NAME>
+                  <TYPE>Intel(R) Ethernet Connection I219-LM</TYPE>
+                  <VENDORID>8086</VENDORID>
+                  <PRODUCTID>156f</PRODUCTID>
+                </CONTROLLERS>
+                <NETWORKS>
+                  <DESCRIPTION>Intel(R) Ethernet Connection I219-LM</DESCRIPTION>
+                  <MACADDR>18:db:f2:29:99:35</MACADDR>
+                  <TYPE>ethernet</TYPE>
+                </NETWORKS>
+              </CONTENT>
+              <DEVICEID>network-card-link-test</DEVICEID>
+              <QUERY>INVENTORY</QUERY>
+            </REQUEST>
+            XML, true);
+
+        $computer = $inventory->getItem();
+        $this->assertInstanceOf(\Computer::class, $computer);
+        $criteria = ['itemtype' => \Computer::class, 'items_id' => $computer->getID(), 'mac' => '18:db:f2:29:99:35'];
+        $card = new \Item_DeviceNetworkCard();
+        $this->assertTrue($card->getFromDBByCrit($criteria));
+        $port = new \NetworkPort();
+        $this->assertTrue($port->getFromDBByCrit($criteria));
+        $ethernet = new \NetworkPortEthernet();
+        $this->assertTrue($ethernet->getFromDB($port->getID()));
+        $this->assertSame($card->getID(), $ethernet->fields['items_devicenetworkcards_id']);
+    }
+
     public function testInventoryUpdate()
     {
         $computer = new \Computer();
@@ -1108,8 +1161,21 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertSame($expected_input2, $db_input2);
     }
 
-    public function testWifiNetworkPortMTUSpeed()
+    public static function wifiNetworkPortSpeedProvider(): array
     {
+        return [
+            'current agent speeds in Mbit/s' => [258, 258_000_000, 2500, 2_500_000_000],
+            'legacy agent speeds in bit/s' => [1_001_000, 1_001_000, 2_002_000, 2_002_000],
+        ];
+    }
+
+    #[DataProvider('wifiNetworkPortSpeedProvider')]
+    public function testWifiNetworkPortMTUSpeed(
+        int $initial_speed,
+        int $expected_initial_ifspeed,
+        int $updated_speed,
+        int $expected_updated_ifspeed
+    ): void {
         $networkport = new \NetworkPort();
         $networkport_wifi = new \NetworkPortWifi();
 
@@ -1121,7 +1187,7 @@ class NetworkCardTest extends AbstractInventoryAsset
               <MACADDR>12:dd:31:e6:c3:d7</MACADDR>
               <STATUS>up</STATUS>
               <TYPE>wifi</TYPE>
-              <SPEED>258</SPEED>
+              <SPEED>{$initial_speed}</SPEED>
               <MTU>1500</MTU>
             </NETWORKS>
           </CONTENT>
@@ -1155,7 +1221,7 @@ class NetworkCardTest extends AbstractInventoryAsset
         );
 
         $this->assertSame(1500, $networkport->fields['ifmtu']);
-        $this->assertSame(258000000, $networkport->fields['ifspeed']);
+        $this->assertSame($expected_initial_ifspeed, $networkport->fields['ifspeed']);
 
         // Test update of existing port (this was failing before we added ifmtu/ifspeed to $np_dyn_props)
         $xml_source2 = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
@@ -1166,7 +1232,7 @@ class NetworkCardTest extends AbstractInventoryAsset
               <MACADDR>12:dd:31:e6:c3:d7</MACADDR>
               <STATUS>up</STATUS>
               <TYPE>wifi</TYPE>
-              <SPEED>300</SPEED>
+              <SPEED>{$updated_speed}</SPEED>
               <MTU>9000</MTU>
             </NETWORKS>
           </CONTENT>
@@ -1192,6 +1258,6 @@ class NetworkCardTest extends AbstractInventoryAsset
         );
 
         $this->assertSame(9000, $networkport->fields['ifmtu']);
-        $this->assertSame(300000000, $networkport->fields['ifspeed']);
+        $this->assertSame($expected_updated_ifspeed, $networkport->fields['ifspeed']);
     }
 }

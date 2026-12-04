@@ -132,7 +132,7 @@ trait InventoryNetworkPort
             $this->cleanUnmanageds();
         }
 
-        $this->handleDeletesManagementPorts();
+        $this->handleDeletesManagementPorts($this->port_itemtype, $this->port_items_id);
         $this->handleIpNetworks();
         $this->handleUpdates();
         $this->handleCreates();
@@ -292,7 +292,7 @@ trait InventoryNetworkPort
         }
 
         if (!isset($input['ifspeed']) && isset($input['speed'])) {
-            $input['ifspeed'] = $input['speed'] * 1000000;
+            $input['ifspeed'] = (int) round($input['speed'] * 1000000);
         }
 
         $netports_id = $networkport->add($input);
@@ -422,7 +422,7 @@ trait InventoryNetworkPort
                 }
 
                 if (!isset($criteria['ifspeed']) && !property_exists($data, 'ifspeed') && property_exists($data, 'speed')) {
-                    $computed_ifspeed = $data->speed * 1000000;
+                    $computed_ifspeed = (int) round($data->speed * 1000000);
                     if ($computed_ifspeed != $dbdata_copy['ifspeed']) {
                         $criteria['ifspeed'] = $computed_ifspeed;
                     }
@@ -766,15 +766,15 @@ trait InventoryNetworkPort
      *
      * @return void
      */
-    private function handleDeletesManagementPorts()
+    protected function handleDeletesManagementPorts(string $itemtype, int $items_id): void
     {
         if (method_exists($this, 'getManagementPorts')) {
             if (empty($this->getManagementPorts())) {
                 //remove all port management ports
                 $networkport = new NetworkPort();
                 $networkport->deleteByCriteria([
-                    "itemtype"           => $this->port_itemtype,
-                    "items_id"           => $this->port_items_id,
+                    "itemtype"           => $itemtype,
+                    "items_id"           => $items_id,
                     "instantiation_type" => NetworkPortAggregate::class,
                     "name"               => "Management",
                 ], true);
