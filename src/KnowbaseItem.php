@@ -2468,6 +2468,30 @@ TWIG, $twig_params);
                     $expr .= " ) AS SCORE ";
                     $criteria['SELECT'][] = new QueryExpression($expr);
 
+                    // Words shorter than the fulltext minimum token size are not indexed.
+                    // LIKE would ignore boolean operators (e.g. `-word`), so only fall back for a single plain word.
+                    $short_word = null;
+                    $word = str_replace('*', '', $search_wilcard);
+                    if ($word !== '' && !preg_match('/[\s+\-<>~()"]/', $word)) {
+                        if (mb_strlen($word) < self::getFulltextMinTokenSize()) {
+                            $short_word = $word;
+                        }
+                    }
+
+                    if ($short_word !== null) {
+                        // Their fulltext score is 0, so rank titles containing the whole word first.
+                        $word_regexp = '\\b' . $short_word . '\\b';
+                        $criteria['SELECT'][] = $addscore !== []
+                            ? new QueryExpression(
+                                '(`glpi_knowbaseitems`.`name` REGEXP ? OR `glpi_knowbaseitemtranslations`.`name` REGEXP ?) AS NAME_MATCH',
+                                values: [$word_regexp, $word_regexp]
+                            )
+                            : new QueryExpression(
+                                '(`glpi_knowbaseitems`.`name` REGEXP ?) AS NAME_MATCH',
+                                values: [$word_regexp]
+                            );
+                    }
+
                     $ors = [
                         new QueryExpression(
                             "MATCH(" . $DB->quoteName('glpi_knowbaseitems.name') . ",
@@ -2492,7 +2516,7 @@ TWIG, $twig_params);
 
                     $search_where[] = ['OR' => $ors];
 
-                    $criteria['ORDERBY'] = ['SCORE DESC'];
+                    $criteria['ORDERBY'] = $short_word !== null ? ['NAME_MATCH DESC', 'SCORE DESC'] : ['SCORE DESC'];
 
                     // preliminar query to allow alternate search if no result with fulltext
                     $search_criteria = [
@@ -2504,7 +2528,7 @@ TWIG, $twig_params);
                     $search_iterator = $DB->request($search_criteria);
                     $numrows_search = $search_iterator->current()['cpt'];
 
-                    if ($numrows_search <= 0) { // not result this fulltext try with alternate search
+                    if ($numrows_search <= 0 || $short_word !== null) { // not result this fulltext try with alternate search
                         $search1 = [/* 1 */
                             '/\\\"/',
                             /* 2 */
@@ -2525,13 +2549,30 @@ TWIG, $twig_params);
                             "/\-/",
                         ];
                         $contains = preg_replace($search1, "", $params["contains"]);
-                        $ors = [
-                            ["glpi_knowbaseitems.name"     => ['LIKE', Search::makeTextSearchValue($contains)]],
-                            ["glpi_knowbaseitems.answer"   => ['LIKE', Search::makeTextSearchValue($contains)]],
-                        ];
-                        if (countElementsInTable('glpi_knowbaseitemtranslations') > 0) {
-                            $ors[] = ["glpi_knowbaseitemtranslations.name"   => ['LIKE', Search::makeTextSearchValue($contains)]];
-                            $ors[] = ["glpi_knowbaseitemtranslations.answer" => ['LIKE', Search::makeTextSearchValue($contains)]];
+                        if ($short_word !== null) {
+                            // Drop the trailing punctuation (e.g. `TU.` is searched as `TU`),
+                            // but keep the other symbols as they may be meaningful (e.g. `C#`).
+                            $contains = rtrim(trim($contains), '.,;:!?');
+                        }
+                        $like = ['LIKE', Search::makeTextSearchValue($contains)];
+                        $like_fields = $numrows_search > 0 ? ['name'] : ['name', 'answer'];
+                        $like_tables = ['glpi_knowbaseitems'];
+                        if ($addscore !== []) {
+                            $like_tables[] = 'glpi_knowbaseitemtranslations';
+                        }
+                        foreach ($like_tables as $like_table) {
+                            foreach ($like_fields as $like_field) {
+                                $ors[] = ["$like_table.$like_field" => $like];
+                            }
+                            if ($numrows_search > 0 && $short_word !== null) {
+                                // A whole-word REGEXP scans the answers much faster than LIKE '%word%'.
+                                $ors[] = new QueryExpression(
+                                    $like_table === 'glpi_knowbaseitems'
+                                        ? '`glpi_knowbaseitems`.`answer` REGEXP ?'
+                                        : '`glpi_knowbaseitemtranslations`.`answer` REGEXP ?',
+                                    values: [$word_regexp]
+                                );
+                            }
                         }
                         $criteria['WHERE'][] = ['OR' => $ors];
                     } else {
@@ -2559,6 +2600,19 @@ TWIG, $twig_params);
         }
 
         return $criteria;
+    }
+
+    private static function getFulltextMinTokenSize(): int
+    {
+        global $DB;
+
+        static $min_token_size = null;
+        if ($min_token_size === null) {
+            /** @var mysqli_result $result */
+            $result = $DB->doQuery('SELECT @@innodb_ft_min_token_size');
+            $min_token_size = (int) ($result->fetch_row()[0] ?? 3);
+        }
+        return $min_token_size;
     }
 
     /**

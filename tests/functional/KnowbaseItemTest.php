@@ -51,6 +51,7 @@ use KnowbaseItem_User;
 use KnowbaseItemTranslation;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Profile;
 use Profile_User;
 use ProfileRight;
@@ -913,6 +914,114 @@ HTML,
             $names = array_column($rows, 'name');
             $this->assertEquals($sort, $names);
         }
+    }
+
+    #[TestWith(['TU'])]
+    #[TestWith(['TU.'])] // Trailing punctuation is dropped
+    public function testSearchFindsTermShorterThanFulltextMinimumTokenSize(string $contains): void
+    {
+        global $DB;
+
+        $this->login();
+        $entity = $this->getTestRootEntity(only_id: true);
+
+        // "TU" is too short to be indexed, but `TU*` matches the committed
+        // "turnover" of `_knowbaseitem01`, so the fulltext search is not empty.
+        $article = $this->createItem(KnowbaseItem::class, [
+            'name'        => 'TU checklist',
+            'answer'      => __FUNCTION__,
+            'entities_id' => $entity,
+        ]);
+        $this->createItem(\Entity_KnowbaseItem::class, [
+            'knowbaseitems_id' => $article->getID(),
+            'entities_id'      => $entity,
+            'is_recursive'     => 1,
+        ]);
+
+        $criteria = KnowbaseItem::getListRequest(['contains' => $contains], 'search');
+        $names = array_column(iterator_to_array($DB->request($criteria)), 'name');
+
+        $this->assertContains('_knowbaseitem01', $names);
+        $this->assertSame('TU checklist', $names[0]);
+    }
+
+    public function testSearchKeepsMeaningfulSymbolOfShortTerm(): void
+    {
+        global $DB;
+
+        $this->login();
+        $entity = $this->getTestRootEntity(only_id: true);
+
+        // "Black box" contains a "c", but neither "C#" nor a word starting with "c".
+        foreach (['C# guide', 'Black box'] as $name) {
+            $article = $this->createItem(KnowbaseItem::class, [
+                'name'        => $name,
+                'answer'      => __FUNCTION__,
+                'entities_id' => $entity,
+            ]);
+            $this->createItem(\Entity_KnowbaseItem::class, [
+                'knowbaseitems_id' => $article->getID(),
+                'entities_id'      => $entity,
+                'is_recursive'     => 1,
+            ]);
+        }
+
+        $criteria = KnowbaseItem::getListRequest(['contains' => 'C#'], 'search');
+        $names = array_column(iterator_to_array($DB->request($criteria)), 'name');
+
+        $this->assertContains('C# guide', $names);
+        $this->assertNotContains('Black box', $names);
+    }
+
+    public function testSearchFindsShortTermInAnswerWhenFulltextHasResults(): void
+    {
+        global $DB;
+
+        $this->login();
+        $entity = $this->getTestRootEntity(only_id: true);
+
+        // `TU*` matches the committed "turnover" of `_knowbaseitem01`.
+        $article = $this->createItem(KnowbaseItem::class, [
+            'name'        => __FUNCTION__,
+            'answer'      => 'Run the TU suite before release.',
+            'entities_id' => $entity,
+        ]);
+        $this->createItem(\Entity_KnowbaseItem::class, [
+            'knowbaseitems_id' => $article->getID(),
+            'entities_id'      => $entity,
+            'is_recursive'     => 1,
+        ]);
+
+        $criteria = KnowbaseItem::getListRequest(['contains' => 'TU'], 'search');
+        $names = array_column(iterator_to_array($DB->request($criteria)), 'name');
+
+        $this->assertContains(__FUNCTION__, $names);
+        $this->assertContains('_knowbaseitem01', $names);
+    }
+
+    public function testSearchFindsShortTermInAnswerWhenFulltextFindsNothing(): void
+    {
+        global $DB;
+
+        $this->login();
+        $entity = $this->getTestRootEntity(only_id: true);
+
+        // No committed article contains a word that starts with "Q7".
+        $article = $this->createItem(KnowbaseItem::class, [
+            'name'        => __FUNCTION__,
+            'answer'      => 'Set the switch to mode Q7.',
+            'entities_id' => $entity,
+        ]);
+        $this->createItem(\Entity_KnowbaseItem::class, [
+            'knowbaseitems_id' => $article->getID(),
+            'entities_id'      => $entity,
+            'is_recursive'     => 1,
+        ]);
+
+        $criteria = KnowbaseItem::getListRequest(['contains' => 'Q7'], 'search');
+        $names = array_column(iterator_to_array($DB->request($criteria)), 'name');
+
+        $this->assertSame([__FUNCTION__], $names);
     }
 
     public function testGetListRequestHidesArticlesOutsideTheirValidityWindowOnWildcardSearch(): void
