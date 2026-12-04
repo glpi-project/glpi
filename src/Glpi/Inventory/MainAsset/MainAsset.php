@@ -953,7 +953,17 @@ abstract class MainAsset extends InventoryAsset
             && !$this->item instanceof Printer
         ) {
             if (!$this->isPartial() || count($this->ports)) {
-                $this->handlePorts();
+                if (
+                    $this instanceof \Glpi\Inventory\MainAsset\NetworkEquipment
+                    && isset($this->assets[\Glpi\Inventory\Asset\NetworkPort::class])
+                ) {
+                    // The SNMP port asset handles port updates and creation.
+                    if ($this->checkPortsConf($this->conf)) {
+                        $this->handleDeletesManagementPorts($this->item::class, $this->item->getID());
+                    }
+                } else {
+                    $this->handlePorts();
+                }
             }
         }
 

@@ -132,7 +132,7 @@ trait InventoryNetworkPort
             $this->cleanUnmanageds();
         }
 
-        $this->handleDeletesManagementPorts();
+        $this->handleDeletesManagementPorts($this->port_itemtype, $this->port_items_id);
         $this->handleIpNetworks();
         $this->handleUpdates();
         $this->handleCreates();
@@ -766,15 +766,15 @@ trait InventoryNetworkPort
      *
      * @return void
      */
-    private function handleDeletesManagementPorts()
+    protected function handleDeletesManagementPorts(string $itemtype, int $items_id): void
     {
         if (method_exists($this, 'getManagementPorts')) {
             if (empty($this->getManagementPorts())) {
                 //remove all port management ports
                 $networkport = new NetworkPort();
                 $networkport->deleteByCriteria([
-                    "itemtype"           => $this->port_itemtype,
-                    "items_id"           => $this->port_items_id,
+                    "itemtype"           => $itemtype,
+                    "items_id"           => $items_id,
                     "instantiation_type" => NetworkPortAggregate::class,
                     "name"               => "Management",
                 ], true);

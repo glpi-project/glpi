@@ -306,9 +306,8 @@ class GenericNetworkAssetInventoryTest extends InventoryTestCase
         ]);
         $this->assertCount($expected_count, $iterator);
 
-        //first port on GenericAsset, last on std inventory
         $expecteds = [
-            0 => [
+            'Management' => [
                 'logical_number' => 0,
                 'name' => 'Management',
                 'instantiation_type' => 'NetworkPortAggregate',
@@ -323,10 +322,11 @@ class GenericNetworkAssetInventoryTest extends InventoryTestCase
             ],
         ];
 
-        $i = 0;
+        $initial_port_ids = [];
         $netport = new \NetworkPort();
         foreach ($iterator as $port) {
             $ports_id = $port['id'];
+            $initial_port_ids[] = $ports_id;
             $this->assertTrue($netport->getFromDB($ports_id));
             $instantiation = $netport->getInstantiation();
             if ($port['instantiation_type'] === null) {
@@ -340,8 +340,9 @@ class GenericNetworkAssetInventoryTest extends InventoryTestCase
             unset($port['date_mod']);
             unset($port['comment']);
 
-            if (isset($expecteds[$i])) {
-                $expected = $expecteds[$i];
+            if (isset($expecteds[$port['name']])) {
+                $expected = $expecteds[$port['name']];
+                unset($expecteds[$port['name']]);
                 $expected = $expected + [
                     'items_id' => $equipments_id,
                     'itemtype' => $classname,
@@ -378,7 +379,6 @@ class GenericNetworkAssetInventoryTest extends InventoryTestCase
                 );
                 $this->assertSame(1, $port['is_dynamic']);
             }
-            ++$i;
 
             //check for ips
             $ip_iterator = $DB->request([
@@ -456,6 +456,18 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
             $this->assertSame('Global import (by ip+ifdescr)', $unmanaged['name']);
             $this->assertSame(Request::INVENT_QUERY, $unmanaged['method']);
         }
+
+        $this->assertSame([], $expecteds);
+        $json = json_decode(file_get_contents(self::INV_FIXTURES . 'networkequipment_1.json'));
+        $json->itemtype = $classname;
+        $json->deviceid = 'a-network-deviceid';
+        $inventory = $this->doInventory($json);
+        $this->assertInstanceOf($classname, $inventory->getItem());
+        $this->assertSame($equipments_id, $inventory->getItem()->getID());
+
+        $updated_ports = $netport->find(['itemtype' => $classname, 'items_id' => $equipments_id], ['id']);
+        sort($initial_port_ids);
+        $this->assertSame($initial_port_ids, array_keys($updated_ports));
     }
 
     /**
