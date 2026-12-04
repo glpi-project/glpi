@@ -153,9 +153,6 @@ class NetworkCard extends Device
                 }
 
                 if ($found_controller) {
-                    if (property_exists($val, 'mac')) {
-                        $found_controller->macaddr = $val->mac;
-                    }
                     if (property_exists($found_controller, 'pciid')) {
                         $exploded = explode(":", $found_controller->pciids);
 
