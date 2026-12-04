@@ -180,4 +180,23 @@ class GridTest extends DbTestCase
         $result = Grid::getDefaultDashboardForMenu('mini_ticket', false);
         $this->assertSame('mini_tickets', $result);
     }
+
+    public function testGetDefaultDashboardForMenuRestoresTheLastDashboardOfAControllerPage(): void
+    {
+        global $CFG_GLPI;
+
+        $default_for_target = static function (string $target): string {
+            $_REQUEST['_target'] = $target;
+            return Grid::getDefaultDashboardForMenu('central');
+        };
+
+        // `/front/central.php` is served by a controller, there is no such file.
+        $_SESSION['last_dashboards']['/front/central.php'] = 'assistance';
+        $this->assertSame('assistance', $default_for_target($CFG_GLPI['root_doc'] . '/front/central.php'));
+        $this->assertSame('assistance', $default_for_target($CFG_GLPI['root_doc'] . '/front/central.php?forcetab=Central$1'));
+
+        // A dashboard the user cannot view is not restored.
+        $_SESSION['last_dashboards']['/front/central.php'] = 'not_a_dashboard';
+        $this->assertNotSame('not_a_dashboard', $default_for_target($CFG_GLPI['root_doc'] . '/front/central.php'));
+    }
 }
