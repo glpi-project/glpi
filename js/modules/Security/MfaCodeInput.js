@@ -62,21 +62,26 @@ export class MfaCodeInput
     {
         this.#inputs = [...container.querySelectorAll('input')];
         this.#inputs.forEach((input, index) => {
-            input.addEventListener('input', () => this.#onInput(index));
+            input.addEventListener('input', (e) => this.#onInput(e, index));
             input.addEventListener('keydown', (e) => this.#onKeydown(e, index));
             input.addEventListener('paste', (e) => this.#onPaste(e));
         });
     }
 
-    #onInput(index)
+    #onInput(e, index)
     {
         const input = this.#inputs[index];
         const digits = input.value.replace(/\D/g, '');
         if (digits.length > 1) {
-            this.#fill(digits);
-            return;
+            const isSingleDigitEdit = e.inputType === 'insertText' && e.data?.length === 1;
+            if (!isSingleDigitEdit) {
+                this.#fill(digits);
+                return;
+            }
+            input.value = e.data.replace(/\D/g, '').slice(-1) || digits.slice(0, 1);
+        } else {
+            input.value = digits.slice(0, 1);
         }
-        input.value = digits.slice(0, 1);
         if (input.value !== '' && index < this.#inputs.length - 1) {
             this.#inputs[index + 1].focus();
         }
