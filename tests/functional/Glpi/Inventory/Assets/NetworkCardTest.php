@@ -272,6 +272,66 @@ class NetworkCardTest extends AbstractInventoryAsset
         }
     }
 
+    public function testDualPortNetworkCardMatchesPciWithSuffixedControllerCaption(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $ports = [];
+        foreach (['Ethernet' => '00:11:22:33:44:55', 'Ethernet 2' => '00:11:22:33:44:66'] as $name => $mac) {
+            $ports[] = (object) [
+                'description' => $name,
+                'model' => 'Broadcom NetXtreme Gigabit Ethernet',
+                'macaddr' => $mac,
+                'pciid' => '14E4:165F:05E5:1028',
+            ];
+        }
+        $controller = (object) [
+            'name' => 'NetXtreme BCM5720 Gigabit Ethernet PCIe',
+            'type' => 'Broadcom NetXtreme Gigabit Ethernet #2',
+            'vendorid' => '14e4',
+            'productid' => '165f',
+        ];
+        $asset = new NetworkCard($computer, $ports);
+        $asset->setExtraData(['controllers' => [
+            (object) [
+                'name' => 'Different controller using the same driver',
+                'type' => 'Broadcom NetXtreme Gigabit Ethernet',
+                'vendorid' => '14e4',
+                'productid' => '1657',
+            ],
+            $controller,
+        ]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertSame(['00:11:22:33:44:55', '00:11:22:33:44:66'], array_column($cards, 'mac_default'));
+        $this->assertSame([$controller->name, $controller->name], array_column($cards, 'designation'));
+        $this->assertSame([$controller->name => $controller->name], $asset->getIgnored('controllers'));
+        $this->assertObjectNotHasProperty('macaddr', $controller);
+    }
+
+    public function testNetworkCardWithAmbiguousControllerTypeUsesItsOwnPciId(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $asset = new NetworkCard($computer, [(object) [
+            'description' => 'Ethernet',
+            'model' => 'Shared driver name',
+            'macaddr' => '00:11:22:33:44:55',
+            'pciid' => '14E4:165F',
+        ]]);
+        $asset->setExtraData(['controllers' => [
+            (object) ['name' => 'First controller', 'type' => 'Shared driver name'],
+            (object) ['name' => 'Second controller', 'type' => 'Shared driver name'],
+        ]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame('NetXtreme BCM5720 Gigabit Ethernet PCIe', $cards[0]->designation);
+        $this->assertSame([], $asset->getIgnored('controllers'));
+    }
+
     public function testHandle()
     {
         $computer = getItemByTypeName('Computer', '_test_pc01');
@@ -728,7 +788,9 @@ class NetworkCardTest extends AbstractInventoryAsset
         $result = $asset->prepare();
 
         $this->assertIsArray($result);
-        $this->assertEmpty($result);
+        $this->assertCount(1, $result);
+        $this->assertSame(['44:85:00:2b:90:bc'], array_column($result, 'mac_default'));
+        $this->assertSame(['Wireless 8260' => 'Wireless 8260'], $asset->getIgnored('controllers'));
         $ports = $asset->getNetworkPorts();
         $this->assertIsArray($ports);
         $this->assertCount(5, $ports);
