@@ -93,6 +93,7 @@ class GraphicCard extends Device
                         } elseif (property_exists($found_controller, 'caption')) {
                             $val->name = $found_controller->caption;
                         }
+                        $val->designation = $val->name;
 
                         if ($this->applyPciInfoFromController($val, $found_controller)) {
                             $val->devicegraphiccardmodels_id = $val->designation;

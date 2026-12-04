@@ -41,7 +41,7 @@ use Item_DeviceSoundCard;
 class SoundCard extends Device
 {
     protected array $extra_data = ['usbdevices' => null];
-    protected array $ignored = ['usbdevices' => null];
+    protected array $ignored = ['controllers' => null, 'usbdevices' => null];
 
     public function prepare(): array
     {
@@ -60,7 +60,12 @@ class SoundCard extends Device
             }
             $val->is_dynamic = 1;
 
-            if (isset($this->extra_data['usbdevices'], $val->name) && $val->name !== '') {
+            if (!isset($val->name) || $val->name === '') {
+                continue;
+            }
+            $this->ignored['controllers'][$val->name] = $val->name;
+
+            if (isset($this->extra_data['usbdevices'])) {
                 $found_usb = false;
                 $usbdevices = is_array($this->extra_data['usbdevices']) ? $this->extra_data['usbdevices'] : [$this->extra_data['usbdevices']];
                 foreach ($usbdevices as $usbdevice) {

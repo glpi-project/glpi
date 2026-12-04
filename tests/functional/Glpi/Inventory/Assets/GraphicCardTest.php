@@ -133,14 +133,11 @@ class GraphicCardTest extends AbstractInventoryAsset
             (object) ['name' => 'Controller in the matching slot', 'pcislot' => '00:02.0'],
         ]]);
 
-        $this->assertSame(
-            ['Controller in the matching slot', 'Controller without a slot'],
-            array_column($asset->prepare(), 'name')
-        );
-        $this->assertSame(
-            ['Controller in the matching slot', 'Controller without a slot'],
-            array_keys($asset->getIgnored('controllers'))
-        );
+        $expected = ['Controller in the matching slot', 'Controller without a slot'];
+        $cards = $asset->prepare();
+        $this->assertSame($expected, array_column($cards, 'name'));
+        $this->assertSame($expected, array_column($cards, 'designation'));
+        $this->assertSame($expected, array_keys($asset->getIgnored('controllers')));
     }
 
     public function testHandle()

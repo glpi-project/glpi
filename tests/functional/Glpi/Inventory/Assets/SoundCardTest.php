@@ -304,6 +304,14 @@ class SoundCardTest extends AbstractInventoryAsset
       <DESCRIPTION>Dispositivo de áudio USB</DESCRIPTION>
       <NAME>H390 headset with microphone</NAME>
     </SOUNDS>
+    <CONTROLLERS>
+      <NAME>H390 headset with microphone</NAME>
+      <TYPE>Audio device</TYPE>
+    </CONTROLLERS>
+    <CONTROLLERS>
+      <NAME>Unrelated controller</NAME>
+      <TYPE>USB controller</TYPE>
+    </CONTROLLERS>
     <HARDWARE>
       <NAME>pc002</NAME>
     </HARDWARE>
@@ -329,10 +337,16 @@ class SoundCardTest extends AbstractInventoryAsset
         $model = new \DeviceSoundCardModel();
         $this->assertTrue($model->getFromDB($sound['devicesoundcardmodels_id']));
         $this->assertSame($expected_designation, $model->fields['name']);
+        $computers_id = $inventory->getItem()->getID();
         $this->assertCount(0, (new Asset_PeripheralAsset())->find([
             'itemtype_asset' => \Computer::class,
-            'items_id_asset' => $inventory->getItem()->getID(),
+            'items_id_asset' => $computers_id,
             'itemtype_peripheral' => \Peripheral::class,
         ]));
+        $controllers = (new \Item_DeviceControl())->find(['itemtype' => \Computer::class, 'items_id' => $computers_id]);
+        $this->assertCount(1, $controllers);
+        $controller = new \DeviceControl();
+        $this->assertTrue($controller->getFromDB(current($controllers)['devicecontrols_id']));
+        $this->assertSame('Unrelated controller', $controller->fields['designation']);
     }
 }

@@ -332,12 +332,42 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertSame([], $asset->getIgnored('controllers'));
     }
 
+    public static function conflictingControllerPciIdProvider(): iterable
+    {
+        yield 'contradicting vendor without a product' => [['vendorid' => '8086']];
+        yield 'contradicting product without a vendor' => [['productid' => '1657']];
+    }
+
+    #[DataProvider('conflictingControllerPciIdProvider')]
+    public function testNetworkCardRejectsControllerWithConflictingPartialPciId(array $controller_pci_id): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $asset = new NetworkCard($computer, [(object) [
+            'description' => 'Ethernet',
+            'model' => 'Shared driver name',
+            'macaddr' => '00:11:22:33:44:55',
+            'pciid' => '14E4:165F',
+        ]]);
+        $asset->setExtraData(['controllers' => [(object) ($controller_pci_id + [
+            'name' => 'Conflicting controller',
+            'type' => 'Shared driver name',
+        ])]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame('NetXtreme BCM5720 Gigabit Ethernet PCIe', $cards[0]->designation);
+        $this->assertSame([], $asset->getIgnored('controllers'));
+    }
+
     public function testMatchedControllerWithoutProductIdProvidesCardDesignation(): void
     {
         $computer = getItemByTypeName('Computer', '_test_pc01');
         $asset = new NetworkCard($computer, [(object) [
             'description' => 'Ethernet adapter',
             'macaddr' => '00:11:22:33:44:55',
+            'pciid' => '8086:156F',
         ]]);
         $asset->setExtraData(['controllers' => (object) [
             'name' => 'Reported adapter',
@@ -352,6 +382,7 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertSame('Intel Corporation', $cards[0]->manufacturers_id);
         $this->assertSame('Reported adapter', $cards[0]->designation);
         $this->assertSame('Reported adapter', $cards[0]->devicenetworkcardmodels_id);
+        $this->assertSame(['Reported adapter' => 'Reported adapter'], $asset->getIgnored('controllers'));
     }
 
     public function testHandle()

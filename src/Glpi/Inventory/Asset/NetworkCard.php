@@ -295,8 +295,8 @@ class NetworkCard extends Device
 
     private function findController(stdClass $network): ?stdClass
     {
-        $pci = explode(':', strtolower((string) ($network->pciid ?? '')), 3);
-        $has_pci = isset($pci[1]) && $pci[0] !== '' && $pci[1] !== '';
+        [$adapter_vendor, $adapter_product] = array_pad(explode(':', strtolower((string) ($network->pciid ?? '')), 3), 2, '');
+        $has_pci = $adapter_vendor !== '' && $adapter_product !== '';
         $description = strtolower($network->description);
         $model = strtolower((string) ($network->model ?? ''));
         $controllers = $this->extra_data['controllers'];
@@ -308,10 +308,13 @@ class NetworkCard extends Device
             /** @var stdClass $controller */
             $vendor = strtolower((string) ($controller->vendorid ?? ''));
             $product = strtolower((string) ($controller->productid ?? ''));
+            if (
+                ($adapter_vendor !== '' && $vendor !== '' && $vendor !== $adapter_vendor)
+                || ($adapter_product !== '' && $product !== '' && $product !== $adapter_product)
+            ) {
+                continue;
+            }
             if ($has_pci && $vendor !== '' && $product !== '') {
-                if ($vendor !== $pci[0] || $product !== $pci[1]) {
-                    continue;
-                }
                 $pci_matches[$key] = $controller;
             }
 
