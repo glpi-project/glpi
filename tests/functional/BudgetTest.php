@@ -331,4 +331,114 @@ class BudgetTest extends DbTestCase
         $count = $this->callPrivateMethod(new Budget(), 'countForBudget', $budget_no_read);
         $this->assertEquals(0, $count);
     }
+
+    /**
+     * Items must be counted when the user can read the budget, even without any right on the item's itemtype.
+     */
+    public function testCountForBudgetWithoutItemtypeRights(): void
+    {
+        $this->login();
+
+        $budget = new Budget();
+        $budgets_id = $budget->add([
+            'name'        => 'Test Budget ' . $this->getUniqueString(),
+            'entities_id' => $this->getTestRootEntity(true),
+            'value'       => 10000,
+        ]);
+        $this->assertGreaterThan(0, $budgets_id);
+        $this->assertTrue($budget->getFromDB($budgets_id));
+
+        $computer = new \Computer();
+        $computers_id = $computer->add([
+            'name'        => 'Test Computer ' . $this->getUniqueString(),
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->assertGreaterThan(0, $computers_id);
+
+        $infocom = new Infocom();
+        $this->assertGreaterThan(0, $infocom->add([
+            'itemtype'    => 'Computer',
+            'items_id'    => $computers_id,
+            'budgets_id'  => $budgets_id,
+            'buy_date'    => date('Y-m-d'),
+            'value'       => 1000,
+        ]));
+
+        // User can read the budget but has no right on computers
+        $_SESSION['glpiactiveprofile']['budget']   = READ;
+        $_SESSION['glpiactiveprofile']['computer'] = 0;
+        $this->assertTrue(Budget::canView());
+        $this->assertFalse(\Computer::canView());
+
+        $count = $this->callPrivateMethod(new Budget(), 'countForBudget', $budget);
+        $this->assertEquals(1, $count);
+    }
+
+    /**
+     * The total spent on a budget must not depend on the user's rights on the itemtypes, only on the budget READ right.
+     */
+    public function testGetItemListCriteriaTotalWithoutItemtypeRights(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $entities_id = $this->getTestRootEntity(true);
+        $budget = $this->createItem(Budget::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $entities_id,
+            'value'       => 10000,
+        ]);
+
+        // Items from the infocom sources
+        $computer = $this->createItem(\Computer::class, [
+            'name'        => __FUNCTION__ . ' computer',
+            'entities_id' => $entities_id,
+        ]);
+        $this->createItem(Infocom::class, [
+            'itemtype'   => \Computer::class,
+            'items_id'   => $computer->getID(),
+            'budgets_id' => $budget->getID(),
+            'value'      => 1000,
+        ]);
+        $monitor = $this->createItem(\Monitor::class, [
+            'name'        => __FUNCTION__ . ' monitor',
+            'entities_id' => $entities_id,
+        ]);
+        $this->createItem(Infocom::class, [
+            'itemtype'   => \Monitor::class,
+            'items_id'   => $monitor->getID(),
+            'budgets_id' => $budget->getID(),
+            'value'      => 500,
+        ]);
+
+        // Item from the other cost sources
+        $contract = $this->createItem(\Contract::class, [
+            'name'        => __FUNCTION__ . ' contract',
+            'entities_id' => $entities_id,
+        ]);
+        $this->createItem(\ContractCost::class, [
+            'contracts_id' => $contract->getID(),
+            'budgets_id'   => $budget->getID(),
+            'name'         => 'Cost',
+            'cost'         => 250,
+        ]);
+
+        // User can read the budget but has no right on any of the related itemtypes
+        $_SESSION['glpiactiveprofile']['budget']   = READ;
+        $_SESSION['glpiactiveprofile']['computer'] = 0;
+        $_SESSION['glpiactiveprofile']['monitor']  = 0;
+        $_SESSION['glpiactiveprofile']['contract'] = 0;
+        $this->assertTrue(Budget::canView());
+        $this->assertFalse(\Computer::canView());
+        $this->assertFalse(\Monitor::canView());
+        $this->assertFalse(\Contract::canView());
+
+        $rc = new \ReflectionClass(Budget::class);
+        $query_union = $rc->getMethod('getItemListCriteria')->invoke($budget);
+
+        $rows = iterator_to_array($DB->request(['FROM' => $query_union]), false);
+        $this->assertCount(3, $rows);
+        $this->assertEquals(1750, array_sum(array_column($rows, 'value')));
+    }
 }
