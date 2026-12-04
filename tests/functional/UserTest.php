@@ -2727,6 +2727,70 @@ class UserTest extends DbTestCase
         $this->assertNotContains($profiles_id, Profile_User::getUserProfiles($user->getID()));
     }
 
+    public function testReapplyRightRulesSetsDefaultProfileAndEntity()
+    {
+        $this->login();
+        $root_entity_id  = $this->getTestRootEntity(true);
+        $child_entity_id = getItemByTypeName(\Entity::class, '_test_child_1', true);
+
+        $group   = $this->createItem(Group::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $root_entity_id,
+        ]);
+        $profile = $this->createItem(\Profile::class, ['name' => __FUNCTION__]);
+        $user    = $this->createItem(User::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $root_entity_id,
+        ]);
+        $this->createItem(Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $user->getID(),
+        ]);
+
+        // Rule that assigns the profile on the child entity, and uses them as default profile and entity
+        $rule = $this->createItem(\RuleRight::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $root_entity_id,
+            'match'       => 'AND',
+            'sub_type'    => \RuleRight::class,
+            'is_active'   => 1,
+        ]);
+        $this->createItem(\RuleCriteria::class, [
+            'rules_id'  => $rule->getID(),
+            'criteria'  => '_groups_id',
+            'condition' => \Rule::PATTERN_IS,
+            'pattern'   => $group->getID(),
+        ]);
+        foreach (
+            [
+                'profiles_id'          => $profile->getID(),
+                'entities_id'          => $child_entity_id,
+                '_profiles_id_default' => $profile->getID(),
+                '_entities_id_default' => $child_entity_id,
+            ] as $field => $value
+        ) {
+            $this->createItem(\RuleAction::class, [
+                'rules_id'    => $rule->getID(),
+                'action_type' => 'assign',
+                'field'       => $field,
+                'value'       => $value,
+            ]);
+        }
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertNotEquals($profile->getID(), $user->fields['profiles_id']);
+        $this->assertNotEquals($child_entity_id, $user->fields['entities_id']);
+
+        $user->reapplyRightRules();
+
+        $this->assertContains($profile->getID(), Profile_User::getUserProfiles($user->getID()));
+
+        // Default profile and entity set by the rule must be persisted
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertEquals($profile->getID(), $user->fields['profiles_id']);
+        $this->assertEquals($child_entity_id, $user->fields['entities_id']);
+    }
+
     public static function getFriendlyNameFieldsProvider()
     {
         return [
