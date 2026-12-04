@@ -46,6 +46,7 @@ use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Tests\DbTestCase;
 use Lockedfield;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LogLevel;
 use SoftwareVersion;
 
@@ -1832,6 +1833,76 @@ class CommonDBTMTest extends DbTestCase
         $document_item = new Document_Item();
         $this->assertFalse(
             $document_item->getFromDbByCrit(['itemtype' => $item->getType(), 'items_id' => $item->getID()])
+        );
+    }
+
+    public function testAddFilesDoesNotDeleteFileOutsideTmpDir(): void
+    {
+        // --- arrange ---
+        $item = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        // Pasted image name pattern, stored in the parent directory of GLPI_TMP_DIR (outside of it)
+        $outside_filename = $this->getUniqueString() . 'image_paste12345678.png';
+        $outside_path = dirname(GLPI_TMP_DIR) . '/' . $outside_filename;
+        file_put_contents($outside_path, $this->getUniqueString());
+        assert(file_exists($outside_path), 'The target file located outside of the GLPI temporary directory must exist before the upload is processed.');
+
+        $input = [
+            'content' => 'Some text without the image tag',
+            '_filename' => [0 => '../' . $outside_filename],
+            '_tag_filename' => [0 => '0bf32119-761764d0-65292dc0770083.87619309'],
+            '_prefix_filename' => [0 => ''],
+        ];
+        $item->input = $input;
+
+        // --- act ---
+        $item->addFiles($input);
+
+        // --- assert ---
+        $this->assertFileExists($outside_path);
+        unlink($outside_path);
+
+        $this->assertFalse(
+            (new Document_Item())->getFromDbByCrit(['itemtype' => $item->getType(), 'items_id' => $item->getID()])
+        );
+        $this->hasPhpLogRecordThatContains(
+            'Using uploaded file `../' . $outside_filename . '` is forbidden for security reasons.',
+            LogLevel::WARNING
+        );
+    }
+
+    #[TestWith(['../x.image_paste1.png'])]
+    #[TestWith(['foo/bar.image_paste1.png'])]
+    #[TestWith(['foo\\bar.image_paste1.png'])]
+    #[TestWith(['..'])]
+    public function testAddFilesSkipsNonBareFilename(string $filename): void
+    {
+        // --- arrange ---
+        $item = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $input = [
+            'content' => 'Some text without the image tag',
+            '_filename' => [0 => $filename],
+            '_tag_filename' => [0 => '0bf32119-761764d0-65292dc0770083.87619309'],
+            '_prefix_filename' => [0 => ''],
+        ];
+        $item->input = $input;
+
+        // --- act ---
+        $item->addFiles($input);
+
+        // --- assert ---
+        $this->assertFalse(
+            (new Document_Item())->getFromDbByCrit(['itemtype' => $item->getType(), 'items_id' => $item->getID()])
+        );
+        $this->hasPhpLogRecordThatContains(
+            'Using uploaded file `' . $filename . '` is forbidden for security reasons.',
+            LogLevel::WARNING
         );
     }
 
