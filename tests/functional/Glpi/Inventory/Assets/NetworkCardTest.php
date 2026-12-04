@@ -245,6 +245,22 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertEquals(json_decode($expected), $result[0]);
     }
 
+    public function testNetworkCardDesignationUsesModel(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $asset = new NetworkCard($computer, [(object) [
+            'description' => 'Ethernet 2',
+            'model' => 'Broadcom NetXtreme Gigabit Ethernet',
+            'macaddr' => '00:11:22:33:44:55',
+        ]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame('Broadcom NetXtreme Gigabit Ethernet', $cards[0]->designation);
+    }
+
     #[DataProvider('assetProvider')]
     public function testNoVirtuals($xml, $expected, $virtual)
     {
