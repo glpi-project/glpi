@@ -34,13 +34,19 @@
 
 namespace Glpi\Tests;
 
+use CommonITILActor;
 use CommonITILObject;
+use Entity;
 use Glpi\Urgency;
+use Group;
 use ITILCategory;
 use ITILTemplate;
 use ITILTemplatePredefinedField;
 use ITILTemplateReadonlyField;
+use Psr\Log\LogLevel;
+use Session;
 use Ticket;
+use User;
 
 abstract class AbstractITILTemplateReadonlyFieldTest extends DbTestCase
 {
@@ -55,6 +61,41 @@ abstract class AbstractITILTemplateReadonlyFieldTest extends DbTestCase
      * @return int The ID of the created category.
      */
     protected function createTemplateAndCategory(array $readonly = [], array $predefined = []): int
+    {
+        $itil_object = $this->getITILClass();
+        $template_id = $this->createTemplate($readonly, $predefined);
+
+        // Create Category and associate template
+        $category = new ITILCategory();
+        $cat_id = $category->add(['name' => 'test_cat_' . mt_rand(), 'entities_id' => 0, 'is_recursive' => 1]);
+        $this->assertGreaterThan(0, $cat_id, 'Category creation failed');
+
+        $type = null;
+        if ($itil_object instanceof Ticket) {
+            $type = Ticket::INCIDENT_TYPE;
+        } else {
+            // For Change and Problem, the template is not type-specific in the same way.
+            $type = true;
+        }
+        $template_field_name = $itil_object->getTemplateFieldName($type);
+
+        $category->update([
+            'id' => $cat_id,
+            $template_field_name => $template_id,
+        ]);
+
+        return $cat_id;
+    }
+
+    /**
+     * Helper to create a template.
+     *
+     * @param array $readonly   Array of field names to be readonly.
+     * @param array $predefined Array of predefined field values.
+     *
+     * @return int The ID of the created template.
+     */
+    protected function createTemplate(array $readonly = [], array $predefined = []): int
     {
         $itil_object = $this->getITILClass();
         $itil_type = $itil_object->getType();
@@ -108,26 +149,13 @@ abstract class AbstractITILTemplateReadonlyFieldTest extends DbTestCase
             }
         }
 
-        // Create Category and associate template
-        $category = new ITILCategory();
-        $cat_id = $category->add(['name' => 'test_cat_' . mt_rand(), 'entities_id' => 0, 'is_recursive' => 1]);
-        $this->assertGreaterThan(0, $cat_id, 'Category creation failed');
+        return $template_id;
+    }
 
-        $type = null;
-        if ($itil_object instanceof Ticket) {
-            $type = Ticket::INCIDENT_TYPE;
-        } else {
-            // For Change and Problem, the template is not type-specific in the same way.
-            $type = true;
-        }
-        $template_field_name = $itil_object->getTemplateFieldName($type);
-
-        $category->update([
-            'id' => $cat_id,
-            $template_field_name => $template_id,
-        ]);
-
-        return $cat_id;
+    private function setEntityTemplate(int $entities_id, int $template_id): void
+    {
+        $template_field = getForeignKeyFieldForItemType($this->getITILClass()::getTemplateClass());
+        $this->updateItem(Entity::class, $entities_id, [$template_field => $template_id]);
     }
 
     protected function getIdFromSearchOptions(string $field): ?string
@@ -138,7 +166,23 @@ abstract class AbstractITILTemplateReadonlyFieldTest extends DbTestCase
                 return (string) $option['id'];
             }
         }
-        return null;
+
+        // actor fields have no matching search option
+        $num = array_search($field, $item::getTemplateClass()::getAllowedFields(), true);
+
+        return $num === false ? null : (string) $num;
+    }
+
+    private function getItilObjectInput(int $category_id): array
+    {
+        $itil_object = $this->getITILClass();
+        $input = $this->getMinimalCreationInput($itil_object::class) + ['itilcategories_id' => $category_id];
+        if ($itil_object instanceof Ticket) {
+            // the category template of a ticket depends on its type
+            $input['type'] = Ticket::INCIDENT_TYPE;
+        }
+
+        return $input;
     }
 
     public function setUp(): void
@@ -282,5 +326,359 @@ abstract class AbstractITILTemplateReadonlyFieldTest extends DbTestCase
 
         $this->assertEquals(Urgency::MEDIUM->value, $processed_input['urgency']); // Default value
         $this->assertEquals('Updated content', $processed_input['name']);
+    }
+
+    /**
+     * Update using `_users_id_assign`
+     */
+    public function testUpdateReadonlyAssigneeThroughHistoricalKeyIsIgnored(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $category_id = $this->createTemplateAndCategory(['_users_id_assign']);
+        $item = $this->createItem($itil_object::class, $this->getItilObjectInput($category_id));
+        $new_assignee_id = getItemByTypeName(User::class, 'tech')->getID();
+        assert(!$item->isUser(CommonITILActor::ASSIGN, $new_assignee_id), 'the user must not be assigned before the update');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields(['id' => $item->getID(), 'name' => $new_name, '_users_id_assign' => $new_assignee_id]);
+        $this->updateItem($itil_object::class, $item->getID(), $input);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertFalse($item->isUser(CommonITILActor::ASSIGN, $new_assignee_id));
+    }
+
+    /**
+     * Update using `_additional_assigns`
+     */
+    public function testAddReadonlyAssigneeThroughAdditionalKey(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $category_id = $this->createTemplateAndCategory(['_users_id_assign']);
+        $item = $this->createItem($itil_object::class, $this->getItilObjectInput($category_id));
+        $new_assignee_id = getItemByTypeName(User::class, 'tech')->getID();
+        assert(!$item->isUser(CommonITILActor::ASSIGN, $new_assignee_id), 'the user must not be assigned before the update');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields(['id' => $item->getID(), 'name' => $new_name, '_additional_assigns' => [$new_assignee_id]]);
+        $this->updateItem($itil_object::class, $item->getID(), $input);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertFalse($item->isUser(CommonITILActor::ASSIGN, $new_assignee_id));
+    }
+
+    /**
+     * Update using `_actors`
+     */
+    public function testAddReadonlyObserverThroughActors(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $category_id = $this->createTemplateAndCategory(['_users_id_observer']);
+        $item = $this->createItem($itil_object::class, $this->getItilObjectInput($category_id));
+        $new_observer_id = getItemByTypeName(User::class, 'tech')->getID();
+        assert(!$item->isUser(CommonITILActor::OBSERVER, $new_observer_id), 'the user must not be an observer before the update');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields([
+            'id'      => $item->getID(),
+            'name'    => $new_name,
+            '_actors' => [
+                'requester' => [],
+                'observer'  => [['itemtype' => User::class, 'items_id' => $new_observer_id]],
+                'assign'    => [],
+            ],
+        ]);
+        $this->updateItem($itil_object::class, $item->getID(), $input);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertFalse($item->isUser(CommonITILActor::OBSERVER, $new_observer_id));
+    }
+
+    public function testRemoveReadonlyRequesterGroupThroughActors(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $category_id = $this->createTemplateAndCategory(['_groups_id_requester']);
+        $initial_requester_group_id = getItemByTypeName(Group::class, '_test_group_1')->getID();
+        // add() does not apply read-only fields, only the form does
+        $item = $this->createItem($itil_object::class, $this->getItilObjectInput($category_id) + ['_groups_id_requester' => $initial_requester_group_id]);
+        assert($item->isGroup(CommonITILActor::REQUESTER, $initial_requester_group_id), 'the group must be a requester before trying to remove it');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields([
+            'id'      => $item->getID(),
+            'name'    => $new_name,
+            '_actors' => [
+                'requester' => [],
+                'observer'  => [],
+                'assign'    => [],
+            ],
+        ]);
+        $this->updateItem($itil_object::class, $item->getID(), $input);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertTrue($item->isGroup(CommonITILActor::REQUESTER, $initial_requester_group_id));
+    }
+
+    public function testRemoveReadonlyRequesterThroughForgedDeletedKey(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $category_id = $this->createTemplateAndCategory(['_users_id_requester']);
+        $initial_requester_id = getItemByTypeName(User::class, 'normal')->getID();
+        // add() does not apply read-only fields, only the form does
+        $item = $this->createItem($itil_object::class, $this->getItilObjectInput($category_id) + ['_users_id_requester' => $initial_requester_id]);
+        $user_link = $item->getActorObjectForItem(User::class);
+        $is_link_found = $user_link->getFromDBByCrit([
+            $itil_object::getForeignKeyField() => $item->getID(),
+            'users_id'                         => $initial_requester_id,
+            'type'                             => CommonITILActor::REQUESTER,
+        ]);
+        assert($is_link_found, 'the requester link must exist to be targeted by the deletion');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields([
+            'id'                          => $item->getID(),
+            'name'                        => $new_name,
+            '_users_id_requester_deleted' => [['itemtype' => User::class, 'id' => $user_link->getID()]],
+        ]);
+        $this->updateItem($itil_object::class, $item->getID(), $input);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertTrue($item->isUser(CommonITILActor::REQUESTER, $initial_requester_id));
+    }
+
+    /**
+     * A read-only requester group cannot be removed through the deleted key of requester users.
+     */
+    public function testRemoveReadonlyRequesterGroupThroughDeletedKeyOfAnotherType(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $category_id = $this->createTemplateAndCategory(['_groups_id_requester']);
+        $initial_requester_group_id = getItemByTypeName(Group::class, '_test_group_1')->getID();
+        // add() does not apply read-only fields, only the form does
+        $item = $this->createItem($itil_object::class, $this->getItilObjectInput($category_id) + ['_groups_id_requester' => $initial_requester_group_id]);
+        $group_link = $item->getActorObjectForItem(Group::class);
+        $is_link_found = $group_link->getFromDBByCrit([
+            $itil_object::getForeignKeyField() => $item->getID(),
+            'groups_id'                        => $initial_requester_group_id,
+            'type'                             => CommonITILActor::REQUESTER,
+        ]);
+        assert($is_link_found, 'the requester group link must exist to be targeted by the deletion');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields([
+            'id'                          => $item->getID(),
+            'name'                        => $new_name,
+            // group link sent in the key of requester users, which is not read-only
+            '_users_id_requester_deleted' => [['itemtype' => Group::class, 'id' => $group_link->getID()]],
+        ]);
+        $this->updateItem($itil_object::class, $item->getID(), $input);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertTrue($item->isGroup(CommonITILActor::REQUESTER, $initial_requester_group_id));
+        // the forged entry is reported
+        $this->hasPhpLogRecordThatContains('Invalid itemtype "Group" found for actor in "_users_id_requester_deleted".', LogLevel::WARNING);
+    }
+
+    /**
+     * A read-only requester cannot be changed by sending an inaccessible entity whose template does not protect it.
+     *
+     * The move to that entity is refused, so the template of the item's current entity applies.
+     */
+    public function testCannotChangeReadonlyRequesterThroughForgedEntity(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $initial_entities_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $forged_entities_id = getItemByTypeName(Entity::class, '_test_child_2', true);
+        $this->setEntityTemplate($initial_entities_id, $this->createTemplate(readonly: ['_users_id_requester']));
+        $this->setEntityTemplate($forged_entities_id, $this->createTemplate());
+        $initial_requester_id = getItemByTypeName(User::class, 'normal')->getID();
+        $new_requester_id = getItemByTypeName(User::class, 'tech')->getID();
+        // no category: the template comes from the entity
+        $item = $this->createItem($itil_object::class, ['entities_id' => $initial_entities_id, '_users_id_requester' => $initial_requester_id] + $this->getItilObjectInput(0));
+        $this->setEntity('_test_child_1', false);
+        assert(!Session::haveAccessToEntity($forged_entities_id), 'the forged entity must not be accessible, so that the move to it is refused');
+        assert(array_key_exists('_users_id_requester', $item->getITILTemplateFromInput()->readonly), 'the template of the item entity must make the requester read-only');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields(['id' => $item->getID(), 'name' => $new_name, 'entities_id' => $forged_entities_id, '_users_id_requester' => $new_requester_id]);
+        // the forged entity is refused, so it is not stored
+        $this->updateItem($itil_object::class, $item->getID(), $input, ['entities_id']);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertSame($initial_entities_id, $item->fields['entities_id']);
+        $this->assertTrue($item->isUser(CommonITILActor::REQUESTER, $initial_requester_id));
+        $this->assertFalse($item->isUser(CommonITILActor::REQUESTER, $new_requester_id));
+    }
+
+    /**
+     * The requester can be changed while moving the item to an entity whose template does not make it read-only.
+     *
+     * The move is allowed, so the template of the target entity applies.
+     */
+    public function testChangeRequesterWhenMovingToEntityWhoseTemplateAllowsIt(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $initial_entities_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $new_entities_id = getItemByTypeName(Entity::class, '_test_child_2', true);
+        $this->setEntityTemplate($initial_entities_id, $this->createTemplate(['_users_id_requester']));
+        $this->setEntityTemplate($new_entities_id, $this->createTemplate());
+        $initial_requester_id = getItemByTypeName(User::class, 'normal')->getID();
+        $new_requester_id = getItemByTypeName(User::class, 'tech')->getID();
+        // no category: the template comes from the entity
+        $item = $this->createItem($itil_object::class, ['entities_id' => $initial_entities_id, '_users_id_requester' => $initial_requester_id] + $this->getItilObjectInput(0));
+        assert(Session::haveAccessToEntity($new_entities_id), 'the target entity must be accessible, so that the move to it is allowed');
+        assert(array_key_exists('_users_id_requester', $item->getITILTemplateFromInput()->readonly), 'the template of the item entity must make the requester read-only');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields(['id' => $item->getID(), 'name' => $new_name, 'entities_id' => $new_entities_id, '_users_id_requester' => $new_requester_id]);
+        $this->updateItem($itil_object::class, $item->getID(), $input);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertSame($new_entities_id, $item->fields['entities_id']);
+        $this->assertTrue($item->isUser(CommonITILActor::REQUESTER, $new_requester_id));
+    }
+
+    public function testCreateWithReadonlyAssigneeAppliesPredefinedAssignee(): void
+    {
+        // --- arrange ---
+        $predefined_assignee_id = getItemByTypeName(User::class, 'tech')->getID();
+        $new_assignee_id = getItemByTypeName(User::class, 'normal')->getID();
+        $category_id = $this->createTemplateAndCategory(['_users_id_assign'], ['_users_id_assign' => (string) $predefined_assignee_id]);
+
+        // --- act ---
+        $input = $this->getITILClass()->enforceReadonlyFields($this->getItilObjectInput($category_id) + ['_users_id_assign' => $new_assignee_id], true);
+        $item = $this->createItem($this->getITILClass()::class, $input);
+
+        // --- assert ---
+        $this->assertTrue($item->isUser(CommonITILActor::ASSIGN, $predefined_assignee_id)); // predefined user kept
+        $this->assertFalse($item->isUser(CommonITILActor::ASSIGN, $new_assignee_id)); // input assignee not applied
+    }
+
+    /**
+     * add using `_additional_groups_assigns`
+     */
+    public function testCreateWithReadonlyAssignedGroupThroughAdditionalKey(): void
+    {
+        // --- arrange ---
+        $category_id = $this->createTemplateAndCategory(['_groups_id_assign']);
+        $new_assigned_group_id = getItemByTypeName(Group::class, '_test_group_1')->getID();
+
+        // --- act ---
+        $input = $this->getITILClass()->enforceReadonlyFields($this->getItilObjectInput($category_id) + ['_additional_groups_assigns' => [$new_assigned_group_id]], true);
+        $item = $this->createItem($this->getITILClass()::class, $input);
+
+        // --- assert ---
+        $this->assertFalse($item->isGroup(CommonITILActor::ASSIGN, $new_assigned_group_id));
+    }
+
+    public function testCreateWithReadonlyAssigneeThroughActors(): void
+    {
+        // --- arrange ---
+        $category_id = $this->createTemplateAndCategory(['_users_id_assign']);
+        $new_assignee_id = getItemByTypeName(User::class, 'tech')->getID();
+
+        // --- act ---
+        $input = $this->getITILClass()->enforceReadonlyFields($this->getItilObjectInput($category_id) + [
+            '_actors' => [
+                'requester' => [],
+                'observer'  => [],
+                'assign'    => [['itemtype' => User::class, 'items_id' => $new_assignee_id]],
+            ],
+        ], true);
+        $item = $this->createItem($this->getITILClass()::class, $input);
+
+        // --- assert ---
+        $this->assertFalse($item->isUser(CommonITILActor::ASSIGN, $new_assignee_id));
+    }
+
+    public function testAddReadonlyAssigneeThroughActorsWithLowercaseItemtype(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $category_id = $this->createTemplateAndCategory(['_users_id_assign']);
+        $item = $this->createItem($itil_object::class, $this->getItilObjectInput($category_id));
+        $new_assignee_id = getItemByTypeName(User::class, 'tech')->getID();
+        assert(!$item->isUser(CommonITILActor::ASSIGN, $new_assignee_id), 'the user must not be assigned before the update');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields([
+            'id'      => $item->getID(),
+            'name'    => $new_name,
+            '_actors' => [
+                'requester' => [],
+                'observer'  => [],
+                // lowercase itemtype, accepted later by transformActorsInput()
+                'assign'    => [['itemtype' => 'user', 'items_id' => $new_assignee_id]],
+            ],
+        ]);
+        $this->updateItem($itil_object::class, $item->getID(), $input);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertFalse($item->isUser(CommonITILActor::ASSIGN, $new_assignee_id));
+    }
+
+    /**
+     * Update using `_itil_assign`
+     *
+     * No creation counterpart: `_itil_<type>` keys are only applied on update, they set no actor
+     * on creation.
+     */
+    public function testAddReadonlyAssigneeThroughSingleActorKey(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $category_id = $this->createTemplateAndCategory(['_users_id_assign']);
+        $item = $this->createItem($itil_object::class, $this->getItilObjectInput($category_id));
+        $new_assignee_id = getItemByTypeName(User::class, 'tech')->getID();
+        assert(!$item->isUser(CommonITILActor::ASSIGN, $new_assignee_id), 'the user must not be assigned before the update');
+
+        $new_name = 'Updated name';
+
+        // --- act ---
+        $input = $item->enforceReadonlyFields([
+            'id'           => $item->getID(),
+            'name'         => $new_name,
+            // single actor format (massive action, button), not sent by the main form
+            '_itil_assign' => ['_type' => 'user', 'users_id' => $new_assignee_id],
+        ]);
+        $this->updateItem($itil_object::class, $item->getID(), $input);
+
+        // --- assert ---
+        $item = $this->reloadItem($item);
+        $this->assertFalse($item->isUser(CommonITILActor::ASSIGN, $new_assignee_id));
     }
 }
