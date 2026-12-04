@@ -292,7 +292,7 @@ trait InventoryNetworkPort
         }
 
         if (!isset($input['ifspeed']) && isset($input['speed'])) {
-            $input['ifspeed'] = $input['speed'] * 1000000;
+            $input['ifspeed'] = (int) round($input['speed'] * 1000000);
         }
 
         $netports_id = $networkport->add($input);
@@ -422,7 +422,7 @@ trait InventoryNetworkPort
                 }
 
                 if (!isset($criteria['ifspeed']) && !property_exists($data, 'ifspeed') && property_exists($data, 'speed')) {
-                    $computed_ifspeed = $data->speed * 1000000;
+                    $computed_ifspeed = (int) round($data->speed * 1000000);
                     if ($computed_ifspeed != $dbdata_copy['ifspeed']) {
                         $criteria['ifspeed'] = $computed_ifspeed;
                     }
