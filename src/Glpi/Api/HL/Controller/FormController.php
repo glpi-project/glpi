@@ -73,15 +73,14 @@ final class FormController extends AbstractController
     protected static function getRawKnownSchemas(): array
     {
         // Fix enums issues that ruin snapshot comparison tests
-        $render_layouts = array_map(static fn($l) => $l->value, RenderLayout::cases());
-        sort($render_layouts);
-        $visibility_strategies = array_map(static fn($s) => $s->value, VisibilityStrategy::cases());
-        sort($visibility_strategies);
-        $validation_strategies = array_map(static fn($s) => $s->value, ValidationStrategy::cases());
-        sort($validation_strategies);
-        $question_types = array_filter(
-            array: array_map(static fn($t) => $t::class, QuestionTypesManager::getInstance()->getQuestionTypes()),
-            callback: static fn($t) => !str_starts_with($t, 'GlpiPlugin\\Tester\\'),
+        $render_layouts = array_values(array_map(static fn($l) => $l->value, RenderLayout::cases()));
+        $visibility_strategies = array_values(array_map(static fn($s) => $s->value, VisibilityStrategy::cases()));
+        $validation_strategies = array_values(array_map(static fn($s) => $s->value, ValidationStrategy::cases()));
+        $question_types = array_values(
+            array_filter(
+                array: array_map(static fn($t) => $t::class, QuestionTypesManager::getInstance()->getQuestionTypes()),
+                callback: static fn($t) => !str_starts_with($t, 'GlpiPlugin\\Tester\\'),
+            )
         );
 
         return [
@@ -564,10 +563,7 @@ EOT,
     #[Doc\GetRoute(schema_name: 'Form')]
     public function getForm(Request $request): Response
     {
-        $filter = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filter .= ';id==' . $request->getAttribute('id');
-        $request->setParameter('filter', $filter);
-
+        $this->restrictSearch($request, 'id==' . $request->getAttribute('id'));
         return $this->unsafeGetOneResult($request, self::getFormResults(...));
     }
 
@@ -619,9 +615,7 @@ EOT,
         if (!$this->canReadForm($this->getAPIVersion($request), $form_id)) {
             return self::getNotFoundErrorResponse();
         }
-        $filter = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filter .= ';form.id==' . $form_id;
-        $request->setParameter('filter', $filter);
+        $this->restrictSearch($request, 'form.id==' . $form_id);
 
         return $this->unsafeSearch($request, self::getFormSectionsResults(...));
     }
@@ -638,9 +632,7 @@ EOT,
         if (!$this->canReadForm($this->getAPIVersion($request), $form_id)) {
             return self::getNotFoundErrorResponse();
         }
-        $filter = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filter .= ';form.id==' . $form_id . ';id==' . $request->getAttribute('id');
-        $request->setParameter('filter', $filter);
+        $this->restrictSearch($request, 'form.id==' . $form_id . ';id==' . $request->getAttribute('id'));
         return $this->unsafeGetOneResult($request, self::getFormSectionsResults(...));
     }
 
@@ -723,9 +715,7 @@ EOT,
             return self::getNotFoundErrorResponse();
         }
 
-        $filter = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filter .= ';section.id==' . $section_id;
-        $request->setParameter('filter', $filter);
+        $this->restrictSearch($request, 'section.id==' . $section_id);
 
         return $this->unsafeSearch($request, self::getFormQuestionsResults(...));
     }
@@ -752,9 +742,7 @@ EOT,
             return self::getNotFoundErrorResponse();
         }
 
-        $filter = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filter .= ';section.id==' . $section_id . ';id==' . $request->getAttribute('id');
-        $request->setParameter('filter', $filter);
+        $this->restrictSearch($request, 'section.id==' . $section_id . ';id==' . $request->getAttribute('id'));
 
         return $this->unsafeGetOneResult($request, self::getFormQuestionsResults(...));
     }
