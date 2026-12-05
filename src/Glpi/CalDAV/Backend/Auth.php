@@ -49,12 +49,17 @@ class Auth extends AbstractBasic
 
     protected function validateUserPass($username, $password)
     {
+        global $CFG_GLPI;
+
         // TODO Enforce security by accepting here only CalDAV application dedicated password
 
         $auth = new \Auth();
         if ($auth->validateLogin($username, $password, true)) {
+            $auth->applyValidatedLogin((bool) $CFG_GLPI['refuse_password_login_for_2fa_users']);
+
             Session::init($auth);
-            return true;
+
+            return $auth->auth_succeded;
         }
 
         return false;

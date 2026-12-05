@@ -54,7 +54,7 @@ The present file will list all changes made to the project; according to the
 - `/front/pluginimage.send.php` endpoint.
 - `fittext.js` JS library and its `fitText()` jQuery plugin.
 
-## [12.0.3] unreleased
+## [12.0.4] unreleased
 
 ### Added
 
@@ -67,6 +67,28 @@ The present file will list all changes made to the project; according to the
 ### API changes
 
 #### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [12.0.3] 2026-12-02
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+- `Glpi\Plugin\Hooks::USER_PREFERENCE_ALLOWED_FIELDS` hook to allow the fields that a plugin adds to the user form to be updated from the user settings page.
 
 #### Changes
 
@@ -351,7 +373,7 @@ The present file will list all changes made to the project; according to the
 - `Toolbox::stripslashes_deep()`
 
 
-## [11.0.14] unreleased
+## [11.0.15] unreleased
 
 ### Added
 
@@ -364,6 +386,28 @@ The present file will list all changes made to the project; according to the
 ### API changes
 
 #### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [11.0.14] 2026-12-02
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+- `Glpi\Plugin\Hooks::USER_PREFERENCE_ALLOWED_FIELDS` hook to allow the fields that a plugin adds to the user form to be updated from the user settings page.
 
 #### Changes
 - Updating the password of the user you are logged in as through the legacy REST API or the High-Level API now requires supplying the current password in the `current_password` field.

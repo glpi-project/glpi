@@ -1,13 +1,14 @@
 diff --git a/NoPrivateNetworkHttpClient.php b/NoPrivateNetworkHttpClient.php
 --- a/NoPrivateNetworkHttpClient.php
 +++ b/NoPrivateNetworkHttpClient.php
-@@ -36,14 +36,19 @@
-     private array $defaultOptions = self::OPTIONS_DEFAULTS;
+@@ -40,15 +40,20 @@
+     private array $configuredOptions = [];
      private HttpClientInterface $client;
      private ?array $subnets;
 +    private array $allowList;
      private int $ipFlags;
      private \ArrayObject $dnsCache;
+     private array $noAuthOptions = ['auth_basic' => null, 'auth_bearer' => null];
  
      /**
 -     * @param string|array|null $subnets String or array of subnets using CIDR notation that should be considered private.
@@ -24,7 +25,7 @@ diff --git a/NoPrivateNetworkHttpClient.php b/NoPrivateNetworkHttpClient.php
      {
          if (!class_exists(IpUtils::class)) {
              throw new \LogicException(\sprintf('You cannot use "%s" if the HttpFoundation component is not installed. Try running "composer require symfony/http-foundation".', __CLASS__));
-@@ -58,12 +63,17 @@
+@@ -63,12 +68,17 @@
              }
          }
  
@@ -39,10 +40,10 @@ diff --git a/NoPrivateNetworkHttpClient.php b/NoPrivateNetworkHttpClient.php
          $this->client = $client;
          $this->subnets = null !== $subnets ? (array) $subnets : null;
 +        $this->allowList = (array) $allowList;
-         $this->ipFlags = $ipFlags;
-         $this->dnsCache = new \ArrayObject();
-     }
-@@ -79,17 +89,18 @@
+ 
+         if (\FILTER_FLAG_IPV6 === $ipFlags) {
+             // Block IPv4-mapped addresses too, since they reach IPv4 hosts
+@@ -106,17 +116,18 @@
          $dnsCache = $this->dnsCache;
  
          $ip = self::dnsResolve($dnsCache, $host, $this->ipFlags, $options);
@@ -64,16 +65,16 @@ diff --git a/NoPrivateNetworkHttpClient.php b/NoPrivateNetworkHttpClient.php
                  $lastPrimaryIp = $info['primary_ip'];
              }
  
-@@ -107,7 +118,7 @@
-             $redirectHeaders['no_auth'] = array_filter($redirectHeaders['no_auth'], static fn ($h) => 0 !== stripos($h, 'Host:') && 0 !== stripos($h, 'Authorization:') && 0 !== stripos($h, 'Cookie:'));
-         }
+@@ -139,7 +150,7 @@
  
--        return new AsyncResponse($this->client, $method, $url, $options, static function (ChunkInterface $chunk, AsyncContext $context) use (&$method, &$options, $maxRedirects, &$redirectHeaders, $subnets, $ipFlags, $dnsCache): \Generator {
-+        return new AsyncResponse($this->client, $method, $url, $options, static function (ChunkInterface $chunk, AsyncContext $context) use (&$method, &$options, $maxRedirects, &$redirectHeaders, $subnets, $allowList, $ipFlags, $dnsCache): \Generator {
+         $noAuthOptions = $this->noAuthOptions;
+ 
+-        return new AsyncResponse($this->client, $method, $url, $options, static function (ChunkInterface $chunk, AsyncContext $context) use (&$method, &$options, $maxRedirects, &$redirectHeaders, $noAuthOptions, $subnets, $ipFlags, $dnsCache, $bodyOffset): \Generator {
++        return new AsyncResponse($this->client, $method, $url, $options, static function (ChunkInterface $chunk, AsyncContext $context) use (&$method, &$options, $maxRedirects, &$redirectHeaders, $noAuthOptions, $subnets, $allowList, $ipFlags, $dnsCache, $bodyOffset): \Generator {
              if (null !== $chunk->getError() || $chunk->isTimeout() || !$chunk->isFirst()) {
                  yield $chunk;
  
-@@ -126,7 +137,7 @@
+@@ -158,7 +169,7 @@
  
              $host = parse_url($url, \PHP_URL_HOST);
              $ip = self::dnsResolve($dnsCache, $host, $ipFlags, $options);
@@ -82,7 +83,7 @@ diff --git a/NoPrivateNetworkHttpClient.php b/NoPrivateNetworkHttpClient.php
  
              // Do like curl and browsers: turn POST to GET on 301, 302 and 303
              if (303 === $statusCode || 'POST' === $method && \in_array($statusCode, [301, 302], true)) {
-@@ -221,7 +232,7 @@
+@@ -261,7 +272,7 @@
          return $options['resolve'][$host] = $dnsCache[$host] = $ip;
      }
  
@@ -91,7 +92,7 @@ diff --git a/NoPrivateNetworkHttpClient.php b/NoPrivateNetworkHttpClient.php
      {
          if (null === $subnets) {
              // Quick check, but not reliable enough, see https://github.com/php/php-src/issues/16944
-@@ -232,6 +243,10 @@
+@@ -272,6 +283,10 @@
              return;
          }
  

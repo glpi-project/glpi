@@ -4139,6 +4139,64 @@ class TicketTest extends DbTestCase
         $this->assertFalse($satisfaction->getFromDBByCrit(['tickets_id' => $tickets_id_3]));
     }
 
+    public function testAddWithDocumentsIdLinksOnlyViewableDocuments(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $other_document = $this->createItem(\Document::class, ['name' => __FUNCTION__ . ' not owned', 'entities_id' => 0]);
+
+        $this->login('post-only', 'postonly');
+        // created as post-only: Document::prepareInputForAdd() forces users_id to the logged-in user
+        $own_document = $this->createItem(\Document::class, ['name' => __FUNCTION__ . ' owned', 'entities_id' => 0]);
+        assert($own_document->fields['users_id'] === Session::getLoginUserID(), 'The post-only user must own the document so that they are allowed to view it.');
+        assert(!$other_document->canViewFile(), 'The post-only user must not be allowed to view the document created by another user.');
+
+        // --- act ---
+        $ticket = $this->createItem(Ticket::class, [
+            'name'          => __FUNCTION__,
+            'content'       => __FUNCTION__,
+            'entities_id'   => $this->getTestRootEntity(true),
+            '_documents_id' => [$other_document->getID(), $own_document->getID()],
+        ]);
+
+        // --- assert ---
+        $criteria = ['itemtype' => Ticket::class, 'items_id' => $ticket->getID()];
+        $this->assertSame(1, countElementsInTable(\Document_Item::getTable(), $criteria + ['documents_id' => $own_document->getID()]));
+        $this->assertSame(0, countElementsInTable(\Document_Item::getTable(), $criteria + ['documents_id' => $other_document->getID()]));
+    }
+
+    /**
+     * post_addItem() links a `_documents_id` only if the current user can view the document, so a requester cannot read an arbitrary document by linking it to their ticket.
+     * That check is skipped when rights checks are disabled: the form destination (AbstractCommonITILFormDestination::createDestinationItems())
+     * creates the ticket through Session::callAsSystem() with the documents uploaded to "File" questions, which the submitter
+     * may not be able to view (unauthenticated form, document entity outside the submitter's). This test guards that this path still links them.
+     */
+    public function testAddWithDocumentsIdAsSystemLinksAnyDocument(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $other_document = $this->createItem(\Document::class, ['name' => __FUNCTION__, 'entities_id' => 0]);
+
+        $this->login('post-only', 'postonly');
+        assert(!$other_document->canViewFile(), 'The post-only user must not be allowed to view the document created by another user.');
+
+        // --- act ---
+        $name = __FUNCTION__;
+        $ticket = Session::callAsSystem(fn() => $this->createItem(Ticket::class, [
+            'name'          => $name,
+            'content'       => $name,
+            'entities_id'   => $this->getTestRootEntity(true),
+            '_documents_id' => [$other_document->getID()],
+        ]));
+
+        // --- assert ---
+        $this->assertSame(1, countElementsInTable(\Document_Item::getTable(), [
+            'itemtype'     => Ticket::class,
+            'items_id'     => $ticket->getID(),
+            'documents_id' => $other_document->getID(),
+        ]));
+    }
+
     public function testMerge()
     {
         $this->login();
