@@ -42,6 +42,11 @@ use Glpi\Form\QuestionType\QuestionTypeShortText;
 use Glpi\Form\Section;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use Group;
+use Group_User;
+use Profile_User;
+use User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Ramsey\Uuid\Rfc4122\UuidV4;
 
 class FormControllerTest extends HLAPITestCase
@@ -135,6 +140,206 @@ class FormControllerTest extends HLAPITestCase
         ]);
 
         return $form_id;
+    }
+
+    /**
+     * Create an active form restricted by an AllowList with the given config.
+     */
+    private function createAllowListForm(array $config, string $name = 'Allow list form', array $form_fields = []): int
+    {
+        global $DB;
+
+        $DB->insert(Form::getTable(), $form_fields + [
+            'uuid' => UuidV4::uuid4()->toString(),
+            'name' => $name,
+            'is_active' => 1,
+            'entities_id' => $this->getTestRootEntity(true),
+            'render_layout' => 'step_by_step',
+            'submit_button_visibility_strategy' => 'always_visible',
+            'submit_button_conditions' => '[]',
+        ]);
+        $form_id = $DB->insertId();
+        $section_uuid = UuidV4::uuid4()->toString();
+        $DB->insert(Section::getTable(), [
+            'uuid' => $section_uuid,
+            'forms_forms_id' => $form_id,
+            'name' => 'Section 1',
+            'conditions' => '[]',
+        ]);
+        $section_id = $DB->insertId();
+        $DB->insert(Question::getTable(), [
+            'uuid' => UuidV4::uuid4()->toString(),
+            'forms_sections_id' => $section_id,
+            'forms_sections_uuid' => $section_uuid,
+            'name' => 'Question 1',
+            'type' => QuestionTypeShortText::class,
+            'visibility_strategy' => 'always_visible',
+            'conditions' => '[]',
+            'validation_strategy' => 'no_validation',
+            'validation_conditions' => '[]',
+        ]);
+        $DB->insert(FormAccessControl::getTable(), [
+            'forms_forms_id' => $form_id,
+            'strategy' => AllowList::class,
+            'config' => json_encode($config + ['user_ids' => [], 'group_ids' => [], 'profile_ids' => []]),
+            'is_active' => 1,
+        ]);
+
+        return $form_id;
+    }
+
+    /**
+     * Assert which of the given forms are visible (list + direct access) to the current API user.
+     */
+    private function assertFormsVisibility(array $visible_ids, array $hidden_ids): void
+    {
+        $this->api->call(new Request('GET', '/Form'), function ($call) use ($visible_ids, $hidden_ids) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) use ($visible_ids, $hidden_ids) {
+                    $form_ids = array_column($content, 'id');
+                    foreach ($visible_ids as $id) {
+                        $this->assertContains($id, $form_ids);
+                    }
+                    foreach ($hidden_ids as $id) {
+                        $this->assertNotContains($id, $form_ids);
+                    }
+                });
+        });
+        foreach ($visible_ids as $id) {
+            $this->api->call(new Request('GET', "/Form/{$id}"), function ($call) {
+                $call->response->isOK();
+            });
+        }
+        foreach ($hidden_ids as $id) {
+            $this->api->call(new Request('GET', "/Form/{$id}"), function ($call) {
+                $call->response->isNotFoundError();
+            });
+        }
+    }
+
+    public function testFormAllowListSpecificUser()
+    {
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $other_user_id = getItemByTypeName(User::class, 'normal', true);
+
+        $allowed_form = $this->createAllowListForm(['user_ids' => [$post_only_id]], 'Allowed user');
+        $denied_form = $this->createAllowListForm(['user_ids' => [$other_user_id]], 'Other user only');
+
+        $this->login('post-only', 'postonly');
+        $this->assertFormsVisibility([$allowed_form], [$denied_form]);
+    }
+
+    public function testFormAllowListSpecificGroup()
+    {
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $entity_id = $this->getTestRootEntity(true);
+
+        $member_group = $this->createItem(Group::class, ['name' => 'Form member group', 'entities_id' => $entity_id]);
+        $other_group = $this->createItem(Group::class, ['name' => 'Form other group', 'entities_id' => $entity_id]);
+        $this->createItem(Group_User::class, ['groups_id' => $member_group->getID(), 'users_id' => $post_only_id]);
+
+        $allowed_form = $this->createAllowListForm(['group_ids' => [$member_group->getID()]], 'Allowed group');
+        $denied_form = $this->createAllowListForm(['group_ids' => [$other_group->getID()]], 'Other group only');
+
+        $this->login('post-only', 'postonly');
+        $this->assertFormsVisibility([$allowed_form], [$denied_form]);
+    }
+
+    public function testFormAllowListParentGroup()
+    {
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $entity_id = $this->getTestRootEntity(true);
+
+        $parent_group = $this->createItem(Group::class, [
+            'name' => 'Form parent group',
+            'entities_id' => $entity_id,
+            'is_recursive' => 1,
+        ]);
+        $child_group = $this->createItem(Group::class, [
+            'name' => 'Form child group',
+            'entities_id' => $entity_id,
+            'is_recursive' => 1,
+            'groups_id' => $parent_group->getID(),
+        ]);
+        $unrelated_group = $this->createItem(Group::class, ['name' => 'Form unrelated group', 'entities_id' => $entity_id]);
+        // User is only a direct member of the child group
+        $this->createItem(Group_User::class, ['groups_id' => $child_group->getID(), 'users_id' => $post_only_id]);
+
+        $parent_form = $this->createAllowListForm(['group_ids' => [$parent_group->getID()]], 'Allowed via parent group');
+        $child_form = $this->createAllowListForm(['group_ids' => [$child_group->getID()]], 'Allowed via child group');
+        $denied_form = $this->createAllowListForm(['group_ids' => [$unrelated_group->getID()]], 'Unrelated group only');
+
+        $this->login('post-only', 'postonly');
+        $this->assertFormsVisibility([$parent_form, $child_form], [$denied_form]);
+    }
+
+    public function testFormAllowListSpecificProfile()
+    {
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $user_profiles = array_column(
+            getAllDataFromTable(Profile_User::getTable(), ['users_id' => $post_only_id]),
+            'profiles_id'
+        );
+        $this->assertCount(1, $user_profiles);
+        $active_profile_id = (int) reset($user_profiles);
+        // Any profile other than the user's one
+        $other_profile_id = $active_profile_id === 4 ? 1 : 4;
+
+        $allowed_form = $this->createAllowListForm(['profile_ids' => [$active_profile_id]], 'Allowed profile');
+        $denied_form = $this->createAllowListForm(['profile_ids' => [$other_profile_id]], 'Other profile only');
+
+        $this->login('post-only', 'postonly');
+        $this->assertFormsVisibility([$allowed_form], [$denied_form]);
+    }
+
+    public function testFormAllowListNoMatchingRule()
+    {
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+
+        $empty_form = $this->createAllowListForm([], 'Empty allow list');
+        $user_form = $this->createAllowListForm(['user_ids' => [$post_only_id]], 'Allowed user');
+
+        $this->login('post-only', 'postonly');
+        $this->assertFormsVisibility([$user_form], [$empty_form]);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, int>}>
+     */
+    public static function unpublishedFormStateProvider(): array
+    {
+        return [
+            'draft'    => [['is_draft' => 1]],
+            'deleted'  => [['is_deleted' => 1]],
+            'inactive' => [['is_active' => 0]],
+        ];
+    }
+
+    #[DataProvider('unpublishedFormStateProvider')]
+    public function testUnpublishedFormsHiddenWithoutReadRight(array $state)
+    {
+        $everyone = ['user_ids' => ['all']];
+        $published_form = $this->createAllowListForm($everyone, 'Published');
+        $unpublished_form = $this->createAllowListForm($everyone, 'Unpublished', $state);
+
+        // Even though everyone is allowed, regular users only see published, non-deleted, active forms
+        $this->login('post-only', 'postonly');
+        $this->assertFormsVisibility([$published_form], [$unpublished_form]);
+    }
+
+    #[DataProvider('unpublishedFormStateProvider')]
+    public function testUnpublishedFormsVisibleWithReadRight(array $state)
+    {
+        $everyone = ['user_ids' => ['all']];
+        $published_form = $this->createAllowListForm($everyone, 'Published');
+        $unpublished_form = $this->createAllowListForm($everyone, 'Unpublished', $state);
+        // Not allowed by any access control: only the READ right can grant visibility
+        $no_access_form = $this->createAllowListForm([], 'No access control match', $state);
+
+        // Default API user (super-admin) has the READ right on forms
+        $this->login();
+        $this->assertFormsVisibility([$published_form, $unpublished_form, $no_access_form], []);
     }
 
     public function testCRUDFormNoRights()
