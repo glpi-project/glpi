@@ -616,6 +616,36 @@ GRAPHQL;
         });
     }
 
+    public function testGraphQLFormById()
+    {
+        $form_id = $this->createEveryoneForm();
+        $other_form_id = $this->createEveryoneForm();
+        $super_admin_form_id = $this->createSuperAdminOnlyForm();
+
+        $query = static fn(string $args) => new Request('POST', '/graphql', [], "query { Form({$args}) { id } }");
+        $get_ids = function (Request $request) {
+            $ids = null;
+            $this->api->call($request, function ($call) use (&$ids) {
+                $call->response->isOK()->jsonContent(function ($content) use (&$ids) {
+                    $this->assertArrayNotHasKey('errors', $content);
+                    $ids = array_column($content['data']['Form'], 'id');
+                });
+            });
+            return $ids;
+        };
+
+        $this->login();
+        $this->assertSame([$form_id], $get_ids($query("id: {$form_id}")));
+        $this->assertSame([$other_form_id], $get_ids($query("id: {$other_form_id}")));
+        // id and filter are ANDed
+        $this->assertSame([], $get_ids($query("id: {$form_id}, filter: \"id=={$other_form_id}\"")));
+
+        // Readability is still enforced when asking for a specific ID
+        $this->login('post-only', 'postonly');
+        $this->assertSame([$form_id], $get_ids($query("id: {$form_id}")));
+        $this->assertSame([], $get_ids($query("id: {$super_admin_form_id}")));
+    }
+
     public function testNoDirectGraphQLQueryOnChildSchemas()
     {
         $child_schemas = ['FormSection', 'FormQuestion', 'FormAccessControl'];

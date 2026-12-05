@@ -141,6 +141,9 @@ class Types
                 ];
                 /** @phpstan-ignore-next-line */
                 $graphql_type = new UnionType($union_config);
+                // Register the union so the schema's type loader can find it by name. It is not a known REST schema,
+                // and webonyx looks it up through the loader when resolving the concrete type of an item.
+                self::$types[$union_config['name']] = $graphql_type;
                 return ['type' => new ListOfType($graphql_type)];
             }
 

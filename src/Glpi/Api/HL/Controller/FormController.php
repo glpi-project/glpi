@@ -367,6 +367,59 @@ EOT,
     }
 
     /**
+     * Load the forms with the given IDs, including the GraphQL-only children (sections, questions) that are part of the field selection.
+     * Only forms the current user can read are returned.
+     * @param string $api_version
+     * @param list<int> $form_ids
+     * @param array<string, mixed> $field_selection Field selection of the form (see ResolveInfo::getFieldSelection()) including at least one nested level.
+     * @return array<int, array<string, mixed>> Forms indexed by ID
+     * @throws APIException
+     * @throws RSQLException
+     */
+    public static function getFormsByIdsForGraphQL(string $api_version, array $form_ids, array $field_selection): array
+    {
+        if ($form_ids === []) {
+            return [];
+        }
+        $forms = self::getFormResults($api_version, ['filter' => 'id=in=(' . implode(',', $form_ids) . ')'])['results'];
+        $forms = self::attachGraphQLChildren($api_version, $forms, $field_selection);
+        return array_column($forms, null, 'id');
+    }
+
+    /**
+     * "sections" are only available in GraphQL so they are fetched here (one query per level, not per parent).
+     * @param string $api_version
+     * @param list<array<string, mixed>> $forms
+     * @param array<string, mixed> $field_selection
+     * @return list<array<string, mixed>>
+     */
+    private static function attachGraphQLChildren(string $api_version, array $forms, array $field_selection): array
+    {
+        if (!($field_selection['sections'] ?? false) || $forms === []) {
+            return $forms;
+        }
+        $sections = self::getFormSectionsResults($api_version, [
+            'filter' => 'form.id=in=(' . implode(',', array_column($forms, 'id')) . ')',
+        ])['results'];
+
+        if (($field_selection['sections']['questions'] ?? false) && $sections !== []) {
+            $questions = self::getFormQuestionsResults($api_version, [
+                'filter' => 'section.id=in=(' . implode(',', array_column($sections, 'id')) . ')',
+            ])['results'];
+            $questions_by_section = self::groupByParentId($questions, 'section');
+            foreach ($sections as $i => $section) {
+                $sections[$i]['questions'] = $questions_by_section[$section['id']] ?? [];
+            }
+        }
+
+        $sections_by_form = self::groupByParentId($sections, 'form');
+        foreach ($forms as $i => $form) {
+            $forms[$i]['sections'] = $sections_by_form[$form['id']] ?? [];
+        }
+        return $forms;
+    }
+
+    /**
      * @param mixed $source
      * @param array<string, mixed> $args
      * @param stdClass $context
@@ -378,30 +431,18 @@ EOT,
         if (!empty($source)) {
             return $source[$info->fieldName] ?? null;
         }
+        if (isset($args['id'])) {
+            // The REST search has no `id` param so convert it to an exact-ID scope. It is passed as a mandatory filter
+            // so it is ANDed with (and cannot be widened by) any user supplied `filter`.
+            $ids = array_map(intval(...), (array) $args['id']);
+            $scope = count($ids) === 1 ? 'id==' . $ids[0] : 'id=in=(' . implode(',', $ids) . ')';
+            $existing_scope = (string) ($args[Search::MANDATORY_FILTER_PARAM] ?? '');
+            $args[Search::MANDATORY_FILTER_PARAM] = $existing_scope !== '' ? $existing_scope . ';' . $scope : $scope;
+            unset($args['id']);
+        }
         $results = self::getFormResults($context->api_version, $args);
 
-        $field_selection = $info->getFieldSelection(1);
-        if (($field_selection['sections'] ?? false) && $results['results'] !== []) {
-            // "sections" are only available in GraphQL so they are fetched here (one query per level, not per parent).
-            $sections = self::getFormSectionsResults($context->api_version, [
-                'filter' => 'form.id=in=(' . implode(',', array_column($results['results'], 'id')) . ')',
-            ])['results'];
-
-            if (($field_selection['sections']['questions'] ?? false) && $sections !== []) {
-                $questions = self::getFormQuestionsResults($context->api_version, [
-                    'filter' => 'section.id=in=(' . implode(',', array_column($sections, 'id')) . ')',
-                ])['results'];
-                $questions_by_section = self::groupByParentId($questions, 'section');
-                foreach ($sections as $i => $section) {
-                    $sections[$i]['questions'] = $questions_by_section[$section['id']] ?? [];
-                }
-            }
-
-            $sections_by_form = self::groupByParentId($sections, 'form');
-            foreach ($results['results'] as $i => $form) {
-                $results['results'][$i]['sections'] = $sections_by_form[$form['id']] ?? [];
-            }
-        }
+        $results['results'] = self::attachGraphQLChildren($context->api_version, $results['results'], $info->getFieldSelection(1));
 
         if (!property_exists($context, 'pagination')) {
             $context->pagination = [];

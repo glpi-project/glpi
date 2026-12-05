@@ -54,4 +54,37 @@ class HelpdeskControllerTest extends HLAPITestCase
                 });
         });
     }
+
+    public function testGraphQLFormTileLoadsFullForm(): void
+    {
+        $graphql = <<<GRAPHQL
+            query {
+                HelpdeskTilesInfo {
+                    tiles {
+                        ... on FormTile {
+                            _tile_type
+                            form { id name is_active entity { id } sections { id questions { id } } }
+                        }
+                    }
+                }
+            }
+GRAPHQL;
+        $this->login();
+        $this->graphql->call($graphql, function ($call) {
+            $call->response
+                ->isOK()
+                ->data('HelpdeskTilesInfo', function ($tiles_info) {
+                    $this->assertArrayHasKey('tiles', $tiles_info);
+                    $form_tiles = array_filter($tiles_info['tiles'], static fn($t) => ($t['_tile_type'] ?? null) === 'FormTile');
+                    $this->assertNotEmpty($form_tiles);
+                    foreach ($form_tiles as $tile) {
+                        // Properties beyond id/name must be loaded, not null
+                        $this->assertIsInt($tile['form']['id']);
+                        $this->assertIsBool($tile['form']['is_active']);
+                        $this->assertIsArray($tile['form']['entity']);
+                        $this->assertIsArray($tile['form']['sections']);
+                    }
+                });
+        });
+    }
 }

@@ -57,6 +57,7 @@ use Session;
 use Throwable;
 
 use function Safe\preg_match;
+use function Safe\preg_replace;
 
 /**
  * Class contaning methods for accessing GLPI resources (items) from the HL API via schemas.
@@ -310,7 +311,8 @@ final class ResourceAccessor
                 $pattern = $prop['pattern'];
                 // Try to determine if the pattern has delimiters (such as '/') already, and add them if they're missing
                 if (!str_starts_with($pattern, '/')) {
-                    $pattern = '/' . preg_quote($pattern, '/') . '/';
+                    // Only escape slashes that are not already escaped (preceded by an even number of backslashes)
+                    $pattern = '/' . preg_replace('~(?<!\\\\)((?:\\\\\\\\)*)/~', '$1\\/', $pattern) . '/';
                 }
 
                 if (!preg_match($pattern, $value)) {
@@ -1087,7 +1089,8 @@ final class ResourceAccessor
 
         $result = $results['results'][0];
 
-        if ($check_preconditions) {
+        $final_request = Router::getInstance()->getFinalRequest();
+        if ($check_preconditions && $final_request !== null && !empty($result['date_mod'])) {
             $precondition_response = self::checkResultPreconditions(self::getItemFromSchema($schema), $result);
             if ($precondition_response !== null) {
                 return $precondition_response;
