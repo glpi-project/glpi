@@ -352,6 +352,20 @@ EOT,
     }
 
     /**
+     * @param list<array<string, mixed>> $rows
+     * @param string $parent_field Name of the dropdown property holding the parent (e.g. 'form')
+     * @return array<int, list<array<string, mixed>>> Rows indexed by parent ID
+     */
+    private static function groupByParentId(array $rows, string $parent_field): array
+    {
+        $grouped = [];
+        foreach ($rows as $row) {
+            $grouped[$row[$parent_field]['id']][] = $row;
+        }
+        return $grouped;
+    }
+
+    /**
      * @param mixed $source
      * @param array<string, mixed> $args
      * @param stdClass $context
@@ -366,12 +380,26 @@ EOT,
         $results = self::getFormResults($context->api_version, $args);
 
         $field_selection = $info->getFieldSelection();
-        if ($field_selection['sections'] ?? false) {
-            // getFormResults relies on the REST search and "sections" are only available in GraphQL so we need to manually fetch it here.
-            foreach ($results['results'] as &$result) {
-                $result['sections'] = self::getFormSectionsResults($context->api_version, ['filter' => 'form.id==' . $result['id']])['results'];
+        if (($field_selection['sections'] ?? false) && $results['results'] !== []) {
+            // "sections" are only available in GraphQL so they are fetched here (one query per level, not per parent).
+            $sections = self::getFormSectionsResults($context->api_version, [
+                'filter' => 'form.id=in=(' . implode(',', array_column($results['results'], 'id')) . ')',
+            ])['results'];
+
+            if (($field_selection['sections']['questions'] ?? false) && $sections !== []) {
+                $questions = self::getFormQuestionsResults($context->api_version, [
+                    'filter' => 'section.id=in=(' . implode(',', array_column($sections, 'id')) . ')',
+                ])['results'];
+                $questions_by_section = self::groupByParentId($questions, 'section');
+                foreach ($sections as $i => $section) {
+                    $sections[$i]['questions'] = $questions_by_section[$section['id']] ?? [];
+                }
             }
-            unset($result);
+
+            $sections_by_form = self::groupByParentId($sections, 'form');
+            foreach ($results['results'] as $i => $form) {
+                $results['results'][$i]['sections'] = $sections_by_form[$form['id']] ?? [];
+            }
         }
 
         if (!property_exists($context, 'pagination')) {
