@@ -44,10 +44,10 @@ use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
 use Group;
 use Group_User;
-use Profile_User;
-use User;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Profile_User;
 use Ramsey\Uuid\Rfc4122\UuidV4;
+use User;
 
 class FormControllerTest extends HLAPITestCase
 {
@@ -340,6 +340,36 @@ class FormControllerTest extends HLAPITestCase
         // Default API user (super-admin) has the READ right on forms
         $this->login();
         $this->assertFormsVisibility([$published_form, $unpublished_form, $no_access_form], []);
+    }
+
+    public function testWriteWithMismatchedParentsReturnsNotFound()
+    {
+        $form_a = $this->createEveryoneForm();
+        $form_b = $this->createEveryoneForm();
+        $section_a = (int) array_key_first(getAllDataFromTable(Section::getTable(), ['forms_forms_id' => $form_a]));
+        $section_b = (int) array_key_first(getAllDataFromTable(Section::getTable(), ['forms_forms_id' => $form_b]));
+        $question_b = (int) array_key_first(getAllDataFromTable(Question::getTable(), ['forms_sections_id' => $section_b]));
+
+        $this->login();
+
+        // Section of form B addressed through form A
+        $this->api->call(new Request('PATCH', "/Form/{$form_a}/Section/{$section_b}"), function ($call) {
+            $call->response->isNotFoundError();
+        });
+        $this->api->call(new Request('DELETE', "/Form/{$form_a}/Section/{$section_b}"), function ($call) {
+            $call->response->isNotFoundError();
+        });
+        // Question of section B addressed through section A
+        $this->api->call(new Request('PATCH', "/Form/{$form_a}/Section/{$section_a}/Question/{$question_b}"), function ($call) {
+            $call->response->isNotFoundError();
+        });
+        $this->api->call(new Request('DELETE', "/Form/{$form_a}/Section/{$section_a}/Question/{$question_b}"), function ($call) {
+            $call->response->isNotFoundError();
+        });
+
+        // Targets were left untouched
+        $this->assertEquals(1, countElementsInTable(Section::getTable(), ['id' => $section_b]));
+        $this->assertEquals(1, countElementsInTable(Question::getTable(), ['id' => $question_b]));
     }
 
     public function testCRUDFormNoRights()

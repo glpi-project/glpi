@@ -38,6 +38,7 @@ use Entity;
 use Glpi\Api\HL\APIException;
 use Glpi\Api\HL\Doc as Doc;
 use Glpi\Api\HL\Middleware\ResultFormatterMiddleware;
+use CommonDBTM;
 use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Route;
 use Glpi\Api\HL\RouteVersion;
@@ -379,7 +380,7 @@ EOT,
         }
         $results = self::getFormResults($context->api_version, $args);
 
-        $field_selection = $info->getFieldSelection();
+        $field_selection = $info->getFieldSelection(1);
         if (($field_selection['sections'] ?? false) && $results['results'] !== []) {
             // "sections" are only available in GraphQL so they are fetched here (one query per level, not per parent).
             $sections = self::getFormSectionsResults($context->api_version, [
@@ -514,9 +515,10 @@ EOT,
      * Fully reliant on SQL restrictions.
      * @param Request $request
      * @param callable(string, array<string, mixed>): array{results: list<array<string, mixed>>, start: int, limit: int, total: int} $fn_get_results
+     * @param CommonDBTM $item Item of the requested type, used to apply request preconditions.
      * @return Response
      */
-    private function unsafeGetOneResult(Request $request, callable $fn_get_results): Response
+    private function unsafeGetOneResult(Request $request, callable $fn_get_results, CommonDBTM $item): Response
     {
         $request->setParameter('limit', 1);
         $request->setParameter('start', 0);
@@ -537,6 +539,10 @@ EOT,
         if (count($results['results']) === 0) {
             return AbstractController::getNotFoundErrorResponse();
         }
+        $precondition_response = ResourceAccessor::checkResultPreconditions($item, $results['results'][0]);
+        if ($precondition_response !== null) {
+            return $precondition_response;
+        }
         return new JSONResponse($results['results'][0]);
     }
 
@@ -551,6 +557,34 @@ EOT,
     {
         $forms = self::getFormResults($api_version, ['filter' => 'id==' . $form_id, 'limit' => 1]);
         return $forms['results'] !== [];
+    }
+
+    /**
+     * @param string $api_version The api version to use.
+     * @param int $form_id The parent form ID from the URL.
+     * @param int $section_id The section ID from the URL.
+     * @return bool True if the section exists and belongs to the form.
+     * @throws APIException
+     * @throws RSQLException
+     */
+    private function sectionBelongsToForm(string $api_version, int $form_id, int $section_id): bool
+    {
+        $sections = self::getFormSectionsResults($api_version, ['filter' => "form.id=={$form_id};id=={$section_id}", 'limit' => 1]);
+        return $sections['results'] !== [];
+    }
+
+    /**
+     * @param string $api_version The api version to use.
+     * @param int $section_id The parent section ID from the URL.
+     * @param int $question_id The question ID from the URL.
+     * @return bool True if the question exists and belongs to the section.
+     * @throws APIException
+     * @throws RSQLException
+     */
+    private function questionBelongsToSection(string $api_version, int $section_id, int $question_id): bool
+    {
+        $questions = self::getFormQuestionsResults($api_version, ['filter' => "section.id=={$section_id};id=={$question_id}", 'limit' => 1]);
+        return $questions['results'] !== [];
     }
 
     #[Route(path: '/', methods: ['GET'], middlewares: [ResultFormatterMiddleware::class])]
@@ -569,7 +603,7 @@ EOT,
     public function getForm(Request $request): Response
     {
         $this->restrictSearch($request, 'id==' . $request->getAttribute('id'));
-        return $this->unsafeGetOneResult($request, self::getFormResults(...));
+        return $this->unsafeGetOneResult($request, self::getFormResults(...), new Form());
     }
 
     #[Route(path: '/', methods: ['POST'])]
@@ -638,7 +672,7 @@ EOT,
             return self::getNotFoundErrorResponse();
         }
         $this->restrictSearch($request, 'form.id==' . $form_id . ';id==' . $request->getAttribute('id'));
-        return $this->unsafeGetOneResult($request, self::getFormSectionsResults(...));
+        return $this->unsafeGetOneResult($request, self::getFormSectionsResults(...), new Section());
     }
 
     #[Route(path: '/{form_id}/Section', methods: ['POST'], requirements: ['form_id' => '\d+'])]
@@ -672,6 +706,9 @@ EOT,
         if (!$this->canReadForm($this->getAPIVersion($request), $request->getAttribute('form_id'))) {
             return self::getNotFoundErrorResponse();
         }
+        if (!$this->sectionBelongsToForm($this->getAPIVersion($request), (int) $request->getAttribute('form_id'), (int) $request->getAttribute('id'))) {
+            return self::getNotFoundErrorResponse();
+        }
 
         return ResourceAccessor::updateBySchema(
             schema: $this->getKnownSchema('FormSection', $this->getAPIVersion($request)),
@@ -689,6 +726,9 @@ EOT,
     public function deleteFormSection(Request $request): Response
     {
         if (!$this->canReadForm($this->getAPIVersion($request), $request->getAttribute('form_id'))) {
+            return self::getNotFoundErrorResponse();
+        }
+        if (!$this->sectionBelongsToForm($this->getAPIVersion($request), (int) $request->getAttribute('form_id'), (int) $request->getAttribute('id'))) {
             return self::getNotFoundErrorResponse();
         }
 
@@ -749,7 +789,7 @@ EOT,
 
         $this->restrictSearch($request, 'section.id==' . $section_id . ';id==' . $request->getAttribute('id'));
 
-        return $this->unsafeGetOneResult($request, self::getFormQuestionsResults(...));
+        return $this->unsafeGetOneResult($request, self::getFormQuestionsResults(...), new Question());
     }
 
     #[Route(path: '/{form_id}/Section/{section_id}/Question', methods: ['POST'], requirements: [
@@ -800,6 +840,9 @@ EOT,
         if (!in_array((int) $request->getAttribute('section_id'), $section_ids, true)) {
             return self::getNotFoundErrorResponse();
         }
+        if (!$this->questionBelongsToSection($this->getAPIVersion($request), (int) $request->getAttribute('section_id'), (int) $request->getAttribute('id'))) {
+            return self::getNotFoundErrorResponse();
+        }
 
         return ResourceAccessor::updateBySchema(
             schema: $this->getKnownSchema('FormQuestion', $this->getAPIVersion($request)),
@@ -823,6 +866,9 @@ EOT,
         $sections = self::getFormSectionsResults($this->getAPIVersion($request), ['filter' => "form.id=={$request->getAttribute('form_id')}"]);
         $section_ids = array_column($sections['results'], 'id');
         if (!in_array((int) $request->getAttribute('section_id'), $section_ids, true)) {
+            return self::getNotFoundErrorResponse();
+        }
+        if (!$this->questionBelongsToSection($this->getAPIVersion($request), (int) $request->getAttribute('section_id'), (int) $request->getAttribute('id'))) {
             return self::getNotFoundErrorResponse();
         }
 

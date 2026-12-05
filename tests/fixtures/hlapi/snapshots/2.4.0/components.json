@@ -9290,25 +9290,25 @@
                 },
                 "type": {
                     "type": "string",
-                    "enum": {
-                        "2": "Glpi\\Form\\QuestionType\\QuestionTypeItem",
-                        "4": "Glpi\\Form\\QuestionType\\QuestionTypeRequester",
-                        "8": "Glpi\\Form\\QuestionType\\QuestionTypeShortText",
-                        "0": "Glpi\\Form\\QuestionType\\QuestionTypeRequestType",
-                        "1": "Glpi\\Form\\QuestionType\\QuestionTypeFile",
-                        "5": "Glpi\\Form\\QuestionType\\QuestionTypeEmail",
-                        "6": "Glpi\\Form\\QuestionType\\QuestionTypeUserDevice",
-                        "7": "Glpi\\Form\\QuestionType\\QuestionTypeDropdown",
-                        "9": "Glpi\\Form\\QuestionType\\QuestionTypeObserver",
-                        "10": "Glpi\\Form\\QuestionType\\QuestionTypeLongText",
-                        "12": "Glpi\\Form\\QuestionType\\QuestionTypeCheckbox",
-                        "13": "Glpi\\Form\\QuestionType\\QuestionTypeDateTime",
-                        "14": "Glpi\\Form\\QuestionType\\QuestionTypeUrgency",
-                        "15": "Glpi\\Form\\QuestionType\\QuestionTypeRadio",
-                        "3": "Glpi\\Form\\QuestionType\\QuestionTypeNumber",
-                        "11": "Glpi\\Form\\QuestionType\\QuestionTypeItemDropdown",
-                        "16": "Glpi\\Form\\QuestionType\\QuestionTypeAssignee"
-                    }
+                    "enum": [
+                        "Glpi\\Form\\QuestionType\\QuestionTypeItem",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeRequester",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeShortText",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeRequestType",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeFile",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeEmail",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeUserDevice",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeDropdown",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeObserver",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeLongText",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeCheckbox",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeDateTime",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeUrgency",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeRadio",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeNumber",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeItemDropdown",
+                        "Glpi\\Form\\QuestionType\\QuestionTypeAssignee"
+                    ]
                 },
                 "is_mandatory": {
                     "type": "boolean",

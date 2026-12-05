@@ -310,7 +310,7 @@ final class ResourceAccessor
                 $pattern = $prop['pattern'];
                 // Try to determine if the pattern has delimiters (such as '/') already, and add them if they're missing
                 if (!str_starts_with($pattern, '/')) {
-                    $pattern = '/' . str_replace('/', '\/', $pattern) . '/';
+                    $pattern = '/' . preg_quote($pattern, '/') . '/';
                 }
 
                 if (!preg_match($pattern, $value)) {
@@ -798,6 +798,36 @@ final class ResourceAccessor
     }
 
     /**
+     * Apply the If-Modified-Since / If-Unmodified-Since request headers to an already fetched result.
+     * @param CommonDBTM $item Item of the type the result belongs to
+     * @param array<string, mixed> $result The fetched result. Preconditions are only applied if it has a `date_mod`.
+     * @return Response|null An error/304 response if a precondition failed, null otherwise.
+     */
+    public static function checkResultPreconditions(CommonDBTM $item, array $result): ?Response
+    {
+        $final_request = Router::getInstance()->getFinalRequest();
+        if ($final_request === null || empty($result['date_mod'])) {
+            return null;
+        }
+        $item->fields['date_mod'] = $result['date_mod'];
+        try {
+            $precondition_failures = self::validatePreconditions($item, $final_request->getHeaders());
+        } catch (InvalidArgumentException $e) {
+            return new JSONResponse(
+                AbstractController::getErrorResponseBody(AbstractController::ERROR_INVALID_PARAMETER, $e->getMessage()),
+                400
+            );
+        }
+        if ($precondition_failures !== []) {
+            return new JSONResponse(
+                AbstractController::getErrorResponseBody(AbstractController::ERROR_PRECONDITION_FAILED, 'Precondition failed', $precondition_failures),
+                array_key_exists('If-Modified-Since', $precondition_failures) ? 304 : 412
+            );
+        }
+        return null;
+    }
+
+    /**
      * Update an item of the given schema using the given request parameters.
      * @param array $schema The schema
      * @param array $request_attrs The request attributes
@@ -1057,23 +1087,10 @@ final class ResourceAccessor
 
         $result = $results['results'][0];
 
-        $final_request = Router::getInstance()->getFinalRequest();
-        if ($check_preconditions && $final_request !== null && !empty($result['date_mod'])) {
-            $item = self::getItemFromSchema($schema);
-            $item->fields['date_mod'] = $result['date_mod'];
-            try {
-                $precondition_failures = self::validatePreconditions($item, $final_request->getHeaders());
-            } catch (InvalidArgumentException $e) {
-                return new JSONResponse(
-                    AbstractController::getErrorResponseBody(AbstractController::ERROR_INVALID_PARAMETER, $e->getMessage()),
-                    400
-                );
-            }
-            if ($precondition_failures !== []) {
-                return new JSONResponse(
-                    AbstractController::getErrorResponseBody(AbstractController::ERROR_PRECONDITION_FAILED, 'Precondition failed', $precondition_failures),
-                    array_key_exists('If-Modified-Since', $precondition_failures) ? 304 : 412
-                );
+        if ($check_preconditions) {
+            $precondition_response = self::checkResultPreconditions(self::getItemFromSchema($schema), $result);
+            if ($precondition_response !== null) {
+                return $precondition_response;
             }
         }
 
