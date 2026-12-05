@@ -50,6 +50,8 @@ class NetworkCard extends Device
     protected array $ignored = ['controllers' => null];
     /** @var string[] */
     private array $cards_macs = [];
+    /** @var array<string, int> */
+    private array $existing_cards_by_mac = [];
 
     public function prepare(): array
     {
@@ -315,6 +317,45 @@ class NetworkCard extends Device
     {
         //ports are handled from main asset in NetworkCard case
         return;
+    }
+
+    /**
+     * @param string $itemdevicetable
+     * @param string $fk
+     *
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    protected function getExisting($itemdevicetable, $fk): array
+    {
+        $db_existing = parent::getExisting($itemdevicetable, $fk);
+        $this->existing_cards_by_mac = [];
+
+        foreach ($db_existing as $rows) {
+            foreach ($rows as $row) {
+                if ((int) ($row['is_deleted'] ?? 0) !== 0) {
+                    continue;
+                }
+                $mac = strtolower((string) ($row['mac'] ?? ''));
+                if ($mac === '') {
+                    continue;
+                }
+                $this->existing_cards_by_mac[$mac] = isset($this->existing_cards_by_mac[$mac])
+                    ? -1
+                    : (int) $row['id'];
+            }
+        }
+
+        return $db_existing;
+    }
+
+    /**
+     * Get pre-update active Item_DeviceNetworkCard IDs keyed by lowercased MAC.
+     *
+     * @return array<string, int>
+     */
+    public function getExistingCardIdsByMac(): array
+    {
+        return $this->existing_cards_by_mac;
     }
 
     public function getItemtype(): string

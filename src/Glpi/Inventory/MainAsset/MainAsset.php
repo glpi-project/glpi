@@ -949,7 +949,8 @@ abstract class MainAsset extends InventoryAsset
 
         //Ports are handled a different way on network equipments and printers
         if (
-            !$this->item instanceof NetworkEquipment
+            !$this instanceof Computer
+            && !$this->item instanceof NetworkEquipment
             && !$this->item instanceof Printer
         ) {
             if (!$this->isPartial() || count($this->ports)) {
@@ -986,6 +987,23 @@ abstract class MainAsset extends InventoryAsset
 
         if (!($this->item instanceof RefusedEquipment)) {
             $this->handleAssets();
+
+            if ($this instanceof Computer && (!$this->isPartial() || count($this->ports))) {
+                if (isset($this->assets[NetworkCard::class])) {
+                    $previous_cards = [];
+                    foreach ($this->assets[NetworkCard::class] as $networkcard) {
+                        if ($networkcard instanceof NetworkCard) {
+                            foreach ($networkcard->getExistingCardIdsByMac() as $mac => $card_id) {
+                                $previous_cards[$mac] = isset($previous_cards[$mac]) ? -1 : $card_id;
+                            }
+                        }
+                    }
+                    $this->setPreviousNetworkCardsByMac($previous_cards);
+                }
+
+                // Ethernet ports reference the network card components created above.
+                $this->handlePorts();
+            }
         }
 
         $rulesmatched = new RuleMatchedLog();

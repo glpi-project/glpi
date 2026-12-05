@@ -1754,4 +1754,178 @@ Compiled Mon 23-Jul-12 13:22 by prod_rel_team</COMMENTS>
             ]
         ));
     }
+
+    public function testPhysicalPortRenameWithoutCardAndLockedName(): void
+    {
+        $xml_template = static fn(string $ifname): string => <<<XML
+<?xml version="1.0" encoding="UTF-8" ?>
+<REQUEST>
+  <CONTENT>
+    <VERSIONCLIENT>GLPI-Agent_v1.16</VERSIONCLIENT>
+    <HARDWARE><NAME>LinuxHost01</NAME></HARDWARE>
+    <BIOS><SSN>linux-host-01</SSN></BIOS>
+    <CONTROLLERS>
+      <NAME>Host bridge</NAME>
+      <TYPE>Host bridge</TYPE>
+      <VENDORID>8086</VENDORID>
+      <PRODUCTID>1904</PRODUCTID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>{$ifname}</DESCRIPTION>
+      <MACADDR>00:e0:4c:68:01:db</MACADDR>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+      <STATUS>Up</STATUS>
+    </NETWORKS>
+  </CONTENT>
+  <DEVICEID>linux-host-01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>
+XML;
+
+        $inventory = $this->doInventory($xml_template('eth0'), true);
+        $computer = $inventory->getItem();
+        $this->assertInstanceOf(\Computer::class, $computer);
+        $computers_id = $computer->getID();
+
+        $port = new \NetworkPort();
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '00:e0:4c:68:01:db',
+        ]));
+        $original_port_id = $port->getID();
+        $this->assertSame('eth0', $port->fields['name']);
+
+        $ethernet = new \NetworkPortEthernet();
+        $this->assertTrue($ethernet->getFromDB($original_port_id));
+        $this->assertSame(0, $ethernet->fields['items_devicenetworkcards_id']);
+
+        // Rename interface from eth0 -> wan0 without an Item_DeviceNetworkCard link
+        $this->doInventory($xml_template('wan0'), true);
+
+        $all_ports = $port->find(['itemtype' => \Computer::class, 'items_id' => $computers_id]);
+        $this->assertCount(1, $all_ports);
+        $this->assertTrue($port->getFromDB($original_port_id));
+        $this->assertSame('wan0', $port->fields['name']);
+
+        // Manually rename in GLPI to create a Lockedfield on name
+        $this->assertTrue($port->update([
+            'id'   => $original_port_id,
+            'name' => 'Custom WAN',
+        ]));
+
+        $lockedfield = new \Lockedfield();
+        $this->assertTrue($lockedfield->getFromDBByCrit([
+            'itemtype' => \NetworkPort::class,
+            'items_id' => $original_port_id,
+            'field'    => 'name',
+        ]));
+
+        // Re-import with yet another OS interface name ("enp3s0")
+        $this->doInventory($xml_template('enp3s0'), true);
+
+        $all_ports = $port->find(['itemtype' => \Computer::class, 'items_id' => $computers_id]);
+        $this->assertCount(1, $all_ports);
+        $this->assertTrue($port->getFromDB($original_port_id));
+        $this->assertSame('Custom WAN', $port->fields['name']);
+
+        $this->assertTrue($lockedfield->getFromDBByCrit([
+            'itemtype' => \NetworkPort::class,
+            'items_id' => $original_port_id,
+            'field'    => 'name',
+        ]));
+        $this->assertSame('enp3s0', $lockedfield->fields['value']);
+    }
+
+    public function testVirtualSharedMacPortNotTreatedAsRename(): void
+    {
+        $xml_initial = <<<'XML'
+<?xml version="1.0" encoding="UTF-8" ?>
+<REQUEST>
+  <CONTENT>
+    <VERSIONCLIENT>GLPI-Agent_v1.16</VERSIONCLIENT>
+    <HARDWARE><NAME>VlanHost01</NAME></HARDWARE>
+    <BIOS><SSN>vlan-host-01</SSN></BIOS>
+    <NETWORKS>
+      <DESCRIPTION>eth0</DESCRIPTION>
+      <MACADDR>bc:ee:7b:8d:e9:46</MACADDR>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+      <STATUS>Up</STATUS>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>eth0.100</DESCRIPTION>
+      <MACADDR>bc:ee:7b:8d:e9:46</MACADDR>
+      <TYPE>alias</TYPE>
+      <VIRTUALDEV>1</VIRTUALDEV>
+      <STATUS>Up</STATUS>
+    </NETWORKS>
+  </CONTENT>
+  <DEVICEID>vlan-host-01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>
+XML;
+
+        $inventory = $this->doInventory($xml_initial, true);
+        $computer = $inventory->getItem();
+        $this->assertInstanceOf(\Computer::class, $computer);
+        $computers_id = $computer->getID();
+
+        $port = new \NetworkPort();
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'name'     => 'eth0',
+        ]));
+        $eth0_id = $port->getID();
+
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'name'     => 'eth0.100',
+        ]));
+        $vlan100_id = $port->getID();
+
+        // Replace virtual eth0.100 with eth0.200 sharing eth0's MAC
+        $xml_updated = <<<'XML'
+<?xml version="1.0" encoding="UTF-8" ?>
+<REQUEST>
+  <CONTENT>
+    <VERSIONCLIENT>GLPI-Agent_v1.16</VERSIONCLIENT>
+    <HARDWARE><NAME>VlanHost01</NAME></HARDWARE>
+    <BIOS><SSN>vlan-host-01</SSN></BIOS>
+    <NETWORKS>
+      <DESCRIPTION>eth0</DESCRIPTION>
+      <MACADDR>bc:ee:7b:8d:e9:46</MACADDR>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+      <STATUS>Up</STATUS>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>eth0.200</DESCRIPTION>
+      <MACADDR>bc:ee:7b:8d:e9:46</MACADDR>
+      <TYPE>alias</TYPE>
+      <VIRTUALDEV>1</VIRTUALDEV>
+      <STATUS>Up</STATUS>
+    </NETWORKS>
+  </CONTENT>
+  <DEVICEID>vlan-host-01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>
+XML;
+
+        $this->doInventory($xml_updated, true);
+
+        $this->assertTrue($port->getFromDB($eth0_id));
+        $this->assertSame('eth0', $port->fields['name']);
+
+        $this->assertFalse($port->getFromDB($vlan100_id));
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'name'     => 'eth0.200',
+        ]));
+        $this->assertNotSame($vlan100_id, $port->getID());
+    }
 }

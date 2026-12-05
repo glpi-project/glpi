@@ -72,6 +72,8 @@ trait InventoryNetworkPort
     /** @var ?class-string<CommonDBTM> */
     protected ?string $port_itemtype;
     private ?int $port_items_id;
+    /** @var array<string, int>|null */
+    protected ?array $previous_networkcards_by_mac = null;
 
     public function handle()
     {
@@ -122,6 +124,7 @@ trait InventoryNetworkPort
     public function handlePorts($itemtype = null, $items_id = null)
     {
         if (!$this->checkPortsConf($this->conf)) {
+            $this->previous_networkcards_by_mac = null;
             return;
         }
 
@@ -143,6 +146,72 @@ trait InventoryNetworkPort
 
         $this->port_itemtype = null;
         $this->port_items_id = null;
+        $this->previous_networkcards_by_mac = null;
+    }
+
+    /**
+     * Set pre-update Item_DeviceNetworkCard IDs keyed by lowercased MAC.
+     *
+     * @param array<string, int> $cards_by_mac
+     *
+     * @return void
+     */
+    protected function setPreviousNetworkCardsByMac(array $cards_by_mac): void
+    {
+        $this->previous_networkcards_by_mac = $cards_by_mac;
+    }
+
+    /**
+     * Load active Item_DeviceNetworkCard IDs for an item keyed by lowercased MAC address.
+     * Multiple cards sharing the same MAC are marked as -1 (ambiguous).
+     *
+     * @param ?string $itemtype
+     * @param ?int    $items_id
+     *
+     * @return array<string, int>
+     */
+    private function getNetworkCardIdsByMac(?string $itemtype, ?int $items_id): array
+    {
+        global $DB;
+
+        if ($itemtype === null || $itemtype === '' || $items_id === null || $items_id <= 0) {
+            return [];
+        }
+
+        $cards = [];
+        $iterator = $DB->request([
+            'SELECT' => ['id', 'mac'],
+            'FROM'   => Item_DeviceNetworkCard::getTable(),
+            'WHERE'  => [
+                'itemtype'   => $itemtype,
+                'items_id'   => $items_id,
+                'is_deleted' => 0,
+            ],
+        ]);
+        foreach ($iterator as $row) {
+            $mac = strtolower((string) ($row['mac'] ?? ''));
+            if ($mac === '') {
+                continue;
+            }
+            $cards[$mac] = isset($cards[$mac]) ? -1 : (int) $row['id'];
+        }
+
+        return $cards;
+    }
+
+    private function getPortNetworkCardId(int $ports_id, string $instantiation_type): int
+    {
+        if (!in_array($instantiation_type, [NetworkPortEthernet::class, NetworkPortWifi::class, NetworkPortFiberchannel::class], true)) {
+            return 0;
+        }
+
+        /** @var NetworkPortEthernet|NetworkPortFiberchannel|NetworkPortWifi $instance */
+        $instance = new $instantiation_type();
+        if ($instance->getFromDB($ports_id)) {
+            return (int) ($instance->fields['items_devicenetworkcards_id'] ?? 0);
+        }
+
+        return 0;
     }
 
     /**
@@ -392,156 +461,143 @@ trait InventoryNetworkPort
         if (method_exists($this, 'getManagementPorts')) {
             $ports += $this->getManagementPorts();
         }
-        foreach ($ports as $key => $data) {
-            foreach ($db_ports as $keydb => $datadb) {
-                $dbdata_copy = [];
-                foreach (array_merge(['instantiation_type'], $np_dyn_props) as $k) {
-                    $dbdata_copy[$k] = $datadb[$k];
-                    unset($datadb[$k]);
-                }
 
-                $comp_data = [];
-                foreach (['name', 'mac'] as $field) {
-                    if (property_exists($data, $field)) {
-                        $comp_data[$field] = strtolower($data->$field);
-                    } else {
-                        $comp_data[$field] = "";
-                    }
+        $incoming_mac_logical_counts = [];
+        foreach ($ports as $data) {
+            $mac = property_exists($data, 'mac') ? strtolower((string) $data->mac) : '';
+            $logical_number = property_exists($data, 'logical_number') ? (int) $data->logical_number : 0;
+            if ($mac !== '' && $logical_number > 0) {
+                $pair_key = $mac . '|' . $logical_number;
+                $incoming_mac_logical_counts[$pair_key] = ($incoming_mac_logical_counts[$pair_key] ?? 0) + 1;
+            }
+        }
+
+        $db_mac_logical_counts = [];
+        foreach ($db_ports as $datadb) {
+            $mac = (string) ($datadb['mac'] ?? '');
+            $logical_number = (int) ($datadb['logical_number'] ?? 0);
+            if ($mac !== '' && $logical_number > 0) {
+                $pair_key = $mac . '|' . $logical_number;
+                $db_mac_logical_counts[$pair_key] = ($db_mac_logical_counts[$pair_key] ?? 0) + 1;
+            }
+        }
+
+        // Pass 1: exact match on lowercased (name, mac)
+        foreach ($ports as $key => $data) {
+            $comp_data = [];
+            foreach (['name', 'mac'] as $field) {
+                if (property_exists($data, $field)) {
+                    $comp_data[$field] = strtolower((string) $data->$field);
+                } else {
+                    $comp_data[$field] = "";
                 }
+            }
+
+            foreach ($db_ports as $keydb => $datadb) {
+                $db_comp_data = [
+                    'name' => $datadb['name'],
+                    'mac'  => $datadb['mac'],
+                ];
 
                 //check if port exists in database
-                if ($comp_data != $datadb) {
+                if ($comp_data != $db_comp_data) {
                     continue;
                 }
 
-                $criteria = [];
-                foreach ($np_dyn_props as $k) {
-                    if (property_exists($data, $k) && $data->$k != $dbdata_copy[$k]) {
-                        $criteria[$k] = $data->$k;
-                    }
+                $this->updateMatchedNetworkPort(
+                    $key,
+                    $data,
+                    (int) $keydb,
+                    $datadb,
+                    $np_dyn_props,
+                    $networkport,
+                    $netname_stmt,
+                    $db_ports
+                );
+                unset($ports[$key]);
+                break;
+            }
+        }
+
+        // Pass 2: MAC-only rename fallback for unique physical ports on the same controller
+        if (count($ports) > 0 && count($db_ports) > 0) {
+            $blacklist = new Blacklist();
+            $current_cards_by_mac = $this->getNetworkCardIdsByMac($this->port_itemtype, $this->port_items_id);
+
+            foreach ($ports as $key => $data) {
+                if (!property_exists($data, 'name') || (string) $data->name === '' || !property_exists($data, 'mac')) {
+                    continue;
                 }
 
-                if (!isset($criteria['ifspeed']) && !property_exists($data, 'ifspeed') && property_exists($data, 'speed')) {
-                    $computed_ifspeed = $data->speed * 1000000;
-                    if ($computed_ifspeed != $dbdata_copy['ifspeed']) {
-                        $criteria['ifspeed'] = $computed_ifspeed;
-                    }
+                $mac = strtolower((string) $data->mac);
+                if ($mac === '' || $mac === 'ff:ff:ff:ff:ff:ff' || '' === $blacklist->process(Blacklist::MAC, $mac)) {
+                    continue;
                 }
 
-                // force dynamic for manually added NetworkPort
-                if (count($criteria) || !$dbdata_copy['is_dynamic']) {
-                    $criteria['id'] = $keydb;
-                    $criteria['is_dynamic'] = 1;
-                    $networkport->update($criteria);
+                $logical_number = property_exists($data, 'logical_number') ? (int) $data->logical_number : 0;
+                if ($logical_number <= 0) {
+                    continue;
                 }
 
-                // force NetworkPortEthernet type if no instantiation_type and mac is set
-                if (!property_exists($data, 'instantiation_type') && property_exists($data, 'mac') && !empty($data->mac)) {
-                    $data->instantiation_type = 'NetworkPortEthernet';
-                }
-
-                //check for instantiation_type switch for NetworkPort
+                $pair_key = $mac . '|' . $logical_number;
                 if (
-                    property_exists($data, 'instantiation_type')
-                    && $data->instantiation_type != $dbdata_copy['instantiation_type']
+                    ($incoming_mac_logical_counts[$pair_key] ?? 0) !== 1
+                    || ($db_mac_logical_counts[$pair_key] ?? 0) !== 1
                 ) {
-                    $networkport->getFromDB($keydb);
-                    $networkport->switchInstantiationType($data->instantiation_type);
+                    continue;
                 }
 
-                //handle instantiation type
-                if (property_exists($data, 'instantiation_type')) {
-                    $type = $data->instantiation_type;
-                    //handle only ethernet, fiberchannel and wifi
-                    $this->handleInstantiation($type, $data, $keydb, true);
+                $incoming_inst_type = (property_exists($data, 'instantiation_type') && !empty($data->instantiation_type))
+                    ? (string) $data->instantiation_type
+                    : NetworkPortEthernet::class;
+
+                $new_card_id = $current_cards_by_mac[$mac] ?? 0;
+                if ($new_card_id === -1) {
+                    continue;
+                }
+                if ($this->previous_networkcards_by_mac !== null) {
+                    $old_card_id = $this->previous_networkcards_by_mac[$mac] ?? 0;
+                    if ($old_card_id === -1 || ($old_card_id > 0 && $new_card_id > 0 && $old_card_id !== $new_card_id)) {
+                        continue;
+                    }
                 }
 
-                $ips = $data->ipaddress ?? [];
-                if (count($ips)) {
-                    //handle network name
-                    if ($netname_stmt == null) {
-                        $criteria = [
-                            'SELECT' => 'id',
-                            'FROM'   => NetworkName::getTable(),
-                            'WHERE'  => [
-                                'itemtype'  => NetworkPort::class,
-                                'items_id'  => new QueryParam(),
-                            ],
-                        ];
-
-                        $it = new DBmysqlIterator(null);
-                        $it->buildQuery($criteria);
-                        $query = $it->getSql();
-                        $netname_stmt = $DB->prepare($query);
+                $matched_keydb = null;
+                foreach ($db_ports as $keydb => $datadb) {
+                    if (
+                        $datadb['name'] === 'management'
+                        || $datadb['mac'] !== $mac
+                        || (int) $datadb['logical_number'] !== $logical_number
+                        || ($datadb['instantiation_type'] ?? '') !== $incoming_inst_type
+                    ) {
+                        continue;
                     }
 
-                    $DB->executeStatement($netname_stmt, [NetworkPort::class, $keydb]);
-                    $results = $DB->getStatementResult($netname_stmt);
-
-                    if ($results->num_rows) {
-                        $row = $results->fetch_object();
-                        $netname_id = $row->id;
-                    } else {
-                        if (!empty($datadb['name'])) {
-                            $netname = Toolbox::slugify($datadb['name']);
-                            if (!FQDNLabel::checkFQDNLabel($netname)) {
-                                $netname = null;
-                            }
-                        } else {
-                            $netname = null;
-                        }
-                        $netname_id = $this->addNetworkName($keydb, $netname);
-                    }
-
-                    //Handle ipaddresses
-                    $db_addresses = [];
-                    $iterator = $DB->request([
-                        'SELECT' => ['id', 'name'],
-                        'FROM'   => 'glpi_ipaddresses',
-                        'WHERE'  => [
-                            'items_id'  => $netname_id,
-                            'itemtype'  => NetworkName::class,
-                        ],
-                    ]);
-
-                    foreach ($iterator as $db_data) {
-                        $db_addresses[$db_data['id']] = $db_data['name'];
-                    }
-
-                    foreach ($ips as $ip_key => $ip_data) {
-                        foreach ($db_addresses as $db_ip_key => $db_ip_data) {
-                            if ($ip_data == $db_ip_data) {
-                                unset($ips[$ip_key]);
-                                unset($db_addresses[$db_ip_key]);
-                                //result found in db, useless to continue
-                                break 1;
-                            }
+                    if ($this->previous_networkcards_by_mac === null && $new_card_id > 0) {
+                        $port_card_id = $this->getPortNetworkCardId((int) $keydb, $incoming_inst_type);
+                        if ($port_card_id > 0 && $port_card_id !== $new_card_id) {
+                            continue;
                         }
                     }
 
-                    if (count($db_addresses) && count($ips)) {
-                        $ipaddress = new IPAddress();
-                        //deleted IP addresses
-                        foreach (array_keys($db_addresses) as $id_ipa) {
-                            $ipaddress->delete(['id' => $id_ipa], true);
-                        }
-                    }
-
-                    if (count($ips)) {
-                        $this->addIPAddresses($ips, $netname_id);
-                    }
+                    $matched_keydb = (int) $keydb;
+                    break;
                 }
 
-                unset($db_ports[$keydb]);
-                unset($this->networks[$key]);
-                unset($this->ports[$key]);
-                if (method_exists($this, 'getManagementPorts') && method_exists($this, 'setManagementPorts')) {
-                    $managements = $this->getManagementPorts();
-                    unset($managements[$key]);
-                    $this->setManagementPorts($managements);
+                if ($matched_keydb !== null) {
+                    $this->updateMatchedNetworkPort(
+                        $key,
+                        $data,
+                        $matched_keydb,
+                        $db_ports[$matched_keydb],
+                        $np_dyn_props,
+                        $networkport,
+                        $netname_stmt,
+                        $db_ports,
+                        true
+                    );
+                    unset($ports[$key]);
                 }
-
-                $this->portUpdated($data, $keydb);
             }
         }
 
@@ -552,6 +608,177 @@ trait InventoryNetworkPort
                     $networkport->delete(['id' => $netpid], true);
                 }
             }
+        }
+    }
+
+    /**
+     * Update an existing database NetworkPort record from an incoming inventory port.
+     *
+     * @param int|string $key
+     * @param object $data
+     * @param int $keydb
+     * @param array<string, mixed> $datadb
+     * @param string[] $np_dyn_props
+     * @param NetworkPort $networkport
+     * @param ?mysqli_stmt $netname_stmt
+     * @param array<int, array<string, mixed>> $db_ports
+     * @param bool $update_name
+     *
+     * @return void
+     */
+    private function updateMatchedNetworkPort(
+        int|string $key,
+        object $data,
+        int $keydb,
+        array $datadb,
+        array $np_dyn_props,
+        NetworkPort $networkport,
+        ?mysqli_stmt &$netname_stmt,
+        array &$db_ports,
+        bool $update_name = false
+    ): void {
+        global $DB;
+
+        $dbdata_copy = [];
+        foreach (array_merge(['instantiation_type'], $np_dyn_props) as $k) {
+            $dbdata_copy[$k] = $datadb[$k];
+        }
+
+        $criteria = [];
+        if ($update_name && property_exists($data, 'name')) {
+            $criteria['name'] = $data->name;
+        }
+        foreach ($np_dyn_props as $k) {
+            if (property_exists($data, $k) && $data->$k != $dbdata_copy[$k]) {
+                $criteria[$k] = $data->$k;
+            }
+        }
+
+        if (!isset($criteria['ifspeed']) && !property_exists($data, 'ifspeed') && property_exists($data, 'speed')) {
+            $computed_ifspeed = $data->speed * 1000000;
+            if ($computed_ifspeed != $dbdata_copy['ifspeed']) {
+                $criteria['ifspeed'] = $computed_ifspeed;
+            }
+        }
+
+        // force dynamic for manually added NetworkPort
+        if (count($criteria) || !$dbdata_copy['is_dynamic']) {
+            $criteria['id'] = $keydb;
+            $criteria['is_dynamic'] = 1;
+            $networkport->update($criteria);
+        }
+
+        // force NetworkPortEthernet type if no instantiation_type and mac is set
+        if (!property_exists($data, 'instantiation_type') && property_exists($data, 'mac') && !empty($data->mac)) {
+            $data->instantiation_type = 'NetworkPortEthernet';
+        }
+
+        //check for instantiation_type switch for NetworkPort
+        if (
+            property_exists($data, 'instantiation_type')
+            && $data->instantiation_type != $dbdata_copy['instantiation_type']
+        ) {
+            $networkport->getFromDB($keydb);
+            $networkport->switchInstantiationType($data->instantiation_type);
+        }
+
+        //handle instantiation type
+        if ($data instanceof stdClass && property_exists($data, 'instantiation_type')) {
+            $type = $data->instantiation_type;
+            //handle only ethernet, fiberchannel and wifi
+            $this->handleInstantiation($type, $data, $keydb, true);
+        }
+
+        $ips = $data->ipaddress ?? [];
+        if (count($ips)) {
+            //handle network name
+            if ($netname_stmt == null) {
+                $criteria = [
+                    'SELECT' => 'id',
+                    'FROM'   => NetworkName::getTable(),
+                    'WHERE'  => [
+                        'itemtype'  => NetworkPort::class,
+                        'items_id'  => new QueryParam(),
+                    ],
+                ];
+
+                $it = new DBmysqlIterator(null);
+                $it->buildQuery($criteria);
+                $query = $it->getSql();
+                $netname_stmt = $DB->prepare($query);
+            }
+
+            $DB->executeStatement($netname_stmt, [NetworkPort::class, $keydb]);
+            $results = $DB->getStatementResult($netname_stmt);
+
+            if ($results->num_rows) {
+                $row = $results->fetch_object();
+                $netname_id = $row->id;
+            } else {
+                $port_name = $update_name
+                    ? (string) ($networkport->fields['name'] ?? $datadb['name'] ?? '')
+                    : (string) ($datadb['name'] ?? '');
+                if (!empty($port_name)) {
+                    $netname = Toolbox::slugify($port_name);
+                    if (!FQDNLabel::checkFQDNLabel($netname)) {
+                        $netname = null;
+                    }
+                } else {
+                    $netname = null;
+                }
+                $netname_id = $this->addNetworkName($keydb, $netname);
+            }
+
+            //Handle ipaddresses
+            $db_addresses = [];
+            $iterator = $DB->request([
+                'SELECT' => ['id', 'name'],
+                'FROM'   => 'glpi_ipaddresses',
+                'WHERE'  => [
+                    'items_id'  => $netname_id,
+                    'itemtype'  => NetworkName::class,
+                ],
+            ]);
+
+            foreach ($iterator as $db_data) {
+                $db_addresses[$db_data['id']] = $db_data['name'];
+            }
+
+            foreach ($ips as $ip_key => $ip_data) {
+                foreach ($db_addresses as $db_ip_key => $db_ip_data) {
+                    if ($ip_data == $db_ip_data) {
+                        unset($ips[$ip_key]);
+                        unset($db_addresses[$db_ip_key]);
+                        //result found in db, useless to continue
+                        break 1;
+                    }
+                }
+            }
+
+            if (count($db_addresses) && count($ips)) {
+                $ipaddress = new IPAddress();
+                //deleted IP addresses
+                foreach (array_keys($db_addresses) as $id_ipa) {
+                    $ipaddress->delete(['id' => $id_ipa], true);
+                }
+            }
+
+            if (count($ips)) {
+                $this->addIPAddresses($ips, $netname_id);
+            }
+        }
+
+        unset($db_ports[$keydb]);
+        unset($this->networks[$key]);
+        unset($this->ports[$key]);
+        if (method_exists($this, 'getManagementPorts') && method_exists($this, 'setManagementPorts')) {
+            $managements = $this->getManagementPorts();
+            unset($managements[$key]);
+            $this->setManagementPorts($managements);
+        }
+
+        if ($data instanceof stdClass) {
+            $this->portUpdated($data, $keydb);
         }
     }
 

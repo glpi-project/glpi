@@ -1194,4 +1194,255 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertSame(9000, $networkport->fields['ifmtu']);
         $this->assertSame(300000000, $networkport->fields['ifspeed']);
     }
+
+    public function testPortRenamePreservesPortAndRelations(): void
+    {
+        $json_initial = json_decode(<<<'JSON'
+{
+  "action": "inventory",
+  "deviceid": "port-rename-pc-01",
+  "itemtype": "Computer",
+  "content": {
+    "versionclient": "GLPI-Agent_v1.16",
+    "hardware": { "name": "PortRenamePC" },
+    "bios": { "ssn": "port-rename-pc-01" },
+    "networks": [
+      {
+        "description": "Intel(R) Ethernet Connection I219-LM",
+        "manufacturer": "Intel Corporation",
+        "mac": "18:db:f2:29:99:35",
+        "ipaddress": "192.168.1.50",
+        "ipmask": "255.255.255.0",
+        "ipsubnet": "192.168.1.0",
+        "type": "ethernet",
+        "virtualdev": false,
+        "speed": "1000",
+        "status": "up",
+        "ifinbytes": 1000,
+        "ifoutbytes": 2000,
+        "ifinerrors": 1,
+        "ifouterrors": 2
+      }
+    ]
+  }
+}
+JSON);
+
+        $inventory = $this->doInventory($json_initial);
+        $computer = $inventory->getItem();
+        $this->assertInstanceOf(\Computer::class, $computer);
+        $computers_id = $computer->getID();
+
+        $card = new \Item_DeviceNetworkCard();
+        $this->assertTrue($card->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:35',
+        ]));
+        $original_card_id = $card->getID();
+
+        $port = new \NetworkPort();
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:35',
+        ]));
+        $original_port_id = $port->getID();
+        $this->assertSame('Intel(R) Ethernet Connection I219-LM', $port->fields['name']);
+
+        $ethernet = new \NetworkPortEthernet();
+        $this->assertTrue($ethernet->getFromDB($original_port_id));
+        $this->assertSame($original_card_id, $ethernet->fields['items_devicenetworkcards_id']);
+
+        // Attach VLAN, peer connection, and wall socket to the port
+        $vlan = new \Vlan();
+        $vlans_id = $vlan->add(['name' => 'VLAN160', 'tag' => 160]);
+        $this->assertGreaterThan(0, $vlans_id);
+
+        $port_vlan = new \NetworkPort_Vlan();
+        $this->assertGreaterThan(0, $port_vlan->assignVlan($original_port_id, $vlans_id, 0));
+
+        $switch = new \NetworkEquipment();
+        $switches_id = $switch->add(['name' => 'Core Switch', 'entities_id' => 0]);
+        $this->assertGreaterThan(0, $switches_id);
+
+        $switch_port = new \NetworkPort();
+        $switch_port_id = $switch_port->add([
+            'itemtype'           => \NetworkEquipment::class,
+            'items_id'           => $switches_id,
+            'name'               => 'Gi1/0/1',
+            'instantiation_type' => 'NetworkPortEthernet',
+        ]);
+        $this->assertGreaterThan(0, $switch_port_id);
+
+        $wire = new \NetworkPort_NetworkPort();
+        $this->assertGreaterThan(0, $wire->add([
+            'networkports_id_1' => $original_port_id,
+            'networkports_id_2' => $switch_port_id,
+        ]));
+
+        // Re-inventory after renaming the Windows interface to "Ethernet 2" on the same card
+        $json_renamed = json_decode(<<<'JSON'
+{
+  "action": "inventory",
+  "deviceid": "port-rename-pc-01",
+  "itemtype": "Computer",
+  "content": {
+    "versionclient": "GLPI-Agent_v1.16",
+    "hardware": { "name": "PortRenamePC" },
+    "bios": { "ssn": "port-rename-pc-01" },
+    "networks": [
+      {
+        "description": "Ethernet 2",
+        "manufacturer": "Intel Corporation",
+        "mac": "18:db:f2:29:99:35",
+        "ipaddress": "192.168.1.50",
+        "ipmask": "255.255.255.0",
+        "ipsubnet": "192.168.1.0",
+        "type": "ethernet",
+        "virtualdev": false,
+        "speed": "1000",
+        "status": "up",
+        "ifinbytes": 5000,
+        "ifoutbytes": 6000,
+        "ifinerrors": 1,
+        "ifouterrors": 2
+      }
+    ]
+  }
+}
+JSON);
+
+        $this->doInventory($json_renamed);
+
+        $all_ports = $port->find(['itemtype' => \Computer::class, 'items_id' => $computers_id]);
+        $this->assertCount(1, $all_ports);
+
+        $this->assertTrue($port->getFromDB($original_port_id));
+        $this->assertSame('Ethernet 2', $port->fields['name']);
+
+        $this->assertTrue($ethernet->getFromDB($original_port_id));
+        $this->assertSame($original_card_id, $ethernet->fields['items_devicenetworkcards_id']);
+
+        $this->assertTrue($port_vlan->getFromDBByCrit([
+            'networkports_id' => $original_port_id,
+            'vlans_id'        => $vlans_id,
+        ]));
+        $this->assertSame($switch_port_id, $wire->getOppositeContact($original_port_id));
+
+        $metric = new \NetworkPortMetrics();
+        $this->assertTrue($metric->getFromDBByCrit(['networkports_id' => $original_port_id]));
+        $this->assertSame(5000, $metric->fields['ifinbytes']);
+        $this->assertSame(6000, $metric->fields['ifoutbytes']);
+
+        $log = new \Log();
+        $name_logs = $log->find([
+            'itemtype'  => \NetworkPort::class,
+            'items_id'  => $original_port_id,
+            'old_value' => 'Intel(R) Ethernet Connection I219-LM',
+            'new_value' => 'Ethernet 2',
+        ]);
+        $this->assertCount(1, $name_logs);
+    }
+
+    public function testPortRenameReplacesPortWhenControllerChanges(): void
+    {
+        $xml_initial = <<<'XML'
+<?xml version="1.0" encoding="UTF-8" ?>
+<REQUEST>
+  <CONTENT>
+    <VERSIONCLIENT>GLPI-Agent_v1.16</VERSIONCLIENT>
+    <HARDWARE><NAME>CardSwapPC</NAME></HARDWARE>
+    <BIOS><SSN>card-swap-pc-01</SSN></BIOS>
+    <CONTROLLERS>
+      <NAME>Ethernet Connection I219-LM</NAME>
+      <TYPE>Ethernet</TYPE>
+      <VENDORID>8086</VENDORID>
+      <PRODUCTID>156f</PRODUCTID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet</DESCRIPTION>
+      <MACADDR>18:db:f2:29:99:35</MACADDR>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+  </CONTENT>
+  <DEVICEID>card-swap-pc-01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>
+XML;
+
+        $inventory = $this->doInventory($xml_initial, true);
+        $computer = $inventory->getItem();
+        $this->assertInstanceOf(\Computer::class, $computer);
+        $computers_id = $computer->getID();
+
+        $card = new \Item_DeviceNetworkCard();
+        $this->assertTrue($card->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:35',
+        ]));
+        $original_card_id = $card->getID();
+
+        $port = new \NetworkPort();
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:35',
+        ]));
+        $original_port_id = $port->getID();
+
+        // Replace hardware controller with a different card carrying a cloned MAC and new name
+        $xml_replaced = <<<'XML'
+<?xml version="1.0" encoding="UTF-8" ?>
+<REQUEST>
+  <CONTENT>
+    <VERSIONCLIENT>GLPI-Agent_v1.16</VERSIONCLIENT>
+    <HARDWARE><NAME>CardSwapPC</NAME></HARDWARE>
+    <BIOS><SSN>card-swap-pc-01</SSN></BIOS>
+    <CONTROLLERS>
+      <NAME>RTL8111/8168/8411 PCI Express Gigabit Ethernet Controller</NAME>
+      <TYPE>Ethernet 2</TYPE>
+      <VENDORID>10ec</VENDORID>
+      <PRODUCTID>8168</PRODUCTID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet 2</DESCRIPTION>
+      <MACADDR>18:db:f2:29:99:35</MACADDR>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+  </CONTENT>
+  <DEVICEID>card-swap-pc-01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>
+XML;
+
+        $this->doInventory($xml_replaced, true);
+
+        $this->assertTrue($card->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:35',
+        ]));
+        $new_card_id = $card->getID();
+        $this->assertNotSame($original_card_id, $new_card_id);
+
+        $all_ports = $port->find(['itemtype' => \Computer::class, 'items_id' => $computers_id]);
+        $this->assertCount(1, $all_ports);
+
+        $this->assertFalse($port->getFromDB($original_port_id));
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:35',
+        ]));
+        $this->assertNotSame($original_port_id, $port->getID());
+        $this->assertSame('Ethernet 2', $port->fields['name']);
+
+        $ethernet = new \NetworkPortEthernet();
+        $this->assertTrue($ethernet->getFromDB($port->getID()));
+        $this->assertSame($new_card_id, $ethernet->fields['items_devicenetworkcards_id']);
+    }
 }
