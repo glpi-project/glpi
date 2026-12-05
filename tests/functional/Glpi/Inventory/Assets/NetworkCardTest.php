@@ -261,6 +261,39 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertSame('Broadcom NetXtreme Gigabit Ethernet', $cards[0]->designation);
     }
 
+    public static function pciDesignationProvider(): array
+    {
+        return [
+            'known product with separate IDs' => [['vendorid' => 'f00d', 'productid' => '0001'], 'PCI catalog adapter'],
+            'unknown product with separate IDs' => [['vendorid' => 'f00d', 'productid' => '0002'], 'Reported adapter model'],
+            'known product with combined ID' => [['pciid' => 'f00d:0001'], 'PCI catalog adapter'],
+            'unknown product with combined ID' => [['pciid' => 'f00d:0002'], 'Reported adapter model'],
+        ];
+    }
+
+    #[DataProvider('pciDesignationProvider')]
+    public function testNetworkCardDesignationWithPciController(array $pci_ids, string $expected): void
+    {
+        $catalog = new \PCIVendor();
+        $this->assertGreaterThan(0, $catalog->add(['name' => 'PCI catalog manufacturer', 'vendorid' => 'f00d']));
+        $this->assertGreaterThan(0, $catalog->add(['name' => 'PCI catalog adapter', 'vendorid' => 'f00d', 'deviceid' => '0001']));
+
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $asset = new NetworkCard($computer, [(object) [
+            'description' => 'Ethernet',
+            'model' => 'Reported adapter model',
+            'macaddr' => '00:11:22:33:44:55',
+        ]]);
+        $asset->setExtraData(['controllers' => [(object) ($pci_ids + ['name' => 'Adapter controller', 'type' => 'Ethernet'])]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame($expected, $cards[0]->designation);
+        $this->assertSame('PCI catalog manufacturer', $cards[0]->manufacturers_id);
+    }
+
     #[DataProvider('assetProvider')]
     public function testNoVirtuals($xml, $expected, $virtual)
     {

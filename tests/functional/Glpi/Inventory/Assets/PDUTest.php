@@ -863,7 +863,7 @@ class PDUTest extends AbstractInventoryAsset
         $this->assertCount(3, $updated_ports);
         $this->assertSame($initial_port_ids, array_keys($updated_ports));
 
-        $interface_port_ids = array_keys(array_filter($updated_ports, static fn (array $port): bool => $port['name'] !== 'Management'));
+        $interface_port_ids = array_keys(array_filter($updated_ports, static fn(array $port): bool => $port['name'] !== 'Management'));
         $this->assertCount(2, $interface_port_ids);
         $xml_without_management_ip = preg_replace('~<IPS>\s*<IP>192\.168\.1\.50</IP>\s*</IPS>~', '', $xml, -1, $count);
         $this->assertSame(1, $count);

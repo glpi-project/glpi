@@ -53,6 +53,7 @@ use Glpi\Inventory\Asset\Firmware;
 use Glpi\Inventory\Asset\InventoryAsset;
 use Glpi\Inventory\Asset\InventoryNetworkPort;
 use Glpi\Inventory\Asset\NetworkCard;
+use Glpi\Inventory\Asset\NetworkPort;
 use Glpi\Inventory\Conf;
 use Glpi\Inventory\Request;
 use NetworkEquipment;
@@ -956,7 +957,7 @@ abstract class MainAsset extends InventoryAsset
             if (!$this->isPartial() || count($this->ports)) {
                 if (
                     $this instanceof \Glpi\Inventory\MainAsset\NetworkEquipment
-                    && isset($this->assets[\Glpi\Inventory\Asset\NetworkPort::class])
+                    && isset($this->assets[NetworkPort::class])
                 ) {
                     // The SNMP port asset handles port updates and creation.
                     if ($this->checkPortsConf($this->conf)) {
