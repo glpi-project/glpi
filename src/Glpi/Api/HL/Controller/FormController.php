@@ -118,44 +118,21 @@ final class FormController extends AbstractController
                                 '_.is_active' => 1,
                             ],
                         ];
-                        // directly allowed - need to check if the current user's ID is in the "user_ids" array in the config JSON of the access control record
-                        $user_ids = ['all', Session::getLoginUserID()];
-                        $criteria['WHERE']['OR'][] = [
-                            QueryFunction::jsonOverlaps(
-                                doc1: QueryFunction::jsonExtract([FormAccessControl::getTable() . '.config', new QueryExpression($DB::quoteValue('$.user_ids'))]),
-                                doc2: new QueryExpression($DB::quoteValue(json_encode($user_ids)))
+                        // JSON_CONTAINS per ID: JSON_OVERLAPS needs MariaDB 10.9+
+                        $fn_config_contains = static fn(string $key, array $ids): array => array_map(
+                            static fn($id) => QueryFunction::jsonContains(
+                                FormAccessControl::getTable() . '.config',
+                                new QueryExpression($DB::quoteValue(json_encode($id))),
+                                '$.' . $key
                             ),
-                        ];
-
-                        // allowed by group
-                        $groups = array_values($_SESSION['glpigroups'] ?? []);
-                        if ($groups !== []) {
-                            $criteria['WHERE']['OR'][] = [
-                                QueryFunction::jsonOverlaps(
-                                    doc1: QueryFunction::jsonExtract([FormAccessControl::getTable() . '.config', new QueryExpression($DB::quoteValue('$.group_ids'))]),
-                                    doc2: new QueryExpression($DB::quoteValue(json_encode($groups)))
-                                ),
-                            ];
-                            // allowed because the allow list allows at least one of the ancestors of the user's groups
-                            $criteria['LEFT JOIN'][Group::getTable() . ' AS group_ancestors'] = [
-                                'ON' => new QueryExpression($DB::quoteName('group_ancestors.id') . ' IN (' . implode(',', $groups) . ')'),
-                            ];
-                            $criteria['WHERE']['OR'][] = [
-                                // check overlaps with ancestors_cache JSON-encoded column in the group_ancestors joined table
-                                QueryFunction::jsonOverlaps(
-                                    doc1: QueryFunction::jsonExtract([FormAccessControl::getTable() . '.config', new QueryExpression($DB::quoteValue('$.group_ids'))]),
-                                    doc2: QueryFunction::jsonExtract([$DB::quoteName('group_ancestors') . '.' . $DB::quoteName('ancestors_cache'), new QueryExpression($DB::quoteValue('$.*'))])
-                                ),
-                            ];
-                        }
-
-                        // allowed by profile
-                        $profile_id = $_SESSION["glpiactiveprofile"]['id'];
-                        $criteria['WHERE']['OR'][] = [
-                            QueryFunction::jsonOverlaps(
-                                doc1: QueryFunction::jsonExtract([FormAccessControl::getTable() . '.config', new QueryExpression($DB::quoteValue('$.profile_ids'))]),
-                                doc2: new QueryExpression($DB::quoteValue(json_encode([$profile_id])))
-                            ),
+                            $ids
+                        );
+                        // same ancestor resolution as AllowList::isUserAllowedByGroup()
+                        $groups = array_values(Group::getGroupsAncestorsIds(array_values($_SESSION['glpigroups'] ?? [])));
+                        $criteria['WHERE']['OR'] = [
+                            ...$fn_config_contains('user_ids', ['all', Session::getLoginUserID()]),
+                            ...$fn_config_contains('group_ids', $groups),
+                            ...$fn_config_contains('profile_ids', [$_SESSION['glpiactiveprofile']['id']]),
                         ];
 
                         return $criteria;
