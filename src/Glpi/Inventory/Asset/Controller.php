@@ -80,17 +80,35 @@ class Controller extends Device
         return $this->data;
     }
 
+    public static function getInventoryIdentifier(object $controller): string
+    {
+        $pnp_device_id = self::normalizePnpDeviceId((string) ($controller->pnpdeviceid ?? ''));
+        if ($pnp_device_id !== '') {
+            return 'pnpdeviceid:' . $pnp_device_id;
+        }
+
+        $pci_slot = self::normalizePciSlot((string) ($controller->pcislot ?? ''));
+        if ($pci_slot !== '') {
+            return 'pcislot:' . $pci_slot;
+        }
+
+        return (string) ($controller->name ?? '');
+    }
+
     public function handle()
     {
-        $data = $this->data;
-
-        foreach ($data as $k => $asset) {
-            if (property_exists($asset, 'name') && isset($this->extra_data['ignored'][$asset->name])) {
-                unset($data[$k]);
+        $ignored = $this->extra_data['ignored'] ?? null;
+        if (is_array($ignored)) {
+            foreach ($this->data as $k => $asset) {
+                if (
+                    isset($ignored[self::getInventoryIdentifier($asset)])
+                    || isset($ignored[$asset->name ?? ''])
+                ) {
+                    unset($this->data[$k]);
+                }
             }
         }
 
-        $this->data = $data;
         parent::handle();
     }
 

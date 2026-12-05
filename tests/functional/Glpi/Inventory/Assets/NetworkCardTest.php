@@ -728,7 +728,9 @@ class NetworkCardTest extends AbstractInventoryAsset
         $result = $asset->prepare();
 
         $this->assertIsArray($result);
-        $this->assertEmpty($result);
+        $this->assertCount(1, $result);
+        $this->assertSame(['44:85:00:2b:90:bc'], array_column($result, 'mac_default'));
+        $this->assertSame(['pcislot:0000:3a:00.0' => 'pcislot:0000:3a:00.0'], $asset->getIgnored('controllers'));
         $ports = $asset->getNetworkPorts();
         $this->assertIsArray($ports);
         $this->assertCount(5, $ports);

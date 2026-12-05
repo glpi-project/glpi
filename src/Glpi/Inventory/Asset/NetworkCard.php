@@ -39,6 +39,7 @@ namespace Glpi\Inventory\Asset;
 use Glpi\Inventory\Conf;
 use Item_DeviceNetworkCard;
 use PCIVendor;
+use stdClass;
 
 class NetworkCard extends Device
 {
@@ -116,23 +117,16 @@ class NetworkCard extends Device
             }
 
             if (isset($this->extra_data['controllers'])) {
-                $found_controller = false;
-                // Search in controller if find NAME = CONTROLLER TYPE
-                foreach ($this->extra_data['controllers'] as $controller) {
-                    if (
-                        property_exists($controller, 'type')
-                        && ($val->description == $controller->type
-                        || strtolower($val->description . " controller")
-                              == strtolower($controller->type))
-                        && !isset($this->ignored['controllers'][$controller->name])
-                    ) {
-                        $found_controller = $controller;
-                        if (property_exists($val, 'macaddr')) {
-                            $found_controller->macaddr = $val->macaddr;
-                            break; //found, stop the loop
-                        }
-                    }
-                }
+                $controllers = $this->extra_data['controllers'];
+                $controllers = is_array($controllers) ? $controllers : ($controllers instanceof stdClass ? [$controllers] : []);
+                $pnp_device_id = self::normalizePnpDeviceId((string) ($val->pnpdeviceid ?? ''));
+                $pci_slot = self::normalizePciSlot((string) ($val->pcislot ?? ''));
+                $use_pci_matching = str_starts_with($pnp_device_id, 'pci\\')
+                    || ($pnp_device_id === '' && $pci_slot !== '');
+
+                $found_controller = $use_pci_matching
+                    ? $this->findPciController($val, $controllers, $pnp_device_id, $pci_slot)
+                    : $this->findLegacyController($val, $controllers);
 
                 if ($found_controller) {
                     if (property_exists($found_controller, 'pciid')) {
@@ -166,7 +160,12 @@ class NetworkCard extends Device
                         $val->mac_default = $val->mac;
                     }
 
-                    if (property_exists($val, 'name')) {
+                    if ($use_pci_matching) {
+                        $identifier = Controller::getInventoryIdentifier($found_controller);
+                        if ($identifier !== '') {
+                            $this->ignored['controllers'][$identifier] = $identifier;
+                        }
+                    } elseif (property_exists($val, 'name')) {
                         $this->ignored['controllers'][$val->name] = $val->name;
                     }
                 } else {
@@ -297,6 +296,95 @@ class NetworkCard extends Device
             }
         }
         return $this->data;
+    }
+
+    /** @param stdClass[] $controllers */
+    private function findLegacyController(object $network, array $controllers): ?stdClass
+    {
+        $description = $network->description ?? null;
+        $found_controller = null;
+        foreach ($controllers as $controller) {
+            if (
+                property_exists($controller, 'type')
+                && ($description == $controller->type
+                    || strtolower($description . ' controller') === strtolower($controller->type))
+                && !isset($this->ignored['controllers'][$controller->name ?? ''])
+            ) {
+                $found_controller = $controller;
+                if (property_exists($network, 'macaddr')) {
+                    $found_controller->macaddr = $network->macaddr;
+                    break;
+                }
+            }
+        }
+        return $found_controller;
+    }
+
+    /** @param stdClass[] $controllers */
+    private function findPciController(object $network, array $controllers, string $pnp_device_id, string $pci_slot): ?stdClass
+    {
+        [$adapter_vendor, $adapter_product] = array_pad(explode(':', strtolower((string) ($network->pciid ?? '')), 3), 2, '');
+        $has_pci = $adapter_vendor !== '' && $adapter_product !== '';
+        $description = strtolower($network->description ?? '');
+        $model = strtolower((string) ($network->model ?? ''));
+        $pnp_matches = [];
+        $slot_matches = [];
+        $pci_matches = [];
+        $type_matches = [];
+
+        foreach ($controllers as $key => $controller) {
+            $vendor = strtolower((string) ($controller->vendorid ?? ''));
+            $product = strtolower((string) ($controller->productid ?? ''));
+            if (
+                ($adapter_vendor !== '' && $vendor !== '' && $vendor !== $adapter_vendor)
+                || ($adapter_product !== '' && $product !== '' && $product !== $adapter_product)
+            ) {
+                continue;
+            }
+
+            $controller_pnp_id = self::normalizePnpDeviceId((string) ($controller->pnpdeviceid ?? ''));
+            if ($pnp_device_id !== '' && $controller_pnp_id !== '') {
+                if ($pnp_device_id === $controller_pnp_id) {
+                    $pnp_matches[] = $controller;
+                }
+                continue;
+            }
+
+            $controller_slot = self::normalizePciSlot((string) ($controller->pcislot ?? ''));
+            if ($pci_slot !== '' && $controller_slot !== '') {
+                if ($pci_slot === $controller_slot) {
+                    $slot_matches[] = $controller;
+                }
+                continue;
+            }
+
+            if ($has_pci && $vendor !== '' && $product !== '') {
+                $pci_matches[$key] = $controller;
+            }
+
+            $type = strtolower((string) ($controller->type ?? ''));
+            if (
+                $type !== ''
+                && ($type === $description || $type === $description . ' controller'
+                    || ($model !== '' && ($type === $model || $type === $model . ' controller')))
+            ) {
+                $type_matches[$key] = $controller;
+            }
+        }
+
+        if ($pnp_matches !== []) {
+            return count($pnp_matches) === 1 ? $pnp_matches[0] : null;
+        }
+        if ($slot_matches !== []) {
+            return count($slot_matches) === 1 ? $slot_matches[0] : null;
+        }
+        if (count($pci_matches) === 1) {
+            return reset($pci_matches);
+        }
+        if (count($pci_matches) > 1) {
+            $type_matches = array_intersect_key($type_matches, $pci_matches);
+        }
+        return count($type_matches) === 1 ? reset($type_matches) : null;
     }
 
     public function checkConf(Conf $conf): bool
