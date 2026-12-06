@@ -1065,6 +1065,7 @@ abstract class MainAsset extends InventoryAsset
 
         $controllers = [];
         $ignored_controllers = [];
+        $ignored_controller_instances = [];
 
         //ensure controllers are done last, some components will
         //ask to ignore their associated controller
@@ -1087,6 +1088,7 @@ abstract class MainAsset extends InventoryAsset
                 $asset->handleLinks();
                 $asset->handle();
                 $ignored_controllers = array_merge($ignored_controllers, $asset->getIgnored('controllers'));
+                $ignored_controller_instances = array_merge($ignored_controller_instances, $asset->getIgnored('controller_instances'));
             }
         }
 
@@ -1097,7 +1099,10 @@ abstract class MainAsset extends InventoryAsset
             $asset->setExtraData($this->assets);
             $asset->setExtraData([static::class => $mainasset]);
             //do not handle ignored controllers
-            $asset->setExtraData(['ignored' => $ignored_controllers]);
+            $asset->setExtraData([
+                'ignored' => $ignored_controllers,
+                'ignored_instances' => $ignored_controller_instances,
+            ]);
             $asset->handleLinks();
             $asset->handle();
         }

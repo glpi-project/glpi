@@ -41,7 +41,7 @@ use PCIVendor;
 
 class Controller extends Device
 {
-    protected array $extra_data = ['ignored' => null];
+    protected array $extra_data = ['ignored' => null, 'ignored_instances' => null];
 
     public function prepare(): array
     {
@@ -92,20 +92,20 @@ class Controller extends Device
             return 'pcislot:' . $pci_slot;
         }
 
-        return (string) ($controller->name ?? '');
+        // Both importers share the same controller objects for this inventory.
+        return 'occurrence:' . spl_object_id($controller);
     }
 
     public function handle()
     {
-        $ignored = $this->extra_data['ignored'] ?? null;
-        if (is_array($ignored)) {
-            foreach ($this->data as $k => $asset) {
-                if (
-                    isset($ignored[self::getInventoryIdentifier($asset)])
-                    || isset($ignored[$asset->name ?? ''])
-                ) {
-                    unset($this->data[$k]);
-                }
+        $ignored_names = $this->extra_data['ignored'] ?? null;
+        $ignored_instances = $this->extra_data['ignored_instances'] ?? null;
+        foreach ($this->data as $k => $asset) {
+            if (
+                (is_array($ignored_names) && isset($ignored_names[$asset->name ?? '']))
+                || (is_array($ignored_instances) && isset($ignored_instances[self::getInventoryIdentifier($asset)]))
+            ) {
+                unset($this->data[$k]);
             }
         }
 

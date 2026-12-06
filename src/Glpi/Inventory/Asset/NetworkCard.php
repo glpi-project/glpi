@@ -48,7 +48,7 @@ class NetworkCard extends Device
     private Conf $conf;
 
     protected array $extra_data = ['controllers' => null];
-    protected array $ignored = ['controllers' => null];
+    protected array $ignored = ['controllers' => null, 'controller_instances' => null];
     /** @var string[] */
     private array $cards_macs = [];
 
@@ -116,6 +116,7 @@ class NetworkCard extends Device
                 }
             }
 
+            $matched_controller_identifier = '';
             if (isset($this->extra_data['controllers'])) {
                 $controllers = $this->extra_data['controllers'];
                 $controllers = is_array($controllers) ? $controllers : ($controllers instanceof stdClass ? [$controllers] : []);
@@ -161,10 +162,7 @@ class NetworkCard extends Device
                     }
 
                     if ($use_pci_matching) {
-                        $identifier = Controller::getInventoryIdentifier($found_controller);
-                        if ($identifier !== '') {
-                            $this->ignored['controllers'][$identifier] = $identifier;
-                        }
+                        $matched_controller_identifier = Controller::getInventoryIdentifier($found_controller);
                     } elseif (property_exists($val, 'name')) {
                         $this->ignored['controllers'][$val->name] = $val->name;
                     }
@@ -294,6 +292,10 @@ class NetworkCard extends Device
                     $this->cards_macs[] = $val->mac;
                 }
             }
+
+            if ($matched_controller_identifier !== '') {
+                $this->ignored['controller_instances'][$matched_controller_identifier] = $matched_controller_identifier;
+            }
         }
         return $this->data;
     }
@@ -309,6 +311,7 @@ class NetworkCard extends Device
                 && ($description == $controller->type
                     || strtolower($description . ' controller') === strtolower($controller->type))
                 && !isset($this->ignored['controllers'][$controller->name ?? ''])
+                && !isset($this->ignored['controller_instances'][Controller::getInventoryIdentifier($controller)])
             ) {
                 $found_controller = $controller;
                 if (property_exists($network, 'macaddr')) {

@@ -35,6 +35,8 @@
 namespace tests\units\Glpi\Inventory;
 
 use Closure;
+use Glpi\Inventory\Asset\NetworkCard;
+use Glpi\Inventory\Conf;
 use Glpi\Inventory\Inventory;
 use Glpi\Tests\InventoryTestCase;
 
@@ -89,6 +91,72 @@ class PciControllerMatchingTest extends InventoryTestCase
             fn() => $this->doInventory($xml, true),
             ['Ethernet' => '20:47:47:90:78:42', 'Ethernet 2' => '20:47:47:90:78:44'],
             0
+        );
+    }
+
+    public function testInventoryKeepsControllerWhenCardIsDroppedForDuplicateMac(): void
+    {
+        $fixture = file_get_contents(GLPI_ROOT . '/tests/fixtures/inventories/computer_networkportwifi.json');
+        $inventory = $this->doInventory(json_decode($fixture, flags: JSON_THROW_ON_ERROR));
+
+        $computer = $inventory->getItem();
+        $this->assertInstanceOf(\Computer::class, $computer);
+        $criteria = ['itemtype' => \Computer::class, 'items_id' => $computer->getID()];
+
+        $this->assertEmpty((new \Item_DeviceNetworkCard())->find($criteria));
+        $this->assertCount(2, (new \Item_DeviceControl())->find($criteria), 'The Wi-Fi controller remains a standalone component.');
+    }
+
+    public function testInventoryKeepsUnmatchedControllerWithSameName(): void
+    {
+        $fixture = file_get_contents(self::INV_FIXTURES . 'computer_3.json');
+        $inventory = json_decode($fixture, flags: JSON_THROW_ON_ERROR);
+        $content = $inventory->content;
+        $controllers = array_column($content->controllers, null, 'pcislot');
+        $networks = array_column($content->networks, null, 'description');
+
+        $ethernet_controller = $controllers['00:19.0'];
+        $wifi_controller = $controllers['02:00.0'];
+        $wifi_controller->name = $ethernet_controller->name;
+        unset($ethernet_controller->pcislot, $wifi_controller->pcislot);
+
+        $inventory->content = (object) [
+            'versionclient' => $content->versionclient,
+            'hardware' => $content->hardware,
+            'bios' => $content->bios,
+            'controllers' => [$ethernet_controller, $wifi_controller],
+            'networks' => [$networks['enp0s25']],
+        ];
+
+        $this->assertImportedTopology(
+            $this->doInventory($inventory),
+            ['enp0s25' => 'b8:6b:23:e0:5c:81'],
+            1
+        );
+    }
+
+    public function testLegacyLookupSkipsControllerClaimedByPci(): void
+    {
+        $fixture = file_get_contents(self::INV_FIXTURES . 'computer_3.json');
+        $content = json_decode($fixture, flags: JSON_THROW_ON_ERROR)->content;
+        $controllers = array_column($content->controllers, null, 'pcislot');
+        $networks = array_column($content->networks, null, 'description');
+
+        $ethernet_controller = $controllers['00:19.0'];
+        $wifi_controller = $controllers['02:00.0'];
+        $wifi_controller->type = $ethernet_controller->type;
+        $legacy_network = $networks['wlp2s0'];
+        $legacy_network->description = $wifi_controller->type;
+        unset($legacy_network->pcislot);
+
+        $asset = new NetworkCard(new \Computer(), [$networks['enp0s25'], $legacy_network]);
+        $asset->checkConf(new Conf());
+        $asset->setExtraData(['controllers' => [$wifi_controller, $ethernet_controller]]);
+
+        $cards = $asset->prepare();
+        $this->assertSame(
+            ['b8:6b:23:e0:5c:81' => 'Ethernet Connection I218-V', '30:3a:64:ee:65:88' => 'Wireless 3160'],
+            array_column($cards, 'designation', 'mac')
         );
     }
 
