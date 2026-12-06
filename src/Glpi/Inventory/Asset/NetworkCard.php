@@ -52,8 +52,8 @@ class NetworkCard extends Device
     private array $cards_macs = [];
     /** @var array<string, int> */
     private array $existing_cards_by_mac = [];
-    /** @var array<string, bool> */
-    private array $deleted_card_macs = [];
+    /** @var array<int, true> */
+    private array $ports_linked_to_deleted_cards = [];
 
     public function prepare(): array
     {
@@ -329,22 +329,37 @@ class NetworkCard extends Device
      */
     protected function getExisting($itemdevicetable, $fk): array
     {
+        global $DB;
+
         $db_existing = parent::getExisting($itemdevicetable, $fk);
         $this->existing_cards_by_mac = [];
-        $this->deleted_card_macs = [];
+        $this->ports_linked_to_deleted_cards = [];
+        $deleted_card_ids = [];
 
         foreach ($db_existing as $rows) {
             foreach ($rows as $row) {
+                if ((int) ($row['is_deleted'] ?? 0) !== 0) {
+                    $deleted_card_ids[] = (int) $row['id'];
+                    continue;
+                }
                 $mac = strtolower((string) ($row['mac'] ?? ''));
                 if ($mac === '') {
                     continue;
                 }
-                if ((int) ($row['is_deleted'] ?? 0) === 0) {
-                    $this->existing_cards_by_mac[$mac] = isset($this->existing_cards_by_mac[$mac])
-                        ? -1
-                        : (int) $row['id'];
-                } else {
-                    $this->deleted_card_macs[$mac] = true;
+                $this->existing_cards_by_mac[$mac] = isset($this->existing_cards_by_mac[$mac]) ? -1 : (int) $row['id'];
+            }
+        }
+
+        // Snapshot the port links before device cleanup can clear them.
+        if ($deleted_card_ids !== []) {
+            foreach (self::PORT_TYPES_WITH_NETWORK_CARD as $port_type) {
+                $ports = $DB->request([
+                    'SELECT' => ['networkports_id'],
+                    'FROM'   => $port_type::getTable(),
+                    'WHERE'  => ['items_devicenetworkcards_id' => $deleted_card_ids],
+                ]);
+                foreach ($ports as $port) {
+                    $this->ports_linked_to_deleted_cards[(int) $port['networkports_id']] = true;
                 }
             }
         }
@@ -363,13 +378,13 @@ class NetworkCard extends Device
     }
 
     /**
-     * Get lowercased MACs that had at least one soft-deleted Item_DeviceNetworkCard before update.
+     * Get IDs of ports linked to a deleted card before the device update.
      *
-     * @return array<string, bool>
+     * @return array<int, true>
      */
-    public function getDeletedCardMacs(): array
+    public function getPortsLinkedToDeletedCards(): array
     {
-        return $this->deleted_card_macs;
+        return $this->ports_linked_to_deleted_cards;
     }
 
     public function getItemtype(): string

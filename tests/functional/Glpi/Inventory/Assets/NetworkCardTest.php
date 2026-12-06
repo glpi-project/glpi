@@ -1524,7 +1524,16 @@ XML;
         $this->assertSame($new_card_id, $ethernet->fields['items_devicenetworkcards_id']);
     }
 
-    public function testPortRenameReplacesPortWhenPreviousCardWasRemoved(): void
+    /** @return iterable<string, array{string, bool}> */
+    public static function portRenameCardLinkProvider(): iterable
+    {
+        yield 'linked to active card' => ['active', true];
+        yield 'already unlinked' => ['unlinked', true];
+        yield 'linked to deleted card' => ['deleted', false];
+    }
+
+    #[DataProvider('portRenameCardLinkProvider')]
+    public function testPortRenameWithDeletedCards(string $card_link, bool $preserve_port): void
     {
         $xml_initial = <<<'XML'
 <?xml version="1.0" encoding="UTF-8" ?>
@@ -1746,8 +1755,7 @@ JSON);
         $this->assertTrue($ethernet->getFromDB($fourth_port_id));
         $this->assertSame($card_b_id, $ethernet->fields['items_devicenetworkcards_id']);
 
-        // Positive case: a deleted dynamic card sharing card B's MAC must not invalidate
-        // renaming a port that is already linked to unchanged active card B
+        // Exercise a rename with active card B and a deleted dynamic card sharing its MAC.
         $vlan = new \Vlan();
         $vlans_id = $vlan->add(['name' => 'VLAN200', 'tag' => 200]);
         $this->assertIsInt($vlans_id);
@@ -1773,6 +1781,21 @@ JSON);
         $this->assertIsInt($deleted_dyn_card_id);
         $this->assertGreaterThan(0, $deleted_dyn_card_id);
         $this->assertTrue($card->delete(['id' => $deleted_dyn_card_id]));
+
+        $linked_card_id = match ($card_link) {
+            'active' => $card_b_id,
+            'unlinked' => 0,
+            'deleted' => $deleted_dyn_card_id,
+        };
+        if ($card_link !== 'active') {
+            $this->assertTrue($ethernet->update([
+                'id'                          => $ethernet->getID(),
+                'networkports_id'             => $fourth_port_id,
+                'items_devicenetworkcards_id' => $linked_card_id,
+            ]));
+        }
+        $this->assertTrue($ethernet->getFromDB($fourth_port_id));
+        $this->assertSame($linked_card_id, $ethernet->fields['items_devicenetworkcards_id']);
 
         $json_fifth = json_decode(<<<'JSON'
 {
@@ -1800,13 +1823,18 @@ JSON, flags: JSON_THROW_ON_ERROR);
         $this->doInventory($json_fifth);
 
         $this->assertFalse($card->getFromDB($deleted_dyn_card_id));
-        $this->assertTrue($port->getFromDB($fourth_port_id));
-        $this->assertSame('Ethernet 5', $port->fields['name']);
-        $this->assertTrue($port_vlan->getFromDBByCrit([
+        $this->assertSame($preserve_port, $port->getFromDB($fourth_port_id));
+        $this->assertSame($preserve_port, $port_vlan->getFromDBByCrit([
             'networkports_id' => $fourth_port_id,
             'vlans_id'        => $vlans_id,
         ]));
-        $this->assertTrue($ethernet->getFromDB($fourth_port_id));
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:36',
+        ]));
+        $this->assertSame('Ethernet 5', $port->fields['name']);
+        $this->assertTrue($ethernet->getFromDB($port->getID()));
         $this->assertSame($card_b_id, $ethernet->fields['items_devicenetworkcards_id']);
     }
 }

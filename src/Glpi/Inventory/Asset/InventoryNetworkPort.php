@@ -63,6 +63,8 @@ use function Safe\preg_replace;
 
 trait InventoryNetworkPort
 {
+    private const PORT_TYPES_WITH_NETWORK_CARD = [NetworkPortEthernet::class, NetworkPortWifi::class, NetworkPortFiberchannel::class];
+
     /** @var object[]  */
     protected array $ports = [];
     protected mysqli_stmt $ipnetwork_stmt;
@@ -74,8 +76,8 @@ trait InventoryNetworkPort
     private ?int $port_items_id;
     /** @var array<string, int>|null */
     protected ?array $previous_networkcards_by_mac = null;
-    /** @var array<string, bool> */
-    protected array $deleted_networkcard_macs = [];
+    /** @var array<int, true> */
+    private array $previous_ports_linked_to_deleted_cards = [];
 
     public function handle()
     {
@@ -127,7 +129,7 @@ trait InventoryNetworkPort
     {
         if (!$this->checkPortsConf($this->conf)) {
             $this->previous_networkcards_by_mac = null;
-            $this->deleted_networkcard_macs = [];
+            $this->previous_ports_linked_to_deleted_cards = [];
             return;
         }
 
@@ -150,21 +152,21 @@ trait InventoryNetworkPort
         $this->port_itemtype = null;
         $this->port_items_id = null;
         $this->previous_networkcards_by_mac = null;
-        $this->deleted_networkcard_macs = [];
+        $this->previous_ports_linked_to_deleted_cards = [];
     }
 
     /**
-     * Set pre-update active Item_DeviceNetworkCard IDs and soft-deleted card MACs.
+     * Set pre-update active card IDs and ports linked to deleted cards.
      *
      * @param array<string, int>  $cards_by_mac
-     * @param array<string, bool> $deleted_card_macs
+     * @param array<int, true>   $ports_linked_to_deleted_cards
      *
      * @return void
      */
-    protected function setPreviousNetworkCardsByMac(array $cards_by_mac, array $deleted_card_macs = []): void
+    protected function setPreviousNetworkCardsByMac(array $cards_by_mac, array $ports_linked_to_deleted_cards): void
     {
         $this->previous_networkcards_by_mac = $cards_by_mac;
-        $this->deleted_networkcard_macs = $deleted_card_macs;
+        $this->previous_ports_linked_to_deleted_cards = $ports_linked_to_deleted_cards;
     }
 
     /**
@@ -207,7 +209,7 @@ trait InventoryNetworkPort
 
     private function getPortNetworkCardId(int $ports_id, string $instantiation_type): int
     {
-        if (!in_array($instantiation_type, [NetworkPortEthernet::class, NetworkPortWifi::class, NetworkPortFiberchannel::class], true)) {
+        if (!in_array($instantiation_type, self::PORT_TYPES_WITH_NETWORK_CARD, true)) {
             return 0;
         }
 
@@ -559,7 +561,7 @@ trait InventoryNetworkPort
                 if (
                     !in_array(
                         $incoming_inst_type,
-                        [NetworkPortEthernet::class, NetworkPortWifi::class, NetworkPortFiberchannel::class],
+                        self::PORT_TYPES_WITH_NETWORK_CARD,
                         true
                     )
                     || $this->isAggregatePort($logical_number)
@@ -601,7 +603,7 @@ trait InventoryNetworkPort
                         $port_card_id = $this->getPortNetworkCardId((int) $keydb, $incoming_inst_type);
                         if (
                             ($port_card_id > 0 && $port_card_id !== $new_card_id)
-                            || ($port_card_id === 0 && isset($this->deleted_networkcard_macs[$mac]))
+                            || ($port_card_id === 0 && isset($this->previous_ports_linked_to_deleted_cards[$keydb]))
                         ) {
                             continue;
                         }
