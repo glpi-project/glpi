@@ -52,6 +52,8 @@ class NetworkCard extends Device
     private array $cards_macs = [];
     /** @var array<string, int> */
     private array $existing_cards_by_mac = [];
+    /** @var array<string, bool> */
+    private array $deleted_card_macs = [];
 
     public function prepare(): array
     {
@@ -328,8 +330,8 @@ class NetworkCard extends Device
     protected function getExisting($itemdevicetable, $fk): array
     {
         $db_existing = parent::getExisting($itemdevicetable, $fk);
-        $primary_cards_by_mac = [];
-        $deleted_manual_cards_by_mac = [];
+        $this->existing_cards_by_mac = [];
+        $this->deleted_card_macs = [];
 
         foreach ($db_existing as $rows) {
             foreach ($rows as $row) {
@@ -337,31 +339,37 @@ class NetworkCard extends Device
                 if ($mac === '') {
                     continue;
                 }
-                if ((int) ($row['is_deleted'] ?? 0) === 0 || (int) ($row['is_dynamic'] ?? 0) === 1) {
-                    $primary_cards_by_mac[$mac] = isset($primary_cards_by_mac[$mac])
+                if ((int) ($row['is_deleted'] ?? 0) === 0) {
+                    $this->existing_cards_by_mac[$mac] = isset($this->existing_cards_by_mac[$mac])
                         ? -1
                         : (int) $row['id'];
                 } else {
-                    $deleted_manual_cards_by_mac[$mac] = isset($deleted_manual_cards_by_mac[$mac])
-                        ? -1
-                        : (int) $row['id'];
+                    $this->deleted_card_macs[$mac] = true;
                 }
             }
         }
-
-        $this->existing_cards_by_mac = $primary_cards_by_mac + $deleted_manual_cards_by_mac;
 
         return $db_existing;
     }
 
     /**
-     * Get pre-update Item_DeviceNetworkCard IDs keyed by lowercased MAC.
+     * Get pre-update active Item_DeviceNetworkCard IDs keyed by lowercased MAC.
      *
      * @return array<string, int>
      */
     public function getExistingCardIdsByMac(): array
     {
         return $this->existing_cards_by_mac;
+    }
+
+    /**
+     * Get lowercased MACs that had at least one soft-deleted Item_DeviceNetworkCard before update.
+     *
+     * @return array<string, bool>
+     */
+    public function getDeletedCardMacs(): array
+    {
+        return $this->deleted_card_macs;
     }
 
     public function getItemtype(): string

@@ -74,6 +74,8 @@ trait InventoryNetworkPort
     private ?int $port_items_id;
     /** @var array<string, int>|null */
     protected ?array $previous_networkcards_by_mac = null;
+    /** @var array<string, bool> */
+    protected array $deleted_networkcard_macs = [];
 
     public function handle()
     {
@@ -125,6 +127,7 @@ trait InventoryNetworkPort
     {
         if (!$this->checkPortsConf($this->conf)) {
             $this->previous_networkcards_by_mac = null;
+            $this->deleted_networkcard_macs = [];
             return;
         }
 
@@ -147,18 +150,21 @@ trait InventoryNetworkPort
         $this->port_itemtype = null;
         $this->port_items_id = null;
         $this->previous_networkcards_by_mac = null;
+        $this->deleted_networkcard_macs = [];
     }
 
     /**
-     * Set pre-update Item_DeviceNetworkCard IDs keyed by lowercased MAC.
+     * Set pre-update active Item_DeviceNetworkCard IDs and soft-deleted card MACs.
      *
-     * @param array<string, int> $cards_by_mac
+     * @param array<string, int>  $cards_by_mac
+     * @param array<string, bool> $deleted_card_macs
      *
      * @return void
      */
-    protected function setPreviousNetworkCardsByMac(array $cards_by_mac): void
+    protected function setPreviousNetworkCardsByMac(array $cards_by_mac, array $deleted_card_macs = []): void
     {
         $this->previous_networkcards_by_mac = $cards_by_mac;
+        $this->deleted_networkcard_macs = $deleted_card_macs;
     }
 
     /**
@@ -593,7 +599,10 @@ trait InventoryNetworkPort
 
                     if ($new_card_id > 0) {
                         $port_card_id = $this->getPortNetworkCardId((int) $keydb, $incoming_inst_type);
-                        if ($port_card_id > 0 && $port_card_id !== $new_card_id) {
+                        if (
+                            ($port_card_id > 0 && $port_card_id !== $new_card_id)
+                            || ($port_card_id === 0 && isset($this->deleted_networkcard_macs[$mac]))
+                        ) {
                             continue;
                         }
                     }

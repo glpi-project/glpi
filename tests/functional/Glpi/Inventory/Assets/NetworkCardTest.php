@@ -1740,9 +1740,73 @@ JSON);
             'items_id' => $computers_id,
             'mac'      => '18:db:f2:29:99:36',
         ]));
-        $this->assertNotSame($third_port_id, $port->getID());
+        $fourth_port_id = $port->getID();
+        $this->assertNotSame($third_port_id, $fourth_port_id);
         $this->assertSame('Ethernet 4', $port->fields['name']);
-        $this->assertTrue($ethernet->getFromDB($port->getID()));
+        $this->assertTrue($ethernet->getFromDB($fourth_port_id));
+        $this->assertSame($card_b_id, $ethernet->fields['items_devicenetworkcards_id']);
+
+        // Positive case: a deleted dynamic card sharing card B's MAC must not invalidate
+        // renaming a port that is already linked to unchanged active card B
+        $vlan = new \Vlan();
+        $vlans_id = $vlan->add(['name' => 'VLAN200', 'tag' => 200]);
+        $this->assertIsInt($vlans_id);
+        $this->assertGreaterThan(0, $vlans_id);
+
+        $port_vlan = new \NetworkPort_Vlan();
+        $this->assertGreaterThan(0, $port_vlan->assignVlan($fourth_port_id, $vlans_id, 0));
+
+        $device_deleted = new \DeviceNetworkCard();
+        $device_deleted_id = $device_deleted->add([
+            'designation' => 'Removed Dynamic Card',
+            'entities_id' => 0,
+        ]);
+        $this->assertGreaterThan(0, $device_deleted_id);
+
+        $deleted_dyn_card_id = $card->add([
+            'itemtype'              => \Computer::class,
+            'items_id'              => $computers_id,
+            'devicenetworkcards_id' => $device_deleted_id,
+            'mac'                   => '18:db:f2:29:99:36',
+            'is_dynamic'            => 1,
+        ]);
+        $this->assertIsInt($deleted_dyn_card_id);
+        $this->assertGreaterThan(0, $deleted_dyn_card_id);
+        $this->assertTrue($card->delete(['id' => $deleted_dyn_card_id]));
+
+        $json_fifth = json_decode(<<<'JSON'
+{
+  "action": "inventory",
+  "deviceid": "stale-card-pc-01",
+  "itemtype": "Computer",
+  "content": {
+    "versionclient": "GLPI-Agent_v1.16",
+    "hardware": { "name": "StaleCardPC" },
+    "bios": { "ssn": "stale-card-pc-01" },
+    "networks": [
+      {
+        "name": "Replacement Card B",
+        "description": "Ethernet 5",
+        "mac": "18:db:f2:29:99:36",
+        "type": "ethernet",
+        "virtualdev": false,
+        "status": "up"
+      }
+    ]
+  }
+}
+JSON, flags: JSON_THROW_ON_ERROR);
+
+        $this->doInventory($json_fifth);
+
+        $this->assertFalse($card->getFromDB($deleted_dyn_card_id));
+        $this->assertTrue($port->getFromDB($fourth_port_id));
+        $this->assertSame('Ethernet 5', $port->fields['name']);
+        $this->assertTrue($port_vlan->getFromDBByCrit([
+            'networkports_id' => $fourth_port_id,
+            'vlans_id'        => $vlans_id,
+        ]));
+        $this->assertTrue($ethernet->getFromDB($fourth_port_id));
         $this->assertSame($card_b_id, $ethernet->fields['items_devicenetworkcards_id']);
     }
 }

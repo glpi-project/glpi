@@ -991,14 +991,16 @@ abstract class MainAsset extends InventoryAsset
             if ($this instanceof Computer && (!$this->isPartial() || count($this->ports))) {
                 if (isset($this->assets[NetworkCard::class])) {
                     $previous_cards = [];
+                    $deleted_card_macs = [];
                     foreach ($this->assets[NetworkCard::class] as $networkcard) {
                         if ($networkcard instanceof NetworkCard) {
                             foreach ($networkcard->getExistingCardIdsByMac() as $mac => $card_id) {
                                 $previous_cards[$mac] = isset($previous_cards[$mac]) ? -1 : $card_id;
                             }
+                            $deleted_card_macs += $networkcard->getDeletedCardMacs();
                         }
                     }
-                    $this->setPreviousNetworkCardsByMac($previous_cards);
+                    $this->setPreviousNetworkCardsByMac($previous_cards, $deleted_card_macs);
                 }
 
                 // Ethernet ports reference the network card components created above.
