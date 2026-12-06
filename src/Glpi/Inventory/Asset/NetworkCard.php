@@ -328,28 +328,34 @@ class NetworkCard extends Device
     protected function getExisting($itemdevicetable, $fk): array
     {
         $db_existing = parent::getExisting($itemdevicetable, $fk);
-        $this->existing_cards_by_mac = [];
+        $active_cards_by_mac = [];
+        $deleted_cards_by_mac = [];
 
         foreach ($db_existing as $rows) {
             foreach ($rows as $row) {
-                if ((int) ($row['is_deleted'] ?? 0) !== 0) {
-                    continue;
-                }
                 $mac = strtolower((string) ($row['mac'] ?? ''));
                 if ($mac === '') {
                     continue;
                 }
-                $this->existing_cards_by_mac[$mac] = isset($this->existing_cards_by_mac[$mac])
-                    ? -1
-                    : (int) $row['id'];
+                if ((int) ($row['is_deleted'] ?? 0) === 0) {
+                    $active_cards_by_mac[$mac] = isset($active_cards_by_mac[$mac])
+                        ? -1
+                        : (int) $row['id'];
+                } else {
+                    $deleted_cards_by_mac[$mac] = isset($deleted_cards_by_mac[$mac])
+                        ? -1
+                        : (int) $row['id'];
+                }
             }
         }
+
+        $this->existing_cards_by_mac = $active_cards_by_mac + $deleted_cards_by_mac;
 
         return $db_existing;
     }
 
     /**
-     * Get pre-update active Item_DeviceNetworkCard IDs keyed by lowercased MAC.
+     * Get pre-update Item_DeviceNetworkCard IDs keyed by lowercased MAC.
      *
      * @return array<string, int>
      */

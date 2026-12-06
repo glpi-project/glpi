@@ -1387,6 +1387,40 @@ JSON);
             'new_value' => 'Ethernet 2',
         ]);
         $this->assertCount(1, $name_logs);
+
+        // Re-inventory with explicit empty IP list (no ipaddress reported) on the renamed port
+        $json_no_ip = json_decode(<<<'JSON'
+{
+  "action": "inventory",
+  "deviceid": "port-rename-pc-01",
+  "itemtype": "Computer",
+  "content": {
+    "versionclient": "GLPI-Agent_v1.16",
+    "hardware": { "name": "PortRenamePC" },
+    "bios": { "ssn": "port-rename-pc-01" },
+    "networks": [
+      {
+        "description": "Ethernet 3",
+        "manufacturer": "Intel Corporation",
+        "mac": "18:db:f2:29:99:35",
+        "type": "ethernet",
+        "virtualdev": false,
+        "speed": "1000",
+        "status": "up"
+      }
+    ]
+  }
+}
+JSON);
+
+        $this->doInventory($json_no_ip);
+
+        $this->assertTrue($port->getFromDB($original_port_id));
+        $this->assertSame('Ethernet 3', $port->fields['name']);
+        $this->assertCount(0, $ip->find([
+            'itemtype' => \NetworkName::class,
+            'items_id' => $netname->getID(),
+        ]));
     }
 
     public function testPortRenameReplacesPortWhenControllerChanges(): void
@@ -1488,5 +1522,166 @@ XML;
         $ethernet = new \NetworkPortEthernet();
         $this->assertTrue($ethernet->getFromDB($port->getID()));
         $this->assertSame($new_card_id, $ethernet->fields['items_devicenetworkcards_id']);
+    }
+
+    public function testPortRenameReplacesPortWhenPreviousCardWasRemoved(): void
+    {
+        $xml_initial = <<<'XML'
+<?xml version="1.0" encoding="UTF-8" ?>
+<REQUEST>
+  <CONTENT>
+    <VERSIONCLIENT>GLPI-Agent_v1.16</VERSIONCLIENT>
+    <HARDWARE><NAME>StaleCardPC</NAME></HARDWARE>
+    <BIOS><SSN>stale-card-pc-01</SSN></BIOS>
+    <CONTROLLERS>
+      <NAME>Ethernet Connection I219-LM</NAME>
+      <TYPE>Ethernet</TYPE>
+      <VENDORID>8086</VENDORID>
+      <PRODUCTID>156f</PRODUCTID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet</DESCRIPTION>
+      <MACADDR>18:db:f2:29:99:36</MACADDR>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+  </CONTENT>
+  <DEVICEID>stale-card-pc-01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>
+XML;
+
+        $inventory = $this->doInventory($xml_initial, true);
+        $computer = $inventory->getItem();
+        $this->assertInstanceOf(\Computer::class, $computer);
+        $computers_id = $computer->getID();
+
+        $card = new \Item_DeviceNetworkCard();
+        $this->assertTrue($card->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:36',
+        ]));
+        $original_card_id = $card->getID();
+
+        $port = new \NetworkPort();
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:36',
+        ]));
+        $original_port_id = $port->getID();
+
+        $ethernet = new \NetworkPortEthernet();
+        $this->assertTrue($ethernet->getFromDB($original_port_id));
+        $this->assertSame($original_card_id, $ethernet->fields['items_devicenetworkcards_id']);
+
+        // Soft-delete the card row so the port's instantiation retains a stale link
+        // while the pre-update active card map has no entry for this MAC
+        $this->assertTrue($card->delete(['id' => $original_card_id]));
+
+        $this->assertTrue($ethernet->getFromDB($original_port_id));
+        $this->assertSame($original_card_id, $ethernet->fields['items_devicenetworkcards_id']);
+
+        $xml_replaced = <<<'XML'
+<?xml version="1.0" encoding="UTF-8" ?>
+<REQUEST>
+  <CONTENT>
+    <VERSIONCLIENT>GLPI-Agent_v1.16</VERSIONCLIENT>
+    <HARDWARE><NAME>StaleCardPC</NAME></HARDWARE>
+    <BIOS><SSN>stale-card-pc-01</SSN></BIOS>
+    <CONTROLLERS>
+      <NAME>RTL8111/8168/8411 PCI Express Gigabit Ethernet Controller</NAME>
+      <TYPE>Ethernet 2</TYPE>
+      <VENDORID>10ec</VENDORID>
+      <PRODUCTID>8168</PRODUCTID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet 2</DESCRIPTION>
+      <MACADDR>18:db:f2:29:99:36</MACADDR>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+  </CONTENT>
+  <DEVICEID>stale-card-pc-01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>
+XML;
+
+        $this->doInventory($xml_replaced, true);
+
+        $this->assertTrue($card->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:36',
+        ]));
+        $new_card_id = $card->getID();
+        $this->assertNotSame($original_card_id, $new_card_id);
+
+        $this->assertFalse($port->getFromDB($original_port_id));
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:36',
+        ]));
+        $second_port_id = $port->getID();
+        $this->assertNotSame($original_port_id, $second_port_id);
+        $this->assertSame('Ethernet 2', $port->fields['name']);
+        $this->assertTrue($ethernet->getFromDB($second_port_id));
+        $this->assertSame($new_card_id, $ethernet->fields['items_devicenetworkcards_id']);
+
+        // Also cover a stale/orphan card reference when the card row is absent from the snapshot
+        $this->assertTrue($card->delete(['id' => $new_card_id], true));
+        $this->assertTrue($ethernet->update([
+            'id'                          => $ethernet->getID(),
+            'networkports_id'             => $second_port_id,
+            'items_devicenetworkcards_id' => 999999,
+        ]));
+
+        $xml_third = <<<'XML'
+<?xml version="1.0" encoding="UTF-8" ?>
+<REQUEST>
+  <CONTENT>
+    <VERSIONCLIENT>GLPI-Agent_v1.16</VERSIONCLIENT>
+    <HARDWARE><NAME>StaleCardPC</NAME></HARDWARE>
+    <BIOS><SSN>stale-card-pc-01</SSN></BIOS>
+    <CONTROLLERS>
+      <NAME>NetXtreme BCM5720 Gigabit Ethernet PCIe</NAME>
+      <TYPE>Ethernet 3</TYPE>
+      <VENDORID>14e4</VENDORID>
+      <PRODUCTID>165f</PRODUCTID>
+    </CONTROLLERS>
+    <NETWORKS>
+      <DESCRIPTION>Ethernet 3</DESCRIPTION>
+      <MACADDR>18:db:f2:29:99:36</MACADDR>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+  </CONTENT>
+  <DEVICEID>stale-card-pc-01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>
+XML;
+
+        $this->doInventory($xml_third, true);
+
+        $this->assertTrue($card->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:36',
+        ]));
+        $third_card_id = $card->getID();
+        $this->assertNotSame($new_card_id, $third_card_id);
+
+        $this->assertFalse($port->getFromDB($second_port_id));
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:36',
+        ]));
+        $this->assertNotSame($second_port_id, $port->getID());
+        $this->assertSame('Ethernet 3', $port->fields['name']);
+        $this->assertTrue($ethernet->getFromDB($port->getID()));
+        $this->assertSame($third_card_id, $ethernet->fields['items_devicenetworkcards_id']);
     }
 }

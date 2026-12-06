@@ -591,7 +591,7 @@ trait InventoryNetworkPort
                         continue;
                     }
 
-                    if ($this->previous_networkcards_by_mac === null && $new_card_id > 0) {
+                    if (($this->previous_networkcards_by_mac[$mac] ?? 0) === 0 && $new_card_id > 0) {
                         $port_card_id = $this->getPortNetworkCardId((int) $keydb, $incoming_inst_type);
                         if ($port_card_id > 0 && $port_card_id !== $new_card_id) {
                             continue;
@@ -707,8 +707,9 @@ trait InventoryNetworkPort
             $this->handleInstantiation($type, $data, $keydb, true);
         }
 
-        $ips = $data->ipaddress ?? [];
-        if (count($ips)) {
+        if (property_exists($data, 'ipaddress')) {
+            $ips = $data->ipaddress ?? [];
+
             //handle network name
             if ($netname_stmt == null) {
                 $criteria = [
@@ -729,10 +730,11 @@ trait InventoryNetworkPort
             $DB->executeStatement($netname_stmt, [NetworkPort::class, $keydb]);
             $results = $DB->getStatementResult($netname_stmt);
 
+            $netname_id = null;
             if ($results->num_rows) {
                 $row = $results->fetch_object();
                 $netname_id = $row->id;
-            } else {
+            } elseif (count($ips)) {
                 $port_name = $update_name
                     ? (string) ($networkport->fields['name'] ?? $datadb['name'] ?? '')
                     : (string) ($datadb['name'] ?? '');
@@ -747,42 +749,44 @@ trait InventoryNetworkPort
                 $netname_id = $this->addNetworkName($keydb, $netname);
             }
 
-            //Handle ipaddresses
-            $db_addresses = [];
-            $iterator = $DB->request([
-                'SELECT' => ['id', 'name'],
-                'FROM'   => IPAddress::getTable(),
-                'WHERE'  => [
-                    'items_id'  => $netname_id,
-                    'itemtype'  => NetworkName::class,
-                ],
-            ]);
+            if ($netname_id !== null) {
+                //Handle ipaddresses
+                $db_addresses = [];
+                $iterator = $DB->request([
+                    'SELECT' => ['id', 'name'],
+                    'FROM'   => IPAddress::getTable(),
+                    'WHERE'  => [
+                        'items_id'  => $netname_id,
+                        'itemtype'  => NetworkName::class,
+                    ],
+                ]);
 
-            foreach ($iterator as $db_data) {
-                $db_addresses[$db_data['id']] = $db_data['name'];
-            }
+                foreach ($iterator as $db_data) {
+                    $db_addresses[$db_data['id']] = $db_data['name'];
+                }
 
-            foreach ($ips as $ip_key => $ip_data) {
-                foreach ($db_addresses as $db_ip_key => $db_ip_data) {
-                    if ($ip_data == $db_ip_data) {
-                        unset($ips[$ip_key]);
-                        unset($db_addresses[$db_ip_key]);
-                        //result found in db, useless to continue
-                        break 1;
+                foreach ($ips as $ip_key => $ip_data) {
+                    foreach ($db_addresses as $db_ip_key => $db_ip_data) {
+                        if ($ip_data == $db_ip_data) {
+                            unset($ips[$ip_key]);
+                            unset($db_addresses[$db_ip_key]);
+                            //result found in db, useless to continue
+                            break 1;
+                        }
                     }
                 }
-            }
 
-            if (count($db_addresses)) {
-                $ipaddress = new IPAddress();
-                //deleted IP addresses
-                foreach (array_keys($db_addresses) as $id_ipa) {
-                    $ipaddress->delete(['id' => $id_ipa], true);
+                if (count($db_addresses)) {
+                    $ipaddress = new IPAddress();
+                    //deleted IP addresses
+                    foreach (array_keys($db_addresses) as $id_ipa) {
+                        $ipaddress->delete(['id' => $id_ipa], true);
+                    }
                 }
-            }
 
-            if (count($ips)) {
-                $this->addIPAddresses($ips, $netname_id);
+                if (count($ips)) {
+                    $this->addIPAddresses($ips, $netname_id);
+                }
             }
         }
 

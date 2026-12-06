@@ -1836,6 +1836,12 @@ XML;
             'field'    => 'name',
         ]));
         $this->assertSame('enp3s0', $lockedfield->fields['value']);
+
+        $netname = new \NetworkName();
+        $this->assertFalse($netname->getFromDBByCrit([
+            'itemtype' => \NetworkPort::class,
+            'items_id' => $original_port_id,
+        ]));
     }
 
     public function testVirtualSharedMacPortNotTreatedAsRename(): void
