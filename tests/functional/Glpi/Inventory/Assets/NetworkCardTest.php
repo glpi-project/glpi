@@ -1679,9 +1679,70 @@ XML;
             'items_id' => $computers_id,
             'mac'      => '18:db:f2:29:99:36',
         ]));
-        $this->assertNotSame($second_port_id, $port->getID());
+        $third_port_id = $port->getID();
+        $this->assertNotSame($second_port_id, $third_port_id);
         $this->assertSame('Ethernet 3', $port->fields['name']);
-        $this->assertTrue($ethernet->getFromDB($port->getID()));
+        $this->assertTrue($ethernet->getFromDB($third_port_id));
         $this->assertSame($third_card_id, $ethernet->fields['items_devicenetworkcards_id']);
+
+        // Also cover a non-dynamic soft-deleted card A sharing MAC with an already-active card B:
+        // soft-delete card A first while dynamic so the port's link survives,
+        // then create active replacement card B later ($card_b_id > $third_card_id)
+        $this->assertTrue($card->delete(['id' => $third_card_id]));
+        $this->assertTrue($card->update(['id' => $third_card_id, 'is_dynamic' => 0]));
+        $this->assertTrue($ethernet->getFromDB($third_port_id));
+        $this->assertSame($third_card_id, $ethernet->fields['items_devicenetworkcards_id']);
+
+        $device_b = new \DeviceNetworkCard();
+        $device_b_id = $device_b->add([
+            'designation' => 'Replacement Card B',
+            'entities_id' => 0,
+        ]);
+        $this->assertGreaterThan(0, $device_b_id);
+
+        $card_b_id = $card->add([
+            'itemtype'              => \Computer::class,
+            'items_id'              => $computers_id,
+            'devicenetworkcards_id' => $device_b_id,
+            'mac'                   => '18:db:f2:29:99:36',
+            'is_dynamic'            => 1,
+        ]);
+        $this->assertGreaterThan($third_card_id, $card_b_id);
+
+        $json_fourth = json_decode(<<<'JSON'
+{
+  "action": "inventory",
+  "deviceid": "stale-card-pc-01",
+  "itemtype": "Computer",
+  "content": {
+    "versionclient": "GLPI-Agent_v1.16",
+    "hardware": { "name": "StaleCardPC" },
+    "bios": { "ssn": "stale-card-pc-01" },
+    "networks": [
+      {
+        "name": "Replacement Card B",
+        "description": "Ethernet 4",
+        "mac": "18:db:f2:29:99:36",
+        "type": "ethernet",
+        "virtualdev": false,
+        "status": "up"
+      }
+    ]
+  }
+}
+JSON);
+
+        $this->doInventory($json_fourth);
+
+        $this->assertFalse($port->getFromDB($third_port_id));
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'mac'      => '18:db:f2:29:99:36',
+        ]));
+        $this->assertNotSame($third_port_id, $port->getID());
+        $this->assertSame('Ethernet 4', $port->fields['name']);
+        $this->assertTrue($ethernet->getFromDB($port->getID()));
+        $this->assertSame($card_b_id, $ethernet->fields['items_devicenetworkcards_id']);
     }
 }

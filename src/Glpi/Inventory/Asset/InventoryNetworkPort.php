@@ -591,7 +591,7 @@ trait InventoryNetworkPort
                         continue;
                     }
 
-                    if (($this->previous_networkcards_by_mac[$mac] ?? 0) === 0 && $new_card_id > 0) {
+                    if ($new_card_id > 0) {
                         $port_card_id = $this->getPortNetworkCardId((int) $keydb, $incoming_inst_type);
                         if ($port_card_id > 0 && $port_card_id !== $new_card_id) {
                             continue;
@@ -895,9 +895,10 @@ trait InventoryNetworkPort
                     'SELECT' => 'id',
                     'FROM'   => Item_DeviceNetworkCard::getTable(),
                     'WHERE'  => [
-                        'itemtype'  => new QueryParam(),
-                        'items_id'  => new QueryParam(),
-                        'mac'       => new QueryParam(),
+                        'itemtype'   => new QueryParam(),
+                        'items_id'   => new QueryParam(),
+                        'mac'        => new QueryParam(),
+                        'is_deleted' => new QueryParam(),
                     ],
                 ];
 
@@ -914,6 +915,7 @@ trait InventoryNetworkPort
                     $this->port_itemtype,
                     $this->port_items_id,
                     $data->mac,
+                    0,
                 ]
             );
             $results = $DB->getStatementResult($stmt);

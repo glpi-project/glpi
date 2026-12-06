@@ -328,8 +328,8 @@ class NetworkCard extends Device
     protected function getExisting($itemdevicetable, $fk): array
     {
         $db_existing = parent::getExisting($itemdevicetable, $fk);
-        $active_cards_by_mac = [];
-        $deleted_cards_by_mac = [];
+        $primary_cards_by_mac = [];
+        $deleted_manual_cards_by_mac = [];
 
         foreach ($db_existing as $rows) {
             foreach ($rows as $row) {
@@ -337,19 +337,19 @@ class NetworkCard extends Device
                 if ($mac === '') {
                     continue;
                 }
-                if ((int) ($row['is_deleted'] ?? 0) === 0) {
-                    $active_cards_by_mac[$mac] = isset($active_cards_by_mac[$mac])
+                if ((int) ($row['is_deleted'] ?? 0) === 0 || (int) ($row['is_dynamic'] ?? 0) === 1) {
+                    $primary_cards_by_mac[$mac] = isset($primary_cards_by_mac[$mac])
                         ? -1
                         : (int) $row['id'];
                 } else {
-                    $deleted_cards_by_mac[$mac] = isset($deleted_cards_by_mac[$mac])
+                    $deleted_manual_cards_by_mac[$mac] = isset($deleted_manual_cards_by_mac[$mac])
                         ? -1
                         : (int) $row['id'];
                 }
             }
         }
 
-        $this->existing_cards_by_mac = $active_cards_by_mac + $deleted_cards_by_mac;
+        $this->existing_cards_by_mac = $primary_cards_by_mac + $deleted_manual_cards_by_mac;
 
         return $db_existing;
     }
