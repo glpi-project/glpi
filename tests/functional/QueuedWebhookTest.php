@@ -41,6 +41,9 @@ use Webhook;
 
 class QueuedWebhookTest extends DbTestCase
 {
+    /** @var resource|null */
+    private $fake_proxy = null;
+
     public function testQueuedWebhookClean()
     {
         $this->login();
@@ -120,5 +123,80 @@ class QueuedWebhookTest extends DbTestCase
         $this->assertFalse($queuedWebhook2->getFromDB($queuedWebhook2->getID()));
         $this->assertTrue($queuedWebhook3->getFromDB($queuedWebhook3->getID()));
         $this->assertTrue($queuedWebhook4->getFromDB($queuedWebhook4->getID()));
+    }
+
+    public function testErrorResponseDoesNotBlockQueue(): void
+    {
+        global $CFG_GLPI;
+
+        $this->login();
+
+        $webhook = $this->createItem(Webhook::class, [
+            'name'     => 'webhook with error response',
+            'sent_try' => 3,
+        ]);
+
+        $queued_ids = [];
+        foreach ([1, 2] as $i) {
+            $queued_ids[] = $this->createItem(QueuedWebhook::class, [
+                'webhooks_id' => $webhook->getID(),
+                'url'         => 'http://glpi-test.invalid/' . $i,
+                'headers'     => '{}',
+                'body'        => '{}',
+                'http_method' => 'POST',
+                'send_time'   => date('Y-m-d H:i:s', time() - (3 - $i) * HOUR_TIMESTAMP),
+            ])->getID();
+        }
+
+        // All requests go to a local fake proxy that returns a 400 error.
+        $CFG_GLPI['proxy_name'] = '127.0.0.2';
+        $CFG_GLPI['proxy_port'] = $this->startFakeProxy();
+        $CFG_GLPI['proxy_user'] = '';
+
+        QueuedWebhook::cronQueuedWebhook();
+
+        // Both webhooks are sent once and the error code is saved:
+        // the first webhook does not block the queue.
+        foreach ($queued_ids as $queued_id) {
+            $queued_webhook = QueuedWebhook::getById($queued_id);
+            $this->assertInstanceOf(QueuedWebhook::class, $queued_webhook);
+            $this->assertSame(1, $queued_webhook->fields['sent_try']);
+            $this->assertSame(400, $queued_webhook->fields['last_status_code']);
+        }
+    }
+
+    public function tearDown(): void
+    {
+        if ($this->fake_proxy !== null) {
+            proc_terminate($this->fake_proxy);
+            $this->fake_proxy = null;
+        }
+        parent::tearDown();
+    }
+
+    /**
+     * Start a fake HTTP proxy that returns a 400 error for any request.
+     *
+     * @return int The proxy port.
+     */
+    private function startFakeProxy(): int
+    {
+        $process = proc_open(
+            [PHP_BINARY, '-r', <<<'PHP'
+                $server = stream_socket_server('tcp://127.0.0.2:0');
+                echo explode(':', stream_socket_get_name($server, false))[1], "\n";
+                while ($conn = stream_socket_accept($server, 10)) {
+                    while (($line = fgets($conn)) !== false && trim($line) !== '');
+                    fwrite($conn, "HTTP/1.1 400 Bad Request\r\nContent-Length: 5\r\nConnection: close\r\n\r\nerror");
+                    fclose($conn);
+                }
+            PHP],
+            [1 => ['pipe', 'w']],
+            $pipes
+        );
+        $this->assertIsResource($process);
+        $this->fake_proxy = $process;
+
+        return (int) fgets($pipes[1]);
     }
 }
