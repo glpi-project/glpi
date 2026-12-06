@@ -34,11 +34,11 @@
 
 namespace Glpi\Api\HL\Controller;
 
+use CommonDBTM;
 use Entity;
 use Glpi\Api\HL\APIException;
 use Glpi\Api\HL\Doc as Doc;
 use Glpi\Api\HL\Middleware\ResultFormatterMiddleware;
-use CommonDBTM;
 use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Route;
 use Glpi\Api\HL\RouteVersion;
