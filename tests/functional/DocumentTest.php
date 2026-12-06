@@ -120,7 +120,7 @@ class DocumentTest extends DbTestCase
             $item_device_types,
         );
 
-        $this->assertEquals(count($itemtypes_doc), count($itemtypes));
+        $this->assertCount(count($itemtypes_doc), $itemtypes);
         foreach ($itemtypes as $itemtype) {
             $this->assertContains($itemtype, $itemtypes_doc);
         }

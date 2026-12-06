@@ -771,7 +771,7 @@ class LogTest extends DbTestCase
                 'ORDER'  => 'id DESC',
                 'LIMIT'  => 1,
             ]);
-            $this->assertSame(1, count($iterator));
+            $this->assertCount(1, $iterator);
             return $iterator->current();
         };
 
@@ -932,7 +932,7 @@ class LogTest extends DbTestCase
         ];
 
         $log_iterator = $DB->request($log_criteria);
-        $this->assertEquals(1, count($log_iterator));
+        $this->assertCount(1, $log_iterator);
 
         $log = $log_iterator->current();
         $this->assertNotNull($log);
@@ -952,7 +952,7 @@ class LogTest extends DbTestCase
 
         // Get last log entry for this update
         $log_iterator = $DB->request($log_criteria);
-        $this->assertEquals(1, count($log_iterator));
+        $this->assertCount(1, $log_iterator);
 
         $log = $log_iterator->current();
         $this->assertNotNull($log);
@@ -972,7 +972,7 @@ class LogTest extends DbTestCase
 
         // Get last log entry for this update
         $log_iterator = $DB->request($log_criteria);
-        $this->assertEquals(1, count($log_iterator));
+        $this->assertCount(1, $log_iterator);
 
         $log = $log_iterator->current();
         $this->assertNotNull($log);
@@ -1016,7 +1016,7 @@ class LogTest extends DbTestCase
             'LIMIT' => 1,
         ]);
 
-        $this->assertEquals(1, count($log_iterator));
+        $this->assertCount(1, $log_iterator);
         $log = $log_iterator->current();
         $this->assertNull($log['old_id']);
         $this->assertNull($log['new_id']);

@@ -162,7 +162,7 @@ class RuleMatchedLogTest extends DbTestCase
             'items_id' => $printers_id,
             'itemtype' => Printer::class,
         ]);
-        $this->assertEquals(2, count($results));
+        $this->assertCount(2, $results);
         $result = $rulematchedlog->find(
             [
                 'items_id' => $printers_id,

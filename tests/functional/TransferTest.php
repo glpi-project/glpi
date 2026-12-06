@@ -246,7 +246,7 @@ class TransferTest extends DbTestCase
             ],
         ]);
 
-        $this->assertSame(3, count($records));
+        $this->assertCount(3, $records);
         foreach ($records as $rec) {
             $this->assertSame($dentity, (int) $rec['entities_id']);
         }

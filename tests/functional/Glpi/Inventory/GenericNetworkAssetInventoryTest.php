@@ -263,9 +263,9 @@ class GenericNetworkAssetInventoryTest extends InventoryTestCase
         ];
 
         foreach ($expecteds as $type => $count) {
-            $this->assertSame(
+            $this->assertCount(
                 $count,
-                count($components[$type]),
+                $components[$type],
                 sprintf(
                     'Expected %1$s %2$s, got %3$s of them',
                     $count,
@@ -505,9 +505,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
         ];
 
         foreach ($expecteds as $type => $count) {
-            $this->assertSame(
+            $this->assertCount(
                 $count,
-                count($components[$type]),
+                $components[$type],
                 sprintf(
                     'Expected %1$s %2$s, got %3$s of them',
                     $count,

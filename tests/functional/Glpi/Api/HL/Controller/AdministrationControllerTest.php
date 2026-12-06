@@ -57,7 +57,7 @@ class AdministrationControllerTest extends HLAPITestCase
                 ->jsonContent(function ($content) {
                     $this->assertNotEmpty($content);
                     foreach ($content as $v) {
-                        $this->assertTrue(is_array($v));
+                        $this->assertIsArray($v);
                         $this->assertCount(4, array_intersect(array_keys($v), ['id', 'username', 'realname', 'firstname']));
                         // Should never have "name" field as it should be mapped to "username"
                         // Should never pass the password fields to the client

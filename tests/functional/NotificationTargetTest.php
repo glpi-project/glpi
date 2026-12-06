@@ -931,7 +931,7 @@ class NotificationTargetTest extends DbTestCase
     {
         $this->login();
         $notifications_id = $this->getPasswordForgetNotificationId();
-        $this->assertTrue(count(getAllDataFromTable(NotificationTarget::getTable(), ['notifications_id' => $notifications_id])) > 0);
+        $this->assertGreaterThan(0, count(getAllDataFromTable(NotificationTarget::getTable(), ['notifications_id' => $notifications_id])));
 
         // An emptied multiple dropdown is submitted as an empty string
         NotificationTarget::updateTargets([

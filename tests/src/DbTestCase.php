@@ -718,7 +718,7 @@ class DbTestCase extends GLPITestCase
      */
     protected function assertArraysEqualRecursive($expected, $actual): void
     {
-        $this->assertEquals(count($expected), count($actual), 'Arrays must have the same number of elements');
+        $this->assertCount(count($expected), $actual, 'Arrays must have the same number of elements');
 
         foreach ($expected as $expectedItem) {
             $found = false;

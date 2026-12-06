@@ -340,7 +340,7 @@ class APIRestTest extends TestCase
             $this->assertArrayHasKey('links', $item);
             $this->assertArrayHasKey('_logs', $item);
             $this->assertArrayNotHasKey('password', $item);
-            $this->assertFalse(is_numeric($item['entities_id'])); // for expand_dropdowns
+            $this->assertIsNotNumeric($item['entities_id']); // for expand_dropdowns
         }
     }
 
@@ -632,7 +632,7 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('message', $data);
 
         $computers_id = $data['id'];
-        $this->assertTrue(is_numeric($computers_id));
+        $this->assertIsNumeric($computers_id);
         $this->assertGreaterThanOrEqual(0, (int) $computers_id);
 
         $computer = new Computer();
@@ -755,8 +755,8 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('id', $second_computer);
         $this->assertArrayHasKey('message', $second_computer);
 
-        $this->assertTrue(is_numeric($first_computer['id']));
-        $this->assertTrue(is_numeric($second_computer['id']));
+        $this->assertIsNumeric($first_computer['id']);
+        $this->assertIsNumeric($second_computer['id']);
 
         $this->assertGreaterThanOrEqual(0, (int) $first_computer['id']);
         $this->assertGreaterThanOrEqual(0, (int) $second_computer['id']);
@@ -796,7 +796,7 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('links', $data);
         $this->assertArrayHasKey('_logs', $data);
         $this->assertArrayNotHasKey('password', $data);
-        $this->assertFalse(is_numeric($data['entities_id'])); // for expand_dropdowns
+        $this->assertIsNotNumeric($data['entities_id']); // for expand_dropdowns
 
         // Get user's entity
         $eid = getItemByTypeName('Entity', '_test_root_entity', true);
@@ -929,7 +929,7 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('is_active', $data[0]);
         $this->assertArrayHasKey('entities_id', $data[0]);
         $this->assertArrayNotHasKey('password', $data[0]);
-        $this->assertFalse(is_numeric($data[0]['entities_id'])); // for expand_dropdowns
+        $this->assertIsNotNumeric($data[0]['entities_id']); // for expand_dropdowns
 
         // test retrieve partial users
         $data = $this->query(
@@ -956,7 +956,7 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('is_active', $data[0]);
         $this->assertArrayHasKey('entities_id', $data[0]);
         $this->assertArrayNotHasKey('password', $data[0]);
-        $this->assertFalse(is_numeric($data[0]['entities_id'])); // for expand_dropdowns
+        $this->assertIsNotNumeric($data[0]['entities_id']); // for expand_dropdowns
 
         // test retrieve 1 user with a text filter
         $data = $this->query(
@@ -1496,7 +1496,7 @@ class APIRestTest extends TestCase
         $this->assertTrue((bool) $computer->getFromDB($new_id));
 
         //Add SQL injection spotted!
-        $this->assertFalse($computer->fields['otherserial'] != 'Not hacked');
+        $this->assertEquals('Not hacked', $computer->fields['otherserial']);
 
         $this->query(
             'updateItems',
@@ -1515,7 +1515,7 @@ class APIRestTest extends TestCase
 
         $this->assertTrue((bool) $computer->getFromDB($new_id));
         //Update SQL injection spotted!
-        $this->assertFalse($computer->fields['otherserial'] === 'injected');
+        $this->assertNotSame('injected', $computer->fields['otherserial']);
 
         $computer = new Computer();
         $computer->delete(['id' => $new_id], true);
@@ -2370,7 +2370,7 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('id', $data);
         $this->assertArrayHasKey('message', $data);
         $documents_id = $data['id'];
-        $this->assertTrue(is_numeric($documents_id));
+        $this->assertIsNumeric($documents_id);
         $this->assertGreaterThan(0, (int) $documents_id);
 
         $document = new \Document();
@@ -2592,7 +2592,7 @@ class APIRestTest extends TestCase
         $this->assertNotEmpty($pic);
 
         // Check pic was moved correctly into _picture folder
-        $this->assertTrue(file_exists(GLPI_PICTURE_DIR . "/$pic"));
+        $this->assertFileExists(GLPI_PICTURE_DIR . "/$pic");
         $file_content = file_get_contents(GLPI_PICTURE_DIR . "/$pic");
         $this->assertNotEmpty($file_content);
 
