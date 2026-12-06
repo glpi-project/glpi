@@ -38,6 +38,7 @@ use Glpi\Inventory\Asset\NetworkCard;
 use Glpi\Inventory\Conf;
 use Glpi\Inventory\Converter;
 use Glpi\Inventory\MainAsset\Computer;
+use Glpi\Socket;
 use Glpi\Tests\AbstractInventoryAsset;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -1222,6 +1223,18 @@ class NetworkCardTest extends AbstractInventoryAsset
         "ifoutbytes": 2000,
         "ifinerrors": 1,
         "ifouterrors": 2
+      },
+      {
+        "description": "Intel(R) Ethernet Connection I219-LM",
+        "manufacturer": "Intel Corporation",
+        "mac": "18:db:f2:29:99:35",
+        "ipaddress": "192.168.1.51",
+        "ipmask": "255.255.255.0",
+        "ipsubnet": "192.168.1.0",
+        "type": "ethernet",
+        "virtualdev": false,
+        "speed": "1000",
+        "status": "up"
       }
     ]
   }
@@ -1254,6 +1267,17 @@ JSON);
         $this->assertTrue($ethernet->getFromDB($original_port_id));
         $this->assertSame($original_card_id, $ethernet->fields['items_devicenetworkcards_id']);
 
+        $netname = new \NetworkName();
+        $this->assertTrue($netname->getFromDBByCrit([
+            'itemtype' => \NetworkPort::class,
+            'items_id' => $original_port_id,
+        ]));
+        $ip = new \IPAddress();
+        $this->assertCount(2, $ip->find([
+            'itemtype' => \NetworkName::class,
+            'items_id' => $netname->getID(),
+        ]));
+
         // Attach VLAN, peer connection, and wall socket to the port
         $vlan = new \Vlan();
         $vlans_id = $vlan->add(['name' => 'VLAN160', 'tag' => 160]);
@@ -1280,6 +1304,16 @@ JSON);
             'networkports_id_1' => $original_port_id,
             'networkports_id_2' => $switch_port_id,
         ]));
+
+        $socket = new Socket();
+        $socket_id = $socket->add([
+            'name'            => 'Wall-Socket-A1',
+            'position'        => 1,
+            'itemtype'        => \Computer::class,
+            'items_id'        => $computers_id,
+            'networkports_id' => $original_port_id,
+        ]);
+        $this->assertGreaterThan(0, $socket_id);
 
         // Re-inventory after renaming the Windows interface to "Ethernet 2" on the same card
         $json_renamed = json_decode(<<<'JSON'
@@ -1329,6 +1363,16 @@ JSON);
             'vlans_id'        => $vlans_id,
         ]));
         $this->assertSame($switch_port_id, $wire->getOppositeContact($original_port_id));
+
+        $this->assertTrue($socket->getFromDB($socket_id));
+        $this->assertSame($original_port_id, $socket->fields['networkports_id']);
+
+        $remaining_ips = $ip->find([
+            'itemtype' => \NetworkName::class,
+            'items_id' => $netname->getID(),
+        ]);
+        $this->assertCount(1, $remaining_ips);
+        $this->assertSame('192.168.1.50', current($remaining_ips)['name']);
 
         $metric = new \NetworkPortMetrics();
         $this->assertTrue($metric->getFromDBByCrit(['networkports_id' => $original_port_id]));

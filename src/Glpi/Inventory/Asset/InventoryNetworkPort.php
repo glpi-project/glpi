@@ -214,6 +214,11 @@ trait InventoryNetworkPort
         return 0;
     }
 
+    protected function isAggregatePort(int $logical_number): bool
+    {
+        return false;
+    }
+
     /**
      * Handle devices that would no longer be unmanaged
      *
@@ -462,23 +467,19 @@ trait InventoryNetworkPort
             $ports += $this->getManagementPorts();
         }
 
-        $incoming_mac_logical_counts = [];
+        $incoming_mac_counts = [];
         foreach ($ports as $data) {
             $mac = property_exists($data, 'mac') ? strtolower((string) $data->mac) : '';
-            $logical_number = property_exists($data, 'logical_number') ? (int) $data->logical_number : 0;
-            if ($mac !== '' && $logical_number > 0) {
-                $pair_key = $mac . '|' . $logical_number;
-                $incoming_mac_logical_counts[$pair_key] = ($incoming_mac_logical_counts[$pair_key] ?? 0) + 1;
+            if ($mac !== '') {
+                $incoming_mac_counts[$mac] = ($incoming_mac_counts[$mac] ?? 0) + 1;
             }
         }
 
-        $db_mac_logical_counts = [];
+        $db_mac_counts = [];
         foreach ($db_ports as $datadb) {
             $mac = (string) ($datadb['mac'] ?? '');
-            $logical_number = (int) ($datadb['logical_number'] ?? 0);
-            if ($mac !== '' && $logical_number > 0) {
-                $pair_key = $mac . '|' . $logical_number;
-                $db_mac_logical_counts[$pair_key] = ($db_mac_logical_counts[$pair_key] ?? 0) + 1;
+            if ($mac !== '') {
+                $db_mac_counts[$mac] = ($db_mac_counts[$mac] ?? 0) + 1;
             }
         }
 
@@ -530,7 +531,13 @@ trait InventoryNetworkPort
                 }
 
                 $mac = strtolower((string) $data->mac);
-                if ($mac === '' || $mac === 'ff:ff:ff:ff:ff:ff' || '' === $blacklist->process(Blacklist::MAC, $mac)) {
+                if (
+                    $mac === ''
+                    || $mac === 'ff:ff:ff:ff:ff:ff'
+                    || ($incoming_mac_counts[$mac] ?? 0) !== 1
+                    || ($db_mac_counts[$mac] ?? 0) !== 1
+                    || '' === $blacklist->process(Blacklist::MAC, $mac)
+                ) {
                     continue;
                 }
 
@@ -539,17 +546,20 @@ trait InventoryNetworkPort
                     continue;
                 }
 
-                $pair_key = $mac . '|' . $logical_number;
-                if (
-                    ($incoming_mac_logical_counts[$pair_key] ?? 0) !== 1
-                    || ($db_mac_logical_counts[$pair_key] ?? 0) !== 1
-                ) {
-                    continue;
-                }
-
                 $incoming_inst_type = (property_exists($data, 'instantiation_type') && !empty($data->instantiation_type))
                     ? (string) $data->instantiation_type
                     : NetworkPortEthernet::class;
+
+                if (
+                    !in_array(
+                        $incoming_inst_type,
+                        [NetworkPortEthernet::class, NetworkPortWifi::class, NetworkPortFiberchannel::class],
+                        true
+                    )
+                    || $this->isAggregatePort($logical_number)
+                ) {
+                    continue;
+                }
 
                 $new_card_id = $current_cards_by_mac[$mac] ?? 0;
                 if ($new_card_id === -1) {
@@ -565,10 +575,18 @@ trait InventoryNetworkPort
                 $matched_keydb = null;
                 foreach ($db_ports as $keydb => $datadb) {
                     if (
-                        $datadb['name'] === 'management'
+                        !(bool) $datadb['is_dynamic']
+                        || $datadb['name'] === 'management'
                         || $datadb['mac'] !== $mac
                         || (int) $datadb['logical_number'] !== $logical_number
                         || ($datadb['instantiation_type'] ?? '') !== $incoming_inst_type
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        $this instanceof \Glpi\Inventory\Asset\NetworkPort
+                        && (new NetworkPortAggregate())->getFromDB((int) $keydb)
                     ) {
                         continue;
                     }
@@ -670,7 +688,7 @@ trait InventoryNetworkPort
 
         // force NetworkPortEthernet type if no instantiation_type and mac is set
         if (!property_exists($data, 'instantiation_type') && property_exists($data, 'mac') && !empty($data->mac)) {
-            $data->instantiation_type = 'NetworkPortEthernet';
+            $data->instantiation_type = NetworkPortEthernet::class;
         }
 
         //check for instantiation_type switch for NetworkPort
@@ -733,7 +751,7 @@ trait InventoryNetworkPort
             $db_addresses = [];
             $iterator = $DB->request([
                 'SELECT' => ['id', 'name'],
-                'FROM'   => 'glpi_ipaddresses',
+                'FROM'   => IPAddress::getTable(),
                 'WHERE'  => [
                     'items_id'  => $netname_id,
                     'itemtype'  => NetworkName::class,
@@ -755,7 +773,7 @@ trait InventoryNetworkPort
                 }
             }
 
-            if (count($db_addresses) && count($ips)) {
+            if (count($db_addresses)) {
                 $ipaddress = new IPAddress();
                 //deleted IP addresses
                 foreach (array_keys($db_addresses) as $id_ipa) {

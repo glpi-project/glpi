@@ -1928,4 +1928,206 @@ XML;
         ]));
         $this->assertNotSame($vlan100_id, $port->getID());
     }
+
+    public function testManualPortNotRenamedByFallback(): void
+    {
+        $computer = $this->createItem(\Computer::class, [
+            'name'        => 'ManualPortHost01',
+            'serial'      => 'manual-port-host-01',
+            'entities_id' => 0,
+        ]);
+        $computers_id = $computer->getID();
+
+        $manual_port = $this->createItem(\NetworkPort::class, [
+            'itemtype'           => \Computer::class,
+            'items_id'           => $computers_id,
+            'entities_id'        => 0,
+            'name'               => 'Uplink',
+            'mac'                => '00:e0:4c:68:01:dc',
+            'logical_number'     => 1,
+            'instantiation_type' => \NetworkPortEthernet::class,
+            'is_dynamic'         => 0,
+        ]);
+        $manual_port_id = $manual_port->getID();
+
+        $xml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8" ?>
+<REQUEST>
+  <CONTENT>
+    <VERSIONCLIENT>GLPI-Agent_v1.16</VERSIONCLIENT>
+    <HARDWARE><NAME>ManualPortHost01</NAME></HARDWARE>
+    <BIOS><SSN>manual-port-host-01</SSN></BIOS>
+    <NETWORKS>
+      <DESCRIPTION>eth0</DESCRIPTION>
+      <MACADDR>00:e0:4c:68:01:dc</MACADDR>
+      <TYPE>ethernet</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+      <STATUS>Up</STATUS>
+    </NETWORKS>
+  </CONTENT>
+  <DEVICEID>manual-port-host-01</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>
+XML;
+
+        $this->doInventory($xml, true);
+
+        $this->assertTrue($manual_port->getFromDB($manual_port_id));
+        $this->assertSame('Uplink', $manual_port->fields['name']);
+        $this->assertSame(0, $manual_port->fields['is_dynamic']);
+
+        $imported_port = new \NetworkPort();
+        $this->assertTrue($imported_port->getFromDBByCrit([
+            'itemtype' => \Computer::class,
+            'items_id' => $computers_id,
+            'name'     => 'eth0',
+        ]));
+        $this->assertNotSame($manual_port_id, $imported_port->getID());
+        $this->assertSame(1, $imported_port->fields['is_dynamic']);
+    }
+
+    public function testSnmpSharedMacDifferentLogicalNumbersNotTreatedAsRename(): void
+    {
+        $xml_template = static fn(string $second_name): string => <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<REQUEST>
+  <CONTENT>
+    <DEVICE>
+      <INFO>
+        <ID>0</ID>
+        <IPS><IP>192.168.10.27</IP></IPS>
+        <MAC>c4:64:13:8c:7e:90</MAC>
+        <NAME>SW-SHARED-MAC</NAME>
+        <SERIAL>SN-SHARED-MAC-01</SERIAL>
+        <TYPE>NETWORKING</TYPE>
+      </INFO>
+      <PORTS>
+        <PORT>
+          <IFDESCR>Gi1/0/10</IFDESCR>
+          <IFINTERNALSTATUS>1</IFINTERNALSTATUS>
+          <IFNAME>Gi1/0/10</IFNAME>
+          <IFNUMBER>10</IFNUMBER>
+          <IFSTATUS>1</IFSTATUS>
+          <IFTYPE>6</IFTYPE>
+          <MAC>c4:64:13:8c:7e:a0</MAC>
+        </PORT>
+        <PORT>
+          <IFDESCR>{$second_name}</IFDESCR>
+          <IFINTERNALSTATUS>1</IFINTERNALSTATUS>
+          <IFNAME>{$second_name}</IFNAME>
+          <IFNUMBER>20</IFNUMBER>
+          <IFSTATUS>1</IFSTATUS>
+          <IFTYPE>6</IFTYPE>
+          <MAC>c4:64:13:8c:7e:a0</MAC>
+        </PORT>
+      </PORTS>
+    </DEVICE>
+    <MODULEVERSION>6.8</MODULEVERSION>
+  </CONTENT>
+  <DEVICEID>snmp-shared-mac-01</DEVICEID>
+  <QUERY>SNMPQUERY</QUERY>
+</REQUEST>
+XML;
+
+        $inventory = $this->doInventory($xml_template('Gi1/0/20'), true);
+        $equipment = $inventory->getItem();
+        $this->assertInstanceOf(\NetworkEquipment::class, $equipment);
+        $equipments_id = $equipment->getID();
+
+        $port = new \NetworkPort();
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \NetworkEquipment::class,
+            'items_id' => $equipments_id,
+            'name'     => 'Gi1/0/10',
+        ]));
+        $port10_id = $port->getID();
+
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \NetworkEquipment::class,
+            'items_id' => $equipments_id,
+            'name'     => 'Gi1/0/20',
+        ]));
+        $port20_id = $port->getID();
+
+        $this->doInventory($xml_template('Gi1/0/21'), true);
+
+        $this->assertTrue($port->getFromDB($port10_id));
+        $this->assertFalse($port->getFromDB($port20_id));
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \NetworkEquipment::class,
+            'items_id' => $equipments_id,
+            'name'     => 'Gi1/0/21',
+        ]));
+        $this->assertNotSame($port20_id, $port->getID());
+    }
+
+    public function testSnmpAggregateNotTreatedAsRename(): void
+    {
+        $xml_template = static fn(string $agg_name): string => <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<REQUEST>
+  <CONTENT>
+    <DEVICE>
+      <INFO>
+        <ID>0</ID>
+        <IPS><IP>192.168.10.28</IP></IPS>
+        <MAC>c4:64:13:8c:7e:b0</MAC>
+        <NAME>SW-AGG-01</NAME>
+        <SERIAL>SN-AGG-01</SERIAL>
+        <TYPE>NETWORKING</TYPE>
+      </INFO>
+      <PORTS>
+        <PORT>
+          <AGGREGATE>
+            <PORT>10001</PORT>
+          </AGGREGATE>
+          <IFDESCR>{$agg_name}</IFDESCR>
+          <IFINTERNALSTATUS>1</IFINTERNALSTATUS>
+          <IFNAME>{$agg_name}</IFNAME>
+          <IFNUMBER>5010</IFNUMBER>
+          <IFSTATUS>1</IFSTATUS>
+          <IFTYPE>56</IFTYPE>
+          <MAC>c4:64:13:8c:7e:b5</MAC>
+        </PORT>
+        <PORT>
+          <IFDESCR>Agg01</IFDESCR>
+          <IFINTERNALSTATUS>1</IFINTERNALSTATUS>
+          <IFNAME>Agg01</IFNAME>
+          <IFNUMBER>10001</IFNUMBER>
+          <IFSTATUS>1</IFSTATUS>
+          <IFTYPE>6</IFTYPE>
+          <MAC>c4:64:13:8c:7e:b6</MAC>
+        </PORT>
+      </PORTS>
+    </DEVICE>
+    <MODULEVERSION>6.8</MODULEVERSION>
+  </CONTENT>
+  <DEVICEID>snmp-agg-01</DEVICEID>
+  <QUERY>SNMPQUERY</QUERY>
+</REQUEST>
+XML;
+
+        $inventory = $this->doInventory($xml_template('Po10'), true);
+        $equipment = $inventory->getItem();
+        $this->assertInstanceOf(\NetworkEquipment::class, $equipment);
+        $equipments_id = $equipment->getID();
+
+        $port = new \NetworkPort();
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \NetworkEquipment::class,
+            'items_id' => $equipments_id,
+            'name'     => 'Po10',
+        ]));
+        $po10_id = $port->getID();
+
+        $this->doInventory($xml_template('Po20'), true);
+
+        $this->assertFalse($port->getFromDB($po10_id));
+        $this->assertTrue($port->getFromDBByCrit([
+            'itemtype' => \NetworkEquipment::class,
+            'items_id' => $equipments_id,
+            'name'     => 'Po20',
+        ]));
+        $this->assertNotSame($po10_id, $port->getID());
+    }
 }

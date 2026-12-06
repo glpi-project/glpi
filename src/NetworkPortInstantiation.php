@@ -128,8 +128,12 @@ class NetworkPortInstantiation extends CommonDBChild
      */
     public function manageSocket()
     {
+        if (!is_array($this->input) || !array_key_exists('sockets_id', $this->input)) {
+            return;
+        }
+
         // add link to define
-        if (isset($this->input['sockets_id']) && $this->input['sockets_id'] > 0) {
+        if ($this->input['sockets_id'] > 0) {
             $networkport = new NetworkPort();
             if ($networkport->getFromDB($this->fields['networkports_id'])) {
                 $socket = new Socket();

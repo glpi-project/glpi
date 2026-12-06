@@ -617,6 +617,11 @@ class NetworkPort extends InventoryAsset
         }
     }
 
+    protected function isAggregatePort(int $logical_number): bool
+    {
+        return isset($this->aggregates[$logical_number]);
+    }
+
     private function handleConnections(stdClass $port, int $netports_id): void
     {
         if ($this->isLLDP($port)) {
