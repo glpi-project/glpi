@@ -131,4 +131,88 @@ class UnreadItem extends CommonDBChild
             ]);
         }
     }
+
+    /**
+     * create the unread items of a timeline item for the actors of its ticket change or problem
+     * according to the unread items settings of the parent entity. The author is never notified
+     */
+    public static function createForItem(CommonDBTM $item): void
+    {
+        global $DB;
+
+        if ($item instanceof CommonITILValidation && !in_array($item->fields['status'], [CommonITILValidation::ACCEPTED, CommonITILValidation::REFUSED], true)) {
+            return;
+        }
+
+        if ($item instanceof Document_Item) {
+            $parent = $item->getOnePeer(1);
+        } elseif ($item instanceof CommonDBChild || $item instanceof CommonITILTask) {
+            $parent = $item->getItem();
+        } else {
+            $parent = null;
+        }
+        if (!($parent instanceof CommonITILObject)) {
+            return;
+        }
+
+        $mode = Entity::getUsedConfig('unread_items_mode', $parent->fields['entities_id']);
+
+        if ($mode === Entity::UNREAD_ITEMS_DISABLED) {
+            return;
+        }
+
+        $users_ids = [];
+        if ($mode === Entity::UNREAD_ITEMS_PER_USER) {
+            $actor_types = Entity::getUsedUnreadItemsActorTypes($parent->fields['entities_id']);
+            foreach ($parent->getITILActors() as $users_id => $types) {
+                if (array_intersect($actor_types, $types) !== []) {
+                    $users_ids[] = $users_id;
+                }
+            }
+        } elseif ($mode === Entity::UNREAD_ITEMS_GLOBAL) {
+            if (Session::getCurrentInterface() === 'helpdesk') {
+                $users_ids = [0];
+            } else {
+                foreach ($parent->getITILActors() as $users_id => $types) {
+                    if (in_array(CommonITILActor::REQUESTER, $types, true)) {
+                        $users_ids[] = $users_id;
+                    }
+                }
+            }
+        }
+
+        if ($item instanceof CommonITILValidation) {
+            $author_id = $item->fields['users_id_validate'] ?? null;
+        } else {
+            $author_id = $item->fields['users_id'] ?? null;
+        }
+        // The author may be stored as 0 (unknown), which must not remove the collective item of global mode
+        $excluded_ids = [Session::getLoginUserID()];
+        if ($author_id > 0) {
+            $excluded_ids[] = $author_id;
+        }
+        $users_ids = array_diff($users_ids, $excluded_ids);
+        if ($users_ids === []) {
+            return;
+        }
+
+        if ($item instanceof CommonITILValidation) {
+            // The answer can be changed: replace the items of the previous answer instead of adding new ones
+            $DB->delete(self::getTable(), [
+                'itemtype' => $item::class,
+                'items_id' => $item->getID(),
+            ]);
+        }
+
+        foreach ($users_ids as $users_id) {
+            $DB->insert(self::getTable(), [
+                'users_id' => $users_id,
+                'itemtype_parent' => $parent::class,
+                'items_id_parent' => $parent->getID(),
+                'itemtype' => $item::class,
+                'items_id' => $item->getID(),
+                'date' => Session::getCurrentTime(),
+            ]);
+        }
+    }
 }

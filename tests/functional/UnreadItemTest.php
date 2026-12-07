@@ -34,13 +34,28 @@
 
 namespace tests\units;
 
+use Change;
+use ChangeTask;
 use CommonDBTM;
+use CommonITILActor;
+use CommonITILObject;
+use CommonITILTask;
+use CommonITILValidation;
 use Computer;
 use CronTask;
+use Document;
+use Document_Item;
+use Entity;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
+use ITILSolution;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Problem;
+use ProblemTask;
+use Session;
 use Ticket;
+use TicketTask;
+use TicketValidation;
 use UnreadItem;
 use User;
 
@@ -49,6 +64,12 @@ use function Safe\strtotime;
 
 class UnreadItemTest extends DbTestCase
 {
+    private const ALL_ACTOR_TYPES = [
+        CommonITILActor::REQUESTER,
+        CommonITILActor::ASSIGN,
+        CommonITILActor::OBSERVER,
+    ];
+
     /**
      * @return iterable<string, array{bool, int, bool}>
      */
@@ -185,6 +206,269 @@ class UnreadItemTest extends DbTestCase
         $this->assertTrue((new UnreadItem())->getFromDB($other_message_id));
     }
 
+    public function testFollowupCreatesItemsForActors(): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_PER_USER, self::ALL_ACTOR_TYPES);
+
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => 'Followup',
+        ]);
+
+        $items = (new UnreadItem())->find(['itemtype' => ITILFollowup::class, 'items_id' => $followup->getID()]);
+        $this->assertEqualsCanonicalizing(
+            [$this->getUserId('post-only'), $this->getUserId('tech'), $this->getUserId('normal')],
+            array_column($items, 'users_id')
+        );
+        foreach ($items as $item) {
+            $this->assertSame(Ticket::class, $item['itemtype_parent']);
+            $this->assertSame($ticket->getID(), $item['items_id_parent']);
+            $this->assertSame(Session::getCurrentTime(), $item['date']);
+            $this->assertSame(0, $item['is_read']);
+        }
+    }
+
+    public static function actorTypesProvider(): iterable
+    {
+        yield 'requester' => [[CommonITILActor::REQUESTER], ['post-only']];
+        yield 'technician' => [[CommonITILActor::ASSIGN], ['tech']];
+        yield 'observer' => [[CommonITILActor::OBSERVER], ['normal']];
+        yield 'requester and observer' => [[CommonITILActor::REQUESTER, CommonITILActor::OBSERVER], ['post-only', 'normal']];
+        yield 'none' => [[], []];
+    }
+
+    /**
+     * @param int[]    $actor_types
+     * @param string[] $expected_users
+     */
+    #[DataProvider('actorTypesProvider')]
+    public function testPerUserModeOnlyNotifiesCheckedActorTypes(array $actor_types, array $expected_users): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_PER_USER, $actor_types);
+
+        $followup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $this->createTicketWithActors()->getID(),
+            'content'  => 'Followup',
+        ]);
+
+        $this->assertEqualsCanonicalizing(
+            array_map($this->getUserId(...), $expected_users),
+            array_column($this->getUnreadItems($followup), 'users_id')
+        );
+    }
+
+    public function testDisabledModeCreatesNothing(): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_DISABLED, self::ALL_ACTOR_TYPES);
+
+        $followup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $this->createTicketWithActors()->getID(),
+            'content'  => 'Followup',
+        ]);
+
+        $this->assertSame([], $this->getUnreadItems($followup));
+    }
+
+    public function testGlobalModeFromHelpdeskCreatesOneCollectiveItem(): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_GLOBAL, []);
+        $ticket = $this->createTicketWithActors();
+
+        $this->login('post-only', 'postonly');
+        $followup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => 'Requester answer',
+        ]);
+
+        $this->assertSame([0], array_column($this->getUnreadItems($followup), 'users_id'));
+    }
+
+    public function testGlobalModeFromCentralNotifiesRequesters(): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_GLOBAL, []);
+
+        $followup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $this->createTicketWithActors()->getID(),
+            'content'  => 'Technician answer',
+        ]);
+
+        $this->assertSame(
+            [$this->getUserId('post-only')],
+            array_column($this->getUnreadItems($followup), 'users_id')
+        );
+    }
+
+    public function testItemAuthorIsNotNotified(): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_PER_USER, self::ALL_ACTOR_TYPES);
+
+        // Followup written by the requester while someone else is logged in (e.g. mail collector)
+        $followup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $this->createTicketWithActors()->getID(),
+            'content'  => 'Answer by mail',
+            'users_id' => $this->getUserId('post-only'),
+        ]);
+
+        $this->assertEqualsCanonicalizing(
+            [$this->getUserId('tech'), $this->getUserId('normal')],
+            array_column($this->getUnreadItems($followup), 'users_id')
+        );
+    }
+
+    public static function timelineItemsProvider(): iterable
+    {
+        yield 'ticket task' => [Ticket::class, TicketTask::class, ['content' => 'Task']];
+        yield 'ticket solution' => [Ticket::class, ITILSolution::class, ['content' => 'Solution']];
+        yield 'change followup' => [Change::class, ITILFollowup::class, ['content' => 'Followup']];
+        yield 'change task' => [Change::class, ChangeTask::class, ['content' => 'Task']];
+        yield 'problem followup' => [Problem::class, ITILFollowup::class, ['content' => 'Followup']];
+        yield 'problem task' => [Problem::class, ProblemTask::class, ['content' => 'Task']];
+    }
+
+    /**
+     * @param class-string<CommonITILObject> $parent_class
+     * @param class-string<CommonDBTM>       $item_class
+     * @param array<string, mixed>           $input
+     */
+    #[DataProvider('timelineItemsProvider')]
+    public function testTimelineItemCreatesItems(string $parent_class, string $item_class, array $input): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_PER_USER, [CommonITILActor::REQUESTER]);
+
+        $parent = $this->createTicketWithActors($parent_class);
+        if (is_a($item_class, CommonITILTask::class, true)) {
+            $input[$parent_class::getForeignKeyField()] = $parent->getID();
+        } else {
+            $input['itemtype'] = $parent_class;
+            $input['items_id'] = $parent->getID();
+        }
+        $item = $this->createItem($item_class, $input);
+
+        $items = $this->getUnreadItems($item);
+        $this->assertSame([$this->getUserId('post-only')], array_column($items, 'users_id'));
+        $this->assertSame([$parent_class], array_column($items, 'itemtype_parent'));
+        $this->assertSame([$parent->getID()], array_column($items, 'items_id_parent'));
+    }
+
+    public function testDocumentCreatesItemsOnlyWhenLinkedToITILObject(): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_PER_USER, [CommonITILActor::REQUESTER]);
+
+        $document = $this->createItem(Document::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $ticket_link = $this->createItem(Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'itemtype'     => Ticket::class,
+            'items_id'     => $this->createTicketWithActors()->getID(),
+        ]);
+        $computer_link = $this->createItem(Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'itemtype'     => Computer::class,
+            'items_id'     => getItemByTypeName(Computer::class, '_test_pc01', true),
+        ]);
+
+        $this->assertSame(
+            [$this->getUserId('post-only')],
+            array_column($this->getUnreadItems($ticket_link), 'users_id')
+        );
+        $this->assertSame([], $this->getUnreadItems($computer_link));
+    }
+
+    public function testValidationCreatesItemsOnlyOnAnswer(): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_PER_USER, [CommonITILActor::REQUESTER]);
+
+        $validation = $this->createItem(TicketValidation::class, [
+            'tickets_id'      => $this->createTicketWithActors()->getID(),
+            'itemtype_target' => User::class,
+            'items_id_target' => Session::getLoginUserID(),
+        ]);
+        $this->assertSame([], $this->getUnreadItems($validation), 'Approval request must not create items');
+
+        $this->updateItem(TicketValidation::class, $validation->getID(), [
+            'comment_submission' => 'Please check',
+        ]);
+        $this->assertSame([], $this->getUnreadItems($validation), 'Update without answer must not create items');
+
+        $this->updateItem(TicketValidation::class, $validation->getID(), [
+            'status'            => CommonITILValidation::ACCEPTED,
+            'users_id_validate' => Session::getLoginUserID(),
+        ]);
+        $this->assertSame(
+            [$this->getUserId('post-only')],
+            array_column($this->getUnreadItems($validation), 'users_id')
+        );
+
+        $this->updateItem(TicketValidation::class, $validation->getID(), [
+            'status'             => CommonITILValidation::REFUSED,
+            'comment_validation' => 'Changed my mind',
+        ]);
+        $this->assertSame(
+            [$this->getUserId('post-only')],
+            array_column($this->getUnreadItems($validation), 'users_id'),
+            'Changing the answer must not duplicate items'
+        );
+    }
+
+    /**
+     * @param int[] $actor_types
+     */
+    private function setUnreadSettings(int $mode, array $actor_types): void
+    {
+        $this->updateItem(Entity::class, $this->getTestRootEntity(true), [
+            'unread_items_mode'        => $mode,
+            'unread_items_actor_types' => $actor_types,
+        ], ['unread_items_actor_types']);
+    }
+
+    /**
+     * Ticket, change or problem with post-only as requester, tech as technician and normal as observer.
+     *
+     * @param class-string<CommonITILObject> $itemtype
+     */
+    private function createTicketWithActors(string $itemtype = Ticket::class): CommonITILObject
+    {
+        return $this->createItem($itemtype, [
+            'name'                => 'ITIL object with actors',
+            'content'             => 'Content',
+            'entities_id'         => $this->getTestRootEntity(true),
+            '_users_id_requester' => $this->getUserId('post-only'),
+            '_users_id_assign'    => $this->getUserId('tech'),
+            '_users_id_observer'  => $this->getUserId('normal'),
+        ]);
+    }
+
+    private function getUserId(string $name): int
+    {
+        return getItemByTypeName(User::class, $name, true);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function getUnreadItems(CommonDBTM $item): array
+    {
+        return (new UnreadItem())->find(['itemtype' => $item::class, 'items_id' => $item->getID()]);
+    }
+
     /**
      * @return array{Ticket, ITILFollowup}
      */
@@ -205,7 +489,7 @@ class UnreadItemTest extends DbTestCase
     }
 
     /**
-     * Insert the message directly in DB, as nothing creates unread messages yet.
+     * Insert the message directly in DB, to control its user, read state and date.
      */
     private function createMessage(
         int $users_id,
