@@ -45,6 +45,7 @@ use Change;
 use Cluster;
 use ClusterType;
 use CommonDBTM;
+use CommonDevice;
 use CommonITILObject;
 use ConsumableItem;
 use Contact;
@@ -82,6 +83,7 @@ use Glpi\Http\Request;
 use Glpi\Http\Response;
 use Group_Item;
 use Infocom;
+use Item_Devices;
 use Item_Line;
 use Line;
 use LineOperator;
@@ -90,7 +92,6 @@ use Location;
 use Manufacturer;
 use Problem;
 use Project;
-use Software;
 use SoftwareLicense;
 use SoftwareLicenseType;
 use State;
@@ -219,7 +220,8 @@ final class ManagementController extends AbstractController
     {
         global $CFG_GLPI, $DB;
 
-        $excluded_infocom_types = [ConsumableItem::class, CartridgeItem::class, Software::class];
+        // The excluded itemtypes do technically have Infocom data but it is used as a template that gets automatically applied to individual items (Cartridge, Consumable).
+        $excluded_infocom_types = [ConsumableItem::class, CartridgeItem::class];
         $cost_itemtypes = [Contract::class, Ticket::class, Problem::class, Change::class, Project::class];
         $budget_id = new QueryExpression($DB::quoteName('_.id'));
         $zero = new QueryExpression('0');
@@ -230,6 +232,15 @@ final class ManagementController extends AbstractController
         // data that could change between requests/queries and is identical for every property using it.
         /** @var class-string[] $infocom_itemtypes */
         $infocom_itemtypes = array_diff($CFG_GLPI['infocom_types'], $excluded_infocom_types, $cost_itemtypes);
+        // Item_Device* itemtypes (the link between an asset and a device) can also have Infocom data, but are not in 'infocom_types'.
+        foreach ($CFG_GLPI['device_types'] as $device_type) {
+            /** @var class-string<CommonDevice> $device_type */
+            $item_device_type = $device_type::getItem_DeviceType();
+            if (is_a($item_device_type, Item_Devices::class, true)) {
+                $infocom_itemtypes[] = $item_device_type;
+            }
+        }
+        $infocom_itemtypes = array_unique($infocom_itemtypes);
         foreach ($infocom_itemtypes as $itemtype) {
             if (!is_a($itemtype, CommonDBTM::class, true)) {
                 continue;
@@ -269,8 +280,8 @@ final class ManagementController extends AbstractController
             $item_table = $itemtype::getTable();
             $sum = match ($itemtype) {
                 Ticket::class, Problem::class, Change::class => new QueryExpression(
-                    '(`' . $cost_table . '`.`actiontime` * `' . $cost_table . '`.`cost_time` / ' . HOUR_TIMESTAMP
-                    . ' + `' . $cost_table . '`.`cost_fixed` + `' . $cost_table . '`.`cost_material`)'
+                    '(' . $DB::quoteName("$cost_table.actiontime") . ' * ' . $DB::quoteName("$cost_table.cost_time") . ' / ' . HOUR_TIMESTAMP
+                    . ' + ' . $DB::quoteName("$cost_table.cost_fixed") . ' + ' . $DB::quoteName("$cost_table.cost_material") . ')'
                 ),
                 default => $cost_table . '.cost',
             };
