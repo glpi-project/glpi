@@ -1730,6 +1730,7 @@ XML;
     "networks": [
       {
         "name": "Replacement Card B",
+        "model": "Replacement Card B",
         "description": "Ethernet 4",
         "mac": "18:db:f2:29:99:36",
         "type": "ethernet",
@@ -1809,6 +1810,7 @@ JSON);
     "networks": [
       {
         "name": "Replacement Card B",
+        "model": "Replacement Card B",
         "description": "Ethernet 5",
         "mac": "18:db:f2:29:99:36",
         "type": "ethernet",
