@@ -43,6 +43,8 @@ use Item_Devices;
 use PCIVendor;
 use stdClass;
 
+use function Safe\preg_match;
+
 class NetworkCard extends Device
 {
     use InventoryNetworkPort;
