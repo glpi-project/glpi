@@ -6536,6 +6536,12 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Dashboard/Filters/UserTechFilter.php',
 ];
 $ignoreErrors[] = [
+	'message' => '#^Static property Glpi\\\\Dashboard\\\\Grid\\:\\:\\$all_dashboards \\(array\\<string, array\\{key\\: string, name\\: string, context\\: string, users_id\\: int, items\\: array\\<array\\{id\\: int, dashboards_dashboards_id\\: int, gridstack_id\\: string, card_id\\: string, x\\: int, y\\: int, width\\: int, height\\: int, \\.\\.\\., \\.\\.\\.\\}\\>, rights\\: array\\{entities_id\\?\\: array\\<int\\>, profiles_id\\?\\: array\\<int\\>, users_id\\?\\: array\\<int\\>, groups_id\\?\\: array\\<int\\>\\}\\}\\>\\) does not accept non\\-empty\\-array\\<string, array\\{items\\: array\\{\\}\\}\\|array\\{key\\: string, name\\: string, context\\: string, users_id\\: int, items\\: array\\<array\\{id\\: int, dashboards_dashboards_id\\: int, gridstack_id\\: string, card_id\\: string, x\\: int, y\\: int, width\\: int, height\\: int, \\.\\.\\., \\.\\.\\.\\}\\>, rights\\: array\\{entities_id\\?\\: array\\<int\\>, profiles_id\\?\\: array\\<int\\>, users_id\\?\\: array\\<int\\>, groups_id\\?\\: array\\<int\\>\\}\\}\\>\\.$#',
+	'identifier' => 'assign.propertyType',
+	'count' => 1,
+	'path' => __DIR__ . '/src/Glpi/Dashboard/Grid.php',
+];
+$ignoreErrors[] = [
 	'message' => '#^Building a Glpi\\\\DBAL\\\\QueryExpression from a bare SQL identifier is forbidden\\. Use `QueryIdentifier` instead\\.$#',
 	'identifier' => 'glpi.forbidSqlExpressionIdentifier',
 	'count' => 4,

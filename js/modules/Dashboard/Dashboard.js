@@ -229,6 +229,7 @@ class GLPIDashboard {
         this.dash_width   = this.element.width();
         this.cell_margin  = options.cell_margin;
         this.cols         = options.cols;
+        this.rows         = options.rows;
         this.filters_selector = this.elem_id + ' .filters';
 
         // The page carries the items and the filters of `options.current`, the browser may have restored another selection
@@ -835,6 +836,8 @@ class GLPIDashboard {
         const data = {
             dashboard: this.current_name,
             action: 'get_dashboard_items',
+            cols: this.cols,
+            rows: this.rows,
         };
         if (this.embed) {
             data.embed        = 1;

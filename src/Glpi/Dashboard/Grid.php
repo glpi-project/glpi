@@ -167,7 +167,29 @@ class Grid
     {
         self::loadAllDashboards();
 
-        foreach (self::$all_dashboards[$this->current]['items'] ?? [] as $specs) {
+        if (
+            !isset(self::$all_dashboards[$this->current])
+            || !isset(self::$all_dashboards[$this->current]['items'])
+        ) {
+            self::$all_dashboards[$this->current] = [
+                'items' => [],
+            ];
+        }
+
+        // Autopositioned items must come last: gridstack would otherwise place them on slots
+        // claimed afterwards by positioned items, and may loop infinitely while pushing them away.
+        $items = self::$all_dashboards[$this->current]['items'];
+        // x, y, width, height
+        $position = static fn(array $specs) => [
+            (int) ($specs['x'] ?? -1),
+            (int) ($specs['y'] ?? -1),
+            (int) ($specs['width'] ?? 2),
+            (int) ($specs['height'] ?? 2),
+        ];
+        $is_in_grid = fn(array $specs) => $this->isInGrid(...$position($specs));
+        usort($items, static fn(array $a, array $b) => $is_in_grid($b) <=> $is_in_grid($a));
+
+        foreach ($items as $specs) {
             $card_id      = $specs['card_id'] ?? $specs['gridstack_id'] ?? $specs['id'];
             $gridstack_id = $specs['gridstack_id']   ?? $specs['id'];
             $card_options = ($specs['card_options'] ?? []) + [
@@ -182,11 +204,8 @@ HTML;
             $this->addGridItem(
                 $card_html,
                 $gridstack_id,
-                $specs['x'] ?? -1,
-                $specs['y'] ?? -1,
-                $specs['width'] ?? 2,
-                $specs['height'] ?? 2,
-                $card_options
+                ...$position($specs),
+                data_option: $card_options
             );
         }
     }
@@ -917,6 +936,17 @@ HTML;
 
 
     /**
+     * Check if an item with the given position and size fits in the grid
+     */
+    private function isInGrid(int $x, int $y, int $width, int $height): bool
+    {
+        return $x >= 0 && $y >= 0
+            && $x + $width <= $this->grid_cols
+            && $y + $height <= $this->grid_rows;
+    }
+
+
+    /**
      * Add a new grid item
      *
      * @param string $html content of the card
@@ -940,9 +970,10 @@ HTML;
     ) {
 
         // let grid-stack to autoposition item
+        // (also when the stored position does not fit in the grid, as gridstack may loop infinitely on it)
         $autoposition = 'gs-auto-position="true"';
         $coordinates  = '';
-        if ($x >= 0 && $y >= 0) {
+        if ($this->isInGrid($x, $y, $width, $height)) {
             $autoposition = "";
             $coordinates  = "gs-x='$x' gs-y='$y'";
         }
