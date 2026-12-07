@@ -210,7 +210,7 @@
 
             btn.find('i').removeClass('ti ti-copy').addClass('ti ti-check');
             btn.removeClass('btn-outline-secondary').addClass('btn-success');
-            btn.text('{{ __('Copied')|e('js') }}');
+            btn.find('span').text('{{ __('Copied')|e('js') }}');
         });
 
         function showCodes(codes) {
@@ -242,7 +242,7 @@
                 table_body.append(`<tr><td>
                             <button class="btn btn-outline-secondary" type="button" name="copy_backup_codes">
                                 <i class="ti ti-copy"></i>
-                                {{ __('Copy backup codes') }}
+                                <span>{{ __('Copy backup codes') }}</span>
                             </button>
                         </td></tr>`);
             }

@@ -405,7 +405,7 @@ HTML;
                         <div class='edit-dashboard-properties'>
                             <button class='btn btn-ghost-danger btn-sm ms-1 reset-dashboard'>
                                <i class='ti ti-refresh' ></i>
-                               {$reset_label}
+                               <span>{$reset_label}</span>
                            </button>
                         </div>
                     </div>
