@@ -676,6 +676,89 @@ class CommonITILObjectActorRightsTest extends DbTestCase
         $this->assertActorLinked($ticket, $actor_itemtype, $new_actor_id, $actor_type, "Actor sent through $additional_key should be kept in cron");
     }
 
+    /**
+     * A user without the assign right cannot turn a requester into an assignee through its notification settings.
+     *
+     * `CommonITILObject::updateActors()` builds the actor from `_users_id_requester`, then completes it with
+     * `_users_id_requester_notif`: a `type` key there would change the role after the rights checks.
+     */
+    #[DataProvider('itilClassAndRequesterFormatProvider')]
+    public function testCannotAssignRequesterThroughNotificationSettingsWithoutAssignRight(string $itil_class, string $format): void
+    {
+        // --- arrange ---
+        $this->login();
+        $this->removeAssignRight($itil_class);
+        $new_requester_id = getItemByTypeName(User::class, 'normal')->getID();
+        assert(!(new $itil_class())->canAssign(), 'Assign right must be missing: the requester must not become an assignee');
+        assert(Session::getCurrentInterface() === 'central', 'Standard interface is required: the requester itself is allowed');
+
+        // --- act ---
+        $itil = $this->createItil($itil_class, $this->buildRequesterInput($format, $new_requester_id, [
+            'use_notification' => 1,
+            'type' => CommonITILActor::ASSIGN,
+        ]));
+
+        // --- assert ---
+        $this->assertActorNotLinked($itil, User::class, $new_requester_id, CommonITILActor::ASSIGN, 'Requester should not be assigned through its notification settings');
+        $this->assertActorLinked($itil, User::class, $new_requester_id, CommonITILActor::REQUESTER, 'Requester should be set');
+    }
+
+    /**
+     * The notification settings of a requester cannot replace the requester by another user.
+     *
+     * An `items_id` key in `_users_id_requester_notif` would replace the actor after the rights and
+     * eligibility checks (`removeActorChangesNotAllowed()`, `removeIneligibleActors()`), done on `_users_id_requester` only.
+     */
+    #[DataProvider('itilClassAndRequesterFormatProvider')]
+    public function testCannotReplaceRequesterThroughNotificationSettings(string $itil_class, string $format): void
+    {
+        // --- arrange ---
+        $this->login();
+        $new_requester_id = getItemByTypeName(User::class, 'normal')->getID();
+        $other_user_id = getItemByTypeName(User::class, 'tech')->getID();
+        assert(Session::getCurrentInterface() === 'central', 'Standard interface is required: the submitted requester is allowed');
+
+        // --- act ---
+        $itil = $this->createItil($itil_class, $this->buildRequesterInput($format, $new_requester_id, [
+            'use_notification' => 1,
+            'items_id' => $other_user_id,
+        ]));
+
+        // --- assert ---
+        $this->assertActorLinked($itil, User::class, $new_requester_id, CommonITILActor::REQUESTER, 'Submitted requester should be set');
+        $this->assertActorNotLinked($itil, User::class, $other_user_id, CommonITILActor::REQUESTER, 'User sent in the notification settings should not be requester');
+    }
+
+    /**
+     * The notification settings of a requester (`use_notification`, `alternative_email`) are stored.
+     *
+     * Counterpart of testCannotAssignRequesterThroughNotificationSettingsWithoutAssignRight() and
+     * testCannotReplaceRequesterThroughNotificationSettings(): only the other keys are ignored.
+     */
+    #[DataProvider('itilClassAndRequesterFormatProvider')]
+    public function testCreateItilKeepsNotificationSettingsOfRequester(string $itil_class, string $format): void
+    {
+        // --- arrange ---
+        $this->login();
+        $new_requester_id = getItemByTypeName(User::class, 'normal')->getID();
+
+        // --- act ---
+        $itil = $this->createItil($itil_class, $this->buildRequesterInput($format, $new_requester_id, [
+            'use_notification' => 0,
+            'alternative_email' => 'requester@example.com',
+        ]));
+
+        // --- assert ---
+        $link = $itil->getActorObjectForItem(User::class);
+        $this->assertTrue($link->getFromDBByCrit([
+            $link::getItilObjectForeignKey() => $itil->getID(),
+            $link->getActorForeignKey() => $new_requester_id,
+            'type' => CommonITILActor::REQUESTER,
+        ]), 'Requester should be set');
+        $this->assertEquals(0, $link->fields['use_notification'], 'Requester notification should be disabled');
+        $this->assertSame('requester@example.com', $link->fields['alternative_email'], 'Requester should keep his notification email');
+    }
+
     public static function itilClassProvider(): iterable
     {
         yield Ticket::class => ['itil_class' => Ticket::class];
@@ -713,6 +796,18 @@ class CommonITILObjectActorRightsTest extends DbTestCase
                 'actor_itemtype' => User::class,
                 'actor_name' => 'tech',
             ];
+        }
+    }
+
+    /**
+     * Both formats of `_users_id_requester` read by `CommonITILObject::updateActors()`: list or single id.
+     */
+    public static function itilClassAndRequesterFormatProvider(): iterable
+    {
+        foreach ([Ticket::class, Change::class, Problem::class] as $itil_class) {
+            foreach (['array', 'scalar'] as $format) {
+                yield "$itil_class $format" => ['itil_class' => $itil_class, 'format' => $format];
+            }
         }
     }
 
@@ -772,6 +867,17 @@ class CommonITILObjectActorRightsTest extends DbTestCase
         };
     }
 
+    /**
+     * @param string $format `array` (requester and notification values in lists, key 0) or `scalar` (single values)
+     * @param array<string, mixed> $notif notification settings of the requester, by key (e.g. `use_notification`, `alternative_email`)
+     */
+    private function buildRequesterInput(string $format, int $requester_id, array $notif): array
+    {
+        return match ($format) {
+            'array' => ['_users_id_requester' => [$requester_id], '_users_id_requester_notif' => array_map(fn($value) => [$value], $notif)],
+            'scalar' => ['_users_id_requester' => $requester_id, '_users_id_requester_notif' => $notif],
+        };
+    }
 
     private function getActorLinkId(CommonITILObject $itil, string $actor_itemtype, int $actor_id, int $actor_type): int
     {

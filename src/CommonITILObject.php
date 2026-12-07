@@ -9686,6 +9686,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                                     $notification_params = [];
                                 }
                                 foreach ($notification_params as $key => $values) {
+                                    // only the notification settings: the other keys (e.g. items_id, type) would change the actor after its checks
+                                    if (!in_array($key, ['use_notification', 'alternative_email'], true)) {
+                                        continue;
+                                    }
                                     if (!is_array($values)) {
                                         $unexpected_format = true;
                                         continue;
@@ -9741,6 +9745,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                                 $notification_params = [];
                             }
                             foreach ($notification_params as $key => $values) {
+                                // only the notification settings: the other keys (e.g. items_id, type) would change the actor after its checks
+                                if (!in_array($key, ['use_notification', 'alternative_email'], true)) {
+                                    continue;
+                                }
                                 if (is_array($values) && array_key_exists(0, $values)) {
                                     $actor[$key] = $values[0];
                                 } elseif (!is_array($values)) {
@@ -9818,7 +9826,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         && $actor['itemtype'] == $existing['itemtype']
                     ) {
                         // "email" actor found
-                        if ($actor['alternative_email'] == $existing['alternative_email']) {
+                        if (($actor['alternative_email'] ?? null) == $existing['alternative_email']) {
                             // The anonymous actor matches an existing one, update it
                             $updated[] = $actor + ['id' => $existing['id']];
                             $found = true;
