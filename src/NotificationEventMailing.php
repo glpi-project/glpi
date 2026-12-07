@@ -283,7 +283,9 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 PREG_PATTERN_ORDER
                             )
                         ) {
-                            $image_path = Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR);
+                            $image_path = $doc->fields['filepath'] !== null
+                                ? Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR)
+                                : null;
 
                             // Make sure file still exists
                             if ($image_path === null) {
@@ -331,7 +333,9 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 continue;
                             }
 
-                            $image_path = Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR);
+                            $image_path = $doc->fields['filepath'] !== null
+                                ? Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR)
+                                : null;
 
                             // Make sure file still exists
                             if ($image_path === null) {
@@ -547,7 +551,9 @@ class NotificationEventMailing extends NotificationEventAbstract
                 trigger_error(sprintf('Unable to load document %d.', $document_id), E_USER_WARNING);
                 continue;
             }
-            $path = Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR);
+            $path = $document->fields['filepath'] !== null
+                ? Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR)
+                : null;
 
             if ($path !== null) {
                 $mail->attachFromPath($path, $document->fields['filename']);

@@ -2674,7 +2674,9 @@ class Toolbox
 
                             // retrieve dimensions
                             if ($width == null || $height == null) {
-                                $path = Filesystem::getPathIfInsideDirectory($image['filepath'], GLPI_DOC_DIR);
+                                $path = $image['filepath'] !== null
+                                    ? Filesystem::getPathIfInsideDirectory($image['filepath'], GLPI_DOC_DIR)
+                                    : null;
                                 if ($path !== null) {
                                     $img_infos  = getimagesize($path);
                                     $width = $img_infos[0];
@@ -3080,7 +3082,7 @@ class Toolbox
     /**
      * Delete a picture.
      *
-     * @param string $path
+     * @param string|null $path
      *
      * @return bool
      *
@@ -3089,7 +3091,9 @@ class Toolbox
     public static function deletePicture($path)
     {
 
-        $fullpath = Filesystem::getPathIfInsideDirectory($path, GLPI_PICTURE_DIR);
+        $fullpath = $path !== null
+            ? Filesystem::getPathIfInsideDirectory($path, GLPI_PICTURE_DIR)
+            : null;
 
         if ($fullpath === null) {
             return false;

@@ -1191,7 +1191,9 @@ EOT,
                 return self::getAccessDeniedErrorResponse();
             }
 
-            $file = Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR);
+            $file = $document->fields['filepath'] !== null
+                ? Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR)
+                : null;
             if ($file !== null) {
                 return $this->downloadFile($request, $file, $document->fields['filename'], $document->fields['mime']);
             }

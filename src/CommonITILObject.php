@@ -7999,7 +7999,9 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     'item' => $item,
                     '_is_image' => false,
                 ];
-                $docpath = $item['filepath'] !== null ? Filesystem::getPathIfInsideDirectory($item['filepath'], GLPI_DOC_DIR) : null;
+                $docpath = $item['filepath'] !== null
+                    ? Filesystem::getPathIfInsideDirectory($item['filepath'], GLPI_DOC_DIR)
+                    : null;
                 $is_image = $docpath !== null && Document::isImage($docpath);
                 if ($is_image) {
                     $doc_entry['_is_image'] = true;

@@ -59,7 +59,9 @@ if (isset($_GET['docid'])) {
         throw $exception;
     }
 
-    $file = Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR);
+    $file = $doc->fields['filepath'] !== null
+        ? Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR)
+        : null;
 
     if ($file === null) {
         $exception = new NotFoundHttpException();

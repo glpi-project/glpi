@@ -2056,7 +2056,9 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     $file      = GLPI_PICTURE_DIR . "/{$sub}/{$filename}.jpg";
 
                     if (array_key_exists('picture', $this->fields)) {
-                        $oldfile = Filesystem::getPathIfInsideDirectory($this->fields["picture"], GLPI_PICTURE_DIR);
+                        $oldfile = $this->fields["picture"] !== null
+                            ? Filesystem::getPathIfInsideDirectory($this->fields["picture"], GLPI_PICTURE_DIR)
+                            : null;
                     } else {
                         $oldfile = null;
                     }

@@ -134,7 +134,9 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
     protected function validateDocument(array $row): int
     {
         // Check that file exist
-        $path = Filesystem::getPathIfInsideDirectory($row['filepath'], GLPI_DOC_DIR);
+        $path = $row['filepath'] !== null
+            ? Filesystem::getPathIfInsideDirectory($row['filepath'], GLPI_DOC_DIR)
+            : null;
         if ($path === null) {
             return self::ERROR_MISSING_FILE;
         }
