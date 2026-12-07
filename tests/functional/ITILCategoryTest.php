@@ -257,6 +257,41 @@ class ITILCategoryTest extends DbTestCase
         $this->assertSame('knowbaseitems_id', $kb_option['linkfield']);
     }
 
+    /**
+     * The FAQ help of a category embeds its linked article in the page of another
+     * item (e.g. a form destination). It must not render any form control, as the
+     * browser would submit it with the form of the host page.
+     */
+    public function testGetLinksDoesNotRenderFormControlsOfLinkedArticle(): void
+    {
+        $this->login();
+
+        $article = $this->createItem(KnowbaseItem::class, [
+            'name'         => 'FAQ article ' . __FUNCTION__,
+            'answer'       => 'Content',
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 1,
+        ]);
+        $category = $this->createItem(\ITILCategory::class, [
+            'name'             => 'Category ' . __FUNCTION__,
+            'entities_id'      => $this->getTestRootEntity(true),
+            'knowbaseitems_id' => $article->getID(),
+        ]);
+
+        $links = $category->getLinks();
+
+        // The linked article is displayed...
+        $this->assertStringContainsString('faqadd_block', $links);
+        $this->assertStringContainsString('FAQ article ' . __FUNCTION__, $links);
+
+        // ... without any form or named control that would leak into the host form
+        $this->assertStringNotContainsString('<form', $links);
+        $this->assertDoesNotMatchRegularExpression(
+            '/<(input|select|textarea)\\b[^>]*\\bname=/i',
+            $links
+        );
+    }
+
     public function testDropdownTicketCategoriesWithoutCategory(): void
     {
         $this->login();

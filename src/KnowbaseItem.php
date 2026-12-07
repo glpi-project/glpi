@@ -1550,7 +1550,11 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
     /**
      * Print out (html) show item : question and answer
      *
-     * @param array $options Array of options
+     * @param array $options Array of options:
+     *                       - display (bool): echo the HTML (true) or return it (false);
+     *                       - mode (string): "view", "edit" or "add";
+     *                       - read_only (bool): hide edition controls, for an article
+     *                         embedded in another page (e.g. FAQ help of a dropdown).
      *
      * @return bool|string
      **/
@@ -1563,8 +1567,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         }
 
         $default_options = [
-            'display' => true,
-            'mode' => "view",
+            'display'   => true,
+            'mode'      => "view",
+            'read_only' => false,
         ];
         $options = array_merge($default_options, $options);
         $mode = $options['mode'];
@@ -1581,7 +1586,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         ];
 
         if ($mode === "edit" || $mode === "view") {
-            $can_update = $this->can($this->fields['id'], UPDATE);
+            // An embedded article must not render edition controls: they would be
+            // submitted with the form of the host page.
+            $can_update = !$options['read_only'] && $this->can($this->fields['id'], UPDATE);
 
             // The title is edited in place, and its save writes the original name.
             if (!$can_update) {
