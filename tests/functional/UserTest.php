@@ -3380,6 +3380,66 @@ class UserTest extends DbTestCase
         $this->assertStringNotContainsString('HiddenUserRealname', $output);
     }
 
+    public function testShowItemsForUserWithoutAuthorization(): void
+    {
+        $this->login();
+
+        $user = $this->createItem(User::class, [
+            'name'      => $this->getUniqueString(),
+            'is_active' => 0,
+        ]);
+        $this->assertTrue((new Profile_User())->deleteByCriteria(['users_id' => $user->getID()], true));
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertSame([], Profile_User::getUserEntities($user->getID()));
+
+        $child1_entity_id = getItemByTypeName('Entity', '_test_child_1', true);
+        $child2_entity_id = getItemByTypeName('Entity', '_test_child_2', true);
+        foreach ([$child1_entity_id => 'Computer in child 1', $child2_entity_id => 'Computer in child 2'] as $entity_id => $name) {
+            $this->createItem(Computer::class, [
+                'name'          => $name,
+                'entities_id'   => $entity_id,
+                'users_id'      => $user->getID(),
+                'users_id_tech' => $user->getID(),
+            ]);
+        }
+
+        $render = function (bool $tech, array $get = []) use ($user): string {
+            $_GET = $get;
+            ob_start();
+            $user->showItems($tech);
+            $output = ob_get_clean();
+            $_GET = [];
+            return $output;
+        };
+
+        // Items assigned to the user are displayed, as in the search engine, whatever the user authorizations
+        foreach ([false, true] as $tech) {
+            $output = $render($tech);
+            $this->assertStringContainsString('Computer in child 1', $output);
+            $this->assertStringContainsString('Computer in child 2', $output);
+        }
+
+        // Entity filter lists the entities of the found items and is applied
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$child1_entity_id]]]);
+        $this->assertStringContainsString('Computer in child 1', $output);
+        $this->assertStringNotContainsString('Computer in child 2', $output);
+        $this->assertStringContainsString('_test_child_2', $output);
+
+        // Items are restricted to the entities of the viewer
+        $this->setEntity('_test_child_1', false);
+        foreach ([false, true] as $tech) {
+            $output = $render($tech);
+            $this->assertStringContainsString('Computer in child 1', $output);
+            $this->assertStringNotContainsString('Computer in child 2', $output);
+            $this->assertStringNotContainsString('_test_child_2', $output);
+        }
+
+        // Entity filter on an entity the viewer cannot access is ignored
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$child2_entity_id]]]);
+        $this->assertStringContainsString('Computer in child 1', $output);
+        $this->assertStringNotContainsString('Computer in child 2', $output);
+    }
+
     public static function canUpdateOwnPasswordProvider(): iterable
     {
         yield 'Administrator can\'t update his own password without filling the current password' => [
