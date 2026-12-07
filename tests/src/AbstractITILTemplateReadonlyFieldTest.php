@@ -681,4 +681,122 @@ abstract class AbstractITILTemplateReadonlyFieldTest extends DbTestCase
         $item = $this->reloadItem($item);
         $this->assertFalse($item->isUser(CommonITILActor::ASSIGN, $new_assignee_id));
     }
+
+    /**
+     * A user who cannot assign creates the item with the assignee predefined by the template and sent back by the form.
+     *
+     * The predefined value is set by the administrator, not by the user: the rights filter must not drop it.
+     */
+    public function testCreateWithoutAssignRightKeepsPredefinedAssignee(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $predefined_assignee_id = getItemByTypeName(User::class, 'tech')->getID();
+        // not read-only, so that the assignee comes from the form input, not from enforceReadonlyFields()
+        $category_id = $this->createTemplateAndCategory(predefined: ['_users_id_assign' => (string) $predefined_assignee_id]);
+        $this->removeAssignRight();
+        assert(!$itil_object->canAssign(), 'the user must not be allowed to assign, so that only the predefined value can explain the assignee');
+
+        // --- act ---
+        // same flow as the creation form: the predefined assignee is prefilled and sent in `_actors`
+        $input = $itil_object->enforceReadonlyFields($this->getItilObjectInput($category_id) + [
+            '_actors' => [
+                'requester' => [],
+                'observer'  => [],
+                'assign'    => [['itemtype' => User::class, 'items_id' => $predefined_assignee_id, 'use_notification' => 1, 'alternative_email' => '']],
+            ],
+        ], true);
+        $item = $this->createItem($itil_object::class, $input);
+
+        // --- assert ---
+        $this->assertTrue($item->isUser(CommonITILActor::ASSIGN, $predefined_assignee_id));
+    }
+
+    /**
+     * A user who cannot assign creates the item with the assigned group predefined and made read-only by the template.
+     *
+     * The predefined value is set by the administrator, not by the user: the rights filter must not drop it.
+     */
+    public function testCreateWithoutAssignRightKeepsReadonlyPredefinedAssignedGroup(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $predefined_assigned_group_id = getItemByTypeName(Group::class, '_test_group_1')->getID();
+        $category_id = $this->createTemplateAndCategory(['_groups_id_assign'], ['_groups_id_assign' => (string) $predefined_assigned_group_id]);
+        $this->removeAssignRight();
+        assert(!$itil_object->canAssign(), 'the user must not be allowed to assign, so that the predefined group is the only way to get an assigned group');
+
+        // --- act ---
+        // same flow as the creation form
+        $input = $itil_object->enforceReadonlyFields($this->getItilObjectInput($category_id), true);
+        $item = $this->createItem($itil_object::class, $input);
+
+        // --- assert ---
+        $this->assertTrue($item->isGroup(CommonITILActor::ASSIGN, $predefined_assigned_group_id));
+    }
+
+    /**
+     * A user who cannot assign cannot assign a group other than the one predefined by the template.
+     *
+     * Only the predefined value is kept: a group chosen by the user is still removed by the rights filter.
+     */
+    public function testCreateWithoutAssignRightDoesNotAssignGroupNotPredefined(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        $predefined_assigned_group_id = getItemByTypeName(Group::class, '_test_group_1')->getID();
+        $new_assigned_group_id = getItemByTypeName(Group::class, '_test_group_2')->getID();
+        // not read-only, so that the group chosen by the user reaches the rights filter
+        $category_id = $this->createTemplateAndCategory(predefined: ['_groups_id_assign' => (string) $predefined_assigned_group_id]);
+        $this->removeAssignRight();
+        assert(!$itil_object->canAssign(), 'the user must not be allowed to assign, so that the group chosen by the user is refused');
+
+        // --- act ---
+        // same flow as the creation form
+        $input = $itil_object->enforceReadonlyFields($this->getItilObjectInput($category_id) + ['_groups_id_assign' => $new_assigned_group_id], true);
+        $item = $this->createItem($itil_object::class, $input);
+
+        // --- assert ---
+        $this->assertFalse($item->isGroup(CommonITILActor::ASSIGN, $new_assigned_group_id));
+    }
+
+    /**
+     * A user who cannot assign does not get the read-only predefined assigned group when that group cannot be assigned.
+     *
+     * The predefined value bypasses the rights filter only: the group must still be eligible as assigned group.
+     */
+    public function testCreateWithoutAssignRightDoesNotAssignReadonlyPredefinedGroupWithoutAssignFlag(): void
+    {
+        // --- arrange ---
+        $itil_object = $this->getITILClass();
+        // no existing test group has is_assign = 0; recursive in the test root entity so only the flag makes it ineligible
+        $predefined_group = $this->createItem(Group::class, [
+            'name'         => __FUNCTION__,
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 1,
+            'is_assign'    => 0,
+        ]);
+        assert((int) $predefined_group->fields['is_assign'] === 0, 'the predefined group must not be allowed as assigned group');
+        $category_id = $this->createTemplateAndCategory(['_groups_id_assign'], ['_groups_id_assign' => (string) $predefined_group->getID()]);
+        $this->removeAssignRight();
+        assert(!$itil_object->canAssign(), 'the user must not be allowed to assign, so that the predefined group skips the rights filter');
+
+        // --- act ---
+        // same flow as the creation form
+        $input = $itil_object->enforceReadonlyFields($this->getItilObjectInput($category_id), true);
+        $item = $this->createItem($itil_object::class, $input);
+
+        // --- assert ---
+        $this->assertFalse($item->isGroup(CommonITILActor::ASSIGN, $predefined_group->getID()));
+    }
+
+    /**
+     * Remove from the current profile the right checked by canAssign(): Ticket ASSIGN for tickets, UPDATE for changes and problems.
+     */
+    private function removeAssignRight(): void
+    {
+        $itil_object = $this->getITILClass();
+        $assign_right = $itil_object instanceof Ticket ? Ticket::ASSIGN : UPDATE;
+        $_SESSION['glpiactiveprofile'][$itil_object::$rightname] &= ~$assign_right;
+    }
 }

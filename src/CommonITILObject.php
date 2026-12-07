@@ -11532,9 +11532,95 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             unset($input['_actors']);
         }
 
+        // the actors predefined by the template are set by the administrator, not by the user: the rights filter must not drop them, they must still be eligible
+        $predefined_actors = $this->getPredefinedActorsOfInput($input);
+
         $input = $this->removeActorChangesNotAllowed($input);
+        $input = $this->restorePredefinedActors($input, $predefined_actors);
 
         return $this->removeIneligibleActors($input);
+    }
+
+    /**
+     * Find the actors of the input that are the values predefined by the template, on creation
+     *
+     * They come from the template, which is set by the administrator: the read-only ones are injected by
+     * enforceReadonlyFields(), the others are prefilled in the form. They are kept by the rights filter,
+     * see restorePredefinedActors(), but not by the eligibility filter.
+     * Handle the historical keys _<fk>_<type> (e.g. _groups_id_assign).
+     *
+     * @param array<string, mixed> $input
+     *
+     * @return array<string, int|array<int|string, int>> input key => actor id, or entries of the input key holding the predefined actor id
+     */
+    private function getPredefinedActorsOfInput(array $input): array
+    {
+        // no filtering in these contexts, nothing to keep; on update, the actors are not predefined
+        if (!$this->isNewItem() || Session::isRightChecksDisabled() || Session::isCron()) {
+            return [];
+        }
+
+        $tt = $this->getITILTemplateToUse(0, $input['type'] ?? null, $input['itilcategories_id'] ?? 0, $input['entities_id'] ?? 0);
+        if (!$tt instanceof ITILTemplate) {
+            return [];
+        }
+
+        $predefined_actors = [];
+        foreach (['requester', 'observer', 'assign'] as $role) {
+            foreach ([User::class, Group::class, Supplier::class] as $actor_itemtype) {
+                $key = sprintf('_%s_%s', getForeignKeyFieldForItemType($actor_itemtype), $role);
+                $predefined_id = (int) ($tt->predefined[$key] ?? 0);
+                if ($predefined_id <= 0 || !isset($input[$key])) {
+                    continue;
+                }
+
+                if (!is_array($input[$key])) {
+                    if (is_numeric($input[$key]) && (int) $input[$key] === $predefined_id) {
+                        $predefined_actors[$key] = $predefined_id;
+                    }
+                    continue;
+                }
+
+                $predefined_entries = [];
+                foreach ($input[$key] as $entry_key => $actor_id) {
+                    if (is_numeric($actor_id) && (int) $actor_id === $predefined_id) {
+                        $predefined_entries[$entry_key] = $predefined_id;
+                    }
+                }
+                if ($predefined_entries !== []) {
+                    $predefined_actors[$key] = $predefined_entries;
+                }
+            }
+        }
+
+        return $predefined_actors;
+    }
+
+    /**
+     * Put back the predefined actors found by getPredefinedActorsOfInput() that the rights filter removed
+     *
+     * @param array<string, mixed>                       $input
+     * @param array<string, int|array<int|string, int>> $predefined_actors
+     *
+     * @return array<string, mixed>
+     */
+    private function restorePredefinedActors(array $input, array $predefined_actors): array
+    {
+        foreach ($predefined_actors as $key => $predefined) {
+            if (!is_array($predefined)) {
+                $input[$key] = $predefined;
+                continue;
+            }
+
+            if (!isset($input[$key]) || !is_array($input[$key])) {
+                $input[$key] = [];
+            }
+            foreach ($predefined as $entry_key => $actor_id) {
+                $input[$key][$entry_key] = $actor_id;
+            }
+        }
+
+        return $input;
     }
 
     /**
