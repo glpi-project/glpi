@@ -200,6 +200,8 @@ class PciControllerMatchingTest extends InventoryTestCase
         $card_id = $card->getID();
         $device_id = $card->fields['devicenetworkcards_id'];
         $this->assertSame(strtolower($pnp_device_id), $card->fields['busID']);
+        $lockedfield = new \Lockedfield();
+        $this->assertNotContains('busID', $lockedfield->getLockedNames(\Item_DeviceNetworkCard::class, $card_id));
 
         $this->doInventory($make_inventory($hardware_name, null));
         $this->assertTrue($card->getFromDB($card_id));
@@ -220,6 +222,16 @@ class PciControllerMatchingTest extends InventoryTestCase
         $this->assertTrue($card->getFromDBByCrit($criteria));
         $this->assertNotSame($card_id, $card->getID());
         $this->assertSame(strtolower($replacement_pnp_device_id), $card->fields['busID']);
+
+        // A manual clear locks the blank bus ID against subsequent inventory updates.
+        $replacement_id = $card->getID();
+        $this->assertTrue($card->update(['id' => $replacement_id, 'busID' => null]));
+        $this->assertContains('busID', $lockedfield->getLockedNames(\Item_DeviceNetworkCard::class, $replacement_id));
+
+        $this->doInventory($make_inventory('Ethernet 3', $replacement_pnp_device_id, true));
+        $this->assertTrue($card->getFromDBByCrit($criteria));
+        $this->assertSame($replacement_id, $card->getID());
+        $this->assertNull($card->fields['busID']);
     }
 
     public function testInventoryMatchesLinuxControllersByPciSlot(): void

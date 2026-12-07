@@ -468,7 +468,11 @@ class NetworkCard extends Device
         $pnp_device_id = self::getPciPnpDeviceId($val->pnpdeviceid ?? null);
         $bus_id = $itemdevice->fields['busID'] ?? null;
         if ($pnp_device_id !== null && ($bus_id === null || $bus_id === '')) {
-            $itemdevice->update(['id' => $itemdevice->getID(), 'busID' => $pnp_device_id], false);
+            $itemdevice->update([
+                'id' => $itemdevice->getID(),
+                'busID' => $pnp_device_id,
+                'is_dynamic' => 1,
+            ], false);
         }
     }
 
