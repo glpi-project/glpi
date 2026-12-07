@@ -1958,7 +1958,7 @@ HTML;
 
         \Toolbox::getMailServerStorageInstance(
             OAuthApplication::PROTOCOL_PREFIX . $application->getID(),
-            ['host' => 'imap.gmail.com', 'user' => 'mailbox@example.com', 'password' => '']
+            ['host' => 'imap.gmail.com', 'user' => 'mailbox@example.com', 'password' => '', 'ssl' => 'SSL']
         );
     }
 
