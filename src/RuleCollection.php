@@ -2023,7 +2023,7 @@ TWIG, $twig_params);
                     )
                 );
             }
-            $title = $item->getMainTabLabel();
+            $title = self::createTabEntry($item->getMainTabLabel());
             if ($item->isRuleRecursive()) {
                 $title = self::createTabEntry(
                     sprintf(

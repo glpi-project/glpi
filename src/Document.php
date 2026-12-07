@@ -1302,7 +1302,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
                 mkdir(GLPI_DOC_DIR . "/" . $subdir, 0o777, true);
                 Session::addMessageAfterRedirect(sprintf(
                     __s('Create the directory %s'),
-                    $subdir
+                    htmlescape($subdir)
                 ));
             } catch (FilesystemException $e) {
                 //emtpy catch
