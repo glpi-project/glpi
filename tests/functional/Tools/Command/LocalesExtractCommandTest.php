@@ -55,7 +55,7 @@ class LocalesExtractCommandTest extends GLPITestCase
     public function testPluginExtraction(): void
     {
         // Mimic plugin structure
-        $plugin_name = 'testlocales_' . uniqid();
+        $plugin_name = 'testlocales' . uniqid();
         $plugin_name_uc = strtoupper($plugin_name);
         $this->plugin_dir = GLPI_ROOT . '/plugins/' . $plugin_name;
 

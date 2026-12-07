@@ -5578,7 +5578,6 @@ class CommonDBTM extends CommonGLPI
         foreach ($input[$uploadName] as $key => $file) {
             $filename = Filesystem::getPathIfInsideDirectory($file, GLPI_TMP_DIR);
             if ($filename === null) {
-                // Invalid path.
                 continue;
             }
 
@@ -5607,9 +5606,7 @@ class CommonDBTM extends CommonGLPI
                 && !str_contains($input[$options['content_field']], $input['_tag'][$key])
             ) {
                 // Pasted image was deleted from editor before save - skip it
-                if (file_exists($filename)) {
-                    unlink($filename);
-                }
+                unlink($filename);
                 continue;
             }
 
@@ -5665,6 +5662,21 @@ class CommonDBTM extends CommonGLPI
                         $input[$options['content_field']]
                     );
                     $docadded[$docID]['tag'] = $doc->fields["tag"];
+                }
+                $current_filename = $doc->fields['filepath'] !== null
+                    ? Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR)
+                    : null;
+                if ($current_filename !== null) {
+                    $input2 = [
+                        'id'                      => $docID,
+                        '_only_if_upload_succeed' => 1,
+                        '_filename'               => [$file],
+                        'current_filepath'        => $filename,
+                    ];
+                    if (isset($this->input[$prefixUploadName][$key])) {
+                        $input2[$prefixUploadName]  = [$this->input[$prefixUploadName][$key]];
+                    }
+                    $doc->update($input2);
                 }
             } else {
                 if ($this instanceof Ticket || (isset($input['_job']) && $input['_job'] instanceof Ticket)) {
