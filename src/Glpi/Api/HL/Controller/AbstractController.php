@@ -316,7 +316,7 @@ abstract class AbstractController
      * Utility function to get the generic `pictures`, `pictures_upload`, and `pictures_remove` properties.
      * Only works if the itemtype has a `pictures` field that is an array of strings (the filenames of the pictures).
      * @param array<string, mixed> $property_params Additional parameters for the properties (e.g. `x-version-introduced`)
-     * @return array
+     * @return array<string, array<string, mixed>> The properties
      */
     protected static function getPicturesProperties(array $property_params): array
     {
@@ -345,7 +345,7 @@ abstract class AbstractController
                     'x-mapped-from' => 'pictures',
                     'x-mapper' => static function ($v) {
                         $pictures = is_array($v) ? $v : importArrayFromDB($v);
-                        return array_map(static fn($picture) => Toolbox::getPictureUrl($picture, true) ?? '', $pictures);
+                        return array_values(array_map(static fn($picture) => Toolbox::getPictureUrl($picture, true) ?? '', $pictures));
                     },
                     'readOnly' => true,
                 ],

@@ -399,8 +399,12 @@ class ResourceAccessorTest extends DbTestCase
 
             // Nested scopes only collect their own deletions
             FileManager::beginDeferredPictureDeletions();
-            $this->assertTrue(FileManager::deletePictureDeferrable($inner_picture_path));
-            $this->assertSame([$inner_picture_path], FileManager::endDeferredPictureDeletions());
+            try {
+                $this->assertTrue(FileManager::deletePictureDeferrable($inner_picture_path));
+            } finally {
+                $inner_deferred = FileManager::endDeferredPictureDeletions();
+            }
+            $this->assertSame([$inner_picture_path], $inner_deferred);
         } finally {
             $deferred = FileManager::endDeferredPictureDeletions();
         }
