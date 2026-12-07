@@ -37,6 +37,7 @@ namespace tests\units\Glpi\Api\HL\Controller;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Http\Request;
+use Glpi\OAuth\Server;
 use Glpi\Tests\HLAPITestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Transfer;
@@ -593,6 +594,26 @@ class CoreControllerTest extends HLAPITestCase
         $this->api->call(new Request('GET', '/Status'), function ($call) {
             $call->response
                 ->isOK();
+        });
+    }
+
+    public function testMcpScopeIsRefusedByApi()
+    {
+        global $DB;
+
+        $this->assertArrayHasKey('mcp', Server::getAllowedScopes());
+        $this->assertArrayHasKey('mcp', Server::getScopeDescriptions());
+
+        // HL API routes require the `api` scope, a token with only `mcp` must be refused
+        $DB->update('glpi_oauthclients', ['scopes' => json_encode(['api', 'mcp'])], ['identifier' => TU_OAUTH_CLIENT_ID]);
+
+        $this->login(api_options: ['scope' => 'mcp']);
+        $this->api->call(new Request('GET', '/Session'), function ($call) {
+            $call->response
+                ->isAccessDenied()
+                ->jsonContent(function ($content) {
+                    $this->assertEquals('You do not have the required scope(s) to access this endpoint.', $content['detail']);
+                });
         });
     }
 
