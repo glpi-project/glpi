@@ -415,7 +415,9 @@ HTML;
 
             $document = new Document();
             if ($document->getFromDB($docid)) {
-                $docpath = Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR);
+                $docpath = $document->fields['filepath'] != null
+                    ? Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR)
+                    : null;
                 if ($docpath !== null && Document::isImage($docpath)) {
                     //find width / height define by user
                     $width = null;

@@ -1169,7 +1169,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         $fullpath = Filesystem::getPathIfInsideDirectory($filename, GLPI_TMP_DIR);
         if ($fullpath === null) {
             Session::addMessageAfterRedirect(
-                sprintf(__s('File %s not found.'), $filename),
+                htmlescape(sprintf(__('File %s not found.'), $filename)),
                 false,
                 ERROR
             );

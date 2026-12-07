@@ -206,7 +206,7 @@ class Notepad extends CommonDBChild
                 $item['_can_edit'] = Document::canUpdate() && $document_obj->canUpdateItem();
                 $item['_can_delete'] = Document::canDelete() && $document_obj->canDeleteItem();
 
-                $docpath = Filesystem::getPathIfInsideDirectory($item['filepath'], GLPI_DOC_DIR);
+                $docpath = $item['filepath'] !== null ? Filesystem::getPathIfInsideDirectory($item['filepath'], GLPI_DOC_DIR) : null;
                 $is_image = $docpath !== null && Document::isImage($docpath);
                 $sub_document = [
                     'type' => 'Document_Item',

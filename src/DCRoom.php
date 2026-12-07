@@ -167,12 +167,11 @@ class DCRoom extends CommonDBTM implements DCBreadcrumbInterface
 
             if ($blueprint_tmp_path !== null && $dest = Toolbox::savePicture($blueprint_tmp_path)) {
                 $input['blueprint'] = $dest;
+                if (array_key_exists('blueprint', $this->fields)) {
+                    Toolbox::deletePicture($this->fields['blueprint']);
+                }
             } else {
                 Session::addMessageAfterRedirect(__s('Unable to save picture file.'), true, ERROR);
-            }
-
-            if (array_key_exists('blueprint', $this->fields)) {
-                Toolbox::deletePicture($this->fields['blueprint']);
             }
         }
 
