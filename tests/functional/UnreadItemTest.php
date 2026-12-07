@@ -383,12 +383,20 @@ class UnreadItemTest extends DbTestCase
             'itemtype'     => Computer::class,
             'items_id'     => getItemByTypeName(Computer::class, '_test_pc01', true),
         ]);
+        // Inline image of a ticket content, not displayed in the timeline
+        $inline_link = $this->createItem(Document_Item::class, [
+            'documents_id'      => $document->getID(),
+            'itemtype'          => Ticket::class,
+            'items_id'          => $this->createTicketWithActors()->getID(),
+            'timeline_position' => CommonITILObject::NO_TIMELINE,
+        ]);
 
         $this->assertSame(
             [$this->getUserId('post-only')],
             array_column($this->getUnreadItems($ticket_link), 'users_id')
         );
         $this->assertSame([], $this->getUnreadItems($computer_link));
+        $this->assertSame([], $this->getUnreadItems($inline_link));
     }
 
     public function testValidationCreatesItemsOnlyOnAnswer(): void
@@ -426,6 +434,21 @@ class UnreadItemTest extends DbTestCase
             array_column($this->getUnreadItems($validation), 'users_id'),
             'Changing the answer must not duplicate items'
         );
+
+        $this->updateItem(TicketValidation::class, $validation->getID(), [
+            'status' => CommonITILValidation::WAITING,
+        ]);
+        $this->assertSame([], $this->getUnreadItems($validation), 'Answer reset to waiting must remove the items');
+
+        $this->updateItem(TicketValidation::class, $validation->getID(), [
+            'status' => CommonITILValidation::ACCEPTED,
+        ]);
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_PER_USER, []);
+        $this->updateItem(TicketValidation::class, $validation->getID(), [
+            'status'             => CommonITILValidation::REFUSED,
+            'comment_validation' => 'Changed my mind again',
+        ]);
+        $this->assertSame([], $this->getUnreadItems($validation), 'Answer changed with no recipient left must remove the items');
     }
 
     /**

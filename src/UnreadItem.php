@@ -140,11 +140,23 @@ class UnreadItem extends CommonDBChild
     {
         global $DB;
 
-        if ($item instanceof CommonITILValidation && !in_array($item->fields['status'], [CommonITILValidation::ACCEPTED, CommonITILValidation::REFUSED], true)) {
-            return;
+        if ($item instanceof CommonITILValidation) {
+            // The answer can be changed or reset: the items of the previous answer are always obsolete
+            $DB->delete(self::getTable(), [
+                'itemtype' => $item::class,
+                'items_id' => $item->getID(),
+            ]);
+
+            if (!in_array($item->fields['status'], [CommonITILValidation::ACCEPTED, CommonITILValidation::REFUSED], true)) {
+                return;
+            }
         }
 
         if ($item instanceof Document_Item) {
+            // Inline images are not displayed in the timeline
+            if ((int) ($item->fields['timeline_position'] ?? 0) === CommonITILObject::NO_TIMELINE) {
+                return;
+            }
             $parent = $item->getOnePeer(1);
         } elseif ($item instanceof CommonDBChild || $item instanceof CommonITILTask) {
             $parent = $item->getItem();
@@ -194,14 +206,6 @@ class UnreadItem extends CommonDBChild
         $users_ids = array_diff($users_ids, $excluded_ids);
         if ($users_ids === []) {
             return;
-        }
-
-        if ($item instanceof CommonITILValidation) {
-            // The answer can be changed: replace the items of the previous answer instead of adding new ones
-            $DB->delete(self::getTable(), [
-                'itemtype' => $item::class,
-                'items_id' => $item->getID(),
-            ]);
         }
 
         foreach ($users_ids as $users_id) {
