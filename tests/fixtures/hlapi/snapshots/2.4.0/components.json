@@ -5084,7 +5084,7 @@
                     "type": "string",
                     "maxLength": 255
                 },
-                "usertitle": {
+                "title": {
                     "type": "object",
                     "x-itemtype": "UserTitle",
                     "properties": {
@@ -6196,7 +6196,7 @@
                     "type": "string",
                     "format": "date-time"
                 },
-                "date_last_backup": {
+                "date_lastbackup": {
                     "type": "string",
                     "format": "date-time"
                 }

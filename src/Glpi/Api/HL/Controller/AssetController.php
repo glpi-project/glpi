@@ -1174,35 +1174,7 @@ final class AssetController extends AbstractController
                 'is_helpdesk_visible' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'x-version-introduced' => '2.4.0'],
                 'is_template' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'x-version-introduced' => '2.4.0'],
                 'template_name' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
-                'pictures_upload' => [
-                    'type' => Doc\Schema::TYPE_ARRAY,
-                    'x-version-introduced' => '2.4.0',
-                    'items' => [
-                        'type' => Doc\Schema::TYPE_STRING,
-                        'format' => Doc\Schema::FORMAT_STRING_BINARY,
-                        'writeOnly' => true,
-                        'x-input-field' => 'pictures',
-                        'x-file-upload-options' => self::getDefaultFileUploadOptions(FileManager::UPLOAD_AS_PICTURE),
-                    ],
-                ],
-                'pictures_remove' => [
-                    'type' => Doc\Schema::TYPE_ARRAY,
-                    'x-version-introduced' => '2.4.0',
-                    'items' => ['type' => Doc\Schema::TYPE_STRING, 'writeOnly' => true],
-                ],
-                'pictures' => [
-                    'type' => Doc\Schema::TYPE_ARRAY,
-                    'x-version-introduced' => '2.4.0',
-                    'items' => [
-                        'type' => Doc\Schema::TYPE_STRING,
-                        'x-mapped-from' => 'pictures',
-                        'x-mapper' => static function ($v) {
-                            $pictures = is_array($v) ? $v : importArrayFromDB($v);
-                            return array_map(static fn($picture) => Toolbox::getPictureUrl($picture, true) ?? '', $pictures);
-                        },
-                        'readOnly' => true,
-                    ],
-                ],
+                ...self::getPicturesProperties(['x-version-introduced' => '2.4.0']),
             ],
         ];
 
@@ -1481,35 +1453,7 @@ final class AssetController extends AbstractController
                 'is_deleted' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'x-version-introduced' => '2.4.0'],
                 'alarm_threshold' => ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT32, 'x-version-introduced' => '2.4.0'],
                 'stock_target' => ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT32, 'x-version-introduced' => '2.4.0'],
-                'pictures_upload' => [
-                    'type' => Doc\Schema::TYPE_ARRAY,
-                    'x-version-introduced' => '2.4.0',
-                    'items' => [
-                        'type' => Doc\Schema::TYPE_STRING,
-                        'format' => Doc\Schema::FORMAT_STRING_BINARY,
-                        'writeOnly' => true,
-                        'x-input-field' => 'pictures',
-                        'x-file-upload-options' => self::getDefaultFileUploadOptions(FileManager::UPLOAD_AS_PICTURE),
-                    ],
-                ],
-                'pictures_remove' => [
-                    'type' => Doc\Schema::TYPE_ARRAY,
-                    'x-version-introduced' => '2.4.0',
-                    'items' => ['type' => Doc\Schema::TYPE_STRING, 'writeOnly' => true],
-                ],
-                'pictures' => [
-                    'type' => Doc\Schema::TYPE_ARRAY,
-                    'x-version-introduced' => '2.4.0',
-                    'items' => [
-                        'type' => Doc\Schema::TYPE_STRING,
-                        'x-mapped-from' => 'pictures',
-                        'x-mapper' => static function ($v) {
-                            $pictures = is_array($v) ? $v : importArrayFromDB($v);
-                            return array_map(static fn($picture) => Toolbox::getPictureUrl($picture, true) ?? '', $pictures);
-                        },
-                        'readOnly' => true,
-                    ],
-                ],
+                ...self::getPicturesProperties(['x-version-introduced' => '2.4.0']),
             ],
         ];
 
@@ -1590,35 +1534,7 @@ final class AssetController extends AbstractController
                 'alarm_threshold' => ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT32, 'x-version-introduced' => '2.4.0'],
                 'stock_target' => ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT32, 'x-version-introduced' => '2.4.0'],
                 'otherserial' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
-                'pictures_upload' => [
-                    'type' => Doc\Schema::TYPE_ARRAY,
-                    'x-version-introduced' => '2.4.0',
-                    'items' => [
-                        'type' => Doc\Schema::TYPE_STRING,
-                        'format' => Doc\Schema::FORMAT_STRING_BINARY,
-                        'writeOnly' => true,
-                        'x-input-field' => 'pictures',
-                        'x-file-upload-options' => self::getDefaultFileUploadOptions(FileManager::UPLOAD_AS_PICTURE),
-                    ],
-                ],
-                'pictures_remove' => [
-                    'type' => Doc\Schema::TYPE_ARRAY,
-                    'x-version-introduced' => '2.4.0',
-                    'items' => ['type' => Doc\Schema::TYPE_STRING, 'writeOnly' => true],
-                ],
-                'pictures' => [
-                    'type' => Doc\Schema::TYPE_ARRAY,
-                    'x-version-introduced' => '2.4.0',
-                    'items' => [
-                        'type' => Doc\Schema::TYPE_STRING,
-                        'x-mapped-from' => 'pictures',
-                        'x-mapper' => static function ($v) {
-                            $pictures = is_array($v) ? $v : importArrayFromDB($v);
-                            return array_map(static fn($picture) => Toolbox::getPictureUrl($picture, true) ?? '', $pictures);
-                        },
-                        'readOnly' => true,
-                    ],
-                ],
+                ...self::getPicturesProperties(['x-version-introduced' => '2.4.0']),
             ],
         ];
 

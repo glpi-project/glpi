@@ -369,41 +369,13 @@ final class ManagementController extends AbstractController
                     'mobile' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
                     'fax' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
                     'email' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
-                    'usertitle' => self::getDropdownTypeSchema(class: UserTitle::class, full_schema: 'UserTitle', params: ['x-version-introduced' => '2.4.0']),
+                    'title' => self::getDropdownTypeSchema(class: UserTitle::class, full_schema: 'UserTitle', params: ['x-version-introduced' => '2.4.0']),
                     'address' => ['type' => Doc\Schema::TYPE_STRING, 'x-version-introduced' => '2.4.0'],
                     'postcode' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
                     'town' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
                     'state' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
                     'country' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
-                    'pictures_upload' => [
-                        'type' => Doc\Schema::TYPE_ARRAY,
-                        'x-version-introduced' => '2.4.0',
-                        'items' => [
-                            'type' => Doc\Schema::TYPE_STRING,
-                            'format' => Doc\Schema::FORMAT_STRING_BINARY,
-                            'writeOnly' => true,
-                            'x-input-field' => 'pictures',
-                            'x-file-upload-options' => self::getDefaultFileUploadOptions(FileManager::UPLOAD_AS_PICTURE),
-                        ],
-                    ],
-                    'pictures_remove' => [
-                        'type' => Doc\Schema::TYPE_ARRAY,
-                        'x-version-introduced' => '2.4.0',
-                        'items' => ['type' => Doc\Schema::TYPE_STRING, 'writeOnly' => true],
-                    ],
-                    'pictures' => [
-                        'type' => Doc\Schema::TYPE_ARRAY,
-                        'x-version-introduced' => '2.4.0',
-                        'items' => [
-                            'type' => Doc\Schema::TYPE_STRING,
-                            'x-mapped-from' => 'pictures',
-                            'x-mapper' => static function ($v) {
-                                $pictures = is_array($v) ? $v : importArrayFromDB($v);
-                                return array_map(static fn($picture) => Toolbox::getPictureUrl($picture, true) ?? '', $pictures);
-                            },
-                            'readOnly' => true,
-                        ],
-                    ],
+                    ...self::getPicturesProperties(['x-version-introduced' => '2.4.0']),
                 ],
             ],
             'Contract' => [
@@ -597,12 +569,7 @@ EOT,
                     'is_active' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'x-version-introduced' => '2.4.0'],
                     'is_dynamic' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'x-version-introduced' => '2.4.0'],
                     'date_update' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_DATE_TIME, 'x-version-introduced' => '2.4.0'],
-                    'date_last_backup' => [
-                        'type' => Doc\Schema::TYPE_STRING,
-                        'format' => Doc\Schema::FORMAT_STRING_DATE_TIME,
-                        'x-field' => 'date_lastbackup',
-                        'x-version-introduced' => '2.4.0',
-                    ],
+                    'date_lastbackup' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_DATE_TIME, 'x-version-introduced' => '2.4.0'],
                 ],
             ],
             'DatabaseInstance' => [
@@ -840,35 +807,7 @@ EOT,
                     'is_helpdesk_visible' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'x-version-introduced' => '2.4.0'],
                     'is_template' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'x-version-introduced' => '2.4.0'],
                     'template_name' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
-                    'pictures_upload' => [
-                        'type' => Doc\Schema::TYPE_ARRAY,
-                        'x-version-introduced' => '2.4.0',
-                        'items' => [
-                            'type' => Doc\Schema::TYPE_STRING,
-                            'format' => Doc\Schema::FORMAT_STRING_BINARY,
-                            'writeOnly' => true,
-                            'x-input-field' => 'pictures',
-                            'x-file-upload-options' => self::getDefaultFileUploadOptions(FileManager::UPLOAD_AS_PICTURE),
-                        ],
-                    ],
-                    'pictures_remove' => [
-                        'type' => Doc\Schema::TYPE_ARRAY,
-                        'x-version-introduced' => '2.4.0',
-                        'items' => ['type' => Doc\Schema::TYPE_STRING, 'writeOnly' => true],
-                    ],
-                    'pictures' => [
-                        'type' => Doc\Schema::TYPE_ARRAY,
-                        'x-version-introduced' => '2.4.0',
-                        'items' => [
-                            'type' => Doc\Schema::TYPE_STRING,
-                            'x-mapped-from' => 'pictures',
-                            'x-mapper' => static function ($v) {
-                                $pictures = is_array($v) ? $v : importArrayFromDB($v);
-                                return array_map(static fn($picture) => Toolbox::getPictureUrl($picture, true) ?? '', $pictures);
-                            },
-                            'readOnly' => true,
-                        ],
-                    ],
+                    ...self::getPicturesProperties(['x-version-introduced' => '2.4.0']),
                 ],
             ],
             'Line' => [
@@ -942,35 +881,7 @@ EOT,
                     'phone' => ['type' => Doc\Schema::TYPE_STRING, 'x-field' => 'phonenumber', 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
                     'fax' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.4.0'],
                     'is_active' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'x-version-introduced' => '2.4.0'],
-                    'pictures_upload' => [
-                        'type' => Doc\Schema::TYPE_ARRAY,
-                        'x-version-introduced' => '2.4.0',
-                        'items' => [
-                            'type' => Doc\Schema::TYPE_STRING,
-                            'format' => Doc\Schema::FORMAT_STRING_BINARY,
-                            'writeOnly' => true,
-                            'x-input-field' => 'pictures',
-                            'x-file-upload-options' => self::getDefaultFileUploadOptions(FileManager::UPLOAD_AS_PICTURE),
-                        ],
-                    ],
-                    'pictures_remove' => [
-                        'type' => Doc\Schema::TYPE_ARRAY,
-                        'x-version-introduced' => '2.4.0',
-                        'items' => ['type' => Doc\Schema::TYPE_STRING, 'writeOnly' => true],
-                    ],
-                    'pictures' => [
-                        'type' => Doc\Schema::TYPE_ARRAY,
-                        'x-version-introduced' => '2.4.0',
-                        'items' => [
-                            'type' => Doc\Schema::TYPE_STRING,
-                            'x-mapped-from' => 'pictures',
-                            'x-mapper' => static function ($v) {
-                                $pictures = is_array($v) ? $v : importArrayFromDB($v);
-                                return array_map(static fn($picture) => Toolbox::getPictureUrl($picture, true) ?? '', $pictures);
-                            },
-                            'readOnly' => true,
-                        ],
-                    ],
+                    ...self::getPicturesProperties(['x-version-introduced' => '2.4.0']),
                 ],
             ],
         ];

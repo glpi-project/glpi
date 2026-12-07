@@ -313,6 +313,47 @@ abstract class AbstractController
     }
 
     /**
+     * Utility function to get the generic `pictures`, `pictures_upload`, and `pictures_remove` properties.
+     * Only works if the itemtype has a `pictures` field that is an array of strings (the filenames of the pictures).
+     * @param array<string, mixed> $property_params Additional parameters for the properties (e.g. `x-version-introduced`)
+     * @return array
+     */
+    protected static function getPicturesProperties(array $property_params): array
+    {
+        return [
+            'pictures_upload' => [
+                'type' => Doc\Schema::TYPE_ARRAY,
+                ...$property_params,
+                'items' => [
+                    'type' => Doc\Schema::TYPE_STRING,
+                    'format' => Doc\Schema::FORMAT_STRING_BINARY,
+                    'writeOnly' => true,
+                    'x-input-field' => 'pictures',
+                    'x-file-upload-options' => self::getDefaultFileUploadOptions(FileManager::UPLOAD_AS_PICTURE),
+                ],
+            ],
+            'pictures_remove' => [
+                'type' => Doc\Schema::TYPE_ARRAY,
+                ...$property_params,
+                'items' => ['type' => Doc\Schema::TYPE_STRING, 'writeOnly' => true],
+            ],
+            'pictures' => [
+                'type' => Doc\Schema::TYPE_ARRAY,
+                ...$property_params,
+                'items' => [
+                    'type' => Doc\Schema::TYPE_STRING,
+                    'x-mapped-from' => 'pictures',
+                    'x-mapper' => static function ($v) {
+                        $pictures = is_array($v) ? $v : importArrayFromDB($v);
+                        return array_map(static fn($picture) => Toolbox::getPictureUrl($picture, true) ?? '', $pictures);
+                    },
+                    'readOnly' => true,
+                ],
+            ],
+        ];
+    }
+
+    /**
      * @return int
      * @throws RuntimeException if the user ID is not set in the current session
      */
