@@ -1086,7 +1086,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         // Delete old file (if not used by another doc)
         $current_file = !empty($input['current_filepath'])
             ? Filesystem::getPathIfInsideDirectory($input['current_filepath'], GLPI_DOC_DIR)
-            : '';
+            : null;
         if (
             $current_file !== null
             && (countElementsInTable(
