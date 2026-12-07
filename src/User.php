@@ -5295,7 +5295,8 @@ HTML;
                     }
                 } elseif ($f === 'entity') {
                     foreach ((array) $value as $v) {
-                        if (is_numeric($v) && Session::haveAccessToEntity((int) $v)) {
+                        // Recursive check, as items of a parent entity are visible when they are recursive
+                        if (is_numeric($v) && Session::haveAccessToEntity((int) $v, true)) {
                             $filters['entity'][] = (int) $v;
                         }
                     }

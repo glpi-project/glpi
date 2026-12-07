@@ -3402,6 +3402,12 @@ class UserTest extends DbTestCase
                 'users_id_tech' => $user->getID(),
             ]);
         }
+        $this->createItem(Computer::class, [
+            'name'         => 'Recursive computer in parent entity',
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 1,
+            'users_id'     => $user->getID(),
+        ]);
 
         $render = function (bool $tech, array $get = []) use ($user): string {
             $_GET = $get;
@@ -3438,6 +3444,13 @@ class UserTest extends DbTestCase
         $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$child2_entity_id]]]);
         $this->assertStringContainsString('Computer in child 1', $output);
         $this->assertStringNotContainsString('Computer in child 2', $output);
+
+        // Recursive item of a parent entity is visible, and its entity can be used as filter
+        $output = $render(false);
+        $this->assertStringContainsString('Recursive computer in parent entity', $output);
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$this->getTestRootEntity(true)]]]);
+        $this->assertStringContainsString('Recursive computer in parent entity', $output);
+        $this->assertStringNotContainsString('Computer in child 1', $output);
     }
 
     public static function canUpdateOwnPasswordProvider(): iterable
