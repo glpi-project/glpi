@@ -59,14 +59,16 @@ if (isset($_GET['docid'])) {
         throw $exception;
     }
 
-    if (!file_exists(GLPI_DOC_DIR . "/" . $doc->fields['filepath'])) {
+    $file = Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR);
+
+    if ($file === null) {
         $exception = new NotFoundHttpException();
         $exception->setMessageToDisplay(sprintf(__('File %s not found.'), $doc->fields['filename']));
         throw $exception;
     } elseif ($doc->canViewFile($_GET)) {
         if (
             $doc->fields['sha1sum']
-            && $doc->fields['sha1sum'] != sha1_file(GLPI_DOC_DIR . "/" . $doc->fields['filepath'])
+            && $doc->fields['sha1sum'] != sha1_file($file)
         ) {
             $exception = new HttpException(500);
             $exception->setMessageToDisplay(__('File is altered (bad checksum)'));

@@ -56,6 +56,7 @@ use Glpi\Plugin\Hooks;
 use Glpi\Security\ContentSecurityPolicy\CspState;
 use Glpi\Security\ContentSecurityPolicy\NonceContext;
 use Glpi\System\Log\LogViewer;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\FrontEnd;
 use Glpi\Toolbox\URL;
 use Glpi\UI\ThemeManager;
@@ -5684,11 +5685,13 @@ JS;
         $display = "<div id='" . htmlescape($p['filecontainer']) . "' class='fileupload_info'>";
         if (isset($p['uploads']['_' . $p['name']])) {
             foreach ($p['uploads']['_' . $p['name']] as $uploadId => $upload) {
-                $filepath = GLPI_TMP_DIR . '/' . $upload;
-                if (!file_exists($filepath)) {
-                    trigger_error(sprintf('Uploaded temp file %s not found, skipping.', $filepath), E_USER_WARNING);
+                $filepath = Filesystem::getPathIfInsideDirectory($upload, GLPI_TMP_DIR);
+                if ($filepath === null) {
+                    trigger_error(sprintf('Uploaded temp file %s not found, skipping.', $upload), E_USER_WARNING);
                     continue;
                 }
+
+                $upload = basename($filepath);
 
                 $prefix  = substr($upload, 0, 23);
                 $displayName = substr($upload, 23);
@@ -6022,8 +6025,8 @@ JS);
      * Get image html tag for image document.
      *
      * @param int    $document_id  identifier of the document
-     * @param int    $width        width of the final image
-     * @param int    $height       height of the final image
+     * @param ?int    $width       width of the final image
+     * @param ?int    $height      height of the final image
      * @param bool   $addLink      boolean, do we need to add an anchor link
      * @param string $more_link    append to the link (ex &test=true)
      *
@@ -6049,15 +6052,9 @@ JS);
         $ok   = false;
         $mime = '';
         if (isset($document->fields['filepath'])) {
-            $dir = realpath(GLPI_DOC_DIR);
-            $file = realpath($dir . "/" . $document->fields['filepath']);
+            $file = Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR);
 
-            if (\str_starts_with($file, $dir . DIRECTORY_SEPARATOR)) {
-                /**
-                 * @psalm-taint-escape file (unsecure paths are blocked by the `if` condition)
-                 */
-                $file = $file;
-
+            if ($file !== null) {
                 $mime = Toolbox::getMime($file);
                 $ok   = Toolbox::getMime($file, 'image');
             }
@@ -6078,8 +6075,10 @@ JS);
         if (isset($document->fields['tag'])) {
             $out .= 'alt="' . htmlescape($document->fields['tag']) . '" ';
         }
-        $out .= 'width="' . ((int) $width) . '" '
-              . 'src="' . htmlescape($base_path . '/front/document.send.php?docid=' . $document_id . $more_link) . '" '
+        if ($width > 0) {
+            $out .= 'width="' . ((int) $width) . '" ';
+        }
+        $out .= 'src="' . htmlescape($base_path . '/front/document.send.php?docid=' . $document_id . $more_link) . '" '
               . '/>';
         if ($addLink) {
             $out .= '</a>';

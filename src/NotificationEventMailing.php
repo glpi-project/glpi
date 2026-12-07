@@ -360,7 +360,7 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 if ($custom_width === null || $custom_height === null) {
                                     // When either width or height is null, but the other is defined,
                                     // compute the missing dimension using a cross-multiplication.
-                                    $img_infos = getimagesize(GLPI_DOC_DIR . "/" . $doc->fields['filepath']);
+                                    $img_infos = getimagesize($image_path);
 
                                     if (!$img_infos) {
                                         // Failure to read image size, skip to avoid a divide by zero exception

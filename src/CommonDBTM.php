@@ -53,6 +53,7 @@ use Glpi\RichText\UserMention;
 use Glpi\Search\FilterableInterface;
 use Glpi\Search\SearchOption;
 use Glpi\Socket;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\UuidStore;
 use Glpi\UI\IllustrationManager;
 
@@ -5575,10 +5576,15 @@ class CommonDBTM extends CommonGLPI
         $disablenotif = $input['_disablenotif'] ?? 0;
 
         foreach ($input[$uploadName] as $key => $file) {
+            $filename = Filesystem::getPathIfInsideDirectory($file, GLPI_TMP_DIR);
+            if ($filename === null) {
+                // Invalid path.
+                continue;
+            }
+
             $doc      = new Document();
             $docitem  = new Document_Item();
             $docID    = 0;
-            $filename = GLPI_TMP_DIR . "/" . $file;
             $input2   = [];
 
             //If file tag is present
@@ -6325,8 +6331,8 @@ class CommonDBTM extends CommonGLPI
         foreach ($urls as $url) {
             if (!empty($url)) {
                 $resolved_url = Toolbox::getPictureUrl($url);
-                $src_file = GLPI_PICTURE_DIR . '/' . $url;
-                if (file_exists($src_file)) {
+                $src_file = Filesystem::getPathIfInsideDirectory($url, GLPI_PICTURE_DIR);
+                if ($src_file !== null) {
                     $size = getimagesize($src_file);
                     $pictures[] = [
                         'src'             => $resolved_url,

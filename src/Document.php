@@ -181,16 +181,16 @@ class Document extends CommonDBTM implements TreeBrowseInterface
 
         // Unlink/delete the file
         if (!empty($this->fields["filepath"])) {
+            $file = Filesystem::getPathIfInsideDirectory($this->fields["filepath"], GLPI_DOC_DIR);
             if (
-                is_file(GLPI_DOC_DIR . "/" . $this->fields["filepath"])
-                && !is_dir(GLPI_DOC_DIR . "/" . $this->fields["filepath"])
+                $file !== null
                 && (countElementsInTable(
                     static::getTable(),
                     ['sha1sum' => $this->fields["sha1sum"] ]
                 ) <= 1)
             ) {
                 try {
-                    unlink(GLPI_DOC_DIR . "/" . $this->fields["filepath"]);
+                    unlink($file);
                     Session::addMessageAfterRedirect(htmlescape(sprintf(
                         __('Successful deletion of the file %s'),
                         $this->fields["filepath"]
@@ -199,7 +199,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
                     trigger_error(
                         sprintf(
                             'Failed to delete the file %s',
-                            GLPI_DOC_DIR . "/" . $this->fields["filepath"]
+                            $file
                         ),
                         E_USER_WARNING
                     );
@@ -1082,19 +1082,18 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         }
 
         // Delete old file (if not used by another doc)
+        $current_file = !empty($input['current_filepath'])
+            ? Filesystem::getPathIfInsideDirectory($input['current_filepath'], GLPI_DOC_DIR)
+            : '';
         if (
-            isset($input['current_filepath'])
-            && !empty($input['current_filepath'])
-            && is_file(GLPI_DOC_DIR . "/" . $input['current_filepath'])
+            $current_file !== null
             && (countElementsInTable(
                 'glpi_documents',
-                ['sha1sum' => sha1_file(GLPI_DOC_DIR . "/"
-                . $input['current_filepath']),
-                ]
+                ['sha1sum' => sha1_file($current_file)]
             ) <= 1)
         ) {
             try {
-                unlink(GLPI_DOC_DIR . "/" . $input['current_filepath']);
+                unlink($current_file);
                 Session::addMessageAfterRedirect(htmlescape(sprintf(
                     __('Successful deletion of the file %s'),
                     $input['current_filename']
@@ -1105,7 +1104,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
                     sprintf(
                         'Failed to delete the file %1$s (%2$s)',
                         $input['current_filename'],
-                        GLPI_DOC_DIR . "/" . $input['current_filepath']
+                        $current_file
                     ),
                     E_USER_WARNING
                 );
@@ -1193,18 +1192,18 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         }
 
         // Delete old file (if not used by another doc)
+        $current_file = !empty($input['current_filepath'])
+            ? Filesystem::getPathIfInsideDirectory($input['current_filepath'], GLPI_DOC_DIR)
+            : '';
         if (
-            !empty($input['current_filepath'])
-            && is_file(GLPI_DOC_DIR . "/" . $input['current_filepath'])
+            $current_file !== null
             && (countElementsInTable(
                 'glpi_documents',
-                ['sha1sum' => sha1_file(GLPI_DOC_DIR . "/"
-                . $input['current_filepath']),
-                ]
+                ['sha1sum' => sha1_file($current_file)]
             ) <= 1)
         ) {
             try {
-                unlink(GLPI_DOC_DIR . "/" . $input['current_filepath']);
+                unlink($current_file);
                 Session::addMessageAfterRedirect(sprintf(
                     __s('Successful deletion of the file %s'),
                     htmlescape($input['current_filename'])
@@ -1215,7 +1214,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
                     sprintf(
                         'Failed to delete the file %1$s (%2$s)',
                         $input['current_filename'],
-                        GLPI_DOC_DIR . "/" . $input['current_filepath']
+                        $current_file
                     ),
                     E_USER_WARNING
                 );
@@ -1762,8 +1761,8 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      */
     public function checkAvailability(string $filename): bool
     {
-        $file = GLPI_DOC_DIR . '/' . $filename;
-        return file_exists($file) && is_readable($file);
+        $file = Filesystem::getPathIfInsideDirectory($filename, GLPI_DOC_DIR);
+        return $file !== null && is_readable($file);
     }
 
     private function canViewFileFromForm(string $itemtype, int $items_id): bool

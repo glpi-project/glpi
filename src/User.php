@@ -48,11 +48,11 @@ use Glpi\Features\TreeBrowseInterface;
 use Glpi\Kernel\Kernel;
 use Glpi\Plugin\Hooks;
 use Glpi\Security\TOTPManager;
+use Glpi\Toolbox\Filesystem;
 use LDAP\Connection;
 use LDAP\Result;
 use Sabre\VObject\Component\VCard;
 use Safe\DateTime;
-use Safe\Exceptions\FilesystemException;
 
 use function Safe\fclose;
 use function Safe\fopen;
@@ -63,7 +63,6 @@ use function Safe\mkdir;
 use function Safe\preg_match;
 use function Safe\preg_match_all;
 use function Safe\preg_replace_callback;
-use function Safe\realpath;
 use function Safe\sha1_file;
 use function Safe\strtotime;
 use function Safe\unlink;
@@ -1204,11 +1203,8 @@ class User extends CommonDBTM implements TreeBrowseInterface
                 $newPicture = true;
             }
             if ($newPicture) {
-                if (!$fullpath = realpath(GLPI_TMP_DIR . "/" . $input["_picture"])) {
-                    return false;
-                }
-                if (!str_starts_with($fullpath, realpath(GLPI_TMP_DIR))) {
-                    trigger_error(sprintf('Invalid picture path `%s`', $input["_picture"]), E_USER_WARNING);
+                $fullpath = Filesystem::getPathIfInsideDirectory($input["_picture"], GLPI_TMP_DIR);
+                if ($fullpath === null) {
                     return false;
                 }
                 if (Document::isImage($fullpath)) {
@@ -2060,7 +2056,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     $file      = GLPI_PICTURE_DIR . "/{$sub}/{$filename}.jpg";
 
                     if (array_key_exists('picture', $this->fields)) {
-                        $oldfile = GLPI_PICTURE_DIR . "/" . $this->fields["picture"];
+                        $oldfile = Filesystem::getPathIfInsideDirectory($this->fields["picture"], GLPI_PICTURE_DIR);
                     } else {
                         $oldfile = null;
                     }
@@ -2068,7 +2064,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     // update picture if not exist or changed
                     if (
                         empty($this->fields["picture"])
-                        || !file_exists($oldfile)
+                        || $oldfile === null
                         || sha1_file($oldfile) !== sha1($img)
                     ) {
                         if (!is_dir(GLPI_PICTURE_DIR . "/$sub")) {
@@ -6449,30 +6445,16 @@ HTML;
     public static function dropPictureFiles($picture)
     {
         if (!empty($picture)) {
-            try {
-                if (!$filepath = realpath(GLPI_PICTURE_DIR . "/$picture")) {
-                    return;
-                }
-            } catch (FilesystemException $e) {
-                return;
-            }
-            if (!str_starts_with($filepath, realpath(GLPI_PICTURE_DIR))) {
-                trigger_error(sprintf('Invalid picture path `%s`', $picture), E_USER_WARNING);
-            }
+            $filepath = Filesystem::getPathIfInsideDirectory($picture, GLPI_PICTURE_DIR);
             // unlink main file
-            if (file_exists($filepath)) {
+            if ($filepath !== null) {
                 @unlink($filepath);
             }
             // unlink Thumbnail
             $tmp = explode(".", $picture);
             if (count($tmp) == 2) {
-                if (!$thumbpath = realpath(GLPI_PICTURE_DIR . "/" . $tmp[0] . "_min." . $tmp[1])) {
-                    return;
-                }
-                if (!str_starts_with($thumbpath, realpath(GLPI_PICTURE_DIR))) {
-                    trigger_error(sprintf('Invalid picture path `%s`', $tmp[0] . "_min." . $tmp[1]), E_USER_WARNING);
-                }
-                if (file_exists($thumbpath)) {
+                $thumbpath = Filesystem::getPathIfInsideDirectory($tmp[0] . "_min." . $tmp[1], GLPI_PICTURE_DIR);
+                if ($thumbpath !== null) {
                     @unlink($thumbpath);
                 }
             }
