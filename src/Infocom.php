@@ -2037,9 +2037,9 @@ HTML;
             }
 
             // The notice is X months before the end of the period (without subtracting 1 day)
-            $notice_months = max(0, $period_end_months - $deletenotice);
+            $notice_months = $period_end_months - $deletenotice;
             $notice_date = new DateTime($from);
-            $notice_date->add(new DateInterval("P{$notice_months}M"));
+            $notice_date->add(new DateInterval('P' . max(0, $notice_months) . 'M'));
             $timestamp = $notice_date->getTimestamp();
 
             // For TACIT contracts with notice: find the current or next notice
@@ -2052,7 +2052,7 @@ HTML;
                 while ($notice_end_timestamp < $current_time) {
                     $notice_months += $renewal_period;
                     $notice_date = new DateTime($from);
-                    $notice_date->add(new DateInterval("P{$notice_months}M"));
+                    $notice_date->add(new DateInterval('P' . max(0, $notice_months) . 'M'));
                     $timestamp = $notice_date->getTimestamp();
                     $notice_end_date = clone $notice_date;
                     $notice_end_date->add(new DateInterval("P{$deletenotice}M"));

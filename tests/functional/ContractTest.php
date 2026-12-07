@@ -625,6 +625,17 @@ class ContractTest extends DbTestCase
                 'periodicity'  => 12,
                 'expected'     => '2027-10-01',
             ],
+            // tacit renewal, 1 month initial duration, 12 month periodicity, 3 month notice : notice longer than the initial duration
+            [
+                'current_time' => '2023-05-15',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 1,
+                'deletenotice' => 3,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2023-11-01',
+            ],
         ];
     }
 
