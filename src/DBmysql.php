@@ -108,6 +108,11 @@ class DBmysql
     private ?DBALException $connection_error = null;
 
     /**
+     * Whether instances are created only to read their configuration (see {@link self::readConfiguration()}).
+     */
+    private static bool $reading_configuration = false;
+
+    /**
      * Replica management
      *
      * @var bool
@@ -256,6 +261,29 @@ class DBmysql
     ];
 
     /**
+     * Get the configuration values of the given database class, without connecting to the database.
+     *
+     * The class is instantiated, so that values computed by an overridden constructor are taken into account.
+     *
+     * @param class-string<DBmysql> $class
+     *
+     * @return array<string, mixed>
+     */
+    public static function readConfiguration(string $class): array
+    {
+        if (!is_a($class, self::class, true)) {
+            throw new InvalidArgumentException(sprintf('"%s" is not a database configuration class.', $class));
+        }
+
+        self::$reading_configuration = true;
+        try {
+            return get_object_vars(new $class());
+        } finally {
+            self::$reading_configuration = false;
+        }
+    }
+
+    /**
      * Constructor / Connect to the MySQL Database
      *
      * @param int         $choice     host number (default NULL)
@@ -273,6 +301,10 @@ class DBmysql
         $test_token = getenv('TEST_TOKEN');
         if ($test_token !== false && $test_token !== '' && $test_token > 1) {
             $this->dbdefault = $this->dbdefault . '_' . $test_token;
+        }
+
+        if (self::$reading_configuration) {
+            return;
         }
 
         if ($connection !== null) {

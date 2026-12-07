@@ -35,8 +35,10 @@
 namespace tests\units\Glpi\DBAL\Doctrine;
 
 use DB;
+use DBmysql;
 use Glpi\DBAL\Doctrine\ConnectionParamsFactory;
 use Glpi\Tests\GLPITestCase;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Safe\ini_get;
@@ -209,5 +211,49 @@ class ConnectionParamsFactoryTest extends GLPITestCase
         $this->assertSame($DB->dbdefault, $params['dbname']);
         $this->assertSame($DB->dbuser, $params['user']);
         $this->assertSame(rawurldecode($DB->dbpassword), $params['password']);
+    }
+
+    public function testFromConfigClassWithComputedValues(): void
+    {
+        $params = ConnectionParamsFactory::fromConfigClass(ComputedConfigurationDB::class);
+
+        $this->assertSame('db.example.org', $params['host']);
+        $this->assertSame('glpi', $params['user']);
+        $this->assertSame('computed-password', $params['password']);
+    }
+
+    public function testReadConfigurationDoesNotConnect(): void
+    {
+        $configuration = DBmysql::readConfiguration(ComputedConfigurationDB::class);
+
+        $this->assertSame('computed-password', $configuration['dbpassword']);
+        $this->assertFalse($configuration['connected']);
+
+        // The flag is reset: instantiating the class connects again.
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Connection attempted.');
+        new ComputedConfigurationDB();
+    }
+}
+
+/**
+ * Database configuration class with a value computed in its constructor.
+ */
+final class ComputedConfigurationDB extends DBmysql
+{
+    public $dbhost = 'db.example.org';
+    public $dbuser = 'glpi';
+    public $dbpassword = '';
+    public $dbdefault = 'glpi';
+
+    public function __construct($choice = null)
+    {
+        $this->dbpassword = 'computed-password';
+        parent::__construct($choice);
+    }
+
+    public function connect($choice = null)
+    {
+        throw new LogicException('Connection attempted.');
     }
 }

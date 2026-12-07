@@ -36,7 +36,6 @@ namespace Glpi\DBAL\Doctrine;
 
 use DBmysql;
 use Doctrine\DBAL\Driver\Mysqli\Connection as MysqliConnection;
-use ReflectionClass;
 use RuntimeException;
 use SensitiveParameter;
 
@@ -71,8 +70,7 @@ final class ConnectionParamsFactory
     private const CONNECT_TIMEOUT = 5;
 
     /**
-     * Build connection parameters from a database configuration class, without instantiating it
-     * (instantiating a `DBmysql` class opens a connection).
+     * Build connection parameters from a database configuration class, without connecting to the database.
      *
      * @param class-string<DBmysql> $class
      * @param ?int                  $host_choice Index of the host to use when several hosts are configured (random if null)
@@ -81,19 +79,7 @@ final class ConnectionParamsFactory
      */
     public static function fromConfigClass(string $class, ?int $host_choice = null): array
     {
-        $properties = (new ReflectionClass($class))->getDefaultProperties();
-
-        // Handle separate DB instances per worker for unit tests (when enabled)
-        // First runner will use the existing `glpi` database
-        // Second runner will use `glpi_2`
-        // Third runner will use `glpi_3`
-        // And so on...
-        $test_token = getenv('TEST_TOKEN');
-        if ($test_token !== false && $test_token !== '' && $test_token > 1) {
-            $properties['dbdefault'] .= '_' . $test_token;
-        }
-
-        return self::fromProperties($properties, $host_choice);
+        return self::fromProperties(DBmysql::readConfiguration($class), $host_choice);
     }
 
     /**
