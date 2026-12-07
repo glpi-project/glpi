@@ -5450,6 +5450,12 @@ HTML;
             }
         }
 
+        // Keep the selected entities in the choices even if other filters exclude their items
+        foreach ($filters['entity'] as $entity_id) {
+            if (!isset($entity_choices[$entity_id])) {
+                $entity_choices[$entity_id] = Dropdown::getDropdownName('glpi_entities', $entity_id);
+            }
+        }
         asort($entity_choices);
 
         $sort_key = $sort === 'name' ? 'name_sort' : $sort;

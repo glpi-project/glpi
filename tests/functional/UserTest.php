@@ -3431,6 +3431,12 @@ class UserTest extends DbTestCase
         $this->assertStringNotContainsString('Computer in child 2', $output);
         $this->assertStringContainsString('_test_child_2', $output);
 
+        // Selected entity remains in the filter choices when other filters exclude its items
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$child1_entity_id], 'name' => 'Computer in child 2']]);
+        $this->assertStringNotContainsString('Computer in child 1', $output);
+        $this->assertStringNotContainsString('Computer in child 2</a>', $output);
+        $this->assertStringContainsString('_test_child_1', $output);
+
         // Items are restricted to the entities of the viewer
         $this->setEntity('_test_child_1', false);
         foreach ([false, true] as $tech) {
