@@ -89,6 +89,15 @@ abstract class Device extends InventoryAsset
         return $db_existing;
     }
 
+    /**
+     * @param array<int, array<int, array<string, mixed>>> $existing
+     * @return array{int, array<int, array<string, mixed>>}
+     */
+    protected function getDeviceImportCandidates(array $existing, int $device_id, object $value): array
+    {
+        return [$device_id, $existing[$device_id] ?? []];
+    }
+
     public function handle()
     {
         global $DB;
@@ -162,7 +171,8 @@ abstract class Device extends InventoryAsset
 
                 //check if deviceitem should be updated or added.
                 $equals = false;
-                foreach ($existing[$device_id] ?? [] as $key => $existing_item) {
+                [$existing_device_id, $candidates] = $this->getDeviceImportCandidates($existing, $device_id, $val);
+                foreach ($candidates as $key => $existing_item) {
                     $equals = true;
                     foreach ($i_criteria as $field => $compare) {
                         if (!$equals) {
@@ -202,7 +212,7 @@ abstract class Device extends InventoryAsset
                             'is_dynamic'         => 1,
                         ] + $this->handleInput($device_value, $itemdevice);
                         $itemdevice->update($itemdevice_data, true);
-                        unset($existing[$device_id][$key]);
+                        unset($existing[$existing_device_id][$key]);
                         break;
                     }
                 }
@@ -221,8 +231,8 @@ abstract class Device extends InventoryAsset
 
                 $this->itemdeviceHandled($itemdevice, $val, $device_input, $supports_firmware);
 
-                if (count($existing[$device_id] ?? []) == 0) {
-                    unset($existing[$device_id]);
+                if (count($existing[$existing_device_id] ?? []) == 0) {
+                    unset($existing[$existing_device_id]);
                 }
             }
 

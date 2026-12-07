@@ -36,8 +36,10 @@
 
 namespace Glpi\Inventory\Asset;
 
+use Computer;
 use Glpi\Inventory\Conf;
 use Item_DeviceNetworkCard;
+use Item_Devices;
 use PCIVendor;
 use stdClass;
 
@@ -388,6 +390,84 @@ class NetworkCard extends Device
             $type_matches = array_intersect_key($type_matches, $pci_matches);
         }
         return count($type_matches) === 1 ? reset($type_matches) : null;
+    }
+
+    /**
+     * @param array<int, array<int, array<string, mixed>>> $existing
+     * @return array{int, array<int, array<string, mixed>>}
+     */
+    protected function getDeviceImportCandidates(array $existing, int $device_id, object $value): array
+    {
+        $candidates = $existing[$device_id] ?? [];
+        $mac = strtolower((string) ($value->mac ?? ''));
+        if (!$this->item instanceof Computer || ($value->virtualdev ?? false) || $mac === '') {
+            return [$device_id, $candidates];
+        }
+
+        $pnp_device_id = self::getPciPnpDeviceId($value->pnpdeviceid ?? null);
+        $verified_candidates = [];
+        $cards_to_check = $pnp_device_id === null ? [$device_id => $candidates] : $existing;
+        foreach ($cards_to_check as $stored_device_id => $rows) {
+            foreach ($rows as $key => $row) {
+                if (!$row['is_dynamic'] || strtolower((string) $row['mac']) !== $mac) {
+                    continue;
+                }
+                $stored_pnp_device_id = self::getPciPnpDeviceId($row['busID']);
+                if ($stored_pnp_device_id === null) {
+                    continue;
+                }
+                if ($pnp_device_id !== null && $pnp_device_id !== $stored_pnp_device_id) {
+                    if ($stored_device_id === $device_id) {
+                        unset($candidates[$key]);
+                    }
+                    continue;
+                }
+
+                // PnP is checked here. It may be omitted by another inventory source.
+                $row['busID'] = null;
+                if ($stored_device_id === $device_id) {
+                    $candidates[$key] = $row;
+                }
+                if ($pnp_device_id !== null && !$row['is_deleted']) {
+                    $verified_candidates[] = [$stored_device_id, [$key => $row]];
+                }
+            }
+        }
+
+        // A verified PCI instance can retain its row when its catalog device changes.
+        return count($verified_candidates) === 1 ? $verified_candidates[0] : [$device_id, $candidates];
+    }
+
+    private static function getPciPnpDeviceId(mixed $value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $pnp_device_id = self::normalizePnpDeviceId($value);
+        return strlen($pnp_device_id) <= 255
+            && preg_match('~\Apci\\\\[a-z0-9_&.-]+\\\\[a-z0-9_&.-]+\z~', $pnp_device_id) === 1
+            ? $pnp_device_id
+            : null;
+    }
+
+    protected function itemdeviceHandled(
+        Item_Devices $itemdevice,
+        object $val,
+        array $device_input,
+        bool $supports_firmware
+    ): void {
+        parent::itemdeviceHandled($itemdevice, $val, $device_input, $supports_firmware);
+
+        if (!$this->item instanceof Computer || ($val->virtualdev ?? false) || $itemdevice->getID() <= 0) {
+            return;
+        }
+
+        $pnp_device_id = self::getPciPnpDeviceId($val->pnpdeviceid ?? null);
+        $bus_id = $itemdevice->fields['busID'] ?? null;
+        if ($pnp_device_id !== null && ($bus_id === null || $bus_id === '')) {
+            $itemdevice->update(['id' => $itemdevice->getID(), 'busID' => $pnp_device_id], false);
+        }
     }
 
     public function checkConf(Conf $conf): bool

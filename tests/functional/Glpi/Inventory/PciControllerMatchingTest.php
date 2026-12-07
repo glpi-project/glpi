@@ -160,6 +160,68 @@ class PciControllerMatchingTest extends InventoryTestCase
         );
     }
 
+    public function testPciEnrichmentKeepsNetworkCardRowForTheSameInstance(): void
+    {
+        $hardware_name = 'Broadcom NetXtreme Gigabit Ethernet #2';
+        $mac = '20:47:47:90:78:44';
+        $pnp_device_id = 'PCI\VEN_14E4&DEV_165F&SUBSYS_05E51028&REV_00\000020474790784401';
+        $replacement_pnp_device_id = 'PCI\VEN_14E4&DEV_165F&SUBSYS_05E51028&REV_00\000020474790784200';
+        $make_inventory = static function (string $description, ?string $pnp, bool $enriched = false) use ($hardware_name, $mac): \stdClass {
+            $controller = ['name' => $hardware_name, 'type' => $description];
+            $network = ['description' => $description, 'mac' => $mac, 'type' => 'ethernet'];
+            if ($pnp !== null) {
+                $controller['pnpdeviceid'] = $pnp;
+                $network['pnpdeviceid'] = $pnp;
+            }
+            if ($enriched) {
+                $controller += ['vendorid' => '14e4', 'productid' => '165f'];
+                $network['pciid'] = '14E4:165F:05E5:1028';
+            }
+
+            return (object) [
+                'action' => 'inventory',
+                'deviceid' => 'pci-card-enrichment',
+                'content' => (object) [
+                    'versionclient' => 'GLPI-Agent_v1.21',
+                    'hardware' => (object) ['name' => 'PCI Card Enrichment'],
+                    'bios' => (object) ['ssn' => 'pci-card-enrichment'],
+                    'controllers' => [(object) $controller],
+                    'networks' => [(object) $network],
+                ],
+            ];
+        };
+
+        $computer = $this->doInventory($make_inventory($hardware_name, $pnp_device_id))->getItem();
+        $this->assertInstanceOf(\Computer::class, $computer);
+        $criteria = ['itemtype' => \Computer::class, 'items_id' => $computer->getID(), 'mac' => $mac];
+
+        $card = new \Item_DeviceNetworkCard();
+        $this->assertTrue($card->getFromDBByCrit($criteria));
+        $card_id = $card->getID();
+        $device_id = $card->fields['devicenetworkcards_id'];
+        $this->assertSame(strtolower($pnp_device_id), $card->fields['busID']);
+
+        $this->doInventory($make_inventory($hardware_name, null));
+        $this->assertTrue($card->getFromDB($card_id));
+        $this->assertSame(strtolower($pnp_device_id), $card->fields['busID']);
+
+        $enriched = $this->doInventory($make_inventory('Ethernet 2', strtolower($pnp_device_id), true));
+        $this->assertSame($computer->getID(), $enriched->getItem()->getID());
+        $this->assertTrue($card->getFromDBByCrit($criteria));
+        $this->assertSame($card_id, $card->getID());
+        $this->assertNotSame($device_id, $card->fields['devicenetworkcards_id']);
+
+        $device = new \DeviceNetworkCard();
+        $this->assertTrue($device->getFromDB($card->fields['devicenetworkcards_id']));
+        $this->assertSame('NetXtreme BCM5720 Gigabit Ethernet PCIe', $device->fields['designation']);
+
+        // A different PCI instance with the same model and MAC still gets its own row.
+        $this->doInventory($make_inventory('Ethernet 3', $replacement_pnp_device_id, true));
+        $this->assertTrue($card->getFromDBByCrit($criteria));
+        $this->assertNotSame($card_id, $card->getID());
+        $this->assertSame(strtolower($replacement_pnp_device_id), $card->fields['busID']);
+    }
+
     public function testInventoryMatchesLinuxControllersByPciSlot(): void
     {
         $inventory = json_decode(file_get_contents(self::INV_FIXTURES . 'computer_3.json'), flags: JSON_THROW_ON_ERROR);
