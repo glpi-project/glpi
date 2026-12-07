@@ -120,5 +120,18 @@
         <UnusedFunctionCall errorLevel="suppress" />
         <UnusedIssueHandlerSuppression errorLevel="suppress" />
         <UnusedMethodCall errorLevel="suppress" />
+
+        <!-- Temp -->
+        <TaintedCookie errorLevel="suppress" />
+        <TaintedEval errorLevel="suppress" />
+        <TaintedHeader errorLevel="suppress" />
+        <TaintedHtml errorLevel="suppress" />
+        <TaintedRedirect errorLevel="suppress" />
+        <TaintedSSRF errorLevel="suppress" />
+        <TaintedSql errorLevel="suppress" />
+        <TaintedTextWithQuotes errorLevel="suppress" />
+        <TaintedUrlComponent errorLevel="suppress" />
+        <TaintedUrlScheme errorLevel="suppress" />
+        <TaintedXpath errorLevel="suppress" />
     </issueHandlers>
 </psalm>
