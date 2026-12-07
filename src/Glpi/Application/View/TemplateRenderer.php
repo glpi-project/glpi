@@ -80,7 +80,10 @@ class TemplateRenderer
             // Add a dedicated namespace for each active plugin, so templates would be loadable using
             // `@my_plugin/path/to/template.html.twig` where `my_plugin` is the plugin key and `path/to/template.html.twig`
             // is the path of the template inside the `/templates` directory of the plugin.
-            $loader->addPath(Plugin::getPhpDir($plugin_key) . '/templates', $plugin_key);
+            $plugin_tpl_dir = Plugin::getPhpDir($plugin_key) . '/templates';
+            if (\is_dir($plugin_tpl_dir) && \is_readable($plugin_tpl_dir)) {
+                $loader->addPath($plugin_tpl_dir, $plugin_key);
+            }
         }
 
         $glpi_environment = GLPIEnvironment::get();
