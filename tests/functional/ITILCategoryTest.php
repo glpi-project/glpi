@@ -290,6 +290,10 @@ class ITILCategoryTest extends DbTestCase
             '/<(input|select|textarea)\\b[^>]*\\bname=/i',
             $links
         );
+
+        // ... nor any action, as the comments panel would add its fields to the host form
+        $this->assertStringNotContainsString('data-glpi-kb-action=', $links);
+        $this->assertStringContainsString('data-glpi-kb-can-comment="false"', $links);
     }
 
     public function testDropdownTicketCategoriesWithoutCategory(): void
