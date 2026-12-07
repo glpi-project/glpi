@@ -30,9 +30,6 @@
  * ---------------------------------------------------------------------
  */
 
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { JSDOM } from 'jsdom';
 import * as common from '/js/common.js';
 
 describe('Common', () => {
@@ -42,36 +39,6 @@ describe('Common', () => {
 
     afterEach(() => {
         window.AjaxMock.end();
-    });
-
-    it('schedules tooltip initialization on the document window', async () => {
-        const require = createRequire(import.meta.url);
-        const jquery_source = readFileSync(require.resolve('jquery'), 'utf8');
-        const common_source = readFileSync(require.resolve('../../js/common.js'), 'utf8');
-        const { window: tooltip_window } = new JSDOM('<button data-bs-toggle="tooltip"></button>', {
-            runScripts: 'outside-only',
-        });
-        const host_timeout = vi.fn();
-        const init_tooltip = vi.fn();
-
-        try {
-            tooltip_window.eval(jquery_source);
-            tooltip_window.bootstrap = {
-                Tooltip: class {
-                    constructor() {
-                        init_tooltip();
-                    }
-                },
-            };
-            // Model a test runner that exposes the host timer as the global setTimeout.
-            tooltip_window.Function('setTimeout', common_source)(host_timeout);
-            await new Promise((resolve) => tooltip_window.$(resolve));
-
-            expect(host_timeout).not.toHaveBeenCalled();
-            await vi.waitFor(() => expect(init_tooltip).toHaveBeenCalledOnce());
-        } finally {
-            tooltip_window.close();
-        }
     });
 
     it('markCheckboxes', async () => {
@@ -280,5 +247,57 @@ describe('Common', () => {
             </div>
         `;
         expect(common.tableToDetails('#sysinfo')).toBe("<details><summary>Section 1</summary><pre>\nSection 1 Content\n</pre></details><details><summary>Section 2</summary><pre>\nSection 2 Content\n</pre></details>");
+    });
+
+    it('initializes tooltips after DOM ready', async () => {
+        // Drain any pending initial tooltip timer from test bootstrap before mocking bootstrap.Tooltip.
+        await new Promise((resolve) => setTimeout(resolve, 60));
+
+        const original_bootstrap = window.bootstrap;
+        const init_tooltip = vi.fn();
+        document.body.innerHTML = '<button data-bs-toggle="tooltip"></button>';
+        window.bootstrap = {
+            Tooltip: class {
+                constructor() {
+                    init_tooltip();
+                }
+            },
+        };
+
+        try {
+            vi.resetModules();
+            await import('/js/common.js');
+
+            await vi.waitFor(() => expect(init_tooltip).toHaveBeenCalledOnce());
+        } finally {
+            window.bootstrap = original_bootstrap;
+        }
+    });
+
+    it('cancels pending tooltip initialization when the window closes', async () => {
+        const original_bootstrap = window.bootstrap;
+        const init_tooltip = vi.fn();
+        document.body.innerHTML = '<button data-bs-toggle="tooltip"></button>';
+        window.bootstrap = {
+            Tooltip: class {
+                constructor() {
+                    init_tooltip();
+                }
+            },
+        };
+
+        try {
+            vi.resetModules();
+            await import('/js/common.js');
+            await new Promise((resolve) => $(resolve));
+
+            // Keep this test last: closing the Vitest jsdom window stops timers and listeners for this file.
+            window.jsdom.window.close();
+            await new Promise((resolve) => setTimeout(resolve, 80));
+
+            expect(init_tooltip).not.toHaveBeenCalled();
+        } finally {
+            window.bootstrap = original_bootstrap;
+        }
     });
 });

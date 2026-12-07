@@ -1367,6 +1367,10 @@ function getAjaxCsrfToken() {
 // init tooltips
 $(
     function() {
+        if (typeof document === 'undefined') {
+            return;
+        }
+
         // Init uninitialized tooltips everytime an ajax query is completed.
         $(document).ajaxComplete(
             function() {
@@ -1374,8 +1378,10 @@ $(
             }
         );
 
-        // Use the document window so closing it cancels the pending tooltip initialization.
-        document.defaultView.setTimeout(initTooltips, 50);
+        // Read defaultView from Document.prototype because Vitest's jsdom environment
+        // overrides document.defaultView with an own property returning the Node global.
+        const default_view = Object.getOwnPropertyDescriptor(Document.prototype, 'defaultView')?.get?.call(document) ?? window;
+        default_view.setTimeout(initTooltips, 50);
     }
 );
 
