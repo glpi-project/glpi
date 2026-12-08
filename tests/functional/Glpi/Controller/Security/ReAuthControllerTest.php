@@ -35,6 +35,7 @@
 namespace tests\units\Glpi\Controller\Security;
 
 use Glpi\Controller\Security\ReAuthController;
+use Glpi\Exception\SessionExpiredException;
 use Glpi\Security\ReAuth\ReAuthManager;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\Glpi\Security\ReAuth\ReAuthTrait;
@@ -140,5 +141,37 @@ final class ReAuthControllerTest extends DbTestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringContainsString('/ReAuth/CAS', (string) $response->getContent());
         $this->assertArrayNotHasKey('glpi_reauth_until', $_SESSION);
+    }
+
+    /** A user with an expired password (session without profile) can display the prompt. */
+    public function testPromptAllowsExpiredPasswordSession(): void
+    {
+        // --- arrange : simulate the limited session of a user with an expired password ---
+        $this->login();
+        $_SESSION['glpi_password_expired'] = 1;
+        unset($_SESSION['glpiactiveprofile'], $_SESSION['glpiactive_entity']);
+        $controller = new ReAuthController($this->getReAuthManager());
+
+        // --- act ---
+        $response = $controller->prompt();
+
+        // --- assert : the prompt is rendered instead of rejecting the session ---
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertStringContainsString('/ReAuth/Verify', $response->getContent());
+    }
+
+    /** A session without profile is still rejected when the password is not expired. */
+    public function testPromptRejectsSessionWithoutProfile(): void
+    {
+        // --- arrange : session without profile, password not expired ---
+        $this->login();
+        unset($_SESSION['glpi_password_expired'], $_SESSION['glpiactiveprofile'], $_SESSION['glpiactive_entity']);
+        $controller = new ReAuthController($this->getReAuthManager());
+
+        // --- assert : the strict check is still applied ---
+        $this->expectException(SessionExpiredException::class);
+
+        // --- act ---
+        $controller->prompt();
     }
 }
