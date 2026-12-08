@@ -67,7 +67,11 @@ if ($parents_id > 0 && !empty($parents_itemtype) && is_a($parents_itemtype, Comm
     // Load parent item
     $parent = new $parents_itemtype();
     if (!$parent->getFromDB($parents_id)) {
-        throw new BadRequestHttpException("Unable to load parent item: $parents_itemtype $parents_id");
+        throw new BadRequestHttpException(sprintf(
+            "Unable to load parent item: %s %d",
+            $parent::class,
+            $parents_id,
+        ));
     }
     if (!$parent->can($parents_id, READ)) {
         throw new AccessDeniedHttpException();
@@ -79,12 +83,16 @@ if ($parents_id > 0 && !empty($parents_itemtype) && is_a($parents_itemtype, Comm
     // We can't render the twig template at this state for some cases (e.g. massive
     // actions: we don't have one but multiple items so it net possible to parse the
     // values yet).
+    $lang = Session::getLanguage();
+    if ($lang === null) {
+        throw new LogicException();
+    }
 
     $content = DropdownTranslation::getTranslatedValue(
         $template->getID(),
         $template::class,
         'content',
-        Session::getLanguage(),
+        $lang,
         $template->fields['content']
     );
     $template->fields['content'] = RichText::getSafeHtml($content);

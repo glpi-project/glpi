@@ -40,11 +40,17 @@ Html::header_nocache();
 
 $success = false;
 
+$user_id = Session::getLoginUserID();
+if (!is_int($user_id)) {
+    // Endpoint is for authenticated users only
+    throw new LogicException();
+}
+
 $user = new User();
 if (
     array_key_exists('itemtype', $_POST)
     && is_string($_POST['itemtype'])
-    && $user->getFromDB(Session::getLoginUserID())
+    && $user->getFromDB($user_id)
     && $user->toggleSavedSearchPin($_POST['itemtype'])
 ) {
     $success = true;

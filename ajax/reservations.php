@@ -34,6 +34,7 @@
  */
 
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\BadRequestHttpException;
 
 use function Safe\json_encode;
 
@@ -58,12 +59,26 @@ if ($_REQUEST["action"] == "get_resources") {
 }
 
 if (($_POST['action'] ?? null) === "update_event") {
+    if (
+        !isset($_POST['id'], $_POST['start'], $_POST['end'])
+        || !is_numeric($_POST['id'])
+        || !is_string($_POST['start'])
+        || !is_string($_POST['end'])
+    ) {
+        throw new BadRequestHttpException();
+    }
+    $id = (int) $_POST['id'];
+
     $reservation = new Reservation();
-    if (!$reservation->can($_REQUEST['id'], UPDATE)) {
+    if (!$reservation->can($id, UPDATE)) {
         throw new AccessDeniedHttpException();
     }
 
-    $result = Reservation::updateEvent($_REQUEST);
+    $result = Reservation::updateEvent([
+        'id'    => $id,
+        'start' => $_POST['start'],
+        'end'   => $_POST['end'],
+    ]);
     echo json_encode(['result' => $result]);
     return;
 }

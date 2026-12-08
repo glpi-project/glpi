@@ -35,6 +35,7 @@
 
 use Glpi\Debug\Profiler;
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\BadRequestHttpException;
 
 header("Content-Type: text/html; charset=UTF-8");
 Html::header_nocache();
@@ -63,29 +64,32 @@ if (isset($_GET['id']) && !empty($_GET['id'])) {
     $_GET['id'] = (int) $_GET['id'];
 }
 
-if ($item = getItemForItemtype($_GET['_itemtype'])) {
-    if ($item->get_item_to_display_tab) {
-        // No id if ruleCollection but check right
-        if ($item instanceof RuleCollection) {
-            if (!$item->canList()) {
-                throw new AccessDeniedHttpException();
-            }
-        } elseif (!isset($_GET["id"]) || $item->isNewID($_GET["id"])) {
-            if (!$item::canCreate()) {
-                throw new AccessDeniedHttpException();
-            }
-            // This call was initially triggered by a call to `$item->can($ID, CREATE, $input)`
-            // but checking the input at display time was blocking legitiame form displays (mainly for `CommonDBRelation`).
-            // This call should not be mandatory if `$this->initForm($ID, $options)` was made in every `showForm()`
-            // method, but it is not always true, including in plugins, and we cannot refactor this in a bugfixes version.
-            // Therefore, the current call prevent introducing `Undefined array key` warning when accessing `$this->fields`.
-            // FIXME: Try to move `initForm()` call outside the `showForm()` method in a future GLPI version.
-            if ($item instanceof CommonDBTM) {
-                $item->initObjectOnCreation($_GET);
-            }
-        } elseif (!$item->can($_GET["id"], READ)) {
+$item = getItemForItemtype($_GET['_itemtype']);
+if ($item === false) {
+    throw new BadRequestHttpException();
+}
+
+if ($item->get_item_to_display_tab) {
+    // No id if ruleCollection but check right
+    if ($item instanceof RuleCollection) {
+        if (!$item->canList()) {
             throw new AccessDeniedHttpException();
         }
+    } elseif (!isset($_GET["id"]) || $item->isNewID($_GET["id"])) {
+        if (!$item::canCreate()) {
+            throw new AccessDeniedHttpException();
+        }
+        // This call was initially triggered by a call to `$item->can($ID, CREATE, $input)`
+        // but checking the input at display time was blocking legitiame form displays (mainly for `CommonDBRelation`).
+        // This call should not be mandatory if `$this->initForm($ID, $options)` was made in every `showForm()`
+        // method, but it is not always true, including in plugins, and we cannot refactor this in a bugfixes version.
+        // Therefore, the current call prevent introducing `Undefined array key` warning when accessing `$this->fields`.
+        // FIXME: Try to move `initForm()` call outside the `showForm()` method in a future GLPI version.
+        if ($item instanceof CommonDBTM) {
+            $item->initObjectOnCreation($_GET);
+        }
+    } elseif (!$item->can($_GET["id"], READ)) {
+        throw new AccessDeniedHttpException();
     }
 }
 

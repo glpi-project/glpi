@@ -38,6 +38,7 @@ use Glpi\Dashboard\Grid;
 use Glpi\Debug\Profiler;
 use Glpi\Error\ErrorHandler;
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Exception\Http\UnprocessableEntityHttpException;
 
 use function Safe\json_decode;
@@ -254,8 +255,12 @@ switch ($_REQUEST['action']) {
             throw new AccessDeniedHttpException();
         }
 
-        $cards = $request_data['cards'];
+        $cards = $request_data['cards'] ?? [];
         unset($request_data['cards']);
+        if (!is_array($cards)) {
+            throw new BadRequestHttpException();
+        }
+
         $result = [];
         Profiler::getInstance()->start('Get cards HTML');
         foreach ($cards as $card) {
