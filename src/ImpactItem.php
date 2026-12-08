@@ -47,8 +47,9 @@ class ImpactItem extends CommonDBTM
      * @param CommonDBTM $item                The given item
      * @param bool       $create_if_missing   Should we create a new ImpactItem
      *                                        if none found ?
-     * @return ImpactItem|bool ImpactItem object or false if not found and
-     *                         creation is disabled
+     * @return ($create_if_missing is true ? ImpactItem : ImpactItem|false)
+     * ImpactItem object, or false if not found and creation is disabled
+     *
      */
     public static function findForItem(
         CommonDBTM $item,
@@ -81,7 +82,10 @@ class ImpactItem extends CommonDBTM
             return false;
         }
 
-        $impact_item->getFromDB($id);
+        if (!$impact_item->getFromDB($id)) {
+            throw new RuntimeException();
+        }
+
         return $impact_item;
     }
 

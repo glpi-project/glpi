@@ -52,11 +52,16 @@ if (!$template->can($template_id, READ)) {
     throw new AccessDeniedHttpException();
 }
 
+$lang = Session::getLanguage();
+if ($lang === null) {
+    throw new LogicException();
+}
+
 $template->fields['description'] = DropdownTranslation::getTranslatedValue(
     $template->getID(),
     $template::class,
     'description',
-    Session::getLanguage(),
+    $lang,
     $template->fields['description']
 );
 

@@ -33,6 +33,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\BadRequestHttpException;
+
 global $CFG_GLPI;
 
 // Send UTF8 Headers
@@ -164,6 +166,9 @@ if (
 
                 if (isset($_POST['with_dc_position'])) {
                     $item = getItemForItemtype($_POST['itemtype']);
+                    if ($item === false) {
+                        throw new BadRequestHttpException();
+                    }
 
                     //if item have a DC position (reload url to it's rack)
                     if (
