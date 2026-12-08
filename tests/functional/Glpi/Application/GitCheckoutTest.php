@@ -156,10 +156,10 @@ class GitCheckoutTest extends GLPITestCase
                 'repo' => [
                     '.git' => [
                         'HEAD'      => "ref: refs/heads/main\n",
-                        'refs'      => ['heads' => ['main' => self::OTHER_SHA1 . "\n", 'feature' => self::SHA1 . "\n"]],
+                        'refs'      => ['heads' => ['main' => self::SHA1 . "\n"]],
                         'worktrees' => [
                             'glpi' => [
-                                'HEAD'      => "ref: refs/heads/feature\n",
+                                'HEAD'      => "ref: refs/heads/main\n",
                                 'commondir' => "../..\n",
                             ],
                         ],
@@ -167,38 +167,6 @@ class GitCheckoutTest extends GLPITestCase
                 ],
                 'glpi' => [
                     '.git' => "gitdir: ../repo/.git/worktrees/glpi\n",
-                ],
-            ],
-            'is_git'    => true,
-            'expected'  => self::SHA1,
-        ];
-
-        yield 'linked worktree with a packed ref' => [
-            'structure' => [
-                'repo' => [
-                    '.git' => [
-                        'HEAD'        => "ref: refs/heads/main\n",
-                        'packed-refs' => self::SHA1 . " refs/heads/feature\n",
-                        'worktrees'   => [
-                            'glpi' => [
-                                'HEAD'      => "ref: refs/heads/feature\n",
-                                'commondir' => "../..\n",
-                            ],
-                        ],
-                    ],
-                ],
-                'glpi' => [
-                    '.git' => "gitdir: ../repo/.git/worktrees/glpi\n",
-                ],
-            ],
-            'is_git'    => true,
-            'expected'  => self::SHA1,
-        ];
-
-        yield 'git file pointing to a missing directory' => [
-            'structure' => [
-                'glpi' => [
-                    '.git' => "gitdir: ../missing/.git\n",
                 ],
             ],
             'is_git'    => true,

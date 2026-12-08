@@ -57,16 +57,14 @@ final class GitCheckout
 
     /**
      * Returns the commit hash currently checked out, or `null` if it cannot be determined
-     * (not a git checkout, unborn branch, unsupported ref storage, ...).
+     * (not a git checkout, linked worktree or submodule, unborn branch, unsupported ref storage, ...).
      */
     public static function getRevision(string $root_dir): ?string
     {
-        $git_dir = self::getGitDir($root_dir);
-        if ($git_dir === null) {
-            return null;
-        }
+        $git_dir = $root_dir . '/.git';
 
-        $head = self::readFile($git_dir . '/HEAD');
+        // In a linked worktree or a submodule, `.git` is a file: not supported.
+        $head = \is_dir($git_dir) ? self::readFile($git_dir . '/HEAD') : null;
         if ($head === null) {
             return null;
         }
@@ -81,22 +79,13 @@ final class GitCheckout
             return null;
         }
 
-        // In a linked worktree, the branches are stored in the main repository directory.
-        $common_dir = $git_dir;
-        $common_dir_pointer = self::readFile($git_dir . '/commondir');
-        if ($common_dir_pointer !== null) {
-            $common_dir = self::resolvePath($common_dir_pointer, $git_dir);
+        $hash = self::readFile($git_dir . '/' . $ref);
+        if ($hash !== null && self::isCommitHash($hash)) {
+            return $hash;
         }
 
-        foreach (\array_unique([$git_dir, $common_dir]) as $dir) {
-            $hash = self::readFile($dir . '/' . $ref);
-            if ($hash !== null && self::isCommitHash($hash)) {
-                return $hash;
-            }
-        }
-
-        // The ref may only exist in the packed refs file.
-        $packed_refs = self::readFile($common_dir . '/packed-refs');
+        // The ref may only exist in the packed refs file (e.g. after a `git gc`).
+        $packed_refs = self::readFile($git_dir . '/packed-refs');
         if ($packed_refs !== null) {
             foreach (\explode("\n", $packed_refs) as $line) {
                 $parts = \explode(' ', \trim($line), 2);
@@ -107,35 +96,6 @@ final class GitCheckout
         }
 
         return null;
-    }
-
-    /**
-     * Returns the path of the git directory of the checkout, if any.
-     */
-    private static function getGitDir(string $root_dir): ?string
-    {
-        $git_path = $root_dir . '/.git';
-
-        if (\is_dir($git_path)) {
-            return $git_path;
-        }
-
-        // Linked worktree or submodule: `.git` is a file containing `gitdir: <path>`.
-        $pointer = self::readFile($git_path);
-        if ($pointer === null || !\str_starts_with($pointer, 'gitdir: ')) {
-            return null;
-        }
-
-        $git_dir = self::resolvePath(\substr($pointer, 8), $root_dir);
-
-        return \is_dir($git_dir) ? $git_dir : null;
-    }
-
-    private static function resolvePath(string $path, string $base_dir): string
-    {
-        return \str_starts_with($path, '/') || \preg_match('/^[a-z]:[\\\\\/]/i', $path) === 1 // @phpstan-ignore theCodingMachineSafe.function (Safe not loaded at this point)
-            ? $path
-            : $base_dir . '/' . $path;
     }
 
     private static function isCommitHash(string $value): bool
