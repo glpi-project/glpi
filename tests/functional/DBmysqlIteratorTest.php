@@ -1099,7 +1099,7 @@ class DBmysqlIteratorTest extends DbTestCase
         $it = $DB->request(['FROM' => 'glpi_configs', 'WHERE' => ['context' => 'core']]);
         $this->assertGreaterThan(100, $it->numrows());
         $this->assertGreaterThan(100, count($it));
-        $this->assertTrue($it->numrows() == count($it));
+        $this->assertEquals(count($it), $it->numrows());
     }
 
     public function testAlias()

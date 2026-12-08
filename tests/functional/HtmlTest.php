@@ -258,7 +258,7 @@ class HtmlTest extends DbTestCase
     public function testGetMenuInfos()
     {
         $menu = Html::getMenuInfos();
-        $this->assertSame(8, count($menu));
+        $this->assertCount(8, $menu);
 
         $expected = [
             'assets',

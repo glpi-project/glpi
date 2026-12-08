@@ -117,7 +117,7 @@ class ReservationTest extends DbTestCase
             "entities_id" => 0,
         ]);
         $reservation = new \Reservation();
-        $this->assertEquals(0, count($reservation->find()));
+        $this->assertCount(0, $reservation->find());
 
         \Reservation::handleAddForm([
             "itemtype"  => "Computer",
@@ -138,7 +138,7 @@ class ReservationTest extends DbTestCase
             "users_id"  => getItemByTypeName('User', TU_USER, true),
             "comment"   => "",
         ]);
-        $this->assertEquals(5, count($reservation->find()));
+        $this->assertCount(5, $reservation->find());
     }
 
     /**

@@ -300,7 +300,7 @@ final class ITILFollowupFieldTest extends DbTestCase
         $ticket = $this->sendFormAndGetCreatedTicket($form, $answers);
 
         // Check ITILFollowup
-        $this->assertEquals(
+        $this->assertCount(
             countElementsInTable(
                 ITILFollowup::getTable(),
                 [
@@ -308,7 +308,7 @@ final class ITILFollowupFieldTest extends DbTestCase
                     'items_id' => $ticket->getID(),
                 ]
             ),
-            count($expected_itilfollowups)
+            $expected_itilfollowups
         );
 
         $itilfollowup  = new ITILFollowup();

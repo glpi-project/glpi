@@ -253,9 +253,9 @@ class ProfileTest extends DbTestCase
         foreach ($rights_iterator as $right) {
             $rights[$right['profiles_id']][$right['name']] = $right['rights'];
         }
-        $this->assertEquals(
+        $this->assertCount(
             count($rights[3]),
-            count($rights[$clone_profiles_id])
+            $rights[$clone_profiles_id]
         );
 
         foreach ($rights[3] as $right => $value) {

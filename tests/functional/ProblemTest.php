@@ -290,11 +290,11 @@ class ProblemTest extends DbTestCase
         $this->assertSame(1, $data['data']['totalcount']);
         $problem_with_so = $data['data']['rows'][0]['raw'];
         $this->assertEquals($problem_id, $problem_with_so['id']);
-        $this->assertTrue(array_key_exists('ITEM_Problem_72', $problem_with_so));
+        $this->assertArrayHasKey('ITEM_Problem_72', $problem_with_so);
         $this->assertEquals($last_followup_date, $problem_with_so['ITEM_Problem_72']);
-        $this->assertTrue(array_key_exists('ITEM_Problem_73', $problem_with_so));
+        $this->assertArrayHasKey('ITEM_Problem_73', $problem_with_so);
         $this->assertEquals($last_task_date, $problem_with_so['ITEM_Problem_73']);
-        $this->assertTrue(array_key_exists('ITEM_Problem_74', $problem_with_so));
+        $this->assertArrayHasKey('ITEM_Problem_74', $problem_with_so);
         $this->assertEquals($last_solution_date, $problem_with_so['ITEM_Problem_74']);
     }
 

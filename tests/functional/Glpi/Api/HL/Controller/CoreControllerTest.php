@@ -219,14 +219,14 @@ class CoreControllerTest extends HLAPITestCase
             'items_id_asset' => $computers_id_1,
             'itemtype_peripheral' => \Monitor::class,
             'items_id_peripheral' => $monitors_id,
-        ]) === true);
+        ]));
 
         $this->assertFalse($connection_item->getFromDBByCrit([
             'itemtype_asset' => \Computer::class,
             'items_id_asset' => $computers_id_2,
             'itemtype_peripheral' => \Monitor::class,
             'items_id_peripheral' => $monitors_id,
-        ]) === true);
+        ]));
     }
 
     public function testOAuthPasswordGrant()

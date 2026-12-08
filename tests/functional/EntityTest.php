@@ -1371,7 +1371,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(0, count($links));
+        $this->assertCount(0, $links);
 
         // Test 2: Use specific contract
         $res = $entity->update([
@@ -1390,7 +1390,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(1, count($links));
+        $this->assertCount(1, $links);
         $link = $links->current();
         $this->assertEquals($contracts_id_1, $link['id']);
 
@@ -1405,7 +1405,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(1, count($links));
+        $this->assertCount(1, $links);
         $link = $links->current();
         $this->assertEquals($contracts_id_2, $link['id']);
 
@@ -1426,7 +1426,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id_2));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(0, count($links));
+        $this->assertCount(0, $links);
 
         // Case 2: sub entity, expect contract 2
         $tickets_id = $ticket->add([
@@ -1438,7 +1438,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(1, count($links));
+        $this->assertCount(1, $links);
         $link = $links->current();
         $this->assertEquals($contracts_id_2, $link['id']);
 
@@ -1453,7 +1453,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(1, count($links));
+        $this->assertCount(1, $links);
         $link = $links->current();
         $this->assertEquals($contracts_id_1, $link['id']);
     }

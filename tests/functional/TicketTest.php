@@ -683,11 +683,11 @@ class TicketTest extends DbTestCase
         $this->assertSame(1, $data['data']['totalcount']);
         $ticket_with_so = $data['data']['rows'][0]['raw'];
         $this->assertEquals($ticket_id, $ticket_with_so['id']);
-        $this->assertTrue(array_key_exists('ITEM_Ticket_72', $ticket_with_so));
+        $this->assertArrayHasKey('ITEM_Ticket_72', $ticket_with_so);
         $this->assertEquals($last_followup_date, $ticket_with_so['ITEM_Ticket_72']);
-        $this->assertTrue(array_key_exists('ITEM_Ticket_73', $ticket_with_so));
+        $this->assertArrayHasKey('ITEM_Ticket_73', $ticket_with_so);
         $this->assertEquals($last_task_date, $ticket_with_so['ITEM_Ticket_73']);
-        $this->assertTrue(array_key_exists('ITEM_Ticket_74', $ticket_with_so));
+        $this->assertArrayHasKey('ITEM_Ticket_74', $ticket_with_so);
         $this->assertEquals($last_solution_date, $ticket_with_so['ITEM_Ticket_74']);
     }
 
@@ -6123,8 +6123,8 @@ HTML,
 
         // Ensure no survey has been created yet
         $ticket_satisfaction = new TicketSatisfaction();
-        $this->assertEquals(0, count($ticket_satisfaction->find(['tickets_id' => $root_ticket->getID()])));
-        $this->assertEquals(0, count($ticket_satisfaction->find(['tickets_id' => $child_1_ticket->getID()])));
+        $this->assertCount(0, $ticket_satisfaction->find(['tickets_id' => $root_ticket->getID()]));
+        $this->assertCount(0, $ticket_satisfaction->find(['tickets_id' => $child_1_ticket->getID()]));
 
         // Launch cron to create surveys
         CronTask::launch(
@@ -6135,8 +6135,8 @@ HTML,
 
         // Ensure survey has been created
         $ticket_satisfaction = new TicketSatisfaction();
-        $this->assertEquals(1, count($ticket_satisfaction->find(['tickets_id' => $root_ticket->getID()])));
-        $this->assertEquals(1, count($ticket_satisfaction->find(['tickets_id' => $child_1_ticket->getID()])));
+        $this->assertCount(1, $ticket_satisfaction->find(['tickets_id' => $root_ticket->getID()]));
+        $this->assertCount(1, $ticket_satisfaction->find(['tickets_id' => $child_1_ticket->getID()]));
 
         // Check `max_closedate` values in DB
         $expected_db_values = [

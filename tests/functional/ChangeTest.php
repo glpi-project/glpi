@@ -415,11 +415,11 @@ class ChangeTest extends DbTestCase
         $this->assertSame(1, $data['data']['totalcount']);
         $change_with_so = $data['data']['rows'][0]['raw'];
         $this->assertEquals($change_id, $change_with_so['id']);
-        $this->assertTrue(array_key_exists('ITEM_Change_72', $change_with_so));
+        $this->assertArrayHasKey('ITEM_Change_72', $change_with_so);
         $this->assertEquals($last_followup_date, $change_with_so['ITEM_Change_72']);
-        $this->assertTrue(array_key_exists('ITEM_Change_73', $change_with_so));
+        $this->assertArrayHasKey('ITEM_Change_73', $change_with_so);
         $this->assertEquals($last_task_date, $change_with_so['ITEM_Change_73']);
-        $this->assertTrue(array_key_exists('ITEM_Change_74', $change_with_so));
+        $this->assertArrayHasKey('ITEM_Change_74', $change_with_so);
         $this->assertEquals($last_solution_date, $change_with_so['ITEM_Change_74']);
     }
 
@@ -895,9 +895,9 @@ class ChangeTest extends DbTestCase
 
         // Ensure no survey has been created yet
         $change_satisfaction = new \ChangeSatisfaction();
-        $this->assertEquals(0, count($change_satisfaction->find(['changes_id' => $root_change->getID()])));
-        $this->assertEquals(0, count($change_satisfaction->find(['changes_id' => $child_1_change->getID()])));
-        $this->assertEquals(0, count($change_satisfaction->find(['changes_id' => $child_2_change->getID()])));
+        $this->assertCount(0, $change_satisfaction->find(['changes_id' => $root_change->getID()]));
+        $this->assertCount(0, $change_satisfaction->find(['changes_id' => $child_1_change->getID()]));
+        $this->assertCount(0, $change_satisfaction->find(['changes_id' => $child_2_change->getID()]));
 
         // Launch cron to create surveys
         \CronTask::launch(
@@ -907,9 +907,9 @@ class ChangeTest extends DbTestCase
         );
 
         // Ensure survey has been created
-        $this->assertEquals(1, count($change_satisfaction->find(['changes_id' => $root_change->getID()])));
-        $this->assertEquals(1, count($change_satisfaction->find(['changes_id' => $child_1_change->getID()])));
-        $this->assertEquals(1, count($change_satisfaction->find(['changes_id' => $child_2_change->getID()])));
+        $this->assertCount(1, $change_satisfaction->find(['changes_id' => $root_change->getID()]));
+        $this->assertCount(1, $change_satisfaction->find(['changes_id' => $child_1_change->getID()]));
+        $this->assertCount(1, $change_satisfaction->find(['changes_id' => $child_2_change->getID()]));
 
         // Check `max_closedate` values in DB
         $expected_db_values = [

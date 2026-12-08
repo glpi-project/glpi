@@ -907,7 +907,7 @@ class MailCollectorTest extends DbTestCase
             ],
         ];
         $iterator = $DB->request(['FROM' => \NotImportedEmail::getTable()]);
-        $this->assertEquals(count($not_imported_specs), count($iterator));
+        $this->assertCount(count($not_imported_specs), $iterator);
 
         $not_imported_values = [];
         foreach ($iterator as $data) {
@@ -1168,7 +1168,7 @@ HTML,
             sort($names);
             sort($actor_specs['tickets_names']);
             $this->assertSame($actor_specs['tickets_names'], $names);
-            $this->assertSame(count($actor_specs['tickets_names']), count($iterator));
+            $this->assertCount(count($actor_specs['tickets_names']), $iterator);
         }
 
         // Check creation of expected documents
@@ -1219,7 +1219,7 @@ HTML,
         ksort($expected_docs);
         $this->assertSame($expected_docs, $filenames);
 
-        $this->assertSame(count($expected_docs), count($iterator));
+        $this->assertCount(count($expected_docs), $iterator);
 
         // Check creation of expected followups
         $expected_followups = [

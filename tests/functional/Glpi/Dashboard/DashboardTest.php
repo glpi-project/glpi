@@ -184,7 +184,7 @@ class DashboardTest extends DbTestCase
 
         $this->assertCount($num_clones, $unique_keys);
 
-        $this->assertEquals(count($keys), count($unique_keys));
+        $this->assertCount(count($keys), $unique_keys);
     }
 
 

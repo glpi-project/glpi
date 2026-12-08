@@ -364,9 +364,9 @@ class ImpactTest extends DbTestCase
         ];
 
         // Before deletion
-        $this->assertEquals(4, count($DB->request($relations_to_computer2_query)));
-        $this->assertEquals(1, count($DB->request($impact_item_computer2_query)));
-        $this->assertEquals(2, count($DB->request($compound01_members_query)));
+        $this->assertCount(4, $DB->request($relations_to_computer2_query));
+        $this->assertCount(1, $DB->request($impact_item_computer2_query));
+        $this->assertCount(2, $DB->request($compound01_members_query));
         $this->assertTrue($compound_em->getFromDB($compound01_id));
 
         // Delete pc02
@@ -375,9 +375,9 @@ class ImpactTest extends DbTestCase
         );
 
         // After deletion
-        $this->assertEquals(0, count($DB->request($relations_to_computer2_query)));
-        $this->assertEquals(0, count($DB->request($impact_item_computer2_query)));
-        $this->assertEquals(0, count($DB->request($compound01_members_query)));
+        $this->assertCount(0, $DB->request($relations_to_computer2_query));
+        $this->assertCount(0, $DB->request($impact_item_computer2_query));
+        $this->assertCount(0, $DB->request($compound01_members_query));
         $this->assertFalse($compound_em->getFromDB($compound01_id));
     }
 
