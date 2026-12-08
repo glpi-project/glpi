@@ -48,6 +48,7 @@ use Glpi\Event;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
+use Glpi\Toolbox\Filesystem;
 use Glpi\UI\ThemeManager;
 use Group;
 use Planning;
@@ -1357,8 +1358,10 @@ EOT,
     private function getUserPictureResponse(Request $request, string $username, ?string $picture_path): Response
     {
         if ($picture_path !== null) {
-            $picture_path = GLPI_PICTURE_DIR . '/' . $picture_path;
-        } else {
+            $picture_path = Filesystem::getPathIfInsideDirectory($picture_path, GLPI_PICTURE_DIR);
+        }
+
+        if ($picture_path === null) {
             $picture_path = GLPI_ROOT . '/public/pics/picture.png';
         }
         return $this->downloadFile($request, $picture_path, $username);
