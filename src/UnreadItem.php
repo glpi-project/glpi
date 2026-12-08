@@ -205,6 +205,39 @@ class UnreadItem extends CommonDBChild
             }
         }
 
+        if ((int) ($item->fields['is_private'] ?? 0) === 1 && $users_ids !== []) {
+            if ($item instanceof CommonITILTask) {
+                $rightname = CommonITILTask::$rightname;
+                $right = CommonITILTask::SEEPRIVATE;
+            } elseif ($item instanceof Document_Item) {
+                $rightname = Document::$rightname;
+                $right = Document_Item::SEEPRIVATE;
+            } else {
+                $rightname = ITILFollowup::$rightname;
+                $right = ITILFollowup::SEEPRIVATE;
+            }
+
+            $iterator = $DB->request([
+                'SELECT'     => Profile_User::getTableField('users_id'),
+                'DISTINCT'   => true,
+                'FROM'       => Profile_User::getTable(),
+                'INNER JOIN' => [
+                    ProfileRight::getTable() => [
+                        'ON' => [
+                            ProfileRight::getTable() => 'profiles_id',
+                            Profile_User::getTable() => 'profiles_id',
+                        ],
+                    ],
+                ],
+                'WHERE'      => [
+                    Profile_User::getTableField('users_id') => $users_ids,
+                    ProfileRight::getTableField('name')     => $rightname,
+                    ProfileRight::getTableField('rights')   => ['&', $right],
+                ] + getEntitiesRestrictCriteria(Profile_User::getTable(), 'entities_id', $parent->fields['entities_id'], true),
+            ]);
+            $users_ids = array_column(iterator_to_array($iterator, false), 'users_id');
+        }
+
         // The author may be stored as 0 (unknown), which must not remove the collective item of global mode
         $excluded_ids = [Session::getLoginUserID()];
         if ($author_id > 0) {

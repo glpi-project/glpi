@@ -344,6 +344,49 @@ class UnreadItemTest extends DbTestCase
         );
     }
 
+    public static function privateItemsProvider(): iterable
+    {
+        yield 'followup' => [ITILFollowup::class];
+        yield 'ticket task' => [TicketTask::class];
+        yield 'document' => [Document_Item::class];
+    }
+
+    /**
+     * @param class-string<CommonDBTM> $item_class
+     */
+    #[DataProvider('privateItemsProvider')]
+    public function testPrivateItemOnlyNotifiesUsersAllowedToSeeIt(string $item_class): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_PER_USER, self::ALL_ACTOR_TYPES);
+        $ticket = $this->createTicketWithActors();
+
+        // The form posts every value as a string
+        $item = $this->createPrivateItem($item_class, $ticket, '1');
+        $this->assertSame(
+            [$this->getUserId('tech')],
+            array_column($this->getUnreadItems($item), 'users_id'),
+            'Only the technician profile is allowed to see private items, not the self-service requester nor the observer'
+        );
+
+        $item = $this->createPrivateItem($item_class, $ticket, '0');
+        $this->assertEqualsCanonicalizing(
+            [$this->getUserId('post-only'), $this->getUserId('tech'), $this->getUserId('normal')],
+            array_column($this->getUnreadItems($item), 'users_id'),
+            'Public items notify every actor'
+        );
+    }
+
+    public function testPrivateItemInGlobalModeFromCentralCreatesNothing(): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_GLOBAL, []);
+
+        $followup = $this->createPrivateItem(ITILFollowup::class, $this->createTicketWithActors(), '1');
+
+        $this->assertSame([], $this->getUnreadItems($followup));
+    }
+
     public static function timelineItemsProvider(): iterable
     {
         yield 'ticket task' => [Ticket::class, TicketTask::class, ['content' => 'Task']];
@@ -515,6 +558,34 @@ class UnreadItemTest extends DbTestCase
             '_users_id_assign'    => $this->getUserId('tech'),
             '_users_id_observer'  => $this->getUserId('normal'),
         ]);
+    }
+
+    /**
+     * @param class-string<CommonDBTM> $item_class
+     */
+    private function createPrivateItem(string $item_class, Ticket $ticket, string $is_private): CommonDBTM
+    {
+        $input = match ($item_class) {
+            ITILFollowup::class => [
+                'itemtype' => Ticket::class,
+                'items_id' => $ticket->getID(),
+                'content'  => 'Followup',
+            ],
+            TicketTask::class => [
+                'tickets_id' => $ticket->getID(),
+                'content'    => 'Task',
+            ],
+            Document_Item::class => [
+                'documents_id' => $this->createItem(Document::class, [
+                    'name'        => 'Document',
+                    'entities_id' => $this->getTestRootEntity(true),
+                ])->getID(),
+                'itemtype'     => Ticket::class,
+                'items_id'     => $ticket->getID(),
+            ],
+        };
+
+        return $this->createItem($item_class, $input + ['is_private' => $is_private]);
     }
 
     private function getUserId(string $name): int
