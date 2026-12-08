@@ -81,7 +81,7 @@ class TemplateRenderer
             // `@my_plugin/path/to/template.html.twig` where `my_plugin` is the plugin key and `path/to/template.html.twig`
             // is the path of the template inside the `/templates` directory of the plugin.
             $plugin_tpl_dir = Plugin::getPhpDir($plugin_key) . '/templates';
-            if (\is_dir($plugin_tpl_dir) && \is_readable($plugin_tpl_dir)) {
+            if (\is_dir($plugin_tpl_dir)) {
                 $loader->addPath($plugin_tpl_dir, $plugin_key);
             }
         }
