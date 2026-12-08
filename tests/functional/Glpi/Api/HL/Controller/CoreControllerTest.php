@@ -214,14 +214,14 @@ class CoreControllerTest extends HLAPITestCase
         $this->assertEquals($entities_id_2, $computer->fields['entities_id']);
 
         // Verify computer 1 has a monitor connection, and computer 2 doesn't
-        $this->assertSame(true, $connection_item->getFromDBByCrit([
+        $this->assertTrue($connection_item->getFromDBByCrit([
             'itemtype_asset' => \Computer::class,
             'items_id_asset' => $computers_id_1,
             'itemtype_peripheral' => \Monitor::class,
             'items_id_peripheral' => $monitors_id,
         ]));
 
-        $this->assertNotSame(true, $connection_item->getFromDBByCrit([
+        $this->assertFalse($connection_item->getFromDBByCrit([
             'itemtype_asset' => \Computer::class,
             'items_id_asset' => $computers_id_2,
             'itemtype_peripheral' => \Monitor::class,
