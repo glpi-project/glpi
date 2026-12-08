@@ -1550,7 +1550,12 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
     /**
      * Print out (html) show item : question and answer
      *
-     * @param array $options Array of options
+     * @param array $options Array of options:
+     *                       - display (bool): echo the HTML (true) or return it (false);
+     *                       - mode (string): "view", "edit" or "add";
+     *                       - read_only (bool): hide edition controls, actions menu and
+     *                         comments, for an article embedded in another page
+     *                         (e.g. FAQ help of a dropdown).
      *
      * @return bool|string
      **/
@@ -1563,8 +1568,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         }
 
         $default_options = [
-            'display' => true,
-            'mode' => "view",
+            'display'   => true,
+            'mode'      => "view",
+            'read_only' => false,
         ];
         $options = array_merge($default_options, $options);
         $mode = $options['mode'];
@@ -1581,7 +1587,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         ];
 
         if ($mode === "edit" || $mode === "view") {
-            $can_update = $this->can($this->fields['id'], UPDATE);
+            // An embedded article must not render edition controls: they would be
+            // submitted with the form of the host page.
+            $can_update = !$options['read_only'] && $this->can($this->fields['id'], UPDATE);
 
             // The title is edited in place, and its save writes the original name.
             if (!$can_update) {
@@ -1645,8 +1653,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             $params['begin_date'] = $this->fields['begin_date'];
             $params['end_date']   = $this->fields['end_date'];
 
-            // Comments
-            $can_comment = $this->canComment();
+            // Comments are hidden for the same reason as edition controls: the
+            // comments panel would add its fields to the form of the host page.
+            $can_comment = !$options['read_only'] && $this->canComment();
             $params['can_comment']    = $can_comment;
             $params['comments_count'] = $can_comment ? countElementsInTable(KnowbaseItem_Comment::getTable(), [
                 'knowbaseitems_id' => $this->fields['id'],
@@ -1656,7 +1665,7 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
                 : [];
 
             // Add actions
-            $params['actions'] = $this->getEditorActions();
+            $params['actions'] = $options['read_only'] ? [] : $this->getEditorActions();
 
             // Public sharing state (for the header "Share" button)
             $params['is_published'] = (new ShareTokenManager())
