@@ -5666,7 +5666,7 @@ class CommonDBTM extends CommonGLPI
                 $current_filename = $doc->fields['filepath'] !== null
                     ? Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR)
                     : null;
-                if ($current_filename !== null) {
+                if ($current_filename === null) {
                     $input2 = [
                         'id'                      => $docID,
                         '_only_if_upload_succeed' => 1,
