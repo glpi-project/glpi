@@ -54,6 +54,8 @@
    {# prevent robots to index GLPI instances #}
    <meta name="robots" content="noindex, nofollow" />
 
+    <meta property="csp-nonce" nonce="{{ csp_nonce() }}" />
+
     {# Custom header tags #}
     {% for header_tag in custom_header_tags|merge(get_plugins_header_tags(is_anonymous_page|default(false))) %}
         <{{ header_tag.tag }} {% for key, value in header_tag.properties %}{{ key }}="{{ value }}" {% endfor %}/>
