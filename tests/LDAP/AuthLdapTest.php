@@ -3670,4 +3670,36 @@ class AuthLdapTest extends DbTestCase
         $this->assertStringContainsString('!VERS-TLS1.0', $result);
         $this->assertStringContainsString('!VERS-TLS1.1', $result);
     }
+
+    public function testGetTlsCipherSuitePreservesBasePolicy(): void
+    {
+        $this->assertSame(
+            'SECURE256:!VERS-TLS1.0:!VERS-TLS1.1',
+            AuthLDAP::getTlsCipherSuite('', 'SECURE256')
+        );
+        $this->assertSame(
+            'SECURE256:+VERS-TLS1.2:!VERS-TLS1.3:!VERS-TLS1.0:!VERS-TLS1.1',
+            AuthLDAP::getTlsCipherSuite('1.2', 'SECURE256')
+        );
+    }
+
+    public function testGetTlsVersionOptions(): void
+    {
+        $this->assertSame(
+            [LDAP_OPT_X_TLS_CIPHER_SUITE => 'SECURE256:!VERS-TLS1.0:!VERS-TLS1.1'],
+            AuthLDAP::getTlsVersionOptions('GnuTLS', '', 'SECURE256')
+        );
+        $this->assertSame(
+            [LDAP_OPT_X_TLS_CIPHER_SUITE => 'NORMAL:!VERS-TLS1.0:!VERS-TLS1.1'],
+            AuthLDAP::getTlsVersionOptions('GnuTLS', '', '')
+        );
+        $this->assertSame([], AuthLDAP::getTlsVersionOptions('', '1.2'));
+
+        if (!defined('LDAP_OPT_X_TLS_PROTOCOL_MIN')) {
+            $this->markTestSkipped('LDAP_OPT_X_TLS_PROTOCOL_MIN is not available.');
+        }
+        $min = constant('LDAP_OPT_X_TLS_PROTOCOL_MIN');
+        $this->assertSame([$min => 0x0303], AuthLDAP::getTlsVersionOptions('OpenSSL', ''));
+        $this->assertSame([$min => 0x0304], AuthLDAP::getTlsVersionOptions('OpenSSL', '1.3'));
+    }
 }
