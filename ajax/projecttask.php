@@ -45,6 +45,10 @@ use function Safe\json_encode;
 header("Content-Type: application/json; charset=UTF-8");
 Html::header_nocache();
 
+if (!ProjectTask::canCreate() && !ProjectTask::canUpdate()) {
+    throw new AccessDeniedHttpException();
+}
+
 $template_id = $_POST['projecttasktemplates_id'] ?? 0;
 
 $template = new ProjectTaskTemplate();
