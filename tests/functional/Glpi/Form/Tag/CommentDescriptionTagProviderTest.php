@@ -107,6 +107,26 @@ final class CommentDescriptionTagProviderTest extends DbTestCase
         ], array_values($tags));
     }
 
+    public function testGetTagsWithNullDescription(): void
+    {
+        global $DB;
+
+        $builder = new FormBuilder();
+        $builder->addComment("Empty comment title", "");
+        $form = $this->createForm($builder);
+        $comment_id = $this->getCommentId($form, 'Empty comment title');
+        $DB->update(Comment::getTable(), ['description' => null], ['id' => $comment_id]);
+
+        // Reload the form so its comments are read again from the database
+        $this->checkTestGetTags(Form::getById($form->getID()), [
+            new Tag(
+                label: 'Comment description: ',
+                value: $comment_id,
+                provider: new CommentDescriptionTagProvider(),
+            ),
+        ]);
+    }
+
     private function checkTestGetTags(Form $form, array $expected): void
     {
         $tagProvider = new CommentDescriptionTagProvider();

@@ -99,7 +99,7 @@ final class CommentDescriptionTagProvider implements TagProviderInterface, TagWi
         // Description is rich text: use its plain text version as label (not truncated, as tags are filtered on it).
         // Line breaks and block ends are replaced by spaces to keep words apart.
         $description = RichText::getTextFromHtml(
-            preg_replace('/<br\s*\/?>|<\/(?:p|div|li|h[1-6]|td|th|tr|blockquote)>/i', ' ', $comment->fields['description']),
+            preg_replace('/<br\s*\/?>|<\/(?:p|div|li|h[1-6]|td|th|tr|blockquote)>/i', ' ', $comment->fields['description'] ?? ''),
             keep_presentation: false
         );
 
