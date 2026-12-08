@@ -411,7 +411,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             : null;
 
         if ($file === null) {
-            throw new AccessDeniedHttpException();
+            throw new NotFoundHttpException();
         }
 
         return Toolbox::getFileAsResponse($file, $this->fields['filename'], $this->fields['mime']);
