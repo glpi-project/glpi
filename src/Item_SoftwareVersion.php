@@ -1046,7 +1046,7 @@ class Item_SoftwareVersion extends CommonDBRelation
             echo "</div>";
             echo "<div class='col-auto'>";
             echo "<button type='submit' name='add' class='btn btn-primary ms-1'>";
-            echo "<i class='ti ti-link'></i>" . _sx('button', 'Install');
+            echo "<i class='ti ti-link'></i><span>" . _sx('button', 'Install') . "</span>";
             echo "</button>";
             echo "</div>";
             echo "</div>"; // d-flex
@@ -1258,7 +1258,7 @@ class Item_SoftwareVersion extends CommonDBRelation
             echo "</div>";
             echo "<div class='col-auto'>";
             echo "<button type='submit' name='add' class='btn btn-primary ms-1'>";
-            echo "<i class='ti ti-link'></i>" . _sx('button', 'Add');
+            echo "<i class='ti ti-link'></i><span>" . _sx('button', 'Add') . "</span>";
             echo "</button>";
             echo "</div>";
             echo "</div>"; // d-flex
