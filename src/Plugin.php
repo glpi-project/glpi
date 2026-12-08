@@ -585,17 +585,13 @@ class Plugin extends CommonDBTM
             }
             $locales_dir = "$base_dir/$plugin_key/locales/";
             $trytoload_lang = LanguageRegistry::tryGet($trytoload);
-            $default_lang = !empty($CFG_GLPI["language"]) ? LanguageRegistry::tryGet($CFG_GLPI["language"]) : null;
+            // Same fallback rule as core translations (see `Session::loadLanguage()`):
+            // use the requested locale catalog, or fall back to `en_GB`.
             if (
                 $trytoload_lang !== null
                 && file_exists($locales_dir . $trytoload_lang->mo_file)
             ) {
                 $mofile = $locales_dir . $trytoload_lang->mo_file;
-            } elseif (
-                $default_lang !== null
-                && file_exists($locales_dir . $default_lang->mo_file)
-            ) {
-                $mofile = $locales_dir . $default_lang->mo_file;
             } elseif (file_exists($locales_dir . "en_GB.mo")) {
                 $mofile = $locales_dir . "en_GB.mo";
             }
