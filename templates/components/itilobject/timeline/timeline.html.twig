@@ -153,12 +153,6 @@
                     {% set avatar_rand = random() %}
                     {# log entries have no users_id #}
                     {% if entry_user is not null %}
-                        {% set user_fields = entry_user.fields %}
-                        {% set user_fields = user_fields|merge({user_name: entry_user.getFriendlyName()}) %}
-                        {% set user_fields = user_fields|merge({email: entry_user.getDefaultEmail()}) %}
-                        {% if has_profile_right('user', constant('READ')) %}
-                            {% set user_fields = user_fields|merge({login: entry_user.fields['name']}) %}
-                        {% endif %}
                         <span id="timeline-avatar{{ avatar_rand }}">
                      {{ include('components/user/picture.html.twig', {
                          'users_id': users_id,
@@ -166,7 +160,11 @@
                          'enable_anonymization': anonym_user
                      }, with_context = false) }}
                   </span>
-                        {% if not anonym_user and entry_user.canView() %}
+                        {% if not anonym_user and entry_user.can(entry_user.getID(), constant('READ')) %}
+                            {% set user_fields = entry_user.fields %}
+                            {% set user_fields = user_fields|merge({user_name: entry_user.getFriendlyName()}) %}
+                            {% set user_fields = user_fields|merge({email: entry_user.getDefaultEmail()}) %}
+                            {% set user_fields = user_fields|merge({login: entry_user.fields['name']}) %}
                             {% do call('Html::showToolTip', [
                                 include('components/user/info_card.html.twig', {
                                     'user': user_fields,
