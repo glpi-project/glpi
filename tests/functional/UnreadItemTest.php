@@ -47,11 +47,15 @@ use Document;
 use Document_Item;
 use Entity;
 use Glpi\Tests\DbTestCase;
+use Group;
+use Group_User;
 use ITILFollowup;
 use ITILSolution;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
 use ProblemTask;
+use Profile;
+use ProfileRight;
 use Session;
 use Ticket;
 use TicketTask;
@@ -374,6 +378,67 @@ class UnreadItemTest extends DbTestCase
             [$this->getUserId('post-only'), $this->getUserId('tech'), $this->getUserId('normal')],
             array_column($this->getUnreadItems($item), 'users_id'),
             'Public items notify every actor'
+        );
+    }
+
+    public function testPrivateTaskNotifiesItsTechnicianAndAllowedGroupMembers(): void
+    {
+        global $DB;
+
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_PER_USER, self::ALL_ACTOR_TYPES);
+        $ticket = $this->createTicketWithActors();
+        $normal_id = $this->getUserId('normal');
+
+        // The observer profile of "normal" only sees public tasks
+        $task = $this->createItem(TicketTask::class, [
+            'tickets_id'    => $ticket->getID(),
+            'content'       => 'Task assigned to normal',
+            'is_private'    => '1',
+            'users_id_tech' => (string) $normal_id,
+        ]);
+        $this->assertEqualsCanonicalizing(
+            [$this->getUserId('tech'), $normal_id],
+            array_column($this->getUnreadItems($task), 'users_id'),
+            'The technician of a private task can see it'
+        );
+
+        $group = $this->createItem(Group::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem(Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $normal_id,
+        ]);
+        $task = $this->createItem(TicketTask::class, [
+            'tickets_id'     => $ticket->getID(),
+            'content'        => 'Task assigned to the group of normal',
+            'is_private'     => '1',
+            'groups_id_tech' => (string) $group->getID(),
+        ]);
+        $this->assertSame(
+            [$this->getUserId('tech')],
+            array_column($this->getUnreadItems($task), 'users_id'),
+            'A group member needs the right to see the private tasks of its groups'
+        );
+
+        $DB->update(ProfileRight::getTable(), [
+            'rights' => CommonITILTask::SEEPUBLIC | CommonITILTask::SEEPRIVATEGROUPS,
+        ], [
+            'profiles_id' => getItemByTypeName(Profile::class, 'Observer', true),
+            'name'        => CommonITILTask::$rightname,
+        ]);
+        $task = $this->createItem(TicketTask::class, [
+            'tickets_id'     => $ticket->getID(),
+            'content'        => 'Task assigned to the group of normal',
+            'is_private'     => '1',
+            'groups_id_tech' => (string) $group->getID(),
+        ]);
+        $this->assertEqualsCanonicalizing(
+            [$this->getUserId('tech'), $normal_id],
+            array_column($this->getUnreadItems($task), 'users_id'),
+            'A group member allowed to see the private tasks of its groups can see it'
         );
     }
 

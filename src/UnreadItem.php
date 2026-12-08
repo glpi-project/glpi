@@ -217,25 +217,28 @@ class UnreadItem extends CommonDBChild
                 $right = ITILFollowup::SEEPRIVATE;
             }
 
-            $iterator = $DB->request([
-                'SELECT'     => Profile_User::getTableField('users_id'),
-                'DISTINCT'   => true,
-                'FROM'       => Profile_User::getTable(),
-                'INNER JOIN' => [
-                    ProfileRight::getTable() => [
-                        'ON' => [
-                            ProfileRight::getTable() => 'profiles_id',
-                            Profile_User::getTable() => 'profiles_id',
-                        ],
-                    ],
-                ],
-                'WHERE'      => [
-                    Profile_User::getTableField('users_id') => $users_ids,
-                    ProfileRight::getTableField('name')     => $rightname,
-                    ProfileRight::getTableField('rights')   => ['&', $right],
-                ] + getEntitiesRestrictCriteria(Profile_User::getTable(), 'entities_id', $parent->fields['entities_id'], true),
-            ]);
-            $users_ids = array_column(iterator_to_array($iterator, false), 'users_id');
+            $entities_id = (int) $parent->fields['entities_id'];
+            $allowed_ids = self::filterUsersWithRight($users_ids, $rightname, $right, $entities_id);
+
+            if ($item instanceof CommonITILTask) {
+                $tech_id = (int) ($item->fields['users_id_tech'] ?? 0);
+                if (in_array($tech_id, $users_ids, true)) {
+                    $allowed_ids[] = $tech_id;
+                }
+
+                $groups_id = (int) ($item->fields['groups_id_tech'] ?? 0);
+                if ($groups_id > 0) {
+                    $members_ids = array_intersect($users_ids, array_column(Group_User::getGroupUsers($groups_id), 'id'));
+                    if ($members_ids !== []) {
+                        array_push(
+                            $allowed_ids,
+                            ...self::filterUsersWithRight(array_values($members_ids), $rightname, CommonITILTask::SEEPRIVATEGROUPS, $entities_id)
+                        );
+                    }
+                }
+            }
+
+            $users_ids = array_unique($allowed_ids);
         }
 
         // The author may be stored as 0 (unknown), which must not remove the collective item of global mode
@@ -263,5 +266,36 @@ class UnreadItem extends CommonDBChild
                 ['i', 's', 'i', 's', 'i', 's']
             );
         }
+    }
+
+    /**
+     * Keep the users having a profile with the given right in the entity or a recursive parent
+     * @param int[] $users_ids
+     * @return int[]
+     */
+    private static function filterUsersWithRight(array $users_ids, string $rightname, int $right, int $entities_id): array
+    {
+        global $DB;
+
+        $iterator = $DB->request([
+            'SELECT'     => Profile_User::getTableField('users_id'),
+            'DISTINCT'   => true,
+            'FROM'       => Profile_User::getTable(),
+            'INNER JOIN' => [
+                ProfileRight::getTable() => [
+                    'ON' => [
+                        ProfileRight::getTable() => 'profiles_id',
+                        Profile_User::getTable() => 'profiles_id',
+                    ],
+                ],
+            ],
+            'WHERE'      => [
+                Profile_User::getTableField('users_id') => $users_ids,
+                ProfileRight::getTableField('name')     => $rightname,
+                ProfileRight::getTableField('rights')   => ['&', $right],
+            ] + getEntitiesRestrictCriteria(Profile_User::getTable(), 'entities_id', $entities_id, true),
+        ]);
+
+        return array_column(iterator_to_array($iterator, false), 'users_id');
     }
 }
