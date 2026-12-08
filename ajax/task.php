@@ -45,7 +45,9 @@ use function Safe\json_encode;
 header("Content-Type: application/json; charset=UTF-8");
 Html::header_nocache();
 
-Session::checkCentralAccess();
+if (!CommonITILTask::canCreate() && !CommonITILTask::canUpdate()) {
+    throw new AccessDeniedHttpException();
+}
 
 // Mandatory parameter: tasktemplates_id
 $tasktemplates_id = $_POST['tasktemplates_id'] ?? null;

@@ -42,7 +42,9 @@ use function Safe\json_encode;
 header("Content-Type: application/json; charset=UTF-8");
 Html::header_nocache();
 
-Session::checkCentralAccess();
+if (!ITILSolution::canCreate() && !ITILSolution::canUpdate()) {
+    throw new AccessDeniedHttpException();
+}
 
 // Mandatory parameter: solutiontemplates_id
 $solutiontemplates_id = $_POST['solutiontemplates_id'] ?? null;

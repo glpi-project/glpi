@@ -45,8 +45,6 @@ use function Safe\json_encode;
 header("Content-Type: application/json; charset=UTF-8");
 Html::header_nocache();
 
-Session::checkCentralAccess();
-
 // Mandatory parameter: validationtemplates_id
 $validationtemplates_id = $_POST['validationtemplates_id'] ?? null;
 if ($validationtemplates_id === null) {
@@ -69,6 +67,11 @@ if (!$parents_id) {
 $parents_itemtype = $_POST['itemtype'] ?? '';
 if (empty($parents_itemtype) || !is_subclass_of($parents_itemtype, CommonITILObject::class)) {
     throw new BadRequestHttpException("Missing or invalid parameter: 'itemtype'");
+}
+
+$validation_class = $parents_itemtype::getValidationClassName();
+if ($validation_class === null || (!$validation_class::canCreate() && !$validation_class::canUpdate())) {
+    throw new AccessDeniedHttpException();
 }
 
 // Load validation template
