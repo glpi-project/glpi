@@ -2202,6 +2202,7 @@ TWIG, $twig_params);
         if (
             !$revision->getFromDB($revid)
             || $revision->fields['knowbaseitems_id'] !== $this->getID()
+            || ((string) $revision->fields['language']) !== ''
         ) {
             throw new LogicException('Revision does not exist or is not attached to the current KB item.');
         }
