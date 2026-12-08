@@ -1886,7 +1886,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
             if (in_array($this->fields['status'], static::getClosedStatusArray())) {
                 if (
-                    $this->canReopen()
+                    // a task added to the item reopens it without the followup right of canReopen(): the rights of the task are checked on its creation (see ParentStatus)
+                    ($this->canReopen() || ($input['_trigger'] ?? null) instanceof CommonITILTask)
                     && isset($input['status']) && in_array($input['status'], static::getReopeningStatuses())
                     && self::isAllowedStatus($this->fields['status'], $input['status'])
                 ) {

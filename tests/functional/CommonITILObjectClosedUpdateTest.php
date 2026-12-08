@@ -36,6 +36,7 @@ namespace tests\units;
 
 use Change;
 use CommonITILObject;
+use CommonITILTask;
 use Computer;
 use Entity;
 use Glpi\Tests\DbTestCase;
@@ -339,6 +340,59 @@ class CommonITILObjectClosedUpdateTest extends DbTestCase
 
         // --- assert ---
         $this->assertSame(CommonITILObject::ASSIGNED, $this->reloadItem($itil)->fields['status'], 'Status should be reopened to "assigned" by the planned task');
+    }
+
+    /**
+     * A task added to a closed item reopens it, even when the user cannot add followups.
+     *
+     * Adding tasks is a right of its own: the followup right required to reopen by hand must not block the reopening triggered by the task.
+     */
+    #[DataProvider('reopenByFollowupProvider')]
+    public function testTaskReopensClosedItemWithoutFollowupRight(string $itil_class, bool $with_assignee, int $expected_status): void
+    {
+        // --- arrange ---
+        $this->login();
+        $input = $with_assignee ? ['_users_id_assign' => getItemByTypeName(User::class, 'tech')->getID()] : [];
+        $itil = $this->createClosedItil($itil_class, '_test_root_entity', $input);
+        $_SESSION['glpiactiveprofile'][ITILFollowup::$rightname] = 0;
+        $_SESSION['glpiactiveprofile'][CommonITILTask::$rightname] = CommonITILTask::ADDALLITEM;
+        assert(!Session::haveRight(ITILFollowup::$rightname, CREATE), 'The user must not be able to add followups: the item cannot be reopened by hand');
+        assert($this->reloadItem($itil)->canAddTasks(), 'The user must be able to add a task to the closed item');
+
+        // --- act ---
+        $this->createItem($itil_class::getTaskClass(), [
+            $itil_class::getForeignKeyField() => $itil->getID(),
+            'content' => 'Task',
+            // "pending" toggle off in the task form: asks to reopen the parent item
+            'pending' => 0,
+        ], ['pending']);
+
+        // --- assert ---
+        $this->assertSame($expected_status, $this->reloadItem($itil)->fields['status'], 'Status should be reopened by the task');
+    }
+
+    /**
+     * A user who can add tasks but not followups cannot reopen a closed item by changing its status.
+     *
+     * Witness of testTaskReopensClosedItemWithoutFollowupRight(): only the task creation may reopen the item without the followup right.
+     */
+    #[DataProvider('itilClassProvider')]
+    public function testStatusUpdateDoesNotReopenClosedItemWithoutFollowupRight(string $itil_class): void
+    {
+        // --- arrange ---
+        $this->login();
+        $itil = $this->createClosedItil($itil_class, '_test_root_entity');
+        $_SESSION['glpiactiveprofile'][ITILFollowup::$rightname] = 0;
+        $_SESSION['glpiactiveprofile'][CommonITILTask::$rightname] = CommonITILTask::ADDALLITEM;
+        assert(!Session::haveRight(ITILFollowup::$rightname, CREATE), 'The user must not be able to add followups: the item cannot be reopened by hand');
+        assert($this->reloadItem($itil)->canAddTasks(), 'The user must be able to add tasks: this right alone must not allow reopening');
+        assert($itil_class::isAllowedStatus(CommonITILObject::CLOSED, CommonITILObject::INCOMING), 'The profile must allow reopening a closed item to "new": only the followup right must be missing');
+
+        // --- act ---
+        $itil->update(['id' => $itil->getID(), 'status' => CommonITILObject::INCOMING]);
+
+        // --- assert ---
+        $this->assertSame(CommonITILObject::CLOSED, $this->reloadItem($itil)->fields['status'], 'Status should not be changed without a task');
     }
 
     public function testRequesterReopensClosedTicketWithFollowup(): void
