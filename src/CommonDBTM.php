@@ -5663,21 +5663,16 @@ class CommonDBTM extends CommonGLPI
                     );
                     $docadded[$docID]['tag'] = $doc->fields["tag"];
                 }
-                $current_filename = $doc->fields['filepath'] !== null
-                    ? Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR)
-                    : null;
-                if ($current_filename === null) {
-                    $input2 = [
-                        'id'                      => $docID,
-                        '_only_if_upload_succeed' => 1,
-                        '_filename'               => [$file],
-                        'current_filepath'        => $filename,
-                    ];
-                    if (isset($this->input[$prefixUploadName][$key])) {
-                        $input2[$prefixUploadName]  = [$this->input[$prefixUploadName][$key]];
-                    }
-                    $doc->update($input2);
+                $input2 = [
+                    'id'                      => $docID,
+                    '_only_if_upload_succeed' => 1,
+                    '_filename'               => [$file],
+                    'current_filepath'        => $filename,
+                ];
+                if (isset($this->input[$prefixUploadName][$key])) {
+                    $input2[$prefixUploadName]  = [$this->input[$prefixUploadName][$key]];
                 }
+                $doc->update($input2);
             } else {
                 if ($this instanceof Ticket || (isset($input['_job']) && $input['_job'] instanceof Ticket)) {
                     if (isset($input['_job']) && $input['_job'] instanceof Ticket) {
