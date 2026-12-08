@@ -36,13 +36,13 @@ namespace tests\units;
 
 use CronTask;
 use Glpi\Tests\DbTestCase;
+use Glpi\Tests\FakeHttpProxyTrait;
 use QueuedWebhook;
 use Webhook;
 
 class QueuedWebhookTest extends DbTestCase
 {
-    /** @var resource|null */
-    private $fake_proxy = null;
+    use FakeHttpProxyTrait;
 
     public function testQueuedWebhookClean()
     {
@@ -127,8 +127,6 @@ class QueuedWebhookTest extends DbTestCase
 
     public function testErrorResponseDoesNotBlockQueue(): void
     {
-        global $CFG_GLPI;
-
         $this->login();
 
         $webhook = $this->createItem(Webhook::class, [
@@ -149,9 +147,7 @@ class QueuedWebhookTest extends DbTestCase
         }
 
         // All requests go to a local fake proxy that returns a 400 error.
-        $CFG_GLPI['proxy_name'] = '127.0.0.2';
-        $CFG_GLPI['proxy_port'] = $this->startFakeProxy();
-        $CFG_GLPI['proxy_user'] = '';
+        $this->startFakeProxy("HTTP/1.1 400 Bad Request\r\nContent-Length: 5\r\nConnection: close\r\n\r\nerror");
 
         QueuedWebhook::cronQueuedWebhook();
 
@@ -163,40 +159,5 @@ class QueuedWebhookTest extends DbTestCase
             $this->assertSame(1, $queued_webhook->fields['sent_try']);
             $this->assertSame(400, $queued_webhook->fields['last_status_code']);
         }
-    }
-
-    public function tearDown(): void
-    {
-        if ($this->fake_proxy !== null) {
-            proc_terminate($this->fake_proxy);
-            $this->fake_proxy = null;
-        }
-        parent::tearDown();
-    }
-
-    /**
-     * Start a fake HTTP proxy that returns a 400 error for any request.
-     *
-     * @return int The proxy port.
-     */
-    private function startFakeProxy(): int
-    {
-        $process = proc_open(
-            [PHP_BINARY, '-r', <<<'PHP'
-                $server = stream_socket_server('tcp://127.0.0.2:0');
-                echo explode(':', stream_socket_get_name($server, false))[1], "\n";
-                while ($conn = stream_socket_accept($server, 10)) {
-                    while (($line = fgets($conn)) !== false && trim($line) !== '');
-                    fwrite($conn, "HTTP/1.1 400 Bad Request\r\nContent-Length: 5\r\nConnection: close\r\n\r\nerror");
-                    fclose($conn);
-                }
-            PHP],
-            [1 => ['pipe', 'w']],
-            $pipes
-        );
-        $this->assertIsResource($process);
-        $this->fake_proxy = $process;
-
-        return (int) fgets($pipes[1]);
     }
 }
