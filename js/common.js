@@ -1378,10 +1378,13 @@ $(
             }
         );
 
-        // Read defaultView from Document.prototype because Vitest's jsdom environment
-        // overrides document.defaultView with an own property returning the Node global.
-        const default_view = Object.getOwnPropertyDescriptor(Document.prototype, 'defaultView')?.get?.call(document) ?? window;
-        default_view.setTimeout(initTooltips, 50);
+        // init tooltips after a little time on dom load
+        setTimeout(function() {
+            if (typeof document === 'undefined') {
+                return;
+            }
+            initTooltips();
+        }, 50);
     }
 );
 
