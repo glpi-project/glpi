@@ -309,6 +309,22 @@ class UnreadItemTest extends DbTestCase
         );
     }
 
+    public function testGlobalModeRequesterAnswerByMailCreatesOneCollectiveItem(): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_GLOBAL, []);
+
+        // Followup written by the requester while someone else is logged in (e.g. mail collector)
+        $followup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $this->createTicketWithActors()->getID(),
+            'content'  => 'Requester answer by mail',
+            'users_id' => $this->getUserId('post-only'),
+        ]);
+
+        $this->assertSame([0], array_column($this->getUnreadItems($followup), 'users_id'));
+    }
+
     public function testItemAuthorIsNotNotified(): void
     {
         $this->login();
@@ -449,6 +465,28 @@ class UnreadItemTest extends DbTestCase
             'comment_validation' => 'Changed my mind again',
         ]);
         $this->assertSame([], $this->getUnreadItems($validation), 'Answer changed with no recipient left must remove the items');
+    }
+
+    public function testValidationAnswerFromFormCreatesItems(): void
+    {
+        $this->login();
+        $this->setUnreadSettings(Entity::UNREAD_ITEMS_PER_USER, [CommonITILActor::REQUESTER]);
+
+        $validation = $this->createItem(TicketValidation::class, [
+            'tickets_id'      => $this->createTicketWithActors()->getID(),
+            'itemtype_target' => User::class,
+            'items_id_target' => Session::getLoginUserID(),
+        ]);
+        // The form posts every value as a string
+        $this->updateItem(TicketValidation::class, $validation->getID(), [
+            'status'            => (string) CommonITILValidation::ACCEPTED,
+            'users_id_validate' => (string) Session::getLoginUserID(),
+        ]);
+
+        $this->assertSame(
+            [$this->getUserId('post-only')],
+            array_column($this->getUnreadItems($validation), 'users_id')
+        );
     }
 
     /**

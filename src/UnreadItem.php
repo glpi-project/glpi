@@ -34,6 +34,7 @@
  */
 
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryParam;
 
 /**
  * Item (e.g. a timeline entry) added to a parent object and not yet read by a user.
@@ -147,7 +148,7 @@ class UnreadItem extends CommonDBChild
                 'items_id' => $item->getID(),
             ]);
 
-            if (!in_array($item->fields['status'], [CommonITILValidation::ACCEPTED, CommonITILValidation::REFUSED], true)) {
+            if (!in_array((int) $item->fields['status'], [CommonITILValidation::ACCEPTED, CommonITILValidation::REFUSED], true)) {
                 return;
             }
         }
@@ -173,19 +174,30 @@ class UnreadItem extends CommonDBChild
             return;
         }
 
+        if ($item instanceof CommonITILValidation) {
+            $author_id = $item->fields['users_id_validate'] ?? null;
+        } else {
+            $author_id = $item->fields['users_id'] ?? null;
+        }
+
         $users_ids = [];
+        $actors = $parent->getITILActors();
         if ($mode === Entity::UNREAD_ITEMS_PER_USER) {
             $actor_types = Entity::getUsedUnreadItemsActorTypes($parent->fields['entities_id']);
-            foreach ($parent->getITILActors() as $users_id => $types) {
+            foreach ($actors as $users_id => $types) {
                 if (array_intersect($actor_types, $types) !== []) {
                     $users_ids[] = $users_id;
                 }
             }
         } elseif ($mode === Entity::UNREAD_ITEMS_GLOBAL) {
-            if (Session::getCurrentInterface() === 'helpdesk') {
+            // A requester answering by mail has no helpdesk interface
+            if (
+                Session::getCurrentInterface() === 'helpdesk'
+                || ($author_id > 0 && in_array(CommonITILActor::REQUESTER, $actors[$author_id] ?? [], true))
+            ) {
                 $users_ids = [0];
             } else {
-                foreach ($parent->getITILActors() as $users_id => $types) {
+                foreach ($actors as $users_id => $types) {
                     if (in_array(CommonITILActor::REQUESTER, $types, true)) {
                         $users_ids[] = $users_id;
                     }
@@ -193,11 +205,6 @@ class UnreadItem extends CommonDBChild
             }
         }
 
-        if ($item instanceof CommonITILValidation) {
-            $author_id = $item->fields['users_id_validate'] ?? null;
-        } else {
-            $author_id = $item->fields['users_id'] ?? null;
-        }
         // The author may be stored as 0 (unknown), which must not remove the collective item of global mode
         $excluded_ids = [Session::getLoginUserID()];
         if ($author_id > 0) {
@@ -208,15 +215,20 @@ class UnreadItem extends CommonDBChild
             return;
         }
 
+        $stmt = $DB->prepare($DB->buildInsert(self::getTable(), [
+            'users_id' => new QueryParam(),
+            'itemtype_parent' => new QueryParam(),
+            'items_id_parent' => new QueryParam(),
+            'itemtype' => new QueryParam(),
+            'items_id' => new QueryParam(),
+            'date' => new QueryParam(),
+        ]));
         foreach ($users_ids as $users_id) {
-            $DB->insert(self::getTable(), [
-                'users_id' => $users_id,
-                'itemtype_parent' => $parent::class,
-                'items_id_parent' => $parent->getID(),
-                'itemtype' => $item::class,
-                'items_id' => $item->getID(),
-                'date' => Session::getCurrentTime(),
-            ]);
+            $DB->executeStatement(
+                $stmt,
+                [$users_id, $parent::class, $parent->getID(), $item::class, $item->getID(), Session::getCurrentTime()],
+                ['i', 's', 'i', 's', 'i', 's']
+            );
         }
     }
 }
