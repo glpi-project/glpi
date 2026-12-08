@@ -40,6 +40,8 @@ use Change_Ticket;
 use CommonDBTM;
 use Contract;
 use DisplayPreference;
+use Glpi\Exception\Crud\DeleteException;
+use Glpi\Plugin\Hooks;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\DbTestCase;
 use Group;
@@ -52,6 +54,7 @@ use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
 use Problem_Ticket;
+use Psr\Log\LogLevel;
 use Session;
 use Software;
 use Ticket;
@@ -1945,5 +1948,76 @@ class MassiveActionTest extends DbTestCase
             'massive update is_problem',
             'massive update location',
         ])));
+    }
+
+    #[AllowMockObjectsWithoutExpectations]
+    public function testProcessMassiveActionsForOneItemtypeContinuesAfterACrudException(): void
+    {
+        global $PLUGIN_HOOKS;
+
+        $this->login();
+
+        $ids = [];
+        foreach ([1, 2, 3] as $i) {
+            $ids[] = $this->createItem(\Computer::class, [
+                'name' => __FUNCTION__ . $i,
+                'entities_id' => $this->getTestRootEntity(true),
+            ])->getID();
+        }
+        $failing_id = $ids[1];
+
+        $messages = [];
+        $done = [];
+        $ma = $this->getMockBuilder(MassiveAction::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getAction', 'addMessage', 'getInput', 'itemDone'])
+            ->getMock();
+        $ma->method('getAction')->willReturn('delete');
+        $ma->method('getInput')->willReturn([]);
+        $ma->method('addMessage')->willReturnCallback(
+            function ($message) use ($ma, &$messages) {
+                $messages[] = $message;
+                $ma->results['messages'][] = $message;
+            }
+        );
+        $ma->method('itemDone')->willReturnCallback(
+            function ($itemtype, $id, $result) use (&$done) {
+                $done[$id] = $result;
+            }
+        );
+
+        // A plugin hook fails for the second item only
+        $PLUGIN_HOOKS[Hooks::PRE_ITEM_DELETE]['tester'][\Computer::class] = static function (\Computer $item) use ($failing_id) {
+            if ($item->getID() === $failing_id) {
+                throw new DeleteException('Simulated failure', 'The <computer> could not be deleted.');
+            }
+        };
+        try {
+            MassiveAction::processMassiveActionsForOneItemtype($ma, new \Computer(), $ids);
+        } finally {
+            unset($PLUGIN_HOOKS[Hooks::PRE_ITEM_DELETE]['tester']);
+        }
+
+        // The failure does not prevent the other items from being processed
+        $this->assertSame(
+            [
+                $ids[0] => MassiveAction::ACTION_OK,
+                $ids[1] => MassiveAction::ACTION_KO,
+                $ids[2] => MassiveAction::ACTION_OK,
+            ],
+            $done
+        );
+        foreach ($ids as $id) {
+            $computer = new \Computer();
+            $this->assertTrue($computer->getFromDB($id));
+            $this->assertSame($id === $failing_id ? 0 : 1, $computer->fields['is_deleted']);
+        }
+
+        // The user message is displayed, the technical message is logged
+        $this->assertContains('The &lt;computer&gt; could not be deleted.', $messages);
+        $this->hasPhpLogRecordThatContains(
+            'Caught Glpi\\Exception\\Crud\\DeleteException: Simulated failure',
+            LogLevel::ERROR
+        );
     }
 }
