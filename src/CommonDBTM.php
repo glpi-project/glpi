@@ -5576,8 +5576,9 @@ class CommonDBTM extends CommonGLPI
         $disablenotif = $input['_disablenotif'] ?? 0;
 
         foreach ($input[$uploadName] as $key => $file) {
-            $filename = Filesystem::getPathIfInsideDirectory($file, GLPI_TMP_DIR);
+            $filename = is_string($file) ? Filesystem::getPathIfInsideDirectory($file, GLPI_TMP_DIR) : null;
             if ($filename === null) {
+                trigger_error(sprintf('Unexpected value found in `$input["%s"]`.', $key), E_USER_WARNING);
                 continue;
             }
 
