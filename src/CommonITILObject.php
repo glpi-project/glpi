@@ -1848,7 +1848,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     /**
      * Can the ITIL object be moved to the entity of the input? The target entity must be accessible.
      */
-    private function canMoveToEntity(int $entities_id): bool
+    protected function canMoveToEntity(int $entities_id): bool
     {
         return $entities_id === (int) $this->fields['entities_id']
             || Session::isCron()
