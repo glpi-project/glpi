@@ -87,7 +87,7 @@
                             </a>
                         </div>
                         {% if config('display_login_source') %}
-                            <script>
+                            <script nonce="{{ csp_nonce() }}">
                                 $(() => {
                                     if ($('select[name="auth"]').val() === 'local') {
                                         $('.forgot_password').removeClass('d-none');
@@ -115,8 +115,8 @@
         {% if config('use_public_faq') %}
             <div class="text-center mt-4 border-top">
                 <a class="btn btn-outline-secondary mt-4" href="{{ path('front/helpdesk.faq.php') }}">
-                    <i class="ti ti-help"></i>&nbsp;
-                    {{ __('FAQ') }}
+                    <i class="ti ti-help"></i>
+                    <span>{{ __('FAQ') }}</span>
                 </a>
             </div>
         {% endif %}
@@ -132,7 +132,7 @@
 {% endblock %}
 
 {% block javascript_block %}
-    <script type="text/javascript">
+    <script nonce="{{ csp_nonce() }}" type="text/javascript">
         $(function () {
             $('#login_name').focus();
         });

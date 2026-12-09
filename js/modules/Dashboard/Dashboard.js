@@ -102,10 +102,12 @@ class GLPIDashboard {
         this.dash_width = 0;
         this.cell_margin = 3;
         this.cols = 26;
+        // Only used to bust the browser cache of cards when the active entities change.
+        // Always empty when the Content-Security-Policy is enabled, as cards are not cached in this case.
         this.cache_key = "";
         this.filters = "{}";
         this.filters_selector = "";
-        this._filters_cache = null;
+        this._filters_cache = {};
 
         GridStack.renderCB = (el, w) => {
             el.parentElement.innerHTML = w.content;
@@ -150,6 +152,7 @@ class GLPIDashboard {
         this.dash_width   = this.element.width();
         this.cell_margin  = options.cell_margin;
         this.cols         = options.cols;
+        this.rows         = options.rows;
         this.cache_key    = options.cache_key || "";
         this.filters_selector = this.elem_id + ' .filters';
 
@@ -645,7 +648,6 @@ class GLPIDashboard {
         form_data.card_options.gridstack_id = form_data.gridstack_id;
 
         const args = form_data.card_options;
-        args.force = true;
         args.apply_filters = this.getFiltersFromDB();
 
         // add the new widget
@@ -654,11 +656,11 @@ class GLPIDashboard {
         // get the html of the new card and save dashboard
         $.get({
             url: CFG_GLPI.root_doc+"/ajax/dashboard.php",
+            cache: false, // always fetch a fresh card, bypassing the browser cache
             data: {
                 action:    'get_card',
                 dashboard: this.current_name,
                 card_id:   form_data.card_id,
-                cache_key: this.cache_key,
                 args:      args,
             }
         }).then((card_html) => {
@@ -735,6 +737,8 @@ class GLPIDashboard {
         const data = {
             dashboard: this.current_name,
             action: 'get_dashboard_items',
+            cols: this.cols,
+            rows: this.rows,
         };
         if (this.embed) {
             data.embed        = 1;
@@ -1144,7 +1148,6 @@ class GLPIDashboard {
         specific_one = specific_one || "";
 
         const filters = this.getFiltersFromDB();
-        const force = (specific_one.length > 0 ? 1 : 0);
 
         const requested_cards = [];
         const card_ajax_data = [];
@@ -1164,16 +1167,14 @@ class GLPIDashboard {
             // append filters
             card_opt.apply_filters = filters;
 
-            card_ajax_data.push({
+            const card_data = {
                 'card_id': card_id,
-                'force': force,
                 'args': card_opt,
-                'c_cache_key': card_opt.cache_key || ""
-            });
+            };
+            card_ajax_data.push(card_data);
             requested_cards.push({
                 'card_el': card,
-                'card_id': card_id,
-                'args': card_opt,
+                ...card_data,
             });
         });
 
@@ -1187,11 +1188,11 @@ class GLPIDashboard {
                     'action':      'get_card',
                     'dashboard':   this.current_name,
                     'card_id':     requested_card.card_id,
-                    'force':       force,
                     'args':        requested_card.args,
-                    'd_cache_key': this.cache_key,
-                    'c_cache_key': requested_card.args.cache_key || ""
                 };
+                if (this.cache_key !== "") {
+                    data.d_cache_key = this.cache_key;
+                }
                 if (this.embed) {
                     data.embed        = 1;
                     data.token        = this.token;
@@ -1201,7 +1202,12 @@ class GLPIDashboard {
                     data.users_id     = this.users_id;
                 }
 
-                promises.push($.get(CFG_GLPI.root_doc+"/ajax/dashboard.php", data).then((html) => {
+                promises.push($.get({
+                    url: CFG_GLPI.root_doc+"/ajax/dashboard.php",
+                    data: data,
+                    // targeted refreshes must bypass the browser cache
+                    cache: specific_one.length === 0,
+                }).then((html) => {
                     card.children('.grid-stack-item-content').html(html);
 
                     this.fitNumbers(card);
@@ -1216,8 +1222,6 @@ class GLPIDashboard {
             // Single ajax mode, spawn a single request
             const data = {
                 'dashboard': this.current_name,
-                'force': (specific_one.length > 0 ? 1 : 0),
-                'd_cache_key': this.cache_key,
                 'cards': card_ajax_data,
                 'action': 'get_cards'
             };
@@ -1324,10 +1328,11 @@ class GLPIDashboard {
             return [];
         }
 
-        if (this._filters_cache !== null) {
-            // Avoid a synchronous round trip to the server on every call, several of which
-            // happen on a single dashboard load (init, refresh, filter changes...).
-            return this._filters_cache;
+        // Avoid a synchronous round trip to the server on every call, several of which
+        // happen on a single dashboard load (init, refresh, filter changes...).
+        // Cache is keyed by dashboard, as the user can switch dashboards without a page reload.
+        if (this._filters_cache[this.current_name] !== undefined) {
+            return this._filters_cache[this.current_name];
         }
 
         let filters;
@@ -1344,9 +1349,9 @@ class GLPIDashboard {
             }
         });
 
-        this._filters_cache = filters || {};
+        this._filters_cache[this.current_name] = filters || {};
 
-        return this._filters_cache;
+        return this._filters_cache[this.current_name];
     }
 
     /**
@@ -1371,7 +1376,7 @@ class GLPIDashboard {
             }
         });
 
-        this._filters_cache = sub_filters;
+        this._filters_cache[this.current_name] = sub_filters;
     }
 
     /**
