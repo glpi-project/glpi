@@ -65,7 +65,7 @@ trait CalDAVUriUtilTrait
 
         $principal_uri = null;
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case Group::class:
                 $principal_uri = $this->getGroupPrincipalUri($item->fields['id']);
                 break;

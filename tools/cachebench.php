@@ -90,7 +90,7 @@ if ($nb < 100000) {
 }
 echo "+ Entities: $nb\n";
 if ($GLPI_CACHE) {
-    echo "+ Cache: " . get_class($GLPI_CACHE) . "\n";
+    echo "+ Cache: " . $GLPI_CACHE::class . "\n";
 } else {
     echo "+ Cache: disabled\n";
 }

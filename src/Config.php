@@ -1026,7 +1026,7 @@ class Config extends CommonDBTM
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
     {
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case Preference::class:
                 return self::createTabEntry(text: __('Personalization'), icon: 'ti ti-adjustments');
 

@@ -4569,7 +4569,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $tab[] = $newtab;
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd($this::class));
 
         // For ITIL template
         $tab[] = [

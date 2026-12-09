@@ -481,7 +481,7 @@ TWIG;
         $config = $this->getDefaultValueConfig($value);
         if (!($config instanceof QuestionTypeActorsDefaultValueConfig)) {
             throw new LogicException(
-                'Expected QuestionTypeActorsDefaultValueConfig, got ' . get_class($config)
+                'Expected QuestionTypeActorsDefaultValueConfig, got ' . $config::class
             );
         }
 

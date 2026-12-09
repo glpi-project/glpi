@@ -156,7 +156,7 @@ abstract class LevelAgreement extends CommonDBChild
             $options[static::$items_id] = $slm->getID();
 
             // force itemtype of parent
-            static::$itemtype = get_class($slm);
+            static::$itemtype = $slm::class;
 
             if ($ID == 0 || $ID == -1) {
                 $options[static::$items_id] = $options['parent']->fields["id"];

@@ -3341,7 +3341,7 @@ TWIG, $twig_params);
         ];
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd($this::class));
 
         return $tab;
     }

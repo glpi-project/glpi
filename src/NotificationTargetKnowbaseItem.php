@@ -119,7 +119,7 @@ class NotificationTargetKnowbaseItem extends NotificationTarget
                     'knowbaseitems_id' => $knowbase->getID(),
                 ]) as $value
             ) {
-                $classname = get_class($type);
+                $classname = $type::class;
                 switch ($classname) {
                     case Group_KnowbaseItem::class:
                         $targets[] = Group::getById($value['groups_id']);

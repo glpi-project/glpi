@@ -280,7 +280,7 @@ class NotificationTemplate extends CommonDBTM
                 }
 
                 //If event is raised by a plugin, load it in order to get the language file available
-                if ($target->obj !== null && ($plug = isPluginItemType($target->obj !== null ? get_class($target->obj) : self::class))) {
+                if ($target->obj !== null && ($plug = isPluginItemType($target->obj !== null ? $target->obj::class : self::class))) {
                     Plugin::loadLang(strtolower($plug['plugin']), $language);
                 }
 
@@ -352,7 +352,7 @@ class NotificationTemplate extends CommonDBTM
                 // Restore date format
                 $_SESSION["glpidate_format"] = $bak_date_format;
 
-                if ($plug = isPluginItemType(get_class($target->obj))) {
+                if ($plug = isPluginItemType($target->obj::class)) {
                     Plugin::loadLang(strtolower($plug['plugin']));
                 }
             }

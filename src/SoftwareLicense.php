@@ -1099,7 +1099,7 @@ TWIG, $twig_params);
     {
         if (!$withtemplate) {
             $nb = 0;
-            switch (get_class($item)) {
+            switch ($item::class) {
                 case Software::class:
                     if (!self::canView()) {
                         return '';
