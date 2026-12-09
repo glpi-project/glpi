@@ -64,6 +64,7 @@ use function Safe\preg_match;
 use function Safe\preg_match_all;
 use function Safe\preg_replace;
 use function Safe\preg_replace_callback;
+use function Safe\preg_split;
 
 /**
  * KnowbaseItem Class
@@ -1549,7 +1550,12 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
     /**
      * Print out (html) show item : question and answer
      *
-     * @param array $options Array of options
+     * @param array $options Array of options:
+     *                       - display (bool): echo the HTML (true) or return it (false);
+     *                       - mode (string): "view", "edit" or "add";
+     *                       - read_only (bool): hide edition controls, actions menu and
+     *                         comments, for an article embedded in another page
+     *                         (e.g. FAQ help of a dropdown).
      *
      * @return bool|string
      **/
@@ -1562,8 +1568,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         }
 
         $default_options = [
-            'display' => true,
-            'mode' => "view",
+            'display'   => true,
+            'mode'      => "view",
+            'read_only' => false,
         ];
         $options = array_merge($default_options, $options);
         $mode = $options['mode'];
@@ -1580,7 +1587,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         ];
 
         if ($mode === "edit" || $mode === "view") {
-            $can_update = $this->can($this->fields['id'], UPDATE);
+            // An embedded article must not render edition controls: they would be
+            // submitted with the form of the host page.
+            $can_update = !$options['read_only'] && $this->can($this->fields['id'], UPDATE);
 
             // The title is edited in place, and its save writes the original name.
             if (!$can_update) {
@@ -1644,8 +1653,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             $params['begin_date'] = $this->fields['begin_date'];
             $params['end_date']   = $this->fields['end_date'];
 
-            // Comments
-            $can_comment = $this->canComment();
+            // Comments are hidden for the same reason as edition controls: the
+            // comments panel would add its fields to the form of the host page.
+            $can_comment = !$options['read_only'] && $this->canComment();
             $params['can_comment']    = $can_comment;
             $params['comments_count'] = $can_comment ? countElementsInTable(KnowbaseItem_Comment::getTable(), [
                 'knowbaseitems_id' => $this->fields['id'],
@@ -1655,7 +1665,7 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
                 : [];
 
             // Add actions
-            $params['actions'] = $this->getEditorActions();
+            $params['actions'] = $options['read_only'] ? [] : $this->getEditorActions();
 
             // Public sharing state (for the header "Share" button)
             $params['is_published'] = (new ShareTokenManager())
@@ -2564,6 +2574,28 @@ TWIG, $twig_params);
 
         // Remove any whitespace from begin/end
         $search = preg_replace('/^[\p{Z}\h\v\r\n]+|[\p{Z}\h\v\r\n]+$/u', '', $search);
+        // Replace any other whitespace by a simple space
+        $search = preg_replace('/[\p{Z}\h\v\r\n]+/u', ' ', $search);
+
+        // Replace by a space all symbols located between two word chars, as MySQL fulltext index handles them as words separators
+        // (e.g. `base-de` is indexed as `base` and `de`).
+        // Outside of a quoted phrase, the resulting words are wrapped in double quotes to only match them as a phrase
+        // (e.g. `base-de` becomes `"base de"`, instead of `base* de*` that would match any word starting with `de`).
+        $inner_symbols = "[^{$word_chars}()\"* ]+";
+        $parts = preg_split('/("[^"]*")/u', $search, -1, PREG_SPLIT_DELIM_CAPTURE);
+        foreach ($parts as $i => $part) {
+            if ($i % 2 === 1) {
+                // Quoted phrase
+                $parts[$i] = preg_replace("/(?<=[{$word_chars}]){$inner_symbols}(?=[{$word_chars}])/u", ' ', $part);
+            } else {
+                $parts[$i] = preg_replace_callback(
+                    "/[{$word_chars}]+(?:{$inner_symbols}[{$word_chars}]+)+\**/u",
+                    fn(array $matches) => '"' . preg_replace("/{$inner_symbols}/u", ' ', rtrim($matches[0], '*')) . '"',
+                    $part
+                );
+            }
+        }
+        $search = implode('', $parts);
 
         // Remove all symbols except word chars, ponderation chars, parenthesis, quotes, wildcards and spaces.
         // @distance is not included, since it's unlikely a human will be using it through UI form
@@ -3436,7 +3468,14 @@ TWIG, $twig_params);
     public function revertTo($revid)
     {
         $revision = new KnowbaseItem_Revision();
-        $revision->getFromDB($revid);
+
+        if (
+            !$revision->getFromDB($revid)
+            || $revision->fields['knowbaseitems_id'] !== $this->getID()
+            || ((string) $revision->fields['language']) !== ''
+        ) {
+            throw new LogicException('Revision does not exist or is not attached to the current KB item.');
+        }
 
         $values = [
             'id'     => $this->getID(),

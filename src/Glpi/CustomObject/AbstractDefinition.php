@@ -635,6 +635,12 @@ abstract class AbstractDefinition extends CommonDBTM
             history: false
         );
         (new DisplayPreference())->deleteByCriteria(['itemtype' => $concrete_classname]);
+        // Custom fields of assets that are linked to the purged class.
+        (new CustomFieldDefinition())->deleteByCriteria(
+            ['itemtype' => $concrete_classname],
+            force: true,
+            history: false
+        );
     }
 
     /**

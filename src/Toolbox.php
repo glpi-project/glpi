@@ -48,6 +48,8 @@ use Glpi\OAuth\Server;
 use Glpi\Plugin\Hooks;
 use Glpi\Progress\AbstractProgressIndicator;
 use Glpi\Rules\RulesManager;
+use Glpi\Security\ContentSecurityPolicy\CspState;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\HttpClient;
 use Glpi\Toolbox\URL;
 use Glpi\Toolbox\VersionParser;
@@ -107,7 +109,6 @@ use function Safe\parse_url;
 use function Safe\preg_match;
 use function Safe\preg_match_all;
 use function Safe\preg_replace;
-use function Safe\realpath;
 use function Safe\rename;
 use function Safe\rmdir;
 use function Safe\strtotime;
@@ -468,6 +469,30 @@ class Toolbox
         ) {
             trigger_error($message, E_USER_DEPRECATED);
         }
+    }
+
+    /**
+     * Report the usage of a deprecated feature that is ignored when the Content Security Policy (CSP) is enabled.
+     *
+     * When the CSP is enabled, a warning is triggered, as the feature has no effect and deprecations
+     * may not be reported (e.g. in production environment).
+     * Otherwise, a deprecation is triggered.
+     *
+     * @param string $message
+     *
+     * @return void
+     */
+    public static function deprecatedCspIncompatibleUsage(string $message): void
+    {
+        if (CspState::isEnabled()) {
+            trigger_error(
+                $message . ' This usage is ignored because the Content Security Policy (CSP) is enabled.',
+                E_USER_WARNING
+            );
+            return;
+        }
+
+        self::deprecated($message);
     }
 
     /**
@@ -2322,18 +2347,22 @@ class Toolbox
                             $attributes = [];
                             preg_match_all('/(width|height)="([^"]*)"/i', $match_img, $attributes);
                             if (isset($attributes[1][0])) {
-                                $width = $attributes[2][0];
+                                $width = (int) $attributes[2][0];
                             }
                             if (isset($attributes[1][1])) {
-                                $height = $attributes[2][1];
+                                $height = (int) $attributes[2][1];
                             }
 
                             // retrieve dimensions
                             if ($width == null || $height == null) {
-                                $path = GLPI_DOC_DIR . "/" . $image['filepath'];
-                                $img_infos  = getimagesize($path);
-                                $width = $img_infos[0];
-                                $height = $img_infos[1];
+                                $path = $image['filepath'] !== null
+                                    ? Filesystem::getPathIfInsideDirectory($image['filepath'], GLPI_DOC_DIR)
+                                    : null;
+                                if ($path !== null) {
+                                    $img_infos  = getimagesize($path);
+                                    $width = $img_infos[0];
+                                    $height = $img_infos[1];
+                                }
                             }
                             // Avoids creating a link within a link, when the image is already in an <a> tag
                             $add_link_tmp = $add_link;
@@ -2738,7 +2767,7 @@ class Toolbox
     /**
      * Delete a picture.
      *
-     * @param string $path
+     * @param string|null $path
      *
      * @return bool
      *
@@ -2747,15 +2776,11 @@ class Toolbox
     public static function deletePicture($path)
     {
 
-        $fullpath = GLPI_PICTURE_DIR . '/' . $path;
+        $fullpath = $path !== null
+            ? Filesystem::getPathIfInsideDirectory($path, GLPI_PICTURE_DIR)
+            : null;
 
-        if (!file_exists($fullpath)) {
-            return false;
-        }
-
-        $fullpath = realpath($fullpath);
-        if (!str_starts_with($fullpath, realpath(GLPI_PICTURE_DIR))) {
-            // Prevent deletion of a file outside pictures directory
+        if ($fullpath === null) {
             return false;
         }
 
@@ -3061,6 +3086,8 @@ class Toolbox
      * @param string $filename
      *
      * @return string
+     *
+     * @psalm-taint-escape file
      */
     public static function filename($filename): string
     {
@@ -3268,5 +3295,23 @@ class Toolbox
                 )],
             );
         }
+    }
+
+    /**
+     * Remove the diacritical marks of Latin letters (e.g. "école" => "ecole").
+     *
+     * Marks that distinguish letters of other scripts are kept (e.g. "й" is not "и").
+     * Casing is left untouched, apply the desired case policy before calling this method.
+     */
+    public static function removeLatinDiacritics(string $value): string
+    {
+        $decomposed = Normalizer::normalize($value, Normalizer::FORM_D);
+        if ($decomposed === false) {
+            return $value;
+        }
+        $stripped = preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', $decomposed) ?? $decomposed;
+        $composed = Normalizer::normalize($stripped, Normalizer::FORM_C);
+
+        return $composed === false ? $stripped : $composed;
     }
 }

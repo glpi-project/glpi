@@ -37,6 +37,7 @@ namespace Glpi\Console\Diagnostic;
 
 use Document;
 use Glpi\Console\AbstractCommand;
+use Glpi\Toolbox\Filesystem;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -133,8 +134,10 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
     protected function validateDocument(array $row): int
     {
         // Check that file exist
-        $path = GLPI_DOC_DIR . '/' . $row['filepath'];
-        if (!file_exists($path)) {
+        $path = $row['filepath'] !== null
+            ? Filesystem::getPathIfInsideDirectory($row['filepath'], GLPI_DOC_DIR)
+            : null;
+        if ($path === null) {
             return self::ERROR_MISSING_FILE;
         }
 

@@ -33,6 +33,7 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Toolbox\Filesystem;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
@@ -288,14 +289,20 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 PREG_PATTERN_ORDER
                             )
                         ) {
+                            $image_path = $doc->fields['filepath'] !== null
+                                ? Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR)
+                                : null;
+
                             // Make sure file still exists
-                            if (!file_exists(GLPI_DOC_DIR . "/" . $doc->fields['filepath'])) {
+                            if ($image_path === null) {
                                 trigger_error('Failed to add document ' . $doc->fields['filepath'] . ' to mail: file not found', E_USER_WARNING);
                                 continue;
                             }
-                            $image_path = GLPI_DOC_DIR . "/" . $doc->fields['filepath'];
-                            $mail->embedFromPath($image_path, $doc->fields['filename']);
-                            $inline_docs[$document_id] = $doc->fields['filename'];
+
+                            // Prefix with document ID, as several documents may share the same filename
+                            $cid = $document_id . '-' . $doc->fields['filename'];
+                            $mail->embedFromPath($image_path, $cid);
+                            $inline_docs[$document_id] = $cid;
                         } else {
                             if (
                                 $current->fields['attach_documents'] !== NotificationSetting::ATTACH_NO_DOCUMENT
@@ -320,7 +327,7 @@ class NotificationEventMailing extends NotificationEventAbstract
                         )
                     ) {
                         foreach ($matches[2] as $pos => $docID) {
-                            if (in_array($docID, $inline_docs)) {
+                            if (isset($inline_docs[$docID])) {
                                 // Already in mapping
                                 continue;
                             }
@@ -332,8 +339,12 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 continue;
                             }
 
+                            $image_path = $doc->fields['filepath'] !== null
+                                ? Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR)
+                                : null;
+
                             // Make sure file still exists
-                            if (!file_exists(GLPI_DOC_DIR . "/" . $doc->fields['filepath'])) {
+                            if ($image_path === null) {
                                 trigger_error('Failed to add document ' . $doc->fields['filepath'] . ' to mail: file not found', E_USER_WARNING);
                                 continue;
                             }
@@ -355,14 +366,11 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 $custom_height = null;
                             }
 
-                            if ($custom_height === null && $custom_width === null) {
-                                // no custom size, use original file
-                                $image_path = GLPI_DOC_DIR . "/" . $doc->fields['filepath'];
-                            } else {
+                            if ($custom_height !== null || $custom_width !== null) {
                                 if ($custom_width === null || $custom_height === null) {
                                     // When either width or height is null, but the other is defined,
                                     // compute the missing dimension using a cross-multiplication.
-                                    $img_infos = getimagesize(GLPI_DOC_DIR . "/" . $doc->fields['filepath']);
+                                    $img_infos = getimagesize($image_path);
 
                                     if (!$img_infos) {
                                         // Failure to read image size, skip to avoid a divide by zero exception
@@ -385,25 +393,24 @@ class NotificationEventMailing extends NotificationEventAbstract
                                     }
                                 }
 
-                                if ($custom_width <= 0 || $custom_height <= 0) {
-                                    $image_path = GLPI_DOC_DIR . "/" . $doc->fields['filepath'];
-                                } else {
+                                if ($custom_width > 0 && $custom_height > 0) {
                                     $image_path = Document::getResizedImagePath(
-                                        GLPI_DOC_DIR . "/" . $doc->fields['filepath'],
+                                        $image_path,
                                         $custom_width,
                                         $custom_height
                                     );
                                 }
                             }
 
-                            $mail->embedFromPath($image_path, $doc->fields['filename']);
-                            $inline_docs[$docID] = $doc->fields['filename'];
+                            $cid = $docID . '-' . $doc->fields['filename'];
+                            $mail->embedFromPath($image_path, $cid);
+                            $inline_docs[$docID] = $cid;
                         }
                     }
 
                     // replace img[src] by cid:tag in html content
                     // replace a[href] by absolute URL
-                    foreach ($inline_docs as $docID => $filename) {
+                    foreach ($inline_docs as $docID => $cid) {
                         $current->fields['body_html'] = preg_replace(
                             [
                                 '/src=["\'][^"\']*document\.send\.php\?docid(?:=|&#61;)' . $docID . '(&[^"\']+)?["\']/',
@@ -413,7 +420,7 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 // 'cid' must be identical as second arg used in `embedFromPath` method
                                 // Symfony/Mime will then replace it by an auto-generated value
                                 // see Symfony\Mime\Email::prepareParts()
-                                'src="cid:' . $filename . '" style="max-width: 100%; height: auto;"',
+                                'src="cid:' . $cid . '" style="max-width: 100%; height: auto;"',
                                 'href="' . htmlescape($CFG_GLPI['url_base'] . '/front/document.send.php?docid=' . $docID) . '$1"',
                             ],
                             $current->fields['body_html']
@@ -550,8 +557,13 @@ class NotificationEventMailing extends NotificationEventAbstract
                 trigger_error(sprintf('Unable to load document %d.', $document_id), E_USER_WARNING);
                 continue;
             }
-            $path = GLPI_DOC_DIR . "/" . $document->fields['filepath'];
-            $mail->attachFromPath($path, $document->fields['filename']);
+            $path = $document->fields['filepath'] !== null
+                ? Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR)
+                : null;
+
+            if ($path !== null) {
+                $mail->attachFromPath($path, $document->fields['filename']);
+            }
         }
     }
 

@@ -717,6 +717,7 @@ class TicketTest extends DbTestCase
         $actor_types = ['requester', 'assign', 'observer'];
         foreach ($actor_types as $actor_type) {
             $actor_type_value = constant(CommonITILActor::class . '::' . strtoupper($actor_type));
+            $user_id = $actor_type === 'assign' ? getItemByTypeName(User::class, 'tech', true) : $postonly_user_id;
 
             // single email actor updated
             yield [
@@ -857,7 +858,7 @@ class TicketTest extends DbTestCase
                             ],
                             [
                                 'itemtype'          => User::class,
-                                'items_id'          => $postonly_user_id,
+                                'items_id'          => $user_id,
                                 'use_notification'  => 1,
                                 'alternative_email' => '',
                             ],
@@ -887,7 +888,7 @@ class TicketTest extends DbTestCase
                     [
                         'type'              => $actor_type_value,
                         'itemtype'          => User::class,
-                        'items_id'          => $postonly_user_id,
+                        'items_id'          => $user_id,
                         'use_notification'  => 1,
                         'alternative_email' => '',
                     ],
@@ -911,7 +912,7 @@ class TicketTest extends DbTestCase
                         $actor_type => [
                             [
                                 'itemtype'          => User::class,
-                                'items_id'          => $postonly_user_id,
+                                'items_id'          => $user_id,
                                 'use_notification'  => 1,
                                 'alternative_email' => '',
                             ],
@@ -941,7 +942,7 @@ class TicketTest extends DbTestCase
                     [
                         'type'              => $actor_type_value,
                         'itemtype'          => User::class,
-                        'items_id'          => $postonly_user_id,
+                        'items_id'          => $user_id,
                         'use_notification'  => 1,
                         'alternative_email' => '',
                     ],
@@ -1446,6 +1447,7 @@ class TicketTest extends DbTestCase
         $this->assertTrue((bool) $ticket->canAddFollowups());
         $this->assertTrue((bool) $ticket->canUserAddFollowups(Session::getLoginUserID()));
 
+        $ticket = new Ticket();
         $this->assertGreaterThan(
             0,
             (int) $ticket->add([
@@ -3038,7 +3040,7 @@ class TicketTest extends DbTestCase
                 'assign' => [
                     [
                         'itemtype' => 'User',
-                        'items_id' => 3,
+                        'items_id' => 4,
                         'use_notification' => 0,
                         'default_email' => '',
                         'alternative_email' => '',
@@ -3078,6 +3080,8 @@ class TicketTest extends DbTestCase
 
     public function testClosedTicketTransfer()
     {
+        // dropdown values are deleted (and replaced) by a user having the update right on tickets
+        $this->login();
 
         // 1- create a category and location
         $itilcat      = new ITILCategory();
@@ -3602,12 +3606,15 @@ class TicketTest extends DbTestCase
     /**
      * @see self::testTakeIntoAccountDelayComputationOnCreate()
      * @see self::testTakeIntoAccountDelayComputationOnUpdate()
+     *
+     * side effect : create a group and add 'tech' into.
      */
     protected function takeIntoAccountDelayComputationProvider()
     {
         $this->login();
         $group = new Group();
-        $group_id = $group->add(['name' => 'Test group']);
+        // actors must be visible in the entity of the ticket
+        $group_id = $group->add(['name' => 'Test group', 'entities_id' => $this->getTestRootEntity(true)]);
         $this->assertGreaterThan(0, (int) $group_id);
 
         $group_user = new Group_User();
@@ -3648,25 +3655,19 @@ class TicketTest extends DbTestCase
          */
             [
                 'input'    => [
-                    '_additional_assigns' => [
-                        ['users_id' => '4'], // "tech"
-                    ],
+                    '_users_id_assign' => ['4'], // "tech"
                 ],
                 'computed' => true, // computed on asignment
             ],
             [
                 'input'    => [
-                    '_additional_observers' => [
-                        ['users_id' => '4'], // "tech"
-                    ],
+                    '_users_id_observer' => ['4'], // "tech"
                 ],
                 'computed' => false, // not computed as new actor is not assigned
             ],
             [
                 'input'    => [
-                    '_additional_requesters' => [
-                        ['users_id' => '2'], // "post-only"
-                    ],
+                    '_users_id_requester' => ['2'], // "post-only"
                 ],
                 'computed' => false, // not computed as new actor is not assigned
             ],
@@ -3690,19 +3691,19 @@ class TicketTest extends DbTestCase
             ],
             [
                 'input'    => [
-                    '_additional_groups_assigns' => [$group_id],
+                    '_groups_id_assign' => [$group_id],
                 ],
                 'computed' => true, // computed on asignment
             ],
             [
                 'input'    => [
-                    '_additional_groups_observers' => [$group_id],
+                    '_groups_id_observer' => [$group_id],
                 ],
                 'computed' => false, // not computed as new actor is not assigned
             ],
             [
                 'input'    => [
-                    '_additional_groups_requesters' => [$group_id],
+                    '_groups_id_requester' => [$group_id],
                 ],
                 'computed' => false, // not computed as new actor is not assigned
             ],
@@ -3716,9 +3717,7 @@ class TicketTest extends DbTestCase
          */
             [
                 'input'    => [
-                    '_additional_suppliers_assigns' => [
-                        ['suppliers_id' => '1'], // "_suplier01_name"
-                    ],
+                    '_suppliers_id_assign' => ['1'], // "_suplier01_name"
                 ],
                 'computed' => true, // computed on asignment
             ],
@@ -3742,18 +3741,20 @@ class TicketTest extends DbTestCase
     {
         $provider = $this->takeIntoAccountDelayComputationProvider();
         $this->login('tech', 'tech'); // Login with tech to be sure to be the requester
+        $_SESSION['glpiactiveprofile'][Ticket::$rightname] |= Ticket::ASSIGN; // assigning a group requires the assign right
 
         foreach ($provider as $row) {
             $input = $row['input'];
             $computed = $row['computed'];
 
             // Create a ticket
-            $_SESSION['glpiset_default_tech'] = false;
+            $_SESSION['glpiset_default_tech'] = false; // do not set an assignee by default
             $ticket = new Ticket();
             $ticketId = $ticket->add(
                 $input + [
                     'name' => '',
                     'content' => 'A ticket to check takeintoaccount_delay_stat computation state',
+                    'entities_id' => $this->getTestRootEntity(true),
                 ]
             );
             $this->assertGreaterThan(0, (int) $ticketId);
@@ -3810,6 +3811,7 @@ class TicketTest extends DbTestCase
                 [
                     'name' => '',
                     'content' => 'A ticket to check takeintoaccount_delay_stat computation state',
+                    'entities_id' => $this->getTestRootEntity(true),
                 ]
             );
             $this->assertGreaterThan(0, (int) $ticketId);
@@ -3823,6 +3825,7 @@ class TicketTest extends DbTestCase
 
             // Login with tech to be sure to be have rights to take into account
             $this->login('tech', 'tech');
+            $_SESSION['glpiactiveprofile'][Ticket::$rightname] |= Ticket::ASSIGN; // assigning a group requires the assign right
 
             $this->modifyCurrentTime('+1 second'); // be sure to wait at least one second before updating
             $this->assertTrue(
@@ -3853,7 +3856,8 @@ class TicketTest extends DbTestCase
     {
 
         $group = new Group();
-        $group_id = $group->add(['name' => 'Test group']);
+        // actors must be visible in the entity of the ticket
+        $group_id = $group->add(['name' => 'Test group', 'entities_id' => $this->getTestRootEntity(true)]);
         $this->assertGreaterThan(0, (int) $group_id);
 
         return [
@@ -3943,6 +3947,7 @@ class TicketTest extends DbTestCase
             $ticketId = (int) $ticket->add([
                 'name' => '',
                 'content' => 'A ticket to check status computation',
+                'entities_id' => $this->getTestRootEntity(true),
             ] + $input);
             $this->assertGreaterThan(0, $ticketId);
 
@@ -3956,6 +3961,8 @@ class TicketTest extends DbTestCase
 
     public function testLocationAssignment()
     {
+        $this->login();
+
         $rule = new Rule();
         $rule->getFromDBByCrit([
             'sub_type' => 'RuleTicket',
@@ -4138,6 +4145,64 @@ class TicketTest extends DbTestCase
         // third ticket should have been removed with its satisfaction
         $this->assertFalse($ticket->getFromDB($tickets_id_3));
         $this->assertFalse($satisfaction->getFromDBByCrit(['tickets_id' => $tickets_id_3]));
+    }
+
+    public function testAddWithDocumentsIdLinksOnlyViewableDocuments(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $other_document = $this->createItem(\Document::class, ['name' => __FUNCTION__ . ' not owned', 'entities_id' => 0]);
+
+        $this->login('post-only', 'postonly');
+        // created as post-only: Document::prepareInputForAdd() forces users_id to the logged-in user
+        $own_document = $this->createItem(\Document::class, ['name' => __FUNCTION__ . ' owned', 'entities_id' => 0]);
+        assert($own_document->fields['users_id'] === Session::getLoginUserID(), 'The post-only user must own the document so that they are allowed to view it.');
+        assert(!$other_document->canViewFile(), 'The post-only user must not be allowed to view the document created by another user.');
+
+        // --- act ---
+        $ticket = $this->createItem(Ticket::class, [
+            'name'          => __FUNCTION__,
+            'content'       => __FUNCTION__,
+            'entities_id'   => $this->getTestRootEntity(true),
+            '_documents_id' => [$other_document->getID(), $own_document->getID()],
+        ]);
+
+        // --- assert ---
+        $criteria = ['itemtype' => Ticket::class, 'items_id' => $ticket->getID()];
+        $this->assertSame(1, countElementsInTable(\Document_Item::getTable(), $criteria + ['documents_id' => $own_document->getID()]));
+        $this->assertSame(0, countElementsInTable(\Document_Item::getTable(), $criteria + ['documents_id' => $other_document->getID()]));
+    }
+
+    /**
+     * post_addItem() links a `_documents_id` only if the current user can view the document, so a requester cannot read an arbitrary document by linking it to their ticket.
+     * That check is skipped when rights checks are disabled: the form destination (AbstractCommonITILFormDestination::createDestinationItems())
+     * creates the ticket through Session::callAsSystem() with the documents uploaded to "File" questions, which the submitter
+     * may not be able to view (unauthenticated form, document entity outside the submitter's). This test guards that this path still links them.
+     */
+    public function testAddWithDocumentsIdAsSystemLinksAnyDocument(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $other_document = $this->createItem(\Document::class, ['name' => __FUNCTION__, 'entities_id' => 0]);
+
+        $this->login('post-only', 'postonly');
+        assert(!$other_document->canViewFile(), 'The post-only user must not be allowed to view the document created by another user.');
+
+        // --- act ---
+        $name = __FUNCTION__;
+        $ticket = Session::callAsSystem(fn() => $this->createItem(Ticket::class, [
+            'name'          => $name,
+            'content'       => $name,
+            'entities_id'   => $this->getTestRootEntity(true),
+            '_documents_id' => [$other_document->getID()],
+        ]));
+
+        // --- assert ---
+        $this->assertSame(1, countElementsInTable(\Document_Item::getTable(), [
+            'itemtype'     => Ticket::class,
+            'items_id'     => $ticket->getID(),
+            'documents_id' => $other_document->getID(),
+        ]));
     }
 
     public function testMerge()
@@ -7619,7 +7684,8 @@ HTML,
         $ticket = $this->createItem(Ticket::class, [
             'name'                => __METHOD__,
             'content'             => __METHOD__,
-            'entities_id'         => 0,
+            // Ticket in the entity of its test actors (group and supplier), which must be visible there
+            'entities_id'         => $this->getTestRootEntity(true),
             '_skip_auto_assign'   => true,
             '_users_id_requester' => getItemByTypeName('User', 'normal', true),
         ]);
@@ -7662,7 +7728,8 @@ HTML,
         $ticket = $this->createItem(Ticket::class, [
             'name'                => __METHOD__,
             'content'             => __METHOD__,
-            'entities_id'         => 0,
+            // Ticket in the entity of its test actors (group and supplier), which must be visible there
+            'entities_id'         => $this->getTestRootEntity(true),
             '_skip_auto_assign'   => true,
             '_users_id_requester' => getItemByTypeName('User', 'normal', true),
             '_users_id_assign'    => $already_assigned ? getItemByTypeName('User', 'glpi', true) : 0,
@@ -11162,7 +11229,7 @@ HTML,
         $email = strtolower(str_replace(' ', '', $name)) . '@glpi-test.local';
 
         if ($target_itemtype === User::class) {
-            $user = $this->createItem(User::class, ['name' => $name]);
+            $user = $this->createItem(User::class, ['name' => $name, '_profiles_id' => \getItemByTypeName(Profile::class, 'Technician', true)]);
             $this->createItem(UserEmail::class, [
                 'users_id'   => $user->getID(),
                 'is_default' => 1,
@@ -11175,6 +11242,7 @@ HTML,
             $group = $this->createItem(Group::class, [
                 'name'      => $name,
                 'is_notify' => 1,
+                'entities_id' => $this->getTestRootEntity(true),
             ]);
             $member = $this->createItem(User::class, ['name' => $this->getUniqueString()]);
             $this->createItem(UserEmail::class, [
@@ -12308,6 +12376,9 @@ HTML,
             'name'        => TicketValidation::$rightname,
         ]);
 
+        // the assignee needs the Ticket OWN right, reset by each provider case below
+        $this->addRightToProfile($profile->fields['name'], Ticket::$rightname, Ticket::OWN);
+
         $group = $this->createItem(Group::class, [
             'name' => 'testShowCentralListRights group',
             'entities_id' => $this->getTestRootEntity(true),
@@ -13014,5 +13085,112 @@ HTML,
         foreach ($techs as $user) {
             $this->assertCount(1, array_keys($recipients, $user->fields['name'] . '@several.test'));
         }
+    }
+
+    public function testTimelineDisplaysTheInfoCardOfEachAuthor(): void
+    {
+        $this->login();
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Timeline authors',
+            'content'     => 'Timeline authors',
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+
+        // Two authors, the first one having several entries
+        $authors = [
+            getItemByTypeName(User::class, TU_USER),
+            getItemByTypeName(User::class, 'tech'),
+            getItemByTypeName(User::class, TU_USER),
+        ];
+        $followups = [];
+        foreach ($authors as $author) {
+            $followups[] = $this->createItem(ITILFollowup::class, [
+                'itemtype' => Ticket::class,
+                'items_id' => $ticket->getID(),
+                'content'  => 'Followup of ' . $author->fields['name'],
+                'users_id' => $author->getID(),
+            ]);
+        }
+
+        ob_start();
+        $ticket->showForm($ticket->getID());
+        $crawler = new Crawler(ob_get_clean());
+
+        foreach ($followups as $index => $followup) {
+            $author = $authors[$index];
+            $entry  = $crawler->filter('#ITILFollowup_' . $followup->getID());
+            $this->assertCount(1, $entry);
+
+            $this->assertStringContainsString(
+                $author->getFriendlyName(),
+                $entry->filter('.timeline-header .creator')->text()
+            );
+
+            // One info card for the picture of the author, another one for its name
+            $info_cards = $entry->filter('.user-info-card');
+            $this->assertCount(2, $info_cards);
+            foreach ($info_cards as $info_card) {
+                $info_card = new Crawler($info_card);
+                $this->assertSame($author->getFriendlyName(), $info_card->filter('.card-title')->text());
+                $this->assertStringContainsString(
+                    'user.form.php?id=' . $author->getID(),
+                    $info_card->filter('.card-title a')->attr('href')
+                );
+            }
+        }
+    }
+
+    public function testTimelineQueriesOnAuthorsDoNotDependOnEntriesCount(): void
+    {
+        $this->login();
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Timeline queries',
+            'content'     => 'Timeline queries',
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+        $author = getItemByTypeName(User::class, 'tech');
+        $add_followup = function () use ($ticket, $author): void {
+            $this->createItem(ITILFollowup::class, [
+                'itemtype' => Ticket::class,
+                'items_id' => $ticket->getID(),
+                'content'  => 'Followup',
+                'users_id' => $author->getID(),
+            ]);
+        };
+
+        // Number of queries run on the users and on their emails to display the ticket
+        $count_queries = static function () use ($ticket): array {
+            $_SESSION['glpi_use_mode'] = Session::DEBUG_MODE;
+            $before = count(\Glpi\Debug\Profile::getCurrent()->getDebugInfo()['sql']['queries'] ?? []);
+            ob_start();
+            $ticket->showForm($ticket->getID());
+            ob_end_clean();
+            $queries = array_slice(\Glpi\Debug\Profile::getCurrent()->getDebugInfo()['sql']['queries'], $before);
+            $_SESSION['glpi_use_mode'] = Session::NORMAL_MODE;
+
+            $counts = [];
+            foreach (['glpi_users', 'glpi_useremails'] as $table) {
+                $counts[$table] = count(array_filter(
+                    $queries,
+                    static fn(array $query): bool => str_contains($query['query'], "FROM `$table`")
+                ));
+            }
+            return $counts;
+        };
+
+        $add_followup();
+        $count_queries(); // The first display fills the caches
+        $expected = $count_queries();
+        $this->assertGreaterThan(0, $expected['glpi_users']);
+        $this->assertGreaterThan(0, $expected['glpi_useremails']);
+
+        for ($i = 0; $i < 5; $i++) {
+            $add_followup();
+        }
+
+        // An author is loaded once, and so are the data of its info card, whatever the number of its entries
+        $this->assertSame($expected, $count_queries());
     }
 }

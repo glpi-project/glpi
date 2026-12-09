@@ -288,10 +288,10 @@ class QueuedWebhook extends CommonDBChild
         if ($response !== null) {
             $input['last_status_code'] = $response->getStatusCode();
             if (GLPI_WEBHOOK_ALLOW_RESPONSE_SAVING && $queued_webhook->fields['save_response_body']) {
-                $input['response_body'] = $response->getContent();
+                $input['response_body'] = $response->getContent(false);
             } else {
                 // Save to property that won't be saved in DB, but can still be available to plugins
-                $input['_response_body'] = $response->getContent();
+                $input['_response_body'] = $response->getContent(false);
             }
 
             if ($webhook->fields['log_in_item_history']) {
@@ -480,7 +480,7 @@ class QueuedWebhook extends CommonDBChild
         }
         // Add a button to resend the webhook via ajax
         $btn_id = "resend-webhook-{$id}";
-        $badge .= "<button id='{$btn_id}' type='button' class='btn btn-outline-secondary btn-sm ms-1' data-id='{$id}'><i class='ti ti-send' aria-hidden='true'></i>" . __s('Send') . "</button>";
+        $badge .= "<button id='{$btn_id}' type='button' class='btn btn-outline-secondary btn-sm ms-1' data-id='{$id}'><i class='ti ti-send' aria-hidden='true'></i><span>" . __s('Send') . "</span></button>";
         $badge .= Html::scriptBlock(<<<JS
             $("#{$btn_id}").click(function() {
                 var id = $(this).data('id');

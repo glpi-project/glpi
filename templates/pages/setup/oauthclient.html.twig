@@ -103,10 +103,10 @@
                             <div class="authorized-uri-fields mb-3">
                                 <button type="button" class="btn btn-secondary mt-3" name="add_uri">
                                     <i class="ti ti-plus" aria-hidden="true"></i>
-                                    {{ __('Add URI') }}
+                                    <span>{{ __('Add URI') }}</span>
                                 </button>
                             </div>
-                            <script>
+                            <script nonce="{{ csp_nonce() }}">
                                 $('button[name="add_uri"]').on('click', () => {
                                     $('.authorized-uri-fields button[name="add_uri"]').before($('#authorized-uri-fields-template').html());
                                 });

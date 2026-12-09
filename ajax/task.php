@@ -45,6 +45,10 @@ use function Safe\json_encode;
 header("Content-Type: application/json; charset=UTF-8");
 Html::header_nocache();
 
+if (!CommonITILTask::canCreate() && !CommonITILTask::canUpdate()) {
+    throw new AccessDeniedHttpException();
+}
+
 // Mandatory parameter: tasktemplates_id
 $tasktemplates_id = $_POST['tasktemplates_id'] ?? null;
 if ($tasktemplates_id === null) {
@@ -67,6 +71,9 @@ $parents_itemtype = (string) ($_POST['itemtype'] ?? '');
 $template = new TaskTemplate();
 if (!$template->getFromDB($tasktemplates_id)) {
     throw new BadRequestHttpException("Unable to load template: $tasktemplates_id");
+}
+if (Session::haveAccessToEntity($template->getEntityID(), $template->isRecursive()) === false) {
+    throw new AccessDeniedHttpException();
 }
 
 // Load parent item (optional: not available in massive action context)
@@ -118,8 +125,10 @@ if ($template->fields['taskcategories_id']) {
 }
 
 if (($template->fields['pendingreasons_id'] ?? 0) > 0) {
+    $entityRestrict = getEntitiesRestrictCriteria(PendingReason::getTable(), '', $parent?->fields['entities_id'] ?? null, true);
+
     $pendingReason = new PendingReason();
-    if ($pendingReason->getFromDB($template->fields['pendingreasons_id'])) {
+    if ($pendingReason->getFromDBByCrit(['id' => $template->fields['pendingreasons_id']] + $entityRestrict)) {
         $template->fields = array_merge($template->fields, [
             'pendingreasons_name'         => $pendingReason->fields['name'],
             'followup_frequency'          => $pendingReason->fields['followup_frequency'],
