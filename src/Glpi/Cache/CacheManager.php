@@ -260,7 +260,7 @@ class CacheManager
             // Unlike the filesystem adapters, that are stored in a directory specific to the source code
             // version (see `Kernel::getCacheRootDir()`), the external storages are shared by all versions.
             // The version is therefore added to the namespace, to not use obsolete data after an update.
-            $namespace = $this->normalizeNamespace($namespace_prefix . GLPI_FILES_VERSION . '-' . $context);
+            $namespace = $this->normalizeNamespace($namespace_prefix . Environment::get()->getCacheVersion() . '-' . $context);
 
             switch ($scheme) {
                 case self::SCHEME_MEMCACHED:
@@ -344,9 +344,9 @@ class CacheManager
     public function clearObsoleteCacheDirectories(): array
     {
         $root_dir = \dirname($this->cache_dir);
-        $current_version = GLPI_FILES_VERSION;
+        $current_version = Environment::get()->getCacheVersion();
 
-        // Cache directories are named `{GLPI_FILES_VERSION}-{environment}`.
+        // Cache directories are named `{cache version}-{environment}`.
         // Other directories (e.g. caches of dev tools) must be preserved.
         $environments = \implode('|', \array_map(
             static fn(Environment $env) => \preg_quote($env->value, '/'),

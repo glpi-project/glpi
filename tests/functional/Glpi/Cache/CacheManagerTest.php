@@ -34,6 +34,7 @@
 
 namespace tests\units\Glpi\Cache;
 
+use Glpi\Application\Environment;
 use Glpi\Cache\CacheManager;
 use Glpi\Cache\SimpleCache;
 use Glpi\Kernel\Kernel;
@@ -562,7 +563,7 @@ class CacheManagerTest extends GLPITestCase
 
     public function testClearObsoleteCacheDirectories(): void
     {
-        $current = GLPI_FILES_VERSION;
+        $current = Environment::get()->getCacheVersion();
 
         vfsStream::setup(
             'glpi',

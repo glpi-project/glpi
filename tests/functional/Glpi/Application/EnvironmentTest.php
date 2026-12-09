@@ -102,4 +102,41 @@ class EnvironmentTest extends GLPITestCase
             );
         }
     }
+
+    public function testGetCacheVersion(): void
+    {
+        $revision = '0123456789abcdef0123456789abcdef01234567';
+
+        vfsStream::setup(
+            'root',
+            null,
+            [
+                'release'  => [],
+                'git'      => ['.git' => ['HEAD' => $revision . "\n"]],
+                'reftable' => ['.git' => ['HEAD' => "ref: refs/heads/.invalid\n"]],
+            ]
+        );
+
+        foreach (Environment::cases() as $environment) {
+            $watched = !\in_array($environment, [Environment::PRODUCTION, Environment::STAGING], true);
+
+            $this->assertSame(
+                GLPI_FILES_VERSION,
+                $environment->getCacheVersion(vfsStream::url('root/release')),
+                $environment->value
+            );
+            // The revision is only used when changes are not watched.
+            $this->assertSame(
+                GLPI_FILES_VERSION . ($watched ? '' : '-0123456789ab'),
+                $environment->getCacheVersion(vfsStream::url('root/git')),
+                $environment->value
+            );
+            // Unreadable revision: changes are watched.
+            $this->assertSame(
+                GLPI_FILES_VERSION,
+                $environment->getCacheVersion(vfsStream::url('root/reftable')),
+                $environment->value
+            );
+        }
+    }
 }

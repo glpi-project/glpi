@@ -95,7 +95,8 @@ final class Kernel extends BaseKernel
     public static function getCacheRootDir(): string
     {
         // FIXME: Inject it as a DI parameter when corresponding services will be instanciated from the DI system.
-        return GLPI_CACHE_DIR . '/' . GLPI_FILES_VERSION . '-' . Environment::get()->value;
+        $env = Environment::get();
+        return GLPI_CACHE_DIR . '/' . $env->getCacheVersion() . '-' . $env->value;
     }
 
     /**
