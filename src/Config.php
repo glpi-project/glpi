@@ -46,9 +46,11 @@ use Glpi\Kernel\Kernel;
 use Glpi\Locale\LanguageRegistry;
 use Glpi\Mail\SMTP\OauthConfig;
 use Glpi\Plugin\Hooks;
+use Glpi\Security\TOTPManager;
 use Glpi\System\Diagnostic\SourceCodeIntegrityChecker;
 use Glpi\System\RequirementsManager;
 use Glpi\Toolbox\ArrayNormalizer;
+use Glpi\Toolbox\Filesystem;
 use Glpi\UI\ThemeManager;
 use Safe\Exceptions\OpcacheException;
 
@@ -207,6 +209,24 @@ class Config extends CommonDBTM
                 Session::addMessageAfterRedirect(__s('Invalid base URL!'), false, ERROR);
                 return false;
             }
+        }
+
+        // Check CAS certificate file path validity.
+        if (
+            isset($input['cas_certificate_filepath'])
+            && $input['cas_certificate_filepath'] !== ''
+            && (
+                !Filesystem::isFilepathSafe($input['cas_certificate_filepath'])
+                || !is_file($input['cas_certificate_filepath'])
+                || !is_readable($input['cas_certificate_filepath'])
+            )
+        ) {
+            Session::addMessageAfterRedirect(
+                __s('The CAS certificate file path is not valid.'),
+                false,
+                ERROR
+            );
+            return false;
         }
 
         if (isset($input['ssologout_url']) && !empty($input['ssologout_url'])) {
@@ -596,6 +616,8 @@ class Config extends CommonDBTM
             return;
         }
 
+        $is_2fa_used = (new TOTPManager())->is2FAUsed();
+
         // Options just for new API
         $api_versions = Router::getAPIVersions();
         $legacy_version = array_values(array_filter($api_versions, static fn($version) => $version['api_version'] === '1'))[0];
@@ -607,6 +629,7 @@ class Config extends CommonDBTM
             'config_object' => new Config(),
             'config' => $CFG_GLPI,
             'canedit' => static::canUpdate(),
+            'is_2fa_used' => $is_2fa_used,
             'getting_started_doc_url' => $getting_started_doc,
             'endpoint_doc_url' => $endpoint_doc,
             'api_url' => $current_version['endpoint'],

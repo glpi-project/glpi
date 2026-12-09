@@ -57,6 +57,7 @@ use Glpi\Search\SearchOption;
 use Glpi\Security\ShareTokenManager;
 use Glpi\ShareableInterface;
 use Glpi\Socket;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\UuidStore;
 use Glpi\UI\IllustrationManager;
 
@@ -993,7 +994,8 @@ class CommonDBTM extends CommonGLPI
                             $input['is_dynamic'] = $data['is_dynamic'];
                         }
 
-                        $item->update($input);
+                        // cleanup done by GLPI: the related items must be updated whatever the rights of the current user
+                        Session::callAsSystem(fn() => $item->update($input));
                     }
                 }
             }
@@ -1494,7 +1496,7 @@ class CommonDBTM extends CommonGLPI
 
         $label = $this->getNameID(['complete' => $p['complete'], 'additional' => $p['additional']]);
 
-        $comment = $p['comments']
+        $comment = $p['comments'] && $this->can($this->fields['id'], READ)
             ? $this->getComments()
             : '';
 
@@ -1505,7 +1507,6 @@ class CommonDBTM extends CommonGLPI
         $link_title = $link_url !== ''
             ? $this->getName(['complete' => true])
             : '';
-
 
         $icon = $p['icon']
             ? static::getIcon()
@@ -3059,12 +3060,7 @@ class CommonDBTM extends CommonGLPI
                 $this->input = $input;
             }
 
-            // check if private
-            $allowed = $this->isPrivate() && ($this->fields['users_id'] == Session::getLoginUserID());
-            // global check
-            if (!$allowed) {
-                $allowed = static::canCreate() && $this->canCreateItem();
-            }
+            $allowed = static::canCreate() && $this->canCreateItem();
 
             [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
 
@@ -3100,30 +3096,29 @@ class CommonDBTM extends CommonGLPI
             return true;
         }
 
-        $this_belongs_to_current_user = $this->isPrivate() && ($this->fields['users_id'] === Session::getLoginUserID());
         switch ($right) {
             case READ:
-                $allowed = $this_belongs_to_current_user || (static::canView() && $this->canViewItem());
+                $allowed = static::canView() && $this->canViewItem();
                 [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
                 break;
 
             case UPDATE:
-                $allowed = $this_belongs_to_current_user || (static::canUpdate() && $this->canUpdateItem());
+                $allowed = static::canUpdate() && $this->canUpdateItem();
                 [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
                 break;
 
             case DELETE:
-                $allowed = $this_belongs_to_current_user || (static::canDelete() && $this->canDeleteItem());
+                $allowed = static::canDelete() && $this->canDeleteItem();
                 [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
                 break;
 
             case PURGE:
-                $allowed = $this_belongs_to_current_user || (static::canPurge() && $this->canPurgeItem());
+                $allowed = static::canPurge() && $this->canPurgeItem();
                 [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
                 break;
 
             case CREATE:
-                $allowed = $this_belongs_to_current_user || (static::canCreate() && $this->canCreateItem());
+                $allowed = static::canCreate() && $this->canCreateItem();
                 [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
                 break;
 
@@ -5646,10 +5641,15 @@ class CommonDBTM extends CommonGLPI
         $disablenotif = $input['_disablenotif'] ?? 0;
 
         foreach ($input[$uploadName] as $key => $file) {
+            $filename = is_string($file) ? Filesystem::getPathIfInsideDirectory($file, GLPI_TMP_DIR) : null;
+            if ($filename === null) {
+                trigger_error(sprintf('Unexpected value found in `$input["%s"]`.', $key), E_USER_WARNING);
+                continue;
+            }
+
             $doc      = new Document();
             $docitem  = new Document_Item();
             $docID    = 0;
-            $filename = GLPI_TMP_DIR . "/" . $file;
             $input2   = [];
 
             //If file tag is present
@@ -5672,9 +5672,7 @@ class CommonDBTM extends CommonGLPI
                 && !str_contains($input[$options['content_field']], $input['_tag'][$key])
             ) {
                 // Pasted image was deleted from editor before save - skip it
-                if (file_exists($filename)) {
-                    unlink($filename);
-                }
+                unlink($filename);
                 continue;
             }
 
@@ -5731,18 +5729,16 @@ class CommonDBTM extends CommonGLPI
                     );
                     $docadded[$docID]['tag'] = $doc->fields["tag"];
                 }
-                if (!$doc->checkAvailability($filename)) {
-                    $input2 = [
-                        'id'                      => $docID,
-                        '_only_if_upload_succeed' => 1,
-                        '_filename'               => [$file],
-                        'current_filepath'        => $filename,
-                    ];
-                    if (isset($this->input[$prefixUploadName][$key])) {
-                        $input2[$prefixUploadName]  = [$this->input[$prefixUploadName][$key]];
-                    }
-                    $doc->update($input2);
+                $input2 = [
+                    'id'                      => $docID,
+                    '_only_if_upload_succeed' => 1,
+                    '_filename'               => [$file],
+                    'current_filepath'        => $filename,
+                ];
+                if (isset($this->input[$prefixUploadName][$key])) {
+                    $input2[$prefixUploadName]  = [$this->input[$prefixUploadName][$key]];
                 }
+                $doc->update($input2);
             } else {
                 if ($this instanceof Ticket || (isset($input['_job']) && $input['_job'] instanceof Ticket)) {
                     if (isset($input['_job']) && $input['_job'] instanceof Ticket) {
@@ -6399,8 +6395,8 @@ class CommonDBTM extends CommonGLPI
         foreach ($urls as $url) {
             if (!empty($url)) {
                 $resolved_url = Toolbox::getPictureUrl($url);
-                $src_file = GLPI_PICTURE_DIR . '/' . $url;
-                if (file_exists($src_file)) {
+                $src_file = Filesystem::getPathIfInsideDirectory($url, GLPI_PICTURE_DIR);
+                if ($src_file !== null) {
                     $size = getimagesize($src_file);
                     $pictures[] = [
                         'src'             => $resolved_url,

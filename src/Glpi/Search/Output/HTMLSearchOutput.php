@@ -134,7 +134,11 @@ class HTMLSearchOutput extends AbstractSearchOutput
             }
         }
 
-        $search['target'] = URL::sanitizeURL($search['target']);
+        if (URL::isGLPIRelativeUrl($search['target']) === false) {
+            // Only accept GLPI URL as form target.
+            $search['target'] = '';
+        }
+
         $prehref = $search['target'] . (str_contains($search['target'], "?") ? "&" : "?");
         $href    = $prehref . $parameters;
 

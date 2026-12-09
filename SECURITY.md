@@ -1,11 +1,25 @@
 # Security Policy
 
-> [!CAUTION]
-> Never use public issues, pull requests, or discussions to report security problems. Vulnerabilities are not disclosed before a fix is released.
+> [!IMPORTANT]
+> Most reports we receive are duplicates. Read [Before reporting](#before-reporting) first.
+
+## Before reporting
+
+- Reproduce on the latest patch release of a supported branch. The simplest way: `docker pull glpi/glpi:latest`.
+- Search the [published advisories](https://github.com/glpi-project/glpi/security/advisories) and the [security issues](https://github.com/glpi-project/glpi/issues?q=label%3Asecurity).
 
 ## Reporting
 
-Email **security@glpi-project.org**.
+Apply the first rule that matches.
+
+1. **Email security@glpi-project.org** if the attacker is unauthenticated or uses a simplified-interface profile (e.g. *Self-Service*), or if the issue leads to code execution, SQL injection, authentication or MFA bypass, account takeover, privilege escalation to another profile, or disclosure of secrets.
+2. **[Open a public issue](https://github.com/glpi-project/glpi/issues/new?template=bug_report.yml)** prefixed with `[Security]` if the attacker needs a standard-interface profile (e.g. *Technician*, *Admin*). This covers most missing right checks and cross-entity access. These issues are Medium or Low and fixed in public.
+3. **Open an issue or a pull request** for availability bugs and hardening suggestions (see [threat model](THREAT_MODEL.md)).
+
+When in doubt, email us. We redirect rule 2 emails to public issues.
+
+> [!CAUTION]
+> Never publish a rule 1 issue in public issues, pull requests or discussions.
 
 We do not accept GitHub Security Advisory direct submissions, and we will not create accounts on third-party platforms to receive reports. All information must be sent by email or, once an advisory is opened, posted directly in that advisory.
 
@@ -13,30 +27,31 @@ We do not accept GitHub Security Advisory direct submissions, and we will not cr
 
 Send a separate email for each unrelated vulnerability. Do not bundle unrelated issues into a single thread, and do not reply to an existing report thread to raise a new, unrelated one. This keeps triage, severity assessment, and advisory tracking clean — one report, one thread, one advisory.
 
-This is distinct from the grouping rule below: related instances of the *same* vulnerability class stay in one report; unrelated vulnerabilities each get their own.
+This is distinct from the grouping rule below: instances sharing the *same root cause and repair* stay in one report; unrelated vulnerabilities each get their own.
 
-Attach your proof-of-concept as a file (script, HTTP request collection, etc.) rather than pasting source code inline in the email body. This keeps reports readable and reproducible, and avoids mangling by mail clients (indentation, quoting, encoding).
+Planning more than five reports (research campaign, automated audit)? Email us first.
 
 ## Required information
 
-Incomplete reports are returned once and **closed** if not completed within seven days.
+Incomplete reports are returned once with a consolidated request for missing evidence and **closed** if not completed within seven days. Reports may be reopened when completed; missing evidence does not make a finding invalid.
 
-> [!IMPORTANT]
-> We receive a lot of security reports and we need to validate each one - please be patient ;)
-> Also, please provide us all information, scripts, etc so we can easily reproduce and test.
-> 
-> Thank you!
+Use the following structure for your reports:
 
-1. Affected GLPI version (see below).
-2. What the attacker can do and what privilege level they need.
-3. Step-by-step reproduction from a clean install.
-4. Scripts (Python, PHP, ...) to validate and reproduce the issue; and then make sure it gets fixed.
-5. Working proof of concept.
-6. Impact and preconditions.
-7. AI disclosure: which tools, if any, you used to find or draft the report.
-8. A realistic estimated CVSS score, following the convention described in [Disclosure](#disclosure).
+- Setup
+    - Affected GLPI version (see below), Docker image tag and digest.
+    - Preconditions and privileges required for the attacker.
+    - Settings changed from defaults, with original/new values and reasons (including profile rights, entity assignments/recursion, and PHP/web-server overrides).
+- Description
+    - Description of the root cause of the vulnerability, with references to relevant code. Use GitHub permalinks whenever possible.
+    - Impact and the security boundary crossed.
+- Exploit Scenario
+    - Concise, human-readable steps to reproduce the issue from a clean install using the current [official Docker setup](https://github.com/glpi-project/docker-images). Use a freshly pulled image of the latest patch release of the affected supported branch (`glpi/glpi:latest` for the newest branch). Focus on reproducing the issue rather than explaining the vulnerability, and perform the steps manually before submitting the report.
+    - Working proof of concept (Python, PHP, ...) to validate and reproduce the issue; and then make sure it gets fixed. Attach it as a file (script, HTTP request collection, etc.) rather than pasting source code inline in the email body to keep reports readable and reproducible, and avoids mangling by mail clients (indentation, quoting, encoding).
+- Recommendation
+    - Suggest how to address the issue.
+    - Do not attach a patch to the report. The GLPI team will offer you the opportunity to review its patch before publication.
 
-Group related findings into a single report. Multiple instances of the same vulnerability class — for example XSS across different fields, or missing capability checks on related endpoints — belong in one submission, not several.
+Omit generic background and repeated impact claims.
 
 If you have a GitHub account, include your username so we can add you as observer when the advisory is opened.
 
@@ -44,7 +59,9 @@ If you have a GitHub account, include your username so we can add you as observe
 
 **In scope:** GLPI core, official releases.
 
-**Out of scope:** third-party plugins (report to plugin maintainers), the GLPI Inventory Agent, Teclib'-operated websites, self-modified installs, hosting providers, social engineering, hardening suggestions without a working exploit, scanner output without verification, out-of-date versions.
+We only accept issues with demonstrated impact on confidentiality or integrity.
+
+**Out of scope:** third-party plugins (report to plugin maintainers), the GLPI Inventory Agent, Teclib'-operated websites, self-modified installs, hosting providers, standalone social engineering, hardening suggestions without a working exploit, scanner output without verification, out-of-date versions.
 
 ## Supported versions
 
@@ -56,11 +73,11 @@ If you have a GitHub account, include your username so we can add you as observe
 
 Only the latest patch release of each supported branch is in scope. Reports against older patch versions are closed without review — please upgrade and verify the issue still exists before reporting.
 
-## Disclosure
+## Scoring 
 
-Severity is assessed using CVSS v4.
+GLPI uses CVSS v4.
 
-For the **Privileges Required (PR)** metric, GLPI uses the following convention:
+During triage, GLPI uses the following convention for the **Privileges Required (PR)** metric:
 
 | Attacker privilege level                                          | PR   |
 |-------------------------------------------------------------------|------|
@@ -70,9 +87,15 @@ For the **Privileges Required (PR)** metric, GLPI uses the following convention:
 
 Reports scoring an attacker with a standard-interface profile as PR:L will be re-scored accordingly.
 
-Critical and High advisories are published one month after the fix release. All other advisories are published one week after the fix release.
+## Disclosure
 
-CVE is reserved on report acceptance. You will be credited in the published advisory unless you request anonymity. Unilateral disclosure before a fix ships ends our engagement.
+Only **High and Critical** vulnerabilities will receive a GHSA identifier and a CVE identifier.
+Their advisory will be published one month after the fix release.
+You will receive credit on the advisory unless you request anonymity. Unilateral disclosure before a fix ships ends our engagement.
+
+**Medium and Low** vulnerabilities are handled in public GitHub issues and fixed in public pull requests. They do not receive a security advisory, a GHSA identifier, or a CVE identifier.
+
+The same applies to reports submitted with a High or Critical severity that the GLPI security team re-scores as Medium or Low during triage. The final severity is the one assessed by the security team.
 
 We do not offer monetary rewards.
 

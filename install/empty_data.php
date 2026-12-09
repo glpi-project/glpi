@@ -198,6 +198,7 @@ $empty_data_builder = new class {
             'cas_uri' => '',
             'cas_logout' => '',
             'cas_version' => 'CAS_VERSION_2_0',
+            'cas_certificate_filepath' => '',
             'existing_auth_server_field_clean_domain' => '0',
             'planning_begin' => '08:00:00',
             'planning_end' => '20:00:00',
@@ -421,6 +422,7 @@ $empty_data_builder = new class {
             'must_unsanitize_db_data' => 0,
             'login_history_retention_days' => 90,
             'root_knowbaseitems_id' => self::KB_ROOT_ARTICLE,
+            'refuse_password_login_for_2fa_users' => 1,
         ];
 
         $tables['glpi_configs'] = [];

@@ -57,16 +57,17 @@ if (
             if ($_POST['value'] == 0) {
                 $link = $CFG_GLPI['root_doc'] . "/front/user.php";
             } else {
-                $user = new User();
                 if (is_array($_POST["value"])) {
                     foreach ($_POST["value"] as $users_id) {
-                        if ($user->getFromDB($users_id) && $user->canView()) {
+                        $user = new User();
+                        if ($user->can($users_id, READ)) {
                             $comments[] = $user->getInfoCard();
                         }
                     }
                     unset($_POST['withlink']);
                 } else {
-                    if ($user->getFromDB($_POST['value']) && $user->canView()) {
+                    $user = new User();
+                    if ($user->can($_POST['value'], READ)) {
                         $link = $user->getLinkURL();
                         $comments[] = $user->getInfoCard();
                     }
@@ -89,7 +90,7 @@ if (
         case Group::class:
             if ($_POST['value'] != 0) {
                 $group = new Group();
-                if (!is_array($_POST["value"]) && $group->getFromDB($_POST['value']) && $group->canView()) {
+                if (!is_array($_POST["value"]) && $group->can($_POST['value'], READ)) {
                     $group_params = [
                         'id' => $group->getID(),
                         'group_name' => $group->fields['completename'],
@@ -108,7 +109,7 @@ if (
             ];
             if ($_POST['value'] != 0) {
                 $supplier = new Supplier();
-                if (!is_array($_POST["value"]) && $supplier->getFromDB($_POST['value']) && $supplier->canView()) {
+                if (!is_array($_POST["value"]) && $supplier->can($_POST['value'], READ)) {
                     $supplier_params = [
                         'id' => $supplier->getID(),
                         'supplier_name' => $supplier->fields['name'],
@@ -143,14 +144,15 @@ if (
                     return;
                 }
 
-                $itemtype = $_POST['itemtype'];
-                if (is_subclass_of($itemtype, 'Rule')) {
-                    $table = Rule::getTable();
-                } else {
-                    $table = getTableForItemType($_POST['itemtype']);
+                $item = getItemForItemtype($_POST['itemtype']);
+                if (
+                    $item === false
+                    || !$item->can((int) $_POST["value"], READ)
+                ) {
+                    return;
                 }
 
-                echo Dropdown::getDropdownComments($table, (int) $_POST["value"]);
+                echo Dropdown::getDropdownComments($item::getTable(), (int) $_POST["value"]);
 
                 if (isset($_POST['withlink'])) {
                     echo Html::scriptBlock(

@@ -365,6 +365,148 @@ final class StringConditionHandlerTest extends AbstractConditionHandlerTest
                 'submitted_answer'   => "für", // multi byte string
                 'expected_result'    => false,
             ];
+
+            // Test multibyte characters are compared case and accent insensitively
+            yield "Equals check - multibyte case 1 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::EQUALS,
+                'condition_value'    => "ÉCOLE PRIMAIRE",
+                'submitted_answer'   => "école primaire", // multibyte case-insensitive (accented)
+                'expected_result'    => true,
+            ];
+            yield "Equals check - multibyte case 2 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::EQUALS,
+                'condition_value'    => "ПРИВЕТ",
+                'submitted_answer'   => "привет", // multibyte case-insensitive (cyrillic)
+                'expected_result'    => true,
+            ];
+            yield "Equals check - multibyte case 3 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::EQUALS,
+                'condition_value'    => "école",
+                'submitted_answer'   => "ecole", // accents are ignored
+                'expected_result'    => true,
+            ];
+            yield "Not equals check - multibyte case 4 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_EQUALS,
+                'condition_value'    => "ÉCOLE PRIMAIRE",
+                'submitted_answer'   => "école primaire", // multibyte case-insensitive (accented)
+                'expected_result'    => false,
+            ];
+            yield "Not equals check - multibyte case 5 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_EQUALS,
+                'condition_value'    => "école",
+                'submitted_answer'   => "ecole", // accents are ignored
+                'expected_result'    => false,
+            ];
+            yield "Contains check - multibyte case 6 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "ÉCOLE",
+                'submitted_answer'   => "Une école primaire", // multibyte case-insensitive (accented)
+                'expected_result'    => true,
+            ];
+            yield "Contains check - multibyte case 7 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "ПРИВЕТ",
+                'submitted_answer'   => "Скажи привет миру", // multibyte case-insensitive (cyrillic)
+                'expected_result'    => true,
+            ];
+            yield "Contains check - multibyte case 8 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "ecole",
+                'submitted_answer'   => "Une école primaire", // accents are ignored
+                'expected_result'    => true,
+            ];
+            yield "Not contains check - multibyte case 9 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_CONTAINS,
+                'condition_value'    => "ÉCOLE",
+                'submitted_answer'   => "Une école primaire", // multibyte case-insensitive (accented)
+                'expected_result'    => false,
+            ];
+            yield "Not contains check - multibyte case 10 for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_CONTAINS,
+                'condition_value'    => "ecole",
+                'submitted_answer'   => "Une école primaire", // accents are ignored
+                'expected_result'    => false,
+            ];
+            yield "Equals check - accent-insensitive reversed for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::EQUALS,
+                'condition_value'    => "ecole primaire",
+                'submitted_answer'   => "ÉCOLE PRIMAIRE", // accents are ignored
+                'expected_result'    => true,
+            ];
+            yield "Not equals check - accent-insensitive reversed for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_EQUALS,
+                'condition_value'    => "ecole primaire",
+                'submitted_answer'   => "ÉCOLE PRIMAIRE", // accents are ignored
+                'expected_result'    => false,
+            ];
+            yield "Contains check - accent-insensitive reversed for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "Ecole",
+                'submitted_answer'   => "Une école primaire", // accents are ignored
+                'expected_result'    => true,
+            ];
+            yield "Not contains check - accent-insensitive reversed for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_CONTAINS,
+                'condition_value'    => "ecole",
+                'submitted_answer'   => "Une école primaire", // accents are ignored
+                'expected_result'    => false,
+            ];
+            yield "Contains check - final sigma for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "Σ",
+                'submitted_answer'   => "ΟΣ", // final sigma folds to the same letter
+                'expected_result'    => true,
+            ];
+            yield "Not contains check - final sigma for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_CONTAINS,
+                'condition_value'    => "Σ",
+                'submitted_answer'   => "ΟΣ", // final sigma folds to the same letter
+                'expected_result'    => false,
+            ];
+            yield "Contains check - cyrillic marks are kept (чаи) for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "чаи",
+                'submitted_answer'   => "Чай", // й is not и
+                'expected_result'    => false,
+            ];
+            yield "Not contains check - cyrillic marks are kept (чаи) for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::NOT_CONTAINS,
+                'condition_value'    => "чаи",
+                'submitted_answer'   => "Чай", // й is not и
+                'expected_result'    => true,
+            ];
+            yield "Equals check - cyrillic marks are kept (чаи) for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::EQUALS,
+                'condition_value'    => "чаи",
+                'submitted_answer'   => "ЧАЙ", // й is not и
+                'expected_result'    => false,
+            ];
+            yield "Contains check - cyrillic marks are kept (чай) for $type" => [
+                'question_type'      => $type,
+                'condition_operator' => ValueOperator::CONTAINS,
+                'condition_value'    => "чай",
+                'submitted_answer'   => "ЧАЙ", // й is not и
+                'expected_result'    => true,
+            ];
         }
     }
 }

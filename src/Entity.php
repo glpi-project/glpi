@@ -45,11 +45,11 @@ use Glpi\Helpdesk\Tile\TilesManager;
 use Glpi\ItemTranslation\Context\ProvideTranslationsInterface;
 use Glpi\ItemTranslation\Context\TranslationHandler;
 use Glpi\Search\DefaultSearchRequestInterface;
+use Glpi\Toolbox\Filesystem;
 use Glpi\UI\IllustrationManager;
 use Ramsey\Uuid\Uuid;
 
 use function Safe\preg_match;
-use function Safe\realpath;
 
 /**
  * Entity class
@@ -557,8 +557,8 @@ class Entity extends CommonTreeDropdown implements
     private function handleCustomScenesSubmittedFile(string $file): ?string
     {
         // Read file path
-        $path = realpath(GLPI_TMP_DIR . "/$file");
-        if (!$path || !str_starts_with($path, realpath(GLPI_TMP_DIR))) {
+        $path = Filesystem::getPathIfInsideDirectory($file, GLPI_TMP_DIR);
+        if ($path === null) {
             // File doest not exist or is outside upload directory
             $message = __s("An unexpected error occurred");
             Session::addMessageAfterRedirect($message);
@@ -860,8 +860,12 @@ class Entity extends CommonTreeDropdown implements
             'date_mod',
             'date_creation',
         ];
+        // A moved entity may inherit any config from its new ancestors
+        $updated_fields = in_array('entities_id', $this->updates, true)
+            ? array_keys($this->fields)
+            : $this->updates;
         $cache_entries = [];
-        foreach ($this->updates as $field) {
+        foreach ($updated_fields as $field) {
             if (in_array($field, $ignored_fields, true)) {
                 continue; // Ignore fields that cannot be used as config inheritance logic
             }
@@ -2292,14 +2296,14 @@ class Entity extends CommonTreeDropdown implements
                 // Value inherited: parse parent data
                 $current_id = $entity_data['entities_id'];
             }
-        }
 
-        $GLPI_CACHE->setMultiple(
-            [
-                $ref_cache_key => $ref,
-                $val_cache_key => $val,
-            ]
-        );
+            $GLPI_CACHE->setMultiple(
+                [
+                    $ref_cache_key => $ref,
+                    $val_cache_key => $val,
+                ]
+            );
+        }
 
         return $val ?? $default_value;
     }

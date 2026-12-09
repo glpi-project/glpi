@@ -39,13 +39,13 @@ use CartridgeItem;
 use Cluster;
 use CommonDBTM;
 use CommonDropdown;
-use CommonITILObject;
 use CommonTreeDropdown;
 use ConsumableItem;
 use Datacenter;
 use DbUtils;
 use Dropdown;
 use DropdownTranslation;
+use Entity;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\JsonFieldInterface;
 use Glpi\Form\Category;
@@ -65,7 +65,6 @@ use LogicException;
 use Override;
 use PassiveDCEquipment;
 use PDU;
-use Profile_User;
 use Rack;
 use Safe\Exceptions\JsonException;
 use Session;
@@ -400,36 +399,17 @@ class QuestionTypeItem extends AbstractQuestionType implements
     public function renderAdministrationOptionsTemplate(?Question $question): string
     {
         $template = <<<TWIG
-            {% set rand = random() %}
-
-            <div id="is_multiple_items_{{ rand }}" class="d-flex gap-2">
+            <div class="d-flex gap-2">
                 <label class="form-check form-switch mb-0">
                     <input type="hidden" name="is_multiple_items" value="0"
                     data-glpi-form-editor-specific-question-extra-data>
                     <input class="form-check-input" type="checkbox" name="is_multiple_items"
                         value="1" {{ is_multiple_items ? 'checked' : '' }}
-                        onchange="handleMultipleItemsCheckbox_{{ rand }}(this)"
+                        data-glpi-form-question-item-multiple-toggle
                         data-glpi-form-editor-specific-question-extra-data>
                     <span class="form-check-label">{{ is_multiple_items_label }}</span>
                 </label>
             </div>
-
-            <script>
-                function handleMultipleItemsCheckbox_{{ rand }}(input) {
-                    const is_checked = $(input).is(':checked');
-                    const selects = $(input).closest('section[data-glpi-form-editor-question]')
-                        .find('div .items-dropdown');
-
-                    {# Toggle all selects visibility #}
-                    selects.toggleClass('d-none');
-
-                    {# Disable hidden select #}
-                    selects.find('select').prop('disabled', (i, v) => !v);
-
-                    {# Handle hidden input for multiple items #}
-                    selects.find('input[type="hidden"]').prop('disabled', !is_checked);
-                }
-            </script>
 TWIG;
 
         $twig = TemplateRenderer::getInstance();
@@ -494,65 +474,128 @@ TWIG;
     #[Override]
     public function validateAnswer(Question $question, mixed $answer): ValidationResult
     {
-        $result = new ValidationResult();
-        $itemtype = $this->getDefaultValueItemtype($question);
-        if (!is_array($answer) || $itemtype === null) {
-            return $result;
-        }
+        $result = new ValidationResult(true);
 
-        // The itemtype is defined by the question, and the user must be allowed to select the items.
-        // A list of answers is formatted item by item, so each of them is checked.
-        $default_items_ids = $this->getDefaultValuesItemIds($question);
-        $is_valid = true;
-        foreach (array_is_list($answer) ? $answer : [$answer] as $item_answer) {
-            if (!is_array($item_answer) || ($item_answer['itemtype'] ?? $itemtype) !== $itemtype) {
-                $is_valid = false;
-                break;
+        // The submitted value must be one of the items offered by the question dropdown:
+        $answers = is_array($answer) && array_is_list($answer) && $answer !== [] ? $answer : [$answer];
+        foreach ($answers as $entry) {
+            if (is_array($entry) && $this->isSelectableAnswer($question, $entry)) {
+                continue;
             }
-            $items_ids = $item_answer['items_ids'] ?? [];
-            foreach (is_array($items_ids) ? $items_ids : [$items_ids] as $items_id) {
-                $is_valid = $is_valid && $this->canSelectItem($itemtype, (int) $items_id, $default_items_ids);
-            }
-        }
-        if (!$is_valid) {
-            $result->addError($question, __('Unexpected value'));
+            $result->addError($question, __('Item not found'));
+            break;
         }
 
         return $result;
     }
 
     /**
-     * Check that the current user is allowed to select the given item.
+     * Check that the given answer matches the question itemtype and an item the
+     * current user can select in the question dropdown.
      *
-     * @param int[] $default_items_ids Items defined as default values by the form administrator
+     * @param array<string, mixed> $answer
      */
-    private function canSelectItem(string $itemtype, int $items_id, array $default_items_ids): bool
+    private function isSelectableAnswer(Question $question, array $answer): bool
     {
-        // Empty value, special values (e.g. current user) and default values
-        if ($items_id <= 0 || in_array($items_id, $default_items_ids, true)) {
-            return true;
-        }
-
-        $item = getItemForItemtype($itemtype);
-        if (!$item instanceof CommonDBTM) {
-            return false;
-        }
-        if (!$item->getFromDB($items_id)) {
-            // Nothing to disclose
-            return true;
-        }
-
-        if ($item instanceof User) {
-            // Users are selectable in the entities of their authorizations
-            return $item->can($items_id, READ)
-                || array_intersect(Profile_User::getUserEntities($items_id), Session::getActiveEntities()) !== [];
-        }
-
-        if ($item->isEntityAssign() && !Session::haveAccessToEntity($item->getEntityID(), $item->isRecursive())) {
+        $itemtype = $this->getDefaultValueItemtype($question);
+        if ($itemtype === null || ($answer['itemtype'] ?? null) !== $itemtype) {
             return false;
         }
 
-        return !$item instanceof CommonITILObject || $item->can($items_id, READ);
+        // Check every submitted id, whatever the key carrying it.
+        $items_ids = array_merge(
+            (array) ($answer['items_id'] ?? []),
+            (array) ($answer['items_ids'] ?? []),
+        );
+        foreach ($items_ids as $items_id) {
+            if (!$this->isSelectableItem($question, $itemtype, $items_id)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Check that the given id is empty or matches an item the current user
+     * can select in the question dropdown.
+     */
+    private function isSelectableItem(Question $question, string $itemtype, mixed $items_id): bool
+    {
+        if ($items_id === '') {
+            return true;
+        }
+        if (!is_numeric($items_id)) {
+            return false;
+        }
+        $items_id = (int) $items_id;
+
+        // Empty choice of the dropdown; `0` is a real value for the root entity.
+        if ($items_id === -1 || ($items_id === 0 && $itemtype !== Entity::class)) {
+            return true;
+        }
+
+        // Default value chosen by the form administrator, preselected in the dropdown.
+        if (in_array($items_id, $this->getDefaultValuesItemIds($question), true)) {
+            return true;
+        }
+
+        if ($itemtype === User::class) {
+            // Same search as the users dropdown (`Dropdown::getDropdownUsers()`).
+            $user = User::getById($items_id);
+            if (!$user) {
+                return false;
+            }
+            $users = User::getSqlSearchResult(false, 'all', -1, 0, [], $user->fields['name']);
+            foreach ($users as $data) {
+                if ((int) $data['id'] === $items_id) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Same search as the question dropdown, restricted to the submitted id.
+        $condition = $this->getDropdownRestrictionParams($question);
+        $condition['WHERE'][] = [$itemtype::getTableField('id') => $items_id];
+        $condition_key = Dropdown::addNewCondition($condition);
+        $values = Dropdown::getDropdownValue([
+            'itemtype'            => $itemtype,
+            'condition'           => $condition_key,
+            'entity_restrict'     => -1,
+            'display_emptychoice' => false,
+            'searchText'          => '',
+            '_idor_token'         => Session::getNewIDORToken($itemtype, [
+                'condition'       => $condition_key,
+                'entity_restrict' => -1,
+            ]),
+        ], false);
+
+        return is_array($values) && $this->dropdownValuesContain($values['results'] ?? [], $items_id);
+    }
+
+    /**
+     * Look for a selectable entry with the given id in `Dropdown::getDropdownValue()` results
+     * (entries may be grouped by entity, tree ancestors are listed as disabled entries).
+     *
+     * @param array<array<string, mixed>> $results
+     */
+    private function dropdownValuesContain(array $results, int $items_id): bool
+    {
+        foreach ($results as $result) {
+            if (isset($result['children']) && $this->dropdownValuesContain($result['children'], $items_id)) {
+                return true;
+            }
+            if (
+                isset($result['id'])
+                && is_numeric($result['id'])
+                && (int) $result['id'] === $items_id
+                && empty($result['disabled'])
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     #[Override]

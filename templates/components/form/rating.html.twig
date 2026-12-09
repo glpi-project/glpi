@@ -71,20 +71,23 @@
           }
        }
     </style>
-    {% if value > 0 %}
-        {% for i in range(0, value - 1) %}
+    {# Stars are whole items: a non-integer value (e.g. an average) is rounded to the nearest star #}
+    {% set filled_stars = value|round %}
+    {% set total_stars = max|round(0, 'floor') %}
+    {% if filled_stars > 0 %}
+        {% for i in range(0, filled_stars - 1) %}
             <span class="ti star-selectable star-selected {{ not readonly ? 'cursor-pointer' : '' }}"></span>
         {% endfor %}
     {% endif %}
-    {% if value < max %}
-        {% for i in range(value, max - 1) %}
+    {% if filled_stars < total_stars %}
+        {% for i in range(filled_stars, total_stars - 1) %}
             <span class="ti star-selectable {{ not readonly ? 'cursor-pointer' : '' }}"></span>
         {% endfor %}
     {% endif %}
 </div>
 
 {% if not readonly %}
-    <script type="module">
+    <script nonce="{{ csp_nonce() }}" type="module">
         const rating_container = document.getElementById('rating_selector{{ rand }}');
         const rating_input = document.getElementById('{{ field_id }}');
 

@@ -41,7 +41,7 @@ use function Safe\sha1_file;
 define('GLPI_ROOT', dirname(__DIR__, 2));
 
 // Current version of GLPI
-define('GLPI_VERSION', '12.0.2-dev');
+define('GLPI_VERSION', '12.0.4-dev');
 
 $schema_file = sprintf('%s/install/mysql/glpi-empty.sql', GLPI_ROOT);
 define(
@@ -56,7 +56,7 @@ define(
 );
 
 define('GLPI_MIN_PHP', '8.3'); // Must also be changed in top of public/index.php
-define('GLPI_MAX_PHP', '8.5'); // Must also be changed in top of public/index.php
+define('GLPI_MAX_PHP', '8.6'); // Must also be changed in top of public/index.php
 define('GLPI_YEAR', '2026');
 
 // namespaces

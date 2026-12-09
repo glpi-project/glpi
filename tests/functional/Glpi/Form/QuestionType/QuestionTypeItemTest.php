@@ -39,16 +39,22 @@ use Contact;
 use DropdownTranslation;
 use Entity;
 use Glpi\Form\AnswersHandler\AnswersHandler;
+use Glpi\Form\Form;
 use Glpi\Form\Question;
 use Glpi\Form\QuestionType\QuestionTypeItem;
 use Glpi\Form\QuestionType\QuestionTypeItemDefaultValueConfig;
+use Glpi\Form\QuestionType\QuestionTypeItemDropdown;
+use Glpi\Form\QuestionType\QuestionTypeItemDropdownExtraDataConfig;
 use Glpi\Form\QuestionType\QuestionTypeItemExtraDataConfig;
+use Glpi\Form\ValidationResult;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
 use Location;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Profile;
+use Session;
 use Ticket;
 use User;
 
@@ -359,6 +365,10 @@ final class QuestionTypeItemTest extends DbTestCase
             '_entities_id'  => $entity_1,
             '_is_recursive' => 0,
         ], skip_fields: ['password', 'password2']);
+        $this->assertTrue($computer_1->update([
+            'id' => $computer_1->getID(),
+            'users_id' => getItemByTypeName(User::class, 'restricted_user', true),
+        ]));
         $this->login('restricted_user', 'Restricted-Pass-123!');
 
         $is_valid = fn(string $itemtype, int $items_id): bool => AnswersHandler::getInstance()->validateAnswers($form, [
@@ -831,5 +841,124 @@ final class QuestionTypeItemTest extends DbTestCase
         );
 
         $this->assertEquals('Siège social > Salle de réunion', $result);
+    }
+
+    public function testValidateAnswerAcceptsTicketOfSelfServiceRequester(): void
+    {
+        // --- arrange ---
+        $this->login();
+        // No fixture ticket has post-only as requester
+        $own_ticket = $this->createItem(Ticket::class, [
+            'name'                => 'Post-only ticket',
+            'content'             => 'content',
+            'entities_id'         => $this->getTestRootEntity(true),
+            '_users_id_requester' => getItemByTypeName(User::class, 'post-only', true),
+        ]);
+        $form = $this->createItemQuestionForm(QuestionTypeItem::class, new QuestionTypeItemExtraDataConfig(itemtype: Ticket::class));
+        $this->login('post-only');
+        assert(Session::getCurrentInterface() === 'helpdesk', 'The user must be logged in with the Self-Service profile, which only sees their own tickets.');
+
+        // --- act + assert ---
+        $this->assertTrue($this->validateItemAnswer($form, ['itemtype' => Ticket::class, 'items_id' => $own_ticket->getID()])->isValid());
+    }
+
+    public function testValidateAnswerRejectsTicketNotVisibleBySelfServiceUser(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $other_ticket = getItemByTypeName(Ticket::class, '_ticket100');
+        $form = $this->createItemQuestionForm(QuestionTypeItem::class, new QuestionTypeItemExtraDataConfig(itemtype: Ticket::class));
+        $this->login('post-only');
+        assert(Session::getCurrentInterface() === 'helpdesk', 'The user must be logged in with the Self-Service profile, which only sees their own tickets.');
+        // Same visibility conditions as the Ticket question dropdown (Search::addDefaultWhere / SQLProvider::getDefaultWhereCriteria).
+        assert(!$other_ticket->canViewItem(), 'The answered ticket must not be visible to the Self-Service user.');
+
+        // --- act ---
+        $result = $this->validateItemAnswer($form, ['itemtype' => Ticket::class, 'items_id' => $other_ticket->getID()]);
+
+        // --- assert ---
+        $this->assertFalse($result->isValid());
+        $this->assertSame(['Item not found'], array_column($result->getErrors(), 'message'));
+    }
+
+    public function testValidateAnswerRejectsForgedItemtype(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $form = $this->createItemQuestionForm(QuestionTypeItem::class, new QuestionTypeItemExtraDataConfig(itemtype: Ticket::class));
+
+        // --- act ---
+        $result = $this->validateItemAnswer($form, ['itemtype' => User::class, 'items_id' => getItemByTypeName(User::class, 'tech', true)]);
+
+        // --- assert ---
+        $this->assertFalse($result->isValid());
+        $this->assertSame(['Item not found'], array_column($result->getErrors(), 'message'));
+    }
+
+    #[TestWith([-1])]
+    #[TestWith([0])]
+    public function testValidateAnswerAcceptsEmptyAnswer(int $items_id): void
+    {
+        // --- arrange ---
+        $this->login();
+        $form = $this->createItemQuestionForm(QuestionTypeItem::class, new QuestionTypeItemExtraDataConfig(itemtype: Ticket::class));
+
+        // --- act + assert ---
+        $this->assertTrue($this->validateItemAnswer($form, ['itemtype' => Ticket::class, 'items_id' => $items_id])->isValid());
+    }
+
+    public function testValidateAnswerRejectsForbiddenIdInItemsIds(): void
+    {
+        // --- arrange ---
+        $this->login();
+        // No fixture ticket has post-only as requester
+        $own_ticket = $this->createItem(Ticket::class, [
+            'name'                => 'Post-only ticket',
+            'content'             => 'content',
+            'entities_id'         => $this->getTestRootEntity(true),
+            '_users_id_requester' => getItemByTypeName(User::class, 'post-only', true),
+        ]);
+        $other_ticket = getItemByTypeName(Ticket::class, '_ticket100');
+        $form = $this->createItemQuestionForm(QuestionTypeItem::class, new QuestionTypeItemExtraDataConfig(itemtype: Ticket::class));
+        $this->login('post-only');
+        assert(Session::getCurrentInterface() === 'helpdesk', 'The user must be logged in with the Self-Service profile, which only sees their own tickets.');
+        // Same visibility conditions as the Ticket question dropdown (Search::addDefaultWhere / SQLProvider::getDefaultWhereCriteria).
+        assert(!$other_ticket->canViewItem(), 'The answered ticket must not be visible to the Self-Service user.');
+
+        // --- act ---
+        $result = $this->validateItemAnswer($form, [
+            'itemtype'  => Ticket::class,
+            'items_id'  => $own_ticket->getID(),
+            'items_ids' => [$other_ticket->getID()],
+        ]);
+
+        // --- assert ---
+        $this->assertFalse($result->isValid());
+        $this->assertSame(['Item not found'], array_column($result->getErrors(), 'message'));
+    }
+
+    #[TestWith(['_location01', false])]            // root entity, not recursive
+    #[TestWith(['_location01_subentity', true])]   // test root entity
+    public function testValidateAnswerChecksLocationIsInActiveEntities(string $location_name, bool $expected_valid): void
+    {
+        // --- arrange ---
+        $this->login();
+        $form = $this->createItemQuestionForm(QuestionTypeItemDropdown::class, new QuestionTypeItemDropdownExtraDataConfig(itemtype: Location::class));
+        assert(!in_array(0, $_SESSION['glpiactiveentities']), 'The root entity must not be an active entity of the logged-in user, so its own locations are out of reach.');
+
+        // --- act + assert ---
+        $this->assertSame($expected_valid, $this->validateItemAnswer($form, ['itemtype' => Location::class, 'items_id' => getItemByTypeName(Location::class, $location_name, true)])->isValid());
+    }
+
+    private function createItemQuestionForm(string $question_type, QuestionTypeItemExtraDataConfig $config): Form
+    {
+        $builder = new FormBuilder();
+        $builder->addQuestion(name: 'Item', type: $question_type, extra_data: json_encode($config));
+        return $this->createForm($builder);
+    }
+
+    private function validateItemAnswer(Form $form, array $answer): ValidationResult
+    {
+        return AnswersHandler::getInstance()->validateAnswers($form, [$this->getQuestionId($form, 'Item') => $answer]);
     }
 }

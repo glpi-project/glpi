@@ -321,7 +321,8 @@ class AnswersHandlerTest extends DbTestCase
             'answers' => [
                 'Mandatory Entity Question' => [
                     'itemtype' => Entity::class,
-                    'items_ids' => [0], // Root entity
+                    // Must be one of the logged-in user active entities (the root entity is not)
+                    'items_ids' => [getItemByTypeName(Entity::class, '_test_child_1', true)],
                 ],
             ],
             'expectedIsValid' => true,
@@ -350,6 +351,19 @@ class AnswersHandlerTest extends DbTestCase
             'expectedErrors' => [
                 'Mandatory Location Question' => 'This field is mandatory',
             ],
+        ];
+
+        yield 'Filled location dropdown question - should be valid' => [
+            'builder' => $mandatory_location_question_form_builder,
+            'answers' => [
+                'Mandatory Location Question' => [
+                    'itemtype' => Location::class,
+                    // Must belong to the logged-in user active entities
+                    'items_ids' => [getItemByTypeName(Location::class, '_location01_subentity', true)],
+                ],
+            ],
+            'expectedIsValid' => true,
+            'expectedErrors' => [],
         ];
 
         // Conditonnal validation form builder
@@ -573,32 +587,6 @@ class AnswersHandlerTest extends DbTestCase
                 'Mandatory type' => 'This field is mandatory',
             ],
         ];
-    }
-
-    public function testValidateFilledLocationDropdownQuestion(): void
-    {
-        self::login();
-
-        $location = $this->createItem(Location::class, [
-            'name'        => 'My location',
-            'entities_id' => $this->getTestRootEntity(true),
-        ]);
-        $form = self::createForm(
-            (new FormBuilder("Mandatory Dropdown Item Question Type Test Form"))->addQuestion(
-                "Mandatory Location Question",
-                QuestionTypeItemDropdown::class,
-                extra_data: \Safe\json_encode(
-                    new QuestionTypeItemDropdownExtraDataConfig(itemtype: Location::class)
-                ),
-                is_mandatory: true
-            )
-        );
-
-        $result = AnswersHandler::getInstance()->validateAnswers($form, [
-            self::getQuestionId($form, "Mandatory Location Question") => ['itemtype' => Location::class, 'items_ids' => [$location->getID()]],
-        ]);
-
-        $this->assertTrue($result->isValid());
     }
 
     #[DataProvider('provideTestValidateAnswers')]
