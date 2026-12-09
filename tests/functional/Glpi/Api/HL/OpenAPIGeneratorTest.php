@@ -96,7 +96,7 @@ class OpenAPIGeneratorTest extends HLAPITestCase
         }
     }
 
-    private function diffSchemaPaths($snapshot, $schema)
+    private function diffSchemaPaths($snapshot, $schema): array
     {
         // Compare OpenAPI route paths and return differences
         $differences = [];

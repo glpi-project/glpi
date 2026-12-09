@@ -1412,7 +1412,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
     /**
      * @return array Array of uploaded files to be used in a dropdown
      */
-    private static function getUploadedFiles()
+    private static function getUploadedFiles(): array
     {
         $uploaded_files = [];
         if ($handle = opendir(GLPI_UPLOAD_DIR)) {

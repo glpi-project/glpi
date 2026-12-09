@@ -6752,7 +6752,7 @@ HTML;
      *
      * @return string[]
      */
-    private static function getLdapFieldNames(array $map)
+    private static function getLdapFieldNames(array $map): array
     {
 
         $ret =  [];

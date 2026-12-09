@@ -900,7 +900,7 @@ class Reminder extends CommonDBVisible implements
      *
      * @return VCalendar[]
      */
-    private static function getItemsAsVCalendars(array $query)
+    private static function getItemsAsVCalendars(array $query): array
     {
         global $DB;
 

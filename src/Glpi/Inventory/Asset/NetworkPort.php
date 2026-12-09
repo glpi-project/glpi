@@ -179,7 +179,7 @@ class NetworkPort extends InventoryAsset
      *
      * @return array<int, array<stdClass>|array<string>>
      */
-    private function prepareConnections(stdClass $port)
+    private function prepareConnections(stdClass $port): array
     {
         global $DB;
 

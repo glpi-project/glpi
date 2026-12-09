@@ -232,7 +232,7 @@ class PlanningExternalEvent extends CommonDBTM implements CalDAVCompatibleItemIn
      *
      * @return VCalendar[]
      */
-    private static function getItemsAsVCalendars(array $criteria)
+    private static function getItemsAsVCalendars(array $criteria): array
     {
         global $DB;
 

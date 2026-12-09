@@ -298,7 +298,7 @@ class InstallCommand extends AbstractPluginCommand
      *
      * @return array
      */
-    private function getAdditionnalParameters(InputInterface $input)
+    private function getAdditionnalParameters(InputInterface $input): array
     {
 
         $input_params = $input->getOption('param');

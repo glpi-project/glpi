@@ -980,7 +980,7 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
      *
      * @return array LEFT JOIN clause
      */
-    private static function getVisibilityCriteriaCommonJoin(bool $forceall = false)
+    private static function getVisibilityCriteriaCommonJoin(bool $forceall = false): array
     {
         global $CFG_GLPI;
 
