@@ -396,7 +396,7 @@ class DbTestCase extends GLPITestCase
     protected function createItemsWithNames(string $itemtype, array $names): array
     {
         return array_map(
-            fn($name): CommonDBTM => $this->createItem($itemtype, ['name' => $name]),
+            fn(array $name): CommonDBTM => $this->createItem($itemtype, ['name' => $name]),
             $names,
         );
     }
@@ -411,7 +411,7 @@ class DbTestCase extends GLPITestCase
     protected function getItemsNames(string $itemtype, array $ids): array
     {
         return array_map(
-            fn($id) => $itemtype::getById($id)->fields['name'],
+            fn(int $id) => $itemtype::getById($id)->fields['name'],
             $ids,
         );
     }

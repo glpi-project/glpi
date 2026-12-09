@@ -100,7 +100,7 @@ final class FormAccessControlManager
         $access_controls = $this->getActiveAccessControlsForForm($form);
         return array_reduce(
             $access_controls,
-            fn($acc, $control): bool => $acc || $control->getStrategy()->allowUnauthenticated($control->getConfig()),
+            fn(bool $acc, $control): bool => $acc || $control->getStrategy()->allowUnauthenticated($control->getConfig()),
             false
         );
     }
@@ -270,7 +270,7 @@ final class FormAccessControlManager
     private function getDefinedStrategies(array $access_controls)
     {
         return array_map(
-            fn($control) => $control->getStrategy(),
+            fn(FormAccessControl $control) => $control->getStrategy(),
             $access_controls
         );
     }
@@ -282,7 +282,7 @@ final class FormAccessControlManager
     private function getMissingStrategies(array $defined_strategies)
     {
         $defined_strategies_classes = array_map(
-            fn($strategy) => $strategy::class,
+            fn(ControlTypeInterface $strategy) => $strategy::class,
             $defined_strategies
         );
 

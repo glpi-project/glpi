@@ -252,7 +252,7 @@ final class ReAuthManager
 
         return array_reduce(
             $item_types,
-            fn($carry, string $item_type): bool => $carry || $item_type::isUserReauthenticationNeeded(),
+            fn(bool $carry, string $item_type): bool => $carry || $item_type::isUserReauthenticationNeeded(),
             false
         );
     }

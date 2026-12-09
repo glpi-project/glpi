@@ -135,7 +135,7 @@ final class EndUserInputNameProvider
     {
         return array_reduce(
             array_keys($answers),
-            function ($carry, $key) use ($answers) {
+            function ($carry, int|string $key) use ($answers) {
                 $question_id = (int) preg_replace(self::END_USER_INPUT_NAME_REGEX, '$1', $key);
                 $carry[$question_id] = $answers[$key];
                 return $carry;

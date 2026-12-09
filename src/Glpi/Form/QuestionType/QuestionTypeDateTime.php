@@ -221,7 +221,7 @@ class QuestionTypeDateTime extends AbstractQuestionType implements FormQuestionD
         return empty(array_diff(array_keys($input), $allowed_keys))
             && array_reduce(
                 $input,
-                fn($carry, $value): bool => $carry && (is_bool($value) || preg_match('/^[01]$/', $value)),
+                fn(bool $carry, $value): bool => $carry && (is_bool($value) || preg_match('/^[01]$/', $value)),
                 true
             );
     }
