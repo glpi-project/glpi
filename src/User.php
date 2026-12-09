@@ -6849,7 +6849,7 @@ HTML;
      *
      * @return int[]
      */
-    private function getEntities()
+    private function getEntities(): ?array
     {
         //get user entities
         if ($this->entities == null) {
