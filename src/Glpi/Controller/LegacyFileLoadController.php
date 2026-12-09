@@ -75,9 +75,9 @@ final class LegacyFileLoadController implements PublicService
             // Reset global variables to ensure the header/footer is properly rendered in the error page.
             /**
              * @var bool $HEADER_LOADED
-             * @var bool $FOOTER_LOADER
+             * @var bool $FOOTER_LOADED
              */
-            global $HEADER_LOADED, $FOOTER_LOADER;
+            global $HEADER_LOADED, $FOOTER_LOADED;
             $HEADER_LOADED = false;
             $FOOTER_LOADER = false;
 
