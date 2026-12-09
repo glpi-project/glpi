@@ -308,9 +308,9 @@ class CommonITILObject_CommonITILObjectTest extends DbTestCase
             $inverted = \CommonITILObject_CommonITILObject::getLinkName($link_type, true, false);
             $with_icon = \CommonITILObject_CommonITILObject::getLinkName($link_type, false, true);
 
-            $this->assertTrue(is_string($normal));
-            $this->assertTrue(is_string($inverted));
-            $this->assertTrue(is_string($with_icon));
+            $this->assertIsString($normal);
+            $this->assertIsString($inverted);
+            $this->assertIsString($with_icon);
 
             if ($link_type !== \CommonITILObject_CommonITILObject::LINK_TO) {
                 $this->assertNotEquals($inverted, $normal);
