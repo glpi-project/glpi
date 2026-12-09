@@ -169,7 +169,6 @@ class CronTask extends CommonDBTM
     /**
      * Check if the task is disabled and the reason if so.
      *
-     * @return int
      * @phpstan-return self::DISABLED_REASON_*
      **/
     public function isDisabled(): int
@@ -224,7 +223,6 @@ class CronTask extends CommonDBTM
      *
      * @param int $signo Signal number
      * @since 9.1
-     * @return void
      */
     public function signal(int $signo): void
     {
@@ -238,7 +236,6 @@ class CronTask extends CommonDBTM
      * Handle cases where the PHP process is terminated before a task is properly ended.
      *
      * This may happen if the CLI process receives a termination signal and the pcntl extension is not available, or if the shutdown function is triggered for any reason while the task is running.
-     * @return void
      */
     private function handleAbnormalTermination(): void
     {
@@ -321,10 +318,6 @@ class CronTask extends CommonDBTM
 
     /**
      * Set the currently proccessed volume of a running task
-     *
-     * @param int $volume
-     *
-     * @return void
      */
     public function setVolume(int $volume): void
     {
@@ -333,10 +326,6 @@ class CronTask extends CommonDBTM
 
     /**
      * Increase the currently processed volume of a running task
-     *
-     * @param int $volume
-     *
-     * @return void
      */
     public function addVolume(int $volume): void
     {
@@ -348,7 +337,6 @@ class CronTask extends CommonDBTM
      *
      * In the case of a task that failed, an exponential backoff strategy is applied with some random jitter to avoid cases where many tasks are launched at the same time overloading an external system like a mail server which could potentially put them all back in a failed state.
      * The maximum delay is capped to 30 minutes to avoid too long delays before retrying a failed task.
-     * @return DateTime
      * @see self::MAX_ERROR_COUNT
      * @see self::STATE_ERROR
      * @link https://en.wikipedia.org/wiki/Exponential_backoff
@@ -430,9 +418,6 @@ class CronTask extends CommonDBTM
     }
 
     /**
-     * @param int|null $retcode
-     * @param int $log_state
-     * @return bool
      * @noinspection SuspiciousAssignmentsInspection For the double assignment used for locale extractions.
      */
     private function updateAfterExecution(?int $retcode, int $log_state): bool
@@ -488,8 +473,6 @@ class CronTask extends CommonDBTM
 
     /**
      * Add a log message for a running task
-     *
-     * @param string $content
      *
      * @return false|int Result from {@link CronTaskLog::add()}
      **/
@@ -764,8 +747,6 @@ class CronTask extends CommonDBTM
 
     /**
      * reset the next launch date => for a launch as soon as possible
-     *
-     * @return bool
      **/
     public function resetDate(): bool
     {
@@ -780,8 +761,6 @@ class CronTask extends CommonDBTM
 
     /**
      * reset the current state
-     *
-     * @return bool
      **/
     public function resetState(): bool
     {
@@ -798,8 +777,6 @@ class CronTask extends CommonDBTM
      * Translate task description
      *
      * @param positive-int $id ID of the crontask
-     *
-     * @return string
      **/
     public function getDescription(int $id): string
     {
@@ -819,8 +796,6 @@ class CronTask extends CommonDBTM
 
     /**
      * Translate task parameter description
-     *
-     * @return string
      **/
     public function getParameterDescription(): string
     {
@@ -838,10 +813,7 @@ class CronTask extends CommonDBTM
     /**
      * Translate state to string
      *
-     * @param int $state
      * @phpstan-param self::STATE_* $state
-     *
-     * @return string
      **/
     public static function getStateName(int $state): string
     {
@@ -881,10 +853,7 @@ class CronTask extends CommonDBTM
     /**
      * Translate Mode to string
      *
-     * @param int $mode
      * @phpstan-param self::MODE_* $mode
-     *
-     * @return string
      **/
     public static function getModeName(int $mode): string
     {
@@ -897,8 +866,6 @@ class CronTask extends CommonDBTM
 
     /**
      * Get a global database lock for cron
-     *
-     * @return bool
      **/
     private static function get_lock(): bool
     {
@@ -1069,8 +1036,6 @@ class CronTask extends CommonDBTM
      *   param?: int,
      *   comment?: string
      * } $options
-     *
-     * @return bool
      **/
     public static function register(string $itemtype, string $name, int $frequency, array $options = []): bool
     {
@@ -1146,8 +1111,6 @@ class CronTask extends CommonDBTM
 
     /**
      * Display statistics of a task
-     *
-     * @return void
      **/
     public function showStatistics(): void
     {
@@ -1238,8 +1201,6 @@ class CronTask extends CommonDBTM
 
     /**
      * Display list of a runned tasks
-     *
-     * @return void
      **/
     public function showHistory(): void
     {
@@ -1310,8 +1271,6 @@ class CronTask extends CommonDBTM
      * Display detail of a ran task
      *
      * @param int $logid crontasklogs_id
-     *
-     * @return void
      **/
     public function showHistoryDetail(int $logid): void
     {
@@ -1638,7 +1597,6 @@ TWIG, ['msg' => __('Last run list')]);
      *
      * @param CronTask $task for log
      *
-     * @return int
      * @used-by self
      **/
     public static function cronSession(self $task): int
@@ -1699,7 +1657,6 @@ TWIG, ['msg' => __('Last run list')]);
      *
      * @param self $task for log
      *
-     * @return int
      * @used-by self
      **/
     public static function cronCircularlogs(self $task): int
@@ -1767,7 +1724,6 @@ TWIG, ['msg' => __('Last run list')]);
      *
      * @param self $task for log
      *
-     * @return int
      * @used-by self
      **/
     public static function cronGraph(self $task): int
@@ -1811,7 +1767,6 @@ TWIG, ['msg' => __('Last run list')]);
      *
      * @param self $task for log
      *
-     * @return int
      * @used-by self
      **/
     public static function cronTemp(self $task): int
@@ -1878,9 +1833,6 @@ TWIG, ['msg' => __('Last run list')]);
     /**
      * Clean log cron function
      *
-     * @param self $task
-     *
-     * @return int
      * @used-by self
      **/
     public static function cronLogs(self $task): int
@@ -1909,7 +1861,6 @@ TWIG, ['msg' => __('Last run list')]);
      *
      * @param self $task for log
      *
-     * @return int
      * @used-by self
      **/
     public static function cronCheckUpdate(self $task): int
@@ -1923,7 +1874,6 @@ TWIG, ['msg' => __('Last run list')]);
     /**
      * Get criteria to identify crontasks that may be dead.
      * This includes tasks running more than twice as long as their frequency or over 2 hours.
-     * @return DBmysqlIterator
      */
     public static function getZombieCronTasks(): DBmysqlIterator
     {
@@ -1947,7 +1897,6 @@ TWIG, ['msg' => __('Last run list')]);
      *
      * @param CronTask $task for log
      *
-     * @return int
      * @used-by self
      **/
     public static function cronWatcher(self $task): int
@@ -2026,8 +1975,6 @@ TWIG, ['msg' => __('Last run list')]);
 
     /**
      * Check if any web cron task exist and is enabled
-     *
-     * @return bool
      **/
     public static function mustRunWebTasks(): bool
     {
@@ -2041,8 +1988,6 @@ TWIG, ['msg' => __('Last run list')]);
 
     /**
      * Call cron if time since last launch elapsed
-     *
-     * @return void
      **/
     public static function callCron(): void
     {
@@ -2066,7 +2011,6 @@ TWIG, ['msg' => __('Last run list')]);
     }
 
     /**
-     * @return void
      * @used-by templates/components/search/controls.html.twig
      */
     public static function showSearchStatusArea(): void

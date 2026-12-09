@@ -281,8 +281,6 @@ class CommonGLPI implements CommonGLPIInterface
 
     /**
      * Check the global "view" right on the itemtype.
-     *
-     * @return bool
      */
     public static function canView(): bool
     {
@@ -796,7 +794,6 @@ class CommonGLPI implements CommonGLPIInterface
 
     /**
      * @param class-string<CommonGLPI>|null $form_itemtype
-     * @return string
      */
     private static function getTabIconClass(?string $form_itemtype = null): string
     {
@@ -877,8 +874,6 @@ class CommonGLPI implements CommonGLPIInterface
     /**
      * Get the URL of the list page from which the item was selected.
      * Default to the search engine for the type.
-     *
-     * @return string
      *
      * @final
      */
@@ -1319,8 +1314,6 @@ class CommonGLPI implements CommonGLPIInterface
 
     /**
      * Compute the name to be used in the main header of this item.
-     *
-     * @return string
      *
      * @final
      */

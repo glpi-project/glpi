@@ -245,8 +245,6 @@ class Conf extends CommonGLPI
      * Is an inventory known file
      *
      * @param string $name
-     *
-     * @return bool
      */
     public function isInventoryFile($name): bool
     {
@@ -259,8 +257,6 @@ class Conf extends CommonGLPI
      * @param string  $filename          File name (used to label the result)
      * @param ?string $path              File path
      * @param string  $contents          File contents
-     *
-     * @return ImportResult
      */
     protected function importContentFile($filename, $path, $contents): ImportResult
     {
@@ -674,8 +670,6 @@ class Conf extends CommonGLPI
      * @param string $itemtype Item type
      * @param int    $items_id Item ID
      * @param string $ext      File extension
-     *
-     * @return string
      */
     public function buildInventoryFileName($itemtype, $items_id, $ext): string
     {

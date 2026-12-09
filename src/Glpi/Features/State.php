@@ -42,8 +42,6 @@ trait State
 {
     /**
      * Check if itemtype class is present in configuration array
-     *
-     * @return bool
      */
     private function hasStates(): bool
     {

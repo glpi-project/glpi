@@ -267,10 +267,6 @@ abstract class AbstractConfigureCommand extends AbstractCommand
     /**
      * Save database configuration file.
      *
-     * @param InputInterface $input
-     * @param OutputInterface $output
-     * @param bool $compute_flags_from_db
-     *
      * @throws InvalidArgumentException
      *
      * @return void
@@ -374,15 +370,6 @@ abstract class AbstractConfigureCommand extends AbstractCommand
             $db = new class ($db_hostport, $db_user, $db_pass, $db_name, $db_ssl, $db_ssl_key, $db_ssl_cert, $db_ssl_ca, $db_ssl_capath, $db_ssl_cipher) extends DBmysql {
                 /**
                  * @param string|string[] $dbhost
-                 * @param string $dbuser
-                 * @param string $dbpassword
-                 * @param string $dbdefault
-                 * @param bool $dbssl
-                 * @param string|null $dbsslkey
-                 * @param string|null $dbsslcert
-                 * @param string|null $dbsslca
-                 * @param string|null $dbsslcapath
-                 * @param string|null $dbsslcacipher
                  */
                 public function __construct(array|string $dbhost, string $dbuser, string $dbpassword, string $dbdefault, bool $dbssl, ?string $dbsslkey, ?string $dbsslcert, ?string $dbsslca, ?string $dbsslcapath, ?string $dbsslcacipher)
                 {
@@ -466,20 +453,6 @@ abstract class AbstractConfigureCommand extends AbstractCommand
         ) extends DBmysql {
             /**
              * @param string|string[] $dbhost
-             * @param string $dbuser
-             * @param string $dbpassword
-             * @param string $dbdefault
-             * @param bool $use_timezones
-             * @param bool $log_deprecation_warnings
-             * @param bool $use_utf8mb4
-             * @param bool $allow_datetime
-             * @param bool $allow_signed_keys
-             * @param bool $dbssl
-             * @param string|null $dbsslkey
-             * @param string|null $dbsslcert
-             * @param string|null $dbsslca
-             * @param string|null $dbsslcapath
-             * @param string|null $dbsslcacipher
              */
             public function __construct(
                 string|array $dbhost,
@@ -536,8 +509,6 @@ abstract class AbstractConfigureCommand extends AbstractCommand
     /**
      * Validate configuration variables from input.
      *
-     * @param InputInterface $input
-     *
      * @return void
      * @throws InvalidArgumentException
      */
@@ -571,8 +542,6 @@ abstract class AbstractConfigureCommand extends AbstractCommand
     /**
      * Ask user to confirm DB configuration.
      *
-     * @param InputInterface $input
-     * @param OutputInterface $output
      * @param string $db_hostport DB host and port
      * @param string $db_name DB name
      * @param string $db_user DB username
@@ -618,10 +587,6 @@ abstract class AbstractConfigureCommand extends AbstractCommand
 
     /**
      * Check timezones availability and return availability state.
-     *
-     * @param mysqli $mysqli
-     *
-     * @return bool
      */
     private function checkTimezonesAvailability(mysqli $mysqli): bool
     {

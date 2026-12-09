@@ -95,8 +95,6 @@ abstract class CommonITILValidation extends CommonDBChild
      * is already available (e.g. when building the ticket/change/problem timeline).
      *
      * @param CommonITILObject $parent Parent item
-     *
-     * @return void
      */
     final public function setParentItem(CommonITILObject $parent): void
     {
@@ -108,8 +106,6 @@ abstract class CommonITILValidation extends CommonDBChild
      * help us to avoid reloading it for no reason.
      *
      * @phpstan-assert-if-true !null $this->item
-     *
-     * @return bool
      */
     protected function isParentAlreadyLoaded(): bool
     {
@@ -192,8 +188,6 @@ abstract class CommonITILValidation extends CommonDBChild
 
     /**
      * Is the current user have right to delete the current validation ?
-     *
-     * @return bool
      **/
     public function canCreateItem(): bool
     {
@@ -237,8 +231,6 @@ abstract class CommonITILValidation extends CommonDBChild
 
     /**
      * Is the current user have right to delete the current validation ?
-     *
-     * @return bool
      **/
     public function canDeleteItem(): bool
     {
@@ -255,8 +247,6 @@ abstract class CommonITILValidation extends CommonDBChild
 
     /**
      * Does the current user have the rights needed to update the current validation?
-     *
-     * @return bool
      */
     public function canUpdateItem(): bool
     {
@@ -636,8 +626,6 @@ abstract class CommonITILValidation extends CommonDBChild
 
     /**
      * Returns the target name.
-     *
-     * @return string
      */
     final protected function getTargetName(): string
     {
@@ -737,7 +725,6 @@ abstract class CommonITILValidation extends CommonDBChild
      * Get Ticket validation status Name
      *
      * @param int   $value
-     * @param bool      $decorated
      *
      * @return string
      **/
@@ -837,11 +824,6 @@ abstract class CommonITILValidation extends CommonDBChild
      * Return criteria to apply to get only validations on which given user is targetted.
      *
      * @see self::getNumberToValidate()
-     *
-     * @param int $users_id
-     * @param bool $search_in_groups
-     *
-     * @return array
      */
     final public static function getTargetCriteriaForUser(int $users_id, bool $search_in_groups = true): array
     {
@@ -1797,7 +1779,6 @@ HTML;
 
 
     /**
-     * @param $field
      * @param $name              (default '')
      * @param $values            (default '')
      * @param $options   array
@@ -2004,7 +1985,6 @@ HTML;
     }
 
     /**
-     * @param CommonITILObject $item
      * @param string $type
      *
      * Used in twig template
@@ -2152,8 +2132,6 @@ HTML;
 
     /**
      * Delete, only if the itils_validationstep is not used anymore
-     *
-     * @return void
      */
     private function removeUnsedITILValidationStep(): void
     {

@@ -70,8 +70,6 @@ class RefreshTokenRepository implements RefreshTokenRepositoryInterface
 
     /**
      * @param string $tokenId
-     *
-     * @return void
      */
     public function revokeRefreshToken($tokenId): void
     {
@@ -84,10 +82,6 @@ class RefreshTokenRepository implements RefreshTokenRepositoryInterface
 
     /**
      * Revoke all refresh tokens whose linked access token was issued for the given client.
-     *
-     * @param string $clientIdentifier
-     *
-     * @return void
      */
     public function revokeByClient(string $clientIdentifier): void
     {
@@ -104,8 +98,6 @@ class RefreshTokenRepository implements RefreshTokenRepositoryInterface
 
     /**
      * Revoke all refresh tokens.
-     *
-     * @return void
      */
     public function revokeAll(): void
     {
@@ -115,8 +107,6 @@ class RefreshTokenRepository implements RefreshTokenRepositoryInterface
 
     /**
      * @param string $tokenId
-     *
-     * @return bool
      */
     public function isRefreshTokenRevoked($tokenId): bool
     {

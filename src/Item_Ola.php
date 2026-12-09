@@ -76,7 +76,6 @@ class Item_Ola extends CommonDBRelation
 
     /**
      * @param string $itemtype class-string<Ticket>
-     * @param int $items_id
      * @param int[] $request_olas_ids
      * @return int[]
      */
@@ -148,7 +147,6 @@ class Item_Ola extends CommonDBRelation
     /**
      * Compute the OLA data for a ticket
      *
-     * @param Ticket $ticket
      * @param int $olas_id must exist in the database
      * @param int $items_olas_id id of Item_Ola to compute
      */
@@ -317,7 +315,6 @@ class Item_Ola extends CommonDBRelation
 
     /**
      * Get data from Item_Ola + linked OLA for a Ticket
-     * @param Ticket $ticket
      *
      * @return array<ItemOlaData>
      */
@@ -337,7 +334,6 @@ class Item_Ola extends CommonDBRelation
     }
 
     /**
-     * @param Ticket $ticket
      * @param array<int> $olas_ids
      * @return array<ItemOlaData>
      */
@@ -393,7 +389,6 @@ class Item_Ola extends CommonDBRelation
 
     /**
      * @param OLAFields $ola_data fields from ola + possibly 'linkid' field representing items_olas_id
-     * @param Ticket    $ticket
      *
      * If 'linkid' is set, it will be used to populate the data from Item_Ola otherwise it will be filled with default values.
      *

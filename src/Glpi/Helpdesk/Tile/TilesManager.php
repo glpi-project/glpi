@@ -63,8 +63,6 @@ final class TilesManager
 
     /**
      * Get the singleton instance
-     *
-     * @return TilesManager
      */
     public static function getInstance(): TilesManager
     {

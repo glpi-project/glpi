@@ -42,8 +42,6 @@ use Glpi\DBAL\QueryIdentifier;
 class BarcodeManager
 {
     /**
-     * @param CommonDBTM $item
-     *
      * @return Model|false
      */
     public function generateQRCode(CommonDBTM $item)
@@ -68,8 +66,6 @@ class BarcodeManager
     }
 
     /**
-     * @param string $itemtype
-     *
      * @return array<mixed, array<string, mixed>>
      */
     public static function rawSearchOptionsToAdd(string $itemtype): array
@@ -101,8 +97,6 @@ class BarcodeManager
     }
 
     /**
-     * @param CommonDBTM $item
-     *
      * @return false|string
      */
     public static function renderQRCode(CommonDBTM $item)

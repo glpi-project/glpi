@@ -1569,8 +1569,6 @@ class Contract extends CommonDBTM implements StateInterface
      * Get the renewal type name
      *
      * @param int $value HTML select selected value
-     *
-     * @return string
      **/
     public static function getContractRenewalName(int $value): string
     {
@@ -1583,8 +1581,6 @@ class Contract extends CommonDBTM implements StateInterface
     }
 
     /**
-     * @param array $options
-     *
      * @return string|int HTML output, or random part of dropdown ID.
      **/
     public static function dropdownAlert(array $options)

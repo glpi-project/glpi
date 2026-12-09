@@ -51,25 +51,16 @@ class Response implements ArrayAccess
         private int $status_code = 200,
     ) {}
 
-    /**
-     * @return string
-     */
     public function getDescription(): string
     {
         return $this->description;
     }
 
-    /**
-     * @return array
-     */
     public function getHeaders(): array
     {
         return $this->headers;
     }
 
-    /**
-     * @return Schema|SchemaReference|null
-     */
     public function getSchema(): Schema|SchemaReference|null
     {
         return $this->schema;
@@ -80,25 +71,16 @@ class Response implements ArrayAccess
         return $this->schema instanceof SchemaReference;
     }
 
-    /**
-     * @return array
-     */
     public function getExamples(): array
     {
         return $this->examples;
     }
 
-    /**
-     * @return string
-     */
     public function getMediaType(): string
     {
         return $this->media_type;
     }
 
-    /**
-     * @return int
-     */
     public function getStatusCode(): int
     {
         return $this->status_code;

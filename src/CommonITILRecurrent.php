@@ -577,9 +577,6 @@ abstract class CommonITILRecurrent extends CommonDropdown
     /**
      * Handle predefined fields
      *
-     * @param array $predefined
-     * @param array $input
-     *
      * @return array The modified $input
      */
     public function handlePredefinedFields(
@@ -622,10 +619,7 @@ abstract class CommonITILRecurrent extends CommonDropdown
      * Replace date variables (e.g. `{YEAR}`, `{MONTH_NAME+1}`, `{YEAR_OF_WEEK}`) in the given text.
      * Offsets are applied in the unit of the variable and never carry over to other variables.
      *
-     * @param string $text
      * @param int    $timestamp Reference date
-     *
-     * @return string
      */
     public static function replaceDateVariables(string $text, int $timestamp): string
     {
@@ -816,8 +810,6 @@ abstract class CommonITILRecurrent extends CommonDropdown
     /**
      * Return elements related to the recurrent object.
      * Result keys corresponds to itemtypes, and values are arrays of ids `array(itemtype => array(id1, id2, id3, ...))`.
-     *
-     * @return array
      */
     public function getRelatedElements(): array
     {

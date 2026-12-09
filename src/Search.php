@@ -466,8 +466,6 @@ class Search
      *                            - itemtype: main itemtype for criteria, sub one for metacriteria
      *                            - num: index of the criteria
      *                            - p: params of showGenericSearch method
-     *
-     * @return void
      */
     public static function displaySortCriteria(array $request = []): void
     {
@@ -486,8 +484,6 @@ class Search
      * @param int     $ID             ID of the item to search
      * @param string  $searchtype     search type ('contains' or 'equals')
      * @param string  $val            value search
-     *
-     * @return Having
      */
     public static function addHaving(Operator $LINK, $NOT, $itemtype, $ID, $searchtype, $val): Having
     {
@@ -576,8 +572,6 @@ class Search
      * @param int $ID           ID of the item to add
      * @param bool $meta         boolean is a meta
      * @param string  $meta_type    meta item type
-     *
-     * @return Select
      */
     public static function addSelect($itemtype, $ID, $meta = false, $meta_type = ''): Select
     {
@@ -607,8 +601,6 @@ class Search
      * Generic Function to add default where to a request
      *
      * @param class-string<CommonDBTM> $itemtype device type
-     *
-     * @return Where
      */
     public static function addDefaultWhere(string $itemtype): Where
     {
@@ -630,8 +622,6 @@ class Search
      * @param string  $searchtype   Searchtype used (equals or contains)
      * @param string  $val          Item num in the request
      * @param bool    $meta         Is a meta search (meta=2 in search.class.php) (default 0)
-     *
-     * @return Where
      **/
     public static function addWhere(Operator $link, $nott, $itemtype, $ID, $searchtype, $val, $meta = false): Where
     {
@@ -653,8 +643,6 @@ class Search
      * @param class-string<CommonDBTM> $itemtype Reference item type
      * @param string $ref_table            Reference table
      * @param array &$already_link_tables  Array of tables already joined
-     *
-     * @return LeftJoin
      **/
     public static function addDefaultJoin($itemtype, $ref_table, array &$already_link_tables): LeftJoin
     {
@@ -677,8 +665,6 @@ class Search
      * @param array              $joinparams           Array join parameters (condition / joinbefore...)
      * @param string             $field                Field to display (needed for translation join) (default '')
      * @param bool               $use_join_subquery    Use a subquery for the join (default false)
-     *
-     * @return LeftJoin
      */
     public static function addLeftJoin(
         $itemtype,
@@ -718,8 +704,6 @@ class Search
      * @param string             $to_type               Item type to add
      * @param array<int, string> $already_link_tables2  Array of tables already joined
      * @param array              $joinparams             Array join parameters (condition / joinbefore...)
-     *
-     * @return LeftJoin
      */
     public static function addMetaLeftJoin(
         $from_type,
@@ -1070,8 +1054,6 @@ class Search
     }
 
     /**
-     * @param array $joinparams
-     *
      * @return string
      */
     public static function computeComplexJoinID(array $joinparams)
@@ -1137,8 +1119,6 @@ class Search
      * Get table name for item type
      *
      * @param class-string<CommonDBTM> $itemtype
-     *
-     * @return string
      */
     public static function getOrigTableName(string $itemtype): string
     {
@@ -1148,7 +1128,6 @@ class Search
     /**
      * Check if the given field is virtual (not mapped directly with the database schema)
      * @param string $field The field name
-     * @return bool
      */
     public static function isVirtualField(string $field): bool
     {

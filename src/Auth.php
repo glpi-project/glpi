@@ -378,8 +378,6 @@ class Auth extends CommonGLPI
      * Password is using and old encryption method like md5 or sha1
      *
      * @param string $hash Hash
-     *
-     * @return bool
      */
     private static function passwordIsOutdated(string $hash): bool
     {
@@ -829,7 +827,6 @@ class Auth extends CommonGLPI
      * (unless this function was called by {@link login()} in which case the login function will trigger the update).
      * @param string $login_name Login
      * @param string $login_password Password
-     * @param bool $noauto
      * @param string $login_auth Type of auth
      * @return bool True if the user could log in, false otherwise
      */
@@ -1455,8 +1452,6 @@ class Auth extends CommonGLPI
      *
      * @param int $authtype Authentication method
      * @param int $auths_id Authentication method ID
-     *
-     * @return string
      */
     public static function getMethodLink(int $authtype, int $auths_id): string
     {
@@ -1600,8 +1595,6 @@ class Auth extends CommonGLPI
      * Without this guard, a server left with `SSLVerifyClient optional`/`none`, or
      * a reverse proxy forwarding an unfiltered `SSL_CLIENT_S_DN`, would let a client
      * forge the DN and log in as any user without any credential.
-     *
-     * @return bool
      */
     private static function isX509ClientCertificateVerified(): bool
     {
@@ -1862,7 +1855,6 @@ class Auth extends CommonGLPI
     /**
      * Display the authentication source dropdown for login form
      *
-     * @param bool $display
      * @param int $rand
      *
      * @return string
@@ -1916,8 +1908,6 @@ class Auth extends CommonGLPI
      * @param int $users_id The ID of the user for which the remember me cookie is being set.
      * @param string $token_uid The value used in the query to the DB to fetch the remember me token.
      * @param string $token The non-hashed token value. A hashed version of this value is stored in the DB and compared to the hashed value of the cookie when validating the remember me token.
-     *
-     * @return void
      */
     private static function setRememberMeCookie(int $users_id, string $token_uid, string $token): void
     {
@@ -1976,9 +1966,6 @@ class Auth extends CommonGLPI
         $this->auth_type = $auth_type;
     }
 
-    /**
-     * @return int
-     */
     public function getAuthType(): int
     {
         if ($this->auth_type === self::NOT_YET_AUTHENTIFIED && Router::getInstance()->getCurrentClient() !== null) {

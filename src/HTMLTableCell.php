@@ -139,9 +139,6 @@ class HTMLTableCell extends HTMLTableEntity
     }
 
     /**
-     * @param HTMLTableCell $son
-     * @param HTMLTableHeader $sons_header
-     *
      * @return void
      */
     public function addSon(HTMLTableCell $son, HTMLTableHeader $sons_header)
@@ -244,7 +241,6 @@ class HTMLTableCell extends HTMLTableEntity
 
     /**
      * @param int $index
-     * @param array $options
      *
      * @return bool
      */

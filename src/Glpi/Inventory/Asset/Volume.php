@@ -195,8 +195,6 @@ class Volume extends InventoryAsset
      * Check if asset is a network drive, based on its filesystem
      *
      * @param stdClass $raw_data Raw data from inventory
-     *
-     * @return bool
      */
     public function isNetworkDrive(stdClass $raw_data): bool
     {

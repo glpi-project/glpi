@@ -1144,9 +1144,6 @@ class Software extends CommonDBTM implements TreeBrowseInterface, AssignableItem
     }
 
     /**
-     * @param array $input
-     * @param bool $is_dynamic
-     *
      * @return void
      */
     public function handleCategoryRules(array &$input, bool $is_dynamic = false)
@@ -1194,8 +1191,6 @@ class Software extends CommonDBTM implements TreeBrowseInterface, AssignableItem
     }
 
     /**
-     * @param CronTask $task
-     *
      * @return int
      */
     public static function cronPurgeSoftware(CronTask $task)

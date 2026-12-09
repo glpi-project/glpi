@@ -56,8 +56,6 @@ class ConfigExtension extends AbstractExtension
 
     /**
      * Get the help/documentation URL for the current interface.
-     *
-     * @return string
      */
     public function helpUrl(): string
     {
@@ -66,8 +64,6 @@ class ConfigExtension extends AbstractExtension
 
     /**
      * Get GLPI configuration value.
-     *
-     * @param string $key
      *
      * @return mixed
      */

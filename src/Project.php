@@ -98,8 +98,6 @@ class Project extends CommonDBTM implements ExtraVisibilityCriteria, KanbanInter
 
     /**
      * Is the current user have right to show the current project ?
-     *
-     * @return bool
      **/
     public function canViewItem(): bool
     {
@@ -118,8 +116,6 @@ class Project extends CommonDBTM implements ExtraVisibilityCriteria, KanbanInter
 
     /**
      * Is the current user have right to create the current change ?
-     *
-     * @return bool
      **/
     public function canCreateItem(): bool
     {
@@ -373,8 +369,6 @@ class Project extends CommonDBTM implements ExtraVisibilityCriteria, KanbanInter
      * @since 9.4
      *
      * @param bool $forceall force all joins (false by default)
-     *
-     * @return array
      */
     public static function getVisibilityCriteria(bool $forceall = false): array
     {
@@ -1411,7 +1405,6 @@ class Project extends CommonDBTM implements ExtraVisibilityCriteria, KanbanInter
 
     /**
      * Show team for a project
-     * @param Project $project
      * @return true
      **/
     public function showTeam(Project $project)
@@ -2357,7 +2350,6 @@ TWIG, $twig_params);
      *  Show the list of projects for a user in the personal view or for a group in the group view
      *
      * @param string $itemtype The itemtype (User or Group)
-     * @return void
      * @used-by Central
      */
     public static function showListForCentral(string $itemtype): void

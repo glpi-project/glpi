@@ -163,8 +163,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
      *
      * @param array<string, mixed> $criteria Query criteria
      *
-     * @return void
-     *
      * @since 11.0.0 The `$log` parameter has been removed.
      */
     public function buildQuery(array $criteria): void
@@ -463,8 +461,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
      *
      * @param int|string                            $t Table name or function
      * @param string[]|string|QueryElementInterface $f Field(s) name(s)
-     *
-     * @return string
      */
     private function handleFields(int|string $t, array|string|QueryElementInterface $f): string
     {
@@ -531,8 +527,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
      * @param string $t      Function name
      * @param string $f      Field name (with alias if any)
      * @param string $suffix Suffix to append, defaults to ''
-     *
-     * @return string
      */
     private function handleFieldsAlias(string $t, string $f, string $suffix = ''): string
     {
@@ -627,8 +621,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
      * @since 9.3.1
      *
      * @param mixed $value Value to analyse
-     *
-     * @return string
      */
     private function analyseCriterion($value): string
     {
@@ -675,8 +667,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
      *                      - a value quoted as a name in the db engine
      *                      - a QueryParam
      *                      - a value or an array of values
-     *
-     * @return string
      */
     private function getCriterionValue($value): string
     {
@@ -774,8 +764,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
      * Analyze foreign keys
      *
      * @param mixed $values Values for Foreign keys
-     *
-     * @return string
      */
     private function analyseFkey($values): string
     {
@@ -832,8 +820,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
 
     /**
      * Rewind the Iterator to the first element
-     *
-     * @return void
      */
     public function rewind(): void
     {
@@ -842,8 +828,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
 
     /**
      * Return the current element
-     *
-     * @return mixed
      */
     public function current(): mixed
     {
@@ -852,8 +836,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
 
     /**
      * Return the key of the current element
-     *
-     * @return mixed
      */
     public function key(): mixed
     {
@@ -862,8 +844,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
 
     /**
      * Move forward to next element
-     *
-     * @return void
      */
     public function next(): void
     {
@@ -872,8 +852,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
 
     /**
      * Checks if current position is valid
-     *
-     * @return bool
      */
     public function valid(): bool
     {
@@ -882,7 +860,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
 
     /**
      * Check if the current result is not a {@link \mysqli_result}, indicating a failure.
-     * @return bool
      */
     public function isFailed(): bool
     {
@@ -903,8 +880,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
      * Number of rows on a result
      *
      * @since 9.2
-     *
-     * @return int
      */
     public function count(): int
     {
@@ -921,10 +896,6 @@ class DBmysqlIterator implements SeekableIterator, Countable
 
     /**
      * Change pointer position, and fetch corresponding row value.
-     *
-     * @param int $position
-     *
-     * @return void
      */
     private function setPosition(int $position): void
     {

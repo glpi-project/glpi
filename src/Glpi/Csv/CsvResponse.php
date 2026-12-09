@@ -42,8 +42,6 @@ class CsvResponse
 {
     /**
      * Output a CSV file
-     *
-     * @param ExportToCsvInterface $export
      */
     public static function output(ExportToCsvInterface $export): void
     {

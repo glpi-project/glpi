@@ -86,8 +86,6 @@ final class ShareTokenManager
      *
      * @param class-string<CommonDBTM> $itemtype The item class name
      * @param int $items_id The item ID
-     *
-     * @return bool
      */
     public function hasSessionAccess(string $itemtype, int $items_id): bool
     {

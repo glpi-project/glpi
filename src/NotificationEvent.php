@@ -105,9 +105,7 @@ class NotificationEvent extends CommonDBTM
      * Get, among the items grouped in a single notification (see NotificationTarget::getGroupedItemsOptionName()),
      * the ones matching the filter of at least one active notification of the event.
      *
-     * @param string                   $event
      * @param class-string<CommonDBTM> $itemtype
-     * @param int                      $entity
      * @param int[]                    $ids
      *
      * @return int[]

@@ -301,8 +301,6 @@ class PDU_Rack extends CommonDBRelation
     }
 
     /**
-     * @param Rack $rack
-     *
      * @return void
      */
     public static function showListForRack(Rack $rack)
@@ -357,8 +355,6 @@ class PDU_Rack extends CommonDBRelation
     }
 
     /**
-     * @param Rack $rack
-     *
      * @return void
      */
     public static function showStatsForRack(Rack $rack)
@@ -522,7 +518,6 @@ JAVASCRIPT;
     }
 
     /**
-     * @param Rack      $rack
      * @param int|array $side Side to target, use an array for multiple sides
      *
      * @return void
@@ -691,7 +686,6 @@ JAVASCRIPT;
 
     /**
      * Return an iterator for all pdu used in a side of a rack
-     * @param  Rack      $rack
      * @param  int|array $side Side to target, use an array for multiple sides
      * @return DBmysqlIterator
      */

@@ -164,8 +164,6 @@ abstract class CommonDBVisible extends CommonDBTM
      * Show visibility configuration
      *
      * @since 9.2 moved from each class to parent class
-     *
-     * @return bool
      **/
     public function showVisibility(): bool
     {

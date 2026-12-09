@@ -52,7 +52,6 @@ interface ProviderInterface
 
     /**
      * @param string $grant
-     * @param array $options
      *
      * @return AccessTokenInterface
      * @see AbstractProvider::getAccessToken()
@@ -62,7 +61,6 @@ interface ProviderInterface
     /**
      * Requests and returns the resource owner of given access token.
      *
-     * @param  AccessToken $token
      * @return ResourceOwnerInterface
      * @see AbstractProvider::getResourceOwner()
      */
@@ -70,8 +68,6 @@ interface ProviderInterface
 
     /**
      * Returns provider name.
-     *
-     * @return string
      */
     public static function getName(): string;
 
@@ -82,8 +78,6 @@ interface ProviderInterface
      *  - `label` (mandatory): label to display on configuration form
      *  - `default` (optional): default value
      *  - `helper` (optional): text displayed in helper tooltip
-     *
-     * @return array
      */
     public static function getAdditionalParameters(): array;
 }

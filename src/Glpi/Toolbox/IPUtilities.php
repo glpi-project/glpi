@@ -121,7 +121,6 @@ final class IPUtilities
     /**
      * @param string $ip The IP to check
      * @param string[] $allowed_ips Array of IPs or CIDR ranges to check against
-     * @return bool
      */
     public static function isIPInList(string $ip, array $allowed_ips): bool
     {
@@ -132,7 +131,6 @@ final class IPUtilities
      * Check that the given IP is in the given CIDR range
      * @param string $ip The IP to check
      * @param string $range The CIDR notation range
-     * @return bool
      *
      * @deprecated 12.0.0
      */
@@ -146,7 +144,6 @@ final class IPUtilities
     /**
      * Convert an IPv4 or IPv6 CIDR notation to a range of IPs (start and end)
      * @param string $cidr The CIDR notation to convert
-     * @return array
      * @phpstan-return list{string, string}
      * @throws NetworkException
      * @throws LogicException

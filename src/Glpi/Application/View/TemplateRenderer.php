@@ -53,8 +53,6 @@ class TemplateRenderer implements PublicService
 
     /**
      * Return singleton instance of self.
-     *
-     * @return TemplateRenderer
      */
     public static function getInstance(): TemplateRenderer
     {
@@ -72,7 +70,6 @@ class TemplateRenderer implements PublicService
     /**
      * Return Twig environment used to handle templates.
      *
-     * @return TwigEnvironment
      * @internal
      */
     public function getEnvironment(): TwigEnvironment
@@ -82,11 +79,6 @@ class TemplateRenderer implements PublicService
 
     /**
      * Renders a template.
-     *
-     * @param string $template
-     * @param array  $variables
-     *
-     * @return string
      */
     public function render(string $template, array $variables = []): string
     {
@@ -100,11 +92,6 @@ class TemplateRenderer implements PublicService
 
     /**
      * Displays a template.
-     *
-     * @param string $template
-     * @param array  $variables
-     *
-     * @return void
      */
     public function display(string $template, array $variables = []): void
     {
@@ -118,11 +105,6 @@ class TemplateRenderer implements PublicService
 
     /**
      * Renders a template from a string.
-     *
-     * @param string $template
-     * @param array  $variables
-     *
-     * @return string
      */
     public function renderFromStringTemplate(string $template, array $variables = []): string
     {

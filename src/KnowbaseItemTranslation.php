@@ -110,8 +110,6 @@ class KnowbaseItemTranslation extends CommonDBChild
     /**
      * Get already translated languages for item
      *
-     * @param KnowbaseItem $item
-     *
      * @return array Array of already translated languages
      **/
     public static function getAlreadyTranslatedForItem(KnowbaseItem $item): array

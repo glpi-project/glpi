@@ -96,8 +96,6 @@ abstract class HTMLTableHeader extends HTMLTableEntity
     }
 
     /**
-     * @param ?CommonDBTM $item
-     *
      * @return void
      *
      * @throws Exception

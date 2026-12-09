@@ -268,7 +268,6 @@ trait PlanningEvent
     }
 
     /**
-     * @param array $rrule
      * @return array|string
      */
     public function encodeRrule(array $rrule = [])
@@ -333,11 +332,7 @@ trait PlanningEvent
      * Delete a specific instance of a serie
      * Add an exception into the serie
      *
-     * @param int $id
-     * @param string $day
-     *
      * @see addInstanceException
-     * @return bool
      */
     public function deleteInstance(int $id = 0, string $day = ""): bool
     {
@@ -975,8 +970,6 @@ trait PlanningEvent
      *
      * @param array  $rrule    RRule field value
      * @param string $dtstart  Start of first occurrence
-     *
-     * @return RSet
      */
     public static function getRsetFromRRuleField(array $rrule, $dtstart): RSet
     {

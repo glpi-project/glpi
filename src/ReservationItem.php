@@ -292,7 +292,6 @@ class ReservationItem extends CommonDBChild
     }
 
     /**
-     * @param CommonDBTM $item
      * @return false|void
      */
     public static function showActivationFormForItem(CommonDBTM $item)
@@ -946,8 +945,6 @@ TWIG, $twig_params);
      * Get available items for a given itemtype
      *
      * @param class-string<CommonDBTM> $itemtype
-     *
-     * @return DBmysqlIterator
      */
     public static function getAvailableItems(string $itemtype): DBmysqlIterator
     {
@@ -969,8 +966,6 @@ TWIG, $twig_params);
      * Get available items for a given itemtype
      *
      * @param class-string<CommonDBTM> $itemtype
-     *
-     * @return int
      */
     public static function countAvailableItems(string $itemtype): int
     {
@@ -986,8 +981,6 @@ TWIG, $twig_params);
      * Get common criteria for getAvailableItems and countAvailableItems functions
      *
      * @param class-string<CommonDBTM> $itemtype
-     *
-     * @return array
      */
     private static function getAvailableItemsCriteria(string $itemtype): array
     {

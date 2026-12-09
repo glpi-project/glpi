@@ -223,7 +223,6 @@ abstract class Device extends InventoryAsset
     }
 
     /**
-     * @param Item_Devices $itemdevice
      * @param stdClass $val
      *
      * @return void
@@ -236,12 +235,7 @@ abstract class Device extends InventoryAsset
     /**
      * Handle data that depends on the resulting component instance.
      *
-     * @param Item_Devices        $itemdevice
-     * @param object              $val
      * @param array<string,mixed> $device_input
-     * @param bool                $supports_firmware
-     *
-     * @return void
      */
     protected function itemdeviceHandled(
         Item_Devices $itemdevice,

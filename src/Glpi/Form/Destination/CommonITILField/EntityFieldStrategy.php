@@ -167,7 +167,6 @@ enum EntityFieldStrategy: string
 
     /**
      * @param array{_users_id_requester?: int[]} $input
-     * @return int|null
      */
     public function getEntityIdFromRequester(array $input): ?int
     {

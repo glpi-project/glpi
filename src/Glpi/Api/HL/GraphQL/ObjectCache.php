@@ -58,8 +58,6 @@ final class ObjectCache
      * @param string    $schema_name The schema name
      * @param int       $id          The object ID
      * @param string[]  $fields      The list of fields requested for this object
-     *
-     * @return void
      */
     public function add(string $schema_name, int $id, array $fields): void
     {
@@ -113,8 +111,6 @@ final class ObjectCache
      * @param string                $schema_name The schema name
      * @param int                   $id          The object ID
      * @param array<string, mixed>  $data        The object data to cache
-     *
-     * @return void
      */
     public function set(string $schema_name, int $id, array $data): void
     {

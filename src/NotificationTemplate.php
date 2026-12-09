@@ -447,9 +447,6 @@ class NotificationTemplate extends CommonDBTM
 
     /**
      * Convert relative links to GLPI nto absolute links.
-     *
-     * @param string $string
-     * @return string
      */
     private static function convertRelativeGlpiLinksToAbsolute(string $string, bool $html_context): string
     {

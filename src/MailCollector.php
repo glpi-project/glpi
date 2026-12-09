@@ -194,7 +194,6 @@ class MailCollector extends CommonDBTM
     }
 
     /**
-     * @param array $input
      * @param string $mode
      *
      * @return array|false
@@ -1023,8 +1022,6 @@ class MailCollector extends CommonDBTM
      *
      * @param CommonDBTM $item   Item to add
      * @param array<string, mixed> $input  Item fields
-     *
-     * @return bool
      */
     private function addItemFromMessage(CommonDBTM $item, array $input): bool
     {
@@ -1981,8 +1978,6 @@ class MailCollector extends CommonDBTM
      * Fetch and parse the message corresponding to the given UID, then mark it as read.
      *
      * @param int $uid Message UID
-     *
-     * @return IMessage
      */
     private function fetchMessage(int $uid): IMessage
     {
@@ -2011,8 +2006,6 @@ class MailCollector extends CommonDBTM
      * Parse the given message.
      *
      * @param MessageInterface|string $message IMAP message, or raw message contents
-     *
-     * @return IMessage
      */
     public static function parseMessage(MessageInterface|string $message): IMessage
     {
@@ -2026,8 +2019,6 @@ class MailCollector extends CommonDBTM
 
     /**
      * Get the leaf parts (i.e. non multipart parts) of the given multipart part.
-     *
-     * @param IMimePart $part
      *
      * @return IMessagePart[]
      */
@@ -2318,11 +2309,7 @@ class MailCollector extends CommonDBTM
      * Try to retrieve an existing item from references in message headers.
      * References corresponds to original MessageId sent by GLPI.
      *
-     * @param IMessage $message
-     *
      * @since 9.5.4
-     *
-     * @return CommonDBTM|null
      */
     public function getItemFromHeaders(IMessage $message): ?CommonDBTM
     {
@@ -2429,8 +2416,6 @@ class MailCollector extends CommonDBTM
     /**
      * Retrieve the message ID from headers.
      * If multiple matching headers are found, the first one named exactly `Message-ID` is preferred.
-     * @param IMessage $message
-     * @return string|null
      */
     private function getMessageIdFromHeaders(IMessage $message): ?string
     {
@@ -2497,11 +2482,7 @@ class MailCollector extends CommonDBTM
      * Responses to GLPI messages should contains a InReplyTo or a References header
      * that matches the MessageId from original message.
      *
-     * @param IMessage $message
-     *
      * @since 10.0.0
-     *
-     * @return bool
      */
     public function isResponseToMessageSentByAnotherGlpi(IMessage $message): bool
     {
@@ -2536,10 +2517,6 @@ class MailCollector extends CommonDBTM
      * Headers mays contains `uuid`, `itemtype`, `items_id` and `event` values.
      *
      * @see NotificationTarget::getMessageIdForEvent()
-     *
-     * @param string $header
-     *
-     * @return array|null
      */
     private function extractValuesFromRefHeader(string $header): ?array
     {
@@ -2643,10 +2620,6 @@ class MailCollector extends CommonDBTM
 
     /**
      * Get the requester email address.
-     *
-     * @param IMessage $message
-     *
-     * @return string|null
      */
     private function getRequesterEmail(IMessage $message): ?string
     {
@@ -2667,11 +2640,6 @@ class MailCollector extends CommonDBTM
 
     /**
      * Get the first email address from given header.
-     *
-     * @param IMessage $message
-     * @param string   $header_name
-     *
-     * @return string|null
      */
     private function getEmailFromHeader(IMessage $message, string $header_name): ?string
     {
@@ -2681,9 +2649,6 @@ class MailCollector extends CommonDBTM
     /**
      * Get the email addresses from given header.
      * Empty addresses (e.g. from an empty group like `undisclosed-recipients:;`) are ignored.
-     *
-     * @param IMessage $message
-     * @param string   $header_name
      *
      * @return string[]
      */
@@ -2707,11 +2672,6 @@ class MailCollector extends CommonDBTM
 
     /**
      * Get the decoded value of given header.
-     *
-     * @param IMessage $message
-     * @param string   $header_name
-     *
-     * @return string|null
      */
     private function getHeaderValue(IMessage $message, string $header_name): ?string
     {
@@ -2722,10 +2682,6 @@ class MailCollector extends CommonDBTM
 
     /**
      * Unfold and decode the given raw header value.
-     *
-     * @param string $value
-     *
-     * @return string
      */
     private function decodeHeaderValue(string $value): string
     {
@@ -2828,10 +2784,6 @@ class MailCollector extends CommonDBTM
      *
      * Used when the message part declares no charset, or declares one that cannot be used
      * for conversion.
-     *
-     * @param string $contents
-     *
-     * @return string
      */
     private function detectCharset(string $contents): string
     {

@@ -1936,11 +1936,6 @@ TWIG, $twig_params);
 
     /**
      * Get the data for the list of rules
-     * @param bool $display_criteria
-     * @param bool $display_actions
-     * @param bool $display_entity
-     * @param bool $can_edit
-     * @return array
      * @see RuleCollection::showListRules()
      */
     final public function getDataForList(bool $display_criteria, bool $display_actions, bool $display_entity, bool $can_edit): array
@@ -2266,11 +2261,6 @@ TWIG, $twig_params);
         return $text;
     }
 
-    /**
-     * @param array $fields
-     *
-     * @return array
-     **/
     private function getMinimalCriteria(array $fields): array
     {
         $criterion = $this->getCriteriaName($fields["criteria"]);
@@ -2299,11 +2289,6 @@ TWIG, $twig_params);
         return $text;
     }
 
-    /**
-     * @param array $fields
-     *
-     * @return array
-     **/
     private function getMinimalAction(array $fields): array
     {
         $field = $this->getActionName($fields["field"]);
@@ -3150,7 +3135,6 @@ TWIG, ['label' => $this->getTitle()]);
     }
 
     /**
-     * @param array  $action
      * @param string $value          value to display (default '')
      *
      * @return bool
@@ -3496,8 +3480,6 @@ TWIG, ['label' => $this->getTitle()]);
 
     /**
      * Get all "negatives" condition (is not, does not contains, ...)
-     *
-     * @return array
      */
     public static function getNegativesConditions(): array
     {
@@ -3513,8 +3495,6 @@ TWIG, ['label' => $this->getTitle()]);
     /**
      * Get all condition that may not be displayed as a simple text
      * For example, a dropdown value or a date
-     *
-     * @return array
      */
     public static function getConditionsWithComplexValues(): array
     {
@@ -3535,8 +3515,6 @@ TWIG, ['label' => $this->getTitle()]);
      *
      * @param bool      $reset      Whether to reset before adding new rules, defaults to true
      * @param ?string   $itemtype   Itemtype to work on
-     *
-     * @return bool
      */
     final public function initRules(bool $reset = true, ?string $itemtype = null): bool
     {
@@ -3726,8 +3704,6 @@ TWIG, ['label' => $this->getTitle()]);
 
     /**
      * Check whether default rules exists.
-     *
-     * @return bool
      */
     final public static function hasDefaultRules(): bool
     {
@@ -3736,8 +3712,6 @@ TWIG, ['label' => $this->getTitle()]);
 
     /**
      * Get default rules as XML
-     *
-     * @return SimpleXMLElement|false
      */
     public function getDefaultRules(): SimpleXMLElement|false
     {
@@ -3746,8 +3720,6 @@ TWIG, ['label' => $this->getTitle()]);
 
     /**
      * Returns default rules file path.
-     *
-     * @return string
      */
     private static function getDefaultRulesFilePath(): string
     {

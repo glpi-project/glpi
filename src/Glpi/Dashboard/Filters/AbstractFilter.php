@@ -44,8 +44,6 @@ abstract class AbstractFilter
 {
     /**
      * Get the filter name
-     *
-     * @return string
      */
     abstract public static function getName(): string;
 
@@ -53,31 +51,22 @@ abstract class AbstractFilter
      * Get the html for the filter
      *
      * @param mixed $value
-     *
-     * @return string
      */
     abstract public static function getHtml($value): string;
 
     /**
     * Get the filter id
-    *
-    * @return string
     */
     abstract public static function getId(): string;
 
     /**
      * Can the filter be applied to the given table?
-     *
-     * @param string $table
-     *
-     * @return bool
      */
     abstract public static function canBeApplied(string $table): bool;
 
     /**
      * Get the filter criteria
      *
-     * @param string $table
      * @param mixed  $value
      *
      * @return array<string, mixed>
@@ -95,7 +84,6 @@ abstract class AbstractFilter
      * 'value'      => (int) $apply_filters[ItilCategoryFilter::getId()]
      * ]
      *
-     * @param string $table
      * @param mixed  $value
      *
      * @return array{link?: 'AND'|'OR', field?: int, searchtype?: string, value?: mixed, ...}[]
@@ -163,7 +151,6 @@ abstract class AbstractFilter
      * @param string $id system name of the filter (ex "dates")
      * @param string $field html of the filter
      * @param string $label displayed label for the filter
-     * @param bool   $filled
      *
      * @return string the html for the complete field
      */
@@ -225,13 +212,7 @@ abstract class AbstractFilter
     }
 
     /**
-     * @param string $label
-     * @param string $value
-     * @param string $fieldname
-     * @param string $itemtype
      * @param array<mixed, mixed> $add_params
-     * @param string $function
-     * @return string
      */
     protected static function displayList(
         string $label,
@@ -317,7 +298,6 @@ abstract class AbstractFilter
     }
 
     /**
-     * @param string $field
      * @param string[] $dates
      * @return array<int, array<string, list<string>>>
      */
@@ -337,9 +317,7 @@ abstract class AbstractFilter
     }
 
     /**
-     * @param int $searchoption_id
      * @param string[] $dates
-     * @param string $when
      * @return array{link: 'AND'|'OR', field: int, searchtype: string, value: mixed, ...}
      */
     protected static function getDatesSearchCriteria(int $searchoption_id, array $dates, string $when): array

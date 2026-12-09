@@ -174,11 +174,6 @@ class DatabaseSchemaIntegrityChecker
 
     /**
      * Check is there is differences between effective table structure and proper structure contained in "CREATE TABLE" sql query.
-     *
-     * @param string $table_name
-     * @param string $proper_create_table_sql
-     *
-     * @return bool
      */
     public function hasDifferences(string $table_name, string $proper_create_table_sql): bool
     {
@@ -187,11 +182,6 @@ class DatabaseSchemaIntegrityChecker
 
     /**
      * Get diff between effective table structure and proper structure contained in "CREATE TABLE" sql query.
-     *
-     * @param string $table_name
-     * @param string $proper_create_table_sql
-     *
-     * @return string
      */
     public function getDiff(string $table_name, string $proper_create_table_sql): string
     {
@@ -349,10 +339,6 @@ class DatabaseSchemaIntegrityChecker
 
     /**
      * Returns "CREATE TABLE" SQL returned by DB itself.
-     *
-     * @param string $table_name
-     *
-     * @return string
      */
     protected function getEffectiveCreateTableSql(string $table_name): string
     {
@@ -370,10 +356,6 @@ class DatabaseSchemaIntegrityChecker
     /**
      * Returns normalized SQL.
      * Normalization replace/remove tokens that can reveal differences we do not want to see.
-     *
-     * @param string $create_table_sql
-     *
-     * @return string
      */
     protected function getNormalizedSql(string $create_table_sql): string
     {
@@ -634,10 +616,6 @@ class DatabaseSchemaIntegrityChecker
     /**
      * Normalize whitespaces in "CREATE TABLE" sql query to make it easier to extract definitions and
      * to avoid detection of differences on whitespaces.
-     *
-     * @param string $sql
-     *
-     * @return string
      */
     private function normalizeWhitespaces(string $sql): string
     {
@@ -769,8 +747,6 @@ class DatabaseSchemaIntegrityChecker
      *
      * @param string|null $schema_version   Installed schema version
      * @param string $context               Context used for unknown tables identification (could be 'core' or 'plugin:plugin_key')
-     *
-     * @return string|null
      */
     private function getSchemaPath(?string $schema_version = null, string $context = 'core'): ?string
     {
@@ -798,8 +774,6 @@ class DatabaseSchemaIntegrityChecker
      * Check if database contains at least one table for the given context.
      *
      * @param string $context Context used for tables detection (could be 'core' or 'plugin:plugin_key')
-     *
-     * @return bool
      */
     final public function hasTables(string $context = 'core'): bool
     {
@@ -822,8 +796,6 @@ class DatabaseSchemaIntegrityChecker
      *
      * @param string|null $schema_version   Installed schema version
      * @param string $context               Context used for unknown tables identification (could be 'core' or 'plugin:plugin_key')
-     *
-     * @return bool
      */
     final public function canCheckIntegrity(?string $schema_version = null, string $context = 'core'): bool
     {
@@ -842,8 +814,6 @@ class DatabaseSchemaIntegrityChecker
 
     /**
      * Returns GLPI database version.
-     *
-     * @return string|null
      */
     private function getDbVersion(): ?string
     {

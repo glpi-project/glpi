@@ -538,7 +538,6 @@ class Group extends CommonTreeDropdown
      * @param bool $user  Include members (users)
      * @param int $start First row to retrieve
      * @param array $res     Result filled on ouput
-     * @param array $extra_criteria
      *
      * @return int total of items
      **/
@@ -963,10 +962,7 @@ class Group extends CommonTreeDropdown
     /**
      * Get group link.
      *
-     * @param bool  $enable_anonymization
      * @param array<string, mixed> $options
-     *
-     * @return string
      */
     public function getGroupLink(bool $enable_anonymization = false, $options = []): string
     {

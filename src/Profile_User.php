@@ -1227,8 +1227,6 @@ TWIG, $avatar_params) . $username;
     /**
      * Check if this Profile_User is the last authorization of the last super-admin
      * profile (a "super-admin profile" is a profile that can edit other profiles)
-     *
-     * @return bool
      */
     protected function isLastSuperAdminAuthorization(): bool
     {
@@ -1282,7 +1280,6 @@ TWIG, $avatar_params) . $username;
 
     /**
      * Log add/delete operation.
-     * @param string $type
      */
     private function logOperation(string $type): void
     {

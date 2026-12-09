@@ -1321,9 +1321,6 @@ class Toolbox
 
     /**
      * Compute the redirection target.
-     *
-     * @param string $where
-     * @return string|null
      */
     public static function computeRedirect(string $where): ?string
     {
@@ -1493,8 +1490,6 @@ class Toolbox
 
     /**
      * Get max upload size from php config.
-     *
-     * @return int
      */
     public static function getPhpUploadSizeLimit(): int
     {
@@ -1589,8 +1584,6 @@ class Toolbox
      * Check whether the given connect string uses the POP protocol, that is no longer supported.
      *
      * @param string $value connect string
-     *
-     * @return bool
      */
     public static function isPopMailServerConnectString(string $value): bool
     {
@@ -1711,10 +1704,7 @@ class Toolbox
     /**
      * Returns protocol instance for given mail server type.
      *
-     * @param string    $protocol_type
      * @param bool      $allow_plugins_protocols    Whether plugins protocol must be allowed.
-     *
-     * @return null|ProtocolInterface
      */
     public static function getMailServerProtocolInstance(string $protocol_type, bool $allow_plugins_protocols = true): ?ProtocolInterface
     {
@@ -1743,11 +1733,8 @@ class Toolbox
     /**
      * Returns mailbox instance for given mail server type.
      *
-     * @param string    $protocol_type
      * @param array<string, mixed> $config        Mailbox configuration, see {@link Mailbox::buildConfig()}
      * @param bool      $allow_plugins_protocols    Whether plugins protocol must be allowed.
-     *
-     * @return null|MailboxInterface
      */
     public static function getMailServerMailboxInstance(string $protocol_type, array $config, bool $allow_plugins_protocols = true): ?MailboxInterface
     {
@@ -1895,7 +1882,6 @@ class Toolbox
      *
      * @param string   $lang     Language to install
      * @param ?DBmysql $database Database instance to use, will fallback to a new instance of DB if null
-     * @param ?AbstractProgressIndicator $progress_indicator
      *
      * @return void
      *
@@ -2191,8 +2177,6 @@ class Toolbox
      * @param string $string String to slugify
      * @param string $prefix Prefix to use (anchors cannot begin with a number)
      * @param bool   $force_special_dash Replace all special chars by a dash
-     *
-     * @return string
      */
     public static function slugify(string $string = "", string $prefix = 'slug_', bool $force_special_dash = false): string
     {
@@ -2457,7 +2441,6 @@ class Toolbox
      *
      * @param mixed $json the var to test
      *
-     * @return bool
      * @phpstan-return (
      *     $json is float|int|numeric-string ? true :
      *     ($json is string ? bool : false)
@@ -2671,10 +2654,6 @@ class Toolbox
      *
      * @since 10.0.0
      *
-     * @param string  $str
-     *
-     * @return string
-     *
      * @TODO Unit test
      */
     public static function stripTags(string $str): string
@@ -2857,8 +2836,6 @@ class Toolbox
      * Inpsired by shahonseven/php-color-hash
      * @since 9.5
      *
-     * @param string $str
-     *
      * @return string hex color (ex #FAFAFA)
      */
     public static function getColorForString(string $str = ""): string
@@ -2962,8 +2939,6 @@ class Toolbox
      *
      * @since 9.5
      *
-     * @param string $name
-     *
      * @return mixed The header value or null if not found
      */
     public static function getHeader(string $name)
@@ -2976,9 +2951,6 @@ class Toolbox
 
     /**
      * Check if the given class exist and extends CommonDBTM
-     *
-     * @param string $class
-     * @return bool
      */
     public static function isCommonDBTM(string $class): bool
     {
@@ -2987,9 +2959,6 @@ class Toolbox
 
     /**
      * Check if the given class exist and implement DeprecatedInterface
-     *
-     * @param string $class
-     * @return bool
      */
     public static function isAPIDeprecated(string $class): bool
     {
@@ -3007,8 +2976,6 @@ class Toolbox
      * Check URL validity
      *
      * @param string $url The URL to check
-     *
-     * @return bool
      */
     public static function isValidWebUrl($url): bool
     {
@@ -3065,8 +3032,6 @@ class Toolbox
      * Normalizes file name
      *
      * @param string $filename
-     *
-     * @return string
      */
     public static function filename($filename): string
     {
@@ -3098,8 +3063,6 @@ class Toolbox
      * Clean _target argument
      *
      * @param string $target Target argument
-     *
-     * @return string
      */
     public static function cleanTarget(string $target): string
     {
@@ -3118,8 +3081,6 @@ class Toolbox
      *
      * @param string          $itemtype Type of the item
      * @param int|string|null $id       Id the item, optional
-     *
-     * @return array
      */
     public static function getAvailablesTabs(string $itemtype, $id = null): array
     {
@@ -3152,8 +3113,6 @@ class Toolbox
      * Check if a mixed value (possibly a string) is an integer or a float
      *
      * @param mixed $value A possible float
-     *
-     * @return bool
      */
     public static function isFloat($value): bool
     {
@@ -3178,8 +3137,6 @@ class Toolbox
      * Get the number of decimals for a given value
      *
      * @param mixed $value A possible float
-     *
-     * @return int
      */
     public static function getDecimalNumbers($value): int
     {
@@ -3238,8 +3195,6 @@ class Toolbox
     /**
      * Get itemtype name used in JS function names, etc
      *
-     * @param string $itemtype
-     *
      * @return string
      */
     final public static function getNormalizedItemtype(string $itemtype)
@@ -3247,10 +3202,6 @@ class Toolbox
         return strtolower(str_replace('\\', '', $itemtype));
     }
 
-    /**
-     * @param string $message
-     * @return string
-     */
     public static function cleanPaths(string $message): string
     {
         return ErrorUtils::cleanPaths($message);

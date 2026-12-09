@@ -54,10 +54,6 @@ class TeamExtension extends AbstractExtension
 
     /**
      * @param class-string<CommonDBTM> $itemtype
-     * @param int $role
-     * @param int $nb
-     *
-     * @return string
      */
     public function getTeamRoleName($itemtype, int $role, int $nb = 1): string
     {

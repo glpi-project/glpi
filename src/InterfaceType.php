@@ -47,10 +47,6 @@ class InterfaceType extends CommonDropdown
 
     /**
      * @param class-string<CommonDBTM> $itemtype
-     * @param HTMLTableBase $base
-     * @param ?HTMLTableSuperHeader $super
-     * @param ?HTMLTableHeader $father
-     * @param array $options
      *
      * @return void
      **/
@@ -73,11 +69,6 @@ class InterfaceType extends CommonDropdown
 
 
     /**
-     * @param ?HTMLTableRow $row
-     * @param ?CommonDBTM $item
-     * @param ?HTMLTableCell $father
-     * @param array $options
-     *
      * @return void
      **/
     public static function getHTMLTableCellsForItem(

@@ -512,8 +512,6 @@ class Item_SoftwareLicense extends CommonDBRelation
      * Show number of installation per entity
      *
      * @param SoftwareLicense $license SoftwareLicense instance
-     *
-     * @return bool
      **/
     public static function showForLicenseByEntity(SoftwareLicense $license): bool
     {
@@ -594,8 +592,6 @@ class Item_SoftwareLicense extends CommonDBRelation
      * Show items linked to a License
      *
      * @param SoftwareLicense $license SoftwareLicense instance
-     *
-     * @return bool
      **/
     public static function showForLicense(SoftwareLicense $license): bool
     {

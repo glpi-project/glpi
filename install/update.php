@@ -61,8 +61,6 @@ function test_connect(): bool
 
 /**
  * Display security key check form.
- *
- * @return void
  */
 function showSecurityKeyCheckForm(): void
 {

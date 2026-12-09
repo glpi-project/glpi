@@ -128,8 +128,6 @@ final class NamesListSearchOutput extends ExportSearchOutput
      * @param int $rows
      * @param int $cols
      * @param bool $fixed
-     *
-     * @return string
      */
     public static function showHeader($rows, $cols, $fixed = false): string
     {
@@ -145,8 +143,6 @@ final class NamesListSearchOutput extends ExportSearchOutput
      * @param int $num
      * @param int $row
      * @param string $extraparam
-     *
-     * @return string
      */
     public static function showItem($value, &$num, $row, $extraparam = ''): string
     {

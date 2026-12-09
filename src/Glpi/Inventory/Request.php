@@ -69,8 +69,6 @@ class Request extends AbstractRequest
      *
      * @param string $action   Query mode (one of self::*_QUERY or self::*_ACTION)
      * @param mixed|null $content Contents, optional
-     *
-     * @return bool
      */
     protected function handleAction(string $action, mixed $content = null): bool
     {
@@ -157,8 +155,6 @@ class Request extends AbstractRequest
      * Handle agent GETPARAMS request
      *
      * @param mixed $data Inventory input following specs
-     *
-     * @return void
      */
     public function getParams(mixed $data): void
     {
@@ -188,8 +184,6 @@ class Request extends AbstractRequest
      * Handle agent prolog request
      *
      * @param mixed $data Inventory input following specs
-     *
-     * @return void
      */
     public function prolog(mixed $data): void
     {
@@ -226,8 +220,6 @@ class Request extends AbstractRequest
      * Handle agent network discovery request
      *
      * @param mixed $data Inventory input following specs
-     *
-     * @return void
      */
     public function networkDiscovery(mixed $data): void
     {
@@ -241,8 +233,6 @@ class Request extends AbstractRequest
      * Handle agent network inventory request
      *
      * @param mixed $data Inventory input following specs
-     *
-     * @return void
      */
     public function networkInventory(mixed $data): void
     {
@@ -255,8 +245,6 @@ class Request extends AbstractRequest
      * Handle agent CONFIGURATION request
      *
      * @param mixed $content Inventory input following specs
-     *
-     * @return void
      */
     public function getConfiguration(mixed $content): void
     {
@@ -279,8 +267,6 @@ class Request extends AbstractRequest
      * Handle agent network inventory request
      *
      * @param mixed $data Inventory input following specs
-     *
-     * @return void
      */
     public function network(mixed $data): void
     {
@@ -323,8 +309,6 @@ class Request extends AbstractRequest
      * Handle agent CONTACT request
      *
      * @param mixed $data Inventory input following specs
-     *
-     * @return void
      */
     public function contact(mixed $data): void
     {
@@ -380,8 +364,6 @@ class Request extends AbstractRequest
      * Handle agent inventory request
      *
      * @param mixed $data Inventory input following specs
-     *
-     * @return void
      */
     public function inventory(mixed $data): void
     {

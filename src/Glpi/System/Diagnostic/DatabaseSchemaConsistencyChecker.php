@@ -44,10 +44,6 @@ class DatabaseSchemaConsistencyChecker extends AbstractDatabaseChecker
 {
     /**
      * Get list of missing fields, basing detection on other fields.
-     *
-     * @param string $table_name
-     *
-     * @return array
      */
     public function getMissingFields(string $table_name): array
     {
@@ -97,7 +93,6 @@ class DatabaseSchemaConsistencyChecker extends AbstractDatabaseChecker
 
     /**
      * Get all columns that have an unexpected type.
-     * @param string $table_name
      * @return array<string, string>
      */
     public function getInvalidFieldsTypes(string $table_name): array

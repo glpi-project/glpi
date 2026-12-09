@@ -371,8 +371,6 @@ class RuleImportAsset extends Rule
      * Pre compute criteria to detect rules specificities
      *
      * @param array $input Input
-     *
-     * @return bool
      */
     public function preComputeCriteria(array $input): bool
     {
@@ -1129,8 +1127,6 @@ TWIG, $twig_params);
 
     /**
      * Get criteria related to network ports
-     *
-     * @return array
      */
     public function getNetportCriteria(): array
     {
@@ -1144,8 +1140,6 @@ TWIG, $twig_params);
 
     /**
      * Get global criteria
-     *
-     * @return array
      */
     public function getGlobalCriteria(): array
     {
@@ -1190,8 +1184,6 @@ TWIG, $twig_params);
      * Check if criterion is related to network ports
      *
      * @param string $criterion Criterion to check
-     *
-     * @return bool
      */
     public function isNetPort($criterion): bool
     {
@@ -1230,8 +1222,6 @@ TWIG, $twig_params);
 
     /**
      * Get default rules as XML
-     *
-     * @return SimpleXMLElement|false
      */
     public function getDefaultRules(): SimpleXMLElement|false
     {

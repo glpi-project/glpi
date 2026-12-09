@@ -129,8 +129,6 @@ abstract class ITILTemplateField extends CommonDBChild
      * @param ITILTemplate $tt           ITIL Template
      * @param int      $withtemplate Template or basic item (default 0)
      * @param bool         $withtypeandcategory
-     *
-     * @return bool
      */
     public static function showForITILTemplate(ITILTemplate $tt, $withtemplate = 0, $withtypeandcategory = true): bool
     {

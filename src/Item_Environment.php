@@ -92,7 +92,6 @@ final class Item_Environment extends CommonDBChild
 
 
     /**
-     * @param CommonDBTM $item
      * @param int $withtemplate
      *
      * @return void

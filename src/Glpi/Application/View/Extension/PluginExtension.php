@@ -95,10 +95,7 @@ class PluginExtension extends AbstractExtension
     }
 
     /**
-     * @param string $plugin
-     * @param string $name
      * @param array $params
-     * @param bool $return_result
      *
      * @return ($return_result is true ? mixed : void)
      */

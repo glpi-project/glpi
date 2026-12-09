@@ -42,24 +42,18 @@ interface CapacityInterface
 {
     /**
      * Get the capacity label.
-     *
-     * @return string
      */
     public function getLabel(): string;
 
     /**
      * Get the description of the capacity.
      * This description is used in the capacity management interface.
-     *
-     * @return string
      */
     public function getDescription(): string;
 
     /**
      * Get the icon of the capacity.
      * This icon is displayed in the capacity management interface along the label.
-     *
-     * @return string
      */
     public function getIcon(): string;
 
@@ -76,7 +70,6 @@ interface CapacityInterface
      * Get the search options related to the capacity.
      *
      * @param class-string<Asset> $classname
-     * @return array
      */
     public function getSearchOptions(string $classname): array;
 
@@ -89,7 +82,6 @@ interface CapacityInterface
 
     /**
      * Get array of classes related to the capacity which should be cloned when the asset is cloned.
-     * @return array
      * @phpstan-return class-string<CommonDBTM>[]
      */
     public function getCloneRelations(): array;
@@ -98,7 +90,6 @@ interface CapacityInterface
      * Indicates whether the capacity is used by given asset class.
      *
      * @param class-string<Asset> $classname
-     * @return bool
      */
     public function isUsed(string $classname): bool;
 
@@ -106,7 +97,6 @@ interface CapacityInterface
      * Get the capacity usage description for given asset class.
      *
      * @param class-string<Asset> $classname
-     * @return string
      */
     public function getCapacityUsageDescription(string $classname): string;
 
@@ -114,8 +104,6 @@ interface CapacityInterface
      * Method executed during asset classes bootstraping.
      *
      * @param class-string<Asset> $classname
-     * @param CapacityConfig $config
-     * @return void
      */
     public function onClassBootstrap(string $classname, CapacityConfig $config): void;
 
@@ -123,8 +111,6 @@ interface CapacityInterface
      * Method executed when capacity is enabled on given asset class.
      *
      * @param class-string<Asset> $classname
-     * @param CapacityConfig $config
-     * @return void
      */
     public function onCapacityEnabled(string $classname, CapacityConfig $config): void;
 
@@ -132,8 +118,6 @@ interface CapacityInterface
      * Method executed when capacity is disabled on given asset class.
      *
      * @param class-string<Asset> $classname
-     * @param CapacityConfig $config
-     * @return void
      */
     public function onCapacityDisabled(string $classname, CapacityConfig $config): void;
 
@@ -141,18 +125,11 @@ interface CapacityInterface
      * Method executed when capacity is updated on given asset class.
      *
      * @param class-string<Asset> $classname
-     * @param CapacityConfig $old_config
-     * @param CapacityConfig $new_config
-     * @return void
      */
     public function onCapacityUpdated(string $classname, CapacityConfig $old_config, CapacityConfig $new_config): void;
 
     /**
      * Method executed during creation of an object instance (i.e. during `__construct()` method execution).
-     *
-     * @param Asset $object
-     * @param CapacityConfig $config
-     * @return void
      */
     public function onObjectInstanciation(Asset $object, CapacityConfig $config): void;
 }

@@ -295,9 +295,6 @@ TWIG, $twig_params);
     }
 
     /**
-     * @param array $tab
-     * @param array $joinparams
-     *
      * @return void
      */
     public static function getSearchOptionsToAddForInstantiation(array &$tab, array $joinparams)

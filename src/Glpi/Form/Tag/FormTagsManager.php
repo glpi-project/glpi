@@ -62,8 +62,6 @@ final class FormTagsManager
 
     /**
      * Singleton access method.
-     *
-     * @return FormTagsManager
      */
     public static function getInstance(): FormTagsManager
     {
@@ -77,9 +75,6 @@ final class FormTagsManager
      * Register a tag provider from a plugin.
      * Its tags will be available in the form tags autocompletion and their
      * content will be computed using the given provider instance.
-     *
-     * @param TagProviderInterface $provider
-     * @return void
      */
     public function registerPluginTagProvider(
         TagProviderInterface $provider

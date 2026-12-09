@@ -396,8 +396,6 @@ abstract class NotificationTargetCommonITILObject extends NotificationTarget
      *
      * @param ?array{type?: int, use_notification?: bool, users_id?: int, alternative_email?: string} $old_actor
      * @param int $actor_type Expected actor role (CommonITILActor::REQUESTER|OBSERVER|ASSIGN)
-     *
-     * @return void
      */
     private function addOldUserActor(?array $old_actor, int $actor_type): void
     {
@@ -447,8 +445,6 @@ abstract class NotificationTargetCommonITILObject extends NotificationTarget
      *
      * @param ?array{type?: int, groups_id?: int} $old_actor
      * @param int $actor_type Expected actor role (CommonITILActor::REQUESTER|OBSERVER|ASSIGN)
-     *
-     * @return void
      */
     private function addOldGroupActor(?array $old_actor, int $actor_type): void
     {
@@ -464,8 +460,6 @@ abstract class NotificationTargetCommonITILObject extends NotificationTarget
      *
      * @param ?array{type?: int, suppliers_id?: int} $old_actor
      * @param int $actor_type Expected actor role (CommonITILActor::ASSIGN)
-     *
-     * @return void
      */
     private function addOldSupplierActor(?array $old_actor, int $actor_type): void
     {
@@ -990,8 +984,6 @@ abstract class NotificationTargetCommonITILObject extends NotificationTarget
 
     /**
      * @param array{users_id?: int} $data
-     *
-     * @return bool
      */
     protected function getShowPrivateDocumentsInfo(array $data): bool
     {
@@ -1360,8 +1352,6 @@ abstract class NotificationTargetCommonITILObject extends NotificationTarget
      *
      * @param array<string, mixed> $data    Notification target
      * @param array<string, mixed> $options
-     *
-     * @return void
      */
     private function addAssignedActorsOfAlertedItems(array $data, array $options): void
     {
@@ -1442,10 +1432,6 @@ abstract class NotificationTargetCommonITILObject extends NotificationTarget
 
     /**
      * Add mentionned user to recipients.
-     *
-     * @param array $options
-     *
-     * @return void
      */
     protected function addMentionnedUser(array $options): void
     {
@@ -2933,8 +2919,6 @@ abstract class NotificationTargetCommonITILObject extends NotificationTarget
 
     /**
      * @param TimelinePosition $position
-     *
-     * @return string
      */
     private function getUserPositionFromTimelineItemPosition(int $position): string
     {

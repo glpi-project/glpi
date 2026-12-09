@@ -68,8 +68,6 @@ abstract class HTMLTableEntity
     }
 
     /**
-     * @param HTMLTableEntity $origin
-     *
      * @return void
      */
     public function copyAttributsFrom(HTMLTableEntity $origin)
@@ -120,8 +118,6 @@ abstract class HTMLTableEntity
     }
 
     /**
-     * @param array $options
-     *
      * @return void
      */
     public function displayEntityAttributs(array $options = [])

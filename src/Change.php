@@ -811,7 +811,6 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
     }
 
     /**
-     * @param CommonDBTM $item
      * @param int    $withtemplate
      *
      * @return void|false
@@ -848,7 +847,6 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
     }
 
     /**
-     * @param CommonDBTM $item
      * @return array
      */
     public static function getListForItemRestrict(CommonDBTM $item)

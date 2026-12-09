@@ -128,8 +128,6 @@ class ITILSolution extends CommonDBChild
      * reloading it for no reason.
      *
      * @phpstan-assert-if-true !null $this->item
-     *
-     * @return bool
      */
     private function isParentAlreadyLoaded(): bool
     {
@@ -547,8 +545,6 @@ class ITILSolution extends CommonDBChild
      * TODO move method and `item` property into parent class
      *
      * @param CommonITILObject $parent Parent item
-     *
-     * @return void
      */
     final public function setParentItem(CommonITILObject $parent): void
     {

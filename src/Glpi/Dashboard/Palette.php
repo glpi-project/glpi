@@ -332,7 +332,6 @@ final class Palette
 
 
     /**
-     * @param int $nb_series
      * @return string[] array of hex color strings
      */
     public function getColors(int $nb_series = 10): array

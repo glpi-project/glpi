@@ -626,8 +626,6 @@ class Socket extends CommonDBChild
      * Print the HTML array of the Socket associated to a Location
      *
      * @param CommonDBTM $item
-     *
-     * @return bool
      **/
     public static function showListForItem($item): bool
     {
@@ -781,10 +779,6 @@ class Socket extends CommonDBChild
 
     /**
      * Print the HTML array of the Socket associated to a Location
-     *
-     * @param Location $item
-     *
-     * @return bool
      **/
     public static function showForLocation(Location $item): bool
     {
@@ -898,9 +892,6 @@ class Socket extends CommonDBChild
     }
 
     /**
-     * @param ?HTMLTableRow $row
-     * @param ?CommonDBTM $item
-     * @param ?HTMLTableCell $father
      * @param array $options
      *
      * @return void

@@ -67,8 +67,6 @@ final class DropdownDefinitionManager extends AbstractDefinitionManager
 
     /**
      * Unset the singleton instance
-     *
-     * @return void
      */
     public static function unsetInstance(): void
     {

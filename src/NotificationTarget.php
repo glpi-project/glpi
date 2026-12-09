@@ -286,8 +286,6 @@ class NotificationTarget extends CommonDBChild
 
     /**
      * Check if notification (for a specific event) can be disabled
-     *
-     * @return bool
      **/
     protected function canNotificationBeDisabled(string $event): bool
     {
@@ -350,12 +348,6 @@ class NotificationTarget extends CommonDBChild
 
     /**
      * Get message ID for given item/event.
-     *
-     * @param string|null $itemtype
-     * @param int|null $items_id
-     * @param string|null $event
-     *
-     * @return string
      */
     final public static function getMessageIdForEvent(?string $itemtype, ?int $items_id, ?string $event): string
     {
@@ -1070,8 +1062,6 @@ class NotificationTarget extends CommonDBChild
 
     /**
      * Return list of notification events for which the notifications should be sent immediately.
-     *
-     * @return array
      */
     public function getEventsToSendImmediately(): array
     {
@@ -1098,8 +1088,6 @@ class NotificationTarget extends CommonDBChild
 
     /**
      * Return whether the notification content corresponding to the given event can be disclosed.
-     *
-     * @return bool
      */
     public function canNotificationContentBeDisclosed(string $event): bool
     {
@@ -1524,8 +1512,6 @@ class NotificationTarget extends CommonDBChild
      * Name of the option that contains the items grouped in a single notification,
      * indexed by their ID (e.g. alerts raised by an automatic action).
      * The notification filter is then applied to each of these items.
-     *
-     * @return string|null
      */
     public function getGroupedItemsOptionName(): ?string
     {
@@ -1716,8 +1702,6 @@ class NotificationTarget extends CommonDBChild
 
     /**
      * Register global tags.
-     *
-     * @return void
      */
     private function registerGlobalTags(): void
     {
@@ -1883,8 +1867,6 @@ class NotificationTarget extends CommonDBChild
      * @since 0.83
      *
      * @param $group Group object
-     *
-     * @return bool
      **/
     public static function showForGroup(Group $group): bool
     {
@@ -2041,8 +2023,6 @@ class NotificationTarget extends CommonDBChild
 
     /**
      * Check if at least one target item is recursive
-     *
-     * @return bool
      */
     protected function isTargetItemRecursive(): bool
     {

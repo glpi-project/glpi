@@ -74,8 +74,6 @@ interface CalDAVCompatibleItemInterface
     /**
      * Get input array from a VCalendar object.
      *
-     * @param VCalendar $vcalendar
-     *
      * @return array
      *
      * @see https://tools.ietf.org/html/rfc2445

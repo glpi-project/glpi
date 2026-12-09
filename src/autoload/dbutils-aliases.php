@@ -55,8 +55,6 @@ function getForeignKeyFieldForTable(string $table): string
  * @since 0.84
  *
  * @param string $field field name
- *
- * @return bool
  */
 function isForeignKeyField(string $field): bool
 {
@@ -113,8 +111,6 @@ function getItemForTable(string $table): ?CommonDBTM
 
 /**
  * Return ItemType for a foreign key
- *
- * @param string $fkname
  *
  * @return class-string<CommonDBTM>|null
  *      Itemtype class for the fkname parameter,
@@ -415,8 +411,6 @@ function contructListFromTree($tree, $parent = 0)
  * @param int       $cut          IGNORED PARAMETER
  * @param bool       $force_config force order and id_visible to use common config
  *
- * @return string
- *
  * @since 11.0 `$link` parameter is deprecated
  * @since 11.0 `$cut` parameter is ignored
  */
@@ -450,8 +444,6 @@ function formatUserName(
  * @param string|null   $login        login of the user
  * @param string|null   $realname     realname of the user
  * @param string|null   $firstname    firstname of the user
- *
- * @return string
  */
 function formatUserLink(int $id, ?string $login, ?string $realname, ?string $firstname): string
 {
@@ -468,7 +460,6 @@ function formatUserLink(int $id, ?string $login, ?string $realname, ?string $fir
  *      2 = return array with comments and link
  * @param bool      $disable_anon   disable anonymization of username
  *
- * @return string|array
  * @phpstan-return ($link is 2 ? array{name: string, link: string, comment: string} : string)
  *
  * @since 11.0 `$link` parameter is deprecated.
@@ -483,10 +474,6 @@ function getUserName(int|string $ID, int $link = 0, bool $disable_anon = false):
 
 /**
  * Get link of the given user.
- *
- * @param int $id
- *
- * @return string
  */
 function getUserLink(int $id): string
 {
@@ -498,8 +485,6 @@ function getUserLink(int $id): string
  *
  * @param string $table table of the index
  * @param string $field name of the index
- *
- * @return bool
  */
 function isIndex(string $table, string $field): bool
 {
@@ -508,11 +493,6 @@ function isIndex(string $table, string $field): bool
 
 /**
  * Determine if a foreign key exists in database
- *
- * @param string $table
- * @param string $keyname
- *
- * @return bool
  */
 function isForeignKeyContraint(string $table, string $keyname): bool
 {
@@ -541,8 +521,6 @@ function autoName(string $objectName, string $field, bool $isTemplate, string $i
  * @param string $field  table.field to request
  * @param string $begin  begin date
  * @param string $end    end date
- *
- * @return array
  */
 function getDateCriteria(string $field, string $begin, string $end): array
 {

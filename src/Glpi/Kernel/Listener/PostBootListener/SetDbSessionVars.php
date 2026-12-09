@@ -71,8 +71,6 @@ final class SetDbSessionVars implements EventSubscriberInterface
      * The value is fetched from `$_SESSION['glpitimezone']`.
      * It will contain the value defined by the connected user in its preference,
      * with a fallback to the value defined by the global GLPI configuration.
-     *
-     * @return string
      */
     private function getConfiguredTimezone(): string
     {

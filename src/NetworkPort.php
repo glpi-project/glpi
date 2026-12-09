@@ -84,8 +84,6 @@ class NetworkPort extends CommonDBChild
     private ?array $input_for_NetworkPortConnect = null;
 
     /**
-     * @param string $property
-     *
      * @return mixed
      */
     public function __get(string $property)
@@ -139,7 +137,6 @@ class NetworkPort extends CommonDBChild
     }
 
     /**
-     * @param string $property
      * @param mixed $value
      *
      * @return void
@@ -602,7 +599,6 @@ class NetworkPort extends CommonDBChild
     /**
      * Show ports for an item
      *
-     * @param CommonDBTM $item
      * @param int $withtemplate
      * @return false|void
      */
@@ -1797,10 +1793,6 @@ class NetworkPort extends CommonDBChild
         return '';
     }
 
-    /**
-     * @param CommonDBTM $item
-     * @return int
-     */
     public static function countForItem(CommonDBTM $item): int
     {
         return countElementsInTable(
@@ -1871,8 +1863,6 @@ class NetworkPort extends CommonDBChild
      * Is port connected to a hub?
      *
      * @param int $networkports_id Port ID
-     *
-     * @return bool
      */
     public function isHubConnected($networkports_id): bool
     {

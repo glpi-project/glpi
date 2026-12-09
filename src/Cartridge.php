@@ -233,7 +233,6 @@ class Cartridge extends CommonDBRelation
      * Send the cartridge back to stock.
      *
      * @since 0.85 (before name was restore)
-     * @param array   $input
      * @param bool $history
      * @return bool
      */
@@ -722,7 +721,6 @@ TWIG, ['counts' => $counts, 'highlight' => $highlight]);
      *
      * This is used when the alarm threshold is reached to know how many to order.
      * @param int $tID Cartridge item ID
-     * @return int
      */
     public static function getStockTarget(int $tID): int
     {
@@ -745,7 +743,6 @@ TWIG, ['counts' => $counts, 'highlight' => $highlight]);
      * The lower threshold for the stock amount before an alarm is triggered
      *
      * @param int $tID Cartridge item ID
-     * @return int
      */
     public static function getAlarmThreshold(int $tID): int
     {
@@ -979,8 +976,6 @@ TWIG, ['counts' => $counts, 'highlight' => $highlight]);
 
     /**
      * Print out a link to add directly a new cartridge from a cartridge item.
-     *
-     * @param CartridgeItem $cartitem
      *
      * @return bool|void
      **/

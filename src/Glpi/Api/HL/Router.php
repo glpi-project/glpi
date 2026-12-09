@@ -206,8 +206,6 @@ EOT;
      * If a major and minor version is specified, the latest patch version will be used.
      * If a complete version is specified, it will be used as is.
      * If no version is specified, the latest version will be used.
-     * @param string $version
-     * @return string
      */
     final public static function normalizeAPIVersion(string $version): string
     {
@@ -232,7 +230,6 @@ EOT;
 
     /**
      * Unsets the instance so it can be recreated the next time {@link getInstance()} is called.
-     * @return void
      */
     public static function resetInstance(): void
     {
@@ -241,8 +238,6 @@ EOT;
 
     /**
      * Get the singleton instance of the router
-     *
-     * @return Router
      */
     public static function getInstance(): Router
     {
@@ -343,7 +338,6 @@ EOT;
     }
 
     /**
-     * @return Request|null
      * @internal Only intended to be used by tests
      */
     public function getOriginalRequest(): ?Request
@@ -352,7 +346,6 @@ EOT;
     }
 
     /**
-     * @return Request|null
      * @internal Only intended to be used by tests
      */
     public function getFinalRequest(): ?Request
@@ -361,7 +354,6 @@ EOT;
     }
 
     /**
-     * @return RoutePath|null
      * @internal Only intended to be used by tests
      */
     public function getLastInvokedRoute(): ?RoutePath
@@ -371,8 +363,6 @@ EOT;
 
     /**
      * Register a route controller
-     * @param AbstractController $controller
-     * @return void
      */
     public function registerController(AbstractController $controller): void
     {
@@ -382,11 +372,7 @@ EOT;
     /**
      * Register an auth middleware
      *
-     * @param AuthMiddlewareInterface $middleware
-     * @param int $priority
-     * @param callable|null $condition
      * @phpstan-param null|callable(RoutePath): bool $condition
-     * @return void
      */
     public function registerAuthMiddleware(AuthMiddlewareInterface $middleware, int $priority = 0, ?callable $condition = null): void
     {
@@ -402,11 +388,7 @@ EOT;
     /**
      * Register a request middleware
      *
-     * @param RequestMiddlewareInterface $middleware
-     * @param int $priority
-     * @param callable|null $condition
      * @phpstan-param null|callable(RoutePath): bool $condition
-     * @return void
      */
     public function registerRequestMiddleware(RequestMiddlewareInterface $middleware, int $priority = 0, ?callable $condition = null): void
     {
@@ -422,11 +404,7 @@ EOT;
     /**
      * Register a response middleware
      *
-     * @param ResponseMiddlewareInterface $middleware
-     * @param int $priority
-     * @param callable|null $condition
      * @phpstan-param null|callable(RoutePath): bool $condition
-     * @return void
      */
     public function registerResponseMiddleware(ResponseMiddlewareInterface $middleware, int $priority = 0, ?callable $condition = null): void
     {
@@ -441,7 +419,6 @@ EOT;
 
     /**
      * @param RoutePath[] $routes
-     * @return void
      */
     private function cacheRoutes(array $routes): void
     {
@@ -536,7 +513,6 @@ EOT;
     }
 
     /**
-     * @param Request $request
      * @return RoutePath[]
      */
     public function matchAll(Request $request): array
@@ -580,10 +556,6 @@ EOT;
         return array_reverse($routes);
     }
 
-    /**
-     * @param Request $request
-     * @return ?RoutePath
-     */
     public function match(Request $request): ?RoutePath
     {
         $routes = $this->matchAll($request);
@@ -790,8 +762,6 @@ EOT;
 
     /**
      * Try to start a temporary session if an OAuth token is provided and handle the profile and entity headers.
-     * @param Request $request
-     * @return void
      * @throws OAuthServerException
      */
     private function handleAuth(Request $request): void

@@ -62,8 +62,6 @@ class Certificate_Item extends CommonDBRelation
 
 
     /**
-     * @param CommonDBTM $item
-     *
      * @return void
      */
     public static function cleanForItem(CommonDBTM $item)

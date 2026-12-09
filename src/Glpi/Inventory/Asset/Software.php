@@ -554,8 +554,6 @@ class Software extends InventoryAsset
      *
      * @param string  $name             Software name
      * @param int $manufacturers_id Manufacturers id
-     *
-     * @return string
      */
     protected function getSoftwareKey($name, $manufacturers_id): string
     {
@@ -570,8 +568,6 @@ class Software extends InventoryAsset
      *
      * @param stdClass $val Version name
      * @param int   $softwares_id Software id
-     *
-     * @return string
      */
     protected function getVersionKey($val, $softwares_id): string
     {
@@ -587,8 +583,6 @@ class Software extends InventoryAsset
      * Get full comparison keys for a software (including manufacturer and operating system)
      *
      * @param stdClass $val Object values
-     *
-     * @return string
      */
     protected function getFullCompareKey(stdClass $val, bool $with_version = true): string
     {
@@ -607,8 +601,6 @@ class Software extends InventoryAsset
      * Get full comparison keys for a software (including operating system but not manufacturer)
      *
      * @param stdClass $val Object values
-     *
-     * @return string
      */
     protected function getSimpleCompareKey(stdClass $val): string
     {

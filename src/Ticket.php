@@ -194,9 +194,6 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
      * based on their own profile rights rather than the current session.
      *
      * @since 11.0.8
-     * @param int $user_id
-     *
-     * @return bool
      */
     public function canAssignToUser(int $user_id): bool
     {
@@ -284,8 +281,6 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
 
     /**
      * Is the current user have right to show the current ticket ?
-     *
-     * @return bool
      **/
     public function canViewItem(): bool
     {
@@ -564,8 +559,6 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
 
     /**
      * Is the current user have right to create the current ticket ?
-     *
-     * @return bool
      **/
     public function canCreateItem(): bool
     {
@@ -579,8 +572,6 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
 
     /**
      * Is the current user have right to update the current ticket ?
-     *
-     * @return bool
      **/
     public function canUpdateItem(): bool
     {
@@ -658,8 +649,6 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
 
     /**
      * Is the current user have right to delete the current ticket ?
-     *
-     * @return bool
      **/
     public function canDeleteItem(): bool
     {
@@ -2097,8 +2086,6 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
      * @param int $requester_id the user for which we want to create the ticket
      * @param int $entity_restrict check entity when search users
      *            (keep null to check with current session entities)
-     *
-     * @return bool
      */
     public static function canDelegateeCreateTicket(int $requester_id, ?int $entity_restrict = null): bool
     {
@@ -3590,8 +3577,6 @@ JAVASCRIPT;
      * Check if the category is valid for the given type and entity.
      *
      * @param array $input An associative array containing 'itilcategories_id', 'type', and 'entities_id'.
-     *
-     * @return bool
      */
     public static function isCategoryValid(array $input): bool
     {
@@ -5112,9 +5097,6 @@ JAVASCRIPT;
     }
 
 
-    /**
-     * @param $output
-     **/
     public static function showPreviewAssignAction($output)
     {
 
@@ -6399,8 +6381,6 @@ JAVASCRIPT;
     }
 
     /**
-     * @param CommonDBTM $item
-     *
      * @return array
      */
     public static function getListForItemRestrict(CommonDBTM $item)

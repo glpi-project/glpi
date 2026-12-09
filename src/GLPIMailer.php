@@ -107,8 +107,6 @@ class GLPIMailer
      * Return DSN string built using SMTP configuration.
      *
      * @param bool $with_clear_password   Indicates whether the password should be present as clear text or redacted.
-     *
-     * @return string
      */
     final public static function buildDsn(bool $with_clear_password): string
     {
@@ -229,8 +227,6 @@ class GLPIMailer
 
     /**
      * Get email instance.
-     *
-     * @return Email
      */
     public function getEmail(): Email
     {
@@ -276,8 +272,6 @@ class GLPIMailer
 
     /**
      * Get message related to sending error.
-     *
-     * @return string|null
      */
     public function getError(): ?string
     {
@@ -286,8 +280,6 @@ class GLPIMailer
 
     /**
      * Get debug log.
-     *
-     * @return string|null
      */
     public function getDebug(): ?string
     {
@@ -297,9 +289,6 @@ class GLPIMailer
     /**
      * Normalize line-breaks to CRLF.
      * According to RFC2045, this is the expected line-break format in message bodies.
-     *
-     * @param string $text
-     * @return string
      */
     private function normalizeLineBreaks(string $text): string
     {
@@ -314,8 +303,6 @@ class GLPIMailer
 
 
     /**
-     * @param string $property
-     *
      * @return mixed
      */
     public function __get(string $property)
@@ -367,7 +354,6 @@ class GLPIMailer
     }
 
     /**
-     * @param string $property
      * @param mixed $value
      *
      * @return void
@@ -427,9 +413,6 @@ class GLPIMailer
     }
 
     /**
-     * @param string $method
-     * @param array $arguments
-     *
      * @return void
      */
     public function __call(string $method, array $arguments)
@@ -528,9 +511,6 @@ class GLPIMailer
     }
 
     /**
-     * @param string $method
-     * @param array $arguments
-     *
      * @return mixed
      */
     public static function __callstatic(string $method, array $arguments)

@@ -295,8 +295,6 @@ class NotificationTargetProjectTask extends NotificationTarget
      * Get the member just added to the project task team, from the event options
      *
      * @param array<string, mixed> $options Options passed to the event (team_member_itemtype, team_member_items_id)
-     *
-     * @return CommonDBTM|null
      **/
     private function getNewTeamMember(array $options): ?CommonDBTM
     {

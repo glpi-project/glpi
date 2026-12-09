@@ -70,10 +70,7 @@ trait VobjectConverterTrait
     /**
      * Get VCalendar object for given item.
      *
-     * @param CommonDBTM $item
      * @param string      $component_type  Base component type (i.e. VEVENT, VTODO, ...).
-     *
-     * @return VCalendar
      */
     protected function getVCalendarForItem(CommonDBTM $item, $component_type): VCalendar
     {
@@ -198,9 +195,6 @@ trait VobjectConverterTrait
     /**
      * Return the most relevant caldav component according to configuration.
      *
-     * @param bool $is_planned
-     * @param bool $is_task
-     *
      * @return string|null
      */
     protected function getTargetCaldavComponent(bool $is_planned, bool $is_task)
@@ -228,9 +222,6 @@ trait VobjectConverterTrait
 
     /**
      * Get common item input for given component.
-     *
-     * @param Component $vcomponent
-     * @param bool      $is_new_item
      *
      * @return array
      */
@@ -285,8 +276,6 @@ trait VobjectConverterTrait
     /**
      * Get content input from component converted into HTML format.
      *
-     * @param Component $vcomponent
-     *
      * @return string|null
      */
     private function getContentRichTextInputFromVComponent(Component $vcomponent)
@@ -307,8 +296,6 @@ trait VobjectConverterTrait
     /**
      * Get state input from component (see Planning constants).
      *
-     * @param Component $vcomponent
-     *
      * @return int|null
      */
     private function getStateInputFromVComponent(Component $vcomponent)
@@ -325,8 +312,6 @@ trait VobjectConverterTrait
      *  - 'begin': begin date in 'Y-m-d H:i:s' format;
      *  - 'end':   end date in 'Y-m-d H:i:s' format.
      * If object does not contain plan information, return null.
-     *
-     * @param Component $vcomponent
      *
      * @return array|null
      */
@@ -369,8 +354,6 @@ trait VobjectConverterTrait
 
     /**
      * Get rrule input from component in format expected by events methods.
-     *
-     * @param Component $vcomponent
      *
      * @return array|null
      */

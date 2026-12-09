@@ -90,9 +90,6 @@ abstract class AbstractQuestionTypeSelectable extends AbstractQuestionType imple
 
     /**
      * Specific input type for child classes
-     *
-     * @param ?Question $question
-     * @return string
      */
     abstract public function getInputType(?Question $question): string;
 
@@ -103,8 +100,6 @@ abstract class AbstractQuestionTypeSelectable extends AbstractQuestionType imple
      * - input_type: the input type
      * - question_type: the question type class
      * - rand: a random number
-     *
-     * @return string
      */
     protected function getFormInlineScript(): string
     {
@@ -175,9 +170,6 @@ TWIG;
 
     /**
      * Check if the question allows several options to be selected by default
-     *
-     * @param ?Question $question
-     * @return bool
      */
     public function allowsMultipleDefaultValues(?Question $question): bool
     {
@@ -321,9 +313,6 @@ TWIG;
 
     /**
      * Retrieve the options
-     *
-     * @param ?Question $question
-     * @return array
      */
     public function getOptions(?Question $question): array
     {
@@ -342,9 +331,6 @@ TWIG;
 
     /**
      * Retrieve the values
-     *
-     * @param ?Question $question
-     * @return array
      */
     public function getValues(?Question $question): array
     {
@@ -369,8 +355,6 @@ TWIG;
 
     /**
      * Retrieve the selectable question options class
-     *
-     * @return string
      */
     protected function getSelectableQuestionOptionsClass(): string
     {
@@ -379,8 +363,6 @@ TWIG;
 
     /**
      * Get extra attributes for the input
-     *
-     * @return array
      */
     protected function getExtraInputAttributes(): array
     {
@@ -546,9 +528,6 @@ TWIG;
 
     /**
      * Remove empty string values from an array.
-     *
-     * @param mixed $value
-     * @return mixed
      */
     private function filterEmptyValues(mixed $value): mixed
     {

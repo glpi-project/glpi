@@ -47,7 +47,6 @@ class HTMLTableGroup extends HTMLTableBase
     private array $rows = [];
 
     /**
-     * @param HTMLTableMain $table
      * @param string $name
      * @param string $content
      */
@@ -76,8 +75,6 @@ class HTMLTableGroup extends HTMLTableBase
     }
 
     /**
-     * @param HTMLTableHeader $header
-     *
      * @return bool
      */
     public function haveHeader(HTMLTableHeader $header)

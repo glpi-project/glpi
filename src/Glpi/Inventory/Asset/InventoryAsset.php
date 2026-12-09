@@ -100,8 +100,6 @@ abstract class InventoryAsset
      * Set data from raw data part
      *
      * @param object[] $data Data part
-     *
-     * @return InventoryAsset
      */
     public function setData(array $data): InventoryAsset
     {
@@ -156,8 +154,6 @@ abstract class InventoryAsset
      * Only declared types in subclass extra_data are handled
      *
      * @param array<string, object|object[]|string[]> $data Processed data
-     *
-     * @return InventoryAsset
      */
     public function setExtraData($data): InventoryAsset
     {
@@ -185,8 +181,6 @@ abstract class InventoryAsset
      * Check if configuration allows that part
      *
      * @param Conf $conf Conf instance
-     *
-     * @return bool
      */
     abstract public function checkConf(Conf $conf): bool;
 
@@ -351,8 +345,6 @@ abstract class InventoryAsset
      * Set metadata
      *
      * @param array<string, mixed> $metadata Metadata
-     *
-     * @return self
      */
     public function setMetadata(array $metadata): self
     {
@@ -375,8 +367,6 @@ abstract class InventoryAsset
 
     /**
      * Get agent
-     *
-     * @return ?Agent
      */
     public function getAgent(): ?Agent
     {
@@ -424,8 +414,6 @@ abstract class InventoryAsset
 
     /**
      * Are link handled already (call to handleLinks should happen only once
-     *
-     * @return bool
      */
     public function areLinksHandled(): bool
     {
@@ -461,8 +449,6 @@ abstract class InventoryAsset
 
     /**
      * Get main inventory asset
-     *
-     * @return MainAsset
      */
     public function getMainAsset(): MainAsset
     {
@@ -474,8 +460,6 @@ abstract class InventoryAsset
      * If the peripheral asset is already linked to another main asset, existing link will be replaced by new link.
      *
      * @param array<string, mixed> $input
-     *
-     * @return void
      */
     protected function addOrMoveItem(array $input): void
     {

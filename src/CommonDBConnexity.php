@@ -216,8 +216,6 @@ abstract class CommonDBConnexity extends CommonDBTM
      * Get item field name for cloning
      *
      * @param string $itemtype Item type
-     *
-     * @return string
      */
     abstract public static function getItemField($itemtype): string;
 

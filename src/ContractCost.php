@@ -277,7 +277,6 @@ class ContractCost extends CommonDBChild
     /**
      * Print the contract costs
      *
-     * @param Contract $contract
      * @param int  $withtemplate Template or basic item
      *
      * @return void

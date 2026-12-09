@@ -174,8 +174,6 @@ class Common
      * Get header value
      *
      * @param string $name Header name
-     *
-     * @return mixed
      */
     public function getHeader(string $name): mixed
     {
@@ -188,8 +186,6 @@ class Common
      * Return HTTP header name from class property name
      *
      * @param string $prop Property name
-     *
-     * @return string
      */
     final public function getHeaderName(string $prop): string
     {
@@ -250,8 +246,6 @@ class Common
      * Is header set
      *
      * @param string $name Property name
-     *
-     * @return bool
      */
     public function hasHeader(string $name): bool
     {

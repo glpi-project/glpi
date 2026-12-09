@@ -56,8 +56,6 @@ class Mailbox extends BaseMailbox
      *
      * @param array{address: string, port: int|string|null, ssl: bool, tls: bool|string, validate-cert: bool|string} $server_config
      *      Connection string specs, as returned by {@link \Toolbox::parseMailServerConnectString()}.
-     * @param string $username
-     * @param string $password
      *
      * @return array<string, mixed>
      */

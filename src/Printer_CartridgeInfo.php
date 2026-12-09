@@ -50,8 +50,6 @@ class Printer_CartridgeInfo extends CommonDBChild
     }
 
     /**
-     * @param Printer $printer
-     *
      * @return array
      */
     public function getInfoForPrinter(Printer $printer)
@@ -74,8 +72,6 @@ class Printer_CartridgeInfo extends CommonDBChild
     }
 
     /**
-     * @param Printer $printer
-     *
      * @return void
      */
     public function showForPrinter(Printer $printer)
@@ -216,10 +212,6 @@ HTML;
 
     /**
      * Create a badge for a specific type of cartridge information
-     *
-     * @param array $data
-     * @param string $type
-     * @return string|null
      */
     private static function createCartridgeInformationBadge(array $data, string $type): ?string
     {

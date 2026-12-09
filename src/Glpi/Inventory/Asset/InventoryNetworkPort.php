@@ -556,9 +556,6 @@ trait InventoryNetworkPort
     }
 
     /**
-     * @param stdClass $port
-     * @param int $netports_id
-     *
      * @return void
      */
     protected function portUpdated(stdClass $port, int $netports_id)
@@ -783,9 +780,6 @@ trait InventoryNetworkPort
     }
 
     /**
-     * @param stdClass $port
-     * @param int $netports_id
-     *
      * @return void
      */
     protected function portCreated(stdClass $port, int $netports_id)

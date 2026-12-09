@@ -611,8 +611,6 @@ class ITILFollowup extends CommonDBChild
     /**
      * Check if $this->item already contains the correct parent item and thus
      * help us to avoid reloading it for no reason
-     *
-     * @return bool
      */
     protected function isParentAlreadyLoaded(): bool
     {
@@ -1198,8 +1196,6 @@ class ITILFollowup extends CommonDBChild
      * TODO move method and `item` property into parent class
      *
      * @param CommonITILObject $parent Parent item
-     *
-     * @return void
      */
     final public function setParentItem(CommonITILObject $parent): void
     {

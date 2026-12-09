@@ -51,8 +51,6 @@ class Client implements ClientEntityInterface
     }
 
     /**
-     * @param string $name
-     *
      * @return void
      */
     public function setName(string $name)
@@ -60,9 +58,6 @@ class Client implements ClientEntityInterface
         $this->name = $name;
     }
 
-    /**
-     * @param array $redirectUri
-     */
     public function setRedirectUri(array $redirectUri): void
     {
         $global_allowed_redirect_uri = [

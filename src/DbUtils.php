@@ -77,8 +77,6 @@ final class DbUtils
      * Check if field is a foreign key field
      *
      * @param string $field field name
-     *
-     * @return bool
      */
     public function isForeignKeyField(string $field): bool
     {
@@ -227,9 +225,6 @@ final class DbUtils
      * Returns expected table name for a given class.
      * /!\ This method will only compute the expected table name and will not take into account any
      * table name override made by the class itself.
-     *
-     * @param string $classname
-     * @return string
      */
     public function getExpectedTableNameForClass(string $classname): string
     {
@@ -279,11 +274,8 @@ final class DbUtils
      * Check whether a class is declared by GLPI or by one of its plugins.
      * Classes declared elsewhere, i.e. by a PHP extension, are not valid itemtypes.
      *
-     * @param string $class_file
      * @param string $root_dir
      * @param string[] $plugins_dirs
-     *
-     * @return bool
      */
     public function isGlpiClassFile(
         string $class_file,
@@ -433,11 +425,6 @@ final class DbUtils
     /**
      * Try to fix itemtype case.
      * PSR-4 loading requires classnames to be used with their correct case.
-     *
-     * @param string $itemtype
-     * @param string $root_dir
-     *
-     * @return string
      */
     public function fixItemtypeCase(string $itemtype, string $root_dir = GLPI_ROOT, array $plugins_dirs = GLPI_PLUGINS_DIRECTORIES): string
     {
@@ -738,8 +725,6 @@ final class DbUtils
      *
      * @param string $table table of the index
      * @param string $field name of the index
-     *
-     * @return bool
      */
     public function isIndex(string $table, string $field): bool
     {
@@ -768,11 +753,6 @@ final class DbUtils
 
     /**
      * Determine if a foreign key exists in database
-     *
-     * @param string $table
-     * @param string $keyname
-     *
-     * @return bool
      */
     public function isForeignKeyContraint(string $table, string $keyname): bool
     {
@@ -1702,8 +1682,6 @@ final class DbUtils
      * @param int       $cut          IGNORED PARAMETER
      * @param bool       $force_config force order and id_visible to use common config
      *
-     * @return string
-     *
      * @since 11.0 `$link` parameter is deprecated
      * @since 11.0 `$cut` parameter is ignored
      */
@@ -1775,8 +1753,6 @@ final class DbUtils
      * @param string|null   $login        login of the user
      * @param string|null   $realname     realname of the user
      * @param string|null   $firstname    firstname of the user
-     *
-     * @return string
      */
     public function formatUserLink(int $id, ?string $login, ?string $realname, ?string $firstname): string
     {
@@ -1805,7 +1781,6 @@ final class DbUtils
      *      2 = return array with comments and link
      * @param bool      $disable_anon   disable anonymization of username
      *
-     * @return string|array
      * @phpstan-return ($link is 2 ? array{name: string, link: string, comment: string} : string)
      * @since 11.0 `$link` parameter is deprecated.
      */
@@ -1851,10 +1826,6 @@ final class DbUtils
 
     /**
      * Get link of the given user.
-     *
-     * @param int $id
-     *
-     * @return string
      */
     public function getUserLink(int $id): string
     {
@@ -2046,8 +2017,6 @@ final class DbUtils
      * @param string $field table.field to request
      * @param string $begin begin date
      * @param string $end   end date
-     *
-     * @return array
      */
     public function getDateCriteria(string $field, string $begin, string $end): array
     {
