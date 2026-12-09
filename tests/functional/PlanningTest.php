@@ -376,7 +376,6 @@ class PlanningTest extends DbTestCase
         \Planning::showPlanning(false);
         $output = ob_get_clean();
 
-        $this->assertStringContainsString('"headerToolbar":false', $output);
         $this->assertStringNotContainsString('"header":', $output);
     }
 
