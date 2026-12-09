@@ -80,11 +80,11 @@ if (isset($_POST["add"])) {
             sprintf(__('%s purges an antivirus'), $_SESSION["glpiname"])
         );
     }
-    $itemtype = $antivirus->fields['itemtype'];
-    $item = getItemForItemtype($itemtype);
-    $item->getFromDB($antivirus->fields['items_id']);
-    Html::redirect(Toolbox::getItemTypeFormURL($antivirus->fields['itemtype']) . '?id=' . $antivirus->fields['items_id']
-                  . ($item->fields['is_template'] ? "&withtemplate=1" : ""));
+    $item = $antivirus->getItem();
+    if ($item !== false) {
+        Html::redirect($item->getLinkURL());
+    }
+    $antivirus->redirectToList();
 } elseif (isset($_POST["update"])) {
     $antivirus->check($_POST["id"], UPDATE);
 

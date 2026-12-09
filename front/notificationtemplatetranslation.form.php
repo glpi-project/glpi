@@ -47,14 +47,15 @@ $language = new NotificationTemplateTranslation();
 
 if (isset($_POST["add"])) {
     $language->check(-1, CREATE, $_POST);
-    $newID = $language->add($_POST);
-    Event::log(
-        $newID,
-        "notificationtemplatetranslations",
-        4,
-        "notification",
-        sprintf(__('%1$s adds the item %2$s'), $_SESSION["glpiname"], $_POST["language"])
-    );
+    if ($newID = $language->add($_POST)) {
+        Event::log(
+            $newID,
+            "notificationtemplatetranslations",
+            4,
+            "notification",
+            sprintf(__('%1$s adds the item %2$s'), $_SESSION["glpiname"], $_POST["language"])
+        );
+    }
     Html::back();
 } elseif (isset($_POST["purge"])) {
     $language->check($_POST["id"], PURGE);

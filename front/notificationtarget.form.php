@@ -41,8 +41,17 @@ if (!isset($_POST['notifications_id'])) {
     throw new BadRequestHttpException('notifications_id not set');
 }
 
-(new Notification())->check((int) $_POST['notifications_id'], UPDATE);
+$notification = new Notification();
+$notification->check((int) $_POST['notifications_id'], UPDATE);
 
-
-NotificationTarget::updateTargets($_POST);
+$input = [
+    'itemtype'         => $notification->fields['itemtype'],
+    'notifications_id' => $notification->getID(),
+];
+foreach (['_targets', '_exclusions'] as $field) {
+    if (isset($_POST[$field])) {
+        $input[$field] = $_POST[$field];
+    }
+}
+NotificationTarget::updateTargets($input);
 Html::back();

@@ -2922,7 +2922,7 @@ class CommonDBTM extends CommonGLPI
      * Init object fields and fill default input fields.
      *
      * @param array<string, mixed>|null $input
-     * @return array<string, mixed>|null
+     * @return ($input is null ? null : array<string, mixed>)
      */
     public function initObjectOnCreation(?array $input): ?array
     {
@@ -3172,6 +3172,8 @@ class CommonDBTM extends CommonGLPI
      * @param int                  $ID    ID of the item (-1 if new item)
      * @param int                  $right Right to check
      * @param ?array<string,mixed> $input array of input data (used for adding item) (default NULL)
+     *
+     * @param-out ($input is null ? null : array<string, mixed>) $input
      **/
     public function check($ID, int $right, ?array &$input = null): void
     {

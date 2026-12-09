@@ -55,9 +55,10 @@ if (array_key_exists('purge', $_POST) || array_key_exists('delete', $_POST)) {
             'tools',
             sprintf(__('%s purges an item'), $_SESSION['glpiname'])
         );
-        $item = getItemForItemtype($link->fields['itemtype']);
-        $item->getFromDB($link->fields['items_id']);
-        Html::redirect($item->getLinkURL());
+        $item = $link->getItem();
+        if ($item !== false) {
+            Html::redirect($item->getLinkURL());
+        }
     }
 
     Html::back();
@@ -71,9 +72,10 @@ if (array_key_exists('purge', $_POST) || array_key_exists('delete', $_POST)) {
             'tools',
             sprintf(__('%1$s adds the item %2$s'), $_SESSION['glpiname'], $_POST['name'])
         );
-        $item = getItemForItemtype($link->fields['itemtype']);
-        $item->getFromDB($link->fields['items_id']);
-        Html::redirect($item->getLinkURL());
+        $item = $link->getItem();
+        if ($item !== false) {
+            Html::redirect($item->getLinkURL());
+        }
     }
     Html::back();
 } elseif (array_key_exists('update', $_POST)) {
@@ -86,9 +88,10 @@ if (array_key_exists('purge', $_POST) || array_key_exists('delete', $_POST)) {
             'tools',
             sprintf(__('%s updates an item'), $_SESSION['glpiname'])
         );
-        $item = getItemForItemtype($link->fields['itemtype']);
-        $item->getFromDB($link->fields['items_id']);
-        Html::redirect($item->getLinkURL());
+        $item = $link->getItem();
+        if ($item !== false) {
+            Html::redirect($item->getLinkURL());
+        }
     }
     Html::back();
 } elseif (
