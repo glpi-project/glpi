@@ -243,7 +243,7 @@ class RacksPluginToCoreCommand extends AbstractCommand
      *
      * @return bool
      */
-    private function checkPlugin()
+    private function checkPlugin(): bool
     {
 
         $check_version = !$this->input->getOption('without-plugin');

@@ -178,7 +178,7 @@ final class OAuthClient extends CommonDBTM
      * @param string|null $allowed_ips
      * @return bool
      */
-    private function validateAllowedIPs(?string $allowed_ips)
+    private function validateAllowedIPs(?string $allowed_ips): bool
     {
         if (empty($allowed_ips)) {
             return true;

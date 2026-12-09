@@ -702,7 +702,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      * @global DBmysql $DB
      * @return bool
      */
-    private function canViewFileFromKnowbaseItem()
+    private function canViewFileFromKnowbaseItem(): bool
     {
 
         global $CFG_GLPI, $DB;

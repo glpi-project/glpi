@@ -238,7 +238,7 @@ class InstallCommand extends AbstractPluginCommand
      *
      * @return bool
      */
-    private function canRunInstallMethod($directory, $allow_reinstall)
+    private function canRunInstallMethod($directory, $allow_reinstall): bool
     {
 
         $plugin = new Plugin();
