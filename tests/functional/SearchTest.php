@@ -60,6 +60,7 @@ use Group_Item;
 use Group_User;
 use ITILFollowup;
 use Location;
+use MailCollector;
 use Peripheral;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
@@ -5035,6 +5036,48 @@ class SearchTest extends DbTestCase
                 $this->cleanSQL($data['sql']['search'])
             );
         }
+    }
+
+    /**
+     * @return iterable<array{0: string, 1: string, 2: string, 3: string}>
+     */
+    public static function integerNegatedCriterionProvider(): iterable
+    {
+        $errors = '`glpi_mailcollectors`.`errors`';
+
+        yield ['AND', 'contains', '0', "{$errors} = 0"];
+        yield ['AND', 'notcontains', '0', "{$errors} <> 0"];
+        yield ['AND NOT', 'contains', '0', "{$errors} <> 0"];
+        yield ['AND NOT', 'notcontains', '0', "{$errors} = 0"];
+        yield ['AND', 'contains', '>2', "{$errors} > '2'"];
+        yield ['AND', 'notcontains', '>2', "{$errors} < '2'"];
+        yield ['AND NOT', 'notcontains', '>2', "{$errors} > '2'"];
+    }
+
+    #[DataProvider('integerNegatedCriterionProvider')]
+    public function testIntegerNegatedCriterion(
+        string $link,
+        string $searchtype,
+        string $value,
+        string $expected_where
+    ): void {
+        $data = $this->doSearch(MailCollector::class, [
+            'is_deleted' => 0,
+            'start'      => 0,
+            'criteria'   => [
+                [
+                    'link'       => $link,
+                    'field'      => 22, // errors
+                    'searchtype' => $searchtype,
+                    'value'      => $value,
+                ],
+            ],
+        ]);
+
+        $this->assertStringContainsString(
+            "WHERE {$expected_where}",
+            $this->cleanSQL($data['sql']['search'])
+        );
     }
 
     protected function customAssetsProvider(): iterable

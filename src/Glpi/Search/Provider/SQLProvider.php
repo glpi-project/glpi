@@ -2048,7 +2048,8 @@ final class SQLProvider implements SearchProviderInterface
                     $decimal_contains = $searchopt[$ID]["datatype"] === 'decimal' && $searchtype === 'contains';
 
                     if (preg_match("/([<>])(=?)[[:space:]]*(-?)[[:space:]]*([0-9]+(\.[0-9]+)?)/", $val, $regs)) {
-                        if (in_array($searchtype, ["notequals", "notcontains"])) {
+                        // `notcontains` negation has already been applied
+                        if ($searchtype === 'notequals') {
                             $nott = !$nott;
                         }
                         if ($nott) {
@@ -2079,7 +2080,7 @@ final class SQLProvider implements SearchProviderInterface
                     if (is_numeric($val) && !$decimal_contains) {
                         $numeric_val = floatval($val);
 
-                        if (in_array($searchtype, ["notequals", "notcontains"])) {
+                        if ($searchtype === 'notequals') {
                             $nott = !$nott;
                         }
 
