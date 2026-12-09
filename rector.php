@@ -38,6 +38,8 @@ use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector as DeadCode;
 use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
 use Rector\Php74\Rector\If_\IfToNullCoalescingAssignRector;
+use Rector\Php80\Rector\Class_\ClassPropertyAssignToConstructorPromotionRector;
+use Rector\Php80\Rector\Switch_\SwitchToMatchRector;
 use Rector\ValueObject\PhpVersion;
 use RectorGlpi\Set\GlpiSetList;
 
@@ -62,6 +64,8 @@ return RectorConfig::configure()
             __DIR__ . '/install/migrations',
         ],
         IfToNullCoalescingAssignRector::class, // Too much changes, may be done in another PR
+        ClassPropertyAssignToConstructorPromotionRector::class, // may be done in another PR
+        SwitchToMatchRector::class, // may be done in another PR
     ])
     ->withPhpVersion(PhpVersion::PHP_83)
     ->withCache(
@@ -69,7 +73,7 @@ return RectorConfig::configure()
         cacheDirectory: 'files/_cache/rector',
     )
     ->withParallel(timeoutSeconds: 300)
-    ->withPhpSets(php74: true) // apply PHP sets up to PHP 7.4
+    ->withPhpSets(php80: true) // apply PHP sets up to PHP 8.0
     // handled by PHP-CS-Fixer with `fully_qualified_strict_types` rule ->withImportNames()
     ->withRules([
         CodeQuality\Assign\CombinedAssignRector::class,
