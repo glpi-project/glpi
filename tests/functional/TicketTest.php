@@ -3260,6 +3260,46 @@ class TicketTest extends DbTestCase
         $this->assertSame(5, $result['priority']);
     }
 
+    public function testUpdateExternalIdAsRequester()
+    {
+        // A self-service user has no profile-level ticket UPDATE right, but
+        // can update a ticket he is the requester of (see Ticket::canUpdate()
+        // and Ticket::canRequesterUpdateItem()). In that case,
+        // `CommonITILObject::handleTemplateFields()` only keeps the fields
+        // listed in its allowlist: the external ID was missing from it, so
+        // updating it was silently discarded, and a mass update with the
+        // external ID as the only changed field failed with an error.
+        // See https://github.com/glpi-project/glpi/issues/26607
+        $this->login('post-only', 'postonly');
+
+        $ticket = new Ticket();
+        $ticket_id = $ticket->add([
+            'name'    => 'Test external ID update as requester',
+            'content' => 'Testing external ID update with limited rights',
+        ]);
+        $this->assertGreaterThan(0, $ticket_id);
+
+        $this->assertFalse((bool) Session::haveRight(Ticket::$rightname, UPDATE));
+        $ticket->getFromDB($ticket_id);
+        $this->assertTrue((bool) $ticket->canRequesterUpdateItem());
+
+        $result = $ticket->prepareInputForUpdate([
+            'id'         => $ticket_id,
+            'externalid' => 'EXT-26607',
+        ]);
+        $this->assertIsArray($result);
+        $this->assertSame('EXT-26607', $result['externalid']);
+
+        // Control: another initial field survives the same path.
+        $result = $ticket->prepareInputForUpdate([
+            'id'         => $ticket_id,
+            'name'       => 'Renamed ticket',
+            'externalid' => 'EXT-26607-bis',
+        ]);
+        $this->assertSame('Renamed ticket', $result['name']);
+        $this->assertSame('EXT-26607-bis', $result['externalid']);
+    }
+
     public function testGetDefaultValues()
     {
         $input = Ticket::getDefaultValues();

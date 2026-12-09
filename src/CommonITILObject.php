@@ -1918,6 +1918,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     $allowed_fields[] = 'priority'; // automatic recalculate if user changes urgence
                     $allowed_fields[] = 'itilcategories_id';
                     $allowed_fields[] = 'name';
+                    $allowed_fields[] = 'externalid';
                     $allowed_fields[] = 'items_id';
                     $allowed_fields[] = '_filename';
                     $allowed_fields[] = '_tag_filename';
