@@ -47,11 +47,14 @@ describe('normalizeColor', () => {
         ['rgb(224, 62, 45)', '#E03E2D'],
         ['rgba(224,62,45,0.5)', '#E03E2D'],
         ['  RGB(0, 0, 0)  ', '#000000'],
+        ['white', '#FFFFFF'],
+        ['Red', '#FF0000'],
+        ['hsl(0, 100%, 50%)', '#FF0000'],
     ])('%s -> %s', (input, expected) => {
         expect(normalizeColor(input)).toBe(expected);
     });
 
-    test.each([[null], [undefined], [''], ['red'], ['#12345'], ['rgb(1, 2)']])('%s is unsupported', (input) => {
+    test.each([[null], [undefined], [''], ['bogus'], ['transparent'], ['currentColor'], ['inherit'], ['#12345'], ['rgb(1, 2)']])('%s is unsupported', (input) => {
         expect(normalizeColor(input)).toBeNull();
     });
 });
@@ -223,6 +226,26 @@ describe('ColorPalette', () => {
         expect(document.activeElement).toBe(all[23]);
         press('Tab', { shiftKey: true });
         expect(document.activeElement).toBe(all[22]);
+    });
+
+    test.each([
+        // 24 swatches: last row is 20-23.
+        [[], 0, 'ArrowUp', 20],
+        [[], 4, 'ArrowUp', 19],
+        [[], 19, 'ArrowDown', 4],
+        [[], 23, 'ArrowDown', 3],
+        // 26 swatches: last row is 25 alone.
+        [['#123456', '#ABCDEF'], 0, 'ArrowUp', 25],
+        [['#123456', '#ABCDEF'], 1, 'ArrowUp', 21],
+        [['#123456', '#ABCDEF'], 25, 'ArrowDown', 0],
+    ])('vertical arrows wrap within the column (recent: %j, %i %s -> %i)', (colors, from, key, expected) => {
+        recent = colors;
+        palette.open(anchor, true);
+        const all = swatches();
+        all[from].focus();
+
+        press(key);
+        expect(document.activeElement).toBe(all[expected]);
     });
 
     test('handled keys do not reach the toolbar', () => {

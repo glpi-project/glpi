@@ -72,7 +72,7 @@ export function getPaletteColors() {
  * Normalizes a CSS color to uppercase `#RRGGBB`, since browsers report inline
  * colors as `rgb(...)` whatever format was stored.
  * @param {string|null|undefined} value
- * @returns {string|null} null for empty or unsupported values (e.g. named colors)
+ * @returns {string|null} null for empty, invalid or colorless values (e.g. `transparent`)
  */
 export function normalizeColor(value) {
     if (typeof value !== 'string') {
@@ -94,7 +94,16 @@ export function normalizeColor(value) {
         return `#${digits.toUpperCase()}`;
     }
 
-    return null;
+    // Other CSS colors (named, hsl()...): the browser resolves them to rgb(). Keywords without a fixed color are unsupported.
+    const probe = document.createElement('span');
+    probe.style.color = color;
+    if (probe.style.color === '' || /^(transparent|currentcolor|inherit|initial|unset|revert(-layer)?)$/.test(color)) {
+        return null;
+    }
+    document.body.appendChild(probe);
+    const resolved = getComputedStyle(probe).color;
+    probe.remove();
+    return /^rgba?\(/.test(resolved) ? normalizeColor(resolved) : null;
 }
 
 /**
@@ -217,7 +226,7 @@ export class ColorPalette {
         for (const { value, name } of getPaletteColors()) {
             element.appendChild(this.#createSwatch(value, name));
         }
-        this.#removeSwatch = this.#createSwatch(null, removeLabel);
+        this.#removeSwatch = this.#createActionSwatch('ti ti-droplet-off', removeLabel, (via_keyboard) => this.#onSelect(null, via_keyboard));
         element.appendChild(this.#removeSwatch);
         element.appendChild(this.#createActionSwatch('ti ti-color-picker', customLabel, onCustom));
 
@@ -272,15 +281,11 @@ export class ColorPalette {
     }
 
     /**
-     * @param {string|null} value - null for the "remove color" swatch
+     * @param {string} value
      * @param {string} name
      * @returns {HTMLButtonElement}
      */
     #createSwatch(value, name) {
-        if (value === null) {
-            return this.#createActionSwatch('ti ti-droplet-off', name, (via_keyboard) => this.#onSelect(null, via_keyboard));
-        }
-
         const swatch = this.#createButton(name, (via_keyboard) => this.#onSelect(value, via_keyboard));
         swatch.dataset.color = value;
         swatch.setAttribute('aria-pressed', 'false');
@@ -341,14 +346,25 @@ export class ColorPalette {
         const moves = {
             ArrowRight: 1,
             ArrowLeft: -1,
-            ArrowDown: COLUMNS,
-            ArrowUp: -COLUMNS,
             Tab: event.shiftKey ? -1 : 1,
         };
 
         let target = null;
         if (event.key in moves) {
             target = index === -1 ? 0 : (index + moves[event.key] + swatches.length) % swatches.length;
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            // Vertical moves wrap within the column, whose last row may be incomplete.
+            const column = index % COLUMNS;
+            const next = index + (event.key === 'ArrowDown' ? COLUMNS : -COLUMNS);
+            if (index === -1) {
+                target = 0;
+            } else if (next >= swatches.length) {
+                target = column;
+            } else if (next < 0) {
+                target = column + COLUMNS * Math.floor((swatches.length - 1 - column) / COLUMNS);
+            } else {
+                target = next;
+            }
         } else if (event.key === 'Home') {
             target = 0;
         } else if (event.key === 'End') {
