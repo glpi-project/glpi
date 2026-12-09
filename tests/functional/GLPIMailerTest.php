@@ -132,4 +132,34 @@ class GLPIMailerTest extends DbTestCase
         $CFG_GLPI['smtp_passwd'] = $bkp_pass;
         $CFG_GLPI['smtp_check_certificate'] = $bkp_check_certif;
     }
+
+    /**
+     * @return iterable<string, array{int, ?string}>
+     */
+    public static function senderProvider(): iterable
+    {
+        yield 'PHP' => [MAIL_MAIL, null];
+        yield 'SMTP' => [MAIL_SMTP, 'sender@example.org'];
+        yield 'SMTP+SSL' => [MAIL_SMTPSSL, 'sender@example.org'];
+        yield 'SMTP+TLS' => [MAIL_SMTPTLS, 'sender@example.org'];
+    }
+
+    #[DataProvider('senderProvider')]
+    public function testSenderIsOnlyUsedForSmtp(int $mode, ?string $expected_sender): void
+    {
+        global $CFG_GLPI;
+
+        $bkp_mode = $CFG_GLPI['smtp_mode'];
+        $bkp_sender = $CFG_GLPI['smtp_sender'];
+
+        $CFG_GLPI['smtp_mode'] = $mode;
+        $CFG_GLPI['smtp_sender'] = 'sender@example.org';
+        try {
+            $mailer = new \GLPIMailer(new \Symfony\Component\Mailer\Transport\NullTransport());
+            $this->assertSame($expected_sender, $mailer->getEmail()->getSender()?->getAddress());
+        } finally {
+            $CFG_GLPI['smtp_mode'] = $bkp_mode;
+            $CFG_GLPI['smtp_sender'] = $bkp_sender;
+        }
+    }
 }
