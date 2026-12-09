@@ -1598,7 +1598,7 @@ class MailCollector extends CommonDBTM
      *
      * @return void
      **/
-    private function getRecursiveAttached(IMessagePart $part, $path, $maxsize, $subject, $subpart = "")
+    private function getRecursiveAttached(IMessagePart $part, $path, $maxsize, $subject, string $subpart = "")
     {
         if ($part instanceof IMimePart && $part->isMultiPart()) {
             foreach (array_values($this->getLeafParts($part)) as $index => $mypart) {

@@ -167,7 +167,7 @@ class OpenAPIGeneratorTest extends HLAPITestCase
         return $differences;
     }
 
-    private function diffSchemaProperties($snapshot_props, $schema_props, $parent_path = '')
+    private function diffSchemaProperties($snapshot_props, $schema_props, string $parent_path = '')
     {
         $differences = [];
         $common_props = array_intersect(array_keys($snapshot_props), array_keys($schema_props));

@@ -751,7 +751,7 @@ class SoftwareLicenseTest extends DbTestCase
     /**
      * Helper method to check if an action exists in the actions array
      */
-    private function actionExists($actions, $action_key)
+    private function actionExists($actions, string $action_key)
     {
         return array_key_exists($action_key, $actions);
     }

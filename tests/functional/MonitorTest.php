@@ -40,7 +40,7 @@ use Glpi\Tests\DbTestCase;
 
 class MonitorTest extends DbTestCase
 {
-    private static function getMonitorFields($id, $date): array
+    private static function getMonitorFields($id, string $date): array
     {
         return [
             'id' => $id,

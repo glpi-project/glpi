@@ -388,7 +388,7 @@ class CommandLoader implements CommandLoaderInterface
      *
      * @return null|Command
      */
-    private function getCommandFromFile(SplFileInfo $file, $basedir, array $prefixes = []): ?Command
+    private function getCommandFromFile(SplFileInfo $file, string $basedir, array $prefixes = []): ?Command
     {
 
         // Check if file is readable
