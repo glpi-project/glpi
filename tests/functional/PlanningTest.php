@@ -386,6 +386,55 @@ class PlanningTest extends DbTestCase
         $this->assertTrue($group['users']['user_3']['display']);
     }
 
+    public function testUsersOfAGroupSavedAsHiddenAreStillDisplayed()
+    {
+        $this->login();
+        \Planning::initSessionForCurrentUser();
+
+        $event = new \PlanningExternalEvent();
+        $event->add([
+            'name' => __FUNCTION__,
+            'text' => __FUNCTION__,
+            'plan' => [
+                'begin' => '2020-01-01 01:00:00',
+                'end'   => '2020-01-01 02:00:00',
+            ],
+        ]);
+
+        // A group can have been saved as hidden by a previous version, only its users can be hidden now
+        $user_key = 'user_' . \Session::getLoginUserID();
+        $_SESSION['glpi_plannings']['plannings'] = [
+            'group_1_users' => [
+                'display' => false,
+                'type'    => 'group_users',
+                'users'   => [
+                    $user_key => ['display' => true, 'type' => 'user', 'color' => '#FFEEC4'],
+                ],
+            ],
+        ];
+        $params = [
+            'start'            => '2020-01-01 00:00:00',
+            'end'              => '2020-01-30 00:00:00',
+            'view_name'        => 'listFull',
+            'force_all_events' => true,
+        ];
+
+        $events = \Planning::constructEventsArray($params);
+        $this->assertCount(1, $events);
+        $this->assertEquals(__FUNCTION__, $events[0]['title']);
+
+        $visible_resources = array_column(
+            array_filter(\Planning::getTimelineResources(), static fn(array $resource) => $resource['is_visible']),
+            'id'
+        );
+        $this->assertContains('group_1_users', $visible_resources);
+        $this->assertContains('gu_' . $user_key, $visible_resources);
+
+        // The users are still hidden one by one
+        $_SESSION['glpi_plannings']['plannings']['group_1_users']['users'][$user_key]['display'] = false;
+        $this->assertCount(0, \Planning::constructEventsArray($params));
+    }
+
     public function testEditEventForm()
     {
         $this->login();

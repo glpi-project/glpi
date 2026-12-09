@@ -630,7 +630,8 @@ JAVASCRIPT;
                     'id'         => $planning_id,
                     'title'      => $group->getName(),
                     'eventAllow' => false,
-                    'is_visible' => $planning['display'],
+                    // The group itself is always displayed, see self::toggleFilter()
+                    'is_visible' => true,
                     'itemtype'   => Group_User::class,
                     'items_id'   => $group_id,
                 ];
@@ -643,7 +644,7 @@ JAVASCRIPT;
                     $resources[] = [
                         'id'         => $planning_id_user,
                         'title'      => $user->getName(),
-                        'is_visible' => $planning['display'],
+                        'is_visible' => true,
                         'itemtype'   => User::class,
                         'items_id'   => $users_id,
                         'parentId'   => $planning_id,

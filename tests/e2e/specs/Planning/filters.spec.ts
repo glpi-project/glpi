@@ -35,28 +35,17 @@ import { Profiles } from '../../utils/Profiles';
 import { getWorkerEntityId } from '../../utils/WorkerEntities';
 
 test.describe('Planning filters', () => {
-    let group_filter_key: string|null = null;
+    let group_calendar_key: string|null = null;
 
-    test.afterEach(async ({ request }) => {
+    test.afterEach(async ({ page }) => {
         // The plannings are stored in the preferences of the user shared by all the tests of this worker.
-        if (group_filter_key === null) {
-            return;
+        if (group_calendar_key !== null) {
+            await new PlanningPage(page).doDeleteCalendar(group_calendar_key, 'group_users');
+            group_calendar_key = null;
         }
-        const response = await request.post('/ajax/planning.php', {
-            form: {
-                action: 'delete_filter',
-                filter: group_filter_key,
-                type: 'group_users',
-            },
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-        });
-        expect(response.ok()).toBe(true);
-        group_filter_key = null;
     });
 
-    test('users of a group can be displayed one by one', async ({ page, profile, api, request }) => {
+    test('users of a group can be displayed one by one', async ({ page, profile, api }) => {
         await profile.set(Profiles.SuperAdmin);
 
         // Create a group with two users, each of them having an event planned today.
@@ -96,43 +85,19 @@ test.describe('Planning filters', () => {
             users.push(user);
         }
 
-        // Add the users of the group to the planning.
         const planning_page = new PlanningPage(page);
-        await planning_page.goto();
-        group_filter_key = `group_${groups_id}_users`;
-        const response = await request.post('/front/planning.form.php', {
-            form: {
-                action: 'send_add_group_users_form',
-                groups_id: groups_id,
-            },
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-        });
-        expect(response.ok()).toBe(true);
-
-        const group_checkbox = page.getByRole('checkbox', { name: group_name });
-        const user_1_checkbox = page.getByRole('checkbox', { name: users[0].name });
-        const user_2_checkbox = page.getByRole('checkbox', { name: users[1].name });
-        const event_1 = page.getByText(users[0].event);
-        const event_2 = page.getByText(users[1].event);
-
-        const reload = async () => {
-            await planning_page.goto();
-            await planning_page.gotoView('month');
-            await expect(group_checkbox).toBeVisible();
-        };
-        const expandGroup = async () => {
-            await page.getByRole('listitem')
-                .filter({ has: group_checkbox })
-                .getByTitle('Toggle filters')
-                .click();
-            await expect(user_1_checkbox).toBeVisible();
-        };
+        const group_checkbox = planning_page.getCalendarCheckbox(group_name);
+        const user_1_checkbox = planning_page.getCalendarCheckbox(users[0].name);
+        const user_2_checkbox = planning_page.getCalendarCheckbox(users[1].name);
+        const event_1 = planning_page.getEvent(users[0].event);
+        const event_2 = planning_page.getEvent(users[1].event);
 
         // All the users of the group are displayed by default.
-        await reload();
-        await expandGroup();
+        await planning_page.goto();
+        group_calendar_key = await planning_page.doAddUsersOfGroupCalendar(groups_id);
+        await planning_page.goto();
+        await planning_page.gotoView('month');
+        await planning_page.doExpandUsersOfGroupCalendar(group_name);
         await expect(user_1_checkbox).toBeChecked();
         await expect(user_2_checkbox).toBeChecked();
         await expect(event_1).toBeVisible();
@@ -150,8 +115,9 @@ test.describe('Planning filters', () => {
         await expect(event_1).toBeVisible();
         await expect(event_2).toBeHidden();
 
-        // The choice is kept when the planning is displayed again (a partially displayed group is expanded).
-        await reload();
+        // The choice is kept when the planning is displayed again.
+        await planning_page.goto();
+        await planning_page.gotoView('month');
         await expect(user_1_checkbox).toBeChecked();
         await expect(user_2_checkbox).not.toBeChecked();
         await expect(event_1).toBeVisible();
@@ -160,8 +126,9 @@ test.describe('Planning filters', () => {
         // Checking the group displays all its users, and this is kept too.
         await group_checkbox.check();
         await expect(event_2).toBeVisible();
-        await reload();
-        await expandGroup();
+        await planning_page.goto();
+        await planning_page.gotoView('month');
+        await planning_page.doExpandUsersOfGroupCalendar(group_name);
         await expect(user_1_checkbox).toBeChecked();
         await expect(user_2_checkbox).toBeChecked();
         await expect(event_1).toBeVisible();
