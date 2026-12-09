@@ -267,7 +267,7 @@ class Budget extends CommonDropdown
         ];
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd($this::class));
         $tab = array_merge($tab, Location::rawSearchOptionsToAdd());
 
         $tab = array_merge($tab, Notepad::rawSearchOptionsToAdd());

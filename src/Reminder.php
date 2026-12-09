@@ -453,7 +453,7 @@ class Reminder extends CommonDBVisible implements
     {
         if (self::canView()) {
             $nb = 0;
-            switch (get_class($item)) {
+            switch ($item::class) {
                 case Reminder::class:
                     if (Session::haveRight(Reminder::$rightname, CREATE)) {
                         if ($_SESSION['glpishow_count_on_tabs']) {

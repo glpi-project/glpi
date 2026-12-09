@@ -674,7 +674,7 @@ class RuleCriteria extends CommonDBChild
             $options[static::$items_id] = $rule->getField('id');
 
             //force itemtype of parent
-            static::$itemtype = get_class($rule);
+            static::$itemtype = $rule::class;
 
             $this->check(-1, CREATE, $options);
         }

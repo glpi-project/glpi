@@ -208,7 +208,7 @@ abstract class InventoryAsset
         $items_id = 0;
         //compare current itemtype with mainasset itemtype to be sure
         //to get related lock
-        if (get_class($this->item) == $itemtype) {
+        if ($this->item::class == $itemtype) {
             $items_id = $this->item->fields['id'] ?? 0;
         }
         $locks = $lockedfield->getLockedNames($itemtype, $items_id);
@@ -229,7 +229,7 @@ abstract class InventoryAsset
             // Set autoupdate system for all assets contained in this field and linked to the current item.
             // Main asset is excluded: its own autoupdate system comes from the inventory, not from its database value.
             // Extract the asset class name (e.g., "Monitor" from "Glpi\Inventory\Asset\Monitor")
-            $asset_itemtype_ns = explode('\\', get_class($this));
+            $asset_itemtype_ns = explode('\\', $this::class);
             $asset_itemtype = end($asset_itemtype_ns);
 
             if (!($this instanceof MainAsset) && $temp_item = getItemForItemtype($asset_itemtype)) {

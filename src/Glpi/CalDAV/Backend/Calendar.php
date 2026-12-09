@@ -133,7 +133,7 @@ class Calendar extends AbstractBackend
 
                 $calendars_params[$key] = [
                     'key'          => $key,
-                    'uri'          => User::class === get_class($calendar_principal)
+                    'uri'          => User::class === $calendar_principal::class
                   ? $calendar_principal->fields['name']
                   : $key,
                     'principaluri' => $this->getPrincipalUri($calendar_principal),

@@ -131,12 +131,12 @@ class Impact extends CommonGLPI
                     'OR' => [
                         [
                             // Source item is our item
-                            'itemtype_source' => get_class($item),
+                            'itemtype_source' => $item::class,
                             'items_id_source' => $item->fields['id'],
                         ],
                         [
                             // Impacted item is our item AND source item is enabled
-                            'itemtype_impacted' => get_class($item),
+                            'itemtype_impacted' => $item::class,
                             'items_id_impacted' => $item->fields['id'],
                             'itemtype_source'   => self::getEnabledItemtypes(),
                         ],
@@ -160,7 +160,7 @@ class Impact extends CommonGLPI
             return false;
         }
 
-        $class = get_class($item);
+        $class = $item::class;
 
         // Only enabled for CommonDBTM
         if (!$item instanceof CommonDBTM) {
@@ -1731,11 +1731,11 @@ TWIG, $twig_params);
         $DB->delete(ImpactRelation::getTable(), [
             'OR' => [
                 [
-                    'itemtype_source' => get_class($item),
+                    'itemtype_source' => $item::class,
                     'items_id_source' => $item->fields['id'],
                 ],
                 [
-                    'itemtype_impacted' => get_class($item),
+                    'itemtype_impacted' => $item::class,
                     'items_id_impacted' => $item->fields['id'],
                 ],
             ],

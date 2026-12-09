@@ -4040,10 +4040,10 @@ class CommonDBTM extends CommonGLPI
         }
 
         // Add asset URL search option for asset types
-        $tab = array_merge($tab, BarcodeManager::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, BarcodeManager::rawSearchOptionsToAdd($this::class));
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd($this::class));
 
         // Add project for assets
         $projects_itemtypes = $CFG_GLPI["project_asset_types"] ?? [];
@@ -4677,7 +4677,7 @@ class CommonDBTM extends CommonGLPI
         }
 
         //Get all checks for this itemtype and this entity
-        if (in_array(get_class($this), $CFG_GLPI["unicity_types"])) {
+        if (in_array($this::class, $CFG_GLPI["unicity_types"])) {
             $locked_fields = $add ? [] : $this->getLockedFieldsForUnicityCheck();
 
             // Get input entities if set / else get object one
@@ -4696,7 +4696,7 @@ class CommonDBTM extends CommonGLPI
                 trigger_error($message, E_USER_WARNING);
             }
 
-            $all_fields =  FieldUnicity::getUnicityFieldsConfig(get_class($this), $entities_id);
+            $all_fields =  FieldUnicity::getUnicityFieldsConfig($this::class, $entities_id);
 
             foreach ($all_fields as $key => $fields) {
                 //If there's fields to check
@@ -4720,7 +4720,7 @@ class CommonDBTM extends CommonGLPI
                             || ((getTableNameForForeignKeyField($field) != '')
                               && ($value > 0)))
                             && !Fieldblacklist::isFieldBlacklisted(
-                                get_class($this),
+                                $this::class,
                                 $entities_id,
                                 $field,
                                 $value
@@ -4783,7 +4783,7 @@ class CommonDBTM extends CommonGLPI
                                 if ($p['add_event_on_duplicate']) {
                                     Event::log(
                                         (!$add ? $this->fields['id'] : 0),
-                                        get_class($this),
+                                        $this::class,
                                         4,
                                         'inventory',
                                         //TRANS: %1$s is the user login, %2$s the message
@@ -4803,7 +4803,7 @@ class CommonDBTM extends CommonGLPI
                                     'action_type' => $add,
                                     'action_user' => getUserName((int) Session::getLoginUserID()),
                                     'entities_id' => $entities_id,
-                                    'itemtype'    => get_class($this),
+                                    'itemtype'    => $this::class,
                                     'date'        => Session::getCurrentTime(),
                                     'refuse'      => $fields['action_refuse'],
                                     'label'       => $message,
@@ -5580,7 +5580,7 @@ class CommonDBTM extends CommonGLPI
             ],
         ];
 
-        $values += ObjectLock::getRightsToAdd(get_class($this), $interface);
+        $values += ObjectLock::getRightsToAdd($this::class, $interface);
 
         if ($this->maybeDeleted()) {
             $values[DELETE] = [
@@ -6036,7 +6036,7 @@ class CommonDBTM extends CommonGLPI
         $data = [
             'incidents' => iterator_to_array(
                 $ticket->getActiveTicketsForItem(
-                    get_class($this),
+                    $this::class,
                     $this->getID(),
                     Ticket::INCIDENT_TYPE
                 ),
@@ -6044,7 +6044,7 @@ class CommonDBTM extends CommonGLPI
             ),
             'requests'  => iterator_to_array(
                 $ticket->getActiveTicketsForItem(
-                    get_class($this),
+                    $this::class,
                     $this->getID(),
                     Ticket::DEMAND_TYPE
                 ),
@@ -6052,14 +6052,14 @@ class CommonDBTM extends CommonGLPI
             ),
             'changes'   => iterator_to_array(
                 $change->getActiveChangesForItem(
-                    get_class($this),
+                    $this::class,
                     $this->getID()
                 ),
                 false
             ),
             'problems'  => iterator_to_array(
                 $problem->getActiveProblemsForItem(
-                    get_class($this),
+                    $this::class,
                     $this->getID()
                 ),
                 false
@@ -6505,7 +6505,7 @@ class CommonDBTM extends CommonGLPI
             $item_1_id = $this->getID();
             $item_2_fk = $commondb_relation::$items_id_1;
         } else {
-            $error = static::class . " is not part of the " . get_class($commondb_relation) . " relation";
+            $error = static::class . " is not part of the " . $commondb_relation::class . " relation";
             throw new InvalidArgumentException($error);
         }
 
@@ -6542,7 +6542,7 @@ class CommonDBTM extends CommonGLPI
                     'id' => $relation['id'],
                 ]);
                 if (!$success) {
-                    $warning = "Failed to delete " . get_class($commondb_relation);
+                    $warning = "Failed to delete " . $commondb_relation::class;
                     trigger_error($warning, E_USER_WARNING);
                 }
             }
@@ -6558,7 +6558,7 @@ class CommonDBTM extends CommonGLPI
                     'id' => $relation['id'],
                 ]);
                 if (!$success) {
-                    $warning = "Failed to delete " . get_class($commondb_relation);
+                    $warning = "Failed to delete " . $commondb_relation::class;
                     trigger_error($warning, E_USER_WARNING);
                 }
             }
@@ -6579,7 +6579,7 @@ class CommonDBTM extends CommonGLPI
                 $item_2_fk => $item_2_id,
             ]));
             if (!$success) {
-                $warning = "Failed to add " . get_class($commondb_relation);
+                $warning = "Failed to add " . $commondb_relation::class;
                 trigger_error($warning, E_USER_WARNING);
             }
         }
@@ -6621,7 +6621,7 @@ class CommonDBTM extends CommonGLPI
             $item_1_id = $this->getID();
             $item_2_fk = $commondb_relation::$items_id_1;
         } else {
-            $error = static::class . " is not part of the " . get_class($commondb_relation) . " relation";
+            $error = static::class . " is not part of the " . $commondb_relation::class . " relation";
             throw new InvalidArgumentException($error);
         }
 

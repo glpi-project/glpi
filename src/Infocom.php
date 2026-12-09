@@ -448,7 +448,7 @@ class Infocom extends CommonDBChild
     public static function manageDateOnStatusChange(CommonDBTM $item, $action_add = true)
     {
         global $CFG_GLPI;
-        $itemtype = get_class($item);
+        $itemtype = $item::class;
         $changes  = $item->fields;
 
         //Autofill date on item's status change ?
