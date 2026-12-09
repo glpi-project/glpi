@@ -262,7 +262,7 @@ class DCRoom extends CommonDBTM implements DCBreadcrumbInterface
 
         $tab = array_merge($tab, Notepad::rawSearchOptionsToAdd());
 
-        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd(static::class));
 
         return $tab;
     }

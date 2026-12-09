@@ -1372,7 +1372,7 @@ class CommonGLPI implements CommonGLPIInterface
 
         // try to lock object
         // $options must contain the id of the object, and if locked by manageObjectLock will contain 'locked' => 1
-        ObjectLock::manageObjectLock($this::class, $options);
+        ObjectLock::manageObjectLock(static::class, $options);
 
         // manage custom options passed to tabs
         if (isset($_REQUEST['tab_params']) && is_array($_REQUEST['tab_params'])) {

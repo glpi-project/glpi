@@ -1065,7 +1065,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         ];
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(static::class));
 
         $tab = array_merge($tab, Notepad::rawSearchOptionsToAdd());
 

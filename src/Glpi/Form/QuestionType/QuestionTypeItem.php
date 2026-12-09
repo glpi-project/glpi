@@ -380,7 +380,7 @@ class QuestionTypeItem extends AbstractQuestionType implements
             [
                 'init'              => $question != null,
                 'question'          => $question,
-                'question_type'     => $this::class,
+                'question_type'     => static::class,
                 'default_itemtype'  => $default_itemtype,
                 'default_items_ids' => $this->getDefaultValuesItemIds($question),
                 'itemtypes'         => $this->getAllowedItemtypes(),

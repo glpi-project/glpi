@@ -1246,7 +1246,7 @@ TWIG, $twig_params);
         $entries = [];
         foreach ($this->criterias as $criteria) {
             $criterion = $this->getCriteriaName($criteria->fields["criteria"]);
-            $condition = RuleCriteria::getConditionByID($criteria->fields["condition"], $this::class, $criteria->fields["criteria"]);
+            $condition = RuleCriteria::getConditionByID($criteria->fields["condition"], static::class, $criteria->fields["criteria"]);
             $pattern   = $this->getCriteriaDisplayPattern($criteria->fields["criteria"], $criteria->fields["condition"], $criteria->fields["pattern"]);
             $entries[] = [
                 'itemtype' => $this->rulecriteriaclass,
@@ -2274,7 +2274,7 @@ TWIG, $twig_params);
     private function getMinimalCriteria(array $fields): array
     {
         $criterion = $this->getCriteriaName($fields["criteria"]);
-        $condition = RuleCriteria::getConditionByID($fields["condition"], $this::class, $fields["criteria"]);
+        $condition = RuleCriteria::getConditionByID($fields["condition"], static::class, $fields["criteria"]);
         $pattern   = $this->getCriteriaDisplayPattern($fields["criteria"], $fields["condition"], $fields["pattern"]);
 
         return [

@@ -535,7 +535,7 @@ class Phone extends CommonDBTM implements AssignableItemInterface, StateInterfac
 
         $tab = array_merge($tab, Agent::rawSearchOptionsToAdd());
 
-        $tab = array_merge($tab, Item_Devices::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, Item_Devices::rawSearchOptionsToAdd(static::class));
 
         return $tab;
     }

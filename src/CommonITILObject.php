@@ -4569,7 +4569,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $tab[] = $newtab;
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(static::class));
 
         // For ITIL template
         $tab[] = [
@@ -8097,7 +8097,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         global $DB;
 
         $users_table = $this->getTable() . '_users';
-        switch ($this::class) {
+        switch (static::class) {
             case Ticket::class:
                 $groups_table = 'glpi_groups_tickets';
                 break;
