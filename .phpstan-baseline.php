@@ -11126,6 +11126,12 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/ITILSolution.php',
 ];
 $ignoreErrors[] = [
+	'message' => '#^Match arm comparison between class\\-string\\<static\\(ITILTemplate\\)\\> and \'Ticket\' is always false\\.$#',
+	'identifier' => 'match.alwaysFalse',
+	'count' => 1,
+	'path' => __DIR__ . '/src/ITILTemplate.php',
+];
+$ignoreErrors[] = [
 	'message' => '#^Method ITILTemplate\\:\\:getITILObjectClass\\(\\) should return class\\-string\\<CommonITILObject\\> but returns string\\.$#',
 	'identifier' => 'return.type',
 	'count' => 1,
