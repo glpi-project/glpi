@@ -136,7 +136,7 @@ class CommandLoader implements CommandLoaderInterface
      *
      * @return Command[]
      */
-    private function getCommands(): ?array
+    private function getCommands(): array
     {
         if ($this->commands === null) {
             $this->findCoreCommands();
@@ -149,7 +149,7 @@ class CommandLoader implements CommandLoaderInterface
             $this->findSymfonyCommands();
         }
 
-        return $this->commands;
+        return $this->commands ?? [];
     }
 
     /**

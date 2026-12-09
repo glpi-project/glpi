@@ -54,7 +54,7 @@ class SecurityKeysAccess extends AbstractRequirement
     /**
      * Configuration directory path.
      */
-    private ?string $config_dir = null;
+    private string $config_dir;
 
     /**
      * @param string $config_dir Configuration directory path.

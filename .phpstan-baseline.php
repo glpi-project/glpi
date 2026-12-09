@@ -5144,12 +5144,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Console/CommandLoader.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Method Glpi\\\\Console\\\\CommandLoader\\:\\:getCommands\\(\\) should return array\\<Symfony\\\\Component\\\\Console\\\\Command\\\\Command\\> but returns array\\<Symfony\\\\Component\\\\Console\\\\Command\\\\Command\\>\\|null\\.$#',
-	'identifier' => 'return.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Glpi/Console/CommandLoader.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Cannot access offset 0 on array\\|false\\|null\\.$#',
 	'identifier' => 'offsetAccess.nonOffsetAccessible',
 	'count' => 1,
