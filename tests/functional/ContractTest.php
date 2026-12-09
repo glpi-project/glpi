@@ -173,7 +173,7 @@ class ContractTest extends DbTestCase
                     'renewal' => \Contract::RENEWAL_TACIT,
                     'periodicity' => 12,
                 ],
-                'expected' => '2029-01-01',
+                'expected' => '2025-01-01',
             ],
             [
                 'field' => '_virtual_expiration',
@@ -525,6 +525,38 @@ class ContractTest extends DbTestCase
                 'color'        => false,
                 'auto_renew'   => true,
                 'periodicity'  => 12,
+                'expected'     => '2027-01-01',
+            ],
+            // tacit renewal, 36 month initial duration, 12 month periodicity : initial period not yet ended
+            [
+                'current_time' => '2025-06-15',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 0,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2026-01-01',
+            ],
+            // tacit renewal, 36 month initial duration, 12 month periodicity : renewed by periodicity not by initial duration
+            [
+                'current_time' => '2026-12-03',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 0,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2027-01-01',
+            ],
+            [
+                'current_time' => '2027-11-15',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 0,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
                 'expected'     => '2028-01-01',
             ],
             // Lifelong warranty, tacit renewal, 12-month periodicity, 1-month notice: returns "Never".
@@ -558,7 +590,51 @@ class ContractTest extends DbTestCase
                 'color'        => false,
                 'auto_renew'   => true,
                 'periodicity'  => 12,
-                'expected'     => '2027-12-01',
+                'expected'     => '2026-12-01',
+            ],
+            // tacit renewal, 36month initial duration, 12 month periodicity, 3 month notice : notice of the initial period
+            [
+                'current_time' => '2025-06-15',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 3,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2025-10-01',
+            ],
+            // tacit renewal, 36 month initial duration, 12 month periodicity, 3 month notice : current notice of the first renewal
+            [
+                'current_time' => '2026-12-03',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 3,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2026-10-01',
+            ],
+            // tacit renewal, 36 month initial duration, 12 month periodicity, 3 month notice : next notice of the second renewal
+            [
+                'current_time' => '2027-06-15',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 3,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2027-10-01',
+            ],
+            // tacit renewal, 1 month initial duration, 12 month periodicity, 3 month notice : notice longer than the initial duration
+            [
+                'current_time' => '2023-05-15',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 1,
+                'deletenotice' => 3,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2023-11-01',
             ],
         ];
     }

@@ -2554,6 +2554,12 @@ class Session
      */
     public static function callAsSystem(callable $fn)
     {
+        // Already bypassing right checks (e.g. this method was already called
+        // in the current stack), nothing to be done.
+        if (self::$bypass_right_checks) {
+            return $fn();
+        }
+
         $caught_throwable = null;
         try {
             self::$bypass_right_checks = true;

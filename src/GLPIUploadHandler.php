@@ -33,6 +33,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Toolbox\Filesystem;
+
 use function Safe\preg_match;
 use function Safe\unlink;
 
@@ -58,15 +60,16 @@ class GLPIUploadHandler extends UploadHandler
 
         $pname = $params['name'];
 
-        $upload_dir     = GLPI_TMP_DIR . '/';
         $upload_handler = new self(['param_name' => $pname]);
         $response       = $upload_handler->post(false);
 
         // clean compute display filesize
         if (isset($response[$pname]) && is_array($response[$pname])) {
             foreach ($response[$pname] as &$val) {
-                if (isset($val->error) && file_exists($upload_dir . $val->name)) {
-                    unlink($upload_dir . $val->name);
+                $path = Filesystem::getPathIfInsideDirectory($val->name, GLPI_TMP_DIR);
+
+                if (isset($val->error) && $path !== null) {
+                    unlink($path);
                 } else {
                     if (isset($val->name)) {
                         $val->prefix = substr($val->name, 0, 23);
