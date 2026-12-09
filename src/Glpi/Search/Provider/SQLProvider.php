@@ -1944,9 +1944,6 @@ final class SQLProvider implements SearchProviderInterface
                     if (preg_match("/^\s*([<>])(=?)(.+)$/", $val, $regs)) {
                         $numeric_matches = [];
                         if (preg_match('/^\s*(-?)\s*([0-9]+(.[0-9]+)?)\s*$/', $regs[3], $numeric_matches)) {
-                            if ($searchtype === "notcontains") {
-                                $nott = !$nott;
-                            }
                             if ($nott) {
                                 if ($regs[1] == '<') {
                                     $regs[1] = '>';

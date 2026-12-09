@@ -5080,6 +5080,46 @@ class SearchTest extends DbTestCase
         );
     }
 
+    /**
+     * @return iterable<array{0: string, 1: string, 2: string}>
+     */
+    public static function relativeDateNegatedCriterionProvider(): iterable
+    {
+        $charset = DBConnection::getDefaultCharset();
+        $date = "CONVERT(`glpi_tickets`.`date` USING {$charset})";
+        $two_months_ago = 'DATE_ADD(NOW(), INTERVAL -2 MONTH)';
+
+        yield ['AND', 'contains', "{$date} < {$two_months_ago}"];
+        yield ['AND', 'notcontains', "{$date} > {$two_months_ago}"];
+        yield ['AND NOT', 'contains', "{$date} > {$two_months_ago}"];
+        yield ['AND NOT', 'notcontains', "{$date} < {$two_months_ago}"];
+    }
+
+    #[DataProvider('relativeDateNegatedCriterionProvider')]
+    public function testRelativeDateNegatedCriterion(
+        string $link,
+        string $searchtype,
+        string $expected_where
+    ): void {
+        $data = $this->doSearch(Ticket::class, [
+            'is_deleted' => 0,
+            'start'      => 0,
+            'criteria'   => [
+                [
+                    'link'       => $link,
+                    'field'      => 15, // date
+                    'searchtype' => $searchtype,
+                    'value'      => '<-2',
+                ],
+            ],
+        ]);
+
+        $this->assertStringContainsString(
+            $expected_where,
+            $this->cleanSQL($data['sql']['search'])
+        );
+    }
+
     protected function customAssetsProvider(): iterable
     {
         $root_entity_id = getItemByTypeName('Entity', '_test_root_entity', true);
