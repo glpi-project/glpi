@@ -8830,9 +8830,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     // Anonymous user: can only see public followups
                     $fup_crits[] = ['is_private' => 0];
                 } else {
-                    $can_seeprivate = $user === null
-                        ? Session::haveRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE)
-                        : $user->hasRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE, $this->fields['entities_id']);
+                    $can_seeprivate = $user?->hasRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE, $this->fields['entities_id']) ?? Session::haveRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE);
 
                     if (!$can_seeprivate) {
                         $fup_crits[] = [
@@ -8951,9 +8949,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     // Anonymous user: can only see public tasks
                     $private_task_crit[] = ['is_private' => 0];
                 } else {
-                    $can_seeprivate = ($user === null)
-                        ? Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATE)
-                        : $user->hasRight($task_class::$rightname, CommonITILTask::SEEPRIVATE, $this->fields['entities_id']);
+                    $can_seeprivate = $user?->hasRight($task_class::$rightname, CommonITILTask::SEEPRIVATE, $this->fields['entities_id']) ?? Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATE);
 
                     if (!$can_seeprivate) {
                         $private_task_crit = [

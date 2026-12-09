@@ -163,7 +163,7 @@ class TemplateManager
             $err_msg = sprintf(__("Invalid twig template (%s)"), $e->getMessage());
 
             return false;
-        } catch (SyntaxError $e) {
+        } catch (SyntaxError) {
             // Syntax error, note that we do not show the exception message in the
             // error sent to the users as it not really helpful and is more likely
             // to confuse them that to help them fix the issue
