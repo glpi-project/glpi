@@ -177,7 +177,7 @@ class AuthLdapTest extends DbTestCase
         $this->assertDefaultAuthIs($updated);
     }
 
-    private function createDefaultAuthLdap()
+    private function createDefaultAuthLdap(): void
     {
         // remove ldap present in loadDataset(), make our tests independent from initial dataset
         global $DB;

@@ -754,7 +754,7 @@ class MailCollectorTest extends DbTestCase
         return \MailCollector::parseMessage($raw);
     }
 
-    private function doConnect()
+    private function doConnect(): void
     {
         if (null === $this->collector) {
             $collector = new \MailCollector();

@@ -478,7 +478,7 @@ class StatTest extends DbTestCase
     /**
      * Assign test data to ticket based on parameter type
      */
-    private function assignTestDataToTicket($tickets_id, $param, $value)
+    private function assignTestDataToTicket($tickets_id, $param, $value): void
     {
         switch ($param) {
             case 'technician':
@@ -573,7 +573,7 @@ class StatTest extends DbTestCase
     /**
      * Helper method to assign existing user to ticket
      */
-    private function assignExistingUserToTicket($tickets_id, $param, $users_id)
+    private function assignExistingUserToTicket($tickets_id, $param, $users_id): void
     {
         // Handle users_id_recipient separately as it's a direct field update
         if ($param === 'users_id_recipient') {

@@ -328,7 +328,7 @@ class EntityTest extends DbTestCase
         );
     }
 
-    private function checkParentsSonsAreReset()
+    private function checkParentsSonsAreReset(): void
     {
         $ent0 = getItemByTypeName('Entity', '_test_root_entity', true);
         $ent1 = getItemByTypeName('Entity', '_test_child_1', true);

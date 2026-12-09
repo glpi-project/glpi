@@ -218,7 +218,7 @@ class CalendarTest extends DbTestCase
         $this->assertSame($expected, $calendar->isAWorkingHour(strtotime($date)));
     }
 
-    private function addXmas(\Calendar $calendar)
+    private function addXmas(\Calendar $calendar): void
     {
         $calendar_holiday = new \Calendar_Holiday();
         $this->assertGreaterThan(
@@ -232,7 +232,7 @@ class CalendarTest extends DbTestCase
         $this->checkXmas($calendar);
     }
 
-    private function checkXmas(\Calendar $calendar)
+    private function checkXmas(\Calendar $calendar): void
     {
         $this->assertFalse(
             $calendar->isHoliday('2018-01-01')

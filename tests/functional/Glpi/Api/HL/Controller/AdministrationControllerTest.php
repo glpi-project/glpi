@@ -279,7 +279,7 @@ class AdministrationControllerTest extends HLAPITestCase
         });
     }
 
-    private function addCustomUserPicture(int $user_id, string $picture_path)
+    private function addCustomUserPicture(int $user_id, string $picture_path): void
     {
         global $DB;
         $picture_path = \Toolbox::savePicture($picture_path, '', true);
@@ -649,7 +649,7 @@ class AdministrationControllerTest extends HLAPITestCase
         });
     }
 
-    private function assertUserPreferenceResponseOK($content)
+    private function assertUserPreferenceResponseOK($content): void
     {
         $this->assertIsArray($content);
         // Spot check some known preferences

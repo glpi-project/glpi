@@ -181,7 +181,7 @@ class NotificationTargetUserTest extends DbTestCase
         $this->assertStringContainsString('password_forget_token=' . rawurlencode($raw_token), $url);
     }
 
-    private function checkTemplateData(array $data, array $expected)
+    private function checkTemplateData(array $data, array $expected): void
     {
         foreach ($expected as $key => $value) {
             $this->assertSame($value, $data[$key]);

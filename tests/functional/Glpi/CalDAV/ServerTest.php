@@ -1916,7 +1916,7 @@ VCALENDAR
      *
      * @param Server $server
      */
-    private function validateThatAuthenticationIsRequired(Server $server)
+    private function validateThatAuthenticationIsRequired(Server $server): void
     {
         $this->expectException(NotAuthenticated::class);
         $response = new Response();
@@ -1930,7 +1930,7 @@ VCALENDAR
      * @param int              $status
      * @param string|null          $content_type
      */
-    private function validateResponseIsOk(Response $response, int $status, string $content_type)
+    private function validateResponseIsOk(Response $response, int $status, string $content_type): void
     {
         $this->assertEquals($status, $response->getStatus());
         $this->assertEquals(
@@ -1984,7 +1984,7 @@ VCALENDAR
      * @param Component $vcomp
      * @param array $fields
      */
-    private function validateCommonVComponentProperties(Component $vcomp, array $fields)
+    private function validateCommonVComponentProperties(Component $vcomp, array $fields): void
     {
         $this->assertInstanceOf(FlatText::class, $vcomp->UID);
         $this->assertEquals($fields['uuid'], $vcomp->UID->getValue());

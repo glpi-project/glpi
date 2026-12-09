@@ -457,7 +457,7 @@ class RuleAssetTest extends DbTestCase
         }
     }
 
-    private function createRuleComment($condition)
+    private function createRuleComment($condition): void
     {
         $ruleasset  = new \RuleAsset();
         $rulecrit   = new RuleCriteria();
@@ -495,7 +495,7 @@ class RuleAssetTest extends DbTestCase
         $this->checkInput($ruleaction, $act_id, $act_input);
     }
 
-    private function createRuleCommentRegex($condition)
+    private function createRuleCommentRegex($condition): void
     {
         $ruleasset  = new \RuleAsset();
         $rulecrit   = new RuleCriteria();
@@ -533,7 +533,7 @@ class RuleAssetTest extends DbTestCase
         $this->checkInput($ruleaction, $act_id, $act_input);
     }
 
-    private function createRuleLocation($condition)
+    private function createRuleLocation($condition): void
     {
         $ruleasset  = new \RuleAsset();
         $rulecrit   = new RuleCriteria();

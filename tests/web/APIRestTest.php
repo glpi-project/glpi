@@ -2433,7 +2433,7 @@ class APIRestTest extends TestCase
         return array_column($data, 'id');
     }
 
-    private function assertComputersCreated(array $computers)
+    private function assertComputersCreated(array $computers): void
     {
         foreach ($computers as $computer_id) {
             $computer = new Computer();
@@ -2473,7 +2473,7 @@ class APIRestTest extends TestCase
         }
     }
 
-    private function linkNetworkPorts(array $networkports)
+    private function linkNetworkPorts(array $networkports): void
     {
         $data = $this->query(
             'createItems',
@@ -2503,7 +2503,7 @@ class APIRestTest extends TestCase
         $this->assertTrue((bool) $networkport_networkport->getFromDB($data['id']));
     }
 
-    private function assertNetworkPortLink(array $computers, array $networkports)
+    private function assertNetworkPortLink(array $computers, array $networkports): void
     {
         $data = $this->query(
             'getItem',

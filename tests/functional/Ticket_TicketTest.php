@@ -43,7 +43,7 @@ class Ticket_TicketTest extends DbTestCase
     private $tone;
     private $ttwo;
 
-    private function createTickets()
+    private function createTickets(): void
     {
         $tone = new \Ticket();
         $this->assertGreaterThan(

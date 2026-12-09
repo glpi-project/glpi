@@ -230,7 +230,7 @@ abstract class RuleCommonITILObjectTest extends DbTestCase
         $this->assertEquals(5, (int) $itil->getField('urgency'));
     }
 
-    private function createTestTriggerRule($condition)
+    private function createTestTriggerRule($condition): void
     {
         $rule_itil = $this->getRuleInstance();
         $rulecrit   = new RuleCriteria();

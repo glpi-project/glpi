@@ -924,7 +924,7 @@ class InventoryTest extends InventoryTestCase
         return $computer;
     }
 
-    private function checkComputer1Volumes(\Computer $computer, array $freesizes = [])
+    private function checkComputer1Volumes(\Computer $computer, array $freesizes = []): void
     {
         $idisks = new \Item_Disk();
         $iterator = $idisks->getFromItem($computer);
@@ -1030,7 +1030,7 @@ class InventoryTest extends InventoryTestCase
         }
     }
 
-    private function checkComputer1Softwares(\Computer $computer, array $versions = [])
+    private function checkComputer1Softwares(\Computer $computer, array $versions = []): void
     {
         $isoft = new \Item_SoftwareVersion();
         $iterator = $isoft->getFromItem($computer);
@@ -1083,7 +1083,7 @@ class InventoryTest extends InventoryTestCase
         }
     }
 
-    private function checkComputer1Batteries(\Computer $computer, array $capacities = [])
+    private function checkComputer1Batteries(\Computer $computer, array $capacities = []): void
     {
         global $DB;
 

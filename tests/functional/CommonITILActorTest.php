@@ -165,7 +165,7 @@ class CommonITILActorTest extends DbTestCase
         $this->checkLog($obj, $actor, Log::HISTORY_DEL_RELATION, $expected);
     }
 
-    private function checkLog(CommonITILObject $obj, CommonDBTM $actor, int $expected_action, string $expected_text)
+    private function checkLog(CommonITILObject $obj, CommonDBTM $actor, int $expected_action, string $expected_text): void
     {
         $criteria = [
             'itemtype'         => $obj::class,

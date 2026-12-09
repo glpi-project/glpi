@@ -101,7 +101,7 @@ class AuthLdapTest extends DbTestCase
         parent::tearDown();
     }
 
-    private function addLdapServers()
+    private function addLdapServers(): void
     {
         $ldap = new AuthLDAP();
         $this->assertGreaterThan(
@@ -3267,7 +3267,7 @@ class AuthLdapTest extends DbTestCase
         $this->assertFalse($user->getFromDBbyName('brazil5'));
     }
 
-    private function checkLdapConnection($ldap_connection)
+    private function checkLdapConnection($ldap_connection): void
     {
         $this->assertInstanceOf(Connection::class, $ldap_connection);
     }

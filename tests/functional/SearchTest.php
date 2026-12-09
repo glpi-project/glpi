@@ -3464,7 +3464,7 @@ class SearchTest extends DbTestCase
      *
      * @param array $result
      */
-    private function checkSearchResult($result)
+    private function checkSearchResult($result): void
     {
         $this->assertArrayHasKey('data', $result);
         $this->assertArrayHasKey('count', $result['data']);
