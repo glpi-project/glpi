@@ -115,7 +115,7 @@ class ReminderTranslation extends CommonDBChild
                     <button id="addtranslation{{ item.getID() ~ rand }}" class="btn btn-primary">{{ button_msg }}</button>
                 </div>
                 <div id="viewtranslation{{ item.getID() ~ rand }}" class="mb-3"></div>
-                <script>
+                <script nonce="{{ csp_nonce() }}">
                     function showTranslation{{ item.getID() ~ rand }}(translations_id) {
                         $.ajax({
                             url: CFG_GLPI.root_doc + '/ajax/viewsubitem.php',
@@ -231,7 +231,7 @@ TWIG, $twig_params);
         $obj   = new self();
         $found = $obj->find([
             'reminders_id'   => $item->getID(),
-            'language'           => $_SESSION['glpilanguage'],
+            'language'           => Session::getLanguage(),
         ]);
 
         if (

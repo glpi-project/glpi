@@ -34,6 +34,7 @@
 
 namespace Glpi\Tests;
 
+use AutoUpdateSystem;
 use Glpi\Inventory\Conf;
 use Glpi\Inventory\Converter;
 use Glpi\Inventory\Inventory;
@@ -93,9 +94,9 @@ class InventoryTestCase extends DbTestCase
                     ],
                 ],
             ]);
-            $this->assertSame(
+            $this->assertCount(
                 0,
-                count($logs),
+                $logs,
                 print_r(iterator_to_array($logs), true)
             );
         }
@@ -107,7 +108,7 @@ class InventoryTestCase extends DbTestCase
                 'LIMIT' => $nblogsnow,
                 'OFFSET' => $this->nblogs,
             ]);
-            $this->assertSame(0, count($logs));
+            $this->assertCount(0, $logs);
         }
 
         $files = new RecursiveIteratorIterator(
@@ -149,5 +150,14 @@ class InventoryTestCase extends DbTestCase
         $this->assertEmpty($inventory->getErrors());
 
         return $inventory;
+    }
+
+    protected function getOrCreateNativeInventorySource(): AutoUpdateSystem
+    {
+        $native_source = new AutoUpdateSystem();
+        if (!$native_source->getFromDBByCrit(['name' => AutoUpdateSystem::NATIVE_INVENTORY])) {
+            $native_source = $this->createItem(AutoUpdateSystem::class, ['name' => AutoUpdateSystem::NATIVE_INVENTORY]);
+        }
+        return $native_source;
     }
 }

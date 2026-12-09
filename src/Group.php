@@ -972,7 +972,7 @@ class Group extends CommonTreeDropdown
     {
         if ($enable_anonymization && Session::getCurrentInterface() === 'helpdesk' && ($anon = static::getAnonymizedName()) !== null) {
             // if anonymized name active, return only the anonymized name
-            return $anon;
+            return htmlescape($anon);
         }
 
         return $this->getLink($options);
@@ -1026,7 +1026,7 @@ class Group extends CommonTreeDropdown
     public static function updateLastGroupChange()
     {
         global $GLPI_CACHE;
-        $GLPI_CACHE->set('last_group_change', $_SESSION['glpi_currenttime']);
+        $GLPI_CACHE->set('last_group_change', Session::getCurrentTime());
         self::resetGroupsAncestorsCache();
 
         // Reload groups immediatly

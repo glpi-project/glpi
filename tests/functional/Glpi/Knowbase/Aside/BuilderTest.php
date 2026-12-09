@@ -355,9 +355,9 @@ final class BuilderTest extends DbTestCase
 
         $titles = $this->getAllTitles((new Builder())->buildUnfoldedTree());
 
-        $this->assertSame(
+        $this->assertCount(
             1,
-            count(array_keys($titles, 'zz cycle attached ' . __FUNCTION__, true)),
+            array_keys($titles, 'zz cycle attached ' . __FUNCTION__, true),
             'the article below the cycle renders once'
         );
         $this->assertContains('zz cycle node m ' . __FUNCTION__, $titles);

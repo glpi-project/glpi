@@ -33,6 +33,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\BadRequestHttpException;
+
 use function Safe\json_encode;
 
 header("Content-Type: application/json; charset=UTF-8");
@@ -50,6 +52,9 @@ if (!isset($_POST['itemtype']) || !isset($_POST['items_id']) || (int) $_POST['it
 
     if ($itemtype != Location::class) {
         $item = getItemForItemtype($itemtype);
+        if ($item === false) {
+            throw new BadRequestHttpException();
+        }
         $found = $item->getFromDB($items_id);
         if ($found && isset($item->fields['locations_id']) && (int) $item->fields['locations_id'] > 0) {
             $itemtype = Location::class;

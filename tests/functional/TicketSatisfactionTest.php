@@ -208,4 +208,20 @@ class TicketSatisfactionTest extends CommonITILSatisfactionTest
             'Child entity (local config) ticket should use its own 3 days duration'
         );
     }
+
+    public function testDisplaySatisfactionWithNonIntegerValue()
+    {
+        $this->login();
+
+        $root_entity_id = getItemByTypeName('Entity', '_test_root_entity', true);
+        $this->updateItem(Entity::class, $root_entity_id, ['inquest_max_rate' => 5]);
+
+        // An average rating is not an integer: it must not break the rendering
+        $html = TicketSatisfaction::displaySatisfaction(3.5, $root_entity_id);
+
+        $this->assertStringContainsString('3.5 / 5', $html);
+        // Rounded to the nearest whole star
+        $this->assertSame(4, substr_count($html, 'star-selectable star-selected'));
+        $this->assertSame(5, substr_count($html, 'ti star-selectable'));
+    }
 }

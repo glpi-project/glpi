@@ -33,6 +33,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\BadRequestHttpException;
+
 /**
  * Retrieve the knowledgebase links associated to a category
  * @since   9.2
@@ -52,6 +54,9 @@ if (isset($_POST["table"], $_POST["value"])) {
 
     if (isset($_POST['withlink'])) {
         $item = getItemForTable($_POST["table"]);
+        if ($item === null) {
+            throw new BadRequestHttpException();
+        }
         if (
             !Session::validateIDOR([
                 'itemtype'    => $item::class,

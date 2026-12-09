@@ -33,6 +33,10 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\BadRequestHttpException;
+use Glpi\ImpactLevel;
+use Glpi\Urgency;
+
 use function Safe\json_encode;
 
 Html::header_nocache();
@@ -42,13 +46,26 @@ if (
     && isset($_REQUEST["impact"])
 ) {
     // Read predefined templates fields
-    $predefined_fields  = array_key_exists('_predefined_fields', $_REQUEST) ? Toolbox::decodeArrayFromInput($_REQUEST["_predefined_fields"]) : [];
+    $predefined_fields = array_key_exists('_predefined_fields', $_REQUEST)
+        ? Toolbox::decodeArrayFromInput($_REQUEST["_predefined_fields"])
+        : [];
+
+    $urgency = Urgency::tryFrom((int) (
+        $_REQUEST["urgency"]
+        ?: $predefined_fields['urgency']
+        ?? Urgency::MEDIUM->value
+    ));
+    $impact  = ImpactLevel::tryFrom((int) (
+        $_REQUEST["impact"]
+        ?: $predefined_fields['impact']
+        ?? ImpactLevel::MEDIUM->value
+    ));
+    if ($urgency === null || $impact === null) {
+        throw new BadRequestHttpException();
+    }
 
     // Fallback to Form value -> Template values -> Medium
-    $priority = Ticket::computePriority(
-        (int) ($_REQUEST["urgency"] ?: $predefined_fields['urgency'] ?? 3) /* Medium */,
-        (int) ($_REQUEST["impact"] ?: $predefined_fields['impact'] ?? 3) /* Medium */
-    );
+    $priority = Ticket::computePriority($urgency->value, $impact->value);
 
     if (isset($_REQUEST['getJson'])) {
         header("Content-Type: application/json; charset=UTF-8");

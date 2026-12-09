@@ -1099,7 +1099,7 @@ class DBmysqlIteratorTest extends DbTestCase
         $it = $DB->request(['FROM' => 'glpi_configs', 'WHERE' => ['context' => 'core']]);
         $this->assertGreaterThan(100, $it->numrows());
         $this->assertGreaterThan(100, count($it));
-        $this->assertTrue($it->numrows() == count($it));
+        $this->assertEquals(count($it), $it->numrows());
     }
 
     public function testAlias()
@@ -1924,15 +1924,15 @@ class DBmysqlIteratorTest extends DbTestCase
         $mysqli_result->method('data_seek')->willReturn(true);
         $mysqli_stmt = $this->createMock(\mysqli_stmt::class);
         $mysqli_stmt->method('execute')->willReturn(true);
-        $mysqli_stmt->method('get_result')->willReturn($mysqli_result);
 
         $db = $this->getMockBuilder(\DBMysql::class)
-            ->onlyMethods(['connect', 'doQuery', 'numrows', 'prepare', 'executeStatement'])
+            ->onlyMethods(['connect', 'doQuery', 'numrows', 'prepare', 'executeStatement', 'getStatementResult'])
             ->getMock();
         $db->method('doQuery')->willReturn($mysqli_result);
         $db->method('numrows')->willReturn(1);
         $db->method('prepare')->willReturn($mysqli_stmt);
         $db->method('executeStatement')->willReturnCallback(static function (): void {});
+        $db->method('getStatementResult')->willReturn($mysqli_result);
 
         // Check result with active unsanitization
         $db->setMustUnsanitizeData(true);

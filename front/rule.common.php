@@ -53,6 +53,9 @@ if (isset($_POST["action"])) {
 } elseif (isset($_POST["reinit"]) || isset($_GET['reinit'])) {
     //reinitialize current rules
     $ruleclass = $rulecollection->getRuleClass();
+    if ($ruleclass === null) {
+        throw new LogicException(sprintf('No rule class found for collection `%s`.', $rulecollection::class));
+    }
     if ($ruleclass->initRules()) {
         Session::addMessageAfterRedirect(
             htmlescape(sprintf(

@@ -501,7 +501,7 @@ class ITILFollowup extends CommonDBChild
         }
 
         if (!isset($input['date'])) {
-            $input["date"] = $_SESSION["glpi_currenttime"];
+            $input["date"] = Session::getCurrentTime();
         }
         return $input;
     }
@@ -762,7 +762,7 @@ class ITILFollowup extends CommonDBChild
             $followup_condition = [
                 'OR' => [
                     'NEWTABLE.is_private'   => 0,
-                    'NEWTABLE.users_id'     => Session::getLoginUserID(),
+                    'NEWTABLE.users_id'     => (int) Session::getLoginUserID(),
                 ],
             ];
         }

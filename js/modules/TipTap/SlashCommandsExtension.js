@@ -34,20 +34,23 @@
 
 import { showVideoDialog } from '/js/modules/TipTap/VideoEmbedExtension.js';
 import { createEditorDialog, createDialogField, createDialogError } from '/js/modules/TipTap/EditorDialog.js';
+import { trackPosition } from '/js/modules/TipTap/TrackPosition.js';
+import { NOTICE_TYPES, getNoticeIconClass } from '/js/modules/TipTap/NoticeExtension.js';
 
 /**
  * Slash commands extension for Tiptap editor
  * Provides a Notion-like command menu triggered by typing "/"
  */
 
-const { Extension } = TiptapCore;
+const { Extension, findParentNodeClosestToPos } = TiptapCore;
 
 /**
  * Show the Insert/Edit Image dialog (Source, Alt, Width, Height)
  * @param {object} editor - TipTap editor instance
  * @param {object|null} existing_attrs - Existing image attributes for editing (null for new)
+ * @param {number|null} pos - Position of the edited image (null to insert a new one)
  */
-function showImageDialog(editor, existing_attrs = null) {
+function showImageDialog(editor, existing_attrs = null, pos = null) {
     const uid = Math.random().toString(36).slice(2, 9);
 
     const source_group = createDialogField(__('Source'), 'text', `image-src-${uid}`, existing_attrs?.src || '');
@@ -60,6 +63,13 @@ function showImageDialog(editor, existing_attrs = null) {
     const height_group = createDialogField(__('Height'), 'number', `image-height-${uid}`, existing_attrs?.height || '');
     const width_input = width_group.querySelector('input');
     const height_input = height_group.querySelector('input');
+
+    // Same minimum as a drag with the handles.
+    const resize = editor.extensionManager.extensions.find((ext) => ext.name === 'image')?.options.resize;
+    const min_width = resize?.minWidth ?? 1;
+    const min_height = resize?.minHeight ?? 1;
+    width_input.min = String(min_width);
+    height_input.min = String(min_height);
 
     const lock_btn = document.createElement('button');
     lock_btn.type = 'button';
@@ -82,20 +92,31 @@ function showImageDialog(editor, existing_attrs = null) {
     size_row.appendChild(lock_btn);
     size_row.appendChild(height_group);
 
-    // Ratio tracking
-    let aspect_ratio = null;
-    src_input.addEventListener('change', () => {
-        // Try to load image to get natural dimensions
+    // The stored size gives a ratio before the image loads, or if it never loads.
+    let aspect_ratio = existing_attrs?.width && existing_attrs?.height
+        ? existing_attrs.width / existing_attrs.height
+        : null;
+    const loadNaturalSize = () => {
         const img = new Image();
+        const requested_src = src_input.value;
         img.onload = () => {
-            if (!width_input.value && !height_input.value) {
+            // A load that ends after a source change must not give the old ratio.
+            if (requested_src !== src_input.value) {
+                return;
+            }
+            // An edited image without a size must stay responsive.
+            if (pos === null && !width_input.value && !height_input.value) {
                 width_input.value = img.naturalWidth;
                 height_input.value = img.naturalHeight;
             }
             aspect_ratio = img.naturalWidth / img.naturalHeight;
         };
-        img.src = src_input.value;
-    });
+        img.src = requested_src;
+    };
+    src_input.addEventListener('change', loadNaturalSize);
+    if (src_input.value) {
+        loadNaturalSize();
+    }
 
     width_input.addEventListener('input', () => {
         if (ratio_locked && aspect_ratio && width_input.value) {
@@ -109,11 +130,17 @@ function showImageDialog(editor, existing_attrs = null) {
     });
 
     const error = createDialogError(src_input, `image-error-${uid}`);
+    const width_error = createDialogError(width_input, `image-width-error-${uid}`);
+    const height_error = createDialogError(height_input, `image-height-error-${uid}`);
+
+    // An upload that ends while the dialog is open can move or remove the edited image.
+    const edited = pos === null ? null : trackPosition(editor, pos);
 
     const { body } = createEditorDialog({
         editor,
         title: __('Insert/Edit Image'),
         confirmLabel: __('Save'),
+        onClose: () => edited?.stop(),
         onConfirm: ({ close }) => {
             const src = src_input.value.trim();
             if (!src) {
@@ -122,19 +149,32 @@ function showImageDialog(editor, existing_attrs = null) {
                 return;
             }
 
-            const attrs = { src };
-            const alt = alt_input.value.trim();
-            if (alt) {
-                attrs.alt = alt;
+            const width = width_input.value ? parseInt(width_input.value, 10) : null;
+            const height = height_input.value ? parseInt(height_input.value, 10) : null;
+            if (width !== null && !(width >= min_width)) {
+                width_error.show(__('The minimum value is %s.').replace('%s', min_width));
+                width_input.focus();
+                return;
             }
-            if (width_input.value) {
-                attrs.width = parseInt(width_input.value, 10);
-            }
-            if (height_input.value) {
-                attrs.height = parseInt(height_input.value, 10);
+            if (height !== null && !(height >= min_height)) {
+                height_error.show(__('The minimum value is %s.').replace('%s', min_height));
+                height_input.focus();
+                return;
             }
 
-            editor.chain().focus().setImage(attrs).run();
+            // Explicit nulls so that a cleared field removes the attribute of an edited image.
+            const attrs = {
+                src,
+                alt: alt_input.value.trim() || null,
+                width,
+                height,
+            };
+
+            if (edited === null) {
+                editor.chain().focus().setImage(attrs).run();
+            } else if (!edited.deleted && editor.state.doc.nodeAt(edited.pos)?.type.name === 'image') {
+                editor.chain().focus().setNodeSelection(edited.pos).updateAttributes('image', attrs).run();
+            }
             close();
         },
     });
@@ -143,64 +183,94 @@ function showImageDialog(editor, existing_attrs = null) {
     body.appendChild(error.element);
     body.appendChild(alt_group);
     body.appendChild(size_row);
+    body.appendChild(width_error.element);
+    body.appendChild(height_error.element);
 
-    src_input.focus();
+    (pos === null ? src_input : width_input).focus();
 }
 
 /**
- * Available slash commands
+ * Available slash commands, in display order; a separator is shown between groups.
  * Each command receives (editor, range) and must delete the range in the same chain
  * Uses insertContent to INSERT new blocks rather than transforming existing content
+ * `node` is the type of the inserted node, checked against the schema inside a notice.
  */
 const SLASH_COMMANDS = [
     {
         title: __('Heading 1'),
         icon: 'ti ti-h-1',
+        group: 'text',
+        node: 'heading',
         command: (editor, range) => editor.chain().focus().deleteRange(range).insertContent({ type: 'heading', attrs: { level: 1 } }).run(),
     },
     {
         title: __('Heading 2'),
         icon: 'ti ti-h-2',
+        group: 'text',
+        node: 'heading',
         command: (editor, range) => editor.chain().focus().deleteRange(range).insertContent({ type: 'heading', attrs: { level: 2 } }).run(),
     },
     {
         title: __('Heading 3'),
         icon: 'ti ti-h-3',
+        group: 'text',
+        node: 'heading',
         command: (editor, range) => editor.chain().focus().deleteRange(range).insertContent({ type: 'heading', attrs: { level: 3 } }).run(),
     },
     {
         title: __('Bullet List'),
         icon: 'ti ti-list',
+        group: 'lists',
+        node: 'bulletList',
         command: (editor, range) => editor.chain().focus().deleteRange(range).insertContent({ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }).run(),
     },
     {
         title: __('Numbered List'),
         icon: 'ti ti-list-numbers',
+        group: 'lists',
+        node: 'orderedList',
         command: (editor, range) => editor.chain().focus().deleteRange(range).insertContent({ type: 'orderedList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }).run(),
     },
     {
         title: __('Quote'),
         icon: 'ti ti-blockquote',
+        group: 'blocks',
+        node: 'blockquote',
         command: (editor, range) => editor.chain().focus().deleteRange(range).insertContent({ type: 'blockquote', content: [{ type: 'paragraph' }] }).run(),
     },
     {
         title: __('Code Block'),
         icon: 'ti ti-code',
+        group: 'blocks',
+        node: 'codeBlock',
         command: (editor, range) => editor.chain().focus().deleteRange(range).insertContent({ type: 'codeBlock' }).run(),
     },
     {
         title: __('Table'),
         icon: 'ti ti-table',
+        group: 'blocks',
+        node: 'table',
         command: (editor, range) => editor.chain().focus().deleteRange(range).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
     },
     {
         title: __('Divider'),
         icon: 'ti ti-minus',
+        group: 'blocks',
+        node: 'horizontalRule',
         command: (editor, range) => editor.chain().focus().deleteRange(range).insertContent({ type: 'horizontalRule' }).run(),
     },
+    ...Object.entries(NOTICE_TYPES).map(([type, { label }]) => ({
+        title: label,
+        icon: `${getNoticeIconClass(type)} text-${type}`,
+        group: 'notices',
+        node: 'notice',
+        command: (editor, range) => editor.chain().focus().deleteRange(range).setNotice(type).run(),
+    })),
     {
         title: __('Image'),
         icon: 'ti ti-photo',
+        group: 'media',
+        node: 'image',
         command: (editor, range) => {
             editor.chain().focus().deleteRange(range).run();
             showImageDialog(editor);
@@ -209,6 +279,8 @@ const SLASH_COMMANDS = [
     {
         title: __('Video'),
         icon: 'ti ti-video',
+        group: 'media',
+        node: 'videoEmbed',
         command: (editor, range) => {
             editor.chain().focus().deleteRange(range).run();
             showVideoDialog(editor);
@@ -236,6 +308,14 @@ function createSlashMenu(items, selectedIndex, onSelect) {
     }
 
     items.forEach((item, index) => {
+        // Separators are not `.slash-menu-item`, so keyboard indexes stay aligned with `items`.
+        if (index > 0 && item.group !== items[index - 1].group) {
+            const separator = document.createElement('div');
+            separator.classList.add('slash-menu-separator');
+            separator.setAttribute('role', 'separator');
+            menu.appendChild(separator);
+        }
+
         const button = document.createElement('button');
         button.type = 'button';
         button.classList.add('slash-menu-item');
@@ -271,19 +351,17 @@ const SlashCommands = Extension.create({
                 allowSpaces: false,
                 startOfLine: false,
                 // Block the menu inside table cells to avoid nested tables/blocks.
-                allow: ({ state, range }) => {
-                    const $from = state.doc.resolve(range.from);
-                    for (let depth = $from.depth; depth > 0; depth--) {
-                        if ($from.node(depth).type.name === 'table') {
-                            return false;
-                        }
-                    }
-                    return true;
-                },
-                items: ({ query }) => {
+                allow: ({ state, range }) => !findParentNodeClosestToPos(
+                    state.doc.resolve(range.from),
+                    (node) => node.type.name === 'table'
+                ),
+                items: ({ query, editor }) => {
                     const lowerQuery = query.toLowerCase();
+                    const { schema } = editor;
+                    const notice_match = editor.isActive('notice') ? schema.nodes.notice.contentMatch : null;
                     return SLASH_COMMANDS.filter((item) =>
-                        item.title.toLowerCase().includes(lowerQuery)
+                        (notice_match === null || notice_match.matchType(schema.nodes[item.node]) !== null)
+                        && item.title.toLowerCase().includes(lowerQuery)
                     );
                 },
                 render: () => {
@@ -467,4 +545,4 @@ const SlashCommands = Extension.create({
     },
 });
 
-export { SlashCommands };
+export { SlashCommands, showImageDialog };

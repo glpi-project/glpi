@@ -389,7 +389,7 @@ class AuthLDAP extends CommonDBTM
                         if (isset($input["ldap_import_entities"][$id])) {
                             $entity = (int) $input["ldap_import_entities"][$id];
                         } else {
-                            $entity = $_SESSION["glpiactive_entity"];
+                            $entity = Session::getActiveEntity();
                         }
                         // Is recursive is in the main form and thus, don't pass through
                         // zero_on_empty mechanism inside massive action form ...
@@ -575,7 +575,7 @@ TWIG, $twig_params);
 TWIG, ['msg' => _x('button', 'Test')]);
             // language=Twig
             echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
-                <script type="module">
+                <script nonce="{{ csp_nonce() }}" type="module">
                     $('button[name="test_ldap_replicate"]').on('click', (e) => {
                         const replicate_id = $(e.target).closest('tr').data('id');
                         $(e.target).prepend(`<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>`);
@@ -2606,6 +2606,8 @@ TWIG, $twig_params);
      * @param bool $display display message information on redirect (false by default)
      * @param bool $batch_mode True when called from a loop importing/syncing many users
      *                         (massive action or CLI sync), enabling the per-group query cache.
+     * @param bool $refused    Set to true when the user has been found in the directory
+     *                         but GLPI refused to add or update it.
      *
      * @return array|bool  with state, else false
      * @throws SodiumException
@@ -2615,9 +2617,12 @@ TWIG, $twig_params);
         $action,
         $ldap_server,
         $display = false,
-        bool $batch_mode = false
+        bool $batch_mode = false,
+        bool &$refused = false
     ) {
         global $DB;
+
+        $refused = false;
 
         $config_ldap = new self();
         $res         = $config_ldap->getFromDB($ldap_server);
@@ -2705,7 +2710,7 @@ TWIG, $twig_params);
 
                         // Add the auth method
                         // Force date sync
-                        $user->fields["date_sync"] = $_SESSION["glpi_currenttime"];
+                        $user->fields["date_sync"] = Session::getCurrentTime();
                         $user->fields['is_deleted_ldap'] = 0;
 
                         //Save information in database !
@@ -2723,7 +2728,12 @@ TWIG, $twig_params);
                                 $input['add'] = 1;
                             }
 
-                            $user->fields["id"] = $user->add($input);
+                            $new_id = $user->add($input);
+                            if ($new_id === false) {
+                                $refused = true;
+                                return false;
+                            }
+                            $user->fields["id"] = $new_id;
                             return ['action' => self::USER_IMPORTED,
                                 'id'     => $user->fields["id"],
                             ];
@@ -2738,7 +2748,10 @@ TWIG, $twig_params);
                         if ($display) {
                             $input['update'] = 1;
                         }
-                        $user->update($input);
+                        if (!$user->update($input)) {
+                            $refused = true;
+                            return false;
+                        }
                         return ['action' => self::USER_SYNCHRONIZED,
                             'id'     => $input['id'],
                         ];
@@ -2881,28 +2894,48 @@ TWIG, $twig_params);
         $ldapuri = self::buildUri($host, (int) $port);
 
         if (!empty($tls_certfile)) {
-            if (!Filesystem::isFilepathSafe($tls_certfile)) {
-                trigger_error("TLS certificate path is not safe.", E_USER_WARNING);
-            } elseif (!file_exists($tls_certfile)) {
-                trigger_error("TLS certificate path is not valid.", E_USER_WARNING);
+            if (
+                !Filesystem::isFilepathSafe($tls_certfile)
+                || !is_file($tls_certfile)
+                || !is_readable($tls_certfile)
+            ) {
+                trigger_error("TLS certificate path is incorrect.", E_USER_WARNING);
+                // Unsecure connection, do not try to authenticate.
+                return false;
             } else {
                 try {
                     @ldap_set_option(null, LDAP_OPT_X_TLS_CERTFILE, $tls_certfile);
                 } catch (LdapException $e) {
-                    trigger_error("Unable to set LDAP option `LDAP_OPT_X_TLS_CERTFILE`", E_USER_WARNING);
+                    global $PHPLOGGER;
+                    $PHPLOGGER->error(
+                        'Unable to set LDAP option `LDAP_OPT_X_TLS_CERTFILE`.',
+                        ['exception' => $e]
+                    );
+                    // Unsecure connection, do not try to authenticate.
+                    return false;
                 }
             }
         }
         if (!empty($tls_keyfile)) {
-            if (!Filesystem::isFilepathSafe($tls_keyfile)) {
-                trigger_error("TLS key file path is not safe.", E_USER_WARNING);
-            } elseif (!file_exists($tls_keyfile)) {
-                trigger_error("TLS key file path is not valid.", E_USER_WARNING);
+            if (
+                !Filesystem::isFilepathSafe($tls_keyfile)
+                || !is_file($tls_keyfile)
+                || !is_readable($tls_keyfile)
+            ) {
+                trigger_error("TLS key file path is incorrect.", E_USER_WARNING);
+                // Unsecure connection, do not try to authenticate.
+                return false;
             } else {
                 try {
                     @ldap_set_option(null, LDAP_OPT_X_TLS_KEYFILE, $tls_keyfile);
                 } catch (LdapException $e) {
-                    trigger_error("Unable to set LDAP option `LDAP_OPT_X_TLS_KEYFILE`", E_USER_WARNING);
+                    global $PHPLOGGER;
+                    $PHPLOGGER->error(
+                        'Unable to set LDAP option `LDAP_OPT_X_TLS_KEYFILE`.',
+                        ['exception' => $e]
+                    );
+                    // Unsecure connection, do not try to authenticate.
+                    return false;
                 }
             }
         }
@@ -3183,9 +3216,15 @@ TWIG, $twig_params);
                     //we're looking for a user login
                     $params['identifier_field']   = $ldap_method['login_field'];
                     $params['user_field']         = 'name';
-                    $result = self::ldapImportUserByServerId($params, 0, $ldap_method["id"], true);
+                    $refused = false;
+                    $result = self::ldapImportUserByServerId($params, 0, $ldap_method["id"], true, false, $refused);
                     if ($result !== false) {
                         return $result;
+                    }
+                    if ($refused) {
+                        // The user exists in this directory but has been refused,
+                        // the reason has already been displayed.
+                        return false;
                     }
                 }
             }
@@ -3567,7 +3606,7 @@ TWIG, $twig_params);
             if (!isset($_REQUEST['authldaps_id']) || (int) $_REQUEST['authldaps_id'] <= 0) {
                 // Use default from the current entity or global default
                 $entity = new Entity();
-                $entity->getFromDB($_SESSION['glpiactive_entity']);
+                $entity->getFromDB(Session::getActiveEntity());
                 $_REQUEST['authldaps_id'] = $entity->fields['authldaps_id'];
                 if ((int) $_REQUEST['authldaps_id'] <= 0) {
                     $defaultAuth = Auth::getDefaultAuth();
@@ -3605,7 +3644,7 @@ TWIG, $twig_params);
 
         $_REQUEST['mode'] = (int) ($_REQUEST['mode'] ?? self::ACTION_IMPORT);
 
-        $_REQUEST['entities_id'] ??= $_SESSION['glpiactive_entity'];
+        $_REQUEST['entities_id'] ??= Session::getActiveEntity();
 
         unset($_REQUEST['entity_filter']); //Not meant to be set from request; this is calculated later
 
@@ -3907,7 +3946,9 @@ TWIG, $twig_params);
             $input["rootdn_passwd"] = (new GLPIKey())->encrypt($input["rootdn_passwd"]);
         }
 
-        $this->checkFilesExist($input);
+        if (!$this->checkFilesExist($input)) {
+            return false;
+        }
 
         return $input;
     }
@@ -4403,7 +4444,11 @@ TWIG, $twig_params);
         if (
             isset($input['tls_certfile'])
             && $input['tls_certfile'] !== ''
-            && (!Filesystem::isFilepathSafe($input['tls_certfile']) || !file_exists($input['tls_certfile']))
+            && (
+                !Filesystem::isFilepathSafe($input['tls_certfile'])
+                || !is_file($input['tls_certfile'])
+                || !is_readable($input['tls_certfile'])
+            )
         ) {
             Session::addMessageAfterRedirect(
                 __s('TLS certificate path is incorrect'),
@@ -4416,7 +4461,11 @@ TWIG, $twig_params);
         if (
             isset($input['tls_keyfile'])
             && $input['tls_keyfile'] !== ''
-            && (!Filesystem::isFilepathSafe($input['tls_keyfile']) || !file_exists($input['tls_keyfile']))
+            && (
+                !Filesystem::isFilepathSafe($input['tls_keyfile'])
+                || !is_file($input['tls_keyfile'])
+                || !is_readable($input['tls_keyfile'])
+            )
         ) {
             Session::addMessageAfterRedirect(
                 __s('TLS key file path is incorrect'),

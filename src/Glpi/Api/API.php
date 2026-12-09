@@ -348,7 +348,7 @@ abstract class API
             unset($_REQUEST['user_token']);
 
             $auth = new Auth();
-            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '');
+            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '', (bool) $CFG_GLPI['refuse_password_login_for_2fa_users']);
             $error_code    = 'ERROR_GLPI_LOGIN';
             $error_msg     = implode(' ', $auth->getErrors());
         }
@@ -505,12 +505,12 @@ abstract class API
     protected function getActiveEntities()
     {
         $actives_entities = [];
-        foreach (array_values($_SESSION['glpiactiveentities']) as $active_entity) {
+        foreach (array_values(Session::getActiveEntities()) as $active_entity) {
             $actives_entities[] = ['id' => $active_entity];
         }
 
         return ["active_entity" => [
-            "id"                      => $_SESSION['glpiactive_entity'],
+            "id"                      => Session::getActiveEntity(),
             "active_entity_recursive" => $_SESSION['glpiactive_entity_recursive'],
             "active_entities"         => $actives_entities,
         ],
@@ -1930,7 +1930,7 @@ abstract class API
                 } else {
                     // add missing entity
                     if (!isset($object['entities_id'])) {
-                        $object['entities_id'] = $_SESSION['glpiactive_entity'];
+                        $object['entities_id'] = Session::getActiveEntity();
                     }
 
                     // add an entry to match gui post (which contains submit button)
@@ -2271,7 +2271,7 @@ abstract class API
             $this->returnError(__("email parameter missing"));
         }
 
-        if (isset($_SESSION['glpiID'])) {
+        if (Session::isAuthenticated()) {
             $this->returnError(__("A session is active"));
         }
 
@@ -2429,7 +2429,7 @@ abstract class API
         if (
             $this->parameters['session_token'] != $current
             && !empty($current)
-            || !isset($_SESSION['glpiID'])
+            || !Session::isAuthenticated()
         ) {
             $this->messageSessionError();
         }
@@ -2537,7 +2537,7 @@ abstract class API
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             <div class='documentation'>{{ md|raw }}</div>
-            <script type="module">
+            <script nonce="{{ csp_nonce() }}" type="module">
                 import('/js/modules/Monaco/MonacoEditor.js').then(() => {
                     const lang_elements = $('code[class^="language-"]');
                     lang_elements.each((index, element) => {
@@ -2591,7 +2591,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
             if (is_array($value)) {
                 $value = self::parseDropdowns($value, $params);
             }
-            if (is_integer($key)) {
+            if (is_int($key)) {
                 continue;
             }
             if (isForeignKeyField($key)) {
@@ -2614,7 +2614,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
                 }
 
                 if (
-                    is_integer($value)
+                    is_int($value)
                     && ($value > 0 || ($key === 'entities_id' && $value >= 0))
                 ) {
                     $tablename = getTableNameForForeignKeyField($key);

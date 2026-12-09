@@ -394,9 +394,9 @@ class InventoryTest extends InventoryTestCase
         ];
 
         foreach ($expecteds as $type => $count) {
-            $this->assertSame(
+            $this->assertCount(
                 $count,
-                count($components[$type]),
+                $components[$type],
                 sprintf(
                     'Expected %1$s %2$s, got %3$s',
                     $count,
@@ -2149,9 +2149,9 @@ class InventoryTest extends InventoryTestCase
         ];
 
         foreach ($expecteds as $type => $count) {
-            $this->assertSame(
+            $this->assertCount(
                 $count,
-                count($components[$type]),
+                $components[$type],
                 sprintf(
                     'Expected %1$s %2$s, got %3$s of them',
                     $count,
@@ -2399,9 +2399,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
                     'itemtype'           => 'NetworkEquipment',
                 ],
             ]);
-            $this->assertSame(
+            $this->assertCount(
                 $expected_count,
-                count($ports_iterator),
+                $ports_iterator,
                 sprintf(
                     '%s ports found on %s, %s expected',
                     count($ports_iterator),
@@ -2572,9 +2572,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
             ];
 
             foreach ($expecteds as $type => $count) {
-                $this->assertSame(
+                $this->assertCount(
                     $count,
-                    count($components[$type]),
+                    $components[$type],
                     sprintf(
                         'Expected %1$s %2$s, got %3$s of them',
                         $count,
@@ -2631,9 +2631,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
                 ],
             ]);
 
-            $this->assertSame(
+            $this->assertCount(
                 $stacks[$stack_id]['connections'],
-                count($connections),
+                $connections,
                 sprintf(
                     '%s connections found on stack %s, %s expected',
                     count($connections),
@@ -3010,9 +3010,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
                     'itemtype'           => 'NetworkEquipment',
                 ],
             ]);
-            $this->assertSame(
+            $this->assertCount(
                 $expected_count,
-                count($ports_iterator),
+                $ports_iterator,
                 sprintf(
                     '%s ports found on %s, %s expected',
                     count($ports_iterator),
@@ -3155,9 +3155,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
             ];
 
             foreach ($expecteds as $type => $count) {
-                $this->assertSame(
+                $this->assertCount(
                     $count,
-                    count($components[$type]),
+                    $components[$type],
                     sprintf(
                         'Expected %1$s %2$s, got %3$s of them',
                         $count,
@@ -3701,9 +3701,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
                     'itemtype'           => 'NetworkEquipment',
                 ],
             ]);
-            $this->assertSame(
+            $this->assertCount(
                 $expected_count,
-                count($ports_iterator),
+                $ports_iterator,
                 sprintf(
                     '%s ports found on %s, %s expected',
                     count($ports_iterator),
@@ -3850,9 +3850,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
             ];
 
             foreach ($expecteds as $type => $count) {
-                $this->assertSame(
+                $this->assertCount(
                     $count,
-                    count($components[$type]),
+                    $components[$type],
                     sprintf(
                         'Expected %1$s %2$s, got %3$s of them',
                         $count,
@@ -4220,9 +4220,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
         ];
 
         foreach ($expecteds as $type => $count) {
-            $this->assertSame(
+            $this->assertCount(
                 $count,
-                count($components[$type]),
+                $components[$type],
                 sprintf(
                     'Expected %1$s %2$s, got %3$s of them',
                     $count,
@@ -9990,5 +9990,54 @@ JSON;
         $inventory = $this->doInventory($xml_source, true);
         $agent = $inventory->getAgent();
         $this->assertSame('', $agent->fields['tag']);
+    }
+
+    public static function updateSourceOfExistingNetworkAssetProvider(): iterable
+    {
+        foreach (
+            [
+                'printer'           => [\Printer::class, 'printer_1.json', 'PHCVN191TG'],
+                'network equipment' => [\NetworkEquipment::class, 'networkequipment_1.json', 'SSI1912014B'],
+            ] as $label => [$itemtype, $fixture, $serial]
+        ) {
+            yield "$label created manually without update source" => [$itemtype, $fixture, $serial, null];
+            yield "$label created manually with another update source" => [$itemtype, $fixture, $serial, 'Manual source'];
+        }
+    }
+
+    #[DataProvider('updateSourceOfExistingNetworkAssetProvider')]
+    public function testNetworkInventoryUpdateSourceOfExistingAsset(
+        string $itemtype,
+        string $fixture,
+        string $serial,
+        ?string $initial_source
+    ): void {
+        $native_source = $this->getOrCreateNativeInventorySource();
+
+        $initial_source_id = 0;
+        if ($initial_source !== null) {
+            $initial_source_id = $this->createItem(\AutoUpdateSystem::class, ['name' => $initial_source])->getID();
+        }
+
+        //asset created manually, then matched by the network inventory on its serial number
+        $asset = $this->createItem($itemtype, [
+            'name'                 => 'manual asset 47633',
+            'serial'               => $serial,
+            'entities_id'          => 0,
+            'autoupdatesystems_id' => $initial_source_id,
+        ]);
+
+        $inventory = $this->doInventory(json_decode(file_get_contents(self::INV_FIXTURES . $fixture)));
+
+        $this->assertInstanceOf($itemtype, $inventory->getItem());
+        $this->assertSame($asset->getID(), $inventory->getItem()->getID());
+
+        $this->assertTrue($asset->getFromDB($asset->getID()));
+        $this->assertSame(1, $asset->fields['is_dynamic']);
+        $this->assertSame(
+            $native_source->getID(),
+            $asset->fields['autoupdatesystems_id'],
+            'Update source of the inventoried asset has not been set to "GLPI Native Inventory"'
+        );
     }
 }

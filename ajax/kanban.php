@@ -65,6 +65,9 @@ if (isset($_REQUEST['itemtype'])) {
     }
     $itemtype = $_REQUEST['itemtype'];
     $item = getItemForItemtype($itemtype);
+    if ($item === false) {
+        throw new BadRequestHttpException();
+    }
 }
 
 if (isset($_REQUEST['items_id'])) {
@@ -126,6 +129,9 @@ $checkParams = static function ($required) {
 
 // Action Processing
 if (($_POST['action'] ?? null) === 'update') {
+    if ($item === null) {
+        throw new BadRequestHttpException("Missing itemtype parameter");
+    }
     $checkParams(['column_field', 'column_value']);
     // Update project or task based on changes made in the Kanban
     $item->update([
@@ -176,6 +182,9 @@ if (($_POST['action'] ?? null) === 'update') {
 } elseif (($_POST['action'] ?? null) === 'move_item') {
     $checkParams(['card', 'column', 'position', 'kanban']);
     $kanban = getItemForItemtype($_POST['kanban']['itemtype']);
+    if ($kanban === false) {
+        throw new BadRequestHttpException();
+    }
     $can_move = false;
     if (method_exists($kanban, 'canOrderKanbanCard')) {
         $can_move = $kanban->canOrderKanbanCard($_POST['kanban']['items_id']);
@@ -235,6 +244,9 @@ if (($_POST['action'] ?? null) === 'update') {
     $checkParams(['column_field', 'items_id', 'column_name']);
     $column_field = $_POST['column_field'];
     $column_item = getItemForForeignKeyField($column_field);
+    if ($column_item === null) {
+        throw new BadRequestHttpException();
+    }
     if (!$column_item::canCreate() || !$column_item::canView()) {
         // Missing rights
         throw new AccessDeniedHttpException();
@@ -260,7 +272,7 @@ if (($_POST['action'] ?? null) === 'update') {
     header("Content-Type: application/json; charset=UTF-8", true);
     $response = [
         'state'     => Item_Kanban::loadStateForItem($_REQUEST['itemtype'], $_REQUEST['items_id'], $_REQUEST['last_load']),
-        'timestamp' => $_SESSION['glpi_currenttime'],
+        'timestamp' => Session::getCurrentTime(),
     ];
     echo json_encode($response, JSON_FORCE_OBJECT);
 } elseif ($_REQUEST['action'] === 'clear_column_state') {
@@ -282,6 +294,9 @@ if (($_POST['action'] ?? null) === 'update') {
     $column = $itemtype::getKanbanColumns($_REQUEST['items_id'], $_REQUEST['column_field'], [$_REQUEST['column_id']]);
     echo json_encode($column, JSON_FORCE_OBJECT);
 } elseif (($_POST['action'] ?? null) === 'delete_item') {
+    if ($item === null) {
+        throw new BadRequestHttpException("Missing itemtype parameter");
+    }
     $checkParams(['items_id']);
     $item->getFromDB($_POST['items_id']);
     // Check if the item can be trashed and if the request isn't forcing deletion (purge)
@@ -297,6 +312,9 @@ if (($_POST['action'] ?? null) === 'update') {
         throw new AccessDeniedHttpException();
     }
 } elseif (($_POST['action'] ?? null) === 'restore_item') {
+    if ($item === null) {
+        throw new BadRequestHttpException("Missing itemtype parameter");
+    }
     $checkParams(['items_id']);
     $item->getFromDB($_POST['items_id']);
     // Check if the item can be restored

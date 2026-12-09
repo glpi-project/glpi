@@ -49,19 +49,21 @@ $rssfeed = new RSSFeed();
 if (isset($_POST["add"])) {
     $rssfeed->check(-1, CREATE, $_POST);
 
-    $newID = $rssfeed->add($_POST);
-    Event::log(
-        $newID,
-        "rssfeed",
-        4,
-        "tools",
-        sprintf(
-            __('%1$s adds the item %2$s'),
-            $_SESSION["glpiname"],
-            $rssfeed->fields["name"]
-        )
-    );
-    Html::redirect($rssfeed->getFormURLWithID($newID));
+    if ($newID = $rssfeed->add($_POST)) {
+        Event::log(
+            $newID,
+            "rssfeed",
+            4,
+            "tools",
+            sprintf(
+                __('%1$s adds the item %2$s'),
+                $_SESSION["glpiname"],
+                $rssfeed->fields["name"]
+            )
+        );
+        Html::redirect($rssfeed->getFormURLWithID($newID));
+    }
+    Html::back();
 } elseif (isset($_POST["purge"])) {
     $rssfeed->check($_POST["id"], PURGE);
     $rssfeed->delete($_POST, true);

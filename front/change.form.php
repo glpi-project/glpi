@@ -54,20 +54,20 @@ if (isset($_POST["add"])) {
     $change->check(-1, CREATE, $_POST);
 
     $_POST = $change->enforceReadonlyFields($_POST, true);
-    $newID = $change->add($_POST);
-    Event::log(
-        $newID,
-        "change",
-        4,
-        "maintain",
-        //TRANS: %1$s is the user login, %2$s is the name of the item
-        sprintf(__('%1$s adds the item %2$s'), $_SESSION["glpiname"], $_POST["name"])
-    );
-    if ($_SESSION['glpibackcreated']) {
-        Html::redirect($change->getLinkURL());
-    } else {
-        Html::back();
+    if ($newID = $change->add($_POST)) {
+        Event::log(
+            $newID,
+            "change",
+            4,
+            "maintain",
+            //TRANS: %1$s is the user login, %2$s is the name of the item
+            sprintf(__('%1$s adds the item %2$s'), $_SESSION["glpiname"], $_POST["name"])
+        );
+        if ($_SESSION['glpibackcreated']) {
+            Html::redirect($change->getLinkURL());
+        }
     }
+    Html::back();
 } elseif (isset($_POST["delete"])) {
     $change->check($_POST["id"], DELETE);
 

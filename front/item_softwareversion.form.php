@@ -63,11 +63,13 @@ if (isset($_POST['add'])) {
             );
         }
     } else {
-        $message = null;
         if (!isset($_POST['softwares_id']) || !$_POST['softwares_id']) {
             $message = __s('Please select a software!');
         } elseif (!isset($_POST['softwareversions_id']) || !$_POST['softwareversions_id']) {
             $message = __s('Please select a version!');
+        } else {
+            // Missing target item: malformed request
+            throw new BadRequestHttpException();
         }
 
         Session::addMessageAfterRedirect($message, true, ERROR);

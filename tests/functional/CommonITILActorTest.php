@@ -177,7 +177,7 @@ class CommonITILActorTest extends DbTestCase
         $this->assertEquals(1, countElementsInTable(Log::getTable(), $criteria));
 
         $history = Log::getHistoryData($obj, 0, 0, ['itemtype_link' => $actor::class]);
-        $this->assertEquals(1, count($history));
+        $this->assertCount(1, $history);
         $this->assertArrayHasKey('change', $history[0]);
 
         $this->assertStringContainsString($expected_text, $history[0]['change']);

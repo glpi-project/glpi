@@ -97,6 +97,14 @@ class Entity extends CommonTreeDropdown implements
     public const ANONYMIZE_USE_NICKNAME_USER   = 4;
     /** @var int Replace the group's name with a generic name */
     public const ANONYMIZE_USE_GENERIC_GROUP   = 5;
+
+    // Possible values for "unread_items_mode" setting
+    /** @var int Unread items are not tracked */
+    public const UNREAD_ITEMS_DISABLED         = 0;
+    /** @var int One unread item per user for the configured actor types */
+    public const UNREAD_ITEMS_PER_USER         = 1;
+    /** @var int One unread item shared by all users */
+    public const UNREAD_ITEMS_GLOBAL           = 2;
     /** @var int Maximum number of days that can be configured for survey validity */
     public const MAX_INQUEST_DURATION_DAYS = 180;
 
@@ -187,6 +195,7 @@ class Entity extends CommonTreeDropdown implements
             'custom_helpdesk_home_scene_left', 'custom_helpdesk_home_scene_right',
             'custom_helpdesk_home_title', 'enable_helpdesk_home_search_bar', 'enable_helpdesk_service_catalog',
             'expand_service_catalog', 'service_catalog_default_sort_strategy',
+            'unread_items_mode', 'unread_items_actor_types',
         ],
         // Configuration
         'config' => ['enable_custom_css', 'custom_css_code'],
@@ -423,8 +432,9 @@ class Entity extends CommonTreeDropdown implements
         }
 
         $input = $this->handleConfigStrategyFields($input);
+        $input = $this->handleUnreadItemsFields($input);
 
-        $input['max_closedate'] = $_SESSION["glpi_currenttime"];
+        $input['max_closedate'] = Session::getCurrentTime();
 
         if (
             empty($input['latitude']) && empty($input['longitude']) && empty($input['altitude'])
@@ -464,6 +474,7 @@ class Entity extends CommonTreeDropdown implements
         }
 
         $input = $this->handleConfigStrategyFields($input);
+        $input = $this->handleUnreadItemsFields($input);
         $input = $this->handleSatisfactionSurveyConfigOnUpdate($input);
 
         if (array_key_exists('custom_css_code', $input) && $input['custom_css_code'] === null) {
@@ -638,7 +649,7 @@ class Entity extends CommonTreeDropdown implements
                     && $input[$config_key] != $this->fields[$config_key]
                 )
             ) {
-                $input[$max_key] = $_SESSION['glpi_currenttime'];
+                $input[$max_key] = Session::getCurrentTime();
             }
 
             // `max_closedate` cannot be empty (cron would not work).
@@ -830,6 +841,15 @@ class Entity extends CommonTreeDropdown implements
         $_SESSION['glpiactiveentities_string']              .= ",'" . $this->fields['id'] . "'";
         // Root entity cannot be deleted, so if we added an entity this means GLPI is now multi-entity
         $_SESSION['glpi_multientitiesmode'] = 1;
+
+        Session::clearEntitiesCountCache();
+    }
+
+    public function post_purgeItem()
+    {
+        parent::post_purgeItem();
+
+        Session::clearEntitiesCountCache();
     }
 
     public function post_updateItem($history = true)
@@ -851,8 +871,16 @@ class Entity extends CommonTreeDropdown implements
             'date_mod',
             'date_creation',
         ];
+        // A moved entity may inherit any config from its new ancestors
+        $updated_fields = in_array('entities_id', $this->updates, true)
+            ? array_keys($this->fields)
+            : $this->updates;
+        // Actor types are read on the entity that defines the mode, so a mode change also stales them
+        if (in_array('unread_items_mode', $updated_fields, true)) {
+            $updated_fields[] = 'unread_items_actor_types';
+        }
         $cache_entries = [];
-        foreach ($this->updates as $field) {
+        foreach ($updated_fields as $field) {
             if (in_array($field, $ignored_fields, true)) {
                 continue; // Ignore fields that cannot be used as config inheritance logic
             }
@@ -2177,6 +2205,8 @@ class Entity extends CommonTreeDropdown implements
             'suppliers_as_private' => $entity->getInheritedValueBadge('suppliers_as_private'),
             'anonymize_support_agents' => $entity->getInheritedValueBadge('anonymize_support_agents'),
             'display_users_initials' => $entity->getInheritedValueBadge('display_users_initials'),
+            'unread_items_mode' => $entity->getInheritedValueBadge('unread_items_mode'),
+            'unread_items_actor_types' => $entity->getUnreadItemsActorTypesInheritedBadge(),
             'contracts_id_default' => $entity->getInheritedValueBadge('contracts_id_default', 'contracts_strategy_default'),
             'inquest_config' => $entity->getInheritedValueBadge('inquest_config'),
             'inquest_config_change' => $entity->getInheritedValueBadge('inquest_config_change'),
@@ -2187,6 +2217,7 @@ class Entity extends CommonTreeDropdown implements
         TemplateRenderer::getInstance()->display('pages/admin/entity/assistance.html.twig', [
             'item' => $entity,
             'inheritance_labels' => $inheritance_labels,
+            'unread_items_actor_types' => importArrayFromDB($entity->fields['unread_items_actor_types']),
             'closeticket_disabled' => (bool) $crontask->getFromDBByCrit([
                 'itemtype'  => Ticket::class,
                 'name'      => 'closeticket',
@@ -2283,14 +2314,14 @@ class Entity extends CommonTreeDropdown implements
                 // Value inherited: parse parent data
                 $current_id = $entity_data['entities_id'];
             }
-        }
 
-        $GLPI_CACHE->setMultiple(
-            [
-                $ref_cache_key => $ref,
-                $val_cache_key => $val,
-            ]
-        );
+            $GLPI_CACHE->setMultiple(
+                [
+                    $ref_cache_key => $ref,
+                    $val_cache_key => $val,
+                ]
+            );
+        }
 
         return $val ?? $default_value;
     }
@@ -2543,6 +2574,123 @@ class Entity extends CommonTreeDropdown implements
             self::ANONYMIZE_USE_NICKNAME_USER => __("Replace the agent's name with a customisable nickname"),
             self::ANONYMIZE_USE_GENERIC_GROUP => __("Replace the group's name with a generic name"),
         ];
+    }
+
+    /**
+     * Get values for unread_items_mode
+     *
+     * @param bool $with_inheritance Include the inheritance value (not available for the root entity)
+     *
+     * @return array<int, string>
+     **/
+    public static function getUnreadItemsModeValues(bool $with_inheritance = true): array
+    {
+        $values = [
+            self::UNREAD_ITEMS_DISABLED => __('Disabled'),
+            self::UNREAD_ITEMS_PER_USER => __('Per user'),
+            self::UNREAD_ITEMS_GLOBAL   => __('Global'),
+        ];
+
+        if ($with_inheritance) {
+            $values = [self::CONFIG_PARENT => __('Inheritance of the parent entity')] + $values;
+        }
+
+        return $values;
+    }
+
+    /**
+     * Get values for unread_items_actor_types
+     *
+     * @return array<int, string>
+     **/
+    public static function getUnreadItemsActorTypesValues(): array
+    {
+        return [
+            CommonITILActor::REQUESTER  => _n('Requester', 'Requesters', 1),
+            CommonITILActor::ASSIGN  => __('Technician'),
+            CommonITILActor::OBSERVER  => _n('Observer', 'Observers', 1),
+        ];
+    }
+
+    /**
+     * Get the actor types used by the given entity, read on the entity that defines the mode.
+     *
+     * @return int[]
+     */
+    public static function getUsedUnreadItemsActorTypes(int $entities_id): array
+    {
+        $value = self::getUsedConfig('unread_items_mode', $entities_id, 'unread_items_actor_types');
+
+        // The value is null (returned as the -2 default) when no actor type has ever been saved
+        $actor_types = is_string($value) ? importArrayFromDB($value) : [];
+
+        return is_array($actor_types) ? array_values(array_filter($actor_types, is_int(...))) : [];
+    }
+
+    /**
+     * Get the badge listing the actor types inherited from the parent entity,
+     * when the mode is inherited and the parent uses the "per user" mode.
+     */
+    public function getUnreadItemsActorTypesInheritedBadge(): ?string
+    {
+        if ($this->getID() <= 0 || (int) $this->fields['unread_items_mode'] !== self::CONFIG_PARENT) {
+            return null;
+        }
+
+        $parent_id = (int) $this->fields['entities_id'];
+        if (self::getUsedConfig('unread_items_mode', $parent_id) !== self::UNREAD_ITEMS_PER_USER) {
+            return null;
+        }
+
+        $labels = array_intersect_key(
+            self::getUnreadItemsActorTypesValues(),
+            array_flip(self::getUsedUnreadItemsActorTypes($parent_id))
+        );
+
+        return self::inheritedValue(
+            htmlescape(sprintf(__('%1$s: %2$s'), __('Actors to notify'), $labels !== [] ? implode(', ', $labels) : __('None'))),
+            false,
+            false
+        );
+    }
+
+    /**
+     * Validate the unread items mode and encode the selected actor types before saving them.
+     * Invalid values are ignored.
+     *
+     * @param array<string, mixed> $input
+     *
+     * @return array<string, mixed>
+     */
+    private function handleUnreadItemsFields(array $input): array
+    {
+        if (array_key_exists('unread_items_mode', $input)) {
+            // The root entity has no parent to inherit from
+            $is_root = array_key_exists('id', $input) && (int) $input['id'] === 0;
+            $mode = filter_var($input['unread_items_mode'], FILTER_VALIDATE_INT);
+            if ($mode === false || !array_key_exists($mode, self::getUnreadItemsModeValues(!$is_root))) {
+                unset($input['unread_items_mode']);
+            }
+        }
+
+        if (array_key_exists('unread_items_actor_types', $input)) {
+            $allowed_actor_types = array_keys(self::getUnreadItemsActorTypesValues());
+            $submitted_actor_types = $input['unread_items_actor_types'];
+            if (is_string($submitted_actor_types) && $submitted_actor_types !== '') {
+                // Stored JSON value, e.g. when an entity is cloned
+                $submitted_actor_types = importArrayFromDB($submitted_actor_types);
+            }
+            $actor_types = [];
+            foreach (is_array($submitted_actor_types) ? $submitted_actor_types : [] as $actor_type) {
+                $actor_type = filter_var($actor_type, FILTER_VALIDATE_INT);
+                if (in_array($actor_type, $allowed_actor_types, true) && !in_array($actor_type, $actor_types, true)) {
+                    $actor_types[] = $actor_type;
+                }
+            }
+            $input['unread_items_actor_types'] = exportArrayToDB($actor_types);
+        }
+
+        return $input;
     }
 
     /**
@@ -2802,6 +2950,8 @@ class Entity extends CommonTreeDropdown implements
                 return htmlescape($states[$values[$field]]);
             case 'anonymize_support_agents':
                 return htmlescape(self::getAnonymizeSupportAgentsValues()[$values[$field]] ?? $values[$field]);
+            case 'unread_items_mode':
+                return htmlescape(self::getUnreadItemsModeValues()[$values[$field]] ?? $values[$field]);
             case 'autoclose_delay':
             case 'autopurge_delay':
                 return match ($values[$field]) {
@@ -3244,7 +3394,7 @@ class Entity extends CommonTreeDropdown implements
     public static function getEntitySelectorTree(): array
     {
         Profiler::getInstance()->start('Generate entity tree');
-        $ancestors = getAncestorsOf('glpi_entities', $_SESSION['glpiactive_entity']);
+        $ancestors = getAncestorsOf('glpi_entities', Session::getActiveEntity());
         $entitiestree = [];
         foreach ($_SESSION['glpiactiveprofile']['entities'] as $default_entity) {
             $default_entity_id = $default_entity['id'];
@@ -3270,7 +3420,7 @@ class Entity extends CommonTreeDropdown implements
                 if (isset($ancestors[$entity['key']])) {
                     $entity['expanded'] = true;
                 }
-                if ((int) $entity['key'] === (int) $_SESSION['glpiactive_entity']) {
+                if ((int) $entity['key'] === (int) Session::getActiveEntity()) {
                     $entity['selected'] = true;
                 }
                 if (isset($entity['children'])) {

@@ -96,7 +96,7 @@ final class SearchOption implements ArrayAccess
     {
         $result = [];
         foreach ($search_options as $search_option) {
-            if (is_a($search_option, self::class)) {
+            if ($search_option instanceof self) {
                 // Already wrapped, nothing to do
                 $result[] = $search_option;
             }
@@ -842,7 +842,7 @@ final class SearchOption implements ArrayAccess
             && $entity_check
             && (isset($CFG_GLPI["union_search_type"][$itemtype])
                 || ($item && $item->maybeRecursive())
-                || isset($_SESSION['glpiactiveentities']) && (count($_SESSION["glpiactiveentities"]) > 1))
+                || isset($_SESSION['glpiactiveentities']) && (count(Session::getActiveEntities()) > 1))
         ) {
             if ($itemtype !== AllAssets::class) {
                 $entity_opt = self::getOptionNumber($itemtype, 'completename', 'Entity');

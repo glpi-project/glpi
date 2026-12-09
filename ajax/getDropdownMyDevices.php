@@ -32,6 +32,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\BadRequestHttpException;
+
 /**
  * List of user devices for dropdown with lazy loading.
  */
@@ -39,4 +41,9 @@
 header("Content-Type: application/json; charset=UTF-8");
 Html::header_nocache();
 
-echo Dropdown::getDropdownMyDevices($_POST);
+$response = Dropdown::getDropdownMyDevices($_POST);
+if (!$response || is_array($response)) {
+    throw new BadRequestHttpException();
+}
+
+echo $response;

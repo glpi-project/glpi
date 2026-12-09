@@ -43,6 +43,8 @@ export class EntityPage extends GlpiPage
 
     // Assistance tab locators
     public readonly show_tickets_on_helpdesk_dropdown: Locator;
+    public readonly unread_items_mode_dropdown: Locator;
+    public readonly unread_items_actor_types_dropdown: Locator;
 
     // Survey configuration locators
     public readonly survey_tickets_region: Locator;
@@ -70,6 +72,8 @@ export class EntityPage extends GlpiPage
         this.show_tickets_on_helpdesk_dropdown = this.getDropdownByLabel(
             'Show tickets properties on helpdesk'
         );
+        this.unread_items_mode_dropdown = this.getDropdownByLabel('Unread items mode');
+        this.unread_items_actor_types_dropdown = this.getDropdownByLabel('Actors to notify');
 
         // Survey configuration locators
         this.survey_tickets_region = this.page.getByLabel(

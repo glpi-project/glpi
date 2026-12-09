@@ -91,7 +91,7 @@ final class AdministrationController extends AbstractController
                                     ],
                                 ],
                                 'WHERE' => [
-                                    'glpi_profiles_users.entities_id' => $_SESSION['glpiactiveentities'],
+                                    'glpi_profiles_users.entities_id' => Session::getActiveEntities(),
                                 ],
                             ];
                         }
@@ -189,6 +189,12 @@ final class AdministrationController extends AbstractController
                         'type' => Doc\Schema::TYPE_STRING,
                         'format' => Doc\Schema::FORMAT_STRING_PASSWORD,
                         'description' => 'Password confirmation',
+                        'writeOnly' => true,
+                    ],
+                    'current_password' => [
+                        'type' => Doc\Schema::TYPE_STRING,
+                        'format' => Doc\Schema::FORMAT_STRING_PASSWORD,
+                        'description' => 'Current password, required when updating your own password',
                         'writeOnly' => true,
                     ],
                     'picture' => [

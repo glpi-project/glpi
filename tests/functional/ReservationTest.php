@@ -117,7 +117,7 @@ class ReservationTest extends DbTestCase
             "entities_id" => 0,
         ]);
         $reservation = new \Reservation();
-        $this->assertEquals(0, count($reservation->find()));
+        $this->assertCount(0, $reservation->find());
 
         \Reservation::handleAddForm([
             "itemtype"  => "Computer",
@@ -138,7 +138,7 @@ class ReservationTest extends DbTestCase
             "users_id"  => getItemByTypeName('User', TU_USER, true),
             "comment"   => "",
         ]);
-        $this->assertEquals(5, count($reservation->find()));
+        $this->assertCount(5, $reservation->find());
     }
 
     /**
@@ -256,6 +256,47 @@ class ReservationTest extends DbTestCase
 
         $this->createItem('Reservation', $data);
         $this->assertCount(1, $reservation->find($data));
+    }
+
+    /**
+     * The legacy API calls `getEmpty()` (through `can(-1, CREATE)`) before `add()`,
+     * so the `id` field is an empty string while the reservation is checked.
+     */
+    public function testAddReservationAfterGetEmpty(): void
+    {
+        $this->login();
+        $computer = $this->createItem("Computer", [
+            "name"        => "test",
+            "entities_id" => 0,
+        ]);
+        $res_item = $this->createItem("ReservationItem", [
+            "itemtype"    => "Computer",
+            "items_id"    => $computer->getID(),
+            "is_active"   => true,
+            "entities_id" => 0,
+        ]);
+
+        $data = [
+            'begin'               => "2023-11-01 10:00:00",
+            'end'                 => "2023-11-01 12:00:00",
+            'reservationitems_id' => $res_item->getID(),
+            'users_id'            => getItemByTypeName('User', TU_USER, true),
+        ];
+        $reservation = new \Reservation();
+        $reservation->getEmpty();
+        $this->assertGreaterThan(0, $reservation->add($data));
+
+        // An overlapping reservation must still be refused
+        $overlapping = new \Reservation();
+        $overlapping->getEmpty();
+        $this->assertFalse($overlapping->add([
+            'begin' => "2023-11-01 11:00:00",
+            'end'   => "2023-11-01 13:00:00",
+        ] + $data));
+        $this->hasSessionMessages(
+            ERROR,
+            ['The required item is already reserved for this timeframe']
+        );
     }
 
     public function testDeleteRecurrentReservation(): void
@@ -1223,5 +1264,44 @@ class ReservationTest extends DbTestCase
         $this->assertTrue($reservation1->canPurgeItem(), "Users with RESERVEANITEM should be able to purge own reservations");
         $this->assertFalse($reservation2->canUpdateItem(), "Users with only RESERVEANITEM should not be able to update others' reservations");
         $this->assertFalse($reservation2->canPurgeItem(), "Users with only RESERVEANITEM should not be able to purge others' reservations");
+    }
+
+    public function testUpdateEventRequiresTheRightToUpdateTheReservation(): void
+    {
+        $this->login();
+        $root_entity_id = getItemByTypeName("Entity", "_test_root_entity", true);
+
+        $computer = $this->createItem("Computer", ["name" => "test computer", "entities_id" => $root_entity_id]);
+        $res_item = $this->createItem("ReservationItem", [
+            "itemtype"    => "Computer",
+            "items_id"    => $computer->getID(),
+            "is_active"   => true,
+            "entities_id" => $root_entity_id,
+        ]);
+        $reservation = $this->createItem('Reservation', [
+            'begin'               => '2024-01-01 10:00:00',
+            'end'                 => '2024-01-01 12:00:00',
+            'reservationitems_id' => $res_item->getID(),
+            'users_id'            => Session::getLoginUserID(),
+        ]);
+
+        $event = [
+            'id'    => $reservation->getID(),
+            'start' => '2024-02-01T10:00:00',
+            'end'   => '2024-02-01T12:00:00',
+        ];
+
+        // A user that can reserve items but did not make this reservation cannot move it
+        $this->login('post-only', 'postonly');
+        $_SESSION['glpiactiveprofile']['reservation'] = ReservationItem::RESERVEANITEM;
+        $this->assertFalse(\Reservation::updateEvent($event));
+        $this->assertTrue($reservation->getFromDB($reservation->getID()));
+        $this->assertSame('2024-01-01 10:00:00', $reservation->fields['begin']);
+
+        // The owner of the reservation can move it
+        $this->login();
+        $this->assertTrue(\Reservation::updateEvent($event));
+        $this->assertTrue($reservation->getFromDB($reservation->getID()));
+        $this->assertSame('2024-02-01 10:00:00', $reservation->fields['begin']);
     }
 }

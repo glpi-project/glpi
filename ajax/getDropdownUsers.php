@@ -33,6 +33,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\BadRequestHttpException;
+
 /**
  * @since 0.85
  */
@@ -46,5 +48,8 @@ Html::header_nocache();
  * @psalm-taint-escape html
  */
 $response = Dropdown::getDropdownUsers($_POST, json: true);
+if (!$response || is_array($response)) {
+    throw new BadRequestHttpException();
+}
 
 echo $response;

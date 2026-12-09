@@ -134,7 +134,7 @@ class HLAPITestCase extends DbTestCase
                     $this->assertLessThanOrEqual($expected['count'][1], count($content));
                     break;
                 case '=':
-                    $this->assertEquals($expected['count'][1], count($content));
+                    $this->assertCount($expected['count'][1], $content);
                     break;
             }
         }

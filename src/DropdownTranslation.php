@@ -355,7 +355,7 @@ class DropdownTranslation extends CommonDBChild
             // language=twig
             echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
                 <div id="viewtranslation{{ rand }}"></div>
-                <script>
+                <script nonce="{{ csp_nonce() }}">
                     function viewEditTranslation{{ rand }}(translations_id = -1) {
                         $('button[name="new_translation"]').toggleClass('d-none', translations_id <= 0);
                         $('#viewtranslation{{ rand }}').load(
@@ -531,10 +531,10 @@ TWIG, $twig_params);
         }
 
         if ($language === '') {
-            $language = $_SESSION['glpilanguage'];
+            $language = Session::getLanguage();
         }
 
-        $translated_fields = $language === $_SESSION['glpilanguage'] && isset($_SESSION['glpi_dropdowntranslations'])
+        $translated_fields = $language === Session::getLanguage() && isset($_SESSION['glpi_dropdowntranslations'])
             ? $_SESSION['glpi_dropdowntranslations']
             : self::getAvailableTranslations($language);
 

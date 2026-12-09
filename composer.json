@@ -31,9 +31,10 @@
         "ext-simplexml": "*",
         "ext-tokenizer": "*",
         "ext-zlib": "*",
-        "altcha-org/altcha": "^2.2.0",
+        "altcha-org/altcha": "^2.4.0",
         "apereo/phpcas": "^1.6",
         "bacon/bacon-qr-code": "^3.1",
+        "directorytree/imapengine": "^1.27",
         "donatj/phpuseragentparser": "^1.12",
         "egulias/email-validator": "^4.0",
         "elvanto/litemoji": "^5.2",
@@ -42,26 +43,24 @@
         "guzzlehttp/psr7": "^2.13",
         "html2text/html2text": "^4.3",
         "laminas/laminas-i18n": "^2.33",
-        "laminas/laminas-mail": "^2.25",
-        "laminas/laminas-mime": "^2.12",
         "league/commonmark": "^2.10",
-        "league/html-to-markdown": "^5.1",
+        "league/html-to-markdown": "^5.2",
         "league/oauth2-client": "^2.9",
         "league/oauth2-google": "^5.0",
-        "league/oauth2-server": "^9.4",
+        "league/oauth2-server": "^9.5",
         "matomo/device-detector": "^6.5",
         "mexitek/phpcolors": "^1.0",
-        "monolog/monolog": "^3.12",
-        "paragonie/sodium_compat": "^2.5",
+        "monolog/monolog": "^3.13",
+        "paragonie/sodium_compat": "^2.6",
         "phpdocumentor/reflection-docblock": "^6.0",
-        "phpoffice/phpspreadsheet": "^5.10",
+        "phpoffice/phpspreadsheet": "^5.12",
         "psr/cache": "^3.0",
         "psr/container": "^1.1",
         "psr/http-message": "^2.0",
         "psr/log": "^3.0",
         "psr/simple-cache": "^3.0",
         "ralouphie/getallheaders": "^3.0",
-        "ramsey/uuid": "^4.9",
+        "ramsey/uuid": "^4.10",
         "rlanvin/php-rrule": "^3.0",
         "robthree/twofactorauth": "^3.0",
         "sabre/dav": "^4.7",
@@ -84,7 +83,7 @@
         "symfony/framework-bundle": "^7.4",
         "symfony/html-sanitizer": "^7.4",
         "symfony/http-client": "^7.4",
-        "symfony/http-client-contracts": "^3.7",
+        "symfony/http-client-contracts": "^3.8",
         "symfony/http-foundation": "^7.4",
         "symfony/http-kernel": "^7.4",
         "symfony/mailer": "^7.4",
@@ -104,27 +103,28 @@
         "tecnickcom/tc-lib-barcode": "^2.12",
         "tecnickcom/tc-lib-pdf-font": "^3.12",
         "tecnickcom/tcpdf": "^7.0",
-        "thecodingmachine/safe": "^3.4",
+        "thecodingmachine/safe": "^3.5",
         "thenetworg/oauth2-azure": "^2.2",
         "twig/markdown-extra": "^3.29",
         "twig/string-extra": "^3.24",
         "twig/twig": "^3.27",
         "wapmorgan/unified-archive": "^1.3",
-        "webonyx/graphql-php": "^15.37"
+        "webonyx/graphql-php": "^15.39",
+        "zbateson/mail-mime-parser": "^4.0"
     },
     "require-dev": {
         "ext-xml": "*",
         "brianium/paratest": "^7.18",
         "friendsofphp/php-cs-fixer": "^3.95",
         "friendsoftwig/twigcs": "^6.6",
-        "glpi-project/phpstan-glpi": "^1.4",
-        "glpi-project/rector-glpi": "^1.1",
+        "glpi-project/phpstan-glpi": "^1.5",
+        "glpi-project/rector-glpi": "^1.3",
         "mikey179/vfsstream": "^1.6",
         "php-parallel-lint/php-parallel-lint": "^1.4",
         "phpstan/phpstan": "^2.3",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpunit/phpunit": "^12.5",
-        "rector/rector": "^2.6",
+        "rector/rector": "^2.9",
         "sebastian/comparator": "^7.1",
         "shipmonk/composer-dependency-analyser": "^1.8",
         "symfony/browser-kit": "^7.4",
@@ -134,8 +134,8 @@
         "symfony/stopwatch": "^7.4",
         "symfony/var-dumper": "^7.4",
         "symfony/web-profiler-bundle": "^7.4",
-        "thecodingmachine/phpstan-safe-rule": "^1.4",
-        "vimeo/psalm": "^6.16"
+        "thecodingmachine/phpstan-safe-rule": "^1.5",
+        "vimeo/psalm": "^6.20"
     },
     "provide": {
         "ext-sodium": "*"
@@ -168,12 +168,7 @@
         "sort-packages": true,
         "audit": {
             "block-abandoned": false,
-            "block-insecure": false,
-            "ignore-abandoned": {
-                "laminas/laminas-loader": "Used by `laminas/laminas-mail`",
-                "laminas/laminas-mail": "No replacement package found yet",
-                "laminas/laminas-mime": "Used by `laminas/laminas-mail`"
-            }
+            "block-insecure": false
         }
     },
     "autoload": {
@@ -215,8 +210,11 @@
         ],
         "patch": [
             "VENDOR_DIR='vendor/guzzlehttp/guzzle/' PATCH_FILE='tools/patches/guzzlehttp-guzzle-restrict-http-methods.patch' bash -c 'patch --dry-run -R --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE &>/dev/null || patch --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE'",
-            "VENDOR_DIR='vendor/laminas/laminas-mail/' PATCH_FILE='tools/patches/laminas-laminas-mail-invalid-header-ignore.patch' bash -c 'patch --dry-run -R --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE &>/dev/null || patch --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE'",
-            "VENDOR_DIR='vendor/symfony/http-client/' PATCH_FILE='tools/patches/symfony-http-client-no-private-network-allow-list.patch' bash -c 'patch --dry-run -R --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE &>/dev/null || patch --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE'"
+            "VENDOR_DIR='vendor/mikey179/vfsstream/' PATCH_FILE='tools/patches/mikey179-vfsstream-php8.6.patch' bash -c 'patch --dry-run -R --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE &>/dev/null || patch --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE'",
+            "VENDOR_DIR='vendor/rlanvin/php-rrule/' PATCH_FILE='tools/patches/rlanvin-php-rrule-php8.6.patch' bash -c 'patch --dry-run -R --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE &>/dev/null || patch --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE'",
+            "VENDOR_DIR='vendor/scssphp/source-span/' PATCH_FILE='tools/patches/scssphp-source-span-php8.6.patch' bash -c 'patch --dry-run -R --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE &>/dev/null || patch --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE'",
+            "VENDOR_DIR='vendor/symfony/http-client/' PATCH_FILE='tools/patches/symfony-http-client-no-private-network-allow-list.patch' bash -c 'patch --dry-run -R --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE &>/dev/null || patch --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE'",
+            "VENDOR_DIR='vendor/thecodingmachine/safe/' PATCH_FILE='tools/patches/thecodingmachine-safe-php8.6.patch' bash -c 'patch --dry-run -R --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE &>/dev/null || patch --fuzz=0 -f -p1 -d $VENDOR_DIR < $PATCH_FILE'"
         ]
     }
 }

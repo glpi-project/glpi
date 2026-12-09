@@ -77,4 +77,7 @@ if (isset($_POST["update"])) {
 
 $menus = ["config", "notification", NotificationMailingSetting::class];
 $config_id = Config::getConfigIDForContext('core');
+if ($config_id === null) {
+    throw new RuntimeException('Unable to find any configs for context "core"');
+}
 NotificationMailingSetting::displayFullPageForItem($config_id, $menus);

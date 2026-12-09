@@ -97,6 +97,10 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
      * Is a hardware found in getHardwareData / getFromDBwithData : hardware link to the job
      */
     public int $computerfound = 0;
+    /**
+     * Whether the current update is performed by an SLA escalation level; set server side only, never from input.
+     */
+    public bool $is_sla_level_update = false;
 
     // Request type
     public const INCIDENT_TYPE = 1;
@@ -944,6 +948,20 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
     }
 
 
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    #[Override]
+    public function prepareInputForClone($input)
+    {
+        $input = parent::prepareInputForClone($input);
+        // The status reflects the escalation history of the source ticket
+        unset($input['slastatuses_id']);
+
+        return $input;
+    }
+
     public function prepareInputForUpdate($input)
     {
         $this->failsWithOlaRemovedFields($input);
@@ -1032,6 +1050,10 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
             foreach ([SLM::TTR, SLM::TTO] as $slmType) {
                 [$dateField, $slaField] = SLA::getFieldNames($slmType);
                 unset($input[$dateField], $input[$slaField]);
+            }
+            if (!$this->is_sla_level_update) {
+                // Escalation levels may run in the session of a user without this right
+                unset($input['slastatuses_id']);
             }
         }
 
@@ -1216,39 +1238,86 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
     /**
      * Manage OLA level escalation
      *
-     * - add level in todo table OlaLevel_Ticket
-     * - replayForTicket (if $replay is true)
+     * - (re)schedule the level to do in table OlaLevel_Ticket (dates may have changed)
+     * - replayForTicket
      *
-     * Method requires levels to be cleared before - @see OLA::delete(All)LevelsToDo($ticket)
-     * @param int $olas_id
+     * Levels are suspended while the ticket is in the trash or its status is in getReopenableStatusArray():
+     * the pending level is kept, then rescheduled and replayed when the ticket is resumed (@see OlaLevel_Ticket::doLevelForTicket()).
+     *
+     * @param int  $olas_id
+     * @param bool $first_level Start from the first level (OLA newly associated to the ticket),
+     *                          otherwise only reschedule the pending level, previous levels have already been executed.
      *
      * @return void
      *
      * @since 9.1
      */
-    public function manageOlaLevel($olas_id)
+    public function manageOlaLevel($olas_id, bool $first_level = false)
     {
-        // Add first level in working table
-        $olalevels_id = OlaLevel::getFirstOlaLevel($olas_id);
-
         $ola = new OLA();
         $in_db = $ola->getFromDB($olas_id);
         if (!$in_db) {
             return;
         }
 
-        if ($olalevels_id && !in_array($this->fields['status'], static::getReopenableStatusArray())) {
-            $calendars_id = Entity::getUsedConfig(
-                'calendars_strategy',
-                $this->fields['entities_id'],
-                'calendars_id',
-                0
-            );
-            $ola->setTicketCalendar($calendars_id);
-            $ola->addLevelToDo($this, $olalevels_id, $olas_id);
+        // Suspended levels: keep the pending level as is, but schedule the first level of a newly associated OLA
+        // (not for a closed ticket or a completed OLA: the pending level is removed, as the OLA may no longer be recomputed)
+        $suspended = $this->areOlaLevelsSuspended();
+        $completed = countElementsInTable(Item_Ola::getTable(), [
+            'olas_id'  => $olas_id,
+            'items_id' => $this->getID(),
+            'itemtype' => self::class,
+            'NOT'      => ['end_time' => null],
+        ]) > 0;
+        if ($first_level || !$suspended || $completed) {
+            $level_ticket = new OlaLevel_Ticket();
+            $ola_levels_todo = $this->getOlaLevelsToDoCriteria((int) $olas_id);
+            $olalevels_id = $first_level
+                ? OlaLevel::getFirstOlaLevel($olas_id)
+                : (current($level_ticket->find($ola_levels_todo, [], 1))['olalevels_id'] ?? 0);
+            $level_ticket->deleteByCriteria($ola_levels_todo);
+            if ($olalevels_id) {
+                $calendars_id = Entity::getUsedConfig(
+                    'calendars_strategy',
+                    $this->fields['entities_id'],
+                    'calendars_id',
+                    0
+                );
+                $ola->setTicketCalendar($calendars_id);
+                $ola->addLevelToDo($this, $olalevels_id, $olas_id);
+            }
         }
 
-        OlaLevel_Ticket::replayForTicket($this->getID(), $ola->fields['type']);
+        if (!$suspended) {
+            OlaLevel_Ticket::replayForTicket($this->getID(), $ola->fields['type'], (int) $olas_id);
+        }
+    }
+
+    /**
+     * Are the OLA levels of this ticket suspended (ticket in the trash or waiting, solution not validated, ...)?
+     * The pending level is kept and rescheduled when the ticket is resumed.
+     */
+    public function areOlaLevelsSuspended(): bool
+    {
+        return !$this->isClosed()
+            && ($this->isDeleted() || in_array($this->fields['status'], static::getReopenableStatusArray()));
+    }
+
+    /**
+     * Criteria of the OLA levels to do of this ticket for an OLA
+     *
+     * @return array<string, mixed>
+     */
+    private function getOlaLevelsToDoCriteria(int $olas_id): array
+    {
+        return [
+            'tickets_id'   => $this->getID(),
+            'olalevels_id' => new QuerySubQuery([
+                'SELECT' => 'id',
+                'FROM'   => OlaLevel::getTable(),
+                'WHERE'  => ['olas_id' => $olas_id],
+            ]),
+        ];
     }
 
     public function pre_updateInDB()
@@ -1261,7 +1330,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
             && !$this->isNew()
         ) {
             $this->updates[]                            = "takeintoaccountdate";
-            $this->fields['takeintoaccountdate']        = $_SESSION["glpi_currenttime"];
+            $this->fields['takeintoaccountdate']        = Session::getCurrentTime();
             $this->updates[]                            = "takeintoaccount_delay_stat";
             $this->fields['takeintoaccount_delay_stat'] = $this->computeTakeIntoAccountDelayStat();
         }
@@ -1299,11 +1368,11 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
             if (($calendars_id > 0) && $calendar->getFromDB($calendars_id)) {
                 return max(1, $calendar->getActiveTimeBetween(
                     $this->fields['date'],
-                    $_SESSION["glpi_currenttime"]
+                    Session::getCurrentTime()
                 ));
             }
             // Not calendar defined
-            return max(1, strtotime($_SESSION["glpi_currenttime"]) - strtotime($this->fields['date']));
+            return max(1, strtotime(Session::getCurrentTime()) - strtotime($this->fields['date']));
         }
         return 0;
     }
@@ -1526,6 +1595,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
                 [$dateField, $slaField] = SLA::getFieldNames($slmType);
                 unset($input[$dateField], $input[$slaField]);
             }
+            unset($input['slastatuses_id']);
         }
 
         // Set default contract if not specified
@@ -1931,7 +2001,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
                     [
                         'id'                         => $ID,
                         'takeintoaccount_delay_stat' => $this->computeTakeIntoAccountDelayStat(),
-                        'takeintoaccountdate'        => $_SESSION["glpi_currenttime"],
+                        'takeintoaccountdate'        => Session::getCurrentTime(),
                         '_disablenotif'              => true,
                     ]
                 );
@@ -2038,12 +2108,12 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
         }
 
         // if the connected user is the ticket requester, we can create
-        if ($requester_id == $_SESSION['glpiID']) {
+        if ($requester_id == Session::getLoginUserID()) {
             return true;
         }
 
         if ($entity_restrict === null) {
-            $entity_restrict = $_SESSION["glpiactive_entity"] ?? 0;
+            $entity_restrict = Session::getActiveEntity();
         }
 
         // if user has no delegate groups, he can't create ticket for another user
@@ -2517,6 +2587,15 @@ JAVASCRIPT;
             'field'              => 'externalid',
             'datatype'           => 'string',
             'name'               =>  __('External ID'),
+        ];
+
+        $tab[] = [
+            'id'                 => '199',
+            'table'              => SlaStatus::getTable(),
+            'field'              => 'name',
+            'name'               => SlaStatus::getTypeName(1),
+            'massiveaction'      => false,
+            'datatype'           => 'dropdown',
         ];
 
         $tab[] = [
@@ -3182,10 +3261,10 @@ JAVASCRIPT;
                 if ($calendars_id) {
                     $calendar = new Calendar();
                     $calendar->getFromDB($calendars_id);
-                    $time = $calendar->getActiveTimeBetween($values['date'], $_SESSION["glpi_currenttime"]);
+                    $time = $calendar->getActiveTimeBetween($values['date'], Session::getCurrentTime());
                 } else {
                     $ticket_date = new DateTime($values['date']);
-                    $now = new DateTime($_SESSION["glpi_currenttime"]);
+                    $now = new DateTime(Session::getCurrentTime());
                     $time = $now->getTimestamp() - $ticket_date->getTimestamp();
                 }
 
@@ -3218,7 +3297,6 @@ JAVASCRIPT;
      * @param array  $options  Array of options:
      *    - value     : integer / preselected value (default 0)
      *    - toadd     : array / array of specific values to add at the beginning
-     *    - on_change : string / value to transmit to "onChange"
      *    - display   : boolean / display or get string (default true)
      *
      * @return string id of the select
@@ -3429,7 +3507,7 @@ JAVASCRIPT;
                 $users_id_assign = 0;
                 $assignee_notification_enable = 1; // no default assign reset to true
             }
-            $entity      = $_SESSION['glpiactive_entity'];
+            $entity      = Session::getActiveEntity();
             $requesttype = $_SESSION['glpidefault_requesttypes_id'];
         } else {
             $requester_notification_enable = 1;
@@ -3503,6 +3581,7 @@ JAVASCRIPT;
             '_actors'                   => [],
             '_contracts_id'             => 0,
             'externalid'                => '',
+            'slastatuses_id'            => 0,
         ];
     }
 
@@ -4113,7 +4192,7 @@ JAVASCRIPT;
 
                 // Is the survey still valid?
                 $is_valid = $duration_cache[$entities_id] === 0
-                    || (strtotime($result['date_begin']) + $duration_cache[$entities_id] * DAY_TIMESTAMP) > strtotime($_SESSION['glpi_currenttime']);
+                    || (strtotime($result['date_begin']) + $duration_cache[$entities_id] * DAY_TIMESTAMP) > strtotime(Session::getCurrentTime());
                 if (!$is_valid) {
                     // Remove the result from the list
                     unset($results[$k]);
@@ -5516,7 +5595,7 @@ JAVASCRIPT;
 
             $due_time = $safe_get_strtime($ola_data['due_time']);
             $key = $due_time . '_ola_' . $ola_data['olas_id'] . '_due_time';
-            $label = __('OLA') . ' ' . OLA::getOneTypeName($ola_data['type']) . ' ' . $ola_data['name'] . ' ' . __('due time');
+            $label = htmlescape(__('OLA') . ' ' . OLA::getOneTypeName($ola_data['type']) . ' ' . $ola_data['name'] . ' ' . __('due time'));
             $label .= '<a href="' . htmlescape($ola->getLinkURL()) . '"><i class="ti ti-stopwatch slt" title="' . htmlescape($ola->getName()) . '"></i></a>';
 
             $dates_olas[$key] = [
@@ -6514,6 +6593,7 @@ JAVASCRIPT;
             if (!$items_ola->delete(['id' => $items_ola->getID()])) {
                 throw new Exception("Failed to dissociate OLA #$olas_id from ticket #{$this->getID()}");
             }
+            (new OlaLevel_Ticket())->deleteByCriteria($this->getOlaLevelsToDoCriteria((int) $olas_id));
         }
 
         // add new olas
@@ -6539,12 +6619,8 @@ JAVASCRIPT;
             ) {
                 throw new Exception("Failed to associate OLA #$olas_id to ticket #{$this->getID()}");
             }
-        }
-
-        OLA::deleteLevelsToDo($this);
-        $current_olas_ids = array_column($this->getOlasData(), 'olas_id');
-        foreach ($current_olas_ids as $olas_id) {
-            $this->manageOlaLevel($olas_id);
+            // levels of the other OLAs are rescheduled by Ticket::recomputeOlas(), once their dates are updated
+            $this->manageOlaLevel($olas_id, true);
         }
     }
 
@@ -6556,8 +6632,7 @@ JAVASCRIPT;
      */
     private function recomputeOlas(array $new_assigned_groups = [], array $new_assigned_users = []): void
     {
-        // recompute all OLA for this ticket
-        OLA::deleteLevelsToDo($this); // todo levels are rebuild in Item_Ola::compute()
+        // recompute all OLA for this ticket, todo levels are rescheduled in Item_Ola::compute()
         $olas = $this->getOlasData();
         foreach ($olas as $ola) {
             if (isset($ola['items_olas_id'])) {

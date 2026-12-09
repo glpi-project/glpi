@@ -1,0 +1,51 @@
+diff --git a/generated/8.1/misc.php b/generated/8.1/misc.php
+index f4e8d22..22c6ddc 100644
+--- a/generated/8.1/misc.php
++++ b/generated/8.1/misc.php
+@@ -14,7 +14,11 @@ use Safe\Exceptions\MiscException;
+ function define(string $constant_name, $value, bool $case_insensitive = false): void
+ {
+     error_clear_last();
+-    $safeResult = \define($constant_name, $value, $case_insensitive);
++    if ($case_insensitive) {
++        $safeResult = \define($constant_name, $value, $case_insensitive);
++    } else {
++        $safeResult = \define($constant_name, $value);
++    }
+     if ($safeResult === false) {
+         throw MiscException::createFromPhpError();
+     }
+diff --git a/generated/8.2/misc.php b/generated/8.2/misc.php
+index 5a8b545..ba1d4e7 100644
+--- a/generated/8.2/misc.php
++++ b/generated/8.2/misc.php
+@@ -14,7 +14,11 @@ use Safe\Exceptions\MiscException;
+ function define(string $constant_name, $value, bool $case_insensitive = false): void
+ {
+     error_clear_last();
+-    $safeResult = \define($constant_name, $value, $case_insensitive);
++    if ($case_insensitive) {
++        $safeResult = \define($constant_name, $value, $case_insensitive);
++    } else {
++        $safeResult = \define($constant_name, $value);
++    }
+     if ($safeResult === false) {
+         throw MiscException::createFromPhpError();
+     }
+diff --git a/generated/8.4/misc.php b/generated/8.4/misc.php
+index f9a6bcb..aa3fd30 100644
+--- a/generated/8.4/misc.php
++++ b/generated/8.4/misc.php
+@@ -14,7 +14,11 @@ use Safe\Exceptions\MiscException;
+ function define(string $constant_name, $value, bool $case_insensitive = false): void
+ {
+     error_clear_last();
+-    $safeResult = \define($constant_name, $value, $case_insensitive);
++    if ($case_insensitive) {
++        $safeResult = \define($constant_name, $value, $case_insensitive);
++    } else {
++        $safeResult = \define($constant_name, $value);
++    }
+     if ($safeResult === false) {
+         throw MiscException::createFromPhpError();
+     }

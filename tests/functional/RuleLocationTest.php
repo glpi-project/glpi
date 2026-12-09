@@ -333,7 +333,7 @@ class RuleLocationTest extends DbTestCase
 
         //check created agent
         $agents = $DB->request(['FROM' => \Agent::getTable()]);
-        $this->assertSame(1, count($agents));
+        $this->assertCount(1, $agents);
         $agent = $agents->current();
 
         $this->assertIsArray($agent);

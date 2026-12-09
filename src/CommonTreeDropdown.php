@@ -35,6 +35,7 @@
 
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
+use Glpi\Toolbox\SanitizedStringsDecoder;
 
 /**
  * CommonTreeDropdown Class
@@ -535,7 +536,7 @@ abstract class CommonTreeDropdown extends CommonDropdown
             $twig_params = [
                 'header' => sprintf(__('New child %s'), static::getTypeName(1)),
                 'form_url' => static::getFormURL(),
-                'entity' => ($entity_assign && static::getForeignKeyField() !== 'entities_id') ? $_SESSION['glpiactive_entity'] : null,
+                'entity' => ($entity_assign && static::getForeignKeyField() !== 'entities_id') ? Session::getActiveEntity() : null,
                 'is_recursive' => $entity_assign && $this->isRecursive() ? 1 : 0,
                 'name_label' => __('Name'),
                 'btn_label' => _x('button', 'Add'),
@@ -593,9 +594,9 @@ TWIG, $twig_params);
             ];
             $name = htmlescape($data['name']);
             if (
-                (($fk === 'entities_id') && in_array($data['id'], $_SESSION['glpiactiveentities'], true))
+                (($fk === 'entities_id') && in_array($data['id'], Session::getActiveEntities(), true))
                 || !$entity_assign
-                || (($fk !== 'entities_id') && in_array($data['entities_id'], $_SESSION['glpiactiveentities'], true))
+                || (($fk !== 'entities_id') && in_array($data['entities_id'], Session::getActiveEntities(), true))
             ) {
                 $entry['name'] = sprintf(
                     '<a href="%s">%s</a>',
@@ -705,7 +706,7 @@ TWIG, $twig_params);
                 echo __s('As child of');
                 Dropdown::show($itemtype, ['name'     => 'parent',
                     'comments' => 0,
-                    'entity'   => $_SESSION['glpiactive_entity'],
+                    'entity'   => Session::getActiveEntity(),
                     'entity_sons' => $_SESSION['glpiactive_entity_recursive'],
                 ]);
                 echo "<br><br><input type='submit' name='massiveaction' class='btn btn-primary' value='"
@@ -941,8 +942,8 @@ TWIG, $twig_params);
                 'SELECT' => 'id',
                 'FROM'   => $this->getTable(),
                 'WHERE'  => [
-                    'completename' => $input['completename'],
-                ],
+                    'completename' => (new SanitizedStringsDecoder())->getSearchableValues($input['completename'], true),
+                ] + static::getSystemSQLCriteria(),
             ];
             if ($this->isField('entities_id') && isset($input['entities_id'])) {
                 $criteria['WHERE'] += getEntitiesRestrictCriteria(
@@ -965,9 +966,9 @@ TWIG, $twig_params);
                 'SELECT' => 'id',
                 'FROM'   => $this->getTable(),
                 'WHERE'  => [
-                    'name'   => $input['name'],
+                    'name'   => (new SanitizedStringsDecoder())->getSearchableValues($input['name']),
                     $fk      => ($input[$fk] ?? 0),
-                ],
+                ] + static::getSystemSQLCriteria(),
             ];
             if ($this->isField('entities_id') && isset($input['entities_id'])) {
                 $criteria['WHERE'] += getEntitiesRestrictCriteria(

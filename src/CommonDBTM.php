@@ -69,6 +69,8 @@ use function Safe\unlink;
 
 /**
  * Common DataBase Table Manager Class - Persistent Object
+ *
+ * @phpstan-type ItemtypeRights array<int, string|array{short: string, long: string}>
  */
 class CommonDBTM extends CommonGLPI
 {
@@ -678,7 +680,7 @@ class CommonDBTM extends CommonGLPI
             array_key_exists('entities_id', $this->fields)
             && isset($_SESSION["glpiactive_entity"])
         ) {
-            $this->fields['entities_id'] = $_SESSION["glpiactive_entity"];
+            $this->fields['entities_id'] = Session::getActiveEntity();
         }
 
         $this->post_getEmpty();
@@ -807,7 +809,7 @@ class CommonDBTM extends CommonGLPI
             $params = ['is_deleted' => 0];
             // Auto set date_mod if exsist
             if (isset($this->fields['date_mod'])) {
-                $params['date_mod'] = $_SESSION["glpi_currenttime"];
+                $params['date_mod'] = Session::getCurrentTime();
             }
 
             $DB->update(static::getTable(), $params, ['id' => $this->fields['id']]);
@@ -859,7 +861,7 @@ class CommonDBTM extends CommonGLPI
             // Auto set date_mod if exsist
             $toadd = [];
             if (isset($this->fields['date_mod'])) {
-                $toadd['date_mod'] = $_SESSION["glpi_currenttime"];
+                $toadd['date_mod'] = Session::getCurrentTime();
             }
 
             $DB->update(
@@ -1114,6 +1116,14 @@ class CommonDBTM extends CommonGLPI
         if ($this->usenotepad) {
             $note = new Notepad();
             $note->cleanDBonItemDelete(static::class, $this->fields['id']);
+        }
+
+        if (
+            $this instanceof User
+            || in_array(static::class, $CFG_GLPI['unread_types'], true)
+            || in_array(static::class, $CFG_GLPI['unread_parent_types'], true)
+        ) {
+            UnreadItem::cleanForItem($this);
         }
 
         if (in_array(static::class, $CFG_GLPI['ticket_types'], true)) {
@@ -1382,12 +1392,12 @@ class CommonDBTM extends CommonGLPI
 
             // Auto set date_creation if exist
             if (isset($table_fields['date_creation']) && !isset($this->input['date_creation'])) {
-                $this->fields['date_creation'] = $_SESSION["glpi_currenttime"];
+                $this->fields['date_creation'] = Session::getCurrentTime();
             }
 
             // Auto set date_mod if exist
             if (isset($table_fields['date_mod']) && !isset($this->input['date_mod'])) {
-                $this->fields['date_mod'] = $_SESSION["glpi_currenttime"];
+                $this->fields['date_mod'] = Session::getCurrentTime();
             }
 
             if ($this->checkUnicity(true, $options)) {
@@ -1408,6 +1418,11 @@ class CommonDBTM extends CommonGLPI
                     }
 
                     $this->post_addItem();
+
+                    if (in_array(static::class, $CFG_GLPI['unread_types'], true)) {
+                        UnreadItem::createForItem($this);
+                    }
+
                     if ($this instanceof CacheableListInterface) {
                         $this->invalidateListCache();
                     }
@@ -1494,7 +1509,7 @@ class CommonDBTM extends CommonGLPI
 
         $label = $this->getNameID(['complete' => $p['complete'], 'additional' => $p['additional']]);
 
-        $comment = $p['comments']
+        $comment = $p['comments'] && $this->can($this->fields['id'], READ)
             ? $this->getComments()
             : '';
 
@@ -1505,7 +1520,6 @@ class CommonDBTM extends CommonGLPI
         $link_title = $link_url !== ''
             ? $this->getName(['complete' => true])
             : '';
-
 
         $icon = $p['icon']
             ? static::getIcon()
@@ -1771,7 +1785,7 @@ class CommonDBTM extends CommonGLPI
                     if (array_key_exists('date_mod', $this->fields)) {
                         // is a non blacklist field exists
                         if (count(array_diff($this->updates, $this->history_blacklist)) > 0) {
-                            $this->fields['date_mod'] = $_SESSION["glpi_currenttime"];
+                            $this->fields['date_mod'] = Session::getCurrentTime();
                             $this->updates[$x++]      = 'date_mod';
                         }
                     }
@@ -1831,6 +1845,10 @@ class CommonDBTM extends CommonGLPI
                 }
 
                 $this->post_updateItem($history);
+
+                if ($this instanceof CommonITILValidation && in_array('status', $this->updates, true)) {
+                    UnreadItem::createForItem($this);
+                }
                 if ($this instanceof CacheableListInterface) {
                     $this->invalidateListCache();
                 }
@@ -1919,7 +1937,7 @@ class CommonDBTM extends CommonGLPI
                 [
                     'itemtype'        => static::class,
                     'items_id'        => $this->fields['id'],
-                    'date_creation'   => $_SESSION["glpi_currenttime"],
+                    'date_creation'   => Session::getCurrentTime(),
                     'field'           => new QueryParam(),
                 ]
             );
@@ -2880,7 +2898,7 @@ class CommonDBTM extends CommonGLPI
 
             // If entity assign force current entity to manage recursive templates
             if ($this->isEntityAssign()) {
-                $input['entities_id'] = $_SESSION['glpiactive_entity'];
+                $input['entities_id'] = Session::getActiveEntity();
             }
 
             $input = $this->initObjectOnCreation($input);
@@ -2904,7 +2922,7 @@ class CommonDBTM extends CommonGLPI
      * Init object fields and fill default input fields.
      *
      * @param array<string, mixed>|null $input
-     * @return array<string, mixed>|null
+     * @return ($input is null ? null : array<string, mixed>)
      */
     public function initObjectOnCreation(?array $input): ?array
     {
@@ -2970,9 +2988,14 @@ class CommonDBTM extends CommonGLPI
             ($params['withtemplate'] == 2)
             && $this->isEntityAssign()
         ) {
-            $this->fields['entities_id']  = $_SESSION['glpiactive_entity'];
+            $this->fields['entities_id']  = Session::getActiveEntity();
         }
 
+        // `header_toolbar` contains raw HTML and must only be provided by code.
+        // Ignore it when the request carries it as $options is built from it.
+        if (isset($_GET['header_toolbar']) || isset($_POST['header_toolbar'])) {
+            $params['header_toolbar'] = [];
+        }
         $header_toolbar = $params['header_toolbar'];
         unset($params['header_toolbar']);
 
@@ -3054,12 +3077,7 @@ class CommonDBTM extends CommonGLPI
                 $this->input = $input;
             }
 
-            // check if private
-            $allowed = $this->isPrivate() && ($this->fields['users_id'] == Session::getLoginUserID());
-            // global check
-            if (!$allowed) {
-                $allowed = static::canCreate() && $this->canCreateItem();
-            }
+            $allowed = static::canCreate() && $this->canCreateItem();
 
             [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
 
@@ -3095,30 +3113,29 @@ class CommonDBTM extends CommonGLPI
             return true;
         }
 
-        $this_belongs_to_current_user = $this->isPrivate() && ($this->fields['users_id'] === Session::getLoginUserID());
         switch ($right) {
             case READ:
-                $allowed = $this_belongs_to_current_user || (static::canView() && $this->canViewItem());
+                $allowed = static::canView() && $this->canViewItem();
                 [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
                 break;
 
             case UPDATE:
-                $allowed = $this_belongs_to_current_user || (static::canUpdate() && $this->canUpdateItem());
+                $allowed = static::canUpdate() && $this->canUpdateItem();
                 [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
                 break;
 
             case DELETE:
-                $allowed = $this_belongs_to_current_user || (static::canDelete() && $this->canDeleteItem());
+                $allowed = static::canDelete() && $this->canDeleteItem();
                 [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
                 break;
 
             case PURGE:
-                $allowed = $this_belongs_to_current_user || (static::canPurge() && $this->canPurgeItem());
+                $allowed = static::canPurge() && $this->canPurgeItem();
                 [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
                 break;
 
             case CREATE:
-                $allowed = $this_belongs_to_current_user || (static::canCreate() && $this->canCreateItem());
+                $allowed = static::canCreate() && $this->canCreateItem();
                 [$allowed, $reauth_needed] = $allowed_against_reauth($allowed);
                 break;
 
@@ -3155,6 +3172,8 @@ class CommonDBTM extends CommonGLPI
      * @param int                  $ID    ID of the item (-1 if new item)
      * @param int                  $right Right to check
      * @param ?array<string,mixed> $input array of input data (used for adding item) (default NULL)
+     *
+     * @param-out ($input is null ? null : array<string, mixed>) $input
      **/
     public function check($ID, int $right, ?array &$input = null): void
     {
@@ -4715,11 +4734,14 @@ class CommonDBTM extends CommonGLPI
                         $continue
                         && count($where)
                     ) {
-                        $entities = $fields['entities_id'];
-                        if ($fields['is_recursive']) {
-                            $entities = getSonsOf('glpi_entities', $fields['entities_id']);
+                        // User default entity is not an ownership entity, see $entities_id above
+                        if (!($this instanceof User)) {
+                            $entities = $fields['entities_id'];
+                            if ($fields['is_recursive']) {
+                                $entities = getSonsOf('glpi_entities', $fields['entities_id']);
+                            }
+                            $where[] = getEntitiesRestrictCriteria(static::getTable(), '', $entities);
                         }
-                        $where[] = getEntitiesRestrictCriteria(static::getTable(), '', $entities);
 
                         $tmp = clone $this;
                         if ($tmp->maybeTemplate()) {
@@ -4780,7 +4802,7 @@ class CommonDBTM extends CommonGLPI
                                     'action_user' => getUserName((int) Session::getLoginUserID()),
                                     'entities_id' => $entities_id,
                                     'itemtype'    => get_class($this),
-                                    'date'        => $_SESSION['glpi_currenttime'],
+                                    'date'        => Session::getCurrentTime(),
                                     'refuse'      => $fields['action_refuse'],
                                     'label'       => $message,
                                     'field'       => $fields,
@@ -5329,7 +5351,7 @@ class CommonDBTM extends CommonGLPI
                         }
                     }
                     if (!isset($options['entity'])) {
-                        $options['entity'] = $_SESSION['glpiactiveentities'];
+                        $options['entity'] = Session::getActiveEntities();
                     }
                     $itemtype = $searchoptions['itemtype'] ?? getItemTypeForTable($searchoptions['table']);
 
@@ -5435,7 +5457,7 @@ class CommonDBTM extends CommonGLPI
             $request['WHERE'] += getEntitiesRestrictCriteria(
                 $item::getTable(),
                 'entities_id',
-                $_SESSION['glpiactiveentities'],
+                Session::getActiveEntities(),
                 $item->maybeRecursive()
             );
         }
@@ -5543,7 +5565,7 @@ class CommonDBTM extends CommonGLPI
      *
      * @param string $interface (default 'central')
      *
-     * @return array array of rights to display
+     * @return ItemtypeRights array of rights to display
      **/
     public function getRights($interface = 'central')
     {
@@ -5671,7 +5693,7 @@ class CommonDBTM extends CommonGLPI
             }
 
             //retrieve entity
-            $entities_id = $_SESSION['glpiactive_entity'] ?? 0;
+            $entities_id = Session::getActiveEntity();
             if (isset($this->fields["entities_id"])) {
                 $entities_id = $this->fields["entities_id"];
             } elseif (isset($input['entities_id'])) {
@@ -5787,7 +5809,7 @@ class CommonDBTM extends CommonGLPI
                     'items_id'      => $this->getID(),
                 ];
                 // Set date, needed if it differs from the creation date
-                $toadd['date'] = $options['date'] ?? $_SESSION['glpi_currenttime'];
+                $toadd['date'] = $options['date'] ?? Session::getCurrentTime();
 
                 if (isset($input['users_id'])) {
                     $toadd['users_id'] = $input['users_id'];
