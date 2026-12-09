@@ -1808,7 +1808,7 @@ class SessionTest extends DbTestCase
         // Try throwing an exception inside the callAsSystem callable to make sure right checks are still re-enabled after it runs
         $exception = null;
         try {
-            \Session::callAsSystem(function () {
+            \Session::callAsSystem(function (): never {
                 throw new \Exception('test');
             });
         } catch (\Exception $e) {
