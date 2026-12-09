@@ -30,15 +30,19 @@
  * ---------------------------------------------------------------------
  */
 
-import { Page } from "@playwright/test";
+import { Locator, Page } from "@playwright/test";
 import { GlpiPage } from "./GlpiPage";
 import {expect} from "../fixtures/glpi_fixture";
 
 export class PlanningPage extends GlpiPage
 {
+    public readonly add_calendar_button: Locator;
+
     public constructor(page: Page)
     {
         super(page);
+
+        this.add_calendar_button = this.getButton('Add a calendar');
     }
 
     public async goto(): Promise<void>
@@ -70,5 +74,34 @@ export class PlanningPage extends GlpiPage
         await this.doSetDropdownValue(period_select, input.period);
         await dialog.getByRole('button', { name: 'Add', exact: true }).click();
         await expect(dialog).toBeHidden();
+    }
+
+    public async doAddUserCalendar(users_id: number): Promise<void>
+    {
+        const response = await this.page.request.post('/front/planning.form.php', {
+            form: {
+                action: 'send_add_user_form',
+                users_id: users_id,
+            },
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+        expect(response.ok()).toBe(true);
+    }
+
+    public async doDeleteUserCalendar(users_id: number): Promise<void>
+    {
+        const response = await this.page.request.post('/ajax/planning.php', {
+            form: {
+                action: 'delete_filter',
+                filter: `user_${users_id}`,
+                type: 'user',
+            },
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+        expect(response.ok()).toBe(true);
     }
 }
