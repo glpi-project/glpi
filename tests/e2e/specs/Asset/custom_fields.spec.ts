@@ -157,3 +157,39 @@ test('Edit core fields', async ({ page, profile, api }) => {
     await expect(readonly_values).toContainText('Super-Admin');
     await expect(readonly_values).toContainText('Technician');
 });
+
+test('Mandatory multiple dropdown field without value', async ({ page, profile, api }) => {
+    await profile.set(Profiles.SuperAdmin);
+
+    const system_name = AssetDefinitionPage.generateAssetName();
+    const definition_id = await api.createItem('Glpi\\Asset\\AssetDefinition', {
+        system_name: system_name,
+        is_active: true,
+        profiles: { [Profiles.SuperAdmin]: ALLSTANDARDRIGHT },
+    });
+    await api.createItem('Glpi\\Asset\\CustomFieldDefinition', {
+        assets_assetdefinitions_id: definition_id,
+        system_name: 'mandatorymultidropdown',
+        label: 'Mandatory multiple dropdown',
+        type: 'Glpi\\Asset\\CustomFieldType\\DropdownType',
+        itemtype: 'Monitor',
+        field_options: { multiple: 1, required: 1 },
+    });
+
+    const page_errors: string[] = [];
+    page.on('pageerror', (error) => page_errors.push(error.message));
+
+    await page.goto(`/front/asset/asset.form.php?class=${system_name}`);
+    const select = page.getByLabel('Mandatory multiple dropdown');
+    await expect(select).toBeAttached();
+    // Skip native validation, like ITIL forms do, to rely only on the mandatory dropdown check
+    await select.evaluate((element: HTMLSelectElement) => element.form!.noValidate = true);
+    await page.getByRole('button', { name: 'Add' }).click();
+
+    // The empty select has no option: the submit must be blocked with the mandatory message, without JS error
+    await expect.poll(
+        () => select.evaluate((element: HTMLSelectElement) => element.validationMessage)
+    ).toBe('This field is mandatory');
+    expect(page_errors).toEqual([]);
+    await expect(page).toHaveURL(/\/front\/asset\/asset\.form\.php\?class=/);
+});
