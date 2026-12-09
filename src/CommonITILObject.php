@@ -858,11 +858,14 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         }
 
         // Recompute priority if not predefined and impact/urgency was changed
+        // or if the priority is not editable (its disabled field is not submitted on form reload)
+        $canpriority = !($this instanceof Ticket) || Session::haveRight(Ticket::$rightname, Ticket::CHANGEPRIORITY);
         if (
             !isset($predefined_fields['priority'])
             && (
                 isset($predefined_fields['urgency'])
                 || isset($predefined_fields['impact'])
+                || ($this->isNewItem() && !$canpriority)
             )
         ) {
             $this->fields['priority'] = self::computePriority(
