@@ -847,9 +847,10 @@ JAVASCRIPT;
                     $enabled++;
                 } else {
                     $disabled++;
-                    $filter_data['display'] = false;
                 }
             }
+            // The checkbox of the group only reflects the display of its users
+            $filter_data['display'] = $disabled === 0;
             if ($enabled > 0 && $disabled > 0) {
                 $expanded = ' expanded';
             }

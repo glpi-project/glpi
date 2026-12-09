@@ -435,6 +435,32 @@ class PlanningTest extends DbTestCase
         $this->assertCount(0, \Planning::constructEventsArray($params));
     }
 
+    public function testGroupOfUsersFilterIsCheckedWhenAllItsUsersAreDisplayed()
+    {
+        $this->login();
+        \Planning::initSessionForCurrentUser();
+
+        $group_key = 'group_' . getItemByTypeName(\Group::class, '_test_group_1', true) . '_users';
+        $getGroupDisplay = static function (bool $saved_display, bool $user_1_display, bool $user_2_display) use ($group_key): bool {
+            $info = \Planning::getPlanningFilterInfo($group_key, [
+                'display' => $saved_display,
+                'type'    => 'group_users',
+                'users'   => [
+                    'user_2' => ['display' => $user_1_display, 'type' => 'user', 'color' => '#FFEEC4'],
+                    'user_3' => ['display' => $user_2_display, 'type' => 'user', 'color' => '#D4EDFB'],
+                ],
+            ]);
+            return $info['filter_data']['display'];
+        };
+
+        // The checkbox of the group only reflects its users, whatever was saved for the group itself
+        foreach ([true, false] as $saved_display) {
+            $this->assertTrue($getGroupDisplay($saved_display, true, true));
+            $this->assertFalse($getGroupDisplay($saved_display, true, false));
+            $this->assertFalse($getGroupDisplay($saved_display, false, false));
+        }
+    }
+
     public function testEditEventForm()
     {
         $this->login();
