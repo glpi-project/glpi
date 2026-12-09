@@ -189,18 +189,24 @@ abstract class CommonITILActor extends CommonDBRelation
             || ($users_id !== null && $users_id === Session::getLoginUserID() && $itil->canAssignToMe());
     }
 
+    /**
+     * Non-integer values (e.g. '5.9') are rounded by the DB, so they must not match the current user.
+     */
+    private function getCurrentUsersId(): ?int
+    {
+        $users_id = filter_var($this->fields['users_id'] ?? null, FILTER_VALIDATE_INT);
+        return $users_id === false ? null : $users_id;
+    }
+
     private function canManageCurrentActorType(): bool
     {
-        return $this->canManageActorType(
-            $this->fields['type'] ?? null,
-            isset($this->fields['users_id']) ? (int) $this->fields['users_id'] : null
-        );
+        return $this->canManageActorType($this->fields['type'] ?? null, $this->getCurrentUsersId());
     }
 
     private function isCurrentUserLink(): bool
     {
-        return isset($this->fields['users_id'])
-            && (int) $this->fields['users_id'] === Session::getLoginUserID();
+        $users_id = $this->getCurrentUsersId();
+        return $users_id !== null && $users_id === Session::getLoginUserID();
     }
 
     public function canCreateItem(): bool
@@ -316,10 +322,7 @@ abstract class CommonITILActor extends CommonDBRelation
             && filter_var($input['type'], FILTER_VALIDATE_INT) !== (int) $this->fields['type']
             && (
                 !$this->canManageCurrentActorType()
-                || !$this->canManageActorType(
-                    $input['type'],
-                    isset($this->fields['users_id']) ? (int) $this->fields['users_id'] : null
-                )
+                || !$this->canManageActorType($input['type'], $this->getCurrentUsersId())
             )
         ) {
             Session::addMessageAfterRedirect(

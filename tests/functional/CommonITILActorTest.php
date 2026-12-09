@@ -335,6 +335,10 @@ class CommonITILActorTest extends DbTestCase
         ];
         $this->assertTrue((new Ticket_User())->can(-1, CREATE, $self_input));
         $this->assertFalse((new Ticket_User())->can(-1, CREATE, $other_input));
+        // '<id>.9' passes the parent check through user '<id>9' (Toolbox::cleanInteger) but is stored as '<id> + 1'
+        $this->createItem(User::class, ['id' => (int) (Session::getLoginUserID() . '9'), 'name' => __FUNCTION__]);
+        $decimal_self_input = ['users_id' => Session::getLoginUserID() . '.9'] + $self_input;
+        $this->assertFalse((new Ticket_User())->can(-1, CREATE, $decimal_self_input));
 
         $_SESSION['glpiactiveprofile']['ticket'] |= Ticket::ASSIGN;
         $this->assertTrue((new Ticket_User())->can(-1, CREATE, $other_input));
