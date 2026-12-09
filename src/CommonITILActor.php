@@ -170,6 +170,37 @@ abstract class CommonITILActor extends CommonDBRelation
         return count($iterator) > 0;
     }
 
+    /**
+     * Check whether the current user can add or remove an actor of the given type on the ITIL object.
+     */
+    private function canManageActorType(int $type, ?int $users_id): bool
+    {
+        if ($type !== self::ASSIGN) {
+            return true;
+        }
+
+        $itil = $this->getConnexityItem(static::$itemtype_1, static::getItilObjectForeignKey());
+        if (!$itil instanceof CommonITILObject) {
+            return false;
+        }
+
+        return $itil->canAssign()
+            || ($users_id !== null && $users_id === Session::getLoginUserID() && $itil->canAssignToMe());
+    }
+
+    private function canManageCurrentActorType(): bool
+    {
+        return $this->canManageActorType(
+            (int) ($this->fields['type'] ?? 0),
+            isset($this->fields['users_id']) ? (int) $this->fields['users_id'] : null
+        );
+    }
+
+    public function canCreateItem(): bool
+    {
+        return parent::canCreateItem() && $this->canManageCurrentActorType();
+    }
+
     public function canUpdateItem(): bool
     {
         return (parent::canUpdateItem()
@@ -179,9 +210,14 @@ abstract class CommonITILActor extends CommonDBRelation
 
     public function canDeleteItem(): bool
     {
-        return (parent::canDeleteItem()
+        return ((parent::canDeleteItem() && $this->canManageCurrentActorType())
               || (isset($this->fields['users_id'])
                   && ((int) $this->fields['users_id'] === Session::getLoginUserID())));
+    }
+
+    public function canPurgeItem(): bool
+    {
+        return parent::canPurgeItem() && $this->canManageCurrentActorType();
     }
 
     public function post_deleteFromDB()
@@ -270,6 +306,25 @@ abstract class CommonITILActor extends CommonDBRelation
 
     public function prepareInputForUpdate($input)
     {
+        if (
+            isset($input['type'])
+            && (int) $input['type'] !== (int) $this->fields['type']
+            && (
+                !$this->canManageCurrentActorType()
+                || !$this->canManageActorType(
+                    (int) $input['type'],
+                    isset($this->fields['users_id']) ? (int) $this->fields['users_id'] : null
+                )
+            )
+        ) {
+            Session::addMessageAfterRedirect(
+                __s("You don't have permission to perform this action."),
+                false,
+                ERROR
+            );
+            return false;
+        }
+
         if (isset($input['alternative_email']) && $input['alternative_email'] == '') {
             if (isset($input['users_id'])) {
                 $actor = new User();
