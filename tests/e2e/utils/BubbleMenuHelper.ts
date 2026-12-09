@@ -50,8 +50,6 @@ export type BubbleMenuCommand =
     | 'Remove link'
     | 'Comment';
 
-export type ColorPaletteName = 'Text color' | 'Background color';
-
 export class BubbleMenuHelper {
     private readonly page: Page;
     private readonly editorHelper: TipTapEditorHelper;
@@ -68,27 +66,6 @@ export class BubbleMenuHelper {
 
     getButton(command: BubbleMenuCommand): Locator {
         return this.getMenu().getByRole('button', { name: command, exact: true });
-    }
-
-    /** Main part of the color split button: its name includes the color it applies ("Text color Red"). */
-    getTextColorButton(): Locator {
-        return this.getMenu().getByRole('button', { name: /^Text color (?!menu$)/ });
-    }
-
-    getBackgroundColorButton(): Locator {
-        return this.getMenu().getByRole('button', { name: /^Background color (?!menu$)/ });
-    }
-
-    getColorPalette(name: ColorPaletteName): Locator {
-        return this.getMenu().getByRole('group', { name, exact: true });
-    }
-
-    async pickColor(name: ColorPaletteName, color_name: string): Promise<void> {
-        await this.clickButton(`${name} menu`);
-        const palette = this.getColorPalette(name);
-        await expect(palette).toBeVisible();
-        await palette.getByRole('button', { name: color_name, exact: true }).click();
-        await expect(palette).toBeHidden();
     }
 
     async selectAllContent(): Promise<void> {
