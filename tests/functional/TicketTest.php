@@ -1721,6 +1721,36 @@ class TicketTest extends DbTestCase
         $this->checkFormOutput($ticket);
     }
 
+    public static function externalIdFieldProvider(): iterable
+    {
+        yield 'requester without UPDATE right' => ['normal', 'normal', true];
+        yield 'technician with UPDATE right' => ['tech', 'tech', false];
+    }
+
+    #[DataProvider('externalIdFieldProvider')]
+    public function testExternalIdFieldOnExistingTicket(string $login, string $password, bool $disabled): void
+    {
+        $this->login();
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                => __FUNCTION__,
+            'content'             => __FUNCTION__,
+            'entities_id'         => $this->getTestRootEntity(only_id: true),
+            'externalid'          => 'ext-' . $login,
+            '_users_id_requester' => getItemByTypeName('User', $login, true),
+        ]);
+
+        $this->login($login, $password);
+        $this->assertTrue($ticket->can($ticket->getID(), UPDATE));
+
+        ob_start();
+        $ticket->showForm($ticket->getID());
+        $crawler = new Crawler(ob_get_clean());
+
+        $field = $crawler->filter('#itil-data input[name=externalid]');
+        $this->assertCount(1, $field);
+        $this->assertSame($disabled, $field->attr('disabled') !== null);
+    }
+
     public function testShowFormFromItemUsesItemEntity(): void
     {
         // Arrange: an asset in a sub-entity, while the current (default)

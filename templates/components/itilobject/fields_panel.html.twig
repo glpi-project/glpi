@@ -267,7 +267,9 @@
             {% endif %}
 
             {% if item.isField('externalid') %}
-               {{ fields.textField('externalid', item.fields['externalid'], __('External ID'), field_options) }}
+               {{ fields.textField('externalid', item.fields['externalid'], __('External ID'), field_options|merge({
+                  'disabled': field_options.disabled or (not item.isNewItem() and not has_profile_right(get_static(item, 'rightname'), constant('UPDATE'))),
+               })) }}
             {% endif %}
 
             {{ call_plugin_hook(constant('Glpi\\Plugin\\Hooks::POST_ITEM_FORM'), {"item": item, 'options': params}) }}
