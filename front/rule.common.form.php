@@ -43,6 +43,9 @@ require_once(__DIR__ . '/_check_webserver_config.php');
 use Glpi\Event;
 
 $rule = $rulecollection->getRuleClass();
+if ($rule === null) {
+    throw new LogicException(sprintf('No rule class found for collection `%s`.', $rulecollection::class));
+}
 $rulecollection->checkGlobal(READ);
 
 if (!isset($_GET["id"])) {
@@ -70,15 +73,17 @@ if (isset($_POST["update"])) {
         $entity = new Entity();
         $entity->executeAddRule($_POST);
     } else {
-        $newID = $rule->add($_POST);
-        Event::log(
-            $newID,
-            "rules",
-            4,
-            "setup",
-            sprintf(__('%1$s adds the item %2$s'), $_SESSION["glpiname"], $newID)
-        );
-        Html::redirect($rule->getFormURLWithID($newID));
+        if ($newID = $rule->add($_POST)) {
+            Event::log(
+                $newID,
+                "rules",
+                4,
+                "setup",
+                sprintf(__('%1$s adds the item %2$s'), $_SESSION["glpiname"], $newID)
+            );
+            Html::redirect($rule->getFormURLWithID($newID));
+        }
+        Html::back();
     }
 } elseif (isset($_POST["purge"])) {
     $rulecollection->checkGlobal(PURGE);

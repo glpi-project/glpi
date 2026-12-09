@@ -190,13 +190,16 @@ elseif (isset($_POST['impersonate']) && $_POST['impersonate']) {
 // stop impersonation
 elseif (isset($_POST['impersonate']) && !$_POST['impersonate']) {
     $impersonated_user_id = Session::getLoginUserID();
+    if ($impersonated_user_id === false) {
+        throw new LogicException('The firewall guarantees a logged in user.');
+    }
 
     if (!Session::stopImpersonating()) {
         Session::addMessageAfterRedirect(__s('Unable to stop impersonating user'), false, ERROR);
         Html::back();
     }
 
-    Html::redirect(User::getFormURLWithID($impersonated_user_id));
+    Html::redirect(User::getFormURLWithID((int) $impersonated_user_id));
 } elseif (isset($_POST['disable_2fa'])) { // Trigger on first tab of user page
     $user->check($_POST['id'], UPDATE);
     Session::checkRight(User::$rightname, User::UPDATEAUTHENT);
@@ -227,18 +230,19 @@ elseif (isset($_POST['impersonate']) && !$_POST['impersonate']) {
                 '_extauth' => 1,
                 'add'      => 1,
             ];
-            $newID = $user->add($input);
-            Event::log(
-                $newID,
-                "users",
-                4,
-                "setup",
-                sprintf(
-                    __('%1$s adds the item %2$s'),
-                    $_SESSION["glpiname"],
-                    $_POST["login"]
-                )
-            );
+            if ($newID = $user->add($input)) {
+                Event::log(
+                    $newID,
+                    "users",
+                    4,
+                    "setup",
+                    sprintf(
+                        __('%1$s adds the item %2$s'),
+                        $_SESSION["glpiname"],
+                        $_POST["login"]
+                    )
+                );
+            }
         }
 
         Html::back();

@@ -95,7 +95,10 @@ if (isset($_POST["add"])) {
     );
 
     $device = $item_device->getOnePeer(1);
-    Html::redirect($device->getLinkURL());
+    if ($device !== false) {
+        Html::redirect($device->getLinkURL());
+    }
+    $item_device->redirectToList();
 } elseif (isset($_POST["update"])) {
     $item_device->check($_POST["id"], UPDATE);
     $item_device->update($_POST);
