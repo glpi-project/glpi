@@ -465,7 +465,7 @@ class SoftwareLicenseTest extends DbTestCase
         $this->assertEquals(1, $license->fields['is_valid']);
     }
 
-    private function createLicenseInstall(\SoftwareLicense $license, $computers): void
+    private function createLicenseInstall(\SoftwareLicense $license, array $computers): void
     {
         foreach ($computers as $computer) {
             $comp = getItemByTypeName('Computer', $computer);

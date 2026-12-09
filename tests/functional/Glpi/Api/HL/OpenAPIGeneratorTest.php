@@ -219,7 +219,7 @@ class OpenAPIGeneratorTest extends HLAPITestCase
         return $differences;
     }
 
-    private function diffComponentSchemas($snapshot, $schema)
+    private function diffComponentSchemas($snapshot, array $schema)
     {
         // Compare OpenAPI component schemas and return differences
         $differences = [];
