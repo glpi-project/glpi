@@ -532,8 +532,10 @@ abstract class CommonITILValidation extends CommonDBChild
 
     public function post_purgeItem()
     {
-        $this->recomputeItilStatus();
+        // Empty step must be removed first, otherwise it is computed as refused; template ID is read before, for rules criteria
+        $validationstep_id = $this->getValidationStepTemplateId();
         $this->removeUnsedITILValidationStep();
+        $this->recomputeItilStatus($validationstep_id);
 
         parent::post_purgeItem();
     }
@@ -1143,18 +1145,25 @@ abstract class CommonITILValidation extends CommonDBChild
                             </div>
                         </div>
                         <div class="flex-shrink-0">
-                            <span class="ti ti-edit"
-                               role="button"
+                            <button type="button"
+                               class="border-0 bg-transparent p-0"
                                title="{{ edit_button_label }}"
-                               onclick="glpi_ajax_dialog({{ edit_dialog_params|json_encode }});"
+                               id="edit_validation_step_{{ step_id }}_{{ rand }}"
                             >
+                                <i class="ti ti-edit" aria-hidden="true"></i>
                                 <span class="visually-hidden">{{ edit_button_label }}</span>
-                            </span>
+                            </button>
+                            <script nonce="{{ csp_nonce() }}">
+                                document.getElementById('edit_validation_step_{{ step_id }}_{{ rand }}').addEventListener('click', () => {
+                                    glpi_ajax_dialog({{ edit_dialog_params|json_encode|raw }});
+                                });
+                            </script>
                         </div>
                     </div>
                 TWIG,
                 [
                     'step_id'            => $validation_step_id,
+                    'rand'               => $rand,
                     'step_name'          => $step_name,
                     'step_status'        => $step_status,
                     'accepted_percent'   => $step_achievements[self::ACCEPTED],
@@ -1226,7 +1235,7 @@ abstract class CommonITILValidation extends CommonDBChild
                     }
                 }
 
-                $script = "";
+                $html = "";
                 if ($canedit) {
                     $edit_title = __s('Edit');
                     $item_id = (int) $itil->fields['id'];
@@ -1240,25 +1249,28 @@ abstract class CommonITILValidation extends CommonDBChild
 
                     $rand_id = htmlescape($item_id . $row_id . $rand);
 
-                    $script = <<<HTML
+                    $script = Html::scriptBlock(<<<JAVASCRIPT
+                        function viewEditValidation{$rand_id}() {
+                            glpi_ajax_dialog({
+                                url: CFG_GLPI.root_doc + "/ajax/viewsubitem.php",
+                                modalclass: 'modal-xl',
+                                params: $params_json,
+                            });
+                        };
+                        document.getElementById('viewvalidation{$rand_id}').addEventListener('click', () => {
+                            viewEditValidation{$rand_id}();
+                        });
+                JAVASCRIPT);
+                    $html = <<<HTML
                         <span class="ti ti-edit" style="cursor:pointer" title="{$edit_title}"
-                              onclick="viewEditValidation{$rand_id}();"
                               id="viewvalidation{$rand_id}">
                         </span>
-                        <script>
-                            function viewEditValidation{$rand_id}() {
-                                glpi_ajax_dialog({
-                                    url: CFG_GLPI.root_doc + "/ajax/viewsubitem.php",
-                                    modalclass: 'modal-xl',
-                                    params: $params_json,
-                                });
-                            };
-                        </script>
+                        $script
 HTML;
                 }
 
                 $values[] = [
-                    'edit'                  => $script,
+                    'edit'                  => $html,
                     'status'                => $status,
                     'type_name'             => $type_name,
                     'target_name'           => $target_name,
@@ -2159,18 +2171,15 @@ HTML;
         }
     }
 
-    public function recomputeItilStatus(): void
+    /**
+     * @param int|null $validationstep_id Validation step template ID, to pass when the ITIL validation step is already deleted
+     */
+    public function recomputeItilStatus(?int $validationstep_id = null): void
     {
         $itil_object = $this->getItem();
         $this->checkIsAnItilObject($itil_object);
 
-        // find validation_step name from $this->fields['itils_validationsteps_id']
-
-        $itil_validationstep = static::getValidationStepInstance();
-
-        if ($itil_validationstep && $itil_validationstep->getFromDB($this->fields['itils_validationsteps_id'])) {
-            $validationstep_id = $itil_validationstep->fields['validationsteps_id'];
-        }
+        $validationstep_id ??= $this->getValidationStepTemplateId();
 
         // update result not checked, there can be legit reasons to fails (e.g. ticket is closed)
         $itil_object->update(
@@ -2179,9 +2188,19 @@ HTML;
                 'global_validation' => self::computeValidationStatus($itil_object),
                 '_from_itilvalidation' => true,
                 '_trigger' => $this,
-                '_validationsteps_id' => $validationstep_id ?? null,
+                '_validationsteps_id' => $validationstep_id,
             ]
         );
+    }
+
+    private function getValidationStepTemplateId(): ?int
+    {
+        $itil_validationstep = static::getValidationStepInstance();
+        if ($itil_validationstep && $itil_validationstep->getFromDB($this->fields['itils_validationsteps_id'])) {
+            return (int) $itil_validationstep->fields['validationsteps_id'];
+        }
+
+        return null;
     }
 
     /**

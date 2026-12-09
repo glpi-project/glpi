@@ -38,6 +38,7 @@ use Glpi\DBAL\JsonFieldInterface;
 use Glpi\Form\Condition\ConditionData;
 use Glpi\Form\Condition\ValueOperator;
 use Override;
+use Toolbox;
 
 class StringConditionHandler implements ConditionHandlerInterface
 {
@@ -90,8 +91,9 @@ class StringConditionHandler implements ConditionHandlerInterface
         ?JsonFieldInterface $config,
     ): bool {
         // Normalize strings.
-        $a = strtolower(strval($a));
-        $b = strtolower(strval($b));
+        $length = mb_strlen((string) $a);
+        $a = Toolbox::removeLatinDiacritics(mb_convert_case((string) $a, MB_CASE_FOLD));
+        $b = Toolbox::removeLatinDiacritics(mb_convert_case((string) $b, MB_CASE_FOLD));
 
         return match ($operator) {
             ValueOperator::EQUALS          => $a === $b,
@@ -100,10 +102,10 @@ class StringConditionHandler implements ConditionHandlerInterface
             ValueOperator::NOT_CONTAINS    => !str_contains($a, $b),
 
             // Length comparison operators
-            ValueOperator::LENGTH_GREATER_THAN           => mb_strlen($a) > intval($b),
-            ValueOperator::LENGTH_GREATER_THAN_OR_EQUALS => mb_strlen($a) >= intval($b),
-            ValueOperator::LENGTH_LESS_THAN              => mb_strlen($a) < intval($b),
-            ValueOperator::LENGTH_LESS_THAN_OR_EQUALS    => mb_strlen($a) <= intval($b),
+            ValueOperator::LENGTH_GREATER_THAN           => $length > (int) $b,
+            ValueOperator::LENGTH_GREATER_THAN_OR_EQUALS => $length >= (int) $b,
+            ValueOperator::LENGTH_LESS_THAN              => $length < (int) $b,
+            ValueOperator::LENGTH_LESS_THAN_OR_EQUALS    => $length <= (int) $b,
 
             // Unsupported operators
             default => false,

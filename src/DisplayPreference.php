@@ -786,6 +786,7 @@ class DisplayPreference extends CommonDBTM
                 /** @var DisplayPreference $item */
                 switch ($tabnum) {
                     case 1:
+                        Session::checkRightsOr(self::$rightname, [self::PERSONAL, self::GENERAL]);
                         $item->showFormGlobal($_GET["displaytype"]);
                         return true;
 

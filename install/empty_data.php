@@ -422,6 +422,7 @@ $empty_data_builder = new class {
             'must_unsanitize_db_data' => 0,
             'login_history_retention_days' => 90,
             'root_knowbaseitems_id' => self::KB_ROOT_ARTICLE,
+            'refuse_password_login_for_2fa_users' => 1,
         ];
 
         $tables['glpi_configs'] = [];

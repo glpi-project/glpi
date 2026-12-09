@@ -787,6 +787,7 @@ class RuleTicketTest extends RuleCommonITILObjectTest
     public function testAssignManager()
     {
         $this->login();
+        $this->setEntity('Root entity', true);
 
         // create users
         $user = new \User();
@@ -1023,6 +1024,7 @@ class RuleTicketTest extends RuleCommonITILObjectTest
     public function testFollowupTemplateAssignFromGroup()
     {
         $this->login();
+        $this->setEntity('Root entity', true);
 
         // Create rule
         $rule_ticket = new \RuleTicket();

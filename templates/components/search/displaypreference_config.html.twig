@@ -128,7 +128,7 @@
     {% endif %}
 </div>
 {% if can_edit %}
-    <script>
+    <script nonce="{{ csp_nonce() }}">
         $(() => {
             const config_form = $(`#displaypreference_config{{ rand }}`);
             // Select nothing by default because select2 has no problem defaulting the selection to the first item even if it is filtered out
@@ -221,7 +221,7 @@
                 tbody.append(`
                <li data-opt-id="${num}" class="cursor-grab list-group-item py-2 d-flex px-2 align-items-center">
                   <i class="ti ti-grip-vertical" aria-hidden="true"></i>
-                  <span class="flex-fill ms-1">${label}</span>
+                  <span class="flex-fill ms-1">${_.escape(label)}</span>
                   <span>
                         <button type="button" name="remove_opt" class="btn btn-icon btn-sm btn-ghost-danger" title="{{ _x('button', 'Delete permanently') }}">
                            <i class="ti ti-x" aria-hidden="true"></i>
