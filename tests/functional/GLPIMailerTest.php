@@ -36,6 +36,7 @@ namespace tests\units;
 
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Mailer\Transport\NullTransport;
 
 /* Test for inc/notificationmailing.class.php .class.php */
 
@@ -155,7 +156,7 @@ class GLPIMailerTest extends DbTestCase
         $CFG_GLPI['smtp_mode'] = $mode;
         $CFG_GLPI['smtp_sender'] = 'sender@example.org';
         try {
-            $mailer = new \GLPIMailer(new \Symfony\Component\Mailer\Transport\NullTransport());
+            $mailer = new \GLPIMailer(new NullTransport());
             $this->assertSame($expected_sender, $mailer->getEmail()->getSender()?->getAddress());
         } finally {
             $CFG_GLPI['smtp_mode'] = $bkp_mode;
