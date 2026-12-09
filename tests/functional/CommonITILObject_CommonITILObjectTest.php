@@ -710,4 +710,101 @@ class CommonITILObject_CommonITILObjectTest extends DbTestCase
         });
         $this->assertContains($target->getID(), $found_ids);
     }
+
+    public static function crossEntityLinkProvider(): iterable
+    {
+        yield [\Change_Ticket::class];
+        yield [\Problem_Ticket::class];
+        yield [\Change_Problem::class];
+        yield [\Change_Change::class];
+        yield [\Problem_Problem::class];
+        yield [\Ticket_Ticket::class];
+    }
+
+    #[DataProvider('crossEntityLinkProvider')]
+    public function testLinkAcrossEntities(string $link_class): void
+    {
+        $this->login();
+
+        $item_1 = $this->createItem($link_class::$itemtype_1, [
+            'name'        => 'Item in parent entity',
+            'content'     => 'content',
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        $item_2 = $this->createItem($link_class::$itemtype_2, [
+            'name'        => 'Item in child entity',
+            'content'     => 'content',
+            'entities_id' => getItemByTypeName('Entity', '_test_child_1', true),
+        ]);
+
+        $input = [
+            $link_class::$items_id_1 => $item_1->getID(),
+            $link_class::$items_id_2 => $item_2->getID(),
+            'link'                   => \CommonITILObject_CommonITILObject::LINK_TO,
+        ];
+        $link = new $link_class();
+        $this->assertTrue($link->can(-1, CREATE, $input));
+        $this->assertGreaterThan(0, $link->add($input));
+    }
+
+    public static function tabDropdownAcrossEntitiesProvider(): iterable
+    {
+        foreach (['_test_root_entity' => '_test_child_1', '_test_child_1' => '_test_root_entity'] as $source_entity => $target_entity) {
+            yield [\Change_Ticket::class, 'showForChange', \Change::class, \Ticket::class, $source_entity, $target_entity];
+            yield [\Change_Ticket::class, 'showForTicket', \Ticket::class, \Change::class, $source_entity, $target_entity];
+            yield [\Problem_Ticket::class, 'showForProblem', \Problem::class, \Ticket::class, $source_entity, $target_entity];
+            yield [\Problem_Ticket::class, 'showForTicket', \Ticket::class, \Problem::class, $source_entity, $target_entity];
+            yield [\Change_Problem::class, 'showForChange', \Change::class, \Problem::class, $source_entity, $target_entity];
+            yield [\Change_Problem::class, 'showForProblem', \Problem::class, \Change::class, $source_entity, $target_entity];
+        }
+    }
+
+    #[DataProvider('tabDropdownAcrossEntitiesProvider')]
+    public function testTabDropdownProposesItemsFromOtherEntities(
+        string $link_class,
+        string $method,
+        string $source_itemtype,
+        string $target_itemtype,
+        string $source_entity,
+        string $target_entity
+    ): void {
+        $this->login();
+        $this->setEntity('_test_root_entity', true);
+
+        $source = $this->createItem($source_itemtype, [
+            'name'        => 'Source item for tab dropdown',
+            'content'     => 'content',
+            'entities_id' => getItemByTypeName('Entity', $source_entity, true),
+        ]);
+        $target_name = 'Target item for tab dropdown ' . $method . ' ' . $target_entity;
+        $target = $this->createItem($target_itemtype, [
+            'name'        => $target_name,
+            'content'     => 'content',
+            'entities_id' => getItemByTypeName('Entity', $target_entity, true),
+        ]);
+
+        ob_start();
+        $link_class::$method($source);
+        $html = ob_get_clean();
+
+        // Retrieve the entity restriction sent to the items dropdown
+        $this->assertSame(1, preg_match('/"entity_restrict":(-?\d+|\[[^\]]*\])/', $html, $matches));
+        $entity_restrict = json_decode($matches[1], true);
+
+        $post = [
+            'itemtype'        => $target_itemtype,
+            'entity_restrict' => is_array($entity_restrict) ? json_encode($entity_restrict) : $entity_restrict,
+            'searchText'      => $target_name,
+        ];
+        $post['_idor_token'] = \Session::getNewIDORToken($target_itemtype, ['entity_restrict' => $post['entity_restrict']]);
+        $result = \Dropdown::getDropdownValue($post, false);
+
+        $found_ids = [];
+        array_walk_recursive($result['results'], function ($value, $key) use (&$found_ids) {
+            if ($key === 'id') {
+                $found_ids[] = $value;
+            }
+        });
+        $this->assertContains($target->getID(), $found_ids);
+    }
 }
