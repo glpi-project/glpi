@@ -678,7 +678,7 @@ class DbUtilsTest extends DbTestCase
 
         $previousArrayName = "";
         foreach ($data as $key => $array) {
-            $this->assertTrue($previousArrayName <= $previousArrayName = $array['name']);
+            $this->assertLessThanOrEqual($previousArrayName = $array['name'], $previousArrayName);
         }
 
         //TODO: test with cache === true
@@ -697,7 +697,7 @@ class DbUtilsTest extends DbTestCase
         $this->assertNotEmpty($data);
         $previousArrayName = "";
         foreach ($data as $key => $array) {
-            $this->assertTrue($previousArrayName <= $previousArrayName = $array['name']);
+            $this->assertLessThanOrEqual($previousArrayName = $array['name'], $previousArrayName);
         }
     }
 
