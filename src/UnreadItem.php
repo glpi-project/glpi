@@ -388,4 +388,22 @@ class UnreadItem extends CommonDBChild
             ],
         ];
     }
+
+    /**
+     * Mark as read the unread items of the parent that the current user is allowed to see.
+     */
+    public static function markAsReadForParent(CommonDBTM $parent): void
+    {
+        global $DB;
+
+        $DB->update(
+            self::getTable(),
+            ['is_read' => 1],
+            [
+                self::getTableField('itemtype_parent') => $parent::class,
+                self::getTableField('items_id_parent') => $parent->getID(),
+                self::getTableField('is_read')         => 0,
+            ] + self::getVisibleCriteria()['WHERE']
+        );
+    }
 }

@@ -774,6 +774,14 @@ class CommonGLPI implements CommonGLPIInterface
                     Plugin::doHook(Hooks::PRE_SHOW_ITEM, ['item' => $item, 'options' => &$options]);
                     $ret = $item->showForm($item->getID(), $options);
 
+                    if (
+                        $ret !== false
+                        && !$item->isNewItem()
+                        && in_array($item::class, UnreadItem::getSupportedParentTypes(), true)
+                    ) {
+                        UnreadItem::markAsReadForParent($item);
+                    }
+
                     Plugin::doHook(Hooks::POST_SHOW_ITEM, ['item' => $item, 'options' => $options]);
                     return $ret;
                 }
