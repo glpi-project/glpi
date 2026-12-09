@@ -47,7 +47,7 @@ namespace tests\units {
 
     class PluginTest extends DbTestCase
     {
-        private $test_plugin_directory = 'test';
+        private string $test_plugin_directory = 'test';
         public static bool $plugin_test_check_config = true;
         public static bool $plugin_test_check_prerequisites = true;
 

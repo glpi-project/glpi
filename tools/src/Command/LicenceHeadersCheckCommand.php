@@ -429,7 +429,7 @@ final class LicenceHeadersCheckCommand extends AbstractCommand
         $exclusion_pattern = $this->getExclusionPattern($directory);
 
         $filter_iterator = new class ($dir_iterator, $exclusion_pattern) extends RecursiveFilterIterator {
-            private $exclusion_pattern;
+            private ?string $exclusion_pattern = null;
 
             public function __construct(RecursiveIterator $iterator, ?string $exclusion_pattern)
             {

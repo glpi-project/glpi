@@ -86,7 +86,7 @@ use Ticket;
 
 class GLPITestCase extends TestCase
 {
-    private $int;
+    private ?int $int = null;
     private $str;
     protected $has_failed = false;
     private ?ConfigContainer $config_copy = null;

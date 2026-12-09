@@ -381,7 +381,7 @@ class ImpactTest extends DbTestCase
         $this->assertFalse($compound_em->getFromDB($compound01_id));
     }
 
-    private $nodes = [
+    private array $nodes = [
         ['id' => "A"],
         ['id' => "B"],
         ['id' => "C"],
@@ -391,23 +391,23 @@ class ImpactTest extends DbTestCase
         ['id' => "G"],
     ];
 
-    private $forward = [
+    private array $forward = [
         ['A', 'B'],
         ['B', 'E'],
         ['E', 'G'],
     ];
 
-    private $backward = [
+    private array $backward = [
         ['F', 'C'],
     ];
 
-    private $both = [
+    private array $both = [
         ['A', 'D'],
         ['D', 'C'],
         ['C', 'A'],
     ];
 
-    private $graph = [
+    private array $graph = [
         'nodes' => [],
         'edges' => [],
     ];

@@ -43,7 +43,7 @@ use Glpi\Tests\DbTestCase;
 
 class DashboardTest extends DbTestCase
 {
-    private $dashboard = null;
+    private ?Dashboard $dashboard = null;
 
     public function setUp(): void
     {

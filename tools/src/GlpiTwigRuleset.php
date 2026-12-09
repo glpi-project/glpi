@@ -48,7 +48,7 @@ use Glpi\Tools\CspNonce\TwigcsRule as CspNonceRule;
 
 class GlpiTwigRuleset extends Official
 {
-    private $twigMajorVersion;
+    private ?int $twigMajorVersion = null;
 
     public function __construct(int $twigMajorVersion)
     {
