@@ -241,17 +241,20 @@ final class Lexer
             }
             $pos++;
         }
-        // If there are more open group tokens than close group tokens, then the query is invalid.
-        $group_open_count = 0;
-        $group_close_count = 0;
+        // Groups must be properly nested: a group cannot be closed before it is opened, and every opened group must be closed.
+        // Counting only the tokens would let a filter like `a),(b` close the parenthesis the search engine puts around it.
+        $group_depth = 0;
         foreach ($tokens as $token) {
             if ($token[0] === self::T_GROUP_OPEN) {
-                $group_open_count++;
+                $group_depth++;
             } elseif ($token[0] === self::T_GROUP_CLOSE) {
-                $group_close_count++;
+                $group_depth--;
+                if ($group_depth < 0) {
+                    break;
+                }
             }
         }
-        if ($group_open_count !== $group_close_count) {
+        if ($group_depth !== 0) {
             throw new RSQLException('', __('RSQL query has one or more unclosed groups'));
         }
         return $tokens;

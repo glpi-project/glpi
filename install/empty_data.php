@@ -43,6 +43,7 @@ use Glpi\Inventory\Inventory;
 use Glpi\Marketplace\Controller;
 use Glpi\RichText\UserMention;
 use Glpi\Socket;
+use Glpi\System\HousekeepingCron;
 
 use function Safe\ini_get;
 use function Safe\json_encode;
@@ -192,6 +193,7 @@ $empty_data_builder = new class {
             'cas_uri' => '',
             'cas_logout' => '',
             'cas_version' => 'CAS_VERSION_2_0',
+            'cas_certificate_filepath' => '',
             'existing_auth_server_field_clean_domain' => '0',
             'planning_begin' => '08:00:00',
             'planning_end' => '20:00:00',
@@ -413,6 +415,7 @@ $empty_data_builder = new class {
             'glpi_11_form_migration' => 0,
             'glpi_11_assets_migration' => 0,
             'must_unsanitize_db_data' => 0,
+            'refuse_password_login_for_2fa_users' => 1,
         ];
 
         $tables['glpi_configs'] = [];
@@ -1009,6 +1012,18 @@ $empty_data_builder = new class {
                 'logs_lifetime' => 30,
                 'hourmin' => 0,
                 'hourmax' => 24,
+            ], [
+                'id' => 51,
+                'itemtype' => HousekeepingCron::class,
+                'name' => HousekeepingCron::TASK_NAME,
+                'frequency' => HOUR_TIMESTAMP,
+                'param' => HousekeepingCron::DEFAULT_MAX_ROWS,
+                'state' => CronTask::STATE_DISABLE,
+                'mode' => CronTask::MODE_EXTERNAL,
+                'lastrun' => null,
+                'logs_lifetime' => 30,
+                'hourmin' => 0,
+                'hourmax' => 6,
             ],
         ];
 

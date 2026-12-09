@@ -180,4 +180,33 @@ class GridTest extends DbTestCase
         $result = Grid::getDefaultDashboardForMenu('mini_ticket', false);
         $this->assertSame('mini_tickets', $result);
     }
+
+    public function testGetGridItemsHtmlAutopositionsItemsOutOfGrid(): void
+    {
+        // mini dashboard grid (33 x 2) with positions stored for a larger grid
+        $dashboard = $this->createItem(Dashboard::class, [
+            'key'     => 'test_mini',
+            'name'    => 'Test mini',
+            'context' => 'mini_core',
+        ]);
+        Item::addForDashboard($dashboard->getID(), [
+            ['gridstack_id' => 'below_grid', 'card_id' => 'bn_count_Ticket', 'x' => 22, 'y' => 4, 'width' => 4, 'height' => 2],
+            ['gridstack_id' => 'in_grid', 'card_id' => 'bn_count_Ticket', 'x' => 29, 'y' => 0, 'width' => 4, 'height' => 2],
+            ['gridstack_id' => 'too_high', 'card_id' => 'bn_count_Ticket', 'x' => 0, 'y' => 1, 'width' => 4, 'height' => 2],
+            ['gridstack_id' => 'right_of_grid', 'card_id' => 'bn_count_Ticket', 'x' => 30, 'y' => 0, 'width' => 4, 'height' => 2],
+        ]);
+
+        $html = (new Grid('test_mini', 33, 2))->getGridItemsHtml(false);
+
+        $this->assertMatchesRegularExpression('/gs-id="in_grid"[^>]*gs-x=\'29\' gs-y=\'0\'/', $html);
+        foreach (['below_grid', 'too_high', 'right_of_grid'] as $gridstack_id) {
+            $this->assertMatchesRegularExpression(
+                '/gs-id="' . $gridstack_id . '"[^>]*gs-auto-position="true"/',
+                $html
+            );
+            $this->assertDoesNotMatchRegularExpression('/gs-id="' . $gridstack_id . '"[^>]*gs-x=/', $html);
+            // autopositioned items must be added after the positioned ones
+            $this->assertGreaterThan(strpos($html, 'gs-id="in_grid"'), strpos($html, 'gs-id="' . $gridstack_id . '"'));
+        }
+    }
 }
