@@ -316,25 +316,22 @@ class UnreadItem extends CommonDBChild
         foreach (self::getSupportedTypes() as $itemtype) {
             $type_criteria = [self::getTableField('itemtype') => $itemtype];
 
-            if (!$itemtype::canView()) {
+            // The timeline shows the documents without the right on the documents module
+            if ($itemtype !== Document_Item::class && !$itemtype::canView()) {
                 $type_criteria[self::getTableField('items_id')] = -1;
             } elseif (is_a($itemtype, CommonITILTask::class, true)) {
                 if (!Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATE)) {
                     $table = $itemtype::getTable();
-                    $visible_tasks = [];
-                    // Same rules as the timeline: authors and technicians only see their private tasks in central
+                    $visible_tasks = [$table . '.is_private' => 0];
+                    // Same rules as the timeline: private tasks of the user or their groups are only shown in central
                     if (Session::getCurrentInterface() === 'central') {
                         $visible_tasks[$table . '.users_id'] = Session::getLoginUserID();
                         $visible_tasks[$table . '.users_id_tech'] = Session::getLoginUserID();
+                        if (!empty($_SESSION['glpigroups']) && Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATEGROUPS)) {
+                            $visible_tasks[$table . '.groups_id_tech'] = $_SESSION['glpigroups'];
+                        }
                     }
-                    if (Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPUBLIC)) {
-                        $visible_tasks[$table . '.is_private'] = 0;
-                    }
-                    if (!empty($_SESSION['glpigroups']) && Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATEGROUPS)) {
-                        $visible_tasks[$table . '.groups_id_tech'] = $_SESSION['glpigroups'];
-                    }
-                    // An empty OR would match every task
-                    $type_criteria[self::getTableField('items_id')] = $visible_tasks === [] ? -1 : new QuerySubQuery([
+                    $type_criteria[self::getTableField('items_id')] = new QuerySubQuery([
                         'SELECT' => $itemtype::getTableField('id'),
                         'FROM'   => $table,
                         'WHERE'  => ['OR' => $visible_tasks],

@@ -759,6 +759,53 @@ class UnreadItemTest extends DbTestCase
         $this->assertContains($message_id, $this->getVisibleUnreadIds());
     }
 
+    public function testVisibleCriteriaHidesPrivateGroupTasksInHelpdesk(): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $group = $this->createItem(Group::class, ['name' => __FUNCTION__]);
+        $this->createItem(Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $this->getUserId('post-only'),
+        ]);
+        $task = $this->createItem(TicketTask::class, [
+            'tickets_id'     => $ticket->getID(),
+            'content'        => 'Private task of the group',
+            'is_private'     => 1,
+            'groups_id_tech' => $group->getID(),
+        ]);
+        $message_id = $this->createMessage($this->getUserId('post-only'), $ticket, TicketTask::class, $task->getID());
+        $DB->update(ProfileRight::getTable(), [
+            'rights' => CommonITILTask::SEEPUBLIC | CommonITILTask::SEEPRIVATEGROUPS,
+        ], [
+            'profiles_id' => getItemByTypeName(Profile::class, 'Self-Service', true),
+            'name'        => CommonITILTask::$rightname,
+        ]);
+
+        // The timeline only shows the private tasks of the user groups in central
+        $this->login('post-only', 'postonly');
+        $this->assertNotContains($message_id, $this->getVisibleUnreadIds());
+    }
+
+    public function testVisibleCriteriaShowsPublicDocumentsInHelpdesk(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $public = $this->createPrivateItem(Document_Item::class, $ticket, '0');
+        $private = $this->createPrivateItem(Document_Item::class, $ticket, '1');
+        $public_id = $this->createMessage($this->getUserId('post-only'), $ticket, Document_Item::class, $public->getID());
+        $private_id = $this->createMessage($this->getUserId('post-only'), $ticket, Document_Item::class, $private->getID());
+
+        // Self-Service has no right on the documents module, but the timeline still shows the public documents
+        $this->login('post-only', 'postonly');
+        $visible_ids = $this->getVisibleUnreadIds();
+
+        $this->assertContains($public_id, $visible_ids);
+        $this->assertNotContains($private_id, $visible_ids);
+    }
+
     /**
      * @return iterable<string, array{class-string<CommonDBTM>}>
      */
