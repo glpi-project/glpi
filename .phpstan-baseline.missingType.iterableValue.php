@@ -15902,22 +15902,10 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Migration/GenericobjectPluginMigration.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Method Glpi\\\\OAuth\\\\AccessTokenRepository\\:\\:getNewToken\\(\\) has parameter \\$scopes with no value type specified in iterable type array\\.$#',
-	'identifier' => 'missingType.iterableValue',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Glpi/OAuth/AccessTokenRepository.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Method Glpi\\\\OAuth\\\\Client\\:\\:setRedirectUri\\(\\) has parameter \\$redirectUri with no value type specified in iterable type array\\.$#',
 	'identifier' => 'missingType.iterableValue',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/OAuth/Client.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Method Glpi\\\\OAuth\\\\ScopeRepository\\:\\:finalizeScopes\\(\\) has parameter \\$scopes with no value type specified in iterable type array\\.$#',
-	'identifier' => 'missingType.iterableValue',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Glpi/OAuth/ScopeRepository.php',
 ];
 $ignoreErrors[] = [
 	'message' => '#^Method Glpi\\\\OAuth\\\\Server\\:\\:getAllowedScopes\\(\\) return type has no value type specified in iterable type array\\.$#',

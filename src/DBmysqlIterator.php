@@ -880,6 +880,8 @@ class DBmysqlIterator implements SeekableIterator, Countable
      * Number of rows on a result
      *
      * @since 9.2
+     *
+     * @return int
      */
     public function count(): int
     {
