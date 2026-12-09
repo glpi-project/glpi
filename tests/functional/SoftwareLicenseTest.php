@@ -672,10 +672,7 @@ class SoftwareLicenseTest extends DbTestCase
 
         // Check that action is not forbidden when license is under quota
         $forbidden_actions = $license->getForbiddenSingleMassiveActions();
-        $this->assertFalse(
-            in_array($action_key, $forbidden_actions),
-            "Add an item action should not be forbidden when under quota"
-        );
+        $this->assertNotContainsEquals($action_key, $forbidden_actions, "Add an item action should not be forbidden when under quota");
 
         // Add a computer to this license to reach the limit
         $computer = getItemByTypeName('Computer', '_test_pc01');
@@ -688,10 +685,7 @@ class SoftwareLicenseTest extends DbTestCase
         // Check that action is NOW forbidden when at quota limit
         $license->getFromDB($license_id); // Reload to get current state
         $forbidden_actions = $license->getForbiddenSingleMassiveActions();
-        $this->assertTrue(
-            in_array($action_key, $forbidden_actions),
-            "Add an item action should be forbidden when at quota limit"
-        );
+        $this->assertContainsEquals($action_key, $forbidden_actions, "Add an item action should be forbidden when at quota limit");
 
         // Create a license WITH overquota allowed
         $license2_id = $this->createItem(\SoftwareLicense::class, [
@@ -714,10 +708,7 @@ class SoftwareLicenseTest extends DbTestCase
 
         // Check that action is NOT forbidden even when at quota limit but overquota is allowed
         $forbidden_actions = $license2->getForbiddenSingleMassiveActions();
-        $this->assertFalse(
-            in_array($action_key, $forbidden_actions),
-            "Add an item action should not be forbidden when overquota is allowed"
-        );
+        $this->assertNotContainsEquals($action_key, $forbidden_actions, "Add an item action should not be forbidden when overquota is allowed");
 
         // Create a license with unlimited installations
         $license3_id = $this->createItem(\SoftwareLicense::class, [
@@ -742,10 +733,7 @@ class SoftwareLicenseTest extends DbTestCase
 
         // Check that action is NOT forbidden for unlimited licenses
         $forbidden_actions = $license3->getForbiddenSingleMassiveActions();
-        $this->assertFalse(
-            in_array($action_key, $forbidden_actions),
-            "Add an item action should not be forbidden for unlimited licenses"
-        );
+        $this->assertNotContainsEquals($action_key, $forbidden_actions, "Add an item action should not be forbidden for unlimited licenses");
     }
 
     /**

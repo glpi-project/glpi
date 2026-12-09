@@ -2116,7 +2116,7 @@ class InventoryTest extends InventoryTestCase
             if (isset($ips[$port['name']])) {
                 foreach ($ip_iterator as $ip) {
                     $this->assertIsArray($ips[$port['name']]);
-                    $this->assertTrue(in_array($ip['name'], $ips[$port['name']]));
+                    $this->assertContainsEquals($ip['name'], $ips[$port['name']]);
                 }
             }
         }
@@ -2218,7 +2218,7 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
         ];
 
         foreach ($unmanageds as $unmanaged) {
-            $this->assertTrue(in_array($unmanaged['name'], array_keys($expecteds)), $unmanaged['name']);
+            $this->assertContainsEquals($unmanaged['name'], array_keys($expecteds), $unmanaged['name']);
             $this->assertSame($expecteds[$unmanaged['name']], $unmanaged['sysdescr']);
         }
 
@@ -2539,7 +2539,7 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
                 if (isset($ips[$port['name']])) {
                     foreach ($ip_iterator as $ip) {
                         $this->assertIsArray($ips[$port['name']]);
-                        $this->assertTrue(in_array($ip['name'], $ips[$port['name']]));
+                        $this->assertContainsEquals($ip['name'], $ips[$port['name']]);
                     }
                 }
             }
@@ -3122,7 +3122,7 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
                 if (isset($ips[$port['name']])) {
                     foreach ($ip_iterator as $ip) {
                         $this->assertIsArray($ips[$port['name']]);
-                        $this->assertTrue(in_array($ip['name'], $ips[$port['name']]));
+                        $this->assertContainsEquals($ip['name'], $ips[$port['name']]);
                     }
                 }
             }
@@ -3817,7 +3817,7 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
                 if ($port['mac'] == '58:ac:78:59:45:fb') {
                     foreach ($ip_iterator as $ip) {
                         $this->assertIsArray($ips[$port['name']]);
-                        $this->assertTrue(in_array($ip['name'], $ips[$port['name']]));
+                        $this->assertContainsEquals($ip['name'], $ips[$port['name']]);
                     }
                 }
             }
@@ -4187,7 +4187,7 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
             if (isset($ips[$port['name']])) {
                 foreach ($ip_iterator as $ip) {
                     $this->assertIsArray($ips[$port['name']]);
-                    $this->assertTrue(in_array($ip['name'], $ips[$port['name']]));
+                    $this->assertContainsEquals($ip['name'], $ips[$port['name']]);
                 }
             }
         }

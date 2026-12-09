@@ -1201,10 +1201,7 @@ class SearchTest extends DbTestCase
                     continue; // datatype can be undefined
                 }
 
-                $this->assertTrue(
-                    in_array($so['datatype'], $valid_datatypes),
-                    sprintf('Unexpected `%s` search option datatype in `%s` class.', $so['datatype'], $class)
-                );
+                $this->assertContainsEquals($so['datatype'], $valid_datatypes, sprintf('Unexpected `%s` search option datatype in `%s` class.', $so['datatype'], $class));
 
                 if ($so['datatype'] === 'count') {
                     // Must have `usehaving` = true because an aggregate function will be used

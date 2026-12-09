@@ -427,7 +427,7 @@ class TransferTest extends DbTestCase
                             $soft_id = $softwareversion->fields['softwares_id'];
 
                             //check SoftwareVersion exist from expected
-                            $this->assertTrue(in_array($softversion_id, $expected_softwares_version_after_transfer['Software'][$soft_id]));
+                            $this->assertContainsEquals($softversion_id, $expected_softwares_version_after_transfer['Software'][$soft_id]);
                             //check entity for SoftwareVersion
                             $this->assertEquals($entities_id_destination, $softwareversion->fields['entities_id']);
                         }
