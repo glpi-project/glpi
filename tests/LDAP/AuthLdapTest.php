@@ -1223,7 +1223,7 @@ class AuthLdapTest extends DbTestCase
         ]);
 
         $results = [];
-        $ma->method('itemDone')->willReturnCallback(function ($itemtype, $ids, $result) use (&$results) {
+        $ma->method('itemDone')->willReturnCallback(function ($itemtype, $ids, $result) use (&$results): void {
             $results[] = $result;
         });
 

@@ -1558,7 +1558,7 @@ HTML,
 
         // Get protocol
         $protocol = null;
-        $getProtocol = function () use ($type, $allow_plugins_protocols, &$protocol) {
+        $getProtocol = function () use ($type, $allow_plugins_protocols, &$protocol): void {
             $protocol = \Toolbox::getMailServerProtocolInstance($type, $allow_plugins_protocols);
         };
 
@@ -1572,7 +1572,7 @@ HTML,
 
         // Get mailbox
         $mailbox   = null;
-        $getMailbox = function () use ($type, $allow_plugins_protocols, &$mailbox) {
+        $getMailbox = function () use ($type, $allow_plugins_protocols, &$mailbox): void {
             $config = [
                 'host'     => 'dovecot',
                 'username' => 'testuser',

@@ -3071,7 +3071,7 @@ final class SQLProvider implements SearchProviderInterface
                     $add_criteria = [new QueryExpression($add_criteria)];
                 }
             }
-            $append_join_criteria = static function (&$join_fkey, $additional_criteria) {
+            $append_join_criteria = static function (&$join_fkey, $additional_criteria): void {
                 if (empty($additional_criteria)) {
                     return;
                 }
@@ -8260,7 +8260,7 @@ final class SQLProvider implements SearchProviderInterface
 
         $aggregate = (isset($so['aggregate']) && $so['aggregate']);
 
-        $append_specific = static function ($specific, $field_data, &$out) use ($so) {
+        $append_specific = static function ($specific, $field_data, &$out) use ($so): void {
             if (!empty($specific)) {
                 // result of `getSpecificValueToDisplay()` is expected to be safe HTML
                 $out .= $specific;

@@ -586,7 +586,7 @@ class PendingReasonTest extends DbTestCase
         $ma->method('addMessage')->willReturn(null);
         $ma->method('getInput')->willReturn($post);
         $ma->method('itemDone')->willReturnCallback(
-            function ($itemtype, $ids, $res) use (&$success) {
+            function ($itemtype, $ids, $res) use (&$success): void {
                 $success = ($res === MassiveAction::ACTION_OK);
             }
         );

@@ -57,7 +57,7 @@ if (Session::getCurrentInterface() == "helpdesk") {
     Html::header(Reservation::getTypeName(Session::getPluralNumber()), '', "tools", "reservationitem");
 }
 
-$fn_redirect_back = static function ($begin_date = null) {
+$fn_redirect_back = static function ($begin_date = null): void {
     $back_url = Html::getBackUrl() ?: '';
     if ($begin_date === null) {
         // Try to get from POST data

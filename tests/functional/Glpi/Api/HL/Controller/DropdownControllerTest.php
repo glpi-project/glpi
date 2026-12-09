@@ -53,10 +53,10 @@ class DropdownControllerTest extends HLAPITestCase
     public function testIndex()
     {
         $this->login();
-        $this->api->call(new Request('GET', '/Dropdowns'), function ($call) {
+        $this->api->call(new Request('GET', '/Dropdowns'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertGreaterThanOrEqual(4, count($content));
                     foreach ($content as $asset) {
                         $this->assertNotEmpty($asset['itemtype']);
@@ -100,10 +100,10 @@ class DropdownControllerTest extends HLAPITestCase
                 'iftype' => 9999,
             ],
         ];
-        $this->api->call(new Request('GET', '/Dropdowns'), function ($call) use ($dataset) {
+        $this->api->call(new Request('GET', '/Dropdowns'), function ($call) use ($dataset): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($dataset) {
+                ->jsonContent(function ($content) use ($dataset): void {
                     $this->assertGreaterThanOrEqual(1, count($content));
                     foreach ($content as $dropdown) {
                         $this->api->autoTestSearch($dropdown['href'], $dataset);
@@ -115,10 +115,10 @@ class DropdownControllerTest extends HLAPITestCase
     public function testAutoCRUD()
     {
         $this->login();
-        $this->api->call(new Request('GET', '/Dropdowns'), function ($call) {
+        $this->api->call(new Request('GET', '/Dropdowns'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertGreaterThanOrEqual(1, count($content));
                     foreach ($content as $dropdown) {
                         if ($dropdown['itemtype'] === Holiday::class) {
@@ -143,10 +143,10 @@ class DropdownControllerTest extends HLAPITestCase
         $this->loginWeb();
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
 
-        $this->api->call(new Request('GET', '/Dropdowns'), function ($call) {
+        $this->api->call(new Request('GET', '/Dropdowns'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertGreaterThanOrEqual(1, count($content));
                     foreach ($content as $dropdown) {
                         if ($dropdown['itemtype'] === BlacklistedMailContent::class || $dropdown['itemtype'] === Holiday::class) {
@@ -164,13 +164,13 @@ class DropdownControllerTest extends HLAPITestCase
                         }
                         $new_location = null;
                         $new_items_id = null;
-                        $this->api->call($create_request, function ($call) use (&$new_location, &$new_items_id) {
+                        $this->api->call($create_request, function ($call) use (&$new_location, &$new_items_id): void {
                             $call->response
                                 ->isOK()
-                                ->headers(function ($headers) use (&$new_location) {
+                                ->headers(function ($headers) use (&$new_location): void {
                                     $new_location = $headers['Location'];
                                 })
-                                ->jsonContent(function ($content) use (&$new_items_id) {
+                                ->jsonContent(function ($content) use (&$new_items_id): void {
                                     $new_items_id = $content['id'];
                                 });
                         });
@@ -179,10 +179,10 @@ class DropdownControllerTest extends HLAPITestCase
                                 endpoint: $dropdown['href'],
                                 itemtype: $dropdown['itemtype'],
                                 items_id: (int) $new_items_id,
-                                deny_create: static function () {
+                                deny_create: static function (): void {
                                     $_SESSION['glpiactiveprofile'][Blacklist::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
                                 },
-                                deny_purge: static function () {
+                                deny_purge: static function (): void {
                                     $_SESSION['glpiactiveprofile'][Blacklist::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
                                 }
                             );
@@ -214,10 +214,10 @@ class DropdownControllerTest extends HLAPITestCase
         $this->login();
         $this->api->call(new Request('GET', '/Dropdowns/Location', [
             'GLPI-Entity' => getItemByTypeName('Entity', '_test_child_1', true),
-        ]), function ($call) {
+        ]), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertGreaterThanOrEqual(1, count($content));
                     $found = false;
                     foreach ($content as $dropdown) {
@@ -244,9 +244,9 @@ class DropdownControllerTest extends HLAPITestCase
 
         $this->login();
 
-        $this->api->call(new Request('GET', '/Dropdowns/State/' . $state->getID()), function ($call) {
+        $this->api->call(new Request('GET', '/Dropdowns/State/' . $state->getID()), function ($call): void {
             $call->response->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertTrue($content['visibilities']['computer']);
                     $this->assertFalse($content['visibilities']['monitor']);
                     $this->assertTrue($content['visibilities']['phone']);
@@ -261,13 +261,13 @@ class DropdownControllerTest extends HLAPITestCase
             'phone' => false,
             'printer' => false,
         ]);
-        $this->api->call($update_request, function ($call) {
+        $this->api->call($update_request, function ($call): void {
             $call->response->isOK();
         });
 
-        $this->api->call(new Request('GET', '/Dropdowns/State/' . $state->getID()), function ($call) {
+        $this->api->call(new Request('GET', '/Dropdowns/State/' . $state->getID()), function ($call): void {
             $call->response->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertFalse($content['visibilities']['computer']);
                     $this->assertTrue($content['visibilities']['monitor']);
                     $this->assertFalse($content['visibilities']['phone']);

@@ -95,7 +95,7 @@ class AjaxTest extends GLPITestCase
         }
 
         $classes = [];
-        $crawler->filter('a[data-bs-toggle="tab"]')->each(function (Crawler $link) use ($crawler, &$classes) {
+        $crawler->filter('a[data-bs-toggle="tab"]')->each(function (Crawler $link) use ($crawler, &$classes): void {
             $pane = $crawler->filter((string) $link->attr('data-bs-target'));
             $this->assertCount(1, $pane);
             $classes[$link->attr('aria-label')] = $pane->attr('class');

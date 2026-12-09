@@ -48,10 +48,10 @@ class GraphQLControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->graphql->call('query { __schema { types { name } } }', function ($call) {
+        $this->graphql->call('query { __schema { types { name } } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('__schema', function ($schema) {
+                ->data('__schema', function ($schema): void {
                     $types = $schema['types'];
                     $this->assertGreaterThan(150, $types);
                     $some_expected = ['Computer', 'Ticket', 'User', 'PrinterModel', 'FirmwareType'];
@@ -68,10 +68,10 @@ class GraphQLControllerTest extends HLAPITestCase
                 });
         });
 
-        $this->graphql->call('query { __schema { types { name description } } }', function ($call) {
+        $this->graphql->call('query { __schema { types { name description } } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('__schema', function ($schema) {
+                ->data('__schema', function ($schema): void {
                     foreach ($schema['types'] as $type) {
                         $this->assertArrayHasKey('name', $type);
                         $this->assertArrayHasKey('description', $type);
@@ -80,10 +80,10 @@ class GraphQLControllerTest extends HLAPITestCase
                 });
         });
 
-        $this->graphql->call('query { __schema { types { name fields { type { name } } } } }', function ($call) {
+        $this->graphql->call('query { __schema { types { name fields { type { name } } } } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('__schema', function ($schema) {
+                ->data('__schema', function ($schema): void {
                     foreach ($schema['types'] as $type) {
                         $this->assertArrayHasKey('name', $type);
                         $this->assertArrayNotHasKey('description', $type);
@@ -97,10 +97,10 @@ class GraphQLControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->graphql->call('query { Computer(id: 1) { id name } }', function ($call) {
+        $this->graphql->call('query { Computer(id: 1) { id name } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Computer', function ($computers) {
+                ->data('Computer', function ($computers): void {
                     $this->assertCount(1, $computers);
                     $this->assertEquals(1, $computers[0]['id']);
                     $this->assertEquals('_test_pc01', $computers[0]['name']);
@@ -112,10 +112,10 @@ class GraphQLControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->graphql->call('query { Computer { id name } }', function ($call) {
+        $this->graphql->call('query { Computer { id name } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Computer', function ($computers) {
+                ->data('Computer', function ($computers): void {
                     $this->assertGreaterThan(2, count($computers));
                 });
         });
@@ -125,10 +125,10 @@ class GraphQLControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->graphql->call('query { Computer(filter: "name=like=\'*_test_pc*\'") { id name } }', function ($call) {
+        $this->graphql->call('query { Computer(filter: "name=like=\'*_test_pc*\'") { id name } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Computer', function ($computers) {
+                ->data('Computer', function ($computers): void {
                     $this->assertCount(9, $computers);
                 });
         });
@@ -151,10 +151,10 @@ class GraphQLControllerTest extends HLAPITestCase
         ]));
 
         // product_number is not available this way via the REST API, but should be available here as the partial schema gets replaced by the full schema
-        $this->graphql->call('query { CartridgeItem { id name printer_models { name product_number } } }', function ($call) {
+        $this->graphql->call('query { CartridgeItem { id name printer_models { name product_number } } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('CartridgeItem', function ($items) {
+                ->data('CartridgeItem', function ($items): void {
                     $this->assertArrayHasKey('id', $items[0]);
                     $this->assertArrayHasKey('name', $items[0]);
                     $this->assertGreaterThan(0, count($items[0]['printer_models']));
@@ -186,10 +186,10 @@ class GraphQLControllerTest extends HLAPITestCase
 
         $this->login();
 
-        $this->graphql->call("query { Computer(id: $computers_id) { id name status { name visibilities { computer monitor } } } }", function ($call) {
+        $this->graphql->call("query { Computer(id: $computers_id) { id name status { name visibilities { computer monitor } } } }", function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Computer', function ($computers) {
+                ->data('Computer', function ($computers): void {
                     $this->assertCount(1, $computers);
                     $this->assertArrayHasKey('id', $computers[0]);
                     $this->assertArrayHasKey('name', $computers[0]);
@@ -219,24 +219,24 @@ class GraphQLControllerTest extends HLAPITestCase
 
         // Can see no tickets
         $_SESSION['glpiactiveprofile']['ticket'] = 0;
-        $this->graphql->call('query { Ticket { id name } }', function ($call) {
+        $this->graphql->call('query { Ticket { id name } }', function ($call): void {
             $call->response->isCompletelyError();
         });
 
         // Can only see my own tickets
         $_SESSION['glpiactiveprofile']['ticket'] = READ;
 
-        $this->graphql->call('query { Ticket { id name } }', function ($call) use ($tickets_id) {
+        $this->graphql->call('query { Ticket { id name } }', function ($call) use ($tickets_id): void {
             $call->response
                 ->isOK()
-                ->data('Ticket', function ($tickets) use ($tickets_id) {
+                ->data('Ticket', function ($tickets) use ($tickets_id): void {
                     $this->assertNotContains($tickets_id, array_column($tickets, 'id'));
                 });
         });
-        $this->graphql->call('query { Ticket(id: ' . $tickets_id . ') { id name } }', function ($call) {
+        $this->graphql->call('query { Ticket(id: ' . $tickets_id . ') { id name } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Ticket', function ($tickets) {
+                ->data('Ticket', function ($tickets): void {
                     $this->assertEmpty($tickets);
                 });
         });
@@ -264,10 +264,10 @@ class GraphQLControllerTest extends HLAPITestCase
 
         // Can see no entities
         $_SESSION['glpiactiveprofile']['entity'] = 0;
-        $this->graphql->call('query { Ticket { id name entity { id name comment } } }', function ($call) {
+        $this->graphql->call('query { Ticket { id name entity { id name comment } } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Ticket', function ($tickets) {
+                ->data('Ticket', function ($tickets): void {
                     foreach ($tickets as $ticket) {
                         // The name is part of the partial schema, so it is always visible
                         $this->assertNotNull($ticket['entity']['name']);
@@ -282,15 +282,15 @@ class GraphQLControllerTest extends HLAPITestCase
     {
         $this->login(api_options: ['scope' => 'api']);
         $request = new Request('POST', '/GraphQL', [], 'query { Ticket { id name } }');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isAccessDenied()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('You do not have the required scope(s) to access this endpoint.', $content['detail']);
                 });
         });
         $this->login(api_options: ['scope' => 'graphql']);
-        $this->graphql->call('query { Ticket { id name } }', function ($call) {
+        $this->graphql->call('query { Ticket { id name } }', function ($call): void {
             $call->response->isOK();
         });
     }
@@ -301,10 +301,10 @@ class GraphQLControllerTest extends HLAPITestCase
 
         $query = 'query { Computer(id: 1) { id name } }';
         $request = new Request('POST', '/GraphQL', ['Content-Type' => 'application/graphql'], $query);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content['data']);
                     $this->assertCount(1, $content['data']['Computer']);
                     $this->assertEquals(1, $content['data']['Computer'][0]['id']);
@@ -320,10 +320,10 @@ class GraphQLControllerTest extends HLAPITestCase
         $query = 'query { Computer(id: 1) { id name } }';
         $body = json_encode(['query' => $query]);
         $request = new Request('POST', '/GraphQL', ['Content-Type' => 'application/json'], $body);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content['data']);
                     $this->assertCount(1, $content['data']['Computer']);
                     $this->assertEquals(1, $content['data']['Computer'][0]['id']);
@@ -338,10 +338,10 @@ class GraphQLControllerTest extends HLAPITestCase
 
         $query = 'query { Computer(id: 1) { id name } }';
         $request = new Request('POST', '/GraphQL', ['Content-Type' => 'text/plain'], $query);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content['data']);
                     $this->assertCount(1, $content['data']['Computer']);
                     $this->assertEquals(1, $content['data']['Computer'][0]['id']);
@@ -409,10 +409,10 @@ class GraphQLControllerTest extends HLAPITestCase
                 $request = new Request('POST', '/GraphQL', [
                     'X-Debug-Mode' => '1', // Debug mode allows seeing more information in errors
                 ], $query);
-                $this->api->call($request, function ($call) use ($schema_name, &$schemas_errors) {
+                $this->api->call($request, function ($call) use ($schema_name, &$schemas_errors): void {
                     $call->response
                         ->isOK()
-                        ->jsonContent(function ($content) use ($schema_name, &$schemas_errors) {
+                        ->jsonContent(function ($content) use ($schema_name, &$schemas_errors): void {
                             if (isset($content['errors'])) {
                                 $schemas_errors[] = "Schema $schema_name has errors: " . json_encode($content['errors']);
                             }
@@ -432,10 +432,10 @@ class GraphQLControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->graphql->call('query { Project(filter: "name==_project01;entity.level==2") { id name } }', function ($call) {
+        $this->graphql->call('query { Project(filter: "name==_project01;entity.level==2") { id name } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Project', function ($projects) {
+                ->data('Project', function ($projects): void {
                     $this->assertCount(1, $projects);
                     $this->assertEquals('_project01', $projects[0]['name']);
                 });
@@ -454,18 +454,18 @@ class GraphQLControllerTest extends HLAPITestCase
             'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
         ]);
 
-        $this->graphql->call('query { Project(filter: "name==_project01;tasks.parent_task.name==test") { id name } }', function ($call) {
+        $this->graphql->call('query { Project(filter: "name==_project01;tasks.parent_task.name==test") { id name } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Project', function ($projects) {
+                ->data('Project', function ($projects): void {
                     $this->assertCount(0, $projects);
                 });
         });
 
-        $this->graphql->call('query { Project(filter: "name==_project01;tasks.parent_task.name==ParentTask") { id name } }', function ($call) {
+        $this->graphql->call('query { Project(filter: "name==_project01;tasks.parent_task.name==ParentTask") { id name } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Project', function ($projects) {
+                ->data('Project', function ($projects): void {
                     $this->assertCount(1, $projects);
                     $this->assertEquals('_project01', $projects[0]['name']);
                 });
@@ -476,10 +476,10 @@ class GraphQLControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->graphql->call('query { Ticket(limit: 1) { date } }', function ($call) {
+        $this->graphql->call('query { Ticket(limit: 1) { date } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Ticket', function ($tickets) {
+                ->data('Ticket', function ($tickets): void {
                     $ticket = $tickets[0];
                     $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/', $ticket['date']);
                 });
@@ -490,10 +490,10 @@ class GraphQLControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->graphql->call('query { Ticket(filter: "name==_ticket01") { status { name } } }', function ($call) {
+        $this->graphql->call('query { Ticket(filter: "name==_ticket01") { status { name } } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Ticket', function ($tickets) {
+                ->data('Ticket', function ($tickets): void {
                     $ticket = $tickets[0];
                     $this->assertEquals('New', $ticket['status']['name']);
                 });
@@ -519,20 +519,20 @@ class GraphQLControllerTest extends HLAPITestCase
         ]);
 
         // Direct access to a field the user does not have access to
-        $this->graphql->call('query { User { id username date_sync } }', function ($call) {
+        $this->graphql->call('query { User { id username date_sync } }', function ($call): void {
             $call->response
                 ->isPartialError()
                 ->hasFieldAccessDenied('User.date_sync');
         });
 
-        $this->graphql->call('query { Computer { id name user { id username date_sync } } }', function ($call) {
+        $this->graphql->call('query { Computer { id name user { id username date_sync } } }', function ($call): void {
             $call->response
                 ->isPartialError()
                 ->hasFieldAccessDenied('Computer.user.date_sync');
         });
 
         // Error message adapts to aliases
-        $this->graphql->call('query { Computer { id name owner:user { id username last_sync:date_sync } } }', function ($call) {
+        $this->graphql->call('query { Computer { id name owner:user { id username last_sync:date_sync } } }', function ($call): void {
             $call->response
                 ->isPartialError()
                 ->hasFieldAccessDenied('Computer.owner.last_sync');
@@ -544,16 +544,16 @@ class GraphQLControllerTest extends HLAPITestCase
         ]);
 
         // Filtering by date_sync should not affect the results as missing fields are silently ignored currently
-        $this->graphql->call('query { User(filter: "date_sync=gt=2026-01-01") { id username } }', function ($call) {
+        $this->graphql->call('query { User(filter: "date_sync=gt=2026-01-01") { id username } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('User', function ($users) {
+                ->data('User', function ($users): void {
                     $this->assertGreaterThan(4, count($users));
                 });
         });
 
         // Cannot sort by field not in the used schema
-        $this->graphql->call('query { User(sort: "date_sync") { id username } }', function ($call) {
+        $this->graphql->call('query { User(sort: "date_sync") { id username } }', function ($call): void {
             $call->response->isCompletelyError();
         });
     }

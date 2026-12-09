@@ -595,7 +595,7 @@ EOT;
 
     private function doAuthMiddleware(MiddlewareInput $input): void
     {
-        $action = static function (MiddlewareInput $input, ?callable $next = null) {};
+        $action = static function (MiddlewareInput $input, ?callable $next = null): void {};
         foreach ($this->auth_middlewares as $middleware) {
             $explicit_include = in_array(get_class($middleware['middleware']), $input->route_path->getMiddlewares());
             $conditions_met = $explicit_include || $middleware['condition']($input->route_path);
@@ -627,7 +627,7 @@ EOT;
 
     private function doResponseMiddleware(MiddlewareInput $input): void
     {
-        $action = static function (MiddlewareInput $input, ?callable $next = null) {};
+        $action = static function (MiddlewareInput $input, ?callable $next = null): void {};
         foreach ($this->response_middlewares as $middleware) {
             $explicit_include = in_array(get_class($middleware['middleware']), $input->route_path->getMiddlewares());
             $conditions_met = $explicit_include || $middleware['condition']($input->route_path);

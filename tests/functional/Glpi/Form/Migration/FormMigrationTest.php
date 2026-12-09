@@ -1708,7 +1708,7 @@ final class FormMigrationTest extends DbTestCase
         global $DB;
 
         // Helper function to create locations and test visibility conditions
-        $doTestWithDuplicateLocations = function (string $show_value, int $expected_location_index) use ($DB) {
+        $doTestWithDuplicateLocations = function (string $show_value, int $expected_location_index) use ($DB): void {
             // Create two locations with the same name but different hierarchy
             $first_parent = $this->createItem('Location', ['name' => '_first_parent_location']);
             $second_parent = $this->createItem('Location', ['name' => '_second_parent_location']);

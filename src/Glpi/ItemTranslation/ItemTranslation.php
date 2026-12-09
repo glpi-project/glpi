@@ -295,7 +295,7 @@ abstract class ItemTranslation extends CommonDBChild
 
         array_walk_recursive(
             $translations_handlers,
-            function ($handler) use (&$translated_handlers, &$total_handlers) {
+            function ($handler) use (&$translated_handlers, &$total_handlers): void {
                 if (
                     !empty(static::getForItemKeyAndLanguage($handler->getItem(), $handler->getKey(), $this->fields['language'])?->getTranslation())
                 ) {
@@ -317,7 +317,7 @@ abstract class ItemTranslation extends CommonDBChild
 
         array_walk_recursive(
             $translations_handlers,
-            function ($handler) use (&$translated_handlers, &$total_handlers) {
+            function ($handler) use (&$translated_handlers, &$total_handlers): void {
                 if (
                     !empty(static::getForItemKeyAndLanguage($handler->getItem(), $handler->getKey(), $this->fields['language'])?->getTranslation())
                 ) {
@@ -339,7 +339,7 @@ abstract class ItemTranslation extends CommonDBChild
 
         array_walk_recursive(
             $translations_handlers,
-            function ($handler) use (&$translations_to_review) {
+            function ($handler) use (&$translations_to_review): void {
                 $translation = new FormTranslation();
                 if (
                     $translation->getFromDBByCrit([

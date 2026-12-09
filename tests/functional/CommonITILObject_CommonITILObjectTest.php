@@ -703,7 +703,7 @@ class CommonITILObject_CommonITILObjectTest extends DbTestCase
         $result = \Dropdown::getDropdownValue($post, false);
 
         $found_ids = [];
-        array_walk_recursive($result['results'], function ($value, $key) use (&$found_ids) {
+        array_walk_recursive($result['results'], function ($value, $key) use (&$found_ids): void {
             if ($key === 'id') {
                 $found_ids[] = $value;
             }

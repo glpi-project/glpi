@@ -1597,7 +1597,7 @@ Compiled Mon 23-Jul-12 13:22 by prod_rel_team</COMMENTS>
             ->getMock();
 
         $ma->method('getAction')->willReturn('convert');
-        $ma->method('addMessage')->willReturnCallback(function () {});
+        $ma->method('addMessage')->willReturnCallback(function (): void {});
         $ma->method('getInput')->willReturn([]);
 
         // Execute method

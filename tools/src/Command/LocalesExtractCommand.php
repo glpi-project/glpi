@@ -380,7 +380,7 @@ final class LocalesExtractCommand extends AbstractCommand
         $process = new Process($command, $cwd, $env);
         $process->setTimeout(null);
 
-        $callback = function ($type, $buffer) {
+        $callback = function ($type, $buffer): void {
             $this->output->write($buffer);
         };
 
@@ -480,12 +480,12 @@ final class LocalesExtractCommand extends AbstractCommand
                     // $name($parameter, ...)`, e.g. `__('str')` or `_n('str', 'strs', 5)`.
                     return new TwigFunction($name, $name);
                 }
-                return parent::getFunction($name) ?? new TwigFunction($name, function () {});
+                return parent::getFunction($name) ?? new TwigFunction($name, function (): void {});
             }
 
             public function getFilter(string $name): ?TwigFilter
             {
-                return parent::getFilter($name) ?? new TwigFilter($name, function () {});
+                return parent::getFilter($name) ?? new TwigFilter($name, function (): void {});
             }
 
             public function getTest(string $name): ?TwigTest
@@ -496,7 +496,7 @@ final class LocalesExtractCommand extends AbstractCommand
                     // trigger second search that will be done on full name.
                     return null;
                 }
-                return parent::getTest($name) ?? new TwigTest($name, function () {});
+                return parent::getTest($name) ?? new TwigTest($name, function (): void {});
             }
         };
     }

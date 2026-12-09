@@ -3406,7 +3406,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
         // Parse html to find all non hidden inputs, textareas and select
         $inputs = [];
         $crawler = new Crawler($html);
-        $crawler->filterXPath('//input')->each(function (Crawler $node, $i) use (&$inputs) {
+        $crawler->filterXPath('//input')->each(function (Crawler $node, $i) use (&$inputs): void {
             if ($node->attr('type') != "hidden") {
                 $inputs[] = [
                     'name' => $node->attr('name'),
@@ -3414,7 +3414,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
                 ];
             }
         });
-        $crawler->filterXPath('//select')->each(function (Crawler $node, $i) use (&$inputs) {
+        $crawler->filterXPath('//select')->each(function (Crawler $node, $i) use (&$inputs): void {
             $type = 'select';
             if (str_starts_with($node->attr('id'), 'dropdown_')) {
                 $type = 'dropdown';
@@ -3424,7 +3424,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
                 'type' => $type,
             ];
         });
-        $crawler->filterXPath('//textarea')->each(function (Crawler $node, $i) use (&$inputs) {
+        $crawler->filterXPath('//textarea')->each(function (Crawler $node, $i) use (&$inputs): void {
             $inputs[] = [
                 'name' => $node->attr('name'),
                 'type' => 'text',

@@ -932,7 +932,7 @@ class SessionTest extends DbTestCase
     public function testGetNewIDORTokenWithEmptyParams()
     {
         $error = null;
-        set_error_handler(static function ($errno, $errstr) use (&$error) {
+        set_error_handler(static function ($errno, $errstr) use (&$error): void {
             $error = $errstr;
         }, E_USER_WARNING);
         \Session::getNewIDORToken();
@@ -1036,7 +1036,7 @@ class SessionTest extends DbTestCase
             ]);
         }
 
-        $assign_profile = function (int $users_id, int $profiles_id) use ($root_entity) {
+        $assign_profile = function (int $users_id, int $profiles_id) use ($root_entity): void {
             $profile_user = new Profile_User();
             $result = $profile_user->add([
                 'profiles_id' => $profiles_id,
@@ -1472,7 +1472,7 @@ class SessionTest extends DbTestCase
         $_SESSION['glpiactiveentities'] = [0, 1, 2, 'foo', null, 3];
 
         $errors = [];
-        set_error_handler(static function ($errno, $errstr) use (&$errors) {
+        set_error_handler(static function ($errno, $errstr) use (&$errors): void {
             $errors[] = $errstr;
         }, E_USER_WARNING);
         $this->assertEquals([2, 3], \Session::getMatchingActiveEntities([2, 3]));
@@ -1799,7 +1799,7 @@ class SessionTest extends DbTestCase
         $this->login();
         $this->assertFalse(\Session::isRightChecksDisabled());
         $this->assertFalse(\Session::haveRight('_nonexistant_module', READ));
-        \Session::callAsSystem(function () {
+        \Session::callAsSystem(function (): void {
             $this->assertTrue(\Session::isRightChecksDisabled());
             $this->assertTrue(\Session::haveRight('_nonexistant_module', READ));
         });

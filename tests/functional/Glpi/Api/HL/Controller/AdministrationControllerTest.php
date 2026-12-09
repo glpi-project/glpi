@@ -45,16 +45,16 @@ class AdministrationControllerTest extends HLAPITestCase
 {
     public function testSearchUsers()
     {
-        $this->api->call(new Request('GET', '/Administration/User'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User'), function ($call): void {
             $call->response
                 ->isUnauthorizedError();
         });
 
         $this->login();
-        $this->api->call(new Request('GET', '/Administration/User'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertNotEmpty($content);
                     foreach ($content as $v) {
                         $this->assertIsArray($v);
@@ -69,10 +69,10 @@ class AdministrationControllerTest extends HLAPITestCase
         // Test a basic RSQL filter
         $request = new Request('GET', '/Administration/User');
         $request->setParameter('filter', 'username==' . TU_USER);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $user = $content[0];
                     $this->assertGreaterThan(0, $user['id']);
@@ -83,10 +83,10 @@ class AdministrationControllerTest extends HLAPITestCase
 
         $request = new Request('GET', '/Administration/User');
         $request->setParameter('filter', 'emails.email=like=*glpi.com');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $user = $content[0];
                     $this->assertGreaterThan(0, $user['id']);
@@ -119,10 +119,10 @@ class AdministrationControllerTest extends HLAPITestCase
         $this->login();
         $request = new Request('GET', '/Administration/User');
         $request->setParameter('filter', 'emails.email==' . TU_USER . '@glpi.com');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $user = $content[0];
                     $this->assertEquals(TU_USER, $user['username']);
@@ -181,10 +181,10 @@ class AdministrationControllerTest extends HLAPITestCase
     public function testGetItem(string $type, int $id)
     {
         $this->login('glpi', 'glpi');
-        $this->api->call(new Request('GET', "/Administration/$type/$id"), function ($call) use ($id) {
+        $this->api->call(new Request('GET', "/Administration/$type/$id"), function ($call) use ($id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($id) {
+                ->jsonContent(function ($content) use ($id): void {
                     $this->assertIsArray($content);
                     $this->assertEquals($id, $content['id']);
                 });
@@ -194,10 +194,10 @@ class AdministrationControllerTest extends HLAPITestCase
     public function testGetUserByUsername()
     {
         $this->login();
-        $this->api->call(new Request('GET', '/Administration/User/username/' . TU_USER), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/username/' . TU_USER), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals(TU_USER, $content['username']);
                 });
         });
@@ -206,10 +206,10 @@ class AdministrationControllerTest extends HLAPITestCase
     public function testGetMe()
     {
         $this->login();
-        $this->api->call(new Request('GET', '/Administration/User/me'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/me'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals(TU_USER, $content['username']);
                 });
         });
@@ -217,7 +217,7 @@ class AdministrationControllerTest extends HLAPITestCase
         // filters shouldn't affect /me
         $request = new Request('GET', '/Administration/User/me');
         $request->setParameter('filter', 'username==' . TU_USER . '_other');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -225,10 +225,10 @@ class AdministrationControllerTest extends HLAPITestCase
     public function testGetMyEmails()
     {
         $this->login();
-        $this->api->call(new Request('GET', '/Administration/User/me/email'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/me/email'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertNotEmpty($content);
                     $has_expected_email = false;
                     foreach ($content as $v) {
@@ -258,23 +258,23 @@ class AdministrationControllerTest extends HLAPITestCase
             ],
         ])->current()['id'];
 
-        $this->api->call(new Request('GET', "/Administration/User/me/email/$email_id"), function ($call) {
+        $this->api->call(new Request('GET', "/Administration/User/me/email/$email_id"), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(3, array_intersect(array_keys($content), ['id', 'email', 'is_default']));
                     $this->assertEquals(TU_USER . '@glpi.com', $content['email']);
                 });
         });
 
         // Try getting an email that doesn't exist
-        $this->api->call(new Request('GET', "/Administration/User/me/email/999999999"), function ($call) {
+        $this->api->call(new Request('GET', "/Administration/User/me/email/999999999"), function ($call): void {
             $call->response->isNotFoundError();
         });
 
         // Log in as another user and try to get the email of the first user (should fail)
         $this->login('tech', 'tech');
-        $this->api->call(new Request('GET', "/Administration/User/me/email/$email_id"), function ($call) {
+        $this->api->call(new Request('GET', "/Administration/User/me/email/$email_id"), function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -295,27 +295,27 @@ class AdministrationControllerTest extends HLAPITestCase
     public function testGetMyPicture()
     {
         $this->login();
-        $this->api->call(new Request('GET', '/Administration/User/me/picture'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/me/picture'), function ($call): void {
             $call->response
                 ->isOK()
-                ->content(function ($content) {
+                ->content(function ($content): void {
                     $this->assertEquals(file_get_contents(GLPI_ROOT . '/public/pics/picture.png'), $content);
                 });
         });
         $this->addCustomUserPicture($_SESSION['glpiID'], GLPI_ROOT . '/tests/fixtures/uploads/foo.png');
 
-        $this->api->call(new Request('GET', '/Administration/User/me'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/me'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertStringContainsString('/front/document.send.php', $content['picture']);
                 });
         });
 
-        $this->api->call(new Request('GET', '/Administration/User/me/picture'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/me/picture'), function ($call): void {
             $call->response
                 ->isOK()
-                ->content(function ($content) {
+                ->content(function ($content): void {
                     $this->assertEquals(file_get_contents(GLPI_ROOT . '/tests/fixtures/uploads/foo.png'), $content);
                 });
         });
@@ -326,19 +326,19 @@ class AdministrationControllerTest extends HLAPITestCase
         $this->login();
 
         $tu_id = getItemByTypeName('User', TU_USER, true);
-        $this->api->call(new Request('GET', '/Administration/User/' . $tu_id . '/Picture'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/' . $tu_id . '/Picture'), function ($call): void {
             $call->response
                 ->isOK()
-                ->content(function ($content) {
+                ->content(function ($content): void {
                     $this->assertEquals(file_get_contents(GLPI_ROOT . '/public/pics/picture.png'), $content);
                 });
         });
         $this->addCustomUserPicture($_SESSION['glpiID'], GLPI_ROOT . '/tests/fixtures/uploads/foo.png');
 
-        $this->api->call(new Request('GET', '/Administration/User/' . $tu_id . '/Picture'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/' . $tu_id . '/Picture'), function ($call): void {
             $call->response
                 ->isOK()
-                ->content(function ($content) {
+                ->content(function ($content): void {
                     $this->assertEquals(file_get_contents(GLPI_ROOT . '/tests/fixtures/uploads/foo.png'), $content);
                 });
         });
@@ -348,19 +348,19 @@ class AdministrationControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->api->call(new Request('GET', '/Administration/User/username/' . TU_USER . '/Picture'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/username/' . TU_USER . '/Picture'), function ($call): void {
             $call->response
                 ->isOK()
-                ->content(function ($content) {
+                ->content(function ($content): void {
                     $this->assertEquals(file_get_contents(GLPI_ROOT . '/public/pics/picture.png'), $content);
                 });
         });
         $this->addCustomUserPicture($_SESSION['glpiID'], GLPI_ROOT . '/tests/fixtures/uploads/foo.png');
 
-        $this->api->call(new Request('GET', '/Administration/User/username/' . TU_USER . '/Picture'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/username/' . TU_USER . '/Picture'), function ($call): void {
             $call->response
                 ->isOK()
-                ->content(function ($content) {
+                ->content(function ($content): void {
                     $this->assertEquals(file_get_contents(GLPI_ROOT . '/tests/fixtures/uploads/foo.png'), $content);
                 });
         });
@@ -399,11 +399,11 @@ class AdministrationControllerTest extends HLAPITestCase
         $request = new Request('PATCH', '/Administration/User/' . $tu_id);
         $request->setParameter('password', 'a new password');
         $request->setParameter('password2', 'a new password');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             /** @var \HLAPICallAsserter $call */
             $call->response
                 ->isNotOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertStringContainsString('You must input your current password.', json_encode($content));
                 });
         });
@@ -414,11 +414,11 @@ class AdministrationControllerTest extends HLAPITestCase
         $request->setParameter('current_password', 'not the current password');
         $request->setParameter('password', 'a new password');
         $request->setParameter('password2', 'a new password');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             /** @var \HLAPICallAsserter $call */
             $call->response
                 ->isNotOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertStringContainsString('The current password does not match.', json_encode($content));
                 });
         });
@@ -429,7 +429,7 @@ class AdministrationControllerTest extends HLAPITestCase
         $request->setParameter('current_password', TU_PASS);
         $request->setParameter('password', 'a new password');
         $request->setParameter('password2', 'a new password');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             /** @var \HLAPICallAsserter $call */
             $call->response->isOK();
         });
@@ -451,7 +451,7 @@ class AdministrationControllerTest extends HLAPITestCase
         $request = new Request('PATCH', '/Administration/User/' . $other_user->getID());
         $request->setParameter('password', 'a new password');
         $request->setParameter('password2', 'a new password');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             /** @var \HLAPICallAsserter $call */
             $call->response->isOK();
         });
@@ -503,10 +503,10 @@ class AdministrationControllerTest extends HLAPITestCase
         $request = new Request('GET', '/Administration/User');
         $request->setParameter('filter', 'username=in=(testuser1,testuser2,testuser3)');
         $request->setParameter('sort', 'firstname,username');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(3, $content);
                     $this->assertEquals('testuser1', $content[0]['username']);
                     $this->assertEquals('testuser3', $content[1]['username']);
@@ -514,10 +514,10 @@ class AdministrationControllerTest extends HLAPITestCase
                 });
         });
         $request->setParameter('sort', 'firstname:desc,username');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(3, $content);
                     $this->assertEquals('testuser2', $content[0]['username']);
                     $this->assertEquals('testuser1', $content[1]['username']);
@@ -567,10 +567,10 @@ class AdministrationControllerTest extends HLAPITestCase
 
         $this->login();
         foreach ($used_endpoints as $endpoint) {
-            $this->api->call(new Request('GET', $endpoint), function ($call) use ($expected_used) {
+            $this->api->call(new Request('GET', $endpoint), function ($call) use ($expected_used): void {
                 $call->response
                     ->isOK()
-                    ->jsonContent(function ($content) use ($expected_used) {
+                    ->jsonContent(function ($content) use ($expected_used): void {
                         $this->assertGreaterThanOrEqual(count($expected_used), count($content));
                         foreach ($expected_used as $type => $ids) {
                             $this->assertCount(count($ids), array_intersect(array_column(array_filter($content, static fn($v): bool => $v['_itemtype'] === $type), 'id'), $ids));
@@ -579,10 +579,10 @@ class AdministrationControllerTest extends HLAPITestCase
             });
         }
         foreach ($managed_endpoints as $endpoint) {
-            $this->api->call(new Request('GET', $endpoint), function ($call) use ($expected_managed) {
+            $this->api->call(new Request('GET', $endpoint), function ($call) use ($expected_managed): void {
                 $call->response
                     ->isOK()
-                    ->jsonContent(function ($content) use ($expected_managed) {
+                    ->jsonContent(function ($content) use ($expected_managed): void {
                         $this->assertGreaterThanOrEqual(count($expected_managed), count($content));
                         foreach ($expected_managed as $type => $ids) {
                             $this->assertCount(count($ids), array_intersect(array_column(array_filter($content, static fn($v): bool => $v['_itemtype'] === $type), 'id'), $ids));
@@ -595,25 +595,25 @@ class AdministrationControllerTest extends HLAPITestCase
     public function testUserScope()
     {
         $this->login(api_options: ['scope' => 'api']);
-        $this->api->call(new Request('GET', '/Administration/User/Me'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/Me'), function ($call): void {
             $call->response
                 ->isAccessDenied()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('You do not have the required scope(s) to access this endpoint.', $content['detail']);
                 });
         });
-        $this->api->call(new Request('GET', '/Administration/User/Me/Emails/Default'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/Me/Emails/Default'), function ($call): void {
             $call->response
                 ->isAccessDenied()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('You do not have the required scope(s) to access this endpoint.', $content['detail']);
                 });
         });
         $this->login(api_options: ['scope' => 'user']);
-        $this->api->call(new Request('GET', '/Administration/User/Me'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/Me'), function ($call): void {
             $call->response->isOK();
         });
-        $this->api->call(new Request('GET', '/Administration/User/Me/Emails/Default'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/Me/Emails/Default'), function ($call): void {
             $call->response->isOK();
         });
     }
@@ -621,30 +621,30 @@ class AdministrationControllerTest extends HLAPITestCase
     public function testEmailScope()
     {
         $this->login(api_options: ['scope' => 'api']);
-        $this->api->call(new Request('GET', '/Administration/User/me'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/me'), function ($call): void {
             $call->response
                 ->isAccessDenied()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('You do not have the required scope(s) to access this endpoint.', $content['detail']);
                 });
         });
-        $this->api->call(new Request('GET', '/Administration/User/me/Emails/Default'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/me/Emails/Default'), function ($call): void {
             $call->response
                 ->isAccessDenied()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('You do not have the required scope(s) to access this endpoint.', $content['detail']);
                 });
         });
         $this->login(api_options: ['scope' => 'email']);
         // Access to email scope doesn't allow broad access to current user info
-        $this->api->call(new Request('GET', '/Administration/User/me'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/me'), function ($call): void {
             $call->response
                 ->isAccessDenied()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('You do not have the required scope(s) to access this endpoint.', $content['detail']);
                 });
         });
-        $this->api->call(new Request('GET', '/Administration/User/me/Emails/Default'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/me/Emails/Default'), function ($call): void {
             $call->response->isOK();
         });
     }
@@ -664,10 +664,10 @@ class AdministrationControllerTest extends HLAPITestCase
         $this->login();
 
         $tu_id = getItemByTypeName('User', TU_USER, true);
-        $this->api->call(new Request('GET', '/Administration/User/' . $tu_id . '/Preference'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/' . $tu_id . '/Preference'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertUserPreferenceResponseOK($content);
                 });
         });
@@ -677,10 +677,10 @@ class AdministrationControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->api->call(new Request('GET', '/Administration/User/' . TU_USER . '/Preference'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/' . TU_USER . '/Preference'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertUserPreferenceResponseOK($content);
                 });
         });
@@ -690,10 +690,10 @@ class AdministrationControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->api->call(new Request('GET', '/Administration/User/me/Preference'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/me/Preference'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertUserPreferenceResponseOK($content);
                 });
         });
@@ -707,10 +707,10 @@ class AdministrationControllerTest extends HLAPITestCase
         $request = new Request('PATCH', '/Administration/User/' . $tu_id . '/Preference');
         $request->setParameter('palette', 'teclib');
         $request->setParameter('language', 'fr_FR');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertUserPreferenceResponseOK($content);
                     $this->assertEquals('teclib', $content['palette']);
                     $this->assertEquals('fr_FR', $content['language']);
@@ -725,10 +725,10 @@ class AdministrationControllerTest extends HLAPITestCase
         $request = new Request('PATCH', '/Administration/User/' . TU_USER . '/Preference');
         $request->setParameter('palette', 'teclib');
         $request->setParameter('language', 'fr_FR');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertUserPreferenceResponseOK($content);
                     $this->assertEquals('teclib', $content['palette']);
                     $this->assertEquals('fr_FR', $content['language']);
@@ -743,10 +743,10 @@ class AdministrationControllerTest extends HLAPITestCase
         $request = new Request('PATCH', '/Administration/User/me/Preference');
         $request->setParameter('palette', 'teclib');
         $request->setParameter('language', 'fr_FR');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertUserPreferenceResponseOK($content);
                     $this->assertEquals('teclib', $content['palette']);
                     $this->assertEquals('fr_FR', $content['language']);
@@ -759,10 +759,10 @@ class AdministrationControllerTest extends HLAPITestCase
         $this->loginWeb();
 
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
-        $this->api->call(new Request('GET', '/Administration/EventLog'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/EventLog'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertNotEmpty($content);
                     $first = $content[0];
                     $this->assertArrayHasKey('id', $first);
@@ -777,7 +777,7 @@ class AdministrationControllerTest extends HLAPITestCase
 
         $_SESSION['glpiactiveprofile']['system_logs'] = 0;
 
-        $this->api->call(new Request('GET', '/Administration/EventLog'), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/EventLog'), function ($call): void {
             $call->response->isAccessDenied();
         });
     }
@@ -794,17 +794,17 @@ class AdministrationControllerTest extends HLAPITestCase
 
         $this->loginWeb();
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
-        $this->api->call(new Request('GET', '/Administration/EventLog/' . $eventlog_id), function ($call) use ($eventlog_id) {
+        $this->api->call(new Request('GET', '/Administration/EventLog/' . $eventlog_id), function ($call) use ($eventlog_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($eventlog_id) {
+                ->jsonContent(function ($content) use ($eventlog_id): void {
                     $this->assertIsArray($content);
                     $this->assertEquals($eventlog_id, $content['id']);
                 });
         });
 
         $_SESSION['glpiactiveprofile']['system_logs'] = 0;
-        $this->api->call(new Request('GET', '/Administration/EventLog/' . $eventlog_id), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/EventLog/' . $eventlog_id), function ($call): void {
             $call->response->isAccessDenied();
         });
     }
@@ -840,15 +840,15 @@ class AdministrationControllerTest extends HLAPITestCase
         // Technician profile can read users but doesn't have Read auth permission
         $this->login('tech', 'tech');
 
-        $this->graphql->call('query { User { id username date_sync } }', function ($call) {
+        $this->graphql->call('query { User { id username date_sync } }', function ($call): void {
             $call->response
                 ->isPartialError()
                 ->hasFieldAccessDenied('User.date_sync');
         });
-        $this->api->call(new Request('GET', '/Administration/User/' . getItemByTypeName('User', 'tech', true)), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/User/' . getItemByTypeName('User', 'tech', true)), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertArrayHasKey('id', $content);
                     $this->assertArrayHasKey('username', $content);
                     $this->assertArrayNotHasKey('date_sync', $content);
@@ -861,16 +861,16 @@ class AdministrationControllerTest extends HLAPITestCase
         // Technician profile can read groups but doesn't have Read auth permission
         $this->login('tech', 'tech');
 
-        $this->graphql->call('query { Group { mfa_enforced } }', function ($call) {
+        $this->graphql->call('query { Group { mfa_enforced } }', function ($call): void {
             $call->response
                 ->isPartialError()
                 ->hasFieldAccessDenied('Group.mfa_enforced');
         });
 
-        $this->api->call(new Request('GET', '/Administration/Group/' . getItemByTypeName('Group', '_test_group_1', true)), function ($call) {
+        $this->api->call(new Request('GET', '/Administration/Group/' . getItemByTypeName('Group', '_test_group_1', true)), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertArrayHasKey('id', $content);
                     $this->assertArrayHasKey('name', $content);
                     $this->assertArrayNotHasKey('mfa_enforced', $content);
@@ -887,7 +887,7 @@ class AdministrationControllerTest extends HLAPITestCase
         // Tech has permission to read entities but is missing the READ permission for notifications, so they shouldn't see notification fields on entities
         $this->login('tech', 'tech');
 
-        $this->graphql->call('query { Entity { id name ' . implode(' ', $to_check) . ' } }', function ($call) use ($to_check) {
+        $this->graphql->call('query { Entity { id name ' . implode(' ', $to_check) . ' } }', function ($call) use ($to_check): void {
             $call->response
                 ->isPartialError();
             foreach ($to_check as $field) {
@@ -895,10 +895,10 @@ class AdministrationControllerTest extends HLAPITestCase
             }
         });
 
-        $this->api->call(new Request('GET', '/Administration/Entity/' . getItemByTypeName('Entity', '_test_root_entity', true)), function ($call) use ($to_check) {
+        $this->api->call(new Request('GET', '/Administration/Entity/' . getItemByTypeName('Entity', '_test_root_entity', true)), function ($call) use ($to_check): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($to_check) {
+                ->jsonContent(function ($content) use ($to_check): void {
                     $this->assertArrayHasKey('id', $content);
                     $this->assertArrayHasKey('name', $content);
                     foreach ($to_check as $field) {
@@ -921,18 +921,18 @@ class AdministrationControllerTest extends HLAPITestCase
             'users_id_substitute' => $postonly_users_id,
         ]);
         $this->login('post-only', 'postonly');
-        $this->graphql->call('query { ApprovalSubstitute { id substitute { id } } }', function ($call) use ($tech_users_id) {
+        $this->graphql->call('query { ApprovalSubstitute { id substitute { id } } }', function ($call) use ($tech_users_id): void {
             $call->response
-                ->data('ApprovalSubstitute', function ($data) use ($tech_users_id) {
+                ->data('ApprovalSubstitute', function ($data) use ($tech_users_id): void {
                     $this->assertCount(1, $data);
                     $this->assertEquals($tech_users_id, $data[0]['substitute']['id']);
                 });
         });
 
         $this->login('tech', 'tech');
-        $this->graphql->call('query { ApprovalSubstitute { substitute { id } } }', function ($call) use ($postonly_users_id) {
+        $this->graphql->call('query { ApprovalSubstitute { substitute { id } } }', function ($call) use ($postonly_users_id): void {
             $call->response
-                ->data('ApprovalSubstitute', function ($data) use ($postonly_users_id) {
+                ->data('ApprovalSubstitute', function ($data) use ($postonly_users_id): void {
                     $this->assertCount(1, $data);
                     $this->assertEquals($postonly_users_id, $data[0]['substitute']['id']);
                 });

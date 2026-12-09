@@ -1647,7 +1647,7 @@ class EntityTest extends DbTestCase
             'FROM' => 'glpi_entities',
         ])));
 
-        $fn_find_entities_in_selector = static function ($selector, $entities, $parent_id = 0, &$found = []) use (&$fn_find_entities_in_selector) {
+        $fn_find_entities_in_selector = static function ($selector, $entities, $parent_id = 0, &$found = []) use (&$fn_find_entities_in_selector): void {
             foreach ($selector as $item) {
                 $entity_name = $item['label'];
                 foreach ($entities as $child) {

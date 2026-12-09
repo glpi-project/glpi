@@ -346,7 +346,7 @@ class SearchOptionTest extends DbTestCase
         $users_ids = [];
         array_walk_recursive(
             $options[$option_id]['joinparams']['condition'],
-            static function ($value, $key) use (&$users_ids) {
+            static function ($value, $key) use (&$users_ids): void {
                 if ($key === 'NEWTABLE.users_id') {
                     $users_ids[] = $value;
                 }

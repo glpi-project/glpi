@@ -213,7 +213,7 @@ class FormTranslationTest extends DbTestCase
         $handlers = $form->listTranslationsHandlers();
         array_walk_recursive(
             $handlers,
-            function ($handler) {
+            function ($handler): void {
                 $this->addTranslationToForm(
                     $handler->getItem(),
                     'fr_FR',
@@ -244,7 +244,7 @@ class FormTranslationTest extends DbTestCase
         // Collect all translated items and their translations
         array_walk_recursive(
             $handlers,
-            function ($handler) use (&$translation_items) {
+            function ($handler) use (&$translation_items): void {
                 $translations = FormTranslation::getTranslationsForItem($handler->getItem());
                 if (!empty($translations)) {
                     $translation_items[] = $handler->getItem();

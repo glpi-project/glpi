@@ -444,7 +444,7 @@ class Plugins
         ];
         if ($track_progress) {
             // track download progress
-            $options['on_progress'] = function ($downloadedBytes, $downloadTotal) use ($plugin_key) {
+            $options['on_progress'] = function ($downloadedBytes, $downloadTotal) use ($plugin_key): void {
                 if (PHP_SAPI !== 'cli') {
                     // Prevent "net::ERR_RESPONSE_HEADERS_TOO_BIG" error
                     // Each time Session::start() is called, PHP add a 'Set-Cookie' header,

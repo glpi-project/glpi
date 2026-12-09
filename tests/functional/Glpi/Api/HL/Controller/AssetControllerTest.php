@@ -62,10 +62,10 @@ class AssetControllerTest extends HLAPITestCase
     public function testIndex()
     {
         $this->login();
-        $this->api->call(new Request('GET', '/Assets'), function ($call) {
+        $this->api->call(new Request('GET', '/Assets'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     foreach ($content as $asset) {
                         $this->assertNotEmpty($asset['itemtype']);
                         $this->assertNotEmpty($asset['name']);
@@ -111,10 +111,10 @@ class AssetControllerTest extends HLAPITestCase
         $this->login();
         $request = new Request('GET', '/Assets/' . $schema);
         $request->setParameter('filter', $filters);
-        $this->api->call($request, function ($call) use ($expected) {
+        $this->api->call($request, function ($call) use ($expected): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($expected) {
+                ->jsonContent(function ($content) use ($expected): void {
                     $this->checkSimpleContentExpect($content, $expected);
                 });
         });
@@ -138,10 +138,10 @@ class AssetControllerTest extends HLAPITestCase
                 'entity' => $entity,
             ],
         ];
-        $this->api->call(new Request('GET', '/Assets'), function ($call) use ($dataset) {
+        $this->api->call(new Request('GET', '/Assets'), function ($call) use ($dataset): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($dataset) {
+                ->jsonContent(function ($content) use ($dataset): void {
                     $this->assertGreaterThanOrEqual(1, count($content));
                     foreach ($content as $asset) {
                         $to_skip = ['Unmanaged'];
@@ -171,10 +171,10 @@ class AssetControllerTest extends HLAPITestCase
     {
         $this->login();
         $request = new Request('GET', '/Assets/' . $schema . '/' . $id);
-        $this->api->call($request, function ($call) use ($schema, $expected) {
+        $this->api->call($request, function ($call) use ($schema, $expected): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($expected) {
+                ->jsonContent(function ($content) use ($expected): void {
                     $this->checkSimpleContentExpect($content, $expected);
                 })
                 ->matchesSchema($schema);
@@ -236,10 +236,10 @@ class AssetControllerTest extends HLAPITestCase
         // scope has to hold whatever the filter is.
         $request = new Request('GET', '/Assets/Rack/' . $rack_a . '/Item');
         $request->setParameter('filter', 'position=ge=0,position=ge=0');
-        $this->api->call($request, function ($call) use ($comp_a, $comp_b) {
+        $this->api->call($request, function ($call) use ($comp_a, $comp_b): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($comp_a, $comp_b) {
+                ->jsonContent(function ($content) use ($comp_a, $comp_b): void {
                     $items_id = array_column($content, 'items_id');
                     $this->assertContains($comp_a, $items_id);
                     $this->assertNotContains($comp_b, $items_id);
@@ -272,10 +272,10 @@ class AssetControllerTest extends HLAPITestCase
         $_REQUEST[Search::MANDATORY_FILTER_PARAM] = 'position=ge=0,position=ge=0';
         try {
             $request = new Request('GET', '/Assets/Rack/' . $rack_a . '/Item');
-            $this->api->call($request, function ($call) use ($comp_a, $comp_b) {
+            $this->api->call($request, function ($call) use ($comp_a, $comp_b): void {
                 $call->response
                     ->isOK()
-                    ->jsonContent(function ($content) use ($comp_a, $comp_b) {
+                    ->jsonContent(function ($content) use ($comp_a, $comp_b): void {
                         $items_id = array_column($content, 'items_id');
                         $this->assertContains($comp_a, $items_id);
                         $this->assertNotContains($comp_b, $items_id);
@@ -310,10 +310,10 @@ class AssetControllerTest extends HLAPITestCase
         $this->login();
 
         // get rack items (should be empty)
-        $this->api->call(new Request('GET', '/Assets/Rack/' . $rack_id . '/Item'), function ($call) {
+        $this->api->call(new Request('GET', '/Assets/Rack/' . $rack_id . '/Item'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEmpty($content);
                 });
         });
@@ -324,20 +324,20 @@ class AssetControllerTest extends HLAPITestCase
         $request->setParameter('items_id', $computer_id);
         $request->setParameter('position', 1);
         $rackitem_location = null;
-        $this->api->call($request, function ($call) use (&$rackitem_location) {
+        $this->api->call($request, function ($call) use (&$rackitem_location): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use (&$rackitem_location) {
+                ->headers(function ($headers) use (&$rackitem_location): void {
                     $this->assertNotEmpty($headers['Location']);
                     $rackitem_location = $headers['Location'];
                 });
         });
 
         // get rack items (should contain the computer)
-        $this->api->call(new Request('GET', '/Assets/Rack/' . $rack_id . '/Item'), function ($call) use ($computer_id) {
+        $this->api->call(new Request('GET', '/Assets/Rack/' . $rack_id . '/Item'), function ($call) use ($computer_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($computer_id) {
+                ->jsonContent(function ($content) use ($computer_id): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals('Computer', $content[0]['itemtype']);
                     $this->assertEquals($computer_id, $content[0]['items_id']);
@@ -347,29 +347,29 @@ class AssetControllerTest extends HLAPITestCase
         //Update position
         $request = new Request('PATCH', $rackitem_location);
         $request->setParameter('position', 2);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
 
         // get specific rack item and validate the update
-        $this->api->call(new Request('GET', $rackitem_location), function ($call) {
+        $this->api->call(new Request('GET', $rackitem_location), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->checkSimpleContentExpect($content, ['fields' => ['position' => 2]]);
                 });
         });
 
         // Delete computer from rack
-        $this->api->call(new Request('DELETE', $rackitem_location), function ($call) {
+        $this->api->call(new Request('DELETE', $rackitem_location), function ($call): void {
             $call->response->isOK();
         });
 
         // get rack items (should be empty)
-        $this->api->call(new Request('GET', '/Assets/Rack/' . $rack_id . '/Item'), function ($call) {
+        $this->api->call(new Request('GET', '/Assets/Rack/' . $rack_id . '/Item'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEmpty($content);
                 });
         });
@@ -382,10 +382,10 @@ class AssetControllerTest extends HLAPITestCase
         $request = new Request('GET', '/Assets/Global');
         $request->setParameter('filter', ['name=ilike=*_test*']);
         $request->setParameter('limit', 10000);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertGreaterThanOrEqual(3, count($content));
                     $count_by_type = [];
                     // Count by the _itemtype field in each element
@@ -414,10 +414,10 @@ class AssetControllerTest extends HLAPITestCase
         $request = new Request('POST', '/Assets/Software/' . $software_id . '/Version');
         $request->setParameter('name', '1.0');
         $new_item_location = null;
-        $this->api->call($request, function ($call) use ($software_id, &$new_item_location) {
+        $this->api->call($request, function ($call) use ($software_id, &$new_item_location): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use ($software_id, &$new_item_location) {
+                ->headers(function ($headers) use ($software_id, &$new_item_location): void {
                     $this->assertNotEmpty($headers['Location']);
                     $this->assertStringStartsWith("/Assets/Software/$software_id/Version/", $headers['Location']);
                     $new_item_location = $headers['Location'];
@@ -425,10 +425,10 @@ class AssetControllerTest extends HLAPITestCase
         });
 
         // Get and verify
-        $this->api->call(new Request('GET', $new_item_location), function ($call) {
+        $this->api->call(new Request('GET', $new_item_location), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertNotEmpty($content['name']);
                     $this->assertEquals('1.0', $content['name']);
                 });
@@ -437,21 +437,21 @@ class AssetControllerTest extends HLAPITestCase
         // Update
         $request = new Request('PATCH', $new_item_location);
         $request->setParameter('name', '1.1');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->checkSimpleContentExpect($content, ['fields' => ['name' => '1.1']]);
                 });
         });
 
         // Delete
-        $this->api->call(new Request('DELETE', $new_item_location), function ($call) {
+        $this->api->call(new Request('DELETE', $new_item_location), function ($call): void {
             $call->response->isOK();
         });
 
         // Verify item does not exist anymore
-        $this->api->call(new Request('GET', $new_item_location), function ($call) {
+        $this->api->call(new Request('GET', $new_item_location), function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -480,10 +480,10 @@ class AssetControllerTest extends HLAPITestCase
         ]));
 
         // Get and verify
-        $this->api->call(new Request('GET', '/Assets/Computer/' . $computer_id), function ($call) use ($state_id) {
+        $this->api->call(new Request('GET', '/Assets/Computer/' . $computer_id), function ($call) use ($state_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($state_id) {
+                ->jsonContent(function ($content) use ($state_id): void {
                     $this->assertEquals($state_id, $content['status']['id']);
                     $this->assertEquals('Test', $content['status']['name']);
                 });
@@ -492,10 +492,10 @@ class AssetControllerTest extends HLAPITestCase
         $request = new Request('GET', '/Assets/Computer/' . $computer_id, [
             'Accept-Language' => 'fr_FR',
         ]);
-        $this->api->call($request, function ($call) use ($state_id) {
+        $this->api->call($request, function ($call) use ($state_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($state_id) {
+                ->jsonContent(function ($content) use ($state_id): void {
                     $this->assertEquals($state_id, $content['status']['id']);
                     $this->assertEquals('Essai', $content['status']['name']);
                 });
@@ -518,20 +518,20 @@ class AssetControllerTest extends HLAPITestCase
         ]));
 
         // Get and verify
-        $this->api->call(new Request('GET', '/Assets/Computer/' . $computer_id), function ($call) use ($state_id) {
+        $this->api->call(new Request('GET', '/Assets/Computer/' . $computer_id), function ($call) use ($state_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($state_id) {
+                ->jsonContent(function ($content) use ($state_id): void {
                     $this->assertEquals($state_id, $content['status']['id']);
                     $this->assertEquals('Test', $content['status']['name']);
                 });
         });
         // Change language and verify the default name is returned instead of null
         $_SESSION['glpilanguage'] = 'fr_FR';
-        $this->api->call(new Request('GET', '/Assets/Computer/' . $computer_id), function ($call) use ($state_id) {
+        $this->api->call(new Request('GET', '/Assets/Computer/' . $computer_id), function ($call) use ($state_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($state_id) {
+                ->jsonContent(function ($content) use ($state_id): void {
                     $this->assertEquals($state_id, $content['status']['id']);
                     $this->assertEquals('Test', $content['status']['name']);
                 });
@@ -547,7 +547,7 @@ class AssetControllerTest extends HLAPITestCase
         ])->getID();
 
         $this->login();
-        $this->api->call(new Request('GET', '/Assets/Computer/' . $computers_id . '/Infocom'), function ($call) {
+        $this->api->call(new Request('GET', '/Assets/Computer/' . $computers_id . '/Infocom'), function ($call): void {
             $call->response->isNotFoundError();
         });
 
@@ -557,10 +557,10 @@ class AssetControllerTest extends HLAPITestCase
             'buy_date' => '2020-01-01',
         ]);
 
-        $this->api->call(new Request('GET', '/Assets/Computer/' . $computers_id . '/Infocom'), function ($call) use ($computers_id) {
+        $this->api->call(new Request('GET', '/Assets/Computer/' . $computers_id . '/Infocom'), function ($call) use ($computers_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($computers_id) {
+                ->jsonContent(function ($content) use ($computers_id): void {
                     $this->assertEquals('Computer', $content['itemtype']);
                     $this->assertEquals($computers_id, $content['items_id']);
                     $this->assertEquals('2020-01-01', $content['date_buy']);
@@ -577,19 +577,19 @@ class AssetControllerTest extends HLAPITestCase
         ]);
         $request->setParameter('name', 'Test');
         $new_location = null;
-        $this->api->call($request, function ($call) use (&$new_location) {
+        $this->api->call($request, function ($call) use (&$new_location): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use (&$new_location) {
+                ->headers(function ($headers) use (&$new_location): void {
                     $this->assertStringStartsWith('/Assets/Computer/', $headers['Location']);
                     $new_location = $headers['Location'];
                 });
         });
 
-        $this->api->call(new Request('GET', $new_location), function ($call) {
+        $this->api->call(new Request('GET', $new_location), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('_test_child_1', $content['entity']['name']);
                 });
         });
@@ -600,10 +600,10 @@ class AssetControllerTest extends HLAPITestCase
         $this->loginWeb();
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
 
-        $this->api->call(new Request('GET', '/Assets'), function ($call) {
+        $this->api->call(new Request('GET', '/Assets'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertGreaterThanOrEqual(1, count($content));
                     foreach ($content as $asset) {
                         if ($asset['itemtype'] === Unmanaged::class) {
@@ -615,13 +615,13 @@ class AssetControllerTest extends HLAPITestCase
                         $create_request->setParameter('entity', getItemByTypeName('Entity', '_test_root_entity', true));
                         $new_location = null;
                         $new_items_id = null;
-                        $this->api->call($create_request, function ($call) use (&$new_location, &$new_items_id) {
+                        $this->api->call($create_request, function ($call) use (&$new_location, &$new_items_id): void {
                             $call->response
                                 ->isOK()
-                                ->headers(function ($headers) use (&$new_location) {
+                                ->headers(function ($headers) use (&$new_location): void {
                                     $new_location = $headers['Location'];
                                 })
-                                ->jsonContent(function ($content) use (&$new_items_id) {
+                                ->jsonContent(function ($content) use (&$new_items_id): void {
                                     $new_items_id = $content['id'];
                                 });
                         });
@@ -639,10 +639,10 @@ class AssetControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->api->call(new Request('GET', '/Assets'), function ($call) {
+        $this->api->call(new Request('GET', '/Assets'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertGreaterThanOrEqual(1, count($content));
                     foreach ($content as $asset) {
                         if (
@@ -683,10 +683,10 @@ class AssetControllerTest extends HLAPITestCase
         ]);
 
         $this->login();
-        $this->api->call(new Request('GET', '/Assets/Computer/' . $computers_id), function ($call) {
+        $this->api->call(new Request('GET', '/Assets/Computer/' . $computers_id), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(2, $content['group']);
                     $this->assertEquals('_test_group_1', $content['group'][0]['name']);
                     $this->assertEquals('_test_group_2', $content['group'][1]['name']);
@@ -751,37 +751,37 @@ class AssetControllerTest extends HLAPITestCase
         $request->setParameter('date_install', '2026-01-05');
 
         $new_location = null;
-        $this->api->call($request, function ($call) use (&$new_location) {
+        $this->api->call($request, function ($call) use (&$new_location): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use (&$new_location) {
+                ->headers(function ($headers) use (&$new_location): void {
                     $this->assertStringStartsWith('/Assets/Computer/' . getItemByTypeName('Computer', '_test_pc01', true) . '/SoftwareInstallation/', $headers['Location']);
                     $new_location = $headers['Location'];
                 });
         });
 
         // Search
-        $this->api->call(new Request('GET', "/Assets/Computer/{$computer_id}/SoftwareInstallation"), function ($call) use ($softwareversion_id) {
+        $this->api->call(new Request('GET', "/Assets/Computer/{$computer_id}/SoftwareInstallation"), function ($call) use ($softwareversion_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($softwareversion_id) {
+                ->jsonContent(function ($content) use ($softwareversion_id): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals($softwareversion_id, $content[0]['softwareversion']['id']);
                 });
         });
-        $this->api->call(new Request('GET', "/Assets/Computer/{$other_computer_id}/SoftwareInstallation"), function ($call) {
+        $this->api->call(new Request('GET', "/Assets/Computer/{$other_computer_id}/SoftwareInstallation"), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEmpty($content);
                 });
         });
 
         // Get
-        $this->api->call(new Request('GET', $new_location), function ($call) use ($softwareversion_id) {
+        $this->api->call(new Request('GET', $new_location), function ($call) use ($softwareversion_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($softwareversion_id) {
+                ->jsonContent(function ($content) use ($softwareversion_id): void {
                     $this->assertEquals($softwareversion_id, $content['softwareversion']['id']);
                     $this->assertEquals('2026-01-05', $content['date_install']);
                 });
@@ -790,21 +790,21 @@ class AssetControllerTest extends HLAPITestCase
         // Update
         $request = new Request('PATCH', $new_location);
         $request->setParameter('date_install', '2026-02-10');
-        $this->api->call($request, function ($call) use ($softwareversion_id) {
+        $this->api->call($request, function ($call) use ($softwareversion_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($softwareversion_id) {
+                ->jsonContent(function ($content) use ($softwareversion_id): void {
                     $this->assertEquals($softwareversion_id, $content['softwareversion']['id']);
                     $this->assertEquals('2026-02-10', $content['date_install']);
                 });
         });
 
         // Delete
-        $this->api->call(new Request('DELETE', $new_location), function ($call) {
+        $this->api->call(new Request('DELETE', $new_location), function ($call): void {
             $call->response->isOK();
         });
 
-        $this->api->call(new Request('GET', $new_location), function ($call) {
+        $this->api->call(new Request('GET', $new_location), function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -859,31 +859,31 @@ class AssetControllerTest extends HLAPITestCase
         $request->setParameter('appliance', $appliance_id);
         $new_location = null;
         $this->login();
-        $this->api->call($request, function ($call) use (&$new_location, $computer_id) {
+        $this->api->call($request, function ($call) use (&$new_location, $computer_id): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use (&$new_location, $computer_id) {
+                ->headers(function ($headers) use (&$new_location, $computer_id): void {
                     $this->assertStringStartsWith('/Assets/Computer/' . $computer_id . '/Appliance/', $headers['Location']);
                     $new_location = $headers['Location'];
                 });
         });
 
         // Get and verify
-        $this->api->call(new Request('GET', $new_location), function ($call) use ($appliance_id) {
+        $this->api->call(new Request('GET', $new_location), function ($call) use ($appliance_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($appliance_id) {
+                ->jsonContent(function ($content) use ($appliance_id): void {
                     $this->assertEquals($appliance_id, $content['appliance']['id']);
                 });
         });
 
         // Delete
-        $this->api->call(new Request('DELETE', $new_location), function ($call) {
+        $this->api->call(new Request('DELETE', $new_location), function ($call): void {
             $call->response->isOK();
         });
 
         // Verify item does not exist anymore
-        $this->api->call(new Request('GET', $new_location), function ($call) {
+        $this->api->call(new Request('GET', $new_location), function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -934,10 +934,10 @@ class AssetControllerTest extends HLAPITestCase
         $request = new Request('PATCH', '/Assets/Computer/' . $computers_id);
         $request->setParameter('group', [$groups_id_1]);
         $request->setParameter('group_tech', [$groups_id_1]);
-        $this->api->call($request, function ($call) use ($groups_id_1) {
+        $this->api->call($request, function ($call) use ($groups_id_1): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function (array $content) use ($groups_id_1) {
+                ->jsonContent(function (array $content) use ($groups_id_1): void {
                     $this->assertEquals([$groups_id_1], array_column($content['group'], 'id'));
                     $this->assertEquals([$groups_id_1], array_column($content['group_tech'], 'id'));
                 });
@@ -947,10 +947,10 @@ class AssetControllerTest extends HLAPITestCase
         $request = new Request('PATCH', '/Assets/Computer/' . $computers_id);
         $request->setParameter('group', $groups_id_2);
         $request->setParameter('group_tech', $groups_id_2);
-        $this->api->call($request, function ($call) use ($groups_id_2) {
+        $this->api->call($request, function ($call) use ($groups_id_2): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function (array $content) use ($groups_id_2) {
+                ->jsonContent(function (array $content) use ($groups_id_2): void {
                     $this->assertEquals([$groups_id_2], array_column($content['group'], 'id'));
                     $this->assertEquals([$groups_id_2], array_column($content['group_tech'], 'id'));
                 });
@@ -960,10 +960,10 @@ class AssetControllerTest extends HLAPITestCase
         $request = new Request('PATCH', '/Assets/Computer/' . $computers_id);
         $request->setParameter('group', [$groups_id_1, $groups_id_2]);
         $request->setParameter('group_tech', [$groups_id_1, $groups_id_2]);
-        $this->api->call($request, function ($call) use ($groups_id_1, $groups_id_2) {
+        $this->api->call($request, function ($call) use ($groups_id_1, $groups_id_2): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function (array $content) use ($groups_id_1, $groups_id_2) {
+                ->jsonContent(function (array $content) use ($groups_id_1, $groups_id_2): void {
                     $this->assertEquals([$groups_id_1, $groups_id_2], array_column($content['group'], 'id'));
                     $this->assertEquals([$groups_id_1, $groups_id_2], array_column($content['group_tech'], 'id'));
                 });
@@ -989,10 +989,10 @@ class AssetControllerTest extends HLAPITestCase
         $request = new Request('GET', '/Assets/Cartridge');
         $request->setParameter('filter', ['id==' . $cartridge_item_id]);
 
-        $this->api->call($request, function ($call) use ($created_ids) {
+        $this->api->call($request, function ($call) use ($created_ids): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($created_ids) {
+                ->jsonContent(function ($content) use ($created_ids): void {
                     $this->assertCount(1, $content);
                     $ci = $content[0];
 
@@ -1025,10 +1025,10 @@ class AssetControllerTest extends HLAPITestCase
         $request = new Request('GET', '/Assets/Consumable');
         $request->setParameter('filter', ['id==' . $consumable_item_id]);
 
-        $this->api->call($request, function ($call) use ($created_ids) {
+        $this->api->call($request, function ($call) use ($created_ids): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($created_ids) {
+                ->jsonContent(function ($content) use ($created_ids): void {
                     $this->assertCount(1, $content);
                     $ci = $content[0];
 
@@ -1057,7 +1057,7 @@ class AssetControllerTest extends HLAPITestCase
                 Printer { id ticket_tco }
                 Software { id ticket_tco }
             }
-GRAPHQL, function ($call) {
+GRAPHQL, function ($call): void {
             $call->response->isOK();
         });
         $_SESSION['glpiactiveprofile'][Infocom::$rightname] &= ~READ;
@@ -1071,7 +1071,7 @@ GRAPHQL, function ($call) {
                 Printer { id ticket_tco }
                 Software { id ticket_tco }
             }
-GRAPHQL, function ($call) {
+GRAPHQL, function ($call): void {
             $call->response
                 ->isPartialError()
                 ->hasFieldAccessDenied('Computer.ticket_tco')

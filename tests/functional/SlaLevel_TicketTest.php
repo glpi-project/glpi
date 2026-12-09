@@ -507,7 +507,7 @@ class SlaLevel_TicketTest extends DbTestCase
                 'page_limit'          => 1000,
             ] + $params, false);
             $listed_ids = [];
-            array_walk_recursive($values['results'], static function ($value, $key) use (&$listed_ids) {
+            array_walk_recursive($values['results'], static function ($value, $key) use (&$listed_ids): void {
                 if ($key === 'id') {
                     $listed_ids[] = $value;
                 }

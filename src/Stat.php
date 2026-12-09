@@ -392,7 +392,7 @@ class Stat extends CommonGLPI
         $end_display = $start + $_SESSION['glpilist_limit'];
         $numrows     = count($value);
 
-        $fn_append_entry_values = static function (int $i, string $data_type, string $data_key) use ($itemtype, $date1, $date2, $type, $value, $value2, &$export_data) {
+        $fn_append_entry_values = static function (int $i, string $data_type, string $data_key) use ($itemtype, $date1, $date2, $type, $value, $value2, &$export_data): void {
             $values = self::constructEntryValues(
                 $itemtype,
                 $data_type,

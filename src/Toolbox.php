@@ -648,7 +648,7 @@ class Toolbox
         }
 
         return new StreamedResponse(
-            function () use ($path) {
+            function () use ($path): void {
                 $file_stream = fopen($path, 'r');
 
                 // Flush the response into small chunks to prevent loading the whole file contents into the memory.

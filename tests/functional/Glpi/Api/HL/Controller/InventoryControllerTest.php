@@ -73,9 +73,9 @@ class InventoryControllerTest extends HLAPITestCase
 
         $this->login();
 
-        $this->api->call(new Request('GET', '/Inventory/Agent'), function ($call) {
+        $this->api->call(new Request('GET', '/Inventory/Agent'), function ($call): void {
             $call->response->isOK();
-            $call->response->jsonContent(function ($content) {
+            $call->response->jsonContent(function ($content): void {
                 $found_agent = false;
                 foreach ($content as $agent) {
                     if ($agent['name'] === 'Test Agent') {
@@ -89,25 +89,25 @@ class InventoryControllerTest extends HLAPITestCase
 
         $update_request = new Request('PATCH', "/Inventory/Agent/{$agents_id}");
         $update_request->setParameter('threads_network_discovery', 6);
-        $this->api->call($update_request, function ($call) {
+        $this->api->call($update_request, function ($call): void {
             $call->response->isOK();
-            $call->response->jsonContent(function ($content) {
+            $call->response->jsonContent(function ($content): void {
                 $this->assertEquals(6, $content['threads_network_discovery']);
             });
         });
 
-        $this->api->call(new Request('GET', "/Inventory/Agent/{$agents_id}"), function ($call) {
+        $this->api->call(new Request('GET', "/Inventory/Agent/{$agents_id}"), function ($call): void {
             $call->response->isOK();
-            $call->response->jsonContent(function ($content) {
+            $call->response->jsonContent(function ($content): void {
                 $this->assertEquals(6, $content['threads_network_discovery']);
             });
         });
 
-        $this->api->call(new Request('DELETE', "/Inventory/Agent/{$agents_id}"), function ($call) {
+        $this->api->call(new Request('DELETE', "/Inventory/Agent/{$agents_id}"), function ($call): void {
             $call->response->isOK();
         });
 
-        $this->api->call(new Request('GET', "/Inventory/Agent/{$agents_id}"), function ($call) {
+        $this->api->call(new Request('GET', "/Inventory/Agent/{$agents_id}"), function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -171,19 +171,19 @@ class InventoryControllerTest extends HLAPITestCase
             endpoint: '/Inventory/LockedField',
             itemtype: Lockedfield::class,
             items_id: $locked_field->getID(),
-            deny_read: static function () {
+            deny_read: static function (): void {
                 $_SESSION['glpiactiveprofile'][Lockedfield::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
             },
-            deny_create: static function () {
+            deny_create: static function (): void {
                 $_SESSION['glpiactiveprofile'][Lockedfield::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
             },
-            deny_delete: static function () {
+            deny_delete: static function (): void {
                 $_SESSION['glpiactiveprofile'][Lockedfield::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
             },
-            deny_purge: static function () {
+            deny_purge: static function (): void {
                 $_SESSION['glpiactiveprofile'][Lockedfield::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
             },
-            deny_restore: static function () {
+            deny_restore: static function (): void {
                 $_SESSION['glpiactiveprofile'][Lockedfield::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
             },
             create_params: [

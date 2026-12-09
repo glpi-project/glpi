@@ -1160,7 +1160,7 @@ final class FormSerializerTest extends DbTestCase
         $handlers = $form->listTranslationsHandlers();
         array_walk_recursive(
             $handlers,
-            function ($handler) {
+            function ($handler): void {
                 $this->addTranslationToForm(
                     $handler->getItem(),
                     'fr_FR',
@@ -1457,7 +1457,7 @@ final class FormSerializerTest extends DbTestCase
         ));
 
         $calls = [];
-        $PLUGIN_HOOKS[Hooks::POST_FORMS_IMPORT]['tester'] = function (array $params) use (&$calls, $questions_specs) {
+        $PLUGIN_HOOKS[Hooks::POST_FORMS_IMPORT]['tester'] = function (array $params) use (&$calls, $questions_specs): void {
             $mapper = $params['mapper'];
             $calls[] = [
                 'imported_forms' => count($params['result']->getImportedForms()),

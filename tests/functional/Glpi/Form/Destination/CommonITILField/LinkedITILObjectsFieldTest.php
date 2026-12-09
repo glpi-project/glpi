@@ -350,7 +350,7 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
                         ?? throw new \Exception("Destination not found"),],
                 ),
             ]),
-            'data' => function ($DB) use ($destination_id) {
+            'data' => function ($DB) use ($destination_id): void {
                 // Create a destination to link to
                 $DB->insert('glpi_plugin_formcreator_targettickets', [
                     'id'                          => $destination_id,
@@ -381,7 +381,7 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
                         ?? throw new \Exception("Question not found"),],
                 ),
             ]),
-            'data' => function ($DB) use ($question_id) {
+            'data' => function ($DB) use ($question_id): void {
                 $DB->insert('glpi_plugin_formcreator_items_targettickets', [
                     'id'                                  => 1,
                     'plugin_formcreator_targettickets_id' => 12,
@@ -421,7 +421,7 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
                     ],
                 ),
             ]),
-            'data' => function ($DB) {
+            'data' => function ($DB): void {
                 $ticket_id = (new Ticket())->add([
                     'id'          => 10,
                     'name'        => 'Test Ticket for linked objects',

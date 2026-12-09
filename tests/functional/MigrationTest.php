@@ -208,7 +208,7 @@ class MigrationTest extends DbTestCase
         // The mock proxies INSERT execution to the real DB (see executeStatement()),
         // so rows are actually written to `glpi_configs`. Make sure no leftover from a
         // previous run remains and clean up after ourselves to keep sub-tests isolated.
-        $cleanupConfigs = static function () use ($DB) {
+        $cleanupConfigs = static function () use ($DB): void {
             $DB->delete('glpi_configs', [
                 'context' => ['core', 'test-context'],
                 'name'    => ['one', 'two'],
@@ -1543,17 +1543,17 @@ class MigrationTest extends DbTestCase
     {
         return [
             [
-                'fn' => function ($migration) {
+                'fn' => function ($migration): void {
                     $migration->addRight('testReloadCurrentProfile', READ);
                 },
             ],
             [
-                'fn' => function ($migration) {
+                'fn' => function ($migration): void {
                     $migration->addRightByInterface('testReloadCurrentProfile', READ, ['interface' => 'central']);
                 },
             ],
             [
-                'fn' => function ($migration) {
+                'fn' => function ($migration): void {
                     $migration->replaceRight('testReloadCurrentProfile', READ);
                 },
             ],

@@ -56,7 +56,7 @@ class DebugRequestMiddlewareTest extends DbTestCase
         // User not authenticated, so should fail permission check
         $middleware->process(
             $input,
-            function () {
+            function (): void {
                 $this->assertEquals(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
             }
         );
@@ -65,7 +65,7 @@ class DebugRequestMiddlewareTest extends DbTestCase
         // This user doesn't have permission to use debug mode
         $middleware->process(
             $input,
-            function () {
+            function (): void {
                 $this->assertEquals(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
             }
         );
@@ -74,7 +74,7 @@ class DebugRequestMiddlewareTest extends DbTestCase
         // This user has permission to use debug mode
         $middleware->process(
             $input,
-            function () {
+            function (): void {
                 $this->assertEquals(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
             }
         );

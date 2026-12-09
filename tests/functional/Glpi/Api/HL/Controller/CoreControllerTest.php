@@ -63,19 +63,19 @@ class CoreControllerTest extends HLAPITestCase
     public function testOptionsRoute()
     {
         $this->login();
-        $this->api->call(new Request('OPTIONS', '/Session'), function ($call) {
+        $this->api->call(new Request('OPTIONS', '/Session'), function ($call): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) {
+                ->headers(function ($headers): void {
                     $this->assertEquals('GET', $headers['Allow']);
                 })
                 ->status(fn($status) => $this->assertEquals(204, $status));
         });
 
-        $this->api->call(new Request('OPTIONS', '/Administration/User'), function ($call) {
+        $this->api->call(new Request('OPTIONS', '/Administration/User'), function ($call): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) {
+                ->headers(function ($headers): void {
                     $this->assertCount(2, array_intersect($headers['Allow'], ['GET', 'POST']));
                 })
                 ->status(fn($status) => $this->assertEquals(204, $status));
@@ -85,10 +85,10 @@ class CoreControllerTest extends HLAPITestCase
     public function testHeadMethod()
     {
         $this->login();
-        $this->api->call(new Request('HEAD', '/Session'), function ($call) {
+        $this->api->call(new Request('HEAD', '/Session'), function ($call): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) {
+                ->headers(function ($headers): void {
                     $this->assertEquals('application/json', $headers['Content-Type']);
                 })
                 ->content(fn($content) => $this->assertEmpty($content));
@@ -106,7 +106,7 @@ class CoreControllerTest extends HLAPITestCase
     public function testResponseContentSchema(Request $request, string $schema_name)
     {
         $this->login();
-        $this->api->call($request, function ($call) use ($schema_name) {
+        $this->api->call($request, function ($call) use ($schema_name): void {
             $call->response->matchesSchema($schema_name);
         });
     }
@@ -189,7 +189,7 @@ class CoreControllerTest extends HLAPITestCase
 
         $_SESSION['glpiactiveprofile'][Transfer::$rightname] = 0;
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isAccessDenied();
         });
 
@@ -200,7 +200,7 @@ class CoreControllerTest extends HLAPITestCase
             'GLPI-Entity' => $root_entity,
             'GLPI-Entity-Recursive' => 'true',
         ], json_encode($transfer_records));
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(200, $status))
                 ->content(fn($content) => $this->assertEmpty($content));
@@ -260,10 +260,10 @@ class CoreControllerTest extends HLAPITestCase
         ];
 
         $request = new Request('POST', '/Token', ['Content-Type' => 'application/json'], json_encode($auth_data));
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(400, $status))
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('unauthorized_client', $content['error']);
                     $this->assertEquals('The authenticated client is not authorized to use this authorization grant type.', $content['error_description']);
                 });
@@ -275,10 +275,10 @@ class CoreControllerTest extends HLAPITestCase
         ]);
 
         $request = new Request('POST', '/Token', ['Content-Type' => 'application/json'], json_encode($auth_data));
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(200, $status))
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('Bearer', $content['token_type']);
                     $this->assertNotEmpty($content['access_token']);
                     $this->assertGreaterThan(0, $content['expires_in']);
@@ -321,10 +321,10 @@ class CoreControllerTest extends HLAPITestCase
         ];
 
         $request = new Request('POST', '/Token', ['Content-Type' => 'application/json'], json_encode($auth_data));
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(400, $status))
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertArrayHasKey('error', $content);
                     $this->assertArrayHasKey('error_description', $content);
 
@@ -369,10 +369,10 @@ class CoreControllerTest extends HLAPITestCase
         ];
 
         $request = new Request('POST', '/Token', ['Content-Type' => 'application/json'], json_encode($auth_data));
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(200, $status))
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertArrayHasKey('token_type', $content);
                     $this->assertArrayHasKey('access_token', $content);
                     $this->assertArrayHasKey('expires_in', $content);
@@ -416,10 +416,10 @@ class CoreControllerTest extends HLAPITestCase
             'Content-Type' => 'application/json',
             'Authorization' => 'Basic ' . base64_encode($client_data['identifier'] . ':' . (new \GLPIKey())->decrypt($client_data['secret'])),
         ], json_encode($auth_data));
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(200, $status))
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('Bearer', $content['token_type']);
                     $this->assertNotEmpty($content['access_token']);
                     $this->assertGreaterThan(0, $content['expires_in']);
@@ -456,10 +456,10 @@ class CoreControllerTest extends HLAPITestCase
         ];
 
         $request = new Request('POST', '/Token', ['Content-Type' => 'application/json'], json_encode($auth_data));
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(400, $status))
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('unauthorized_client', $content['error']);
                     $this->assertEquals('The authenticated client is not authorized to use this authorization grant type.', $content['error_description']);
                 });
@@ -472,10 +472,10 @@ class CoreControllerTest extends HLAPITestCase
         ]);
 
         $request = new Request('POST', '/Token', ['Content-Type' => 'application/json'], json_encode($auth_data));
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(200, $status))
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('Bearer', $content['token_type']);
                     $this->assertNotEmpty($content['access_token']);
                     $this->assertGreaterThan(0, $content['expires_in']);
@@ -505,10 +505,10 @@ class CoreControllerTest extends HLAPITestCase
             'code_challenge_method' => 'S256',
         ]);
 
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(302, $status))
-                ->headers(function ($headers) {
+                ->headers(function ($headers): void {
                     $location = $headers['Location'];
                     $this->assertStringContainsString('redirect=', $location);
                     $redirect_target = urldecode(explode('redirect=', $location, 2)[1]);
@@ -574,32 +574,32 @@ class CoreControllerTest extends HLAPITestCase
         };
 
         // A GET carrying the decision only displays the consent form
-        $this->api->call($build_request('GET', ['accept' => '1'], [], ['Sec-Fetch-Site' => 'cross-site']), function ($call) {
+        $this->api->call($build_request('GET', ['accept' => '1'], [], ['Sec-Fetch-Site' => 'cross-site']), function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(200, $status))
                 ->headers(fn($headers) => $this->assertArrayNotHasKey('Location', $headers));
         }, false);
 
         // A POST coming from another site is refused
-        $this->api->call($build_request('POST', ['accept' => ''], [], ['Sec-Fetch-Site' => 'cross-site']), function ($call) {
+        $this->api->call($build_request('POST', ['accept' => ''], [], ['Sec-Fetch-Site' => 'cross-site']), function ($call): void {
             $call->response->isAccessDenied();
         }, false);
-        $this->api->call($build_request('POST', ['accept' => ''], [], ['Origin' => 'https://attacker.example', 'Host' => 'glpi.example']), function ($call) {
+        $this->api->call($build_request('POST', ['accept' => ''], [], ['Origin' => 'https://attacker.example', 'Host' => 'glpi.example']), function ($call): void {
             $call->response->isAccessDenied();
         }, false);
 
         // A decision passed in the query string is ignored: clicking "Deny" on a crafted URL does not approve
-        $this->api->call($build_request('POST', ['deny' => ''], ['accept' => '1'], ['Sec-Fetch-Site' => 'same-origin']), function ($call) {
+        $this->api->call($build_request('POST', ['deny' => ''], ['accept' => '1'], ['Sec-Fetch-Site' => 'same-origin']), function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(302, $status))
-                ->headers(function ($headers) {
+                ->headers(function ($headers): void {
                     $this->assertStringContainsString('error=access_denied', $headers['Location']);
                     $this->assertStringNotContainsString('code=', $headers['Location']);
                 });
         }, false);
 
         // A same-origin POST issues the code
-        $this->api->call($build_request('POST', ['accept' => ''], [], ['Sec-Fetch-Site' => 'same-origin']), function ($call) {
+        $this->api->call($build_request('POST', ['accept' => ''], [], ['Sec-Fetch-Site' => 'same-origin']), function ($call): void {
             $call->response
                 ->status(fn($status) => $this->assertEquals(302, $status))
                 ->headers(fn($headers) => $this->assertStringContainsString('code=', $headers['Location']));
@@ -609,15 +609,15 @@ class CoreControllerTest extends HLAPITestCase
     public function testStatusScope()
     {
         $this->login(api_options: ['scope' => 'api']);
-        $this->api->call(new Request('GET', '/Status'), function ($call) {
+        $this->api->call(new Request('GET', '/Status'), function ($call): void {
             $call->response
                 ->isAccessDenied()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('You do not have the required scope(s) to access this endpoint.', $content['detail']);
                 });
         });
         $this->login(api_options: ['scope' => 'status']);
-        $this->api->call(new Request('GET', '/Status'), function ($call) {
+        $this->api->call(new Request('GET', '/Status'), function ($call): void {
             $call->response
                 ->isOK();
         });
@@ -626,13 +626,13 @@ class CoreControllerTest extends HLAPITestCase
     public function testSessionEntityTree()
     {
         $this->login();
-        $this->api->call(new Request('GET', '/Session/EntityTree'), function ($call) {
+        $this->api->call(new Request('GET', '/Session/EntityTree'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertIsArray($content);
                     $this->assertNotEmpty($content);
-                    $fn_check_node = function ($node) use (&$fn_check_node) {
+                    $fn_check_node = function ($node) use (&$fn_check_node): void {
                         $this->assertArrayHasKey('key', $node);
                         $this->assertArrayHasKey('label', $node);
                         $this->assertArrayHasKey('children', $node);

@@ -251,7 +251,7 @@ function step4(string $databasename, string $newdatabasename): void
     echo "<h3>" . __s('Initialization of the database') . "</h3>";
     echo "<br />";
 
-    $prev_form = function ($host, $user, $password, bool $disabled = false) {
+    $prev_form = function ($host, $user, $password, bool $disabled = false): void {
         echo "<form action='install.php' method='post' class='d-inline'>";
         echo "<input type='hidden' name='db_host' value='" . htmlescape($host) . "'>";
         echo "<input type='hidden' name='db_user' value='" . htmlescape($user) . "'>";
@@ -266,7 +266,7 @@ function step4(string $databasename, string $newdatabasename): void
     };
 
     //Display the form to go to the next page
-    $next_form = function (bool $disabled = false) {
+    $next_form = function (bool $disabled = false): void {
         echo "<form action='install.php' method='post' class='d-inline'>";
         echo "<input type='hidden' name='install' value='Etape_4'>";
         echo "<button type='submit' name='submit' class='btn btn-primary' " . ($disabled ? 'disabled="disabled"' : '') . ">";

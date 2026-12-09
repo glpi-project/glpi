@@ -76,7 +76,7 @@ final class Profile
         $this->id = $id;
         $this->parent_id = $parent_id;
         // Register a shutdown function to save the profile
-        register_shutdown_function(function () {
+        register_shutdown_function(function (): void {
             // Stop all profiler timers (should just be the main php_request one unless something died)
             Profiler::getInstance()->stopAll();
             $this->save();

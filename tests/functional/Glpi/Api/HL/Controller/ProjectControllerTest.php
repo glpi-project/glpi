@@ -61,13 +61,13 @@ class ProjectControllerTest extends HLAPITestCase
         $request->setParameter('entity', getItemByTypeName('Entity', '_test_root_entity', true));
 
         $projects_id = null;
-        $this->api->call($request, function ($call) use (&$projects_id) {
+        $this->api->call($request, function ($call) use (&$projects_id): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) {
+                ->headers(function ($headers): void {
                     $this->assertStringContainsString('/Project', $headers['Location']);
                 })
-                ->jsonContent(function ($content) use (&$projects_id) {
+                ->jsonContent(function ($content) use (&$projects_id): void {
                     $this->assertGreaterThan(0, $content['id']);
                     $projects_id = $content['id'];
                 });
@@ -77,20 +77,20 @@ class ProjectControllerTest extends HLAPITestCase
         $request = new Request('POST', "/Project/$projects_id/Task");
         $request->setParameter('content', 'test');
         $new_item_location = null;
-        $this->api->call($request, function ($call) use (&$new_item_location) {
+        $this->api->call($request, function ($call) use (&$new_item_location): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use (&$new_item_location) {
+                ->headers(function ($headers) use (&$new_item_location): void {
                     $this->assertStringContainsString('/Project/Task', $headers['Location']);
                     $new_item_location = $headers['Location'];
                 });
         });
 
         // Get
-        $this->api->call(new Request('GET', $new_item_location), function ($call) {
+        $this->api->call(new Request('GET', $new_item_location), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('test', $content['content']);
                 });
         });
@@ -98,38 +98,38 @@ class ProjectControllerTest extends HLAPITestCase
         // Update
         $request = new Request('PATCH', $new_item_location);
         $request->setParameter('content', 'test2');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
 
         // Verify Update
-        $this->api->call(new Request('GET', $new_item_location), function ($call) {
+        $this->api->call(new Request('GET', $new_item_location), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('test2', $content['content']);
                 });
         });
 
         // Delete (Trash)
-        $this->api->call(new Request('DELETE', $new_item_location), function ($call) {
+        $this->api->call(new Request('DELETE', $new_item_location), function ($call): void {
             $call->response->isOK();
         });
 
         // Get (Trash)
-        $this->api->call(new Request('GET', $new_item_location), function ($call) {
+        $this->api->call(new Request('GET', $new_item_location), function ($call): void {
             $call->response->isOK();
         });
 
         // Delete (Purge)
         $request = new Request('DELETE', $new_item_location);
         $request->setParameter('force', 1);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
 
         // Verify not found
-        $this->api->call(new Request('GET', $new_item_location), function ($call) {
+        $this->api->call(new Request('GET', $new_item_location), function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -153,12 +153,12 @@ class ProjectControllerTest extends HLAPITestCase
         $request = new Request('GET', '/Project/' . $project->getID());
         $_SESSION['glpiactiveprofile'][Project::$rightname] = 0;
 
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isAccessDenied();
         });
 
         $_SESSION['glpiactiveprofile'][Project::$rightname] = Project::READMY;
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
 
@@ -166,7 +166,7 @@ class ProjectControllerTest extends HLAPITestCase
             'id' => $project->getID(),
             'users_id' => $_SESSION['glpiID'] + 1, // Created by another user
         ]));
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isNotFoundError();
         });
 
@@ -175,7 +175,7 @@ class ProjectControllerTest extends HLAPITestCase
             'itemtype'   => 'User',
             'items_id'   => $_SESSION['glpiID'],
         ]);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
 
@@ -184,7 +184,7 @@ class ProjectControllerTest extends HLAPITestCase
             'is_recursive' => 0,
         ], ['id' => $project->getID()]));
         $project->getFromDB($project->getID());
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -199,19 +199,19 @@ class ProjectControllerTest extends HLAPITestCase
             'name'     => __FUNCTION__,
             'entities_id' => getItemByTypeName(Entity::class, '_test_root_entity', true),
         ]);
-        $this->api->call(new Request('GET', '/Project/' . $project->getID() . '/Task'), function ($call) use ($project_task) {
+        $this->api->call(new Request('GET', '/Project/' . $project->getID() . '/Task'), function ($call) use ($project_task): void {
             $call->response
                 ->isOK()
                 ->jsonContent(static fn($c): bool => count($c) === 1 && $c[0]['id'] === $project_task->getID());
         });
 
         $_SESSION['glpiactiveprofile'][Project::$rightname] = 0;
-        $this->api->call(new Request('GET', '/Project/' . $project->getID() . '/Task'), function ($call) {
+        $this->api->call(new Request('GET', '/Project/' . $project->getID() . '/Task'), function ($call): void {
             $call->response
                 ->isOK()
                 ->jsonContent(static fn($c): bool => empty($c));
         });
-        $this->api->call(new Request('GET', '/Project/Task/' . $project_task->getID()), function ($call) {
+        $this->api->call(new Request('GET', '/Project/Task/' . $project_task->getID()), function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -254,10 +254,10 @@ class ProjectControllerTest extends HLAPITestCase
 
         $teammember_endpoint = "/Project/{$project->getID()}/TeamMember";
 
-        $this->api->call(new Request('GET', $teammember_endpoint), function ($call) {
+        $this->api->call(new Request('GET', $teammember_endpoint), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEmpty($content);
                 });
         });
@@ -266,15 +266,15 @@ class ProjectControllerTest extends HLAPITestCase
         $request = new Request('POST', $teammember_endpoint);
         $request->setParameter('itemtype', 'User');
         $request->setParameter('items_id', $user_id);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
 
         $teammember_id = null;
-        $this->api->call(new Request('GET', $teammember_endpoint), function ($call) use ($user_id, &$teammember_id) {
+        $this->api->call(new Request('GET', $teammember_endpoint), function ($call) use ($user_id, &$teammember_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($user_id, &$teammember_id) {
+                ->jsonContent(function ($content) use ($user_id, &$teammember_id): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals('User', $content[0]['itemtype']);
                     $this->assertEquals($user_id, $content[0]['items_id']);
@@ -285,14 +285,14 @@ class ProjectControllerTest extends HLAPITestCase
         $request = new Request('DELETE', $teammember_endpoint . '/' . $teammember_id);
         $request->setParameter('itemtype', 'User');
         $request->setParameter('items_id', $user_id);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
 
-        $this->api->call(new Request('GET', $teammember_endpoint), function ($call) {
+        $this->api->call(new Request('GET', $teammember_endpoint), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEmpty($content);
                 });
         });
@@ -321,15 +321,15 @@ class ProjectControllerTest extends HLAPITestCase
         $request = new Request('POST', $teammember_endpoint);
         $request->setParameter('itemtype', 'User');
         $request->setParameter('items_id', $user_id);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
 
         $teammember_id = null;
-        $this->api->call(new Request('GET', $teammember_endpoint), function ($call) use ($user_id, &$teammember_id) {
+        $this->api->call(new Request('GET', $teammember_endpoint), function ($call) use ($user_id, &$teammember_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($user_id, &$teammember_id) {
+                ->jsonContent(function ($content) use ($user_id, &$teammember_id): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals('User', $content[0]['itemtype']);
                     $this->assertEquals($user_id, $content[0]['items_id']);
@@ -340,14 +340,14 @@ class ProjectControllerTest extends HLAPITestCase
         $request = new Request('DELETE', $teammember_endpoint . '/' . $teammember_id);
         $request->setParameter('itemtype', 'User');
         $request->setParameter('items_id', $user_id);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
 
-        $this->api->call(new Request('GET', $teammember_endpoint), function ($call) {
+        $this->api->call(new Request('GET', $teammember_endpoint), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEmpty($content);
                 });
         });

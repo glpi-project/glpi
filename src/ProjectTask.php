@@ -1588,7 +1588,7 @@ TWIG, $twig_params);
 
         $ordered = [];
         $visited = [];
-        $visit = static function ($parent_id) use (&$visit, &$children, &$by_id, &$ordered, &$visited) {
+        $visit = static function ($parent_id) use (&$visit, &$children, &$by_id, &$ordered, &$visited): void {
             foreach ($children[$parent_id] ?? [] as $id) {
                 if (isset($visited[$id])) {
                     continue;

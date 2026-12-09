@@ -809,7 +809,7 @@ class ConfigTest extends DbTestCase
             'new_id' => null,
         ];
 
-        $clean_ids = function (&$value, $key) {
+        $clean_ids = function (&$value, $key): void {
             unset($value['id']);
         };
 

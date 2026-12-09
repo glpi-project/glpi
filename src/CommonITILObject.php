@@ -357,7 +357,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     {
         $actors = [];
 
-        $fn_add_actor = static function (string $itemtype, int $items_id, array $params) use (&$actors) {
+        $fn_add_actor = static function (string $itemtype, int $items_id, array $params) use (&$actors): void {
             $already_added = !empty(array_filter($actors, static function ($actor) use ($itemtype, $items_id, $params) {
                 if ($actor['itemtype'] === $itemtype && (int) $actor['items_id'] === 0) {
                     // Anonymous actors unique based on email

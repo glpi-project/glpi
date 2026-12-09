@@ -301,7 +301,7 @@ PHP,
         // Check with plugins
         $errors = [];
         // PHPUnit won't let us expect errors so we need our own handler
-        set_error_handler(static function ($code, $message) use (&$errors) {
+        set_error_handler(static function ($code, $message) use (&$errors): void {
             $errors[] = new Error($message, $code);
         }, E_USER_WARNING);
         $command_loader = new CommandLoader(true, vfsStream::url('glpi'), $plugin);

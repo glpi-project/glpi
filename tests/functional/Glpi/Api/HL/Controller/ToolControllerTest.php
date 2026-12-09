@@ -43,10 +43,10 @@ class ToolControllerTest extends HLAPITestCase
     public function testIndex()
     {
         $this->login();
-        $this->api->call(new Request('GET', '/Tools'), function ($call) {
+        $this->api->call(new Request('GET', '/Tools'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertGreaterThanOrEqual(1, count($content));
                     foreach ($content as $asset) {
                         $this->assertNotEmpty($asset['itemtype']);
@@ -72,10 +72,10 @@ class ToolControllerTest extends HLAPITestCase
                 'name' => 'testAutoSearch_3',
             ],
         ];
-        $this->api->call(new Request('GET', '/Tools'), function ($call) use ($dataset) {
+        $this->api->call(new Request('GET', '/Tools'), function ($call) use ($dataset): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($dataset) {
+                ->jsonContent(function ($content) use ($dataset): void {
                     global $CFG_GLPI;
 
                     $this->assertGreaterThanOrEqual(1, count($content));
@@ -96,10 +96,10 @@ class ToolControllerTest extends HLAPITestCase
     public function testAutoCRUD()
     {
         $this->login();
-        $this->api->call(new Request('GET', '/Tools'), function ($call) {
+        $this->api->call(new Request('GET', '/Tools'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     global $CFG_GLPI;
 
                     $this->assertGreaterThanOrEqual(1, count($content));
@@ -119,10 +119,10 @@ class ToolControllerTest extends HLAPITestCase
         $this->loginWeb();
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
 
-        $this->api->call(new Request('GET', '/Tools'), function ($call) {
+        $this->api->call(new Request('GET', '/Tools'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     global $CFG_GLPI;
 
                     $this->assertGreaterThanOrEqual(1, count($content));
@@ -135,13 +135,13 @@ class ToolControllerTest extends HLAPITestCase
                         }
                         $new_location = null;
                         $new_items_id = null;
-                        $this->api->call($create_request, function ($call) use (&$new_location, &$new_items_id) {
+                        $this->api->call($create_request, function ($call) use (&$new_location, &$new_items_id): void {
                             $call->response
                                 ->isOK()
-                                ->headers(function ($headers) use (&$new_location) {
+                                ->headers(function ($headers) use (&$new_location): void {
                                     $new_location = $headers['Location'];
                                 })
-                                ->jsonContent(function ($content) use (&$new_items_id) {
+                                ->jsonContent(function ($content) use (&$new_items_id): void {
                                     $new_items_id = $content['id'];
                                 });
                         });

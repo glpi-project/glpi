@@ -512,7 +512,7 @@ namespace tests\units {
 
             $errors = [];
             // PHPUnit won't let us expect errors so we need our own handler
-            set_error_handler(static function ($code, $message) use (&$errors) {
+            set_error_handler(static function ($code, $message) use (&$errors): void {
                 $errors[] = new Error($message, $code);
             }, E_USER_WARNING);
 
@@ -924,7 +924,7 @@ PHP
             $result = null;
             $errors = [];
 
-            set_error_handler(static function ($code, $message) use (&$errors) {
+            set_error_handler(static function ($code, $message) use (&$errors): void {
                 $errors[] = new Error($message, $code);
             }, E_USER_WARNING);
             $result = $plugin->getPluginOptions($directory);
@@ -1074,7 +1074,7 @@ PHP
             if (null !== $expected_warning) {
                 $errors = [];
                 // PHPUnit won't let us expect errors so we need our own handler
-                set_error_handler(static function ($errno, $errstr) use (&$errors) {
+                set_error_handler(static function ($errno, $errstr) use (&$errors): void {
                     $errors[] = $errstr;
                 }, E_USER_WARNING);
 

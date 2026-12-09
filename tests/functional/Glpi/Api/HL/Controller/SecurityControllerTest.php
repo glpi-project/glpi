@@ -51,11 +51,11 @@ class SecurityControllerTest extends HLAPITestCase
 
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
 
-        $this->api->call(new Request('GET', '/Security/LoginSession/My'), function ($call) {
+        $this->api->call(new Request('GET', '/Security/LoginSession/My'), function ($call): void {
             $call->response
                 ->isOK()
                 ->matchesSchema(SecurityController::getKnownSchemas('3.0.0')['LoginSession'])
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                 });
         });
@@ -64,20 +64,20 @@ class SecurityControllerTest extends HLAPITestCase
         $this->assertEquals(2, countElementsInTable('glpi_users_sessionhistories'));
 
         // Should only see their own session
-        $this->api->call(new Request('GET', '/Security/LoginSession/My'), function ($call) {
+        $this->api->call(new Request('GET', '/Security/LoginSession/My'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals('post-only', $content[0]['user']['username']);
                 });
         });
 
         $this->loginWeb();
-        $this->api->call(new Request('GET', '/Security/LoginSession/My'), function ($call) {
+        $this->api->call(new Request('GET', '/Security/LoginSession/My'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(2, $content);
                     $this->assertEquals(TU_USER, $content[0]['user']['username']);
                     $this->assertEquals(TU_USER, $content[1]['user']['username']);
@@ -97,20 +97,20 @@ class SecurityControllerTest extends HLAPITestCase
         $tu_users_id = getItemByTypeName(User::class, TU_USER, true);
 
         // Super-admin can see all sessions
-        $this->api->call(new Request('GET', '/Security/LoginSession/' . $tu_users_id), function ($call) {
+        $this->api->call(new Request('GET', '/Security/LoginSession/' . $tu_users_id), function ($call): void {
             $call->response
                 ->isOK()
                 ->matchesSchema(SecurityController::getKnownSchemas('3.0.0')['LoginSession'])
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals(TU_USER, $content[0]['user']['username']);
                 });
         });
-        $this->api->call(new Request('GET', '/Security/LoginSession/' . $postonly_users_id), function ($call) {
+        $this->api->call(new Request('GET', '/Security/LoginSession/' . $postonly_users_id), function ($call): void {
             $call->response
                 ->isOK()
                 ->matchesSchema(SecurityController::getKnownSchemas('3.0.0')['LoginSession'])
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals('post-only', $content[0]['user']['username']);
                 });
@@ -118,19 +118,19 @@ class SecurityControllerTest extends HLAPITestCase
 
         // Non-super-admin cannot see other users' sessions
         $this->loginWeb('post-only', 'postonly');
-        $this->api->call(new Request('GET', '/Security/LoginSession/' . $postonly_users_id), function ($call) {
+        $this->api->call(new Request('GET', '/Security/LoginSession/' . $postonly_users_id), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(2, $content);
                     $this->assertEquals('post-only', $content[0]['user']['username']);
                     $this->assertEquals('post-only', $content[1]['user']['username']);
                 });
         });
-        $this->api->call(new Request('GET', '/Security/LoginSession/' . $tu_users_id), function ($call) {
+        $this->api->call(new Request('GET', '/Security/LoginSession/' . $tu_users_id), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(0, $content);
                 });
         });
@@ -145,11 +145,11 @@ class SecurityControllerTest extends HLAPITestCase
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
 
         // Super-admin can see all sessions
-        $this->api->call(new Request('GET', '/Security/LoginSession/All'), function ($call) {
+        $this->api->call(new Request('GET', '/Security/LoginSession/All'), function ($call): void {
             $call->response
                 ->isOK()
                 ->matchesSchema(SecurityController::getKnownSchemas('3.0.0')['LoginSession'])
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(2, $content);
                     $this->assertEquals('post-only', $content[0]['user']['username']);
                     $this->assertEquals(TU_USER, $content[1]['user']['username']);
@@ -158,10 +158,10 @@ class SecurityControllerTest extends HLAPITestCase
 
         // Non-super-admin cannot see all sessions
         $this->loginWeb('post-only', 'postonly');
-        $this->api->call(new Request('GET', '/Security/LoginSession/All'), function ($call) {
+        $this->api->call(new Request('GET', '/Security/LoginSession/All'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(2, $content);
                     $this->assertEquals('post-only', $content[0]['user']['username']);
                     $this->assertEquals('post-only', $content[1]['user']['username']);
@@ -190,10 +190,10 @@ class SecurityControllerTest extends HLAPITestCase
         $postonly_session_id = $sessions[0]['login_session_uid'];
         $tu_session_id = $sessions[1]['login_session_uid'];
 
-        $this->api->call(new Request('DELETE', '/Security/LoginSession/' . $postonly_session_id), function ($call) {
+        $this->api->call(new Request('DELETE', '/Security/LoginSession/' . $postonly_session_id), function ($call): void {
             $call->response->isOK();
         });
-        $this->api->call(new Request('DELETE', '/Security/LoginSession/' . $tu_session_id), function ($call) {
+        $this->api->call(new Request('DELETE', '/Security/LoginSession/' . $tu_session_id), function ($call): void {
             $call->response->isOK();
         });
 
@@ -206,10 +206,10 @@ class SecurityControllerTest extends HLAPITestCase
         $tu_session_id = $sessions[3]['login_session_uid'];
 
         // Non-super-admin can only revoke their own sessions. Try to revoke one for the post-only user and one for the super-admin user
-        $this->api->call(new Request('DELETE', '/Security/LoginSession/' . $postonly_session_id), function ($call) {
+        $this->api->call(new Request('DELETE', '/Security/LoginSession/' . $postonly_session_id), function ($call): void {
             $call->response->isOK();
         });
-        $this->api->call(new Request('DELETE', '/Security/LoginSession/' . $tu_session_id), function ($call) {
+        $this->api->call(new Request('DELETE', '/Security/LoginSession/' . $tu_session_id), function ($call): void {
             $call->response->isAccessDenied();
         });
 

@@ -167,7 +167,7 @@ final class SearchOption implements ArrayAccess
             return $options;
         }
 
-        $fn_append_options = static function ($new_options) use (&$search, $itemtype) {
+        $fn_append_options = static function ($new_options) use (&$search, $itemtype): void {
             // Check duplicate keys between new options and existing options
             $duplicate_keys = array_intersect(array_keys($search[$itemtype]), array_keys($new_options));
             if (count($duplicate_keys) > 0) {

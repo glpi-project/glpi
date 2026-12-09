@@ -77,10 +77,10 @@ class ITILControllerTest extends HLAPITestCase
             $request->setParameter('content', 'test');
             $request->setParameter('entity', getItemByTypeName('Entity', '_test_root_entity', true));
             $itil_base_path = null;
-            $this->api->call($request, function ($call) use ($itil_type, &$itil_base_path) {
+            $this->api->call($request, function ($call) use ($itil_type, &$itil_base_path): void {
                 $call->response
                     ->isOK()
-                    ->headers(function ($headers) use ($itil_type, &$itil_base_path) {
+                    ->headers(function ($headers) use ($itil_type, &$itil_base_path): void {
                         $this->assertStringContainsString('/Assistance/' . $itil_type, $headers['Location']);
                         $itil_base_path = $headers['Location'];
                     });
@@ -104,10 +104,10 @@ class ITILControllerTest extends HLAPITestCase
             $request->setParameter('content', 'test');
             $request->setParameter('entity', getItemByTypeName('Entity', '_test_root_entity', true));
             $itil_base_path = null;
-            $this->api->call($request, function ($call) use ($itil_type, &$itil_base_path) {
+            $this->api->call($request, function ($call) use ($itil_type, &$itil_base_path): void {
                 $call->response
                     ->isOK()
-                    ->headers(function ($headers) use ($itil_type, &$itil_base_path) {
+                    ->headers(function ($headers) use ($itil_type, &$itil_base_path): void {
                         $this->assertStringContainsString('/Assistance/' . $itil_type, $headers['Location']);
                         $itil_base_path = $headers['Location'];
                     });
@@ -131,10 +131,10 @@ class ITILControllerTest extends HLAPITestCase
             $request->setParameter('content', 'test');
             $request->setParameter('entity', getItemByTypeName('Entity', '_test_root_entity', true));
             $itil_base_path = null;
-            $this->api->call($request, function ($call) use ($itil_type, &$itil_base_path) {
+            $this->api->call($request, function ($call) use ($itil_type, &$itil_base_path): void {
                 $call->response
                     ->isOK()
-                    ->headers(function ($headers) use ($itil_type, &$itil_base_path) {
+                    ->headers(function ($headers) use ($itil_type, &$itil_base_path): void {
                         $this->assertStringContainsString('/Assistance/' . $itil_type, $headers['Location']);
                         $itil_base_path = $headers['Location'];
                     });
@@ -146,17 +146,17 @@ class ITILControllerTest extends HLAPITestCase
                 for ($i = 0; $i < 2; $i++) {
                     $request = new Request('POST', $itil_base_path . '/Timeline/' . $subtype);
                     $request->setParameter('content', 'test' . $i);
-                    $this->api->call($request, function ($call) {
+                    $this->api->call($request, function ($call): void {
                         $call->response->isOK();
                     });
                 }
             }
 
             // Get timeline
-            $this->api->call(new Request('GET', $itil_base_path . '/Timeline'), function ($call) {
+            $this->api->call(new Request('GET', $itil_base_path . '/Timeline'), function ($call): void {
                 $call->response
                     ->isOK()
-                    ->jsonContent(function ($content) {
+                    ->jsonContent(function ($content): void {
                         $this->assertGreaterThanOrEqual(4, count($content));
                         // Ensure there are 2 items with type=Task and 2 items with type=Followup
                         $remaining_matches = [
@@ -199,10 +199,10 @@ class ITILControllerTest extends HLAPITestCase
             $request->setParameter('content', 'test');
             $request->setParameter('entity', getItemByTypeName('Entity', '_test_root_entity', true));
             $itil_base_path = null;
-            $this->api->call($request, function ($call) use ($itil_type, &$itil_base_path) {
+            $this->api->call($request, function ($call) use ($itil_type, &$itil_base_path): void {
                 $call->response
                     ->isOK()
-                    ->headers(function ($headers) use ($itil_type, &$itil_base_path) {
+                    ->headers(function ($headers) use ($itil_type, &$itil_base_path): void {
                         $this->array($headers)->hasKey('Location');
                         $this->string($headers['Location'])->isNotEmpty();
                         $this->string($headers['Location'])->contains('/Assistance/' . $itil_type);
@@ -215,7 +215,7 @@ class ITILControllerTest extends HLAPITestCase
                 for ($i = 0; $i < 2; $i++) {
                     $request = new Request('POST', $itil_base_path . '/Timeline/' . $subtype);
                     $request->setParameter('content', 'test' . $i);
-                    $this->api->call($request, function ($call) {
+                    $this->api->call($request, function ($call): void {
                         $call->response->isOK();
                     });
                 }
@@ -223,10 +223,10 @@ class ITILControllerTest extends HLAPITestCase
 
             // Get the specific subtype
             foreach ($subtypes as $subtype) {
-                $this->api->call(new Request('GET', $itil_base_path . '/Timeline/' . $subtype), function ($call) use ($subtype) {
+                $this->api->call(new Request('GET', $itil_base_path . '/Timeline/' . $subtype), function ($call) use ($subtype): void {
                     $call->response
                         ->isOK()
-                        ->jsonContent(function ($content) use ($subtype) {
+                        ->jsonContent(function ($content) use ($subtype): void {
                             $this->array($content)->hasSize(2);
                             $this->array(array_column($content, '_itemtype'))->isEqualTo([$subtype, $subtype]);
                         });
@@ -333,13 +333,13 @@ class ITILControllerTest extends HLAPITestCase
         $request = new Request('PATCH', "/Assistance/Ticket/$tickets_id/Timeline/Followup/$fup_id");
         $request->setParameter('itemtype', 'Change');
         $request->setParameter('items_id', $tickets_id + 1);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
         // verify the parent was not changed
-        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Followup/$fup_id"), function ($call) use ($tickets_id) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Followup/$fup_id"), function ($call) use ($tickets_id): void {
             $call->response->isOK();
-            $call->response->jsonContent(function ($content) use ($tickets_id) {
+            $call->response->jsonContent(function ($content) use ($tickets_id): void {
                 $this->assertEquals($tickets_id, $content['items_id']);
                 $this->assertEquals('Ticket', $content['itemtype']);
             });
@@ -348,13 +348,13 @@ class ITILControllerTest extends HLAPITestCase
         // Try to change the parent of the task
         $request = new Request('PATCH', "/Assistance/Ticket/$tickets_id/Timeline/Task/$task_id");
         $request->setParameter('tickets_id', $tickets_id + 1);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
         // verify the parent was not changed
-        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Task/$task_id"), function ($call) use ($tickets_id) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Task/$task_id"), function ($call) use ($tickets_id): void {
             $call->response->isOK();
-            $call->response->jsonContent(function ($content) use ($tickets_id) {
+            $call->response->jsonContent(function ($content) use ($tickets_id): void {
                 $this->assertEquals($tickets_id, $content['tickets_id']);
             });
         });
@@ -363,13 +363,13 @@ class ITILControllerTest extends HLAPITestCase
         $request = new Request('PATCH', "/Assistance/Ticket/$tickets_id/Timeline/Solution/$solution_id");
         $request->setParameter('itemtype', 'Change');
         $request->setParameter('items_id', $tickets_id + 1);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
         // verify the parent was not changed
-        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Solution/$solution_id"), function ($call) use ($tickets_id) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Solution/$solution_id"), function ($call) use ($tickets_id): void {
             $call->response->isOK();
-            $call->response->jsonContent(function ($content) use ($tickets_id) {
+            $call->response->jsonContent(function ($content) use ($tickets_id): void {
                 $this->assertEquals($tickets_id, $content['items_id']);
                 $this->assertEquals('Ticket', $content['itemtype']);
             });
@@ -378,13 +378,13 @@ class ITILControllerTest extends HLAPITestCase
         // Try to change the parent of the validation
         $request = new Request('PATCH', "/Assistance/Ticket/$tickets_id/Timeline/Validation/$validation_id");
         $request->setParameter('tickets_id', $tickets_id + 1);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
         // verify the parent was not changed
-        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Validation/$validation_id"), function ($call) use ($tickets_id) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Validation/$validation_id"), function ($call) use ($tickets_id): void {
             $call->response->isOK();
-            $call->response->jsonContent(function ($content) use ($tickets_id) {
+            $call->response->jsonContent(function ($content) use ($tickets_id): void {
                 $this->assertEquals($tickets_id, $content['tickets_id']);
             });
         });
@@ -393,13 +393,13 @@ class ITILControllerTest extends HLAPITestCase
         $request = new Request('PATCH', "/Assistance/Ticket/$tickets_id/Timeline/Document/$document_item_id");
         $request->setParameter('itemtype', 'Change');
         $request->setParameter('items_id', $tickets_id + 1);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
         // verify the parent was not changed
-        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Document/$document_item_id"), function ($call) use ($tickets_id) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Document/$document_item_id"), function ($call) use ($tickets_id): void {
             $call->response->isOK();
-            $call->response->jsonContent(function ($content) use ($tickets_id) {
+            $call->response->jsonContent(function ($content) use ($tickets_id): void {
                 $this->assertEquals($tickets_id, $content['items_id']);
                 $this->assertEquals('Ticket', $content['itemtype']);
             });
@@ -420,7 +420,7 @@ class ITILControllerTest extends HLAPITestCase
                 endpoint: '/Assistance/' . $schema_name,
                 itemtype: $itil_type,
                 items_id: getItemByTypeName($itil_type, strtolower('_' . $itil_type . '01'), true),
-                deny_read: static function () use ($itil_type) {
+                deny_read: static function () use ($itil_type): void {
                     // Access on validations affects `canView` of ITIL objects
                     $_SESSION['glpiactiveprofile'][TicketValidation::$rightname] = 0;
                     $_SESSION['glpiactiveprofile'][ChangeValidation::$rightname] = 0;
@@ -512,10 +512,10 @@ class ITILControllerTest extends HLAPITestCase
 
             if ($itil_type !== Ticket::class) {
                 $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = CommonITILObject::READMY;
-                $this->api->call($request, function ($call) use ($func_name) {
+                $this->api->call($request, function ($call) use ($func_name): void {
                     $call->response
                         ->isOK()
-                        ->jsonContent(function ($content) use ($func_name) {
+                        ->jsonContent(function ($content) use ($func_name): void {
                             $readable_names = array_column($content, 'name');
                             $this->assertCount(5, $readable_names);
                             $this->assertContains($func_name . '1', $readable_names);
@@ -527,10 +527,10 @@ class ITILControllerTest extends HLAPITestCase
                 });
             } else {
                 $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = CommonITILObject::READMY;
-                $this->api->call($request, function ($call) use ($func_name) {
+                $this->api->call($request, function ($call) use ($func_name): void {
                     $call->response
                         ->isOK()
-                        ->jsonContent(function ($content) use ($func_name) {
+                        ->jsonContent(function ($content) use ($func_name): void {
                             $readable_names = array_column($content, 'name');
                             $this->assertCount(2, $readable_names);
                             $this->assertContains($func_name . '1', $readable_names);
@@ -539,20 +539,20 @@ class ITILControllerTest extends HLAPITestCase
                 });
 
                 $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = Ticket::READGROUP;
-                $this->api->call($request, function ($call) use ($func_name) {
+                $this->api->call($request, function ($call) use ($func_name): void {
                     $call->response
                         ->isOK()
-                        ->jsonContent(function ($content) use ($func_name) {
+                        ->jsonContent(function ($content) use ($func_name): void {
                             $readable_names = array_column($content, 'name');
                             $this->assertContains($func_name . '4', $readable_names);
                         });
                 });
 
                 $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = Ticket::OWN;
-                $this->api->call($request, function ($call) use ($func_name) {
+                $this->api->call($request, function ($call) use ($func_name): void {
                     $call->response
                         ->isOK()
-                        ->jsonContent(function ($content) use ($func_name) {
+                        ->jsonContent(function ($content) use ($func_name): void {
                             $readable_names = array_column($content, 'name');
                             $this->assertCount(1, $readable_names);
                             $this->assertContains($func_name . '6', $readable_names);
@@ -560,10 +560,10 @@ class ITILControllerTest extends HLAPITestCase
                 });
 
                 $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = Ticket::READASSIGN;
-                $this->api->call($request, function ($call) use ($func_name) {
+                $this->api->call($request, function ($call) use ($func_name): void {
                     $call->response
                         ->isOK()
-                        ->jsonContent(function ($content) use ($func_name) {
+                        ->jsonContent(function ($content) use ($func_name): void {
                             $readable_names = array_column($content, 'name');
                             $this->assertCount(2, $readable_names);
                             $this->assertContains($func_name . '6', $readable_names);
@@ -572,10 +572,10 @@ class ITILControllerTest extends HLAPITestCase
                 });
 
                 $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = Ticket::READNEWTICKET;
-                $this->api->call($request, function ($call) use ($func_name) {
+                $this->api->call($request, function ($call) use ($func_name): void {
                     $call->response
                         ->isOK()
-                        ->jsonContent(function ($content) use ($func_name) {
+                        ->jsonContent(function ($content) use ($func_name): void {
                             $readable_names = array_column($content, 'name');
                             $this->assertCount(5, $readable_names);
                             $this->assertContains($func_name . '1', $readable_names);
@@ -614,7 +614,7 @@ class ITILControllerTest extends HLAPITestCase
         $request->setParameter('type', $members[0]['type']);
         $request->setParameter('id', $members[0]['id']);
         $request->setParameter('role', $members[0]['role']);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isAccessDenied();
         });
 
@@ -624,21 +624,21 @@ class ITILControllerTest extends HLAPITestCase
             $request->setParameter('type', $member['type']);
             $request->setParameter('id', $member['id']);
             $request->setParameter('role', $member['role']);
-            $this->api->call($request, function ($call) {
+            $this->api->call($request, function ($call): void {
                 $call->response->isOK();
             });
         }
 
         // Get all members
         $_SESSION['glpiactiveprofile'][Ticket::$rightname] = 0;
-        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember"), function ($call) use ($members) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember"), function ($call) use ($members): void {
             $call->response->isAccessDenied();
         });
         $_SESSION['glpiactiveprofile'][Ticket::$rightname] = $original_ticket_rights;
-        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember"), function ($call) use ($members) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember"), function ($call) use ($members): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($members) {
+                ->jsonContent(function ($content) use ($members): void {
                     $this->assertCount(count($members), $content);
                     foreach ($members as $m) {
                         $found = false;
@@ -666,37 +666,37 @@ class ITILControllerTest extends HLAPITestCase
 
         // Get by role
         $_SESSION['glpiactiveprofile'][Ticket::$rightname] = 0;
-        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/requester"), function ($call) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/requester"), function ($call): void {
             $call->response->isAccessDenied();
         });
-        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/observer"), function ($call) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/observer"), function ($call): void {
             $call->response->isAccessDenied();
         });
-        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/assigned"), function ($call) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/assigned"), function ($call): void {
             $call->response->isAccessDenied();
         });
 
         $_SESSION['glpiactiveprofile'][Ticket::$rightname] = $original_ticket_rights;
-        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/requester"), function ($call) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/requester"), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals(3, array_values($content)[0]['user']['id']);
                 });
         });
-        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/observer"), function ($call) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/observer"), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals(2, array_values($content)[0]['user']['id']);
                 });
         });
-        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/assigned"), function ($call) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember/assigned"), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals(4, array_values($content)[0]['user']['id']);
                 });
@@ -708,7 +708,7 @@ class ITILControllerTest extends HLAPITestCase
         $request->setParameter('type', $members[0]['type']);
         $request->setParameter('id', $members[0]['id']);
         $request->setParameter('role', $members[0]['role']);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isAccessDenied();
         });
 
@@ -718,16 +718,16 @@ class ITILControllerTest extends HLAPITestCase
             $request->setParameter('type', $member['type']);
             $request->setParameter('id', $member['id']);
             $request->setParameter('role', $member['role']);
-            $this->api->call($request, function ($call) {
+            $this->api->call($request, function ($call): void {
                 $call->response->isOK();
             });
         }
 
         // Verify removal
-        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember"), function ($call) {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/TeamMember"), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(0, $content);
                 });
         });

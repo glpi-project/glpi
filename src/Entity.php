@@ -3415,7 +3415,7 @@ class Entity extends CommonTreeDropdown implements
 
             $entitiestree = array_merge($entitiestree, $entitytree);
         }
-        $select_tree = static function (&$entities) use (&$select_tree, $ancestors) {
+        $select_tree = static function (&$entities) use (&$select_tree, $ancestors): void {
             foreach ($entities as &$entity) {
                 if (isset($ancestors[$entity['key']])) {
                     $entity['expanded'] = true;

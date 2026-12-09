@@ -56,10 +56,10 @@ class CustomAssetControllerTest extends HLAPITestCase
         $types = array_map(static fn($d) => $d->fields['system_name'], $definitions);
 
         $this->login();
-        $this->api->call(new Request('GET', '/Assets/Custom'), function ($call) use ($types) {
+        $this->api->call(new Request('GET', '/Assets/Custom'), function ($call) use ($types): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($types) {
+                ->jsonContent(function ($content) use ($types): void {
                     $this->assertGreaterThanOrEqual(count($types), count($content));
                     foreach ($content as $asset) {
                         $this->assertNotEmpty($asset['itemtype']);
@@ -87,10 +87,10 @@ class CustomAssetControllerTest extends HLAPITestCase
         $this->login();
         $request = new Request('GET', '/Assets/Custom/' . $schema);
         $request->setParameter('filter', $filters);
-        $this->api->call($request, function ($call) use ($expected) {
+        $this->api->call($request, function ($call) use ($expected): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($expected) {
+                ->jsonContent(function ($content) use ($expected): void {
                     $this->checkSimpleContentExpect($content, $expected);
                 });
         });
@@ -130,10 +130,10 @@ class CustomAssetControllerTest extends HLAPITestCase
         $model_1 = getItemByTypeName('Glpi\\CustomAsset\\Test01AssetModel', 'Test01Model01', true);
         $type_1 = getItemByTypeName('Glpi\\CustomAsset\\Test01AssetType', 'Test01Type01', true);
 
-        $this->api->call(new Request('GET', '/Assets/Custom/Test01/' . $asset_1), function ($call) {
+        $this->api->call(new Request('GET', '/Assets/Custom/Test01/' . $asset_1), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertNull($content['model']);
                     $this->assertNull($content['type']);
                 });
@@ -142,13 +142,13 @@ class CustomAssetControllerTest extends HLAPITestCase
         $request = new Request('PATCH', '/Assets/Custom/Test01/' . $asset_1);
         $request->setParameter('model', $model_1);
         $request->setParameter('type', $type_1);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
-        $this->api->call(new Request('GET', '/Assets/Custom/Test01/' . $asset_1), function ($call) use ($model_1, $type_1) {
+        $this->api->call(new Request('GET', '/Assets/Custom/Test01/' . $asset_1), function ($call) use ($model_1, $type_1): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($model_1, $type_1) {
+                ->jsonContent(function ($content) use ($model_1, $type_1): void {
                     $this->assertEquals($model_1, $content['model']['id']);
                     $this->assertEquals($type_1, $content['type']['id']);
                 });
@@ -159,35 +159,35 @@ class CustomAssetControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->api->call(new Request('GET', '/Assets/Custom/Test01Model'), function ($call) {
+        $this->api->call(new Request('GET', '/Assets/Custom/Test01Model'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals('Test01Model01', $content[0]['name']);
                 });
         });
-        $this->api->call(new Request('GET', '/Assets/Custom/Test02Model'), function ($call) {
+        $this->api->call(new Request('GET', '/Assets/Custom/Test02Model'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals('Test02Model01', $content[0]['name']);
                 });
         });
 
-        $this->api->call(new Request('GET', '/Assets/Custom/Test01Type'), function ($call) {
+        $this->api->call(new Request('GET', '/Assets/Custom/Test01Type'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals('Test01Type01', $content[0]['name']);
                 });
         });
-        $this->api->call(new Request('GET', '/Assets/Custom/Test02Type'), function ($call) {
+        $this->api->call(new Request('GET', '/Assets/Custom/Test02Type'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals('Test02Type01', $content[0]['name']);
                 });
@@ -206,13 +206,13 @@ class CustomAssetControllerTest extends HLAPITestCase
         ])->getID();
 
         $this->login();
-        $this->api->call(new Request('GET', '/Assets/Custom/Test01'), function ($call) {
+        $this->api->call(new Request('GET', '/Assets/Custom/Test01'), function ($call): void {
             $call->response->isOK();
         });
-        $this->api->call(new Request('GET', '/Assets/Custom/Test01/' . $asset_id), function ($call) {
+        $this->api->call(new Request('GET', '/Assets/Custom/Test01/' . $asset_id), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertSame('N/A?', $content['custom_fields']['teststring']);
                 });
         });

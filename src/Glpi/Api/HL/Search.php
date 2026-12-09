@@ -325,7 +325,7 @@ final class Search
     {
         $joins = [];
 
-        $fn_append_join = static function ($join_alias, $join, $parent_type = null) use (&$joins, &$fn_append_join) {
+        $fn_append_join = static function ($join_alias, $join, $parent_type = null) use (&$joins, &$fn_append_join): void {
             $join_alias = str_replace('.', chr(0x1F), $join_alias);
             $join_type = ($join['type'] ?? 'LEFT') . ' JOIN';
             if (!isset($joins[$join_type])) {

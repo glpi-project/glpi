@@ -86,19 +86,19 @@ class ManagementControllerTest extends HLAPITestCase
             $create_request->setParameter('entity', getItemByTypeName('Entity', '_test_root_entity', true));
             $new_location = null;
             $new_items_id = null;
-            $this->api->call($create_request, function ($call) use (&$new_location, &$new_items_id) {
+            $this->api->call($create_request, function ($call) use (&$new_location, &$new_items_id): void {
                 $call->response
                     ->isOK()
-                    ->headers(function ($headers) use (&$new_location) {
+                    ->headers(function ($headers) use (&$new_location): void {
                         $new_location = $headers['Location'];
                     })
-                    ->jsonContent(function ($content) use (&$new_items_id) {
+                    ->jsonContent(function ($content) use (&$new_items_id): void {
                         $new_items_id = $content['id'];
                     });
             });
             $deny_create = null;
             if ($m_class === Document::class) {
-                $deny_create = static function () {
+                $deny_create = static function (): void {
                     $_SESSION['glpiactiveprofile']['document'] = ALLSTANDARDRIGHT & ~CREATE;
                     $_SESSION['glpiactiveprofile']['followup'] = 0;
                 };

@@ -232,7 +232,7 @@ class HelpdeskTranslationTest extends DbTestCase
         // Collect all translated items
         array_walk_recursive(
             $handlers,
-            function ($handler) use (&$translation_items) {
+            function ($handler) use (&$translation_items): void {
                 $translations = HelpdeskTranslation::getTranslationsForItem($handler->getItem());
                 if (!empty($translations)) {
                     $item = $handler->getItem();

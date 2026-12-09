@@ -418,7 +418,7 @@ TWIG, $twig_params);
         // The count report data is nested into groups, but this type of report is currently rendered as a flat table
         // We need to flatten the data structure to render it correctly
         $counts = [];
-        $fn_flatten = static function (array $data, $label_carry = '') use (&$fn_flatten, &$counts) {
+        $fn_flatten = static function (array $data, $label_carry = '') use (&$fn_flatten, &$counts): void {
             // When there is a 'count' key, we are at the leaf of the data structure
             // Branches should have an 'items' key
             // A leaf's label is the concatenation of the labels of all its ancestors and its own label

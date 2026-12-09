@@ -59,10 +59,10 @@ class RuleControllerTest extends HLAPITestCase
         $_SESSION['glpiactiveprofile']['rule_ticket'] = 0;
 
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
-        $this->api->call(new Request('GET', '/Rule/Collection'), function ($call) {
+        $this->api->call(new Request('GET', '/Rule/Collection'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertNotEmpty($content);
                     $has_ticket_rule = false;
                     foreach ($content as $collection) {
@@ -78,10 +78,10 @@ class RuleControllerTest extends HLAPITestCase
         // Restore ticket rule permission
         $_SESSION['glpiactiveprofile']['rule_ticket'] = $rule_ticket_right;
 
-        $this->api->call(new Request('GET', '/Rule/Collection'), function ($call) {
+        $this->api->call(new Request('GET', '/Rule/Collection'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertNotEmpty($content);
                     $has_ticket_rule = false;
                     foreach ($content as $collection) {
@@ -99,10 +99,10 @@ class RuleControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->api->call(new Request('GET', '/Rule/Collection'), function ($call) {
+        $this->api->call(new Request('GET', '/Rule/Collection'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $types = array_column($content, 'rule_type');
                     $rule_collections = $this->getRuleCollections();
                     $this->assertCount(count($rule_collections), array_intersect($rule_collections, $types));
@@ -160,10 +160,10 @@ class RuleControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->api->call(new Request('GET', "/Rule/Collection/{$type}/CriteriaCondition"), function ($call) use ($conditions) {
+        $this->api->call(new Request('GET', "/Rule/Collection/{$type}/CriteriaCondition"), function ($call) use ($conditions): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($conditions) {
+                ->jsonContent(function ($content) use ($conditions): void {
                     $tested = [];
                     foreach ($conditions as $id => $condition) {
                         foreach ($content as $item) {
@@ -217,10 +217,10 @@ class RuleControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->api->call(new Request('GET', "/Rule/Collection/{$type}/CriteriaCriteria"), function ($call) use ($criteria) {
+        $this->api->call(new Request('GET', "/Rule/Collection/{$type}/CriteriaCriteria"), function ($call) use ($criteria): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($criteria) {
+                ->jsonContent(function ($content) use ($criteria): void {
                     $tested = [];
                     foreach ($criteria as $id => $name) {
                         foreach ($content as $item) {
@@ -268,10 +268,10 @@ class RuleControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->api->call(new Request('GET', "/Rule/Collection/{$type}/ActionType"), function ($call) use ($action_types) {
+        $this->api->call(new Request('GET', "/Rule/Collection/{$type}/ActionType"), function ($call) use ($action_types): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($action_types) {
+                ->jsonContent(function ($content) use ($action_types): void {
                     $tested = [];
                     foreach ($action_types as $id => $name) {
                         foreach ($content as $item) {
@@ -322,10 +322,10 @@ class RuleControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->api->call(new Request('GET', "/Rule/Collection/{$type}/ActionField"), function ($call) use ($fields) {
+        $this->api->call(new Request('GET', "/Rule/Collection/{$type}/ActionField"), function ($call) use ($fields): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($fields) {
+                ->jsonContent(function ($content) use ($fields): void {
                     $tested = [];
                     foreach ($fields as $id => $name) {
                         foreach ($content as $item) {
@@ -353,20 +353,20 @@ class RuleControllerTest extends HLAPITestCase
             $new_url = null;
 
             // Create
-            $this->api->call($request, function ($call) use ($collection, &$new_url) {
+            $this->api->call($request, function ($call) use ($collection, &$new_url): void {
                 $call->response
                     ->isOK()
-                    ->headers(function ($headers) use ($collection, &$new_url) {
+                    ->headers(function ($headers) use ($collection, &$new_url): void {
                         $this->assertStringStartsWith("/Rule/Collection/{$collection}/Rule", $headers['Location']);
                         $new_url = $headers['Location'];
                     });
             });
 
             // Get
-            $this->api->call(new Request('GET', $new_url), function ($call) use ($collection) {
+            $this->api->call(new Request('GET', $new_url), function ($call) use ($collection): void {
                 $call->response
                     ->isOK()
-                    ->jsonContent(function ($content) use ($collection) {
+                    ->jsonContent(function ($content) use ($collection): void {
                         $this->assertEquals("testCRUDRules{$collection}", $content['name']);
                     });
             });
@@ -374,21 +374,21 @@ class RuleControllerTest extends HLAPITestCase
             // Update
             $request = new Request('PATCH', $new_url);
             $request->setParameter('name', "testCRUDRules{$collection}2");
-            $this->api->call($request, function ($call) use ($collection) {
+            $this->api->call($request, function ($call) use ($collection): void {
                 $call->response
                     ->isOK()
-                    ->jsonContent(function ($content) use ($collection) {
+                    ->jsonContent(function ($content) use ($collection): void {
                         $this->assertEquals("testCRUDRules{$collection}2", $content['name']);
                     });
             });
 
             // Delete
-            $this->api->call(new Request('DELETE', $new_url), function ($call) {
+            $this->api->call(new Request('DELETE', $new_url), function ($call): void {
                 $call->response->isOK();
             });
 
             // Verify delete
-            $this->api->call(new Request('GET', $new_url), function ($call) {
+            $this->api->call(new Request('GET', $new_url), function ($call): void {
                 $call->response->isNotFoundError();
             });
         }
@@ -411,30 +411,30 @@ class RuleControllerTest extends HLAPITestCase
         $request->setParameter('condition', 0); //is
         $request->setParameter('pattern', 'testCRUDRuleCriteria');
         $new_url = null;
-        $this->api->call($request, function ($call) use ($rules_id, &$new_url) {
+        $this->api->call($request, function ($call) use ($rules_id, &$new_url): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use ($rules_id, &$new_url) {
+                ->headers(function ($headers) use ($rules_id, &$new_url): void {
                     $this->assertStringStartsWith("/Rule/Collection/Ticket/Rule/{$rules_id}/Criteria", $headers['Location']);
                     $new_url = $headers['Location'];
                 });
         });
 
         // List
-        $this->api->call(new Request('GET', "/Rule/Collection/Ticket/Rule/{$rules_id}/Criteria"), function ($call) {
+        $this->api->call(new Request('GET', "/Rule/Collection/Ticket/Rule/{$rules_id}/Criteria"), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertIsArray($content);
                     $this->assertNotEmpty($content);
                 });
         });
 
         // Get
-        $this->api->call(new Request('GET', $new_url), function ($call) {
+        $this->api->call(new Request('GET', $new_url), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('name', $content['criteria']);
                     $this->assertEquals(0, $content['condition']);
                     $this->assertEquals('testCRUDRuleCriteria', $content['pattern']);
@@ -444,10 +444,10 @@ class RuleControllerTest extends HLAPITestCase
         // Update
         $request = new Request('PATCH', $new_url);
         $request->setParameter('pattern', 'testCRUDRuleCriteria2');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('name', $content['criteria']);
                     $this->assertEquals(0, $content['condition']);
                     $this->assertEquals('testCRUDRuleCriteria2', $content['pattern']);
@@ -455,12 +455,12 @@ class RuleControllerTest extends HLAPITestCase
         });
 
         // Delete
-        $this->api->call(new Request('DELETE', $new_url), function ($call) {
+        $this->api->call(new Request('DELETE', $new_url), function ($call): void {
             $call->response->isOK();
         });
 
         // Verify delete
-        $this->api->call(new Request('GET', $new_url), function ($call) {
+        $this->api->call(new Request('GET', $new_url), function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -482,30 +482,30 @@ class RuleControllerTest extends HLAPITestCase
         $request->setParameter('action_type', 'assign');
         $request->setParameter('value', 'testCRUDRuleAction');
         $new_url = null;
-        $this->api->call($request, function ($call) use ($rules_id, &$new_url) {
+        $this->api->call($request, function ($call) use ($rules_id, &$new_url): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use ($rules_id, &$new_url) {
+                ->headers(function ($headers) use ($rules_id, &$new_url): void {
                     $this->assertStringStartsWith("/Rule/Collection/Ticket/Rule/{$rules_id}/Action", $headers['Location']);
                     $new_url = $headers['Location'];
                 });
         });
 
         // List
-        $this->api->call(new Request('GET', "/Rule/Collection/Ticket/Rule/{$rules_id}/Action"), function ($call) {
+        $this->api->call(new Request('GET', "/Rule/Collection/Ticket/Rule/{$rules_id}/Action"), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertIsArray($content);
                     $this->assertNotEmpty($content);
                 });
         });
 
         // Get
-        $this->api->call(new Request('GET', $new_url), function ($call) {
+        $this->api->call(new Request('GET', $new_url), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('name', $content['field']);
                     $this->assertEquals('assign', $content['action_type']);
                     $this->assertEquals('testCRUDRuleAction', $content['value']);
@@ -515,10 +515,10 @@ class RuleControllerTest extends HLAPITestCase
         // Update
         $request = new Request('PATCH', $new_url);
         $request->setParameter('value', 'testCRUDRuleAction2');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('name', $content['field']);
                     $this->assertEquals('assign', $content['action_type']);
                     $this->assertEquals('testCRUDRuleAction2', $content['value']);
@@ -526,12 +526,12 @@ class RuleControllerTest extends HLAPITestCase
         });
 
         // Delete
-        $this->api->call(new Request('DELETE', $new_url), function ($call) {
+        $this->api->call(new Request('DELETE', $new_url), function ($call): void {
             $call->response->isOK();
         });
 
         // Verify delete
-        $this->api->call(new Request('GET', $new_url), function ($call) {
+        $this->api->call(new Request('GET', $new_url), function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -546,19 +546,19 @@ class RuleControllerTest extends HLAPITestCase
         $new_url = null;
 
         // Create
-        $this->api->call($request, function ($call) use (&$new_url) {
+        $this->api->call($request, function ($call) use (&$new_url): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use (&$new_url) {
+                ->headers(function ($headers) use (&$new_url): void {
                     $this->assertStringStartsWith("/Rule/Collection/Ticket/Rule", $headers['Location']);
                     $new_url = $headers['Location'];
                 });
         });
         // Get and check ranking
-        $this->api->call(new Request('GET', $new_url), function ($call) {
+        $this->api->call(new Request('GET', $new_url), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals("testCRUDRulesRuleTicket", $content['name']);
                     $this->assertEquals(1, $content['ranking']);
                 });
@@ -575,20 +575,20 @@ class RuleControllerTest extends HLAPITestCase
         $new_url = null;
 
         // Create
-        $this->api->call($request, function ($call) use (&$new_url) {
+        $this->api->call($request, function ($call) use (&$new_url): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use (&$new_url) {
+                ->headers(function ($headers) use (&$new_url): void {
                     $this->assertStringStartsWith("/Rule/Collection/Ticket/Rule", $headers['Location']);
                     $new_url = $headers['Location'];
                 });
         });
 
         // Get and check ranking
-        $this->api->call(new Request('GET', $new_url), function ($call) {
+        $this->api->call(new Request('GET', $new_url), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals("testCRUDRulesRuleTicket", $content['name']);
                     $this->assertGreaterThanOrEqual(0, $content['ranking']);
                 });
@@ -604,10 +604,10 @@ class RuleControllerTest extends HLAPITestCase
         $new_url = null;
 
         // Create
-        $this->api->call($request, function ($call) use (&$new_url) {
+        $this->api->call($request, function ($call) use (&$new_url): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use (&$new_url) {
+                ->headers(function ($headers) use (&$new_url): void {
                     $this->assertStringStartsWith("/Rule/Collection/Ticket/Rule", $headers['Location']);
                     $new_url = $headers['Location'];
                 });
@@ -616,10 +616,10 @@ class RuleControllerTest extends HLAPITestCase
         // Update ranking
         $request = new Request('PATCH', $new_url);
         $request->setParameter('ranking', 0);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals("testCRUDRulesRuleTicket", $content['name']);
                     $this->assertEquals(0, $content['ranking']);
                 });

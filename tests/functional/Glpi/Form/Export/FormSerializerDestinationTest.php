@@ -301,7 +301,7 @@ final class FormSerializerDestinationTest extends DbTestCase
                     ],
                 ],
             ],
-            'check_fn' => function ($imported_destinations, $created_items) {
+            'check_fn' => function ($imported_destinations, $created_items): void {
                 assertEquals(
                     (new ValidationFieldConfig([
                         new ValidationFieldStrategyConfig(
@@ -408,7 +408,7 @@ final class FormSerializerDestinationTest extends DbTestCase
                     ],
                 ],
             ],
-            'check_fn' => function ($imported_destinations, $created_items) {
+            'check_fn' => function ($imported_destinations, $created_items): void {
                 assertEquals(
                     (new RequesterFieldConfig(
                         strategies: [ITILActorFieldStrategy::SPECIFIC_VALUES],
@@ -446,7 +446,7 @@ final class FormSerializerDestinationTest extends DbTestCase
                     ],
                 ],
             ],
-            'check_fn' => function ($imported_destinations, $created_items) {
+            'check_fn' => function ($imported_destinations, $created_items): void {
                 assertEquals(
                     (new ObserverFieldConfig(
                         strategies: [ITILActorFieldStrategy::SPECIFIC_VALUES],
@@ -483,7 +483,7 @@ final class FormSerializerDestinationTest extends DbTestCase
                     ],
                 ],
             ],
-            'check_fn' => function ($imported_destinations, $created_items) {
+            'check_fn' => function ($imported_destinations, $created_items): void {
                 assertEquals(
                     (new AssigneeFieldConfig(
                         strategies: [ITILActorFieldStrategy::SPECIFIC_VALUES],

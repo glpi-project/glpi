@@ -3257,7 +3257,7 @@ class APIRestTest extends TestCase
                     'messages' => [],
                 ],
                 'error' => "",
-                'before_test' => function () {
+                'before_test' => function (): void {
                     $computers = ['_test_pc01', '_test_pc02'];
                     foreach ($computers as $computer) {
                         // Init "comment" field for all targets
@@ -3270,7 +3270,7 @@ class APIRestTest extends TestCase
                         $this->assertEquals("test comment", $computer->fields['comment']);
                     }
                 },
-                'after_test' => function () {
+                'after_test' => function (): void {
                     $computers = ['_test_pc01', '_test_pc02'];
                     foreach ($computers as $computer) {
                         // Check that "comment" field was modified as expected
@@ -3299,7 +3299,7 @@ class APIRestTest extends TestCase
                     'messages' => [],
                 ],
                 'error' => "",
-                'before_test' => function () {
+                'before_test' => function (): void {
                     $computers = ['_test_pc01', '_test_pc02'];
                     foreach ($computers as $computer) {
                         $note = new Notepad();
@@ -3324,7 +3324,7 @@ class APIRestTest extends TestCase
                         );
                     }
                 },
-                'after_test' => function () {
+                'after_test' => function (): void {
                     $computers = ['_test_pc01', '_test_pc02'];
                     foreach ($computers as $computer) {
                         $note = new Notepad();

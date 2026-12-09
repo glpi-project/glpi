@@ -1086,7 +1086,7 @@ HTML;
         }
 
         $list_cards = [];
-        array_walk($cards, function ($data, $index) use (&$list_cards) {
+        array_walk($cards, function ($data, $index) use (&$list_cards): void {
             $group = $data['group'] ?? __("others");
             $list_cards[$group][$index] = $data['label'] ?? $data['itemtype']::getTypeName();
         });
@@ -1331,7 +1331,7 @@ HTML;
                     unset($widget_args['url']);
 
                     if (isset($widget_args['data'])) {
-                        $unset_url = static function (&$array) use (&$unset_url) {
+                        $unset_url = static function (&$array) use (&$unset_url): void {
                             unset($array['url']);
                             foreach ($array as &$value) {
                                 if (is_array($value)) {
@@ -1434,7 +1434,7 @@ HTML;
         ];
 
         $menu = Html::getMenuInfos();
-        array_walk($menu, static function ($firstlvl) use (&$menu_itemtypes) {
+        array_walk($menu, static function ($firstlvl) use (&$menu_itemtypes): void {
             $key = $firstlvl['title'];
             if (isset($firstlvl['types'])) {
                 $menu_itemtypes[$key] = array_merge($menu_itemtypes[$key] ?? [], $firstlvl['types']);

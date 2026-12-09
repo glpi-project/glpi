@@ -7137,7 +7137,7 @@ class SearchTest extends DbTestCase
             $case++;
 
             // Process closure values
-            array_walk_recursive($criteria, function (&$value) {
+            array_walk_recursive($criteria, function (&$value): void {
                 if (is_callable($value)) {
                     $value = $value();
                 }

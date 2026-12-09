@@ -116,10 +116,10 @@ class RequestTest extends GLPITestCase
         $request = $this->getMockBuilder(Request::class)
             ->onlyMethods(['inventory', 'prolog'])
             ->getMock();
-        $request->method('inventory')->willReturnCallback(function () {
+        $request->method('inventory')->willReturnCallback(function (): void {
             return;
         });
-        $request->method('prolog')->willReturnCallback(function () {
+        $request->method('prolog')->willReturnCallback(function (): void {
             return;
         });
 

@@ -640,12 +640,12 @@ class AssetDefinitionTest extends DbTestCase
         foreach (array_keys(LanguageRegistry::all()) as $language) {
             $cache_keys[] = Grid::getAllDashboardCardsCacheKey($language);
         }
-        $fill_cache = static function () use ($GLPI_CACHE, $cache_keys) {
+        $fill_cache = static function () use ($GLPI_CACHE, $cache_keys): void {
             foreach ($cache_keys as $cache_key) {
                 $GLPI_CACHE->set($cache_key, ['card' => []]);
             }
         };
-        $assert_cache_is_empty = function () use ($GLPI_CACHE, $cache_keys) {
+        $assert_cache_is_empty = function () use ($GLPI_CACHE, $cache_keys): void {
             foreach ($cache_keys as $cache_key) {
                 $this->assertFalse($GLPI_CACHE->has($cache_key));
             }

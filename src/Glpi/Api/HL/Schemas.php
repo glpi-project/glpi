@@ -143,7 +143,7 @@ final class Schemas
 
             // Add properties that have 'required' flags to a 'required' array on the nearest parent object
             // We add the 'required' on individual properties so that it works well with the API version filtering
-            $fn_hoist_required_flags = static function (&$schema_part) use (&$fn_hoist_required_flags) {
+            $fn_hoist_required_flags = static function (&$schema_part) use (&$fn_hoist_required_flags): void {
                 if (is_array($schema_part)) {
                     if (isset($schema_part['properties']) && is_array($schema_part['properties'])) {
                         $required_fields = [];

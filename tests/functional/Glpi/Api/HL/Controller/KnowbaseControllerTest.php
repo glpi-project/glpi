@@ -88,19 +88,19 @@ class KnowbaseControllerTest extends HLAPITestCase
         $this->login();
 
         $last_revision_id = null;
-        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $kbi->getID() . '/Revision'), function ($call) use (&$last_revision_id) {
+        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $kbi->getID() . '/Revision'), function ($call) use (&$last_revision_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use (&$last_revision_id) {
+                ->jsonContent(function ($content) use (&$last_revision_id): void {
                     $this->assertCount(2, $content);
                     $last_revision_id = $content[count($content) - 1]['revision'];
                 });
         });
         // Get last revision
-        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $kbi->getID() . '/Revision/' . $last_revision_id), function ($call) {
+        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $kbi->getID() . '/Revision/' . $last_revision_id), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('Updated content', $content['content']);
                 });
         });
@@ -123,19 +123,19 @@ class KnowbaseControllerTest extends HLAPITestCase
         ]));
 
         $last_revision_id = null;
-        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $kbi->getID() . '/fr_FR/Revision'), function ($call) use (&$last_revision_id) {
+        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $kbi->getID() . '/fr_FR/Revision'), function ($call) use (&$last_revision_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use (&$last_revision_id) {
+                ->jsonContent(function ($content) use (&$last_revision_id): void {
                     $this->assertCount(2, $content);
                     $last_revision_id = $content[count($content) - 1]['revision'];
                 });
         });
         // Get last revision
-        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $kbi->getID() . '/fr_FR/Revision/' . $last_revision_id), function ($call) {
+        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $kbi->getID() . '/fr_FR/Revision/' . $last_revision_id), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('Contenu mis à jour', $content['content']);
                 });
         });
@@ -227,10 +227,10 @@ class KnowbaseControllerTest extends HLAPITestCase
         // The `is_favorite` property is a scalar join (a scalar value pulled from another table) which reflects if the article is marked as favorite by the current user.
         $this->login();
 
-        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $article_id), function ($call) {
+        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $article_id), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertArrayHasKey('is_favorite', $content);
                     $this->assertFalse($content['is_favorite']);
                 });
@@ -238,20 +238,20 @@ class KnowbaseControllerTest extends HLAPITestCase
 
         $this->login('post-only', 'postonly');
 
-        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $article_id), function ($call) {
+        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $article_id), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertArrayHasKey('is_favorite', $content);
                     $this->assertTrue($content['is_favorite']);
                 });
         });
 
         // Test is_favorite as RSQL filter
-        $this->api->call(new Request('GET', '/Knowledgebase/Article'), function ($call) {
+        $this->api->call(new Request('GET', '/Knowledgebase/Article'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     // The root article is readable by FAQ readers, so it is listed too.
                     $names = array_column($content, 'name');
                     $this->assertCount(3, $content);
@@ -262,20 +262,20 @@ class KnowbaseControllerTest extends HLAPITestCase
 
         $request = new Request('GET', '/Knowledgebase/Article');
         $request->setParameter('filter', 'is_favorite==1');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $this->assertEquals('_knowbaseitem_favorite_test', $content[0]['name']);
                 });
         });
         $request = new Request('GET', '/Knowledgebase/Article');
         $request->setParameter('filter', 'is_favorite==0');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     // The root article is readable and is not a favorite, so it matches too.
                     $names = array_column($content, 'name');
                     $this->assertCount(2, $content);
@@ -308,16 +308,16 @@ class KnowbaseControllerTest extends HLAPITestCase
         $request->setParameter('name', '_knowbaseitem_child_test');
         $request->setParameter('answer', 'Child test content');
         $request->setParameter('parents', [$parent_article_id]);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
 
         // Get the newly created article and check that the "parents" property is set correctly
         $new_article_id = getItemByTypeName(KnowbaseItem::class, '_knowbaseitem_child_test', true);
-        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $new_article_id), function ($call) use ($parent_article_id) {
+        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $new_article_id), function ($call) use ($parent_article_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($parent_article_id) {
+                ->jsonContent(function ($content) use ($parent_article_id): void {
                     $this->assertArrayHasKey('parents', $content);
                     $this->assertCount(1, $content['parents']);
                     $this->assertEquals($parent_article_id, $content['parents'][0]['id']);
@@ -327,15 +327,15 @@ class KnowbaseControllerTest extends HLAPITestCase
         // Update the test article to set the "parents" property to the parent article
         $request = new Request('PATCH', '/Knowledgebase/Article/' . $test_article);
         $request->setParameter('parents', [$parent_article_id]);
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->isOK();
         });
 
         // Get the test article and check that the "parents" property is set correctly
-        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $test_article), function ($call) use ($parent_article_id) {
+        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $test_article), function ($call) use ($parent_article_id): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($parent_article_id) {
+                ->jsonContent(function ($content) use ($parent_article_id): void {
                     $this->assertArrayHasKey('parents', $content);
                     $this->assertCount(1, $content['parents']);
                     $this->assertEquals($parent_article_id, $content['parents'][0]['id']);

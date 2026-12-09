@@ -212,7 +212,7 @@ final class LogParser extends CommonGLPI
         }
 
         return new StreamedResponse(
-            function () use ($fullpath) {
+            function () use ($fullpath): void {
                 $file_stream = fopen($fullpath, 'rb');
 
                 try {

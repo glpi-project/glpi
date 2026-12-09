@@ -43,11 +43,11 @@ class ReportControllerTest extends HLAPITestCase
     {
         $this->login();
 
-        $this->api->call(new Request('GET', '/Assistance/Stat'), function ($call) {
+        $this->api->call(new Request('GET', '/Assistance/Stat'), function ($call): void {
             $call->response
                 ->isOK()
                 ->matchesSchema('StatReport[]')
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertGreaterThan(7, count($content));
                     $tested = 0;
                     foreach ($content as $report) {
@@ -83,7 +83,7 @@ class ReportControllerTest extends HLAPITestCase
         $this->login();
         $itil_types = ['Ticket', 'Change', 'Problem'];
         foreach ($itil_types as $itil_type) {
-            $this->api->call(new Request('GET', "/Assistance/Stat/$itil_type/Global"), function ($call) {
+            $this->api->call(new Request('GET', "/Assistance/Stat/$itil_type/Global"), function ($call): void {
                 $call->response
                     ->isOK()
                     ->matchesSchema('GlobalStats');
@@ -96,7 +96,7 @@ class ReportControllerTest extends HLAPITestCase
         $this->login();
         $itil_types = ['Ticket', 'Change', 'Problem'];
         foreach ($itil_types as $itil_type) {
-            $this->api->call(new Request('GET', "/Assistance/Stat/$itil_type/Characteristics"), function ($call) {
+            $this->api->call(new Request('GET', "/Assistance/Stat/$itil_type/Characteristics"), function ($call): void {
                 $call->response
                     ->status(fn($status): bool => $status === 400)
                     ->jsonContent(fn($content) => $this->assertEquals([
@@ -113,7 +113,7 @@ class ReportControllerTest extends HLAPITestCase
             });
             $request = new Request('GET', "/Assistance/Stat/$itil_type/Characteristics");
             $request->setParameter('field', 'user');
-            $this->api->call($request, function ($call) {
+            $this->api->call($request, function ($call): void {
                 $call->response
                     ->isOK()
                     ->matchesSchema('ITILStats[]');
@@ -126,7 +126,7 @@ class ReportControllerTest extends HLAPITestCase
         $this->login();
         $itil_types = ['Ticket', 'Change', 'Problem'];
         foreach ($itil_types as $itil_type) {
-            $this->api->call(new Request('GET', "/Assistance/Stat/$itil_type/Asset"), function ($call) {
+            $this->api->call(new Request('GET', "/Assistance/Stat/$itil_type/Asset"), function ($call): void {
                 $call->response
                     ->isOK()
                     ->matchesSchema('AssetStats[]');
@@ -139,7 +139,7 @@ class ReportControllerTest extends HLAPITestCase
         $this->login();
         $itil_types = ['Ticket', 'Change', 'Problem'];
         foreach ($itil_types as $itil_type) {
-            $this->api->call(new Request('GET', "/Assistance/Stat/$itil_type/AssetCharacteristics"), function ($call) {
+            $this->api->call(new Request('GET', "/Assistance/Stat/$itil_type/AssetCharacteristics"), function ($call): void {
                 $call->response
                     ->status(fn($status): bool => $status === 400)
                     ->jsonContent(fn($content) => $this->assertEquals([
@@ -156,7 +156,7 @@ class ReportControllerTest extends HLAPITestCase
             });
             $request = new Request('GET', "/Assistance/Stat/$itil_type/AssetCharacteristics");
             $request->setParameter('field', 'user');
-            $this->api->call($request, function ($call) {
+            $this->api->call($request, function ($call): void {
                 $call->response
                     ->isOK()
                     ->matchesSchema('AssetCharacteristicsStats[]');

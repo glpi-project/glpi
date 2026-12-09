@@ -138,7 +138,7 @@ class RouterTest extends GLPITestCase
 
         $schemas_errors = [];
 
-        $fn_check_properties = static function ($parent_path, $properties, $schema_name, $controller) use (&$schemas_errors, &$fn_check_properties) {
+        $fn_check_properties = static function ($parent_path, $properties, $schema_name, $controller) use (&$schemas_errors, &$fn_check_properties): void {
             foreach ($properties as $prop_name => $prop) {
                 $full_prop_name = $parent_path !== '' ? ($parent_path . '.' . $prop_name) : $prop_name;
                 if (isset($prop['x-mapper'])) {

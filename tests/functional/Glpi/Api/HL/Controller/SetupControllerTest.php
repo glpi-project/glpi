@@ -54,10 +54,10 @@ class SetupControllerTest extends HLAPITestCase
     public function testIndex()
     {
         $this->login();
-        $this->api->call(new Request('GET', '/Setup'), function ($call) {
+        $this->api->call(new Request('GET', '/Setup'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertGreaterThanOrEqual(1, count($content));
                     foreach ($content as $asset) {
                         $this->assertNotEmpty($asset['itemtype']);
@@ -106,10 +106,10 @@ class SetupControllerTest extends HLAPITestCase
                 'link' => 'https://example.com',
             ],
         ];
-        $this->api->call(new Request('GET', '/Setup'), function ($call) use ($dataset) {
+        $this->api->call(new Request('GET', '/Setup'), function ($call) use ($dataset): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($dataset) {
+                ->jsonContent(function ($content) use ($dataset): void {
                     $this->assertGreaterThanOrEqual(1, count($content));
                     foreach ($content as $type) {
                         if ($type['itemtype'] === 'ManualLink') {
@@ -140,10 +140,10 @@ class SetupControllerTest extends HLAPITestCase
         $this->login();
 
 
-        $this->api->call(new Request('GET', '/Setup'), function ($call) {
+        $this->api->call(new Request('GET', '/Setup'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertGreaterThanOrEqual(1, count($content));
                     $entity = $this->getTestRootEntity(true);
                     $slm = $this->createItem(SLM::class, ['name' => 'Test SLM for AutoSearch', 'entities_id' => $entity]);
@@ -279,13 +279,13 @@ class SetupControllerTest extends HLAPITestCase
             $new_location = null;
             $new_items_id = null;
             $this->login();
-            $this->api->call($create_request, function ($call) use (&$new_location, &$new_items_id) {
+            $this->api->call($create_request, function ($call) use (&$new_location, &$new_items_id): void {
                 $call->response
                     ->isOK()
-                    ->headers(function ($headers) use (&$new_location) {
+                    ->headers(function ($headers) use (&$new_location): void {
                         $new_location = $headers['Location'];
                     })
-                    ->jsonContent(function ($content) use (&$new_items_id) {
+                    ->jsonContent(function ($content) use (&$new_items_id): void {
                         $new_items_id = $content['id'];
                     });
             });
@@ -301,10 +301,10 @@ class SetupControllerTest extends HLAPITestCase
                     endpoint: '/Setup/' . $type,
                     itemtype: $itemtype,
                     items_id: (int) $new_items_id,
-                    deny_create: static function () use ($itemtype) {
+                    deny_create: static function () use ($itemtype): void {
                         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
                     },
-                    deny_purge: static function () use ($itemtype) {
+                    deny_purge: static function () use ($itemtype): void {
                         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
                     },
                 );
@@ -313,10 +313,10 @@ class SetupControllerTest extends HLAPITestCase
                     endpoint: '/Setup/' . $type,
                     itemtype: $itemtype,
                     items_id: (int) $new_items_id,
-                    deny_create: static function () {
+                    deny_create: static function (): void {
                         $_SESSION['glpiactiveprofile']['slm'] = ALLSTANDARDRIGHT & ~UPDATE;
                     },
-                    deny_purge: static function () {
+                    deny_purge: static function (): void {
                         $_SESSION['glpiactiveprofile']['slm'] = ALLSTANDARDRIGHT & ~UPDATE;
                     },
                 );
@@ -338,10 +338,10 @@ class SetupControllerTest extends HLAPITestCase
 
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
         // Can get a config value
-        $this->api->call(new Request('GET', '/Setup/Config/core/priority_1'), function ($call) {
+        $this->api->call(new Request('GET', '/Setup/Config/core/priority_1'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('priority_1', $content['name']);
                     $this->assertEquals('core', $content['context']);
                     $this->assertEquals('#fff2f2', $content['value']);
@@ -350,31 +350,31 @@ class SetupControllerTest extends HLAPITestCase
 
         // Get an undisclosable config value
         Config::setConfigurationValues('core', ['smtp_passwd' => 'test']);
-        $this->api->call(new Request('GET', '/Setup/Config/core/smtp_passwd'), function ($call) {
+        $this->api->call(new Request('GET', '/Setup/Config/core/smtp_passwd'), function ($call): void {
             $call->response->isAccessDenied();
         });
 
         // Not existing config value
-        $this->api->call(new Request('GET', '/Setup/Config/core/notrealconfig'), function ($call) {
+        $this->api->call(new Request('GET', '/Setup/Config/core/notrealconfig'), function ($call): void {
             $call->response->isNotFoundError();
         });
 
         // Can update a config value
         $request = new Request('PATCH', '/Setup/Config/core/priority_1');
         $request->setParameter('value', '#ffffff');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('priority_1', $content['name']);
                     $this->assertEquals('core', $content['context']);
                     $this->assertEquals('#ffffff', $content['value']);
                 });
         });
-        $this->api->call(new Request('GET', '/Setup/Config/core/priority_1'), function ($call) {
+        $this->api->call(new Request('GET', '/Setup/Config/core/priority_1'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('priority_1', $content['name']);
                     $this->assertEquals('core', $content['context']);
                     $this->assertEquals('#ffffff', $content['value']);
@@ -384,28 +384,28 @@ class SetupControllerTest extends HLAPITestCase
         // Can update an undisclosable config value
         $request = new Request('PATCH', '/Setup/Config/core/smtp_passwd');
         $request->setParameter('value', 'newtest');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response->status(static fn($status): bool => $status === 204);
         });
 
         // Can delete a config value
-        $this->api->call(new Request('DELETE', '/Setup/Config/core/priority_1'), function ($call) {
+        $this->api->call(new Request('DELETE', '/Setup/Config/core/priority_1'), function ($call): void {
             $call->response->status(static fn($status): bool => $status === 204);
         });
-        $this->api->call(new Request('GET', '/Setup/Config/core/priority_1'), function ($call) {
+        $this->api->call(new Request('GET', '/Setup/Config/core/priority_1'), function ($call): void {
             $call->response->isNotFoundError();
         });
 
         // Can delete an undisclosable config value
-        $this->api->call(new Request('DELETE', '/Setup/Config/core/smtp_passwd'), function ($call) {
+        $this->api->call(new Request('DELETE', '/Setup/Config/core/smtp_passwd'), function ($call): void {
             $call->response->status(static fn($status): bool => $status === 204);
         });
 
         // Can get a config value using GraphQL
-        $this->graphql->call('query { Config(filter: "context==core;name==priority_2") { context, name, value } }', function ($call) {
+        $this->graphql->call('query { Config(filter: "context==core;name==priority_2") { context, name, value } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Config', function ($config) {
+                ->data('Config', function ($config): void {
                     $this->assertCount(1, $config);
                     $this->assertEquals('core', $config[0]['context']);
                     $this->assertEquals('priority_2', $config[0]['name']);
@@ -414,10 +414,10 @@ class SetupControllerTest extends HLAPITestCase
         });
 
         // Cannot get an undisclosable config value using GraphQL
-        $this->graphql->call('query { Config(filter: "context==core;name==smtp_passwd") { context, name, value } }', function ($call) {
+        $this->graphql->call('query { Config(filter: "context==core;name==smtp_passwd") { context, name, value } }', function ($call): void {
             $call->response
                 ->isOK()
-                ->data('Config', function ($config) {
+                ->data('Config', function ($config): void {
                     $this->assertEmpty($config);
                 });
         });
@@ -425,10 +425,10 @@ class SetupControllerTest extends HLAPITestCase
         // Can search config values
         $request = new Request('GET', '/Setup/Config');
         $request->setParameter('filter', 'name==priority_2');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertCount(1, $content);
                     $config = $content[0];
                     $this->assertEquals('core', $config['context']);
@@ -440,10 +440,10 @@ class SetupControllerTest extends HLAPITestCase
         // Cannot search undisclosable config values
         $request = new Request('GET', '/Setup/Config');
         $request->setParameter('filter', 'name==smtp_passwd');
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEmpty($content);
                 });
         });
@@ -473,35 +473,35 @@ class SetupControllerTest extends HLAPITestCase
         $this->login();
         $queued_webhook = $this->createQueuedWebhook();
 
-        $this->api->call(new Request('GET', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call) use ($queued_webhook) {
+        $this->api->call(new Request('GET', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call) use ($queued_webhook): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($queued_webhook) {
+                ->jsonContent(function ($content) use ($queued_webhook): void {
                     $this->assertEquals($queued_webhook->getID(), $content['id']);
                     $this->assertEquals('https://example.com', $content['url']);
                     $this->assertEquals('POST', $content['http_method']);
                 });
         });
 
-        $this->api->call(new Request('DELETE', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call) {
+        $this->api->call(new Request('DELETE', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call): void {
             $call->response->isOK();
         });
 
-        $this->api->call(new Request('GET', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call) use ($queued_webhook) {
+        $this->api->call(new Request('GET', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call) use ($queued_webhook): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($queued_webhook) {
+                ->jsonContent(function ($content) use ($queued_webhook): void {
                     $this->assertTrue($content['is_deleted']);
                 });
         });
 
         $force_delete_request = new Request('DELETE', '/Setup/QueuedWebhook/' . $queued_webhook->getID());
         $force_delete_request->setParameter('force', true);
-        $this->api->call($force_delete_request, function ($call) {
+        $this->api->call($force_delete_request, function ($call): void {
             $call->response->isOK();
         });
 
-        $this->api->call(new Request('GET', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call) {
+        $this->api->call(new Request('GET', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -519,10 +519,10 @@ class SetupControllerTest extends HLAPITestCase
         // search, get, delete only
 
         $this->login();
-        $this->api->call(new Request('GET', '/Setup/NotImportedEmail'), function ($call) {
+        $this->api->call(new Request('GET', '/Setup/NotImportedEmail'), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $found = false;
                     foreach ($content as $email) {
                         if ($email['messageid'] === '8f9510c1-0f31-450d-8082-71f22e2ac58f@exmaple.com') {
@@ -538,10 +538,10 @@ class SetupControllerTest extends HLAPITestCase
                 });
         });
 
-        $this->api->call(new Request('GET', "/Setup/NotImportedEmail/{$not_imported_id}"), function ($call) {
+        $this->api->call(new Request('GET', "/Setup/NotImportedEmail/{$not_imported_id}"), function ($call): void {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($email) {
+                ->jsonContent(function ($email): void {
                     $this->assertEquals('8f9510c1-0f31-450d-8082-71f22e2ac58f@exmaple.com', $email['messageid']);
                     $this->assertEquals('helpdesk@example.com', $email['to']);
                     $this->assertEquals('Test email', $email['subject']);
@@ -549,10 +549,10 @@ class SetupControllerTest extends HLAPITestCase
                 });
         });
 
-        $this->api->call(new Request('DELETE', "/Setup/NotImportedEmail/{$not_imported_id}"), function ($call) {
+        $this->api->call(new Request('DELETE', "/Setup/NotImportedEmail/{$not_imported_id}"), function ($call): void {
             $call->response->isOK();
         });
-        $this->api->call(new Request('GET', "/Setup/NotImportedEmail/{$not_imported_id}"), function ($call) {
+        $this->api->call(new Request('GET', "/Setup/NotImportedEmail/{$not_imported_id}"), function ($call): void {
             $call->response->isNotFoundError();
         });
     }
@@ -565,13 +565,13 @@ class SetupControllerTest extends HLAPITestCase
 
         $_SESSION['glpiactiveprofile'][QueuedWebhook::$rightname] = ALLSTANDARDRIGHT & ~READ;
 
-        $this->api->call(new Request('GET', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call) {
+        $this->api->call(new Request('GET', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call): void {
             $call->response->isAccessDenied();
         });
 
         $_SESSION['glpiactiveprofile'][QueuedWebhook::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
 
-        $this->api->call(new Request('DELETE', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call) {
+        $this->api->call(new Request('DELETE', '/Setup/QueuedWebhook/' . $queued_webhook->getID()), function ($call): void {
             $call->response->isAccessDenied();
         });
     }
@@ -590,7 +590,7 @@ class SetupControllerTest extends HLAPITestCase
             endpoint: '/Setup/NotImportedEmail',
             itemtype: NotImportedEmail::class,
             items_id: $not_imported_id,
-            deny_purge: static function () {
+            deny_purge: static function (): void {
                 $_SESSION['glpiactiveprofile'][NotImportedEmail::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
             },
             create_params: [

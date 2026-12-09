@@ -96,11 +96,11 @@ class HLAPITestCase extends DbTestCase
             'password' => $user_pass,
             'scope' => $api_options['scope'] ?? 'email user api inventory status graphql',
         ]));
-        $this->api->call($request, function ($call) {
+        $this->api->call($request, function ($call): void {
             /** @var HLAPICallAsserter $call */
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) {
+                ->jsonContent(function ($content): void {
                     $this->assertEquals('Bearer', $content['token_type']);
                     $this->assertNotEmpty($content['expires_in']);
                     $this->assertNotEmpty($content['access_token']);
@@ -393,19 +393,19 @@ final class HLAPIHelper
             }
         }
 
-        $this->call(new Request('POST', $endpoint), function ($call) {
+        $this->call(new Request('POST', $endpoint), function ($call): void {
             /** @var HLAPICallAsserter $call */
             $call->response->isUnauthorizedError();
         }, false);
 
         $new_item_location = null;
-        $this->call($request, function ($call) use ($extra_options, &$new_item_location, $endpoint) {
+        $this->call($request, function ($call) use ($extra_options, &$new_item_location, $endpoint): void {
             /** @var HLAPICallAsserter $call */
             $call->response
-                ->status(function ($status) use ($endpoint) {
+                ->status(function ($status) use ($endpoint): void {
                     $this->test->assertEquals(201, $status, 'The POST route path of endpoint "' . $endpoint . '" does not return a 201 status code');
                 })
-                ->jsonContent(function ($content) use ($extra_options, $endpoint) {
+                ->jsonContent(function ($content) use ($extra_options, $endpoint): void {
                     $this->test->assertArrayHasKey('id', $content, 'The response for the POST route path of endpoint "' . $endpoint . '" does not have an "id" field');
                     $this->test->assertGreaterThan(0, $content['id'], 'The response for the POST route path of endpoint "' . $endpoint . '" has an "id" field that is not valid');
                     $this->test->assertArrayHasKey('href', $content, 'The response for the POST route path of endpoint "' . $endpoint . '" does not have an "href" field');
@@ -415,34 +415,34 @@ final class HLAPIHelper
                         $this->test->assertEqualsIgnoringCase($content['href'], $endpoint . '/' . $content['id'], 'The response for the POST route path of endpoint "' . $endpoint . '" has an "href" field that is not valid');
                     }
                 })
-                ->headers(function ($headers) use (&$new_item_location) {
+                ->headers(function ($headers) use (&$new_item_location): void {
                     $this->test->assertNotEmpty($headers['Location']);
                     $new_item_location = $headers['Location'];
                 });
         });
 
         if (!$extra_options['skip_update_test']) {
-            $this->call(new Request('PATCH', $new_item_location), function ($call) {
+            $this->call(new Request('PATCH', $new_item_location), function ($call): void {
                 /** @var HLAPICallAsserter $call */
                 $call->response->isUnauthorizedError();
             }, false);
         }
-        $this->call(new Request('GET', $new_item_location), function ($call) {
+        $this->call(new Request('GET', $new_item_location), function ($call): void {
             /** @var HLAPICallAsserter $call */
             $call->response->isUnauthorizedError();
         }, false);
-        $this->call(new Request('DELETE', $new_item_location), function ($call) {
+        $this->call(new Request('DELETE', $new_item_location), function ($call): void {
             /** @var HLAPICallAsserter $call */
             $call->response->isUnauthorizedError();
         }, false);
 
         // Get the new item
-        $this->call(new Request('GET', $new_item_location), function ($call) use ($schema, $endpoint, $create_params) {
+        $this->call(new Request('GET', $new_item_location), function ($call) use ($schema, $endpoint, $create_params): void {
             /** @var HLAPICallAsserter $call */
             $call->response
                 ->isOK()
                 ->matchesSchema($schema, 'The response for the GET route path of endpoint "' . $endpoint . '" does not match the schema', 'read')
-                ->jsonContent(function ($content) use ($create_params) {
+                ->jsonContent(function ($content) use ($create_params): void {
                     foreach ($create_params as $key => $value) {
                         if (is_array($content[$key]) && isset($content[$key]['id'])) {
                             $this->test->assertEquals($value, $content[$key]['id']);
@@ -459,7 +459,7 @@ final class HLAPIHelper
             foreach ($update_params as $key => $value) {
                 $request->setParameter($key, $value);
             }
-            $this->call($request, function ($call) use ($schema, $endpoint) {
+            $this->call($request, function ($call) use ($schema, $endpoint): void {
                 /** @var HLAPICallAsserter $call */
                 $call->response
                     ->isOK()
@@ -467,11 +467,11 @@ final class HLAPIHelper
             });
 
             // Get the new item again and verify that the name has been updated
-            $this->call(new Request('GET', $new_item_location), function ($call) use ($update_params) {
+            $this->call(new Request('GET', $new_item_location), function ($call) use ($update_params): void {
                 /** @var HLAPICallAsserter $call */
                 $call->response
                     ->isOK()
-                    ->jsonContent(function ($content) use ($update_params) {
+                    ->jsonContent(function ($content) use ($update_params): void {
                         foreach ($update_params as $key => $value) {
                             if (is_array($content[$key]) && isset($content[$key]['id'])) {
                                 $this->test->assertEquals($value, $content[$key]['id']);
@@ -484,7 +484,7 @@ final class HLAPIHelper
         }
 
         // Delete the new item
-        $this->call(new Request('DELETE', $new_item_location), function ($call) {
+        $this->call(new Request('DELETE', $new_item_location), function ($call): void {
             /** @var HLAPICallAsserter $call */
             $call->response
                 ->isOK()
@@ -496,11 +496,11 @@ final class HLAPIHelper
             $item = new $itemtype();
             if ($item->maybeDeleted() && !$item->useDeletedToLockIfDynamic()) {
                 // Try getting the new item again. It should still exist.
-                $this->call(new Request('GET', $new_item_location), function ($call) use ($update_params) {
+                $this->call(new Request('GET', $new_item_location), function ($call) use ($update_params): void {
                     /** @var HLAPICallAsserter $call */
                     $call->response
                         ->isOK()
-                        ->jsonContent(function ($content) use ($update_params) {
+                        ->jsonContent(function ($content) use ($update_params): void {
                             foreach ($update_params as $key => $value) {
                                 if (is_array($content[$key]) && isset($content[$key]['id'])) {
                                     $this->test->assertEquals($value, $content[$key]['id']);
@@ -514,7 +514,7 @@ final class HLAPIHelper
                 // Force delete the new item
                 $request = new Request('DELETE', $new_item_location);
                 $request->setParameter('force', 1);
-                $this->call($request, function ($call) {
+                $this->call($request, function ($call): void {
                     /** @var HLAPICallAsserter $call */
                     $call->response
                         ->isOK()
@@ -524,7 +524,7 @@ final class HLAPIHelper
         }
 
         // Try getting the new item again (should be a 404)
-        $this->call(new Request('GET', $new_item_location), function ($call) {
+        $this->call(new Request('GET', $new_item_location), function ($call): void {
             /** @var HLAPICallAsserter $call */
             $call->response
                 ->isNotFoundError();
@@ -576,33 +576,33 @@ final class HLAPIHelper
         $this->router->registerAuthMiddleware(new InternalAuthMiddleware());
         $item = getItemForItemtype($itemtype);
 
-        $deny_read ??= static function () use ($itemtype) {
+        $deny_read ??= static function () use ($itemtype): void {
             $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = ALLSTANDARDRIGHT & ~READ;
         };
-        $deny_create ??= static function () use ($itemtype) {
+        $deny_create ??= static function () use ($itemtype): void {
             $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = ALLSTANDARDRIGHT & ~CREATE;
         };
-        $deny_update ??= static function () use ($itemtype) {
+        $deny_update ??= static function () use ($itemtype): void {
             $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = ALLSTANDARDRIGHT & ~UPDATE;
         };
-        $deny_delete ??= static function () use ($itemtype) {
+        $deny_delete ??= static function () use ($itemtype): void {
             $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = ALLSTANDARDRIGHT & ~DELETE;
         };
-        $deny_purge ??= static function () use ($itemtype) {
+        $deny_purge ??= static function () use ($itemtype): void {
             $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = ALLSTANDARDRIGHT & ~PURGE;
         };
-        $deny_restore ??= static function () use ($itemtype) {
+        $deny_restore ??= static function () use ($itemtype): void {
             $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = ALLSTANDARDRIGHT & ~DELETE & ~UPDATE;
         };
 
         $deny_read();
         // No READ = No List
-        $this->call(new Request('GET', $endpoint), function ($call) {
+        $this->call(new Request('GET', $endpoint), function ($call): void {
             /** @var HLAPICallAsserter $call */
             $call->response->isAccessDenied();
         }, false);
         // No READ = No GET
-        $this->call(new Request('GET', $endpoint . '/' . $items_id), function ($call) {
+        $this->call(new Request('GET', $endpoint . '/' . $items_id), function ($call): void {
             /** @var HLAPICallAsserter $call */
             $call->response->isNotOK();
         }, false);
@@ -616,7 +616,7 @@ final class HLAPIHelper
                     $create_request->setParameter($key, $value);
                 }
             }
-            $this->call($create_request, function ($call) {
+            $this->call($create_request, function ($call): void {
                 /** @var HLAPICallAsserter $call */
                 $call->response->isAccessDenied();
             }, false);
@@ -633,7 +633,7 @@ final class HLAPIHelper
                 }
             }
             // No UPDATE = Access denied
-            $this->call($update_request, function ($call) {
+            $this->call($update_request, function ($call): void {
                 /** @var HLAPICallAsserter $call */
                 $call->response->isAccessDenied();
             }, false);
@@ -642,7 +642,7 @@ final class HLAPIHelper
         if ($item->maybeDeleted()) {
             $deny_delete();
             // No DELETE = Access denied
-            $this->call(new Request('DELETE', $endpoint . '/' . $items_id), function ($call) {
+            $this->call(new Request('DELETE', $endpoint . '/' . $items_id), function ($call): void {
                 /** @var HLAPICallAsserter $call */
                 $call->response->isAccessDenied();
             }, false);
@@ -651,7 +651,7 @@ final class HLAPIHelper
             // No RESTORE = Access denied
             $restore_request = new Request('PATCH', $endpoint . '/' . $items_id);
             $restore_request->setParameter('is_deleted', 0);
-            $this->call($restore_request, function ($call) {
+            $this->call($restore_request, function ($call): void {
                 /** @var HLAPICallAsserter $call */
                 $call->response
                     ->isAccessDenied();
@@ -662,7 +662,7 @@ final class HLAPIHelper
         // No PURGE = Access denied
         $purge_request = new Request('DELETE', $endpoint . '/' . $items_id);
         $purge_request->setParameter('force', 1);
-        $this->call($purge_request, function ($call) {
+        $this->call($purge_request, function ($call): void {
             /** @var HLAPICallAsserter $call */
             $call->response->isAccessDenied();
         }, false);
@@ -676,7 +676,7 @@ final class HLAPIHelper
         $this->test->assertCount(3, $dataset, 'Dataset for endpoint "' . $endpoint . '" must have at least 3 entries');
 
         // Search without authorization should return an error
-        $this->call(new Request('GET', $endpoint), function ($call) {
+        $this->call(new Request('GET', $endpoint), function ($call): void {
             /** @var HLAPICallAsserter $call */
             $call->response
                 ->isUnauthorizedError();
@@ -717,7 +717,7 @@ final class HLAPIHelper
             foreach ($entry as $key => $value) {
                 $request->setParameter($key, $value);
             }
-            $this->call($request, function ($call) {
+            $this->call($request, function ($call): void {
                 /** @var HLAPICallAsserter $call */
                 $call->response
                     ->isOK();
@@ -725,11 +725,11 @@ final class HLAPIHelper
         }
 
         // Test default pagination
-        $this->call(new Request('GET', $endpoint), function ($call) use ($endpoint, $dataset) {
+        $this->call(new Request('GET', $endpoint), function ($call) use ($endpoint, $dataset): void {
             /** @var HLAPICallAsserter $call */
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use ($endpoint, $dataset) {
+                ->headers(function ($headers) use ($endpoint, $dataset): void {
                     $this->test->assertArrayHasKey('Content-Range', $headers);
                     $content_range = $headers['Content-Range'];
                     [$result_range, $total_count] = explode('/', $content_range);
@@ -744,11 +744,11 @@ final class HLAPIHelper
         $request = new Request('GET', $endpoint);
         $request->setParameter('start', 1);
         $request->setParameter('limit', 2);
-        $this->call($request, function ($call) use ($endpoint, $dataset) {
+        $this->call($request, function ($call) use ($endpoint, $dataset): void {
             /** @var HLAPICallAsserter $call */
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use ($endpoint, $dataset) {
+                ->headers(function ($headers) use ($endpoint, $dataset): void {
                     $this->test->assertArrayHasKey('Content-Range', $headers);
                     $content_range = $headers['Content-Range'];
                     [$result_range, $total_count] = explode('/', $content_range);
@@ -764,11 +764,11 @@ final class HLAPIHelper
         $unique_prefix = explode('_', $dataset[0][$unique_field])[0];
         $request->setParameter('filter', $unique_field . '=like=' . $unique_prefix . '*');
 
-        $this->call($request, function ($call) use ($unique_prefix, $unique_field, $endpoint, $dataset) {
+        $this->call($request, function ($call) use ($unique_prefix, $unique_field, $endpoint, $dataset): void {
             /** @var HLAPICallAsserter $call */
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($unique_prefix, $unique_field, $endpoint, $dataset) {
+                ->jsonContent(function ($content) use ($unique_prefix, $unique_field, $endpoint, $dataset): void {
                     $fail_msg = 'The response for the GET route path of endpoint "' . $endpoint . '" does not have the correct number of results when filtering by ' . $unique_field;
                     $fail_msg .= ' (filter: ' . $unique_field . '=like=' . $unique_prefix . '*)';
                     $fail_msg .= "\n" . var_export($content, true);
@@ -778,11 +778,11 @@ final class HLAPIHelper
 
         $request = new Request('GET', $endpoint);
         $request->setParameter('filter', $unique_field . '==' . $dataset[0][$unique_field]);
-        $this->call($request, function ($call) use ($unique_field, $endpoint) {
+        $this->call($request, function ($call) use ($unique_field, $endpoint): void {
             /** @var HLAPICallAsserter $call */
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($unique_field, $endpoint) {
+                ->jsonContent(function ($content) use ($unique_field, $endpoint): void {
                     $fail_msg = 'The response for the GET route path of endpoint "' . $endpoint . '" does not have the correct number of results when filtering by ' . $unique_field;
                     $fail_msg .= ' (filter: ' . $unique_field . '==' . $content[0][$unique_field] . ')';
                     $fail_msg .= "\n" . var_export($content, true);
@@ -801,11 +801,11 @@ final class HLAPIHelper
         $request->setParameter('filter', $unique_field . '=in=(' . implode(',', array_column($dataset, $unique_field)) . ')');
         $sort = $unique_field . ':desc';
         $request->setParameter('sort', $sort);
-        $this->call($request, function ($call) use ($sorted_dataset, $endpoint, $sort, $unique_field) {
+        $this->call($request, function ($call) use ($sorted_dataset, $endpoint, $sort, $unique_field): void {
             /** @var HLAPICallAsserter $call */
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($sorted_dataset, $endpoint, $sort, $unique_field) {
+                ->jsonContent(function ($content) use ($sorted_dataset, $endpoint, $sort, $unique_field): void {
                     $fail_msg = 'The response for the GET route path of endpoint "' . $endpoint . '" does not have the correct results when sorting with ' . $sort;
                     $fail_msg .= "\n" . var_export($content, true);
                     $this->test->assertCount(count($sorted_dataset), $content, $fail_msg);
@@ -822,11 +822,11 @@ final class HLAPIHelper
         usort($sorted_dataset, static function ($a, $b) use ($unique_field) {
             return $a[$unique_field] <=> $b[$unique_field];
         });
-        $this->call($request, function ($call) use ($sorted_dataset, $endpoint, $sort, $unique_field) {
+        $this->call($request, function ($call) use ($sorted_dataset, $endpoint, $sort, $unique_field): void {
             /** @var HLAPICallAsserter $call */
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($sorted_dataset, $endpoint, $sort, $unique_field) {
+                ->jsonContent(function ($content) use ($sorted_dataset, $endpoint, $sort, $unique_field): void {
                     $fail_msg = 'The response for the GET route path of endpoint "' . $endpoint . '" does not have the correct results when sorting with ' . $sort;
                     $fail_msg .= "\n" . var_export($content, true);
                     $this->test->assertCount(count($sorted_dataset), $content, $fail_msg);
@@ -856,13 +856,13 @@ final class HLAPIHelper
         $create_request->setParameter('entity', getItemByTypeName('Entity', '_test_root_entity', true));
         $new_location = null;
         $new_items_id = null;
-        $this->call($create_request, function ($call) use (&$new_location, &$new_items_id) {
+        $this->call($create_request, function ($call) use (&$new_location, &$new_items_id): void {
             $call->response
                 ->isOK()
-                ->headers(function ($headers) use (&$new_location) {
+                ->headers(function ($headers) use (&$new_location): void {
                     $new_location = $headers['Location'];
                 })
-                ->jsonContent(function ($content) use (&$new_items_id) {
+                ->jsonContent(function ($content) use (&$new_items_id): void {
                     $new_items_id = $content['id'];
                 });
         }, false);
@@ -870,7 +870,7 @@ final class HLAPIHelper
         global $DB;
 
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = READ_OWNED;
-        $this->call(new Request('GET', $new_location), function ($call) {
+        $this->call(new Request('GET', $new_location), function ($call): void {
             $call->response->isNotFoundError();
         }, false);
 
@@ -880,7 +880,7 @@ final class HLAPIHelper
             ['users_id' => $_SESSION['glpiID']],
             ['id' => $new_items_id]
         );
-        $this->call(new Request('GET', $new_location), function ($call) {
+        $this->call(new Request('GET', $new_location), function ($call): void {
             $call->response->isOK();
         }, false);
         // Test READ_OWNED when User is set, but not to the current user
@@ -889,7 +889,7 @@ final class HLAPIHelper
             ['users_id' => $_SESSION['glpiID'] + 1],
             ['id' => $new_items_id]
         );
-        $this->call(new Request('GET', $new_location), function ($call) {
+        $this->call(new Request('GET', $new_location), function ($call): void {
             $call->response->isNotFoundError();
         }, false);
         // Test READ_OWNED when the Group is set to one of the current user's groups
@@ -899,7 +899,7 @@ final class HLAPIHelper
             'groups_id' => 99,
             'type' => Group_Item::GROUP_TYPE_NORMAL,
         ]);
-        $this->call(new Request('GET', $new_location), function ($call) {
+        $this->call(new Request('GET', $new_location), function ($call): void {
             $call->response->isOK();
         }, false);
 
@@ -917,12 +917,12 @@ final class HLAPIHelper
             ['id' => $new_items_id]
         );
         // Test READ_OWNED when the User is set as a technician instead of regular user
-        $this->call(new Request('GET', $new_location), function ($call) {
+        $this->call(new Request('GET', $new_location), function ($call): void {
             $call->response->isNotFoundError();
         }, false);
         // Test READ_ASSIGNED when the User is set as a technician
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = READ_ASSIGNED;
-        $this->call(new Request('GET', $new_location), function ($call) {
+        $this->call(new Request('GET', $new_location), function ($call): void {
             $call->response->isOK();
         }, false);
         // Test READ_ASSIGNED when a Technician user is set, but not to the current user
@@ -931,7 +931,7 @@ final class HLAPIHelper
             ['users_id_tech' => $_SESSION['glpiID'] + 1],
             ['id' => $new_items_id]
         );
-        $this->call(new Request('GET', $new_location), function ($call) {
+        $this->call(new Request('GET', $new_location), function ($call): void {
             $call->response->isNotFoundError();
         }, false);
         // Test READ_ASSIGNED when the technician Group is set to one of the current user's groups
@@ -941,7 +941,7 @@ final class HLAPIHelper
             'groups_id' => 99,
             'type' => Group_Item::GROUP_TYPE_TECH,
         ]);
-        $this->call(new Request('GET', $new_location), function ($call) {
+        $this->call(new Request('GET', $new_location), function ($call): void {
             $call->response->isOK();
         }, false);
     }

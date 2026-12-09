@@ -189,7 +189,7 @@ class MassiveActionTest extends DbTestCase
         $ma->method('addMessage')->willReturn(null);
         $ma->method('getInput')->willReturn($input);
         $ma->method('itemDone')->willReturnCallback(
-            function ($item, $ids, $res) use (&$ma_ok, &$ma_ko) {
+            function ($item, $ids, $res) use (&$ma_ok, &$ma_ko): void {
                 if (is_array($ids)) {
                     $increment = count($ids);
                 } else {
@@ -1934,7 +1934,7 @@ class MassiveActionTest extends DbTestCase
         $this->assertIsArray($result);
 
         $names = [];
-        array_walk_recursive($result['results'], function ($value, $key) use (&$names) {
+        array_walk_recursive($result['results'], function ($value, $key) use (&$names): void {
             if ($key === 'text') {
                 $names[] = $value;
             }
