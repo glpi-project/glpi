@@ -390,13 +390,13 @@ class DbTestCase extends GLPITestCase
     /**
      * Helper methods to quickly create many items of the same type.
      *
-     * @param array[] $names
+     * @param string[] $names
      * @return CommonDBTM[]
      */
     protected function createItemsWithNames(string $itemtype, array $names): array
     {
         return array_map(
-            fn(array $name): CommonDBTM => $this->createItem($itemtype, ['name' => $name]),
+            fn(string $name): CommonDBTM => $this->createItem($itemtype, ['name' => $name]),
             $names,
         );
     }
