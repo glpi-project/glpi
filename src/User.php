@@ -48,11 +48,11 @@ use Glpi\Features\TreeBrowseInterface;
 use Glpi\Kernel\Kernel;
 use Glpi\Plugin\Hooks;
 use Glpi\Security\TOTPManager;
+use Glpi\Toolbox\Filesystem;
 use LDAP\Connection;
 use LDAP\Result;
 use Sabre\VObject\Component\VCard;
 use Safe\DateTime;
-use Safe\Exceptions\FilesystemException;
 
 use function Safe\fclose;
 use function Safe\fopen;
@@ -63,7 +63,6 @@ use function Safe\mkdir;
 use function Safe\preg_match;
 use function Safe\preg_match_all;
 use function Safe\preg_replace_callback;
-use function Safe\realpath;
 use function Safe\sha1_file;
 use function Safe\strtotime;
 use function Safe\unlink;
@@ -1004,8 +1003,11 @@ class User extends CommonDBTM implements TreeBrowseInterface
             $input["profiles_id"] = 0;
         }
 
+        // Reset tokens are written only by the password reset flow, which writes them directly.
+        unset($input['password_forget_token'], $input['password_forget_token_date']);
+
         $glpi_key = new GLPIKey();
-        foreach (['api_token', 'cookie_token', 'password_forget_token', 'personal_token'] as $token_field) {
+        foreach (['api_token', 'cookie_token', 'personal_token'] as $token_field) {
             if (
                 array_key_exists($token_field, $input)
                 && $input[$token_field] !== null
@@ -1017,6 +1019,36 @@ class User extends CommonDBTM implements TreeBrowseInterface
 
         if (isset($input['use_mode']) && !Config::canUpdate()) {
             unset($input['use_mode']);
+        }
+
+        // Restrict the requested authorization scope to the creator's own entities.
+        // Done on the raw input so that authorizations granted afterwards by right
+        // rules, which may legitimately target any entity, are left untouched.
+        if (
+            Session::getLoginUserID() !== false
+            && !Session::isCron()
+            && !Session::isInventory()
+            && !Session::isRightChecksDisabled()
+        ) {
+            // Normalize first: the checked value must be the stored value.
+            if (isset($input['_entities_id'])) {
+                $input['_entities_id'] = (int) $input['_entities_id'];
+            }
+            if (isset($input['_is_recursive'])) {
+                $input['_is_recursive'] = (int) (bool) $input['_is_recursive'];
+            }
+            $entity = $input['_entities_id'] ?? (int) ($_SESSION['glpiactive_entity'] ?? 0);
+            if (
+                (isset($input['_entities_id']) && !Session::haveAccessToEntity($entity))
+                || (!empty($input['_is_recursive']) && !Session::haveRecursiveAccessToEntity($entity))
+            ) {
+                Session::addMessageAfterRedirect(
+                    __s("You don't have permission to perform this action."),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
         }
 
         return $input;
@@ -1072,6 +1104,24 @@ class User extends CommonDBTM implements TreeBrowseInterface
                 // Default right as dynamic. If dynamic rights are set it will disappear.
                 $affectation['is_dynamic'] = 1;
                 $affectation['is_default_profile'] = 1;
+
+                // The default profile is granted on behalf of the creating user:
+                // it must not have more rights than their own.
+                if (
+                    $profile
+                    && Session::getLoginUserID() !== false
+                    && !Session::isCron()
+                    && !Session::isInventory()
+                    && !Session::isRightChecksDisabled()
+                    && !Profile::currentUserHaveMoreRightThan([$profile])
+                ) {
+                    Session::addMessageAfterRedirect(
+                        __s('The default profile has more rights than yours, it has not been assigned.'),
+                        false,
+                        WARNING
+                    );
+                    $profile = 0;
+                }
             }
 
             if ($profile) {
@@ -1107,6 +1157,25 @@ class User extends CommonDBTM implements TreeBrowseInterface
         }
     }
 
+    /**
+     * Strictly compare an input value with a stored field value.
+     * Booleans are handled as integers (DB representation); non-scalar input never matches.
+     * An empty stored value (NULL or '') matches an empty input (false, 0 or '').
+     */
+    private function isSameScalarValue(mixed $input_value, mixed $field_value): bool
+    {
+        if (!is_scalar($input_value)) {
+            return false;
+        }
+        if (is_bool($input_value)) {
+            $input_value = (int) $input_value;
+        }
+        if ($field_value === null || $field_value === '') {
+            return in_array((string) $input_value, ['', '0'], true);
+        }
+        return (string) $input_value === (string) $field_value;
+    }
+
 
     public function prepareInputForUpdate($input)
     {
@@ -1134,11 +1203,8 @@ class User extends CommonDBTM implements TreeBrowseInterface
                 $newPicture = true;
             }
             if ($newPicture) {
-                if (!$fullpath = realpath(GLPI_TMP_DIR . "/" . $input["_picture"])) {
-                    return false;
-                }
-                if (!str_starts_with($fullpath, realpath(GLPI_TMP_DIR))) {
-                    trigger_error(sprintf('Invalid picture path `%s`', $input["_picture"]), E_USER_WARNING);
+                $fullpath = Filesystem::getPathIfInsideDirectory($input["_picture"], GLPI_TMP_DIR);
+                if ($fullpath === null) {
                     return false;
                 }
                 if (Document::isImage($fullpath)) {
@@ -1202,11 +1268,16 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     if (
                         isset($input['id'])
                         && $this->validatePassword($input["password"] ?? '', $password_errors)
-                        && (($input['id'] == Session::getLoginUserID())
-                        || $this->currentUserHaveMoreRightThan($input['id'])
-                        // Permit to change password with token and email
-                        || (isset($this->fields['password_forget_token']) && ($input['password_forget_token'] == $glpi_key->decrypt($this->fields['password_forget_token']))
-                           && (strtotime($_SESSION["glpi_currenttime"]) < strtotime($this->fields['password_forget_token_date']))))
+                        // Compared as integers: a loose comparison would let a non-numeric value (e.g. a JSON `true`
+                        // sent through the API) match any logged-in user ID.
+                        && (
+                            (Session::getLoginUserID() !== false && (int) $input['id'] === (int) Session::getLoginUserID())
+                            || $this->currentUserHaveMoreRightThan($input['id'])
+                            // Permit to change password with token and email
+                            // The token must be a non-empty string compared strictly: a non-string value (e.g. a JSON `true`
+                            // sent through the API) would otherwise loosely match any token.
+                            || $this->hasValidPasswordResetInput($input)
+                        )
                     ) {
                         $input["password"]
                         = Auth::getPasswordHash($input["password"]);
@@ -1249,6 +1320,39 @@ class User extends CommonDBTM implements TreeBrowseInterface
         }
 
         if (
+            // User is updating his own password
+            isset($input["password"])
+            && (int) $input['id'] === Session::getLoginUserID()
+            // No need for the current password if the user is going through the password reset form.
+            && !$this->hasValidPasswordResetInput($input)
+        ) {
+            // Current password must be supplied
+            $current_password = $input['current_password'] ?? null;
+            if ($current_password === null || !is_string($current_password)) {
+                Session::addMessageAfterRedirect(
+                    __s('You must input your current password.'),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
+
+            $stored_password_hash = $this->fields['password'];
+            if (!Auth::checkPassword($current_password, $stored_password_hash)) {
+                Session::addMessageAfterRedirect(
+                    __s('The current password does not match.'),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
+        }
+        unset($input['current_password']);
+
+        // Reset tokens are written only by the password reset flow, which writes them directly.
+        unset($input['password_forget_token'], $input['password_forget_token_date']);
+
+        if (
             Session::getLoginUserID() !== false
             && ((int) $input['id']) !== Session::getLoginUserID()
         ) {
@@ -1260,7 +1364,6 @@ class User extends CommonDBTM implements TreeBrowseInterface
                 '_reset_api_token',
                 '_regenerate_api_token',
                 'cookie_token',
-                'password_forget_token',
                 'personal_token',
                 '_reset_personal_token',
 
@@ -1290,7 +1393,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     if (
                         isset($input[$input_key])
                         && !str_starts_with($input_key, '_') // virtual field
-                        && $input[$input_key] != $this->getField($input_key)
+                        && !$this->isSameScalarValue($input[$input_key], $this->getField($input_key))
                     ) {
                         $ignored_fields[] = $input_key;
                     }
@@ -1322,6 +1425,35 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     );
                     return false;
                 }
+            }
+        } elseif (Session::getLoginUserID() !== false && $this->must_process_ruleright !== true) {
+            // Security checks to prevent a user to bypass the 2FA enforcement of their own account
+            // without having the rights to manage it.
+            // They are not done when the update results from an authentication process (e.g. LDAP synchronisation at login).
+            $protected_input_keys = [];
+            if (!Session::haveRight(self::$rightname, self::UPDATEAUTHENT)) {
+                $protected_input_keys[] = '2fa_unenforced';
+            }
+            $ignored_fields = [];
+            foreach ($protected_input_keys as $input_key) {
+                if (
+                    array_key_exists($input_key, $input)
+                    && !$this->isSameScalarValue($input[$input_key], $this->getField($input_key))
+                ) {
+                    $ignored_fields[] = $input_key;
+                }
+                unset($input[$input_key]);
+            }
+            if ($ignored_fields !== []) {
+                Session::addMessageAfterRedirect(
+                    sprintf(
+                        __s('You are not allowed to update the following fields: %s'),
+                        htmlescape(implode(', ', $ignored_fields))
+                    ),
+                    false,
+                    ERROR
+                );
+                return false;
             }
         }
 
@@ -1503,7 +1635,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
             );
         }
 
-        foreach (['api_token', 'cookie_token', 'password_forget_token', 'personal_token'] as $token_field) {
+        foreach (['api_token', 'cookie_token', 'personal_token'] as $token_field) {
             if (
                 array_key_exists($token_field, $input)
                 && $input[$token_field] !== null
@@ -1514,6 +1646,25 @@ class User extends CommonDBTM implements TreeBrowseInterface
         }
 
         return $input;
+    }
+
+    /** @param array<string, mixed> $input */
+    private function hasValidPasswordResetInput(array $input): bool
+    {
+        $glpi_key = new GLPIKey();
+
+        $token = $this->fields['password_forget_token'] ?? null;
+        $supplied_token = $input['password_forget_token'] ?? null;
+        $max_date = $this->fields['password_forget_token_date'] ?? null;
+
+        return is_string($token)
+            && $token !== ''
+            && is_string($supplied_token)
+            && $supplied_token !== ''
+            && hash_equals((string) $glpi_key->decrypt($token), $supplied_token)
+            && $max_date !== null
+            && strtotime($_SESSION["glpi_currenttime"]) < strtotime($max_date)
+        ;
     }
 
 
@@ -1905,7 +2056,9 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     $file      = GLPI_PICTURE_DIR . "/{$sub}/{$filename}.jpg";
 
                     if (array_key_exists('picture', $this->fields)) {
-                        $oldfile = GLPI_PICTURE_DIR . "/" . $this->fields["picture"];
+                        $oldfile = $this->fields["picture"] !== null
+                            ? Filesystem::getPathIfInsideDirectory($this->fields["picture"], GLPI_PICTURE_DIR)
+                            : null;
                     } else {
                         $oldfile = null;
                     }
@@ -1913,7 +2066,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     // update picture if not exist or changed
                     if (
                         empty($this->fields["picture"])
-                        || !file_exists($oldfile)
+                        || $oldfile === null
                         || sha1_file($oldfile) !== sha1($img)
                     ) {
                         if (!is_dir(GLPI_PICTURE_DIR . "/$sub")) {
@@ -2924,10 +3077,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     case "email2":
                     case "email3":
                     case "email4":
-                        // Manage multivaluable fields
-                        if (!preg_match('/count/', $value)) {
-                            $this->fields["_emails"][] = $value;
-                        }
+                        $this->fields["_emails"][] = $value;
                         // Only get them once if duplicated
                         $this->fields["_emails"] = array_unique($this->fields["_emails"]);
                         break;
@@ -3468,7 +3618,10 @@ HTML;
                     $status = MassiveAction::ACTION_OK;
                     foreach ($emails as $email) {
                         // Delete each emails found
-                        if (!(new UserEmail())->delete(['id' => $email['id']])) {
+                        $useremail = new UserEmail();
+                        if (!$useremail->can($email['id'], PURGE)) {
+                            $status = MassiveAction::ACTION_NORIGHT;
+                        } elseif (!$useremail->delete(['id' => $email['id']])) {
                             $status = MassiveAction::ACTION_KO;
                         }
                     }
@@ -5038,13 +5191,8 @@ HTML;
         }
         asort($type_choices);
 
+        // Filled with the entities of the found items
         $entity_choices = [];
-        foreach ($this->getEntities() as $entity_id) {
-            if (Session::haveAccessToEntity($entity_id)) {
-                $entity_choices[$entity_id] = Dropdown::getDropdownName("glpi_entities", $entity_id);
-            }
-        }
-        asort($entity_choices);
 
         $state_choices = [];
         $state_iterator = $DB->request([
@@ -5121,7 +5269,6 @@ HTML;
 
         $array_filters_choices = [
             'type'     => $type_choices,
-            'entity'   => $entity_choices,
             'states'   => $state_choices,
         ];
 
@@ -5143,6 +5290,13 @@ HTML;
                             }
                         }
                         $filters[$f][] = (int) $v;
+                    }
+                } elseif ($f === 'entity') {
+                    foreach ((array) $value as $v) {
+                        // Recursive check, as items of a parent entity are visible when they are recursive
+                        if (is_numeric($v) && Session::haveAccessToEntity((int) $v, true)) {
+                            $filters['entity'][] = (int) $v;
+                        }
                     }
                 } elseif (isset($array_filters_choices[$f])) {
                     foreach ((array) $value as $v) {
@@ -5194,18 +5348,12 @@ HTML;
                     $item_criteria[$itemtable . '.' . $field_user] = $filters['users'];
                 }
 
-                foreach ($filters['entity'] as $entity_id) {
-                    if (!Session::haveAccessToEntity($entity_id)) {
-                        $filters['entity'] = array_filter(
-                            $filters['entity'],
-                            fn($value) => $value != $entity_id
-                        );
-                    }
+                // restrict to the entities of the viewer as the search engine does so that items
+                // of a user without any authorization (ex: a user who left) remain visible
+                $where = $criteria + $item::getSystemSQLCriteria();
+                if ($item->isEntityAssign()) {
+                    $where[] = getEntitiesRestrictCriteria($itemtable, '', '', $item->maybeRecursive());
                 }
-
-                $target_entities = count($filters['entity']) > 0 ? $filters['entity'] : $this->getEntities();
-
-                $where = ['entities_id' => $target_entities] + $criteria + $item::getSystemSQLCriteria();
                 if (count($item_criteria) > 0) {
                     $where[] = $item_criteria;
                 }
@@ -5245,6 +5393,15 @@ HTML;
                 $type_name = $item->getTypeName(1);
 
                 foreach ($item_iterator as $data) {
+                    $entity_id = (int) $data['entities_id'];
+                    if (!isset($entity_choices[$entity_id])) {
+                        $entity_choices[$entity_id] = Dropdown::getDropdownName('glpi_entities', $entity_id);
+                    }
+                    // Entity filter is applied here so that its choices list all the entities of the found items
+                    if (count($filters['entity']) > 0 && !in_array($entity_id, $filters['entity'], true)) {
+                        continue;
+                    }
+
                     $cansee   = $item->can($data["id"], READ);
                     $raw_name = $data[$item->getNameField()] ?? '';
                     $link     = $raw_name;
@@ -5275,7 +5432,7 @@ HTML;
                         'itemtype'      => $itemtype,
                         'id'            => $data["id"],
                         'type'          => $type_name,
-                        'entity'        => $entity_choices[$data["entities_id"]] ?? Dropdown::getDropdownName("glpi_entities", $data["entities_id"]),
+                        'entity'        => $entity_choices[$entity_id],
                         'name'          => $link,
                         'name_sort'     => $raw_name,
                         'serial'        => $data["serial"] ?? '',
@@ -5290,6 +5447,14 @@ HTML;
                 }
             }
         }
+
+        // Keep the selected entities in the choices even if other filters exclude their items
+        foreach ($filters['entity'] as $entity_id) {
+            if (!isset($entity_choices[$entity_id])) {
+                $entity_choices[$entity_id] = Dropdown::getDropdownName('glpi_entities', $entity_id);
+            }
+        }
+        asort($entity_choices);
 
         $sort_key = $sort === 'name' ? 'name_sort' : $sort;
         usort($entries, function ($a, $b) use ($sort_key, $order) {
@@ -6291,30 +6456,16 @@ HTML;
     public static function dropPictureFiles($picture)
     {
         if (!empty($picture)) {
-            try {
-                if (!$filepath = realpath(GLPI_PICTURE_DIR . "/$picture")) {
-                    return;
-                }
-            } catch (FilesystemException $e) {
-                return;
-            }
-            if (!str_starts_with($filepath, realpath(GLPI_PICTURE_DIR))) {
-                trigger_error(sprintf('Invalid picture path `%s`', $picture), E_USER_WARNING);
-            }
+            $filepath = Filesystem::getPathIfInsideDirectory($picture, GLPI_PICTURE_DIR);
             // unlink main file
-            if (file_exists($filepath)) {
+            if ($filepath !== null) {
                 @unlink($filepath);
             }
             // unlink Thumbnail
             $tmp = explode(".", $picture);
             if (count($tmp) == 2) {
-                if (!$thumbpath = realpath(GLPI_PICTURE_DIR . "/" . $tmp[0] . "_min." . $tmp[1])) {
-                    return;
-                }
-                if (!str_starts_with($thumbpath, realpath(GLPI_PICTURE_DIR))) {
-                    trigger_error(sprintf('Invalid picture path `%s`', $tmp[0] . "_min." . $tmp[1]), E_USER_WARNING);
-                }
-                if (file_exists($thumbpath)) {
+                $thumbpath = Filesystem::getPathIfInsideDirectory($tmp[0] . "_min." . $tmp[1], GLPI_PICTURE_DIR);
+                if ($thumbpath !== null) {
                     @unlink($thumbpath);
                 }
             }
@@ -6422,9 +6573,9 @@ HTML;
     public static function showSwitchLangForm()
     {
         $params = [
-            'value'     => $_SESSION["glpilanguage"],
-            'display'   => false,
-            'on_change' => 'this.form.submit()',
+            'value'               => $_SESSION["glpilanguage"],
+            'display'             => false,
+            'add_data_attributes' => ['glpi-submit-on-change' => ''],
         ];
 
         $out = "<form method='post' name='switchlang' action='" . htmlescape(User::getFormURL()) . "' autocomplete='off'>";
@@ -7429,6 +7580,12 @@ HTML;
                 ERROR
             );
             unset($input['pdffont']);
+        }
+
+        if ($this->must_process_ruleright !== true) {
+            // `_ldap_rules` and `_groups` carry the result of the authorization rules and of the directory groups lookup.
+            // They must only be accepted when set by these processes, never from a user input.
+            unset($input['_ldap_rules'], $input['_groups']);
         }
 
         return $input;

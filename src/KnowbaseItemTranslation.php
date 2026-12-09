@@ -175,7 +175,7 @@ TWIG, $twig_params);
                 <div class="text-center mb-3">
                     <button name="add_translation{{ rand }}" class="btn btn-primary">{{ btn_msg }}</button>
                 </div>
-                <script>
+                <script nonce="{{ csp_nonce() }}">
                     $(() => {
                         function addTranslation{{ item.getID() ~ rand }}() {
                             $('#viewtranslation{{ item.getID() ~ rand }}').load(
@@ -350,7 +350,14 @@ TWIG, $twig_params);
     public function revertTo($revid)
     {
         $revision = new KnowbaseItem_Revision();
-        $revision->getFromDB($revid);
+
+        if (
+            !$revision->getFromDB($revid)
+            || $revision->fields['knowbaseitems_id'] !== $this->fields['knowbaseitems_id']
+            || $revision->fields['language'] !== $this->fields['language']
+        ) {
+            throw new LogicException('Revision does not exist or is not attached to the current KB item.');
+        }
 
         $values = [
             'id'     => $this->getID(),

@@ -3848,6 +3848,15 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
         ;
     }
 
+    public function canUpdateItem(): bool
+    {
+        // A user cannot alter a profile having more rights than their own,
+        // e.g. make it the default profile granted on user creation.
+        // A `config` UPDATE holder already controls the whole instance.
+        return Session::haveRight(Config::$rightname, UPDATE)
+            || self::currentUserHaveMoreRightThan([$this->getID()]);
+    }
+
     public function canPurgeItem(): bool
     {
         // We can't delete the last super admin profile

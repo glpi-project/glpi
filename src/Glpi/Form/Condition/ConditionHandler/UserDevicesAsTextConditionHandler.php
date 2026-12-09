@@ -39,6 +39,7 @@ use Glpi\Form\Condition\ValueOperator;
 use Glpi\Form\QuestionType\QuestionTypeUserDevice;
 use Glpi\Form\QuestionType\QuestionTypeUserDevicesConfig;
 use Override;
+use Toolbox;
 
 /**
  * Allow text comparison on items using contains operator.
@@ -88,8 +89,8 @@ final class UserDevicesAsTextConditionHandler implements ConditionHandlerInterfa
         $a = (new QuestionTypeUserDevice())->transformConditionValueForComparisons($a, $this->question_config);
 
         // Normalize values
-        $a = array_map(fn(string $item) => strtolower(strval($item)), $a);
-        $b = strtolower(strval($b));
+        $a = array_map(fn(string $item) => Toolbox::removeLatinDiacritics(mb_convert_case((string) $item, MB_CASE_FOLD)), $a);
+        $b = Toolbox::removeLatinDiacritics(mb_convert_case((string) $b, MB_CASE_FOLD));
 
         return match ($operator) {
             ValueOperator::CONTAINS     => array_reduce(

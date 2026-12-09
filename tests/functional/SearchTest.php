@@ -60,6 +60,7 @@ use Group_Item;
 use Group_User;
 use ITILFollowup;
 use Location;
+use MailCollector;
 use Peripheral;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
@@ -2732,6 +2733,9 @@ class SearchTest extends DbTestCase
 
     public function testProblems()
     {
+        // actors are only set with a session that has the right to set them
+        $this->login();
+
         $tech_users_id = getItemByTypeName('User', "tech", true);
 
         // reduce the right of tech profile
@@ -2788,6 +2792,9 @@ class SearchTest extends DbTestCase
 
     public function testChanges()
     {
+        // actors are only set with a session that has the right to set them
+        $this->login();
+
         $tech_users_id = getItemByTypeName('User', "tech", true);
 
         // reduce the right of tech profile
@@ -5035,6 +5042,88 @@ class SearchTest extends DbTestCase
                 $this->cleanSQL($data['sql']['search'])
             );
         }
+    }
+
+    /**
+     * @return iterable<array{0: string, 1: string, 2: string, 3: string}>
+     */
+    public static function integerNegatedCriterionProvider(): iterable
+    {
+        $errors = '`glpi_mailcollectors`.`errors`';
+
+        yield ['AND', 'contains', '0', "{$errors} = 0"];
+        yield ['AND', 'notcontains', '0', "{$errors} <> 0"];
+        yield ['AND NOT', 'contains', '0', "{$errors} <> 0"];
+        yield ['AND NOT', 'notcontains', '0', "{$errors} = 0"];
+        yield ['AND', 'contains', '>2', "{$errors} > '2'"];
+        yield ['AND', 'notcontains', '>2', "{$errors} < '2'"];
+        yield ['AND NOT', 'notcontains', '>2', "{$errors} > '2'"];
+    }
+
+    #[DataProvider('integerNegatedCriterionProvider')]
+    public function testIntegerNegatedCriterion(
+        string $link,
+        string $searchtype,
+        string $value,
+        string $expected_where
+    ): void {
+        $data = $this->doSearch(MailCollector::class, [
+            'is_deleted' => 0,
+            'start'      => 0,
+            'criteria'   => [
+                [
+                    'link'       => $link,
+                    'field'      => 22, // errors
+                    'searchtype' => $searchtype,
+                    'value'      => $value,
+                ],
+            ],
+        ]);
+
+        $this->assertStringContainsString(
+            "WHERE {$expected_where}",
+            $this->cleanSQL($data['sql']['search'])
+        );
+    }
+
+    /**
+     * @return iterable<array{0: string, 1: string, 2: string}>
+     */
+    public static function relativeDateNegatedCriterionProvider(): iterable
+    {
+        $charset = DBConnection::getDefaultCharset();
+        $date = "CONVERT(`glpi_tickets`.`date` USING {$charset})";
+        $two_months_ago = 'DATE_ADD(NOW(), INTERVAL -2 MONTH)';
+
+        yield ['AND', 'contains', "{$date} < {$two_months_ago}"];
+        yield ['AND', 'notcontains', "{$date} > {$two_months_ago}"];
+        yield ['AND NOT', 'contains', "{$date} > {$two_months_ago}"];
+        yield ['AND NOT', 'notcontains', "{$date} < {$two_months_ago}"];
+    }
+
+    #[DataProvider('relativeDateNegatedCriterionProvider')]
+    public function testRelativeDateNegatedCriterion(
+        string $link,
+        string $searchtype,
+        string $expected_where
+    ): void {
+        $data = $this->doSearch(Ticket::class, [
+            'is_deleted' => 0,
+            'start'      => 0,
+            'criteria'   => [
+                [
+                    'link'       => $link,
+                    'field'      => 15, // date
+                    'searchtype' => $searchtype,
+                    'value'      => '<-2',
+                ],
+            ],
+        ]);
+
+        $this->assertStringContainsString(
+            $expected_where,
+            $this->cleanSQL($data['sql']['search'])
+        );
     }
 
     protected function customAssetsProvider(): iterable

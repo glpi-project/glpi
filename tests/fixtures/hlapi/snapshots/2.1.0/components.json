@@ -3428,17 +3428,20 @@
                     "type": "boolean"
                 },
                 "filename": {
-                    "type": "string"
+                    "type": "string",
+                    "readOnly": true
                 },
                 "filepath": {
                     "type": "string",
                     "readOnly": true
                 },
                 "mime": {
-                    "type": "string"
+                    "type": "string",
+                    "readOnly": true
                 },
                 "sha1sum": {
-                    "type": "string"
+                    "type": "string",
+                    "readOnly": true
                 }
             }
         },
@@ -14466,6 +14469,11 @@
                     "writeOnly": true
                 },
                 "password2": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                },
+                "current_password": {
                     "type": "string",
                     "format": "password",
                     "writeOnly": true

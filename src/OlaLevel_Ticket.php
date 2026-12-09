@@ -289,7 +289,8 @@ class OlaLevel_Ticket extends CommonDBTM
                         // Action done : drop the line
                         $olalevelticket->delete(['id' => $data['id']]);
 
-                        $ticket->update($input);
+                        // the actions come from the escalation level, set by the administrator: no filtering on the rights of the user whose request runs the level
+                        Session::callAsSystem(fn() => $ticket->update($input));
                     } else {
                         // Drop line
                         $olalevelticket->delete(['id' => $data['id']]);
