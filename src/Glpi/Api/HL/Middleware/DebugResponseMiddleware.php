@@ -65,7 +65,7 @@ class DebugResponseMiddleware extends AbstractMiddleware implements ResponseMidd
         while (ob_get_level() > 0) {
             try {
                 $outputs[] = ob_get_clean();
-            } catch (OutcontrolException $e) {
+            } catch (OutcontrolException) {
                 //just contineu, seems not an error.
             }
         }

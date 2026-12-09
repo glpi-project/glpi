@@ -168,7 +168,7 @@ class QuestionTypeDateTime extends AbstractQuestionType implements FormQuestionD
                 return false;
             }
             return $config->isDefaultValueCurrentTime();
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }
@@ -186,7 +186,7 @@ class QuestionTypeDateTime extends AbstractQuestionType implements FormQuestionD
                 return true;
             }
             return $config->isDateEnabled();
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return true;
         }
     }
@@ -204,7 +204,7 @@ class QuestionTypeDateTime extends AbstractQuestionType implements FormQuestionD
                 return false;
             }
             return $config->isTimeEnabled();
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }

@@ -287,7 +287,7 @@ class GLPINetwork extends CommonGLPI
                 rtrim(GLPI_NETWORK_API_URL, '/') . '/ping'
             );
             $success = $response->getContent() !== '';
-        } catch (ExceptionInterface $e) {
+        } catch (ExceptionInterface) {
             $success = false;
         }
 

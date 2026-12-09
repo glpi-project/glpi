@@ -495,7 +495,7 @@ class Toolbox
         ) {
             try {
                 error_log(date("Y-m-d H:i:s") . "$user\n" . $text, 3, GLPI_LOG_DIR . "/" . $name . ".log");
-            } catch (ErrorfuncException $e) {
+            } catch (ErrorfuncException) {
                 $ok = false;
             }
         }
@@ -981,7 +981,7 @@ class Toolbox
                     imagejpeg($source_dest, $dest_path, 90);
                     break;
             }
-        } catch (ImageException $e) {
+        } catch (ImageException) {
             return false;
         }
         return true;
@@ -1065,13 +1065,13 @@ class Toolbox
 
         try {
             mkdir($sdir);
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return 4;
         }
 
         try {
             rmdir($sdir);
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return 3;
         }
 
@@ -1089,7 +1089,7 @@ class Toolbox
         try {
             unlink($path);
             return 0;
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return 1;
         }
     }
@@ -1344,7 +1344,7 @@ class Toolbox
             if (array_key_exists('path', $parsed_url) && $parsed_url['path'][0] === '/') {
                 return URL::isGLPIRelativeUrl($where) ? $CFG_GLPI["root_doc"] . $where : null;
             }
-        } catch (UrlException $e) {
+        } catch (UrlException) {
             //empty catch
         }
 
@@ -2512,7 +2512,7 @@ class Toolbox
         try {
             json_decode($json);
             return true;
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }
@@ -2718,7 +2718,7 @@ class Toolbox
         if (!is_dir(GLPI_PICTURE_DIR . '/' . $subdirectory)) {
             try {
                 mkdir(GLPI_PICTURE_DIR . '/' . $subdirectory);
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 return false;
             }
         }
@@ -2726,13 +2726,13 @@ class Toolbox
         if (!$keep_src) {
             try {
                 rename($src, $dest);
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 return false;
             }
         } else {
             try {
                 copy($src, $dest);
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 return false;
             }
         }
@@ -2768,7 +2768,7 @@ class Toolbox
         try {
             @unlink($fullpath);
             return true;
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return false;
         }
     }

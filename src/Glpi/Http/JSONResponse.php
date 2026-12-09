@@ -46,7 +46,7 @@ class JSONResponse extends Response
         if ($content !== null) {
             try {
                 $raw_content = json_encode($content, JSON_THROW_ON_ERROR);
-            } catch (JsonException $e) {
+            } catch (JsonException) {
                 $status = 500;
                 $headers = [];
             }

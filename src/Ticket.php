@@ -5575,7 +5575,7 @@ JAVASCRIPT;
         $safe_get_strtime = static function ($date_string): ?int {
             try {
                 return strtotime((string) $date_string);
-            } catch (DatetimeException $e) {
+            } catch (DatetimeException) {
                 return null;
             }
         };

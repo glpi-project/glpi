@@ -94,7 +94,7 @@ final class AnswersSet extends CommonDBChild
         foreach ($raw_answers as $raw_answer) {
             try {
                 $answers[] = Answer::fromDecodedJsonData($raw_answer);
-            } catch (InvalidArgumentException $e) {
+            } catch (InvalidArgumentException) {
                 // Skip invalid data
                 continue;
             }

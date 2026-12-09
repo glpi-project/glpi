@@ -87,10 +87,10 @@ class HTMLTableGroup extends HTMLTableBase
         $header->getHeaderAndSubHeaderName($header_name, $subheader_name);
         try {
             $subheaders = $this->getHeaders($header_name);
-        } catch (HTMLTableUnknownHeaders $e) {
+        } catch (HTMLTableUnknownHeaders) {
             try {
                 $subheaders = $this->table->getHeaders($header_name);
-            } catch (HTMLTableUnknownHeaders $e) {
+            } catch (HTMLTableUnknownHeaders) {
                 return false;
             }
         }
@@ -147,7 +147,7 @@ class HTMLTableGroup extends HTMLTableBase
                         }
                     }
                 }
-            } catch (HTMLTableUnknownHeadersOrder $e) {
+            } catch (HTMLTableUnknownHeadersOrder) {
                 $this->ordered_headers[] = $super_header;
             }
         }
@@ -262,7 +262,7 @@ class HTMLTableGroup extends HTMLTableBase
     {
         try {
             return $this->getHeaderByName($name, '');
-        } catch (HTMLTableUnknownHeader $e) {
+        } catch (HTMLTableUnknownHeader) {
             return $this->table->getSuperHeaderByName($name);
         }
     }

@@ -281,7 +281,7 @@ class DBConnection extends CommonGLPI
         foreach ($files as $file) {
             try {
                 $config_str = file_get_contents($config_dir . '/' . $file);
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 return false;
             }
 

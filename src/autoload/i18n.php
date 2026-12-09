@@ -67,7 +67,7 @@ function __($str, $domain = 'glpi')
             // Wrong call when plural defined
             $trans = $trans[0];
         }
-    } catch (Throwable $e) {
+    } catch (Throwable) {
         // Error may happen when overrided translation files does not use same plural rules as GLPI.
         // Silently fail to not flood error log.
     }
@@ -133,7 +133,7 @@ function _n($sing, $plural, $nb, $domain = 'glpi')
 
     try {
         $trans = $TRANSLATE->translatePlural($sing, $plural, $nb, $domain);
-    } catch (Throwable $e) {
+    } catch (Throwable) {
         // Error may happen when overrided translation files does not use same plural rules as GLPI.
         // Silently fail to not flood error log.
     }

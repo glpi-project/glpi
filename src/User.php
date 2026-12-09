@@ -6692,7 +6692,7 @@ HTML;
                 if (!$filepath = realpath(GLPI_PICTURE_DIR . "/$picture")) {
                     return;
                 }
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 return;
             }
             if (!str_starts_with($filepath, realpath(GLPI_PICTURE_DIR))) {

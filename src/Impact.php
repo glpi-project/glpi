@@ -1673,7 +1673,7 @@ TWIG, $twig_params);
             // Look for a matching asset in the DB
             $asset = getItemForItemtype($itemtype);
             return $asset->getFromDB($items_id) !== false;
-        } catch (ReflectionException $e) {
+        } catch (ReflectionException) {
             // Class does not exist
             return false;
         }

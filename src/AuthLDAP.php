@@ -1273,7 +1273,7 @@ TWIG, ['authldaps_id' => $ID]);
     {
         try {
             $strdate = strtotime($date);
-        } catch (DatetimeException $e) {
+        } catch (DatetimeException) {
             $strdate = 0;
         }
         return date("YmdHis", $strdate) . '.0Z';
@@ -1417,7 +1417,7 @@ TWIG, ['authldaps_id' => $ID]);
                 'success' => true,
                 'message' => sprintf(__('Connection to %s on port %s succeeded'), $host, $port_num),
             ];
-        } catch (NetworkException $e) {
+        } catch (NetworkException) {
             return [
                 'success' => false,
                 'message' => sprintf(__('%s (ERR: %s) to %s on port %s'), $errstr, $errno, $host, $port_num),
@@ -4107,7 +4107,7 @@ TWIG, $twig_params);
         try {
             $entries = @ldap_get_entries($link, $result);
             return $entries;
-        } catch (LdapException $e) {
+        } catch (LdapException) {
             $error = true;
             trigger_error(
                 static::buildError(
@@ -4249,7 +4249,7 @@ TWIG, $twig_params);
                     throw new RuntimeException('Not a valid GUID!');
                 }
             }
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             $value = $infos[$field];
         }
 

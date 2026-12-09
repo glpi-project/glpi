@@ -251,7 +251,7 @@ class Log extends CommonDBTM
         } elseif (is_string($old_value)) {
             try {
                 $decoded_old_value = json_decode($old_value);
-            } catch (JsonException $e) {
+            } catch (JsonException) {
                 $decoded_old_value = null;
             }
             if (is_array($decoded_old_value) || is_object($decoded_old_value)) {
@@ -264,7 +264,7 @@ class Log extends CommonDBTM
         } elseif (is_string($new_value)) {
             try {
                 $decoded_new_value = json_decode($new_value);
-            } catch (JsonException $e) {
+            } catch (JsonException) {
                 $decoded_new_value = null;
             }
             if (is_array($decoded_new_value) || is_object($decoded_new_value)) {

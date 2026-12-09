@@ -67,7 +67,7 @@ trait Inventoriable
         try {
             unlink($file_name);
             return true;
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return false;
         }
     }

@@ -106,7 +106,7 @@ class DirectoryWriteAccess extends AbstractRequirement
                     $title = sprintf(__('Permissions for directory %s'), $path);
                     break;
             }
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             $title = sprintf(__('Permissions for directory %s'), $path);
         }
 

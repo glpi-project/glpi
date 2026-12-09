@@ -5644,7 +5644,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             try {
                 return max(0, strtotime($this->fields['solvedate']) - strtotime($this->fields['date'])
                     - $this->fields["waiting_duration"]);
-            } catch (DatetimeException $e) {
+            } catch (DatetimeException) {
                 return 0;
             }
         }
@@ -5687,7 +5687,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             try {
                 return max(0, strtotime($this->fields['closedate']) - strtotime($this->fields['date'])
                     - $this->fields["waiting_duration"]);
-            } catch (DatetimeException $e) {
+            } catch (DatetimeException) {
                 return 0;
             }
         }

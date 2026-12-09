@@ -135,7 +135,7 @@ final class FrontEndAssetsListener implements EventSubscriberInterface
             default:
                 try {
                     $mime = mime_content_type($target_file);
-                } catch (FileinfoException $e) {
+                } catch (FileinfoException) {
                     $mime = 'application/octet-stream';
                 }
 

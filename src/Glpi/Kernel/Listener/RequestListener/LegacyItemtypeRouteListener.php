@@ -87,7 +87,7 @@ final readonly class LegacyItemtypeRouteListener implements EventSubscriberInter
             $this->url_matcher->match($request->getPathInfo());
             // The URL matches an existing route, let the symfony routing forward to the expected controller.
             return;
-        } catch (Exception $e) {
+        } catch (Exception) {
             // The URL does not match any route, try to forward it to a generic controller.
         }
 

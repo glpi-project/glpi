@@ -959,7 +959,7 @@ class UploadHandler
             try {
                 imageflip($image, $mode);
                 return true;
-            } catch (ImageException $e) {
+            } catch (ImageException) {
                 return false;
             }
         }
@@ -1137,7 +1137,7 @@ class UploadHandler
                 try {
                     copy($file_path, $new_file_path);
                     return true;
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     return false;
                 }
             }
@@ -1188,7 +1188,7 @@ class UploadHandler
             $write_func($new_img, $new_file_path, $image_quality);
             $this->gd_set_image_object($file_path, $new_img);
             return true;
-        } catch (ImageException $e) {
+        } catch (ImageException) {
             return false;
         }
     }

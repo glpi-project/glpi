@@ -1315,7 +1315,7 @@ class Session
         // Close session and force the default language so the logged right name is standardized
         try {
             session_write_close();
-        } catch (SessionException $e) {
+        } catch (SessionException) {
             //empty catch; session may already be closed
         }
         $current_lang = $_SESSION['glpilanguage'];
@@ -2414,7 +2414,7 @@ class Session
     {
         try {
             $session_handler = ini_get('session.save_handler');
-        } catch (InfoException $e) {
+        } catch (InfoException) {
             $session_handler = false;
         }
         return $session_handler !== false

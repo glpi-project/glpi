@@ -201,7 +201,7 @@ class Item_Kanban extends CommonDBRelation
                 'itemtype' => $itemtype,
                 'items_id' => $items_id,
             ]);
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             return false;
         }
     }

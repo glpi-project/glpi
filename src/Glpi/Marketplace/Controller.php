@@ -265,7 +265,7 @@ class Controller extends CommonGLPI
         $archive = new $driver($dest, $format);
         try {
             $archive->extractArchive(GLPI_MARKETPLACE_DIR);
-        } catch (ArchiveExtractionException $e) {
+        } catch (ArchiveExtractionException) {
             Session::addMessageAfterRedirect(
                 __s('Unable to extract plugin archive.'),
                 false,
@@ -369,7 +369,7 @@ class Controller extends CommonGLPI
                     $marketplace_priority = -$position;
                     break;
                 }
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 //no error
             }
         }

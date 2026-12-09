@@ -559,7 +559,7 @@ final class Question extends CommonDBChild implements BlockInterface, Conditiona
                 associative: true,
                 flags: JSON_THROW_ON_ERROR,
             );
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             // Invalid format, fallback to null config
             return null;
         }
@@ -588,7 +588,7 @@ final class Question extends CommonDBChild implements BlockInterface, Conditiona
                 associative: true,
                 flags: JSON_THROW_ON_ERROR,
             );
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             // Specific value is a simple string
             return $default_value;
         }

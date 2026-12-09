@@ -250,7 +250,7 @@ TWIG;
         $default_values = '';
         try {
             $default_values = json_decode($rawData['default_values']);
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             //empty catch
         }
         if (!is_array($default_values)) {
