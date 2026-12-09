@@ -35,6 +35,8 @@
 
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryParam;
+use Glpi\DBAL\QuerySubQuery;
+use Glpi\Search\Provider\SQLProvider;
 
 /**
  * Item (e.g. a timeline entry) added to a parent object and not yet read by a user.
@@ -297,5 +299,93 @@ class UnreadItem extends CommonDBChild
         ]);
 
         return array_column(iterator_to_array($iterator, false), 'users_id');
+    }
+
+    /**
+     * Criteria returning the unread items the current user is allowed to see.
+     * @return array<string, mixed>
+     */
+    public static function getVisibleCriteria(): array
+    {
+        $users_ids = [Session::getLoginUserID()];
+        if (Session::getCurrentInterface() === 'central') {
+            $users_ids[] = 0;
+        }
+
+        $types_criteria = [];
+        foreach (self::getSupportedTypes() as $itemtype) {
+            $type_criteria = [self::getTableField('itemtype') => $itemtype];
+
+            if (!$itemtype::canView()) {
+                $type_criteria[self::getTableField('items_id')] = -1;
+            } elseif (is_a($itemtype, CommonITILTask::class, true)) {
+                if (!Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATE)) {
+                    $table = $itemtype::getTable();
+                    $visible_tasks = [
+                        $table . '.users_id'      => Session::getLoginUserID(),
+                        $table . '.users_id_tech' => Session::getLoginUserID(),
+                    ];
+                    if (Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPUBLIC)) {
+                        $visible_tasks[$table . '.is_private'] = 0;
+                    }
+                    if (!empty($_SESSION['glpigroups'])) {
+                        $visible_tasks[$table . '.groups_id_tech'] = $_SESSION['glpigroups'];
+                    }
+                    $type_criteria[self::getTableField('items_id')] = new QuerySubQuery([
+                        'SELECT' => $itemtype::getTableField('id'),
+                        'FROM'   => $table,
+                        'WHERE'  => ['OR' => $visible_tasks],
+                    ]);
+                }
+            } else {
+                $default_where = SQLProvider::getDefaultWhereCriteria($itemtype);
+                if ($default_where !== []) {
+                    $already_link_tables = [];
+                    $type_criteria[self::getTableField('items_id')] = new QuerySubQuery([
+                        'SELECT' => $itemtype::getTableField('id'),
+                        'FROM' => $itemtype::getTable(),
+                        'WHERE' => $default_where,
+                    ] + SQLProvider::getDefaultJoinCriteria($itemtype, $itemtype::getTable(), $already_link_tables));
+                }
+            }
+            $types_criteria[] = $type_criteria;
+        }
+
+        $parents_criteria = [];
+        foreach (self::getSupportedParentTypes() as $parent_type) {
+            $parent_criteria = [self::getTableField('itemtype_parent') => $parent_type];
+
+            $parent = getItemForItemtype($parent_type);
+            if (!$parent_type::canView()) {
+                $parent_criteria[self::getTableField('items_id_parent')] = -1;
+            } else {
+                $parent_where = [];
+                $default_where = SQLProvider::getDefaultWhereCriteria($parent_type);
+                if ($default_where !== []) {
+                    $parent_where[] = $default_where;
+                }
+                if ($parent->isEntityAssign()) {
+                    $parent_where[] = getEntitiesRestrictCriteria($parent_type::getTable(), '', '', $parent->maybeRecursive());
+                }
+                if ($parent_where !== []) {
+                    $already_link_tables = [];
+                    $parent_criteria[self::getTableField('items_id_parent')] = new QuerySubQuery([
+                        'SELECT' => $parent_type::getTableField('id'),
+                        'FROM'   => $parent_type::getTable(),
+                        'WHERE'  => $parent_where,
+                    ] + SQLProvider::getDefaultJoinCriteria($parent_type, $parent_type::getTable(), $already_link_tables));
+                }
+            }
+            $parents_criteria[] = $parent_criteria;
+        }
+
+        return [
+            'FROM' => self::getTable(),
+            'WHERE' => [
+                self::getTableField('users_id') => $users_ids,
+                ['OR' => $types_criteria],
+                ['OR' => $parents_criteria],
+            ],
+        ];
     }
 }
