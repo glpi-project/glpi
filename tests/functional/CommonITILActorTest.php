@@ -283,6 +283,7 @@ class CommonITILActorTest extends DbTestCase
             [Group_Ticket::class, ['groups_id' => getItemByTypeName(Group::class, '_test_group_1', true), 'type' => CommonITILActor::ASSIGN], false],
             [Supplier_Ticket::class, ['suppliers_id' => getItemByTypeName(Supplier::class, '_suplier01_name', true), 'type' => CommonITILActor::ASSIGN], false],
             [Ticket_User::class, ['users_id' => $tech_id, 'type' => CommonITILActor::OBSERVER], true],
+            [Ticket_User::class, ['users_id' => $tech_id], true],
         ];
         foreach ($cases as [$link_class, $input, $expected]) {
             $input['tickets_id'] = $ticket->getID();

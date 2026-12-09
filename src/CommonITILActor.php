@@ -200,7 +200,9 @@ abstract class CommonITILActor extends CommonDBRelation
 
     private function canManageCurrentActorType(): bool
     {
-        return $this->canManageActorType($this->fields['type'] ?? null, $this->getCurrentUsersId());
+        $type = $this->fields['type'] ?? '';
+        // An omitted type stays empty after getEmpty(), the DB then stores its REQUESTER default
+        return $this->canManageActorType($type === '' ? self::REQUESTER : $type, $this->getCurrentUsersId());
     }
 
     private function isCurrentUserLink(): bool
