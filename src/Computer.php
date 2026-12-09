@@ -654,15 +654,15 @@ class Computer extends CommonDBTM implements AssignableItemInterface, DCBreadcru
         ];
 
         // add operating system search options
-        $tab = array_merge($tab, Item_OperatingSystem::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, Item_OperatingSystem::rawSearchOptionsToAdd(static::class));
 
         $tab = array_merge($tab, Notepad::rawSearchOptionsToAdd());
 
-        $tab = array_merge($tab, Item_Devices::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, Item_Devices::rawSearchOptionsToAdd(static::class));
 
-        $tab = array_merge($tab, Item_Disk::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, Item_Disk::rawSearchOptionsToAdd(static::class));
 
-        $tab = array_merge($tab, ItemVirtualMachine::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, ItemVirtualMachine::rawSearchOptionsToAdd(static::class));
 
         $tab = array_merge($tab, ItemAntivirus::rawSearchOptionsToAdd());
 
@@ -674,9 +674,9 @@ class Computer extends CommonDBTM implements AssignableItemInterface, DCBreadcru
 
         $tab = array_merge($tab, Phone::rawSearchOptionsToAdd());
 
-        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd(static::class));
 
-        $tab = array_merge($tab, Rack::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, Rack::rawSearchOptionsToAdd(static::class));
 
         $tab = array_merge($tab, Agent::rawSearchOptionsToAdd());
 

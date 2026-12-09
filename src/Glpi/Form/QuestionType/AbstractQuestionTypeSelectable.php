@@ -491,7 +491,7 @@ TWIG;
         $twig = TemplateRenderer::getInstance();
         return $twig->renderFromStringTemplate($template, [
             'question'                          => $question,
-            'question_type'                     => $this::class,
+            'question_type'                     => static::class,
             'values'                            => $this->getValues($question),
             'input_type'                        => $this->getInputType($question),
             'hide_container_when_unfocused'     => $this->hideOptionsContainerWhenUnfocused(),

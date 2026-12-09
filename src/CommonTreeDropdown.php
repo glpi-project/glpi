@@ -871,10 +871,10 @@ TWIG, $twig_params);
         }
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(static::class));
 
         // Add asset URL search option for asset types
-        $tab = array_merge($tab, BarcodeManager::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, BarcodeManager::rawSearchOptionsToAdd(static::class));
 
         return $tab;
     }

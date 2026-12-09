@@ -269,7 +269,7 @@ TWIG;
         $twig = TemplateRenderer::getInstance();
         return $twig->renderFromStringTemplate($template, [
             'question'          => $question,
-            'question_type'     => $this::class,
+            'question_type'     => static::class,
             'default_value'     => $this->isDefaultValueCurrentTime($question)
                 ? '' : $question->fields['default_value'] ?? '',
             'input_type'        => $this->getInputType($question),

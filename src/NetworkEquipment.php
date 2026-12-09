@@ -542,15 +542,15 @@ class NetworkEquipment extends CommonDBTM implements AssignableItemInterface, DC
         ];
 
         // add operating system search options
-        $tab = array_merge($tab, Item_OperatingSystem::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, Item_OperatingSystem::rawSearchOptionsToAdd(static::class));
 
         $tab = array_merge($tab, Notepad::rawSearchOptionsToAdd());
 
-        $tab = array_merge($tab, Item_Devices::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, Item_Devices::rawSearchOptionsToAdd(static::class));
 
-        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd(static::class));
 
-        $tab = array_merge($tab, Rack::rawSearchOptionsToAdd($this::class));
+        $tab = array_merge($tab, Rack::rawSearchOptionsToAdd(static::class));
 
         $tab = array_merge($tab, SNMPCredential::rawSearchOptionsToAdd());
 

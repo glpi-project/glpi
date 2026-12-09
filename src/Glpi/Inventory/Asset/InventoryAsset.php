@@ -229,7 +229,7 @@ abstract class InventoryAsset
             // Set autoupdate system for all assets contained in this field and linked to the current item.
             // Main asset is excluded: its own autoupdate system comes from the inventory, not from its database value.
             // Extract the asset class name (e.g., "Monitor" from "Glpi\Inventory\Asset\Monitor")
-            $asset_itemtype_ns = explode('\\', $this::class);
+            $asset_itemtype_ns = explode('\\', static::class);
             $asset_itemtype = end($asset_itemtype_ns);
 
             if (!($this instanceof MainAsset) && $temp_item = getItemForItemtype($asset_itemtype)) {
