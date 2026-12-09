@@ -40,6 +40,29 @@ use Glpi\Tests\GLPITestCase;
 
 class SpreadsheetTest extends GLPITestCase
 {
+    public function testArrayDisplayNameIsWrittenAsText(): void
+    {
+        $xlsx = new Xlsx();
+        ob_start();
+        try {
+            $xlsx->displayData([
+                'itemtype' => \Ticket::class,
+                'search'   => ['as_map' => 0, 'criteria' => []],
+                'data'     => [
+                    'totalcount' => 1,
+                    'cols' => [['itemtype' => \Ticket::class, 'id' => 1, 'name' => 'Label']],
+                    'rows' => [['Ticket_1' => ['displayname' => '=1+1']]],
+                ],
+            ]);
+        } finally {
+            ob_end_clean();
+        }
+
+        $cell = $xlsx->getSpreasheet()->getActiveSheet()->getCell('A2');
+        $this->assertSame(\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING, $cell->getDataType());
+        $this->assertSame('=1+1', $cell->getValue());
+    }
+
     public function testFormatValue(): void
     {
         $date_format = $_SESSION['glpidate_format'] ?? null;
