@@ -35,6 +35,7 @@
 namespace tests\units;
 
 use Change;
+use CommonDBTM;
 use Computer;
 use Config;
 use Contract;
@@ -58,6 +59,8 @@ use NotificationEvent;
 use NotificationEventMailing;
 use NotificationSetting;
 use NotificationTarget;
+use NotificationTemplate;
+use NotificationTemplateTranslation;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
 use Psr\Log\LogLevel;
@@ -890,17 +893,18 @@ HTML,
     }
 
     /**
-     * Queue an HTML mail notification on the given computer and send it.
+     * Queue an HTML mail notification on the given item and send it.
      */
-    private function sendHtmlNotification(Computer $computer, string $body_html): Email
+    private function sendHtmlNotification(CommonDBTM $item, string $body_html, int $notificationtemplates_id = 0): Email
     {
         global $CFG_GLPI;
 
         $CFG_GLPI['use_notifications'] = $CFG_GLPI['notifications_mailing'] = true;
 
         $queued = $this->createItem(QueuedNotification::class, [
-            'itemtype'         => Computer::class,
-            'items_id'         => $computer->getID(),
+            'itemtype'         => $item::class,
+            'items_id'         => $item->getID(),
+            'notificationtemplates_id' => $notificationtemplates_id,
             'event'            => 'update',
             'mode'             => 'mailing',
             'name'             => __FUNCTION__,
@@ -923,12 +927,12 @@ HTML,
 
     public static function inlineImagesWithSameFilenameProvider(): iterable
     {
-        yield 'documents found by tag' => [true];
-        yield 'documents found by img[src] only' => [false];
+        yield 'documents linked to the item, found by tag' => [true];
+        yield 'documents linked to the template, found by img[src] only' => [false];
     }
 
     #[DataProvider('inlineImagesWithSameFilenameProvider')]
-    public function testInlineImagesWithSameFilenameHaveDistinctContentIds(bool $link_documents): void
+    public function testInlineImagesWithSameFilenameHaveDistinctContentIds(bool $link_to_item): void
     {
         $this->login();
 
@@ -938,20 +942,19 @@ HTML,
         ]);
         $doc_1 = $this->createImageDocument('image001.png');
         $doc_2 = $this->createImageDocument('image001.png');
+        $translation = $this->createNotificationTemplateTranslation();
 
         $body_html = '';
         foreach ([$doc_1, $doc_2] as $document) {
-            if ($link_documents) {
-                $this->createItem(Document_Item::class, [
-                    'documents_id' => $document->getID(),
-                    'itemtype'     => Computer::class,
-                    'items_id'     => $computer->getID(),
-                ]);
-            }
+            $this->createItem(Document_Item::class, [
+                'documents_id' => $document->getID(),
+                'itemtype'     => $link_to_item ? Computer::class : NotificationTemplateTranslation::class,
+                'items_id'     => $link_to_item ? $computer->getID() : $translation->getID(),
+            ]);
             $body_html .= '<p><img src="/front/document.send.php?docid=' . $document->getID() . '" alt="' . $document->fields['tag'] . '" /></p>';
         }
 
-        $email = $this->sendHtmlNotification($computer, $body_html);
+        $email = $this->sendHtmlNotification($computer, $body_html, $translation->fields['notificationtemplates_id']);
 
         // Each `cid:` reference must target its own document content
         $this->assertSame(2, preg_match_all('/src="cid:([^"]+)"/', $email->getHtmlBody(), $matches));
@@ -993,6 +996,80 @@ HTML,
         );
 
         $this->assertCount(1, $email->getAttachments());
+    }
+
+    public function testInlineImageNotLinkedToNotificationIsNotEmbedded(): void
+    {
+        $this->login();
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        // Document from another item, referenced in user-controlled content
+        $document = $this->createImageDocument();
+
+        $email = $this->sendHtmlNotification(
+            $computer,
+            '<p><img src="/front/document.send.php?docid=' . $document->getID() . '" /></p>'
+        );
+
+        $this->assertCount(0, $email->getAttachments());
+        $this->assertStringNotContainsString('cid:', (string) $email->getHtmlBody());
+    }
+
+    public function testInlineImageOfPrivateFollowupIsNotEmbeddedForAnonymousRecipient(): void
+    {
+        $this->login();
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+
+        $body_html = '';
+        $documents = [];
+        foreach (['public' => 0, 'private' => 1] as $key => $is_private) {
+            $followup = $this->createItem(ITILFollowup::class, [
+                'itemtype'   => Ticket::class,
+                'items_id'   => $ticket->getID(),
+                'content'    => $key,
+                'is_private' => $is_private,
+            ]);
+            $documents[$key] = $this->createImageDocument();
+            $this->createItem(Document_Item::class, [
+                'documents_id' => $documents[$key]->getID(),
+                'itemtype'     => ITILFollowup::class,
+                'items_id'     => $followup->getID(),
+            ]);
+            $body_html .= '<p><img src="/front/document.send.php?docid=' . $documents[$key]->getID() . '" /></p>';
+        }
+
+        // `recipient@glpi.com` does not belong to any user: it is an anonymous recipient,
+        // that must not receive documents from private followups.
+        $email = $this->sendHtmlNotification($ticket, $body_html);
+
+        $html = (string) $email->getHtmlBody();
+        $this->assertSame(1, preg_match_all('/src="cid:/', $html));
+        $this->assertStringContainsString('docid=' . $documents['private']->getID(), $html);
+        $this->assertStringNotContainsString('docid=' . $documents['public']->getID(), $html);
+    }
+
+    private function createNotificationTemplateTranslation(): NotificationTemplateTranslation
+    {
+        $template = $this->createItem(NotificationTemplate::class, [
+            'name'     => __FUNCTION__,
+            'itemtype' => Computer::class,
+        ]);
+
+        return $this->createItem(NotificationTemplateTranslation::class, [
+            'notificationtemplates_id' => $template->getID(),
+            'language'                 => '',
+            'subject'                  => __FUNCTION__,
+            'content_text'             => __FUNCTION__,
+            'content_html'             => '<p>' . __FUNCTION__ . '</p>',
+        ]);
     }
 
     /**

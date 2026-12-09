@@ -33,6 +33,7 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\DBAL\QuerySubQuery;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
@@ -321,9 +322,20 @@ class NotificationEventMailing extends NotificationEventAbstract
                             $matches
                         )
                     ) {
+                        $embeddable_docs_ids = self::getEmbeddableDocumentsIds(
+                            $current->fields,
+                            $is_anonymous_requester ? null : $user,
+                            $is_anonymous_requester
+                        );
                         foreach ($matches[2] as $pos => $docID) {
                             if (isset($inline_docs[$docID])) {
                                 // Already in mapping
+                                continue;
+                            }
+
+                            if (!in_array((int) $docID, $embeddable_docs_ids, true)) {
+                                // The body may contain user-controlled content: never embed a document
+                                // that is not related to the notification.
                                 continue;
                             }
 
@@ -556,6 +568,51 @@ class NotificationEventMailing extends NotificationEventAbstract
             $path = GLPI_DOC_DIR . "/" . $document->fields['filepath'];
             $mail->attachFromPath($path, $document->fields['filename']);
         }
+    }
+
+    /**
+     * IDs of the documents that the HTML body of a queued notification may embed:
+     * those linked to the notified item (and to its visible children for ITIL objects),
+     * to the trigger item, or to the notification template.
+     *
+     * @param array<string, mixed> $notification Queued notification fields
+     *
+     * @return int[]
+     */
+    private static function getEmbeddableDocumentsIds(array $notification, ?User $recipient, bool $is_anonymous_recipient): array
+    {
+        global $DB;
+
+        $criteria = [
+            [
+                'itemtype' => NotificationTemplateTranslation::class,
+                'items_id' => new QuerySubQuery([
+                    'SELECT' => 'id',
+                    'FROM'   => NotificationTemplateTranslation::getTable(),
+                    'WHERE'  => ['notificationtemplates_id' => $notification['notificationtemplates_id']],
+                ]),
+            ],
+        ];
+        foreach ([['itemtype', 'items_id'], ['itemtype_trigger', 'items_id_trigger']] as [$itemtype_key, $items_id_key]) {
+            $itemtype = $notification[$itemtype_key] ?? null;
+            if (!is_string($itemtype) || $itemtype === '') {
+                continue;
+            }
+            $item = getItemForItemtype($itemtype);
+            if ($item instanceof CommonITILObject && $item->getFromDB($notification[$items_id_key])) {
+                $criteria[] = $item->getAssociatedDocumentsCriteria(false, $recipient, $is_anonymous_recipient);
+            } else {
+                $criteria[] = ['itemtype' => $itemtype, 'items_id' => $notification[$items_id_key]];
+            }
+        }
+
+        $iterator = $DB->request([
+            'SELECT' => 'documents_id',
+            'FROM'   => Document_Item::getTable(),
+            'WHERE'  => ['OR' => $criteria],
+        ]);
+
+        return array_map('intval', array_column(iterator_to_array($iterator, false), 'documents_id'));
     }
 
     #[Override]

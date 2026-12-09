@@ -9,6 +9,7 @@ The present file will list all changes made to the project; according to the
 ### Added
 
 ### Changed
+- HTML email notifications now embed only the images whose document is linked to the notified item (or, for tickets, changes and problems, to the followups, tasks, solutions and validations the recipient can see), to the item that triggered the notification, or to the notification template. Images from other items, such as linked tickets, problems, changes, projects or the item of a planning reminder, are no longer embedded.
 
 ### Deprecated
 
