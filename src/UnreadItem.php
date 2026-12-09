@@ -328,7 +328,7 @@ class UnreadItem extends CommonDBChild
                     if (Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPUBLIC)) {
                         $visible_tasks[$table . '.is_private'] = 0;
                     }
-                    if (!empty($_SESSION['glpigroups'])) {
+                    if (!empty($_SESSION['glpigroups']) && Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATEGROUPS)) {
                         $visible_tasks[$table . '.groups_id_tech'] = $_SESSION['glpigroups'];
                     }
                     $type_criteria[self::getTableField('items_id')] = new QuerySubQuery([

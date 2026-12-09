@@ -708,6 +708,39 @@ class UnreadItemTest extends DbTestCase
         $this->assertNotContains($collective_id, $visible_ids);
     }
 
+    public function testVisibleCriteriaShowsPrivateGroupTasksOnlyWithTheRight(): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $group = $this->createItem(Group::class, ['name' => __FUNCTION__]);
+        $this->createItem(Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $this->getUserId('normal'),
+        ]);
+        $task = $this->createItem(TicketTask::class, [
+            'tickets_id'     => $ticket->getID(),
+            'content'        => 'Private task of the group',
+            'is_private'     => 1,
+            'groups_id_tech' => $group->getID(),
+        ]);
+        $message_id = $this->createMessage($this->getUserId('normal'), $ticket, TicketTask::class, $task->getID());
+
+        // The observer profile can only see public tasks
+        $this->login('normal', 'normal');
+        $this->assertNotContains($message_id, $this->getVisibleUnreadIds());
+
+        $DB->update(ProfileRight::getTable(), [
+            'rights' => CommonITILTask::SEEPUBLIC | CommonITILTask::SEEPRIVATEGROUPS,
+        ], [
+            'profiles_id' => getItemByTypeName(Profile::class, 'Observer', true),
+            'name'        => CommonITILTask::$rightname,
+        ]);
+        $this->login('normal', 'normal');
+        $this->assertContains($message_id, $this->getVisibleUnreadIds());
+    }
+
     /**
      * @return iterable<string, array{class-string<CommonDBTM>}>
      */
