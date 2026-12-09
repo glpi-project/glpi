@@ -1450,8 +1450,8 @@ class DbUtilsTest extends DbTestCase
                             $this->assertContains('mainitemtype', $target_field);
                             $this->assertContains('mainitems_id', $target_field);
                         } else {
-                            $this->assertSame(1, count(preg_grep('/^itemtype/', $target_field)));
-                            $this->assertSame(1, count(preg_grep('/^items_id/', $target_field)));
+                            $this->assertCount(1, preg_grep('/^itemtype/', $target_field));
+                            $this->assertCount(1, preg_grep('/^items_id/', $target_field));
                         }
                         $fields_to_check = array_merge($fields_to_check, $target_field);
                     } else {
