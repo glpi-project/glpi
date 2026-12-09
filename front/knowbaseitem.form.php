@@ -145,26 +145,26 @@ if (isset($_POST["add"])) {
         }
     }
     Html::back();
-} elseif (isset($_GET['to_rev'])) {
-    $kb->check($_GET["id"], UPDATE);
-    if ($kb->revertTo($_GET['to_rev'])) {
+} elseif (isset($_POST['to_rev'])) {
+    $kb->check($_POST["id"], UPDATE);
+    if ($kb->revertTo($_POST['to_rev'])) {
         Session::addMessageAfterRedirect(
             htmlescape(sprintf(
                 __('Knowledge base item has been reverted to revision %s'),
-                $_GET['to_rev']
+                $_POST['to_rev']
             ))
         );
     } else {
         Session::addMessageAfterRedirect(
             htmlescape(sprintf(
                 __('Knowledge base item has not been reverted to revision %s'),
-                $_GET['to_rev']
+                $_POST['to_rev']
             )),
             false,
             ERROR
         );
     }
-    Html::redirect($kb->getFormURLWithID($_GET['id']));
+    Html::redirect($kb->getFormURLWithID($_POST['id']));
 } else {
     if (!Session::getLoginUserID()) {
         Html::redirect("helpdesk.faq.php?id=" . $_GET['id']);

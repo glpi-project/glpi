@@ -1442,6 +1442,8 @@ class UploadHandler
      * @param string $id
      *
      * @return mixed
+     *
+     * @psalm-taint-escape file (we trust the content of $_FILES)
      */
     protected function get_upload_data($id)
     {

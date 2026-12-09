@@ -186,4 +186,8 @@
       ) }}
    {% endif %}
 
+   {{ fields.sliderField('refuse_password_login_for_2fa_users', config['refuse_password_login_for_2fa_users'], __("Refuse password login for users using the 2FA"), {
+       helper: __("This will prevent users using the 2FA to login with their credentials on the API and the CalDAV endpoints.")
+   }) }}
+
 {% endblock %}

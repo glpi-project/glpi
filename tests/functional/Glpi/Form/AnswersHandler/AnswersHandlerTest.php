@@ -321,7 +321,8 @@ class AnswersHandlerTest extends DbTestCase
             'answers' => [
                 'Mandatory Entity Question' => [
                     'itemtype' => Entity::class,
-                    'items_id' => 0, // Root entity
+                    // Must be one of the logged-in user active entities (the root entity is not)
+                    'items_id' => getItemByTypeName(Entity::class, '_test_child_1', true),
                 ],
             ],
             'expectedIsValid' => true,
@@ -357,7 +358,8 @@ class AnswersHandlerTest extends DbTestCase
             'answers' => [
                 'Mandatory Location Question' => [
                     'itemtype' => Location::class,
-                    'items_id' => 1,
+                    // Must belong to the logged-in user active entities
+                    'items_id' => getItemByTypeName(Location::class, '_location01_subentity', true),
                 ],
             ],
             'expectedIsValid' => true,
