@@ -64,17 +64,20 @@
                 display: displayed,
             }),
         }).then(response => {
-            const filter = filters.value[filter_key];
+            // A user of a group is stored in the child filters of its group
+            const filter = parent_filter_key
+                ? filters.value[parent_filter_key]?.child_filters?.[filter_key]
+                : filters.value[filter_key];
+            if (filter === undefined) {
+                return;
+            }
             if (response.ok) {
-                emits('filtersUpdated');
-                if (filter.child_filters && Object.keys(filter.child_filters).length > 0) {
-                    for (const child_filter_key in filter.child_filters) {
-                        if (filter.child_filters.hasOwnProperty(child_filter_key)) {
-                            const child_filter_data = filter.child_filters[child_filter_key];
-                            child_filter_data.filter_data.display = displayed;
-                        }
-                    }
+                filter.filter_data.display = displayed;
+                // Toggling a group toggles all its users
+                for (const child_filter_data of Object.values(filter.child_filters ?? {})) {
+                    child_filter_data.filter_data.display = displayed;
                 }
+                emits('filtersUpdated');
             } else {
                 filter.filter_data.display = !displayed;
             }

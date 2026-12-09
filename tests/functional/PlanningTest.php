@@ -346,6 +346,46 @@ class PlanningTest extends DbTestCase
         $this->assertSame($rights, $_SESSION['glpiactiveprofile']);
     }
 
+    public function testToggleFilterForUsersOfAGroup()
+    {
+        $this->login();
+        \Planning::initSessionForCurrentUser();
+
+        $_SESSION['glpi_plannings']['plannings']['group_1_users'] = [
+            'display' => true,
+            'type'    => 'group_users',
+            'users'   => [
+                'user_2' => ['display' => true, 'type' => 'user', 'color' => '#FFEEC4'],
+                'user_3' => ['display' => true, 'type' => 'user', 'color' => '#D4EDFB'],
+            ],
+        ];
+        $group = &$_SESSION['glpi_plannings']['plannings']['group_1_users'];
+
+        // Hiding the group hides its users, not the group itself
+        \Planning::toggleFilter(['type' => 'group_users', 'name' => 'group_1_users', 'display' => 'false']);
+        $this->assertTrue($group['display']);
+        $this->assertFalse($group['users']['user_2']['display']);
+        $this->assertFalse($group['users']['user_3']['display']);
+
+        // A single user can be displayed again
+        \Planning::toggleFilter(['type' => 'user', 'name' => 'user_2', 'parent' => 'group_1_users', 'display' => 'true']);
+        $this->assertTrue($group['display']);
+        $this->assertTrue($group['users']['user_2']['display']);
+        $this->assertFalse($group['users']['user_3']['display']);
+
+        // A group saved as hidden by a previous version does not hide its users
+        $group['display'] = false;
+        \Planning::toggleFilter(['type' => 'user', 'name' => 'user_3', 'parent' => 'group_1_users', 'display' => 'true']);
+        $this->assertTrue($group['display']);
+        $this->assertTrue($group['users']['user_3']['display']);
+
+        // Displaying the group displays all its users
+        \Planning::toggleFilter(['type' => 'group_users', 'name' => 'group_1_users', 'display' => 'false']);
+        \Planning::toggleFilter(['type' => 'group_users', 'name' => 'group_1_users', 'display' => 'true']);
+        $this->assertTrue($group['users']['user_2']['display']);
+        $this->assertTrue($group['users']['user_3']['display']);
+    }
+
     public function testEditEventForm()
     {
         $this->login();

@@ -1597,11 +1597,21 @@ TWIG, $twig_params);
         if (in_array($options['type'], ['user', 'group', 'group_users', 'external'])) {
             $key = 'plannings';
         }
-        if (empty($options['parent'])) {
-            $_SESSION['glpi_plannings'][$key][$options['name']]['display'] = $display;
-        } else {
+        if (!empty($options['parent'])) {
+            // The group itself is always displayed, only its users can be hidden.
+            $_SESSION['glpi_plannings']['plannings'][$options['parent']]['display'] = true;
             $_SESSION['glpi_plannings']['plannings'][$options['parent']]['users']
             [$options['name']]['display'] = $display;
+        } elseif ($options['type'] === 'group_users') {
+            // The checkbox of a group drives the display of all its users, not of the group itself.
+            $group = &$_SESSION['glpi_plannings'][$key][$options['name']];
+            $group['display'] = true;
+            foreach (array_keys($group['users'] ?? []) as $user_key) {
+                $group['users'][$user_key]['display'] = $display;
+            }
+            unset($group);
+        } else {
+            $_SESSION['glpi_plannings'][$key][$options['name']]['display'] = $display;
         }
         self::savePlanningsInDB();
     }
@@ -1951,7 +1961,8 @@ TWIG, $twig_params);
      */
     public static function constructEventsArraySingleLine($actor, $params = [], &$raw_events = [], &$not_planned = [])
     {
-        if ($params['display']) {
+        // A group of users is always browsed: the display is handled by each of its users.
+        if ($params['display'] || $params['type'] === "group_users") {
             $actor_array = explode("_", $actor);
             if ($params['type'] === "group_users") {
                 $subparams = $params;
