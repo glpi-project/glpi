@@ -1127,14 +1127,14 @@ class RuleTest extends DbTestCase
 
         //check rules has not been reset
         $this->assertTrue($rules->getFromDBByCrit(['uuid' => 'glpi_rule_import_asset_no_creation_on_partial_import']));
-        $this->assertSame($rules->fields['name'], 'Changed for tests');
+        $this->assertSame('Changed for tests', $rules->fields['name']);
 
         //init rules, reset
         $this->assertTrue($rules->initRules());
         $this->assertCount(count($existing), $rules->find(['sub_type' => $rules::class]));
 
         $this->assertTrue($rules->getFromDBByCrit(['uuid' => 'glpi_rule_import_asset_no_creation_on_partial_import']));
-        $this->assertNotSame($rules->fields['name'], 'Changed for tests');
+        $this->assertNotSame('Changed for tests', $rules->fields['name']);
     }
 
     public function testDisplayImpactCriteria(): void

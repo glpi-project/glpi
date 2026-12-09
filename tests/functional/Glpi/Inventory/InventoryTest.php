@@ -9321,7 +9321,7 @@ JSON;
         // Check created VMs
         $computeru = new \Computer();
         $computeru->getFromDBByCrit(['uuid' => 'zrerythegfzed']);
-        $this->assertSame($computeru->fields['name'], 'mailpit_update');
+        $this->assertSame('mailpit_update', $computeru->fields['name']);
 
         // Create Docker VM type
         $nb_vm = countElementsInTable(\VirtualMachineType::getTable());

@@ -1010,10 +1010,10 @@ class TransferTest extends DbTestCase
 
         //Check contract items count before transfer
         $contract_item = new \Contract_Item();
-        $this->assertEquals(count($contract_item->find([
+        $this->assertEquals(2, count($contract_item->find([
             'contracts_id' => $contract->getID(),
             'itemtype' => Computer::class,
-        ])), 2);
+        ])));
 
         //transfer to another entity with keep contract option
         $this->updateItem(\Transfer::class, 1, [
@@ -1033,16 +1033,16 @@ class TransferTest extends DbTestCase
         $this->assertTrue($contract->getFromDB($contract->getID()));
 
         //Check that contract is still linked to computers after transfer
-        $this->assertEquals(count($contract_item->find([
+        $this->assertEquals(2, count($contract_item->find([
             'contracts_id' => $contract->getID(),
             'itemtype' => 'Computer',
-        ])), 2);
+        ])));
 
         //Check that contract is now in destination entity
-        $this->assertEquals(count($contract->find([
+        $this->assertEquals(1, count($contract->find([
             'id' => $contract->getID(),
             'entities_id' => $dentity,
-        ])), 1);
+        ])));
 
         /* Test the computer transfer and verify that contract link is kept */
 
@@ -1056,33 +1056,33 @@ class TransferTest extends DbTestCase
         $transfer->moveItems($item_to_transfer, $dentity, $transfer->fields);
 
         //Check that contract is still linked to computer after transfer
-        $this->assertEquals(count($contract_item->find([
+        $this->assertEquals(2, count($contract_item->find([
             'contracts_id' => $contract->getID(),
             'itemtype' => 'Computer',
-        ])), 2);
+        ])));
 
-        $this->assertEquals(count($contract_item->find([
+        $this->assertEquals(1, count($contract_item->find([
             'contracts_id' => $contract->getID(),
             'itemtype' => 'Computer',
             'items_id' => $computer->getID(),
-        ])), 1);
+        ])));
 
-        $this->assertEquals(count($contract_item->find([
+        $this->assertEquals(1, count($contract_item->find([
             'contracts_id' => $contract->getID(),
             'itemtype' => 'Computer',
             'items_id' => $computer_deleted->getID(),
-        ])), 1);
+        ])));
 
         //Check that computer is now in destination entity
-        $this->assertEquals(count($computer->find([
+        $this->assertEquals(1, count($computer->find([
             'id' => $computer->getID(),
             'entities_id' => $dentity,
-        ])), 1);
+        ])));
 
-        $this->assertEquals(count($computer_deleted->find([
+        $this->assertEquals(1, count($computer_deleted->find([
             'id' => $computer_deleted->getID(),
             'entities_id' => $fentity,
-        ])), 1);
+        ])));
     }
 
     public function testTransferSoftwareNoDuplicates(): void
