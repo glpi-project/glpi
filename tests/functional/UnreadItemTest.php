@@ -708,6 +708,24 @@ class UnreadItemTest extends DbTestCase
         $this->assertNotContains($collective_id, $visible_ids);
     }
 
+    public function testVisibleCriteriaHidesPrivateTasksOfTheirAuthorInHelpdesk(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $task = $this->createItem(TicketTask::class, [
+            'tickets_id'    => $ticket->getID(),
+            'content'       => 'Private task',
+            'is_private'    => 1,
+            'users_id'      => $this->getUserId('post-only'),
+            'users_id_tech' => $this->getUserId('post-only'),
+        ]);
+        $message_id = $this->createMessage($this->getUserId('post-only'), $ticket, TicketTask::class, $task->getID());
+
+        // The timeline only shows their own private tasks to authors and technicians in central
+        $this->login('post-only', 'postonly');
+        $this->assertNotContains($message_id, $this->getVisibleUnreadIds());
+    }
+
     public function testVisibleCriteriaShowsPrivateGroupTasksOnlyWithTheRight(): void
     {
         global $DB;

@@ -321,17 +321,20 @@ class UnreadItem extends CommonDBChild
             } elseif (is_a($itemtype, CommonITILTask::class, true)) {
                 if (!Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATE)) {
                     $table = $itemtype::getTable();
-                    $visible_tasks = [
-                        $table . '.users_id'      => Session::getLoginUserID(),
-                        $table . '.users_id_tech' => Session::getLoginUserID(),
-                    ];
+                    $visible_tasks = [];
+                    // Same rules as the timeline: authors and technicians only see their private tasks in central
+                    if (Session::getCurrentInterface() === 'central') {
+                        $visible_tasks[$table . '.users_id'] = Session::getLoginUserID();
+                        $visible_tasks[$table . '.users_id_tech'] = Session::getLoginUserID();
+                    }
                     if (Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPUBLIC)) {
                         $visible_tasks[$table . '.is_private'] = 0;
                     }
                     if (!empty($_SESSION['glpigroups']) && Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATEGROUPS)) {
                         $visible_tasks[$table . '.groups_id_tech'] = $_SESSION['glpigroups'];
                     }
-                    $type_criteria[self::getTableField('items_id')] = new QuerySubQuery([
+                    // An empty OR would match every task
+                    $type_criteria[self::getTableField('items_id')] = $visible_tasks === [] ? -1 : new QuerySubQuery([
                         'SELECT' => $itemtype::getTableField('id'),
                         'FROM'   => $table,
                         'WHERE'  => ['OR' => $visible_tasks],
