@@ -278,6 +278,7 @@ class CommonITILActorTest extends DbTestCase
         $tech_id = getItemByTypeName(User::class, 'tech', true);
         $cases = [
             [Ticket_User::class, ['users_id' => $tech_id, 'type' => CommonITILActor::ASSIGN], false],
+            [Ticket_User::class, ['users_id' => $tech_id, 'type' => '1.9'], false],
             [Ticket_User::class, ['users_id' => Session::getLoginUserID(), 'type' => CommonITILActor::ASSIGN], false],
             [Group_Ticket::class, ['groups_id' => getItemByTypeName(Group::class, '_test_group_1', true), 'type' => CommonITILActor::ASSIGN], false],
             [Supplier_Ticket::class, ['suppliers_id' => getItemByTypeName(Supplier::class, '_suplier01_name', true), 'type' => CommonITILActor::ASSIGN], false],
@@ -379,7 +380,12 @@ class CommonITILActorTest extends DbTestCase
             'id'   => $assign_link->getID(),
             'type' => CommonITILActor::OBSERVER,
         ]));
+        $this->assertFalse((new Ticket_User())->update([
+            'id'   => $requester_link->getID(),
+            'type' => '1.9',
+        ]));
         $this->hasSessionMessages(ERROR, [
+            'You don&#039;t have permission to perform this action.',
             'You don&#039;t have permission to perform this action.',
             'You don&#039;t have permission to perform this action.',
         ]);
@@ -387,6 +393,11 @@ class CommonITILActorTest extends DbTestCase
         $this->assertSame(CommonITILActor::REQUESTER, (int) $requester_link->fields['type']);
         $this->assertTrue($assign_link->getFromDB($assign_link->getID()));
         $this->assertSame(CommonITILActor::ASSIGN, (int) $assign_link->fields['type']);
+
+        // Assigned technician without assign rights can still remove their own link
+        $this->login('tech', 'tech');
+        $_SESSION['glpiactiveprofile']['ticket'] = READ | UPDATE | Ticket::OWN;
+        $this->assertTrue((new Ticket_User())->can($assign_link->getID(), PURGE));
     }
 
     private function checkLog(CommonITILObject $obj, CommonDBTM $actor, int $expected_action, string $expected_text)

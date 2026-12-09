@@ -173,13 +173,14 @@ abstract class CommonITILActor extends CommonDBRelation
     /**
      * Check whether the current user can add or remove an actor of the given type on the ITIL object.
      */
-    private function canManageActorType(int $type, ?int $users_id): bool
+    private function canManageActorType(mixed $type, ?int $users_id): bool
     {
-        if ($type !== self::ASSIGN) {
+        // Non-integer values (e.g. '1.9') are rounded by the DB, so they must not skip the check
+        if (in_array(filter_var($type, FILTER_VALIDATE_INT), [self::REQUESTER, self::OBSERVER], true)) {
             return true;
         }
 
-        $itil = $this->getConnexityItem(static::$itemtype_1, static::getItilObjectForeignKey());
+        $itil = $this->getOnePeer(0);
         if (!$itil instanceof CommonITILObject) {
             return false;
         }
@@ -191,9 +192,15 @@ abstract class CommonITILActor extends CommonDBRelation
     private function canManageCurrentActorType(): bool
     {
         return $this->canManageActorType(
-            (int) ($this->fields['type'] ?? 0),
+            $this->fields['type'] ?? null,
             isset($this->fields['users_id']) ? (int) $this->fields['users_id'] : null
         );
+    }
+
+    private function isCurrentUserLink(): bool
+    {
+        return isset($this->fields['users_id'])
+            && (int) $this->fields['users_id'] === Session::getLoginUserID();
     }
 
     public function canCreateItem(): bool
@@ -203,21 +210,19 @@ abstract class CommonITILActor extends CommonDBRelation
 
     public function canUpdateItem(): bool
     {
-        return (parent::canUpdateItem()
-              || (isset($this->fields['users_id'])
-                  && ((int) $this->fields['users_id'] === Session::getLoginUserID())));
+        return parent::canUpdateItem() || $this->isCurrentUserLink();
     }
 
     public function canDeleteItem(): bool
     {
-        return ((parent::canDeleteItem() && $this->canManageCurrentActorType())
-              || (isset($this->fields['users_id'])
-                  && ((int) $this->fields['users_id'] === Session::getLoginUserID())));
+        return (parent::canDeleteItem() && $this->canManageCurrentActorType())
+            || $this->isCurrentUserLink();
     }
 
     public function canPurgeItem(): bool
     {
-        return parent::canPurgeItem() && $this->canManageCurrentActorType();
+        return parent::canPurgeItem()
+            && ($this->canManageCurrentActorType() || $this->isCurrentUserLink());
     }
 
     public function post_deleteFromDB()
@@ -308,11 +313,11 @@ abstract class CommonITILActor extends CommonDBRelation
     {
         if (
             isset($input['type'])
-            && (int) $input['type'] !== (int) $this->fields['type']
+            && filter_var($input['type'], FILTER_VALIDATE_INT) !== (int) $this->fields['type']
             && (
                 !$this->canManageCurrentActorType()
                 || !$this->canManageActorType(
-                    (int) $input['type'],
+                    $input['type'],
                     isset($this->fields['users_id']) ? (int) $this->fields['users_id'] : null
                 )
             )
