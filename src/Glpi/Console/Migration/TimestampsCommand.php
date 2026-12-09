@@ -190,7 +190,7 @@ class TimestampsCommand extends AbstractCommand implements ConfigurationCommandI
 
                 try {
                     $this->getDb()->doQuery($query);
-                } catch (QueryException $e) {
+                } catch (QueryException) {
                     $message = sprintf(
                         __('Migration of table "%s" failed with message "(%s) %s".'),
                         $table,

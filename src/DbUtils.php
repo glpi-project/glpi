@@ -2108,7 +2108,7 @@ final class DbUtils
 
         try {
             $tab = json_decode($data, true);
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             $tab = [];
 
             foreach (explode(" ", $data) as $item) {

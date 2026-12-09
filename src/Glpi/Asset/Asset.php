@@ -528,7 +528,7 @@ abstract class Asset extends CommonDBTM implements AssignableItemInterface, Stat
         $return = [];
         try {
             $return = json_decode($this->fields['custom_fields'] ?? '[]', true);
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             //empty catch
         }
         return $return;

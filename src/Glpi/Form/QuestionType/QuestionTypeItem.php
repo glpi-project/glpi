@@ -293,7 +293,7 @@ class QuestionTypeItem extends AbstractQuestionType implements
                 return false;
             }
             return $config->isMultipleItems();
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }

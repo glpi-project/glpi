@@ -649,7 +649,7 @@ class Webhook extends CommonDBTM implements FilterableInterface
                 $data = $fn_desanitize($data);
                 try {
                     return TemplateManager::render($payload_template, $data, false, [new MarkdownExtension()]);
-                } catch (Throwable $e) {
+                } catch (Throwable) {
                     return null;
                 }
             } else {

@@ -201,7 +201,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
                         __('Successful deletion of the file %s'),
                         $this->fields["filepath"]
                     )));
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     trigger_error(
                         sprintf(
                             'Failed to delete the file %s',
@@ -1121,7 +1121,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         try {
             rename($srce, $dest);
             return true;
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return false;
         }
     }
@@ -1184,7 +1184,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
                     __('Successful deletion of the file %s'),
                     $input['current_filename']
                 )));
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 // TRANS: %1$s is the curent filename, %2$s is its directory
                 trigger_error(
                     sprintf(
@@ -1219,7 +1219,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         } else { // Copy (will overwrite dest file is present)
             try {
                 copy($fullpath, GLPI_DOC_DIR . "/" . $new_path);
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 Session::addMessageAfterRedirect(__s('File move failed'), false, ERROR);
                 return false;
             }
@@ -1294,7 +1294,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
                     __s('Successful deletion of the file %s'),
                     htmlescape($input['current_filename'])
                 ));
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 // TRANS: %1$s is the curent filename, %2$s is its directory
                 trigger_error(
                     sprintf(
@@ -1321,7 +1321,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         // Copy (will overwrite dest file if present)
         try {
             copy($fullpath, GLPI_DOC_DIR . "/" . $new_path);
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             Session::addMessageAfterRedirect(__s('File move failed'), false, ERROR);
             @unlink($fullpath);
             return false;
@@ -1379,7 +1379,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         if (!is_dir(GLPI_DOC_DIR . "/" . $subdir)) {
             try {
                 mkdir(GLPI_DOC_DIR . "/" . $subdir, 0o777, true);
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 //emtpy catch
             }
         }

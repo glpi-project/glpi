@@ -136,7 +136,7 @@ class DynamicRowFormatCommand extends AbstractCommand
         foreach ($this->iterate($tables, $progress_message) as $table) {
             try {
                 $this->getDb()->doQuery(sprintf('ALTER TABLE %s ROW_FORMAT = DYNAMIC', $this->getDb()->quoteName($table)));
-            } catch (QueryException $e) {
+            } catch (QueryException) {
                 $message = sprintf(
                     __('Migration of table "%s" failed with message "(%s) %s".'),
                     $table,

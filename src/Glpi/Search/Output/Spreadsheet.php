@@ -584,7 +584,7 @@ abstract class Spreadsheet extends ExportSearchOutput
                     $phpFormat = $selected['php'] . (($options['searchopt']['datatype'] === 'datetime') ? ' H:i' : '');
                     $worksheet->setCellValue([$x_coordinate, $y_coordinate], $dateTime->format($phpFormat));
                     return;
-                } catch (\Throwable $e) {
+                } catch (\Throwable) {
                     // Fallback
                 }
             }

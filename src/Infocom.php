@@ -1088,7 +1088,7 @@ HTML;
                 throw new RuntimeException('Empty date');
             }
             $fiscaldate = new DateTime($fiscaldate, new DateTimeZone($TZ));
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             Session::addMessageAfterRedirect(
                 __s('Please fill you fiscal year date in preferences.'),
                 false,
@@ -1107,7 +1107,7 @@ HTML;
             } else {
                 $usedate = new DateTime($buydate, new DateTimeZone($TZ));
             }
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             Session::addMessageAfterRedirect(
                 __s('Please fill either buy or use date in preferences.'),
                 false,

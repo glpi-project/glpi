@@ -106,7 +106,7 @@ final class LegacyRouterListener implements EventSubscriberInterface
         try {
             // use `@` to silence errors on unit tests (`chdir` does not work on streamed mocked dir)
             @chdir(dirname($target_file));
-        } catch (DirException $e) {
+        } catch (DirException) {
             //no error
         }
 
