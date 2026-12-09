@@ -763,7 +763,7 @@ class Agent extends CommonDBTM
             ErrorHandler::logCaughtException($e);
             // not authorized
             return ['answer' => __('Not allowed')];
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             // no response
             return ['answer' => __('Unknown')];
         }
@@ -784,7 +784,7 @@ class Agent extends CommonDBTM
             ErrorHandler::logCaughtException($e);
             // not authorized
             return ['answer' => __('Not allowed')];
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             // no response
             return ['answer' => __('Unknown')];
         }

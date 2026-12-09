@@ -1607,7 +1607,7 @@ HTML;
     public static function getLanguageName($value)
     {
         $language = LanguageRegistry::tryGet($value);
-        return $language !== null ? $language->native_name : $value;
+        return $language->native_name ?? $value;
     }
 
 

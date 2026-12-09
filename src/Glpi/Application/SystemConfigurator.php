@@ -286,7 +286,7 @@ final class SystemConfigurator
                 if (preg_match('/^GLPI_[\w]+_DIR$/', $name) !== 1) {
                     continue;
                 }
-            } catch (PcreException $e) {
+            } catch (PcreException) {
                 continue;
             }
             $value = constant($name);

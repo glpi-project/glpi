@@ -2946,7 +2946,7 @@ TWIG, $twig_params);
             }
             try {
                 @ldap_set_option(null, LDAP_OPT_X_TLS_CIPHER_SUITE, $cipher_suite);
-            } catch (LdapException $e) {
+            } catch (LdapException) {
                 trigger_error("Unable to set LDAP option `LDAP_OPT_X_TLS_CIPHER_SUITE`", E_USER_WARNING);
             }
         }
@@ -2980,7 +2980,7 @@ TWIG, $twig_params);
         foreach ($ldap_options as $option => $value) {
             try {
                 @ldap_set_option($ds, $option, $value);
-            } catch (LdapException $e) {
+            } catch (LdapException) {
                 trigger_error(
                     static::buildError(
                         $ds,
@@ -3031,7 +3031,7 @@ TWIG, $twig_params);
                 // Anonymous bind
                 @ldap_bind($ds);
             }
-        } catch (LdapException $e) {
+        } catch (LdapException) {
             self::$last_errno = ldap_errno($ds);
             self::$last_error = ldap_error($ds);
 

@@ -788,11 +788,11 @@ class Config extends CommonDBTM
         $opcache_version = $opcache_enabled ? phpversion($opcache_ext) : '';
 
         $cache_manager = new CacheManager();
-        $user_cache_ext = strtolower(get_class($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_CORE)));
+        $user_cache_ext = strtolower($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_CORE)::class);
         $user_cache_ext = preg_replace('/^.*\\\([a-z]+?)(?:adapter)?$/', '$1', $user_cache_ext);
         $user_cache_version = phpversion($user_cache_ext);
 
-        $trans_cache_adapter = strtolower(get_class($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_TRANSLATIONS)));
+        $trans_cache_adapter = strtolower($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_TRANSLATIONS)::class);
         $trans_cache_adapter = preg_replace('/^.*\\\([a-z]+?)(?:adapter)?$/', '$1', $trans_cache_adapter);
 
         TemplateRenderer::getInstance()->display('pages/setup/general/performance.html.twig', [

@@ -221,7 +221,7 @@ class DomainsPluginToCoreCommand extends AbstractPluginToCoreCommand
                     'name'                  => $domain_data['name'],
                     'entities_id'           => $domain_data['entities_id'],
                     'is_recursive'          => $domain_data['is_recursive'],
-                    'domaintypes_id'        => $mapped_type !== null ? $mapped_type->getID() : 0,
+                    'domaintypes_id'        => $mapped_type?->getID() ?? 0,
                     'date_domaincreation'   => $domain_data['date_creation'],
                     'date_expiration'       => $domain_data['date_expiration'],
                     'users_id_tech'         => $domain_data['users_id_tech'],

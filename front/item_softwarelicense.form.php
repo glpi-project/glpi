@@ -65,7 +65,7 @@ if (isset($_POST['itemtype']) && $_POST['itemtype'] == 'User') {
 if (isset($_POST["add"])) {
     try {
         $isl->check(-1, CREATE, $_POST);
-    } catch (ItemLinkException $e) {
+    } catch (ItemLinkException) {
         Html::back();
     }
 

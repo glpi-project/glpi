@@ -44,7 +44,7 @@ $raw_itillayout  = $_POST['itil_layout'];
 
 try {
     $json_itillayout = json_encode($raw_itillayout);
-} catch (JsonException $e) {
+} catch (JsonException) {
     return;
 }
 

@@ -54,7 +54,7 @@ $existing_uuids = null;
 foreach ($sections as $section) {
     try {
         $conditions = json_decode($section['conditions'], true);
-    } catch (Throwable $e) {
+    } catch (Throwable) {
         continue;
     }
     if (!is_array($conditions) || $conditions === []) {

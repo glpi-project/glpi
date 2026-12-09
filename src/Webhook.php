@@ -1327,7 +1327,7 @@ class Webhook extends CommonDBTM implements FilterableInterface
                 foreach ($custom_headers as $key => $value) {
                     try {
                         $custom_headers[$key] = TemplateManager::render($value, $api_data, false);
-                    } catch (Exception $e) {
+                    } catch (Exception) {
                         // Header will not be sent
                     }
                 }
