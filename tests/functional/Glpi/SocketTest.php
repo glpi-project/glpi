@@ -90,7 +90,7 @@ class SocketTest extends DbTestCase
             'itemtype' => 'Computer',
         ]);
         $this->assertTrue($socket->getFromDB($sockets_id));
-        $this->assertSame(null, $socket->fields['itemtype']);
+        $this->assertNull($socket->fields['itemtype']);
         $this->assertSame(0, $socket->fields['items_id']);
     }
 
