@@ -198,6 +198,7 @@ final class Server
             'inventory' => 'inventory',
             'status' => 'status',
             'graphql' => 'graphql',
+            'mcp' => 'mcp',
         ];
     }
 
@@ -210,6 +211,7 @@ final class Server
             'inventory' => __('Access to submit inventory from an agent'),
             'status' => __('Access to the status endpoint'),
             'graphql' => __('Access to the GraphQL endpoint'),
+            'mcp' => __('Access to the MCP server (AI clients)'),
         ];
     }
 

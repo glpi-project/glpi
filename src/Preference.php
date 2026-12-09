@@ -33,6 +33,7 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Plugin\Hooks;
 use Glpi\Security\TOTPManager;
 
 // class Preference for the current connected User
@@ -42,6 +43,44 @@ class Preference extends CommonGLPI
     {
         // Always plural
         return __('Settings');
+    }
+
+    /**
+     * Keep only the fields that a user is allowed to update from their own settings page.
+     *
+     * @param array<string, mixed> $input Raw input of the settings form
+     *
+     * @return array<string, mixed>
+     */
+    public static function filterUpdateInput(array $input): array
+    {
+        global $CFG_GLPI;
+
+        $allowed_fields = array_merge(
+            // `update` is the submit button: it triggers the success message and clears the saved form input
+            ['id', 'update'],
+            // "Personal information" tab
+            [
+                'realname', 'firstname', 'registration_number', 'locations_id', 'profiles_id', 'entities_id',
+                'nickname', 'use_mode', 'phone', 'mobile', 'phone2',
+                '_useremails', '_default_email',
+                'api_token', '_regenerate_api_token',
+                '_picture', '_prefix_picture', '_tag_picture', '_blank_picture',
+            ],
+            // "Personalization" tab
+            $CFG_GLPI['user_pref_field']
+        );
+
+        // Let plugins allow the fields they add to the user form
+        $hook_results = Plugin::doHookFunction(Hooks::USER_PREFERENCE_ALLOWED_FIELDS, [
+            'allowed_fields' => $allowed_fields,
+            'input'          => $input,
+        ]);
+        if (is_array($hook_results['allowed_fields'] ?? null)) {
+            $allowed_fields = $hook_results['allowed_fields'];
+        }
+
+        return array_intersect_key($input, array_flip($allowed_fields));
     }
 
     public function defineTabs($options = [])

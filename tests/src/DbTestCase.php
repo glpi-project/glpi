@@ -337,6 +337,28 @@ class DbTestCase extends GLPITestCase
     }
 
     /**
+     * Create a Document with a known filename/mime but no uploaded file. Document input no longer
+     * accepts these fields (GLPI sets them from the uploaded file), so they are written directly.
+     *
+     * @param array $input
+     *
+     * @return Document
+     */
+    protected function createDocumentWithFilename(array $input): Document
+    {
+        global $DB;
+
+        $forced   = array_intersect_key($input, ['filename' => true, 'mime' => true]);
+        $document = $this->createItem(Document::class, array_diff_key($input, $forced));
+        if ($forced !== []) {
+            $this->assertTrue($DB->update(Document::getTable(), $forced, ['id' => $document->getID()]));
+            $this->assertTrue($document->getFromDB($document->getID()));
+        }
+
+        return $document;
+    }
+
+    /**
      * Delete an item of the given class
      *
      * @param string $itemtype
@@ -393,6 +415,19 @@ class DbTestCase extends GLPITestCase
             fn($id) => $itemtype::getById($id)->fields['name'],
             $ids,
         );
+    }
+
+    /**
+     * @template T of CommonDBTM
+     * @param T $item
+     * @return T
+     */
+    protected function reloadItem(CommonDBTM $item): CommonDBTM
+    {
+        $new = new ($item::class);
+        $new->getFromDB($item->getID());
+
+        return $new;
     }
 
     /**
