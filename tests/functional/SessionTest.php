@@ -1854,6 +1854,21 @@ class SessionTest extends DbTestCase
         $this->assertFalse(\Session::haveRight('_nonexistant_module', READ));
     }
 
+    public function testNestedRightCheckBypass(): void
+    {
+        $this->login();
+
+        \Session::callAsSystem(function () {
+            $this->assertTrue(\Session::isRightChecksDisabled());
+
+            // Dummy nested call, bypass must still be active after it
+            \Session::callAsSystem(fn() => null);
+            $this->assertTrue(\Session::isRightChecksDisabled());
+        });
+
+        $this->assertFalse(\Session::isRightChecksDisabled());
+    }
+
     public function testDropdownMenuIsNotAddedIfUserCantSeeAny(): void
     {
         global $DB;
