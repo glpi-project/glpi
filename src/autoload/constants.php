@@ -1,7 +1,5 @@
 <?php
 
-use Glpi\Application\GitCheckout;
-
 /**
  * ---------------------------------------------------------------------
  *
@@ -34,6 +32,8 @@ use Glpi\Application\GitCheckout;
  *
  * ---------------------------------------------------------------------
  */
+
+use Glpi\Application\GitCheckout;
 
 use function Safe\define;
 use function Safe\hash_file;
