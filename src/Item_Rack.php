@@ -895,7 +895,7 @@ class Item_Rack extends CommonDBRelation
      * @param  string $itemtype  A rackable itemtype
      * @return string           The i html tag
      */
-    private static function getItemIcon($itemtype = "")
+    private static function getItemIcon($itemtype = ""): string
     {
         $icon = "";
         switch ($itemtype) {
