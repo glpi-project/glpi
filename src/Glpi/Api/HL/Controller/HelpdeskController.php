@@ -127,7 +127,7 @@ final class HelpdeskController extends AbstractController
                     'description' => ['type' => Doc\Schema::TYPE_STRING],
                     'illustration' => ['type' => Doc\Schema::TYPE_STRING],
                     'weight' => ['type' => Doc\Schema::TYPE_INTEGER],
-                    'form' => self::getDropdownTypeSchema(Form::class),
+                    'form' => self::getDropdownTypeSchema(class: Form::class, full_schema: 'Form'),
                 ],
             ],
             'HelpdeskTilesInfo' => [
@@ -220,6 +220,30 @@ final class HelpdeskController extends AbstractController
     }
 
     /**
+     * @param string $api_version
+     * @param list<array<string, mixed>> $tiles
+     * @param array<string, mixed> $form_selection
+     * @return list<array<string, mixed>>
+     */
+    private static function loadFullFormsForTiles(string $api_version, array $tiles, array $form_selection): array
+    {
+        $form_ids = [];
+        foreach ($tiles as $tile) {
+            if (isset($tile['form']['id'])) {
+                $form_ids[] = (int) $tile['form']['id'];
+            }
+        }
+        $forms = FormController::getFormsByIdsForGraphQL($api_version, array_values(array_unique($form_ids)), $form_selection);
+        foreach ($tiles as $i => $tile) {
+            // Keep the basic id/name if the form isn't readable through the Form schema
+            if (isset($tile['form']['id'], $forms[$tile['form']['id']])) {
+                $tiles[$i]['form'] = $forms[$tile['form']['id']];
+            }
+        }
+        return $tiles;
+    }
+
+    /**
      * @param mixed $source
      * @param array<string, mixed> $args
      * @param stdClass $context
@@ -231,8 +255,14 @@ final class HelpdeskController extends AbstractController
         if ($context->fullyResolved ?? false) {
             return $source[$info->fieldName];
         }
-        $fields = $info->getFieldSelection();
+        // Depth is enough to reach tiles > form > sections > questions
+        $fields = $info->getFieldSelection(5);
         $tiles_info = self::getHelpdeskTilesInfoForCurrentUser(include_tiles: array_key_exists('tiles', $fields));
+        $form_selection = $fields['tiles']['form'] ?? null;
+        if (isset($tiles_info['tiles']) && is_array($form_selection) && array_diff(array_keys($form_selection), ['id', 'name']) !== []) {
+            // Tiles only include the id and name of their form. Load the full forms as the "form" property links to the Form schema.
+            $tiles_info['tiles'] = self::loadFullFormsForTiles($context->api_version, $tiles_info['tiles'], $form_selection);
+        }
         $context->fullyResolved = true;
         return $tiles_info;
     }
