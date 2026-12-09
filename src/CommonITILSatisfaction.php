@@ -251,7 +251,7 @@ abstract class CommonITILSatisfaction extends CommonDBTM
             // Send notification only if fields related to reply are updated.
             $answer_updates = array_filter(
                 $this->updates,
-                fn($field) => in_array($field, ['satisfaction', 'comment'])
+                fn($field): bool => in_array($field, ['satisfaction', 'comment'])
             );
 
             $item = static::getItemInstance();

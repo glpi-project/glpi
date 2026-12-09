@@ -243,7 +243,7 @@ class QueuedWebhook extends CommonDBChild
 
         $headers = json_decode($queued_webhook->fields['headers'], true);
         // Remove headers with empty values
-        $headers = array_filter($headers, static fn($value) => !empty($value));
+        $headers = array_filter($headers, static fn($value): bool => !empty($value));
         if ($bearer_token !== null) {
             $headers['Authorization'] = 'Bearer ' . $bearer_token;
         }

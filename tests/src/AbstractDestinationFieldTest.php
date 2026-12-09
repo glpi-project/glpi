@@ -127,7 +127,7 @@ abstract class AbstractDestinationFieldTest extends DbTestCase
         $form = getItemByTypeName(Form::class, 'Test form migration for targets');
         $destination = current(array_filter(
             $form->getDestinations(),
-            fn($destination) => $destination->getConcreteDestinationItem() instanceof FormDestinationTicket
+            fn($destination): bool => $destination->getConcreteDestinationItem() instanceof FormDestinationTicket
         ));
 
         $this->assertNotFalse($destination);

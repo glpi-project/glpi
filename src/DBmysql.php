@@ -447,7 +447,7 @@ class DBmysql
             $warnings_string = implode(
                 "\n",
                 array_map(
-                    static fn($warning) => sprintf('%s: %s', $warning['Code'], $warning['Message']),
+                    static fn($warning): string => sprintf('%s: %s', $warning['Code'], $warning['Message']),
                     $sql_warnings
                 )
             );
@@ -1034,7 +1034,7 @@ class DBmysql
 
         $queries = preg_split('/;\s*$/m', $sql_query);
 
-        $queries = array_filter($queries, static fn($query) => \trim($query) !== '');
+        $queries = array_filter($queries, static fn($query): bool => \trim($query) !== '');
 
         return $queries;
     }
@@ -1849,7 +1849,7 @@ class DBmysql
                     new QueryExpression('CONVERT_TZ(' . self::quoteValue('2000-01-01 00:00:00') . ', ' . self::quoteValue('GMT') . ', tz.name) AS ' . self::quoteName('value')),
                 ],
                 'FROM' => new QueryExpression(
-                    '(SELECT ' . implode(' UNION ALL SELECT ', array_map(fn($tz) => self::quoteValue($tz) . ' AS name', $timezones)) . ') AS tz'
+                    '(SELECT ' . implode(' UNION ALL SELECT ', array_map(fn($tz): string => self::quoteValue($tz) . ' AS name', $timezones)) . ') AS tz'
                 ),
                 'HAVING' => [
                     ['NOT' => ['value' => null]],

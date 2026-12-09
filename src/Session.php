@@ -1000,7 +1000,7 @@ class Session
 
             return str_starts_with($dir, 'core_');
         });
-        $core_folders = array_map(static fn($dir) => GLPI_LOCAL_I18N_DIR . "/$dir", $core_folders);
+        $core_folders = array_map(static fn($dir): string => GLPI_LOCAL_I18N_DIR . "/$dir", $core_folders);
         $core_folders = [GLPI_I18N_DIR, ...$core_folders];
 
         foreach ($core_folders as $core_folder) {
@@ -1848,7 +1848,7 @@ class Session
             // Only check data already present in the IDOR token data.
             $checked_data = array_filter(
                 $data,
-                static fn($key) => in_array($key, array_keys($idor_data), true),
+                static fn($key): bool => in_array($key, array_keys($idor_data), true),
                 ARRAY_FILTER_USE_KEY
             );
 

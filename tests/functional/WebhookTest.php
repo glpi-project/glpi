@@ -713,7 +713,7 @@ JSON;
 
         $webhook_errors = array_filter(
             $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? [],
-            static fn(string $msg) => stripos($msg, 'webhook') !== false
+            static fn(string $msg): bool => stripos($msg, 'webhook') !== false
         );
         $this->assertEmpty($webhook_errors);
     }

@@ -98,7 +98,7 @@ enum RequestTypeFieldStrategy: string
             $answers_set->getAnswersByType(
                 QuestionTypeRequestType::class
             ),
-            fn($answer) => is_numeric($answer->getRawAnswer())
+            fn($answer): bool => is_numeric($answer->getRawAnswer())
                 && (int) $answer->getRawAnswer() > 0
         );
 

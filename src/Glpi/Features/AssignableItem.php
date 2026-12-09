@@ -247,7 +247,7 @@ trait AssignableItem
                 if (!is_array($input[$field])) {
                     $input[$field] = [$input[$field]];
                 }
-                $input['_' . $field] = array_filter(array_map('intval', $input[$field] ?? []), static fn($v) => $v > 0);
+                $input['_' . $field] = array_filter(array_map('intval', $input[$field] ?? []), static fn($v): bool => $v > 0);
                 unset($input[$field]);
             }
         }
@@ -316,7 +316,7 @@ trait AssignableItem
             Group_Item::GROUP_TYPE_TECH   => '_groups_id_tech',
         ];
         foreach ($fields as $type => $field) {
-            $existing_for_type = array_column(array_filter($existing_links, static fn($link) => $link['type'] === $type), 'groups_id');
+            $existing_for_type = array_column(array_filter($existing_links, static fn($link): bool => $link['type'] === $type), 'groups_id');
             if (array_key_exists($field, $this->input)) {
                 $new_links = array_diff($this->input[$field], $existing_for_type);
                 $old_links = array_diff($existing_for_type, $this->input[$field]);
@@ -413,7 +413,7 @@ trait AssignableItem
             Group_Item::GROUP_TYPE_TECH   => 'groups_id_tech',
         ];
         foreach ($group_fields as $type => $field) {
-            $this->fields[$field] = array_column(array_filter($existing_links, static fn($link) => $link['type'] === $type), 'groups_id');
+            $this->fields[$field] = array_column(array_filter($existing_links, static fn($link): bool => $link['type'] === $type), 'groups_id');
         }
     }
 

@@ -194,7 +194,7 @@ final class AssetDefinition extends AbstractDefinition
         $capacities = AssetDefinitionManager::getInstance()->getAvailableCapacities();
         usort(
             $capacities,
-            static fn(CapacityInterface $a, CapacityInterface $b) => strnatcasecmp($a->getLabel(), $b->getLabel())
+            static fn(CapacityInterface $a, CapacityInterface $b): int => strnatcasecmp($a->getLabel(), $b->getLabel())
         );
 
         TemplateRenderer::getInstance()->display(
@@ -246,7 +246,7 @@ final class AssetDefinition extends AbstractDefinition
     {
         $all_fields = $this->getAllFields();
         $field_display = $this->getDecodedFieldsField();
-        $field_match = array_filter($field_display, static fn($field) => $field['key'] === $field_key);
+        $field_match = array_filter($field_display, static fn($field): bool => $field['key'] === $field_key);
         $field_options = [];
         if ($field_match !== []) {
             $field_options = reset($field_match)['field_options'] ?? [];
@@ -265,7 +265,7 @@ final class AssetDefinition extends AbstractDefinition
         $options_allowlist = ['required', 'readonly', 'full_width', 'hidden'];
 
         $twig_params = [
-            'options' => array_filter($custom_field->getFieldType()->getOptions(), static fn($option) => in_array($option->getKey(), $options_allowlist, true)),
+            'options' => array_filter($custom_field->getFieldType()->getOptions(), static fn($option): bool => in_array($option->getKey(), $options_allowlist, true)),
             'key' => $field_key,
         ];
 
@@ -335,7 +335,7 @@ TWIG, $twig_params);
             } else {
                 // Add the config key if not present in the input.
                 $capacities = \array_map(
-                    fn(array $capacity_specs) => new Capacity(
+                    fn(array $capacity_specs): Capacity => new Capacity(
                         $capacity_specs['name'],
                         new CapacityConfig($capacity_specs['config'] ?? [])
                     ),
@@ -941,7 +941,7 @@ TWIG, $twig_params);
         $fields_display = $this->getDecodedFieldsField();
         usort(
             $fields_display,
-            static fn($a, $b) => $a['order'] <=> $b['order']
+            static fn($a, $b): int => $a['order'] <=> $b['order']
         );
         return array_column($fields_display, 'key');
     }

@@ -145,7 +145,7 @@ class StoredProgressIndicator extends AbstractProgressIndicator implements JsonS
             'max_steps'            => $this->max_steps,
             'progress_bar_message' => $this->progress_bar_message,
             'messages'             => \array_map(
-                fn(array $message_entry) => ['type' => $message_entry['type']->value, 'message' => $message_entry['message']],
+                fn(array $message_entry): array => ['type' => $message_entry['type']->value, 'message' => $message_entry['message']],
                 $this->messages
             ),
         ];
@@ -166,7 +166,7 @@ class StoredProgressIndicator extends AbstractProgressIndicator implements JsonS
         $instance->progress_bar_message = $progress_data['progress_bar_message'];
 
         $instance->messages = \array_map(
-            fn(array $message_entry) => ['type' => MessageType::from($message_entry['type']), 'message' => $message_entry['message']],
+            fn(array $message_entry): array => ['type' => MessageType::from($message_entry['type']), 'message' => $message_entry['message']],
             $progress_data['messages']
         );
 

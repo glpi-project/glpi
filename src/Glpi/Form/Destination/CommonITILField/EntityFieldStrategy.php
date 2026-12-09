@@ -125,10 +125,10 @@ enum EntityFieldStrategy: string
             $answers_set->getAnswersByType(
                 QuestionTypeItem::class
             ),
-            fn($answer) => $answer->getRawAnswer()['itemtype'] === Entity::class
+            fn($answer): bool => $answer->getRawAnswer()['itemtype'] === Entity::class
                 && array_filter(
                     (array) ($answer->getRawAnswer()['items_ids'] ?? []),
-                    fn($id) => is_numeric($id) && Session::haveAccessToEntity((int) $id)
+                    fn($id): bool => is_numeric($id) && Session::haveAccessToEntity((int) $id)
                 ) !== []
         );
 

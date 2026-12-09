@@ -132,7 +132,7 @@ class Types
                 $discriminator_property = $items['discriminator']['propertyName'] ?? '';
                 $union_config = [
                     'name' => "_{$prefix}_{$name}",
-                    'types' => static fn() => array_map(static fn($t) => self::load($t, $api_version), $type_list),
+                    'types' => static fn(): array => array_map(static fn($t): ?\GraphQL\Type\Definition\Type => self::load($t, $api_version), $type_list),
                     'resolveType' => static function ($value) use ($discriminator_property, $api_version): ?Type {
                         $t = $value;
                         return self::load($t[$discriminator_property], $api_version);
@@ -168,7 +168,7 @@ class Types
             if (isset($property['x-full-schema'])) {
                 $full_schema_name = $property['x-full-schema'];
                 $type_config = [
-                    'type' => static fn() => self::load($full_schema_name, $api_version),
+                    'type' => static fn(): ?\GraphQL\Type\Definition\Type => self::load($full_schema_name, $api_version),
                 ];
             } else {
                 $internal_obj_type = new ObjectType([

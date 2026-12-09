@@ -305,7 +305,7 @@ class FormMigration extends AbstractPluginMigration
 
             $condition_handler = current(array_filter(
                 $condition_handlers,
-                fn(ConditionHandlerInterface $handler) => in_array(
+                fn(ConditionHandlerInterface $handler): bool => in_array(
                     $value_operator,
                     $handler->getSupportedValueOperators()
                 )
@@ -432,7 +432,7 @@ class FormMigration extends AbstractPluginMigration
         array $form_access_rights,
         array $formcreator_raw_form,
     ): JsonFieldInterface {
-        $clean_ids = static fn(array $ids) => array_unique(array_filter($ids, fn(mixed $id) => is_int($id)));
+        $clean_ids = static fn(array $ids): array => array_unique(array_filter($ids, fn(mixed $id): bool => is_int($id)));
 
         return match ($form_access_rights['access_rights']) {
             self::PUBLIC_ACCESS_TYPE => new DirectAccessConfig(
@@ -900,7 +900,7 @@ class FormMigration extends AbstractPluginMigration
                 'default_value'               => $default_value,
                 'extra_data'                  => $extra_data,
                 'uuid'                        => $raw_question['uuid'],
-            ], fn($value) => $value !== null);
+            ], fn($value): bool => $value !== null);
 
             try {
                 $question = $this->importItem(
@@ -1435,7 +1435,7 @@ class FormMigration extends AbstractPluginMigration
             $configurable_fields = (new $destinationClass())->getConfigurableFields();
             $configurable_fields = array_filter(
                 $configurable_fields,
-                fn($field) => $field instanceof ITILActorField
+                fn($field): bool => $field instanceof ITILActorField
             );
 
             foreach ($configurable_fields as $configurable_field) {
@@ -1827,7 +1827,7 @@ class FormMigration extends AbstractPluginMigration
             $condition_handlers = $question_type->getConditionHandlers($config);
             $supported_value_operators = array_filter(
                 array_merge(...array_map(
-                    fn(ConditionHandlerInterface $handler) => $handler->getSupportedValueOperators(),
+                    fn(ConditionHandlerInterface $handler): array => $handler->getSupportedValueOperators(),
                     $condition_handlers
                 )),
                 fn(ValueOperator $operator): bool => $operator->canBeUsedForValidation()

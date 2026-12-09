@@ -38,6 +38,7 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QueryValue;
@@ -63,14 +64,14 @@ if (
     $specificities = $linktype::getSpecificities();
     $specificities = array_filter(
         $specificities,
-        static fn($spec) => ($spec['datatype'] ?? '') !== 'dropdown' && (!isset($spec['nodisplay']) || !$spec['nodisplay'])
+        static fn($spec): bool => ($spec['datatype'] ?? '') !== 'dropdown' && (!isset($spec['nodisplay']) || !$spec['nodisplay'])
     );
 
     if (count($specificities)) {
         $keys = array_keys($specificities);
         $name_field = QueryFunction::concat_ws(
             separator: new QueryValue(' - '),
-            params: array_map(static fn($k) => QueryFunction::ifnull(new QueryIdentifier($k), new QueryValue('')), $keys),
+            params: array_map(static fn($k): QueryExpression => QueryFunction::ifnull(new QueryIdentifier($k), new QueryValue('')), $keys),
             alias: 'name'
         );
         $label_pattern = implode(' - ', array_map(

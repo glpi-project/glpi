@@ -889,7 +889,7 @@ class NotificationTargetTest extends DbTestCase
         $notifications_id = $this->getPasswordForgetNotificationId();
         $profiles_id = getItemByTypeName(Profile::class, 'Observer', true);
         $existing_targets = array_map(
-            static fn(array $row) => ['type' => $row['type'], 'items_id' => $row['items_id']],
+            static fn(array $row): array => ['type' => $row['type'], 'items_id' => $row['items_id']],
             getAllDataFromTable(NotificationTarget::getTable(), ['notifications_id' => $notifications_id])
         );
         assert(count($existing_targets) > 0);
@@ -903,7 +903,7 @@ class NotificationTargetTest extends DbTestCase
             // Same payload as the recipients form: every recipient to keep, as "<type>_<items_id>",
             // since updateTargets() deletes the active ones that are not posted, plus the Observer profile to add.
             '_targets'         => [
-                ...array_map(static fn(array $target) => $target['type'] . '_' . $target['items_id'], array_values($existing_targets)),
+                ...array_map(static fn(array $target): string => $target['type'] . '_' . $target['items_id'], array_values($existing_targets)),
                 Notification::PROFILE_TYPE . '_' . $profiles_id,
             ],
         ];

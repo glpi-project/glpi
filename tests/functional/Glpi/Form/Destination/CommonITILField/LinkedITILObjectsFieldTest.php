@@ -256,7 +256,7 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
                     'link'     => $linktype,
                 ],
             ],
-            array_values(array_map(fn($obj) => [
+            array_values(array_map(fn($obj): array => [
                 'itemtype' => $obj['itemtype'],
                 'items_id' => $obj['items_id'],
                 'link'     => $obj['link'],
@@ -274,7 +274,7 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
                     'link'     => $linktype,
                 ],
             ],
-            array_values(array_map(fn($obj) => [
+            array_values(array_map(fn($obj): array => [
                 'itemtype' => $obj['itemtype'],
                 'items_id' => $obj['items_id'],
                 'link'     => $obj['link'],
@@ -342,7 +342,7 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
         yield 'Specific destinations strategy' => [
             'field_key'     => LinkedITILObjectsField::getKey(),
             'fields_to_set' => [],
-            'field_config'  => fn($migration, $form) => new LinkedITILObjectsFieldConfig([
+            'field_config'  => fn($migration, $form): LinkedITILObjectsFieldConfig => new LinkedITILObjectsFieldConfig([
                 new LinkedITILObjectsFieldStrategyConfig(
                     strategy: LinkedITILObjectsFieldStrategy::SPECIFIC_DESTINATIONS,
                     linktype: CommonITILObject_CommonITILObject::LINK_TO,
@@ -373,7 +373,7 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
         yield 'Specific answers strategy' => [
             'field_key'     => LinkedITILObjectsField::getKey(),
             'fields_to_set' => [],
-            'field_config'  => fn($migration, $form) => new LinkedITILObjectsFieldConfig([
+            'field_config'  => fn($migration, $form): LinkedITILObjectsFieldConfig => new LinkedITILObjectsFieldConfig([
                 new LinkedITILObjectsFieldStrategyConfig(
                     strategy: LinkedITILObjectsFieldStrategy::SPECIFIC_ANSWERS,
                     linktype: CommonITILObject_CommonITILObject::LINK_TO,
@@ -524,7 +524,7 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
 
         $this->assertEquals(
             $expected_linked_objects,
-            array_values(array_map(fn($obj) => [
+            array_values(array_map(fn($obj): array => [
                 'itemtype' => $obj['itemtype'],
                 'items_id' => $obj['items_id'],
                 'link' => $obj['link'],

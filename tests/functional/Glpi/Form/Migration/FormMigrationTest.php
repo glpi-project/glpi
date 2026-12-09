@@ -350,7 +350,7 @@ final class FormMigrationTest extends DbTestCase
 
         $extra_data = new QuestionTypeSelectableExtraDataConfig(array_combine(
             range(1, 7),
-            array_map(fn($i) => "Option $i", range(1, 7))
+            array_map(fn($i): string => "Option $i", range(1, 7))
         ));
         yield 'Checkboxes question type' => [
             [
@@ -480,7 +480,7 @@ final class FormMigrationTest extends DbTestCase
 
         $extra_data = new QuestionTypeDropdownExtraDataConfig(array_combine(
             range(1, 5),
-            array_map(fn($i) => "Option $i", range(1, 5))
+            array_map(fn($i): string => "Option $i", range(1, 5))
         ), true);
         yield 'Dropdown multiple question type' => [
             [
@@ -498,7 +498,7 @@ final class FormMigrationTest extends DbTestCase
 
         $extra_data = new QuestionTypeSelectableExtraDataConfig(array_combine(
             range(1, 4),
-            array_map(fn($i) => "Option $i", range(1, 4))
+            array_map(fn($i): string => "Option $i", range(1, 4))
         ));
         yield 'Radios question type' => [
             [
@@ -1848,7 +1848,7 @@ final class FormMigrationTest extends DbTestCase
         $this->assertEquals(
             $expected_conditions,
             array_map(
-                fn(ConditionData $condition) => [
+                fn(ConditionData $condition): array => [
                     'value_operator' => $condition->getValueOperator(),
                     'value'          => $condition->getValue(),
                     'logic_operator' => $condition->getLogicOperator(),
@@ -2236,7 +2236,7 @@ final class FormMigrationTest extends DbTestCase
         $this->assertEquals(
             $expected_conditions,
             array_map(
-                fn(ConditionData $condition) => [
+                fn(ConditionData $condition): array => [
                     'value_operator' => $condition->getValueOperator(),
                     'value'          => $condition->getValue(),
                     'logic_operator' => $condition->getLogicOperator(),
@@ -2326,7 +2326,7 @@ final class FormMigrationTest extends DbTestCase
                 ],
             ],
             array_map(
-                fn(ConditionData $condition) => [
+                fn(ConditionData $condition): array => [
                     'value_operator' => $condition->getValueOperator(),
                     'value'          => $condition->getValue(),
                     'logic_operator' => $condition->getLogicOperator(),
@@ -2418,7 +2418,7 @@ final class FormMigrationTest extends DbTestCase
                 ],
             ],
             array_map(
-                fn(ConditionData $condition) => [
+                fn(ConditionData $condition): array => [
                     'value_operator' => $condition->getValueOperator(),
                     'value'          => $condition->getValue(),
                     'logic_operator' => $condition->getLogicOperator(),
@@ -2522,7 +2522,7 @@ final class FormMigrationTest extends DbTestCase
                 ],
             ],
             array_map(
-                fn(ConditionData $condition) => [
+                fn(ConditionData $condition): array => [
                     'value_operator' => $condition->getValueOperator(),
                     'value'          => $condition->getValue(),
                     'logic_operator' => $condition->getLogicOperator(),
@@ -2654,7 +2654,7 @@ final class FormMigrationTest extends DbTestCase
         $this->assertEquals(
             $expected_conditions,
             array_map(
-                fn(ConditionData $condition) => [
+                fn(ConditionData $condition): array => [
                     'value_operator' => $condition->getValueOperator(),
                     'value'          => $condition->getValue(),
                     'logic_operator' => $condition->getLogicOperator(),
@@ -2770,7 +2770,7 @@ final class FormMigrationTest extends DbTestCase
         $this->assertTrue($result->hasErrors());
         $errors = array_filter(
             $result->getMessages(),
-            fn($m) => $m['type'] == MessageType::Error
+            fn($m): bool => $m['type'] == MessageType::Error
         );
         $errors = array_column($errors, "message");
         $this->assertContains(
@@ -3063,7 +3063,7 @@ final class FormMigrationTest extends DbTestCase
         $this->assertEquals(
             $expected_conditions,
             array_map(
-                fn(ConditionData $condition) => [
+                fn(ConditionData $condition): array => [
                     'value_operator' => $condition->getValueOperator(),
                     'value'          => $condition->getValue(),
                     'logic_operator' => $condition->getLogicOperator(),
@@ -3105,7 +3105,7 @@ final class FormMigrationTest extends DbTestCase
         $this->assertTrue($result->hasErrors());
         $errors = array_filter(
             $result->getMessages(),
-            fn($m) => $m['type'] == MessageType::Error
+            fn($m): bool => $m['type'] == MessageType::Error
         );
         $errors = array_column($errors, "message");
         $this->assertContains(
@@ -3234,7 +3234,7 @@ final class FormMigrationTest extends DbTestCase
                 ],
             ],
             array_map(
-                fn(ConditionData $condition) => [
+                fn(ConditionData $condition): array => [
                     'value_operator' => $condition->getValueOperator(),
                     'value'          => $condition->getValue(),
                     'logic_operator' => $condition->getLogicOperator(),
@@ -3337,7 +3337,7 @@ final class FormMigrationTest extends DbTestCase
         // Assert: no errors should exist
         $errors = array_filter(
             $result->getMessages(),
-            fn($m) => $m['type'] == MessageType::Error
+            fn($m): bool => $m['type'] == MessageType::Error
         );
         $this->assertEmpty($errors);
     }
@@ -3414,7 +3414,7 @@ final class FormMigrationTest extends DbTestCase
         // Assert: verify a warning message was added for the unsupported value operator
         $warnings = array_filter(
             $result->getMessages(),
-            fn($m) => $m['type'] == MessageType::Warning
+            fn($m): bool => $m['type'] == MessageType::Warning
         );
         $warnings = array_column($warnings, "message");
         $this->assertContains(
@@ -3482,7 +3482,7 @@ final class FormMigrationTest extends DbTestCase
 
         $warnings = array_column(array_filter(
             $result->getMessages(),
-            fn($m) => $m['type'] == MessageType::Warning
+            fn($m): bool => $m['type'] == MessageType::Warning
         ), "message");
         $this->assertContains(
             'A visibility condition used in "Question" "Target question with condition value not matching any option" (Form "Form with a condition value not matching any option") references a value that no longer matches any option. It will be ignored.',
@@ -3589,7 +3589,7 @@ final class FormMigrationTest extends DbTestCase
         $this->assertTrue($result->isFullyProcessed());
         $notices = array_filter(
             $result->getMessages(),
-            fn($m) => $m['type'] == MessageType::Notice
+            fn($m): bool => $m['type'] == MessageType::Notice
         );
         $notices = array_column($notices, "message");
         $this->assertContains(

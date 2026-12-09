@@ -1383,7 +1383,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
         if (!is_array($contracts_id)) {
             $contracts_id = [$contracts_id];
         }
-        $contracts_id = array_filter($contracts_id, static fn($val) => ((int) $val > 0));
+        $contracts_id = array_filter($contracts_id, static fn($val): bool => ((int) $val > 0));
         $ticketcontract = new Ticket_Contract();
         foreach ($contracts_id as $contract_id) {
             $ticketcontract->add([
@@ -6508,7 +6508,7 @@ JAVASCRIPT;
      */
     public function getOlasTTOData(): array
     {
-        return array_values(array_filter($this->getOlasData(), fn(array $ola) => $ola['type'] === SLM::TTO));
+        return array_values(array_filter($this->getOlasData(), fn(array $ola): bool => $ola['type'] === SLM::TTO));
     }
 
     /**
@@ -6516,7 +6516,7 @@ JAVASCRIPT;
      */
     public function getOlasTTRData(): array
     {
-        return array_values(array_filter($this->getOlasData(), fn(array $ola) => $ola['type'] === SLM::TTR));
+        return array_values(array_filter($this->getOlasData(), fn(array $ola): bool => $ola['type'] === SLM::TTR));
     }
 
     /**

@@ -84,7 +84,7 @@ final class GraphQL
                 contextValue: $context,
                 fieldResolver: self::getFieldResolver($api_version),
                 validationRules: self::getValidationRules(),
-            )->setErrorsHandler(fn(array $errors, callable $formatter) => array_map($formatter, $errors));
+            )->setErrorsHandler(fn(array $errors, callable $formatter): array => array_map($formatter, $errors));
 
             Profiler::getInstance()->stop('GraphQL::executeQuery');
         } catch (Throwable $e) {

@@ -94,6 +94,6 @@ class APIRestGetItemTest extends DbTestCase
         $get_item = (new ReflectionClass(APIRest::class))->getMethod('getItem');
         $fields = $get_item->invoke($api, Computer::class, $computer->getID(), ['with_changes' => true, 'get_hateoas' => false]);
 
-        $this->assertSame([$ids['approver']], array_map(static fn($c) => (int) $c['id'], $fields['_changes']));
+        $this->assertSame([$ids['approver']], array_map(static fn($c): int => (int) $c['id'], $fields['_changes']));
     }
 }

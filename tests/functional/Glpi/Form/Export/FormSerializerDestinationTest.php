@@ -146,7 +146,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'TemplateField' => [
             'field_key'        => TemplateField::getKey(),
-            'config_fn'        => fn($created_items) => new TemplateFieldConfig(
+            'config_fn'        => fn($created_items): TemplateFieldConfig => new TemplateFieldConfig(
                 strategy: TemplateFieldStrategy::SPECIFIC_TEMPLATE,
                 specific_template_id: $created_items[0]->getId()
             ),
@@ -162,7 +162,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'ITILCategoryField' => [
             'field_key'        => ITILCategoryField::getKey(),
-            'config_fn'        => fn($created_items) => new ITILCategoryFieldConfig(
+            'config_fn'        => fn($created_items): ITILCategoryFieldConfig => new ITILCategoryFieldConfig(
                 strategy: ITILCategoryFieldStrategy::SPECIFIC_VALUE,
                 specific_itilcategory_id: $created_items[0]->getId()
             ),
@@ -178,7 +178,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'EntityField' => [
             'field_key'        => EntityField::getKey(),
-            'config_fn'        => fn($created_items) => new EntityFieldConfig(
+            'config_fn'        => fn($created_items): EntityFieldConfig => new EntityFieldConfig(
                 strategy: EntityFieldStrategy::SPECIFIC_VALUE,
                 specific_entity_id: $created_items[0]->getId()
             ),
@@ -194,7 +194,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'LocationField' => [
             'field_key'        => LocationField::getKey(),
-            'config_fn'        => fn($created_items) => new LocationFieldConfig(
+            'config_fn'        => fn($created_items): LocationFieldConfig => new LocationFieldConfig(
                 strategy: LocationFieldStrategy::SPECIFIC_VALUE,
                 specific_location_id: $created_items[0]->getId()
             ),
@@ -210,7 +210,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'AssociatedItemsField' => [
             'field_key'        => AssociatedItemsField::getKey(),
-            'config_fn'        => fn($created_items) => new AssociatedItemsFieldConfig(
+            'config_fn'        => fn($created_items): AssociatedItemsFieldConfig => new AssociatedItemsFieldConfig(
                 strategies: [AssociatedItemsFieldStrategy::SPECIFIC_VALUES],
                 specific_associated_items: [
                     \Computer::class => [$created_items[0]->getId()],
@@ -236,7 +236,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'ITILFollowupField' => [
             'field_key'        => ITILFollowupField::getKey(),
-            'config_fn'        => fn($created_items) => new ITILFollowupFieldConfig(
+            'config_fn'        => fn($created_items): ITILFollowupFieldConfig => new ITILFollowupFieldConfig(
                 strategy: ITILFollowupFieldStrategy::SPECIFIC_VALUES,
                 specific_itilfollowuptemplates_ids: [$created_items[0]->getId()]
             ),
@@ -262,7 +262,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'RequestSourceField' => [
             'field_key'        => RequestSourceField::getKey(),
-            'config_fn'        => fn($created_items) => new RequestSourceFieldConfig(
+            'config_fn'        => fn($created_items): RequestSourceFieldConfig => new RequestSourceFieldConfig(
                 strategy: RequestSourceFieldStrategy::SPECIFIC_VALUE,
                 specific_request_source: $created_items[0]->getId()
             ),
@@ -278,7 +278,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'ValidationField' => [
             'field_key'        => ValidationField::getKey(),
-            'config_fn'        => fn($created_items) => new ValidationFieldConfig([
+            'config_fn'        => fn($created_items): ValidationFieldConfig => new ValidationFieldConfig([
                 new ValidationFieldStrategyConfig(
                     strategy: ValidationFieldStrategy::SPECIFIC_ACTORS,
                     specific_actors: [
@@ -319,7 +319,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'ValidationField with specific validation templates' => [
             'field_key'        => ValidationField::getKey(),
-            'config_fn'        => fn($created_items) => new ValidationFieldConfig([
+            'config_fn'        => fn($created_items): ValidationFieldConfig => new ValidationFieldConfig([
                 new ValidationFieldStrategyConfig(
                     strategy: ValidationFieldStrategy::SPECIFIC_VALUES,
                     specific_validationtemplate_ids: [$created_items[0]->getId()],
@@ -345,7 +345,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'ValidationField without validation step' => [
             'field_key'        => ValidationField::getKey(),
-            'config_fn'        => fn($created_items) => new ValidationFieldConfig([
+            'config_fn'        => fn($created_items): ValidationFieldConfig => new ValidationFieldConfig([
                 new ValidationFieldStrategyConfig(
                     strategy: ValidationFieldStrategy::SPECIFIC_VALUES,
                     specific_validationtemplate_ids: [$created_items[0]->getId()],
@@ -364,7 +364,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'ITILTaskField' => [
             'field_key' => ITILTaskField::getKey(),
-            'config_fn' => fn($created_items) => new ITILTaskFieldConfig(
+            'config_fn' => fn($created_items): ITILTaskFieldConfig => new ITILTaskFieldConfig(
                 strategy: ITILTaskFieldStrategy::SPECIFIC_VALUES,
                 specific_itiltasktemplates_ids: [$created_items[0]->getId()]
             ),
@@ -380,7 +380,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'RequesterField' => [
             'field_key' => RequesterField::getKey(),
-            'config_fn' => fn($created_items) => new RequesterFieldConfig(
+            'config_fn' => fn($created_items): RequesterFieldConfig => new RequesterFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_VALUES],
                 specific_itilactors_ids: [
                     getForeignKeyFieldForItemType(\User::class) . '-' . $created_items[0]->getId(),
@@ -425,7 +425,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'ObserverField' => [
             'field_key' => ObserverField::getKey(),
-            'config_fn' => fn($created_items) => new ObserverFieldConfig(
+            'config_fn' => fn($created_items): ObserverFieldConfig => new ObserverFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_VALUES],
                 specific_itilactors_ids: [
                     getForeignKeyFieldForItemType(\User::class) . '-' . $created_items[0]->getId(),
@@ -462,7 +462,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'AssigneeField' => [
             'field_key' => AssigneeField::getKey(),
-            'config_fn' => fn($created_items) => new AssigneeFieldConfig(
+            'config_fn' => fn($created_items): AssigneeFieldConfig => new AssigneeFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_VALUES],
                 specific_itilactors_ids: [
                     getForeignKeyFieldForItemType(\User::class) . '-' . $created_items[0]->getId(),
@@ -499,7 +499,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'SLATTOField' => [
             'field_key' => SLATTOField::getKey(),
-            'config_fn' => fn($created_items) => new SLATTOFieldConfig(
+            'config_fn' => fn($created_items): SLATTOFieldConfig => new SLATTOFieldConfig(
                 strategy: SLMFieldStrategy::SPECIFIC_VALUE,
                 specific_slm_id: $created_items[0]->getId()
             ),
@@ -518,7 +518,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'SLATTRField' => [
             'field_key' => SLATTOField::getKey(),
-            'config_fn' => fn($created_items) => new SLATTRFieldConfig(
+            'config_fn' => fn($created_items): SLATTRFieldConfig => new SLATTRFieldConfig(
                 strategy: SLMFieldStrategy::SPECIFIC_VALUE,
                 specific_slm_id: $created_items[0]->getId()
             ),
@@ -537,7 +537,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'OLATTRField' => [
             'field_key' => OLATTRField::getKey(),
-            'config_fn' => fn($created_items) => new OLATTRFieldConfig(
+            'config_fn' => fn($created_items): OLATTRFieldConfig => new OLATTRFieldConfig(
                 strategy: SLMFieldStrategy::SPECIFIC_VALUE,
                 specific_slm_id: $created_items[0]->getId()
             ),
@@ -557,7 +557,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'OLATTOField' => [
             'field_key' => OLATTOField::getKey(),
-            'config_fn' => fn($created_items) => new OLATTOFieldConfig(
+            'config_fn' => fn($created_items): OLATTOFieldConfig => new OLATTOFieldConfig(
                 strategy: SLMFieldStrategy::SPECIFIC_VALUE,
                 specific_slm_id: $created_items[0]->getId()
             ),
@@ -601,7 +601,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'LinkedITILObjectsField' => [
             'field_key' => LinkedITILObjectsField::getKey(),
-            'config_fn' => fn($created_items) => new LinkedITILObjectsFieldConfig(
+            'config_fn' => fn($created_items): LinkedITILObjectsFieldConfig => new LinkedITILObjectsFieldConfig(
                 strategy_configs: [
                     new LinkedITILObjectsFieldStrategyConfig(
                         strategy: LinkedITILObjectsFieldStrategy::SPECIFIC_VALUES,
@@ -729,7 +729,7 @@ final class FormSerializerDestinationTest extends DbTestCase
     {
         yield 'ITILCategoryField' => [
             'field_key' => ITILCategoryField::getKey(),
-            'config_fn'    => fn($questions) => new ITILCategoryFieldConfig(
+            'config_fn'    => fn($questions): ITILCategoryFieldConfig => new ITILCategoryFieldConfig(
                 strategy: ITILCategoryFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: current($questions)->getId(),
             ),
@@ -745,7 +745,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'EntityField' => [
             'field_key' => EntityField::getKey(),
-            'config_fn'    => fn($questions) => new EntityFieldConfig(
+            'config_fn'    => fn($questions): EntityFieldConfig => new EntityFieldConfig(
                 strategy: EntityFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: current($questions)->getId(),
             ),
@@ -761,7 +761,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'LocationField' => [
             'field_key' => LocationField::getKey(),
-            'config_fn'    => fn($questions) => new LocationFieldConfig(
+            'config_fn'    => fn($questions): LocationFieldConfig => new LocationFieldConfig(
                 strategy: LocationFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: current($questions)->getId(),
             ),
@@ -777,7 +777,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'AssociatedItemsField' => [
             'field_key' => AssociatedItemsField::getKey(),
-            'config_fn'    => fn($questions) => new AssociatedItemsFieldConfig(
+            'config_fn'    => fn($questions): AssociatedItemsFieldConfig => new AssociatedItemsFieldConfig(
                 strategies: [AssociatedItemsFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     current($questions)->getId(),
@@ -800,7 +800,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'ValidationField' => [
             'field_key' => ValidationField::getKey(),
-            'config_fn'    => fn($questions) => new ValidationFieldConfig([
+            'config_fn'    => fn($questions): ValidationFieldConfig => new ValidationFieldConfig([
                 new ValidationFieldStrategyConfig(
                     strategy: ValidationFieldStrategy::SPECIFIC_ANSWERS,
                     specific_question_ids: [
@@ -845,7 +845,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'RequesterField' => [
             'field_key' => RequesterField::getKey(),
-            'config_fn' => fn($questions) => new RequesterFieldConfig(
+            'config_fn' => fn($questions): RequesterFieldConfig => new RequesterFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     current($questions)->getId(),
@@ -868,7 +868,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'ObserverField' => [
             'field_key' => ObserverField::getKey(),
-            'config_fn' => fn($questions) => new ObserverFieldConfig(
+            'config_fn' => fn($questions): ObserverFieldConfig => new ObserverFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     current($questions)->getId(),
@@ -891,7 +891,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'AssigneeField' => [
             'field_key' => AssigneeField::getKey(),
-            'config_fn' => fn($questions) => new AssigneeFieldConfig(
+            'config_fn' => fn($questions): AssigneeFieldConfig => new AssigneeFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     current($questions)->getId(),
@@ -914,7 +914,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'UrgencyField' => [
             'field_key' => UrgencyField::getKey(),
-            'config_fn'    => fn($questions) => new UrgencyFieldConfig(
+            'config_fn'    => fn($questions): UrgencyFieldConfig => new UrgencyFieldConfig(
                 strategy: UrgencyFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: current($questions)->getId(),
             ),
@@ -927,7 +927,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'ImpactField' => [
             'field_key' => ImpactField::getKey(),
-            'config_fn'    => fn($questions) => new ImpactFieldConfig(
+            'config_fn'    => fn($questions): ImpactFieldConfig => new ImpactFieldConfig(
                 strategy: ImpactFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: current($questions)->getId(),
             ),
@@ -940,7 +940,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'RequestTypeField' => [
             'field_key' => RequestTypeField::getKey(),
-            'config_fn'    => fn($questions) => new RequestTypeFieldConfig(
+            'config_fn'    => fn($questions): RequestTypeFieldConfig => new RequestTypeFieldConfig(
                 strategy: RequestTypeFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: current($questions)->getId(),
             ),
@@ -953,7 +953,7 @@ final class FormSerializerDestinationTest extends DbTestCase
 
         yield 'LinkedITILObjectsField' => [
             'field_key' => LinkedITILObjectsField::getKey(),
-            'config_fn'    => fn($questions) => new LinkedITILObjectsFieldConfig(
+            'config_fn'    => fn($questions): LinkedITILObjectsFieldConfig => new LinkedITILObjectsFieldConfig(
                 strategy_configs: [
                     new LinkedITILObjectsFieldStrategyConfig(
                         strategy: LinkedITILObjectsFieldStrategy::SPECIFIC_ANSWERS,
@@ -1049,7 +1049,7 @@ final class FormSerializerDestinationTest extends DbTestCase
     {
         yield 'LinkedITILObjectsField' => [
             'field_key' => LinkedITILObjectsField::getKey(),
-            'config_fn'    => fn($destinations) => new LinkedITILObjectsFieldConfig(
+            'config_fn'    => fn($destinations): LinkedITILObjectsFieldConfig => new LinkedITILObjectsFieldConfig(
                 strategy_configs: [
                     new LinkedITILObjectsFieldStrategyConfig(
                         strategy: LinkedITILObjectsFieldStrategy::SPECIFIC_DESTINATIONS,

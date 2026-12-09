@@ -1323,7 +1323,7 @@ HTML;
         // Added values are listed at the top level, before the items
         $toadd_ids = array_values(array_filter(
             array_column($result['results'], 'id'),
-            static fn($id) => array_key_exists($id, $toadd)
+            static fn($id): bool => array_key_exists($id, $toadd)
         ));
         $this->assertSame($expected_toadd_ids, $toadd_ids);
         if ($expected_toadd_ids !== []) {
@@ -2780,7 +2780,7 @@ HTML;
             '_idor_token' => Session::getNewIDORToken(Ticket::class, $base_post),
         ], false);
         $this->assertNotEmpty($results['results']);
-        $user_result = array_filter($results['results'], static fn($r) => $r['id'] === 'User_' . $user->getID());
+        $user_result = array_filter($results['results'], static fn($r): bool => $r['id'] === 'User_' . $user->getID());
         $this->assertNotEmpty($user_result);
         $this->assertSame(1, (int) reset($user_result)['use_notification']);
 
@@ -2789,7 +2789,7 @@ HTML;
             '_idor_token' => Session::getNewIDORToken(Ticket::class, $base_post),
         ], false);
         $this->assertNotEmpty($results['results']);
-        $user_result = array_filter($results['results'], static fn($r) => $r['id'] === 'User_' . $user->getID());
+        $user_result = array_filter($results['results'], static fn($r): bool => $r['id'] === 'User_' . $user->getID());
         $this->assertNotEmpty($user_result);
         $this->assertSame(0, (int) reset($user_result)['use_notification']);
 
@@ -2805,7 +2805,7 @@ HTML;
             'item'        => ['entities_id' => $notif_entity->getID()],
             '_idor_token' => Session::getNewIDORToken(Ticket::class, $assign_post),
         ], false);
-        $supplier_result = array_filter($results['results'][0]['children'] ?? [], static fn($r) => $r['id'] === 'Supplier_' . $supplier->getID());
+        $supplier_result = array_filter($results['results'][0]['children'] ?? [], static fn($r): bool => $r['id'] === 'Supplier_' . $supplier->getID());
         $this->assertNotEmpty($supplier_result);
         $this->assertSame(1, (int) reset($supplier_result)['use_notification']);
 
@@ -2813,7 +2813,7 @@ HTML;
             'item'        => ['entities_id' => $no_notif_entity->getID()],
             '_idor_token' => Session::getNewIDORToken(Ticket::class, $assign_post),
         ], false);
-        $supplier_result = array_filter($results['results'][0]['children'] ?? [], static fn($r) => $r['id'] === 'Supplier_' . $supplier->getID());
+        $supplier_result = array_filter($results['results'][0]['children'] ?? [], static fn($r): bool => $r['id'] === 'Supplier_' . $supplier->getID());
         $this->assertNotEmpty($supplier_result);
         $this->assertSame(0, (int) reset($supplier_result)['use_notification']);
     }

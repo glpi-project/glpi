@@ -195,11 +195,11 @@ final class ServiceCatalogManager
     ): bool {
         $leaf_providers = array_filter(
             $this->providers,
-            fn($p) => $p instanceof LeafProviderInterface
+            fn($p): bool => $p instanceof LeafProviderInterface
         );
         $composite_providers = array_filter(
             $this->providers,
-            fn($p) => $p instanceof CompositeProviderInterface
+            fn($p): bool => $p instanceof CompositeProviderInterface
         );
         $child_request = $composite->getChildrenItemRequest($item_request);
 

@@ -239,7 +239,7 @@ class KnowbaseController extends AbstractController
                             'table' => KnowbaseItem_Favorite::getTable(),
                             'fkey' => 'id',
                             'field' => KnowbaseItem::getForeignKeyField(),
-                            'condition' => static fn() => ['users_id' => Session::getLoginUserID()],
+                            'condition' => static fn(): array => ['users_id' => Session::getLoginUserID()],
                         ],
                     ],
                 ],
@@ -253,7 +253,7 @@ class KnowbaseController extends AbstractController
                 'type' => Doc\Schema::TYPE_OBJECT,
                 'x-rights-conditions' => [
                     'read' // ensure only articles that are parents to other articles are returned as they are the closest representation to what categories were
-                    => static fn() => [
+                    => static fn(): array => [
                         'INNER JOIN' => [
                             KnowbaseItem_KnowbaseItem::getTable() . ' AS kc' => [
                                 'ON' => [
@@ -294,7 +294,7 @@ class KnowbaseController extends AbstractController
                         'type' => Doc\Schema::TYPE_STRING,
                         'readOnly' => true,
                         'x-mapped-from' => 'id',
-                        'x-mapper' => static fn($v) => '',
+                        'x-mapper' => static fn($v): string => '',
                     ],
                     'entity' => self::getDropdownTypeSchema(class: Entity::class, full_schema: 'Entity'),
                     'is_recursive' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => false],

@@ -7658,9 +7658,9 @@ HTML,
     public static function assignOtherActorWithoutUpdateRightProvider(): iterable
     {
         $actors = [
-            'user'     => fn() => ['_type' => 'user', 'users_id' => getItemByTypeName('User', 'glpi', true)],
-            'group'    => fn() => ['_type' => 'group', 'groups_id' => getItemByTypeName('Group', '_test_group_1', true)],
-            'supplier' => fn() => ['_type' => 'supplier', 'suppliers_id' => getItemByTypeName('Supplier', '_suplier01_name', true)],
+            'user'     => fn(): array => ['_type' => 'user', 'users_id' => getItemByTypeName('User', 'glpi', true)],
+            'group'    => fn(): array => ['_type' => 'group', 'groups_id' => getItemByTypeName('Group', '_test_group_1', true)],
+            'supplier' => fn(): array => ['_type' => 'supplier', 'suppliers_id' => getItemByTypeName('Supplier', '_suplier01_name', true)],
         ];
         foreach ($actors as $type => $actor) {
             yield "$type with own" => [Ticket::READALL + Ticket::OWN, $actor, false];
@@ -7695,10 +7695,10 @@ HTML,
     public static function assignActorInputKeyWithoutUpdateRightProvider(): iterable
     {
         $inputs = [
-            'self user'  => fn() => ['_users_id_assign' => Session::getLoginUserID()],
-            'other user' => fn() => ['_users_id_assign' => getItemByTypeName('User', 'glpi', true)],
-            'group'      => fn() => ['_groups_id_assign' => getItemByTypeName('Group', '_test_group_1', true)],
-            'supplier'   => fn() => ['_suppliers_id_assign' => getItemByTypeName('Supplier', '_suplier01_name', true)],
+            'self user'  => fn(): array => ['_users_id_assign' => Session::getLoginUserID()],
+            'other user' => fn(): array => ['_users_id_assign' => getItemByTypeName('User', 'glpi', true)],
+            'group'      => fn(): array => ['_groups_id_assign' => getItemByTypeName('Group', '_test_group_1', true)],
+            'supplier'   => fn(): array => ['_suppliers_id_assign' => getItemByTypeName('Supplier', '_suplier01_name', true)],
         ];
         foreach ($inputs as $type => $input) {
             yield "$type with own" => [Ticket::READALL + Ticket::OWN, $input, $type === 'self user'];
@@ -8386,7 +8386,7 @@ HTML,
                 array_values(
                     array_filter(
                         $timeline,
-                        fn($entry) => $entry['type'] === ITILFollowup::class
+                        fn($entry): bool => $entry['type'] === ITILFollowup::class
                     )
                 ),
             );
@@ -8397,7 +8397,7 @@ HTML,
                 array_values(
                     array_filter(
                         $timeline,
-                        fn($entry) => $entry['type'] === TicketTask::class
+                        fn($entry): bool => $entry['type'] === TicketTask::class
                     )
                 ),
             );
@@ -8442,7 +8442,7 @@ HTML,
         ]);
 
         $timeline_items = $ticket->getTimelineItems();
-        $reminder_items = array_filter($timeline_items, static fn($entry) => $entry['type'] === ITILReminder::class);
+        $reminder_items = array_filter($timeline_items, static fn($entry): bool => $entry['type'] === ITILReminder::class);
         $this->assertCount(0, $reminder_items);
 
         $DB->insert(ITILReminder::getTable(), [
@@ -8452,7 +8452,7 @@ HTML,
             'content' => 'Test',
         ]);
         $timeline_items = $ticket->getTimelineItems();
-        $reminder_items = array_filter($timeline_items, static fn($entry) => $entry['type'] === ITILReminder::class);
+        $reminder_items = array_filter($timeline_items, static fn($entry): bool => $entry['type'] === ITILReminder::class);
         $this->assertCount(1, $reminder_items);
     }
 
@@ -8510,14 +8510,14 @@ HTML,
         $timeline_items = $ticket->getTimelineItems();
 
         // Ensure that the tasks are ordered by creation date. And, if they have the same creation date, by ID
-        $tasks = array_values(array_filter($timeline_items, static fn($entry) => $entry['type'] === TicketTask::class));
+        $tasks = array_values(array_filter($timeline_items, static fn($entry): bool => $entry['type'] === TicketTask::class));
         // Check tasks are in order of creation date
         $creation_dates = array_map(static fn($entry) => $entry['item']['date_creation'], $tasks);
         $sorted_dates = $creation_dates;
         sort($sorted_dates);
         $this->assertEquals($sorted_dates, $creation_dates);
         // Check tasks with same creation date are ordered by ID
-        $same_date_tasks = array_filter($tasks, static fn($entry) => $entry['item']['date_creation'] === $date);
+        $same_date_tasks = array_filter($tasks, static fn($entry): bool => $entry['item']['date_creation'] === $date);
         $ids = array_map(static fn($entry) => $entry['item']['id'], $same_date_tasks);
         $sorted_ids = $ids;
         sort($sorted_ids, SORT_NUMERIC);
@@ -8525,13 +8525,13 @@ HTML,
 
         // Check reverse timeline order
         $timeline_items = $ticket->getTimelineItems(['sort_by_date_desc' => true]);
-        $tasks = array_values(array_filter($timeline_items, static fn($entry) => $entry['type'] === TicketTask::class));
+        $tasks = array_values(array_filter($timeline_items, static fn($entry): bool => $entry['type'] === TicketTask::class));
         $creation_dates = array_map(static fn($entry) => $entry['item']['date_creation'], $tasks);
         $sorted_dates = $creation_dates;
         sort($sorted_dates);
         $sorted_dates = array_reverse($sorted_dates);
         $this->assertEquals($sorted_dates, $creation_dates);
-        $same_date_tasks = array_filter($tasks, static fn($entry) => $entry['item']['date_creation'] === $date);
+        $same_date_tasks = array_filter($tasks, static fn($entry): bool => $entry['item']['date_creation'] === $date);
         $ids = array_map(static fn($entry) => $entry['item']['id'], $same_date_tasks);
         $sorted_ids = $ids;
         sort($sorted_ids, SORT_NUMERIC);
@@ -8613,7 +8613,7 @@ HTML,
         // Verify documents are in the timeline
         $document_items = array_filter(
             $timeline,
-            static fn($entry) => $entry['type'] === \Document_Item::class
+            static fn($entry): bool => $entry['type'] === \Document_Item::class
         );
         $this->assertCount(3, $document_items);
     }

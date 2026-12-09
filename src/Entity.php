@@ -3263,7 +3263,7 @@ class Entity extends CommonTreeDropdown implements
         $breadcrumbs = implode(
             '<i class="ti ti-caret-right-filled mx-1" aria-hidden="true"></i>',
             array_map(
-                static fn(string $name) => '<span class="text-nowrap">' . htmlescape($name) . '</span>',
+                static fn(string $name): string => '<span class="text-nowrap">' . htmlescape($name) . '</span>',
                 $names
             )
         );
@@ -3310,7 +3310,7 @@ class Entity extends CommonTreeDropdown implements
         $breadcrumbs = implode(
             '<i class="ti ti-caret-right-filled mx-1" aria-hidden="true"></i>',
             array_map(
-                static fn(string $name) => '<span class="text-nowrap text-muted">' . htmlescape($name) . '</span>',
+                static fn(string $name): string => '<span class="text-nowrap text-muted">' . htmlescape($name) . '</span>',
                 $names
             )
         );

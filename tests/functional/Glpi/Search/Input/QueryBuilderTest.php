@@ -415,7 +415,7 @@ class QueryBuilderTest extends GLPITestCase
         // Criteria rows are rendered from the search session data, as done by `Search::manageParams()`
         $_SESSION['glpisearch'][KnowbaseItem::class]['criteria'] = array_filter(
             $criteria,
-            static fn($criterion) => !($criterion['virtual'] ?? false)
+            static fn($criterion): bool => !($criterion['virtual'] ?? false)
         );
 
         ob_start();

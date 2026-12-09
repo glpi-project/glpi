@@ -77,7 +77,7 @@ final class QuestionTagProvider implements TagProviderInterface, TagWithIdValueI
         // by a visibility condition), so they must not be displayed either.
         $answers = array_filter(
             $answers_set->getAnswers(),
-            fn(Answer $answer) => $answer->getQuestionId() === $id
+            fn(Answer $answer): bool => $answer->getQuestionId() === $id
         );
         if ($answers === []) {
             return '';

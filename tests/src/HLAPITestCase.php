@@ -211,7 +211,7 @@ final class HLAPIHelper
             $all_routes = [...$all_routes, ...$this->router->matchAll(new Request($method, $endpoint . '/1'))];
         }
         // Remove default routes
-        $all_routes = array_filter($all_routes, static fn($route) => !($route->getController() === CoreController::class && $route->getMethod()->getShortName() === 'defaultRoute'));
+        $all_routes = array_filter($all_routes, static fn($route): bool => !($route->getController() === CoreController::class && $route->getMethod()->getShortName() === 'defaultRoute'));
         return $all_routes;
     }
 
@@ -221,7 +221,7 @@ final class HLAPIHelper
         $this->test->assertNotNull($doc, 'No documentation found for route ' . $route_path->getRoutePath() . ' with method ' . $method);
 
         $params = $doc->getParameters();
-        $body_params = array_filter($params, static fn($param) => $param->getName() === '_' && $param->getLocation() === 'body');
+        $body_params = array_filter($params, static fn($param): bool => $param->getName() === '_' && $param->getLocation() === 'body');
         if (empty($body_params)) {
             return null;
         }
@@ -247,7 +247,7 @@ final class HLAPIHelper
         $this->test->assertNotNull($doc, 'No documentation found for route ' . $route_path->getRoutePath() . ' with method ' . $method);
 
         $responses = $doc->getResponses();
-        $response = array_filter($responses, static fn($response) => $response->getStatusCode() === $status)[0] ?? null;
+        $response = array_filter($responses, static fn($response): bool => $response->getStatusCode() === $status)[0] ?? null;
         if ($response === null) {
             return null;
         }
@@ -264,14 +264,14 @@ final class HLAPIHelper
         $this->test->assertNotNull($doc, 'No documentation found for route ' . $route_path->getRoutePath() . ' with method GET');
 
         $params = $doc->getParameters();
-        $matches = array_filter($params, static fn($param) => $param->getName() === $parameter && $param->getLocation() === $location);
+        $matches = array_filter($params, static fn($param): bool => $param->getName() === $parameter && $param->getLocation() === $location);
         return !empty($matches);
     }
 
     private function routePathHasMiddleware(RoutePath $route_path, string $middleware_class): bool
     {
         $middlewares = $route_path->getMiddlewares();
-        $matches = array_filter($middlewares, static fn($middleware) => $middleware === $middleware_class);
+        $matches = array_filter($middlewares, static fn($middleware): bool => $middleware === $middleware_class);
         return !empty($matches);
     }
 
@@ -686,7 +686,7 @@ final class HLAPIHelper
 
         /** @var RoutePath[] $routes */
         $routes = [...$this->getRoutesForEndpoint($endpoint)];
-        $search_route = array_filter($routes, static fn($rp) => in_array('GET', $rp->getRouteMethods()))[0] ?? null;
+        $search_route = array_filter($routes, static fn($rp): bool => in_array('GET', $rp->getRouteMethods()))[0] ?? null;
 
         $this->test->assertNotNull($search_route, 'No GET route found for endpoint "' . $endpoint . '"');
         $response_schema = $this->getRoutePathResponseSchema(route_path: $search_route, method: 'GET', attributes: $search_route->getAttributesFromPath($endpoint));

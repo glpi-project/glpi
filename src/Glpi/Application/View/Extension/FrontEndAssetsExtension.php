@@ -337,7 +337,7 @@ class FrontEndAssetsExtension extends AbstractExtension
 
         $plugins_path = \array_combine(
             Plugin::getPlugins(),
-            \array_map(fn(string $plugin_key) => "/plugins/{$plugin_key}", Plugin::getPlugins())
+            \array_map(fn(string $plugin_key): string => "/plugins/{$plugin_key}", Plugin::getPlugins())
         );
 
         $nonce = NonceContext::getServiceInstance()->getNonce();

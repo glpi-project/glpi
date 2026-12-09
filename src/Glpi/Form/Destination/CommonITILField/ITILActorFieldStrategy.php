@@ -324,7 +324,7 @@ enum ITILActorFieldStrategy: string
         // empty trailing answer does not shadow a previous valid one.
         $valid_answers = array_filter(
             $valid_answers,
-            fn($answer) => !empty($this->getActorsForSpecificAnswer(
+            fn($answer): bool => !empty($this->getActorsForSpecificAnswer(
                 $answer->getQuestionId(),
                 $itil_actor_field,
                 $answers_set
@@ -416,7 +416,7 @@ enum ITILActorFieldStrategy: string
             }
 
             // 0 means unset, not an actor with id 0
-            $actors_ids = array_filter($actors_ids, fn($actor_id) => (int) $actor_id > 0);
+            $actors_ids = array_filter($actors_ids, fn($actor_id): bool => (int) $actor_id > 0);
             if ($actors_ids === []) {
                 continue;
             }

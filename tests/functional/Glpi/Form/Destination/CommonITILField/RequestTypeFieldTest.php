@@ -244,7 +244,7 @@ final class RequestTypeFieldTest extends AbstractDestinationFieldTest
                 'type_rule'     => 2, // PluginFormcreatorAbstractItilTarget::REQUESTTYPE_ANSWER
                 'type_question' => 80,
             ],
-            'field_config' => fn($migration, $form) => new RequestTypeFieldConfig(
+            'field_config' => fn($migration, $form): RequestTypeFieldConfig => new RequestTypeFieldConfig(
                 strategy: RequestTypeFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: $migration->getMappedItemTarget(
                     'PluginFormcreatorQuestion',

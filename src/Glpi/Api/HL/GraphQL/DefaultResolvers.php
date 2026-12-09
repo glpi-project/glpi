@@ -434,7 +434,7 @@ class DefaultResolvers
         }
 
         // remove all fields not in the schema (maybe they requested a field from the full schema which they cannot see) and write-only fields from selection
-        $field_selection = array_filter($field_selection, static fn($field_name) => array_key_exists($field_name, $schema['properties']) && !($schema['properties'][$field_name]['writeOnly'] ?? false));
+        $field_selection = array_filter($field_selection, static fn($field_name): bool => array_key_exists($field_name, $schema['properties']) && !($schema['properties'][$field_name]['writeOnly'] ?? false));
 
         // if any selected fields are mapped, ensure their source fields are also selected
         foreach ($field_selection as $field_name) {

@@ -275,9 +275,9 @@ abstract class ItemTranslation extends CommonDBChild
 
         // Filter out handlers with empty values and those that do not have a translation yet
         return array_map(
-            fn(array $handlers) => array_filter(
+            fn(array $handlers): array => array_filter(
                 $handlers,
-                fn(TranslationHandler $handler) => !empty($handler->getValue()) || !empty(self::getForItemKeyAndLanguage(
+                fn(TranslationHandler $handler): bool => !empty($handler->getValue()) || !empty(self::getForItemKeyAndLanguage(
                     $item,
                     $handler->getKey(),
                     $this->fields['language']

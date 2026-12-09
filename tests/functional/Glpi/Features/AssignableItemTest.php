@@ -65,10 +65,10 @@ class AssignableItemTest extends DbTestCase
     public function testClassUsesTrait(string $class): void
     {
         // class_uses() doesn't match traits in parents -> $parent_has_trait() does it.
-        $has_trait = static fn($_class) => in_array(AssignableItem::class, class_uses($_class), true);
+        $has_trait = static fn($_class): bool => in_array(AssignableItem::class, class_uses($_class), true);
         $parent_has_trait = fn($_class) => array_reduce(
             class_parents($_class),
-            static fn($result, $_class) => $result || $has_trait($_class),
+            static fn($result, $_class): bool => $result || $has_trait($_class),
             false,
         );
         $this->assertTrue($has_trait($class) || $parent_has_trait($class));

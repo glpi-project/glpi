@@ -922,7 +922,7 @@ class AssetDefinitionTest extends DbTestCase
         $this->assertEmpty(
             array_filter(
                 array_column($it, 'helpdesk_item_type'),
-                static fn($v) => in_array($definition->getAssetClassName(), json_decode($v ?? '[]'), true)
+                static fn($v): bool => in_array($definition->getAssetClassName(), json_decode($v ?? '[]'), true)
             )
         );
 
@@ -943,7 +943,7 @@ class AssetDefinitionTest extends DbTestCase
             2,
             array_filter(
                 array_column($it, 'helpdesk_item_type'),
-                static fn($v) => in_array($definition->getAssetClassName(), json_decode($v ?? '[]', true), true)
+                static fn($v): bool => in_array($definition->getAssetClassName(), json_decode($v ?? '[]', true), true)
             )
         );
 
@@ -963,7 +963,7 @@ class AssetDefinitionTest extends DbTestCase
             1,
             array_filter(
                 $it,
-                static fn($v) => in_array($definition->getAssetClassName(), json_decode($v['helpdesk_item_type'] ?? '[]', true), true)
+                static fn($v): bool => in_array($definition->getAssetClassName(), json_decode($v['helpdesk_item_type'] ?? '[]', true), true)
             )
         );
     }

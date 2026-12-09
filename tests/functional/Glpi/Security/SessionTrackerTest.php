@@ -658,7 +658,7 @@ class SessionTrackerTest extends DbTestCase
 
         $sessions = array_values(array_filter(
             (new SessionTracker())->getSessions($_SESSION['glpiID']),
-            static fn($session) => $session['type_raw'] === 'api'
+            static fn($session): bool => $session['type_raw'] === 'api'
         ));
         $this->assertCount(1, $sessions);
         $details = $sessions[0]['details'];
@@ -691,7 +691,7 @@ class SessionTrackerTest extends DbTestCase
 
         $sessions = array_values(array_filter(
             (new SessionTracker())->getSessions(users_id: 0, filters: ['status' => 'all']),
-            static fn($session) => $session['type_raw'] === 'api'
+            static fn($session): bool => $session['type_raw'] === 'api'
         ));
         $this->assertCount(1, $sessions);
         $this->assertStringContainsString('Client credentials', $sessions[0]['user']);

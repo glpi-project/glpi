@@ -1891,7 +1891,7 @@ class SLMTest extends DbTestCase
             $this->assertContains($expected_la, array_column($associated_olas, 'olas_id'));
 
             // Check that the target date is correct (+ 2 hours)
-            $associated_ola = array_values(array_filter($associated_olas, fn($io) => $io['olas_id'] == $expected_la))[0];
+            $associated_ola = array_values(array_filter($associated_olas, fn($io): bool => $io['olas_id'] == $expected_la))[0];
             $this->assertEquals('2034-08-16 15:00:00', $associated_ola['due_time']); // tmp remettre
         }
 
@@ -2306,7 +2306,7 @@ class SLMTest extends DbTestCase
 
         // -- assert : levels should be in olalevels_tickets
         $levels_todo = (new OlaLevel_Ticket())->find(['tickets_id' => $ticket->getID()]);
-        $map_level_to_olalevels_id = fn(array $levels) => array_map(fn($l) => $l['olalevels_id'], $levels);
+        $map_level_to_olalevels_id = fn(array $levels): array => array_map(fn($l) => $l['olalevels_id'], $levels);
         $this->assertEqualsCanonicalizing(
             array_values($levels),
             array_values($map_level_to_olalevels_id($levels_todo))

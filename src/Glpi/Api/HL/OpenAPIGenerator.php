@@ -659,7 +659,7 @@ EOT;
         ];
 
         // If there is a parameter with the location of body and name of "_", it should be an object that represents the entire request body (or at least the base schema of it)
-        $request_body_param = array_filter($request_params, static fn(Doc\Parameter $param) => $param->getName() === '_');
+        $request_body_param = array_filter($request_params, static fn(Doc\Parameter $param): bool => $param->getName() === '_');
         if (count($request_body_param) > 0) {
             $request_body_param = array_values($request_body_param)[0];
             if ($request_body_param->getSchema() instanceof Doc\SchemaReference) {

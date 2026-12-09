@@ -385,12 +385,12 @@ class SetupControllerTest extends HLAPITestCase
         $request = new Request('PATCH', '/Setup/Config/core/smtp_passwd');
         $request->setParameter('value', 'newtest');
         $this->api->call($request, function ($call) {
-            $call->response->status(static fn($status) => $status === 204);
+            $call->response->status(static fn($status): bool => $status === 204);
         });
 
         // Can delete a config value
         $this->api->call(new Request('DELETE', '/Setup/Config/core/priority_1'), function ($call) {
-            $call->response->status(static fn($status) => $status === 204);
+            $call->response->status(static fn($status): bool => $status === 204);
         });
         $this->api->call(new Request('GET', '/Setup/Config/core/priority_1'), function ($call) {
             $call->response->isNotFoundError();
@@ -398,7 +398,7 @@ class SetupControllerTest extends HLAPITestCase
 
         // Can delete an undisclosable config value
         $this->api->call(new Request('DELETE', '/Setup/Config/core/smtp_passwd'), function ($call) {
-            $call->response->status(static fn($status) => $status === 204);
+            $call->response->status(static fn($status): bool => $status === 204);
         });
 
         // Can get a config value using GraphQL

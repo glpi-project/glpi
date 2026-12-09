@@ -75,11 +75,11 @@ abstract class ITILActorField extends AbstractConfigField implements Destination
     {
         $question_type = array_filter(
             $this->getAllowedQuestionType(),
-            fn(AbstractQuestionType $type) => $type instanceof AbstractQuestionTypeActors
+            fn(AbstractQuestionType $type): bool => $type instanceof AbstractQuestionTypeActors
         );
 
         return array_merge(...array_map(
-            fn(AbstractQuestionTypeActors $type) => $type->getAllowedActorTypes(),
+            fn(AbstractQuestionTypeActors $type): array => $type->getAllowedActorTypes(),
             $question_type
         ));
     }

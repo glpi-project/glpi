@@ -1693,7 +1693,7 @@ EOT,
             'x-itemtype' => PlanningRecall::class,
             'type' => Doc\Schema::TYPE_OBJECT,
             'x-rights-conditions' => [ // Object-level extra permissions
-                'read' => static fn() => [
+                'read' => static fn(): array => [
                     'WHERE' => ['users_id' => Session::getLoginUserID()],
                 ],
             ],
@@ -2499,7 +2499,7 @@ EOT,
         $role_id = self::getRoleName($request->getAttribute('role'));
 
         $team = self::getCleanTeam($item, $this->getAPIVersion($request));
-        $team = array_filter($team, static fn($v) => $v['role'] === $role_id, ARRAY_FILTER_USE_BOTH);
+        $team = array_filter($team, static fn($v): bool => $v['role'] === $role_id, ARRAY_FILTER_USE_BOTH);
         return new JSONResponse($team);
     }
 

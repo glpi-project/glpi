@@ -84,7 +84,7 @@ final class CursorPagination
      */
     public static function decodeCursorToken(string $token): array
     {
-        $fn_invalid = static fn(string $reason) => new APIException(
+        $fn_invalid = static fn(string $reason): APIException => new APIException(
             message: 'Invalid cursor token: ' . $reason,
             user_message: 'Invalid cursor token: ' . $reason,
             code: 400,

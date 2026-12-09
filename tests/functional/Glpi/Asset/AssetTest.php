@@ -164,7 +164,7 @@ class AssetTest extends DbTestCase
     public function testSearchOptionsUnicity(string $inventory_mainasset): void
     {
         $capacities = array_map(
-            fn(CapacityInterface $capacity) => new Capacity(
+            fn(CapacityInterface $capacity): Capacity => new Capacity(
                 name: $capacity::class,
                 config: $capacity instanceof IsInventoriableCapacity
                     ? new CapacityConfig(['inventory_mainasset' => $inventory_mainasset])

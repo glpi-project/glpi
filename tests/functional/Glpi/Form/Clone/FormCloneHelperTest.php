@@ -894,11 +894,11 @@ final class FormCloneHelperTest extends DbTestCase
                 Entity::class
             ),
             'destination_config_key' => EntityField::getKey(),
-            'get_destination_config_value' => fn(int $question_id) => new EntityFieldConfig(
+            'get_destination_config_value' => fn(int $question_id): EntityFieldConfig => new EntityFieldConfig(
                 strategy: EntityFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: $question_id,
             ),
-            'get_assert_value' => fn(EntityFieldConfig $config) => $config->getSpecificQuestionId(),
+            'get_assert_value' => fn(EntityFieldConfig $config): ?int => $config->getSpecificQuestionId(),
         ];
 
         yield [
@@ -907,11 +907,11 @@ final class FormCloneHelperTest extends DbTestCase
                 ITILCategory::class
             ),
             'destination_config_key' => ITILCategoryField::getKey(),
-            'get_destination_config_value' => fn(int $question_id) => new ITILCategoryFieldConfig(
+            'get_destination_config_value' => fn(int $question_id): ITILCategoryFieldConfig => new ITILCategoryFieldConfig(
                 strategy: ITILCategoryFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: $question_id,
             ),
-            'get_assert_value' => fn(ITILCategoryFieldConfig $config) => $config->getSpecificQuestionId(),
+            'get_assert_value' => fn(ITILCategoryFieldConfig $config): ?int => $config->getSpecificQuestionId(),
         ];
 
         yield [
@@ -920,11 +920,11 @@ final class FormCloneHelperTest extends DbTestCase
                 Location::class
             ),
             'destination_config_key' => LocationField::getKey(),
-            'get_destination_config_value' => fn(int $question_id) => new LocationFieldConfig(
+            'get_destination_config_value' => fn(int $question_id): LocationFieldConfig => new LocationFieldConfig(
                 strategy: LocationFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: $question_id,
             ),
-            'get_assert_value' => fn(LocationFieldConfig $config) => $config->getSpecificQuestionId(),
+            'get_assert_value' => fn(LocationFieldConfig $config): ?int => $config->getSpecificQuestionId(),
         ];
 
         yield [
@@ -933,22 +933,22 @@ final class FormCloneHelperTest extends DbTestCase
                 RequestType::class
             ),
             'destination_config_key' => RequestTypeField::getKey(),
-            'get_destination_config_value' => fn(int $question_id) => new RequestTypeFieldConfig(
+            'get_destination_config_value' => fn(int $question_id): RequestTypeFieldConfig => new RequestTypeFieldConfig(
                 strategy: RequestTypeFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: $question_id,
             ),
-            'get_assert_value' => fn(RequestTypeFieldConfig $config) => $config->getSpecificQuestionId(),
+            'get_assert_value' => fn(RequestTypeFieldConfig $config): ?int => $config->getSpecificQuestionId(),
         ];
 
         yield [
             'question_type' => QuestionTypeUrgency::class,
             'question_extra_data' => null,
             'destination_config_key' => UrgencyField::getKey(),
-            'get_destination_config_value' => fn(int $question_id) => new UrgencyFieldConfig(
+            'get_destination_config_value' => fn(int $question_id): UrgencyFieldConfig => new UrgencyFieldConfig(
                 strategy: UrgencyFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: $question_id,
             ),
-            'get_assert_value' => fn(UrgencyFieldConfig $config) => $config->getSpecificQuestionId(),
+            'get_assert_value' => fn(UrgencyFieldConfig $config): ?int => $config->getSpecificQuestionId(),
         ];
     }
 
@@ -1016,18 +1016,18 @@ final class FormCloneHelperTest extends DbTestCase
                 Computer::class
             ),
             'destination_config_key' => AssociatedItemsField::getKey(),
-            'get_destination_config_value' => fn(int $question_id) => new AssociatedItemsFieldConfig(
+            'get_destination_config_value' => fn(int $question_id): AssociatedItemsFieldConfig => new AssociatedItemsFieldConfig(
                 strategies: [AssociatedItemsFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [$question_id],
             ),
-            'get_assert_value' => fn(AssociatedItemsFieldConfig $config) => $config->getSpecificQuestionIds(),
+            'get_assert_value' => fn(AssociatedItemsFieldConfig $config): array => $config->getSpecificQuestionIds(),
         ];
 
         yield [
             'question_type' => QuestionTypeRequester::class,
             'question_extra_data' => new QuestionTypeActorsExtraDataConfig(),
             'destination_config_key' => RequesterField::getKey(),
-            'get_destination_config_value' => fn(int $question_id) => new RequesterFieldConfig(
+            'get_destination_config_value' => fn(int $question_id): RequesterFieldConfig => new RequesterFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [$question_id],
             ),
@@ -1038,7 +1038,7 @@ final class FormCloneHelperTest extends DbTestCase
             'question_type' => QuestionTypeObserver::class,
             'question_extra_data' => new QuestionTypeActorsExtraDataConfig(),
             'destination_config_key' => ObserverField::getKey(),
-            'get_destination_config_value' => fn(int $question_id) => new ObserverFieldConfig(
+            'get_destination_config_value' => fn(int $question_id): ObserverFieldConfig => new ObserverFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [$question_id],
             ),
@@ -1049,7 +1049,7 @@ final class FormCloneHelperTest extends DbTestCase
             'question_type' => QuestionTypeAssignee::class,
             'question_extra_data' => new QuestionTypeActorsExtraDataConfig(),
             'destination_config_key' => AssigneeField::getKey(),
-            'get_destination_config_value' => fn(int $question_id) => new AssigneeFieldConfig(
+            'get_destination_config_value' => fn(int $question_id): AssigneeFieldConfig => new AssigneeFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [$question_id],
             ),
@@ -1062,7 +1062,7 @@ final class FormCloneHelperTest extends DbTestCase
                 Ticket::class,
             ),
             'destination_config_key' => LinkedITILObjectsField::getKey(),
-            'get_destination_config_value' => fn(int $question_id) => new LinkedITILObjectsFieldConfig(
+            'get_destination_config_value' => fn(int $question_id): LinkedITILObjectsFieldConfig => new LinkedITILObjectsFieldConfig(
                 [
                     new LinkedITILObjectsFieldStrategyConfig(
                         strategy: LinkedITILObjectsFieldStrategy::SPECIFIC_ANSWERS,

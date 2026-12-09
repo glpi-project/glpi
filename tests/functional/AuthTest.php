@@ -500,7 +500,7 @@ class AuthTest extends DbTestCase
         $this->assertNotEmpty(
             array_filter(
                 $events,
-                static fn($event) => str_starts_with($event['message'], "{$username} log in from IP ")
+                static fn($event): bool => str_starts_with($event['message'], "{$username} log in from IP ")
             ),
             "Event log must contain the resolved login name '{$username}', not an empty string"
         );

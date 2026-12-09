@@ -100,7 +100,7 @@ final class FormAccessControlManager
         $access_controls = $this->getActiveAccessControlsForForm($form);
         return array_reduce(
             $access_controls,
-            fn($acc, $control) => $acc || $control->getStrategy()->allowUnauthenticated($control->getConfig()),
+            fn($acc, $control): bool => $acc || $control->getStrategy()->allowUnauthenticated($control->getConfig()),
             false
         );
     }
@@ -288,7 +288,7 @@ final class FormAccessControlManager
 
         return array_filter(
             $this->getPossibleAccessControlsStrategies(),
-            fn(ControlTypeInterface $strategy) => !in_array(
+            fn(ControlTypeInterface $strategy): bool => !in_array(
                 $strategy::class,
                 $defined_strategies_classes
             )

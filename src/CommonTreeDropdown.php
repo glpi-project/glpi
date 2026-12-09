@@ -528,7 +528,7 @@ abstract class CommonTreeDropdown extends CommonDropdown
 
         $ID            = $this->getID();
         $this->check($ID, READ);
-        $fields = array_filter($this->getAdditionalFields(), static fn($field) => isset($field['list']) && $field['list']);
+        $fields = array_filter($this->getAdditionalFields(), static fn($field): bool => isset($field['list']) && $field['list']);
         $entity_assign = $this->isEntityAssign();
 
         // Minimal form for quick input.

@@ -90,7 +90,7 @@ class HelpdeskTranslationTest extends DbTestCase
         $tile_id = array_key_first((new GlpiPageTile())->find(['title' => 'Test Tile']));
 
         $translations = array_map(
-            fn(HelpdeskTranslation $translation) => sprintf(
+            fn(HelpdeskTranslation $translation): string => sprintf(
                 '%s_%d_%s_%s',
                 $translation->fields['itemtype'],
                 $translation->fields['items_id'],

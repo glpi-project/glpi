@@ -98,7 +98,7 @@ class ReportControllerTest extends HLAPITestCase
         foreach ($itil_types as $itil_type) {
             $this->api->call(new Request('GET', "/Assistance/Stat/$itil_type/Characteristics"), function ($call) {
                 $call->response
-                    ->status(fn($status) => $status === 400)
+                    ->status(fn($status): bool => $status === 400)
                     ->jsonContent(fn($content) => $this->assertEquals([
                         'status' => 'ERROR_INVALID_PARAMETER',
                         'title' => 'One or more parameters are invalid',
@@ -141,7 +141,7 @@ class ReportControllerTest extends HLAPITestCase
         foreach ($itil_types as $itil_type) {
             $this->api->call(new Request('GET', "/Assistance/Stat/$itil_type/AssetCharacteristics"), function ($call) {
                 $call->response
-                    ->status(fn($status) => $status === 400)
+                    ->status(fn($status): bool => $status === 400)
                     ->jsonContent(fn($content) => $this->assertEquals([
                         'status' => 'ERROR_INVALID_PARAMETER',
                         'title' => 'One or more parameters are invalid',

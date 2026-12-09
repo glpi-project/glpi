@@ -754,7 +754,7 @@ final class RequesterFieldTest extends AbstractActorFieldTest
                     'actor_value' => 0,
                 ],
             ],
-            'field_config' => fn($migration, $form) => (new RequesterField())->getDefaultConfig($form),
+            'field_config' => fn($migration, $form): RequesterFieldConfig => (new RequesterField())->getDefaultConfig($form),
         ];
 
         yield 'Specific person' => [
@@ -791,7 +791,7 @@ final class RequesterFieldTest extends AbstractActorFieldTest
                     'actor_value' => 75,
                 ],
             ],
-            'field_config' => fn($migration, $form) => new RequesterFieldConfig(
+            'field_config' => fn($migration, $form): RequesterFieldConfig => new RequesterFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     $migration->getMappedItemTarget('PluginFormcreatorQuestion', 75)['items_id']
@@ -834,7 +834,7 @@ final class RequesterFieldTest extends AbstractActorFieldTest
                     'actor_value' => 76,
                 ],
             ],
-            'field_config' => fn($migration, $form) => new RequesterFieldConfig(
+            'field_config' => fn($migration, $form): RequesterFieldConfig => new RequesterFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     $migration->getMappedItemTarget('PluginFormcreatorQuestion', 76)['items_id']
@@ -852,7 +852,7 @@ final class RequesterFieldTest extends AbstractActorFieldTest
                     'actor_value' => 77,
                 ],
             ],
-            'field_config' => fn($migration, $form) => new RequesterFieldConfig(
+            'field_config' => fn($migration, $form): RequesterFieldConfig => new RequesterFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     $migration->getMappedItemTarget('PluginFormcreatorQuestion', 77)['items_id']
@@ -902,7 +902,7 @@ final class RequesterFieldTest extends AbstractActorFieldTest
                     'actor_value' => 74, // Computer question
                 ],
             ],
-            'field_config' => fn($migration, $form) => new RequesterFieldConfig(
+            'field_config' => fn($migration, $form): RequesterFieldConfig => new RequesterFieldConfig(
                 strategies: [ITILActorFieldStrategy::GROUP_FROM_OBJECT_ANSWER],
                 specific_question_ids: [
                     $migration->getMappedItemTarget('PluginFormcreatorQuestion', 74)['items_id']
@@ -920,7 +920,7 @@ final class RequesterFieldTest extends AbstractActorFieldTest
                     'actor_value' => 74, // Computer question
                 ],
             ],
-            'field_config' => fn($migration, $form) => new RequesterFieldConfig(
+            'field_config' => fn($migration, $form): RequesterFieldConfig => new RequesterFieldConfig(
                 strategies: [ITILActorFieldStrategy::TECH_GROUP_FROM_OBJECT_ANSWER],
                 specific_question_ids: [
                     $migration->getMappedItemTarget('PluginFormcreatorQuestion', 74)['items_id']
@@ -938,7 +938,7 @@ final class RequesterFieldTest extends AbstractActorFieldTest
                     'actor_value' => 0,
                 ],
             ],
-            'field_config' => fn($migration, $form) => (new RequesterField())->getDefaultConfig($form),
+            'field_config' => fn($migration, $form): RequesterFieldConfig => (new RequesterField())->getDefaultConfig($form),
         ];
     }
 

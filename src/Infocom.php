@@ -727,8 +727,8 @@ class Infocom extends CommonDBChild
 
         foreach ($items_infos as $entity => $items) {
             // We will ignore items that have been deleted but aren't expired, in case they are restored before the warranty expires
-            $not_deleted_items = array_filter($items, static fn($item) => $item['is_deleted'] === 0);
-            $deleted_expired_items = array_filter($items, static fn($item) => $item['is_deleted'] === 1 && $item['warrantyexpiration'] < Session::getCurrentTime());
+            $not_deleted_items = array_filter($items, static fn($item): bool => $item['is_deleted'] === 0);
+            $deleted_expired_items = array_filter($items, static fn($item): bool => $item['is_deleted'] === 1 && $item['warrantyexpiration'] < Session::getCurrentTime());
             if (
                 count($not_deleted_items) > 0
                 && NotificationEvent::raiseEvent("alert", new self(), [

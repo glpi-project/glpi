@@ -51,6 +51,7 @@ use Glpi\Error\ErrorHandler;
 use Glpi\Event;
 use Glpi\Features\Clonable;
 use Glpi\Http\Request;
+use Glpi\Http\Response;
 use Glpi\Search\FilterableInterface;
 use Glpi\Search\FilterableTrait;
 use Glpi\Toolbox\HttpClient;
@@ -392,7 +393,7 @@ class Webhook extends CommonDBTM implements FilterableInterface
                 ],
                 CustomAssetController::class => [
                     'main' => array_map(
-                        static fn($c) => AssetDefinition::getCustomObjectNamespace() . '\\' . $c . AssetDefinition::getCustomObjectClassSuffix(),
+                        static fn($c): string => AssetDefinition::getCustomObjectNamespace() . '\\' . $c . AssetDefinition::getCustomObjectClassSuffix(),
                         CustomAssetController::getCustomAssetTypes()
                     ),
                 ],
@@ -738,7 +739,7 @@ class Webhook extends CommonDBTM implements FilterableInterface
         }
         // Fetch the parent like the item itself (see getAPIResponse()), so the payload does not depend
         // on the rights of the user who triggered the event, and ignore it if it cannot be retrieved.
-        $parent_result = Session::callAsSystem(static fn() => ResourceAccessor::getOneBySchema($parent_schema, [
+        $parent_result = Session::callAsSystem(static fn(): Response => ResourceAccessor::getOneBySchema($parent_schema, [
             'itemtype' => $parent_itemtype,
             'id' => $parent_id,
         ], []));

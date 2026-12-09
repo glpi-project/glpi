@@ -157,13 +157,13 @@ class TestUpdatedDataCommand extends Command
     private function hasSameConfigurationEntries(DBmysql $fresh_db, DBmysql $updated_db, OutputInterface $output): bool
     {
         $fresh_config_entries = \array_map(
-            fn(array $row) => $row['context'] . ':' . $row['name'],
+            fn(array $row): string => $row['context'] . ':' . $row['name'],
             \iterator_to_array($fresh_db->request(['FROM' => 'glpi_configs']))
         );
         \sort($fresh_config_entries);
 
         $updated_config_entries = \array_map(
-            fn(array $row) => $row['context'] . ':' . $row['name'],
+            fn(array $row): string => $row['context'] . ':' . $row['name'],
             \iterator_to_array($updated_db->request(['FROM' => 'glpi_configs']))
         );
         \sort($updated_config_entries);

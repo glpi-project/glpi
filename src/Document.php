@@ -1904,6 +1904,6 @@ class Document extends CommonDBTM implements TreeBrowseInterface
     private function filterFields(array $input): array
     {
         $blacklisted = ['filename', 'mime', 'filepath', 'sha1sum'];
-        return array_filter($input, static fn($v, $k) => !in_array($k, $blacklisted), ARRAY_FILTER_USE_BOTH);
+        return array_filter($input, static fn($v, $k): bool => !in_array($k, $blacklisted), ARRAY_FILTER_USE_BOTH);
     }
 }

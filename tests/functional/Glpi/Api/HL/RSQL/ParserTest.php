@@ -265,7 +265,7 @@ class ParserTest extends GLPITestCase
                 'mapped' => [
                     'type' => 'string',
                     'x-mapped-from' => 'id',
-                    'x-mapper' => static fn() => 'mapped',
+                    'x-mapper' => static fn(): string => 'mapped',
                 ],
             ],
         ]);

@@ -431,7 +431,7 @@ final class SLATTRFieldTest extends AbstractDestinationFieldTest
                     ]
                 )->getID(),
             ],
-            'field_config' => fn($migration, $form) => new SLATTRFieldConfig(
+            'field_config' => fn($migration, $form): SLATTRFieldConfig => new SLATTRFieldConfig(
                 strategy: SLMFieldStrategy::SPECIFIC_VALUE,
                 specific_slm_id: getItemByTypeName(SLA::class, '_test_sla_ttr', true)
             ),
@@ -443,7 +443,7 @@ final class SLATTRFieldTest extends AbstractDestinationFieldTest
                 'due_date_rule'     => 2, // PluginFormcreatorAbstractItilTarget::DUE_DATE_RULE_ANSWER
                 'due_date_question' => 85, // Corresponds to 'Date question'
             ],
-            'field_config' => fn($migration, $form) => new SLATTRFieldConfig(
+            'field_config' => fn($migration, $form): SLATTRFieldConfig => new SLATTRFieldConfig(
                 strategy: SLMFieldStrategy::SPECIFIC_DATE_ANSWER,
                 question_id: $migration->getMappedItemTarget('PluginFormcreatorQuestion', 85)['items_id']
                     ?? throw new \Exception("Question not found"),
@@ -472,7 +472,7 @@ final class SLATTRFieldTest extends AbstractDestinationFieldTest
                 'due_date_value'    => 5,
                 'due_date_period'   => 3, // PluginFormcreatorAbstractItilTarget::DUE_DATE_PERIOD_DAY
             ],
-            'field_config' => fn($migration, $form) => new SLATTRFieldConfig(
+            'field_config' => fn($migration, $form): SLATTRFieldConfig => new SLATTRFieldConfig(
                 strategy: SLMFieldStrategy::COMPUTED_DATE_FROM_SPECIFIC_DATE_ANSWER,
                 question_id: $migration->getMappedItemTarget('PluginFormcreatorQuestion', 85)['items_id']
                     ?? throw new \Exception("Question not found"),

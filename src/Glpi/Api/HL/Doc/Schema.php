@@ -536,7 +536,7 @@ class Schema implements ArrayAccess
             $cv = &$current;
 
             if (is_array($cv)) {
-                $cv = array_map(static fn($v) => self::castScalarProperty($v, $sv), $cv);
+                $cv = array_map(static fn($v): mixed => self::castScalarProperty($v, $sv), $cv);
             } else {
                 $cv = self::castScalarProperty($cv, $sv);
             }

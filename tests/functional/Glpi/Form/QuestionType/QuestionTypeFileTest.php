@@ -53,7 +53,7 @@ final class QuestionTypeFileTest extends DbTestCase
 
         $questions = array_filter(
             $form->getQuestions(),
-            fn($question) => $question->fields['name'] === "File"
+            fn($question): bool => $question->fields['name'] === "File"
         );
 
         $question = array_pop($questions);

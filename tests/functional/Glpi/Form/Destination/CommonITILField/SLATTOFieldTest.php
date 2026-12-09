@@ -349,7 +349,7 @@ final class SLATTOFieldTest extends AbstractDestinationFieldTest
                     ]
                 )->getID(),
             ],
-            'field_config' => fn($migration, $form) => new SLATTOFieldConfig(
+            'field_config' => fn($migration, $form): SLATTOFieldConfig => new SLATTOFieldConfig(
                 strategy: SLMFieldStrategy::SPECIFIC_VALUE,
                 specific_slm_id: getItemByTypeName(SLA::class, '_test_sla_tto', true)
             ),

@@ -790,7 +790,7 @@ class MassiveAction
 
         // Remove icons and unescape text for outputs that doesn't expect html
         if ($items_id === null || isAPI()) {
-            $actions = array_map(fn($action) => htmlspecialchars_decode(strip_tags($action)), $actions);
+            $actions = array_map(fn($action): string => htmlspecialchars_decode(strip_tags($action)), $actions);
         }
 
         return $actions;
@@ -990,7 +990,7 @@ class MassiveAction
 
                     echo "</tr><tr>";
                     // Remove empty option groups
-                    $options = array_filter($options, static fn($v) => !is_array($v) || count($v) > 0); // @phpstan-ignore function.alreadyNarrowedType (phpstan thinks there are no empty options groups but it is probably safer to keep this check in case the code evolve and it become possible)
+                    $options = array_filter($options, static fn($v): bool => !is_array($v) || count($v) > 0); // @phpstan-ignore function.alreadyNarrowedType (phpstan thinks there are no empty options groups but it is probably safer to keep this check in case the code evolve and it become possible)
                     if ($choose_field) {
                         echo "<td>";
                         $field_rand = Dropdown::showFromArray(

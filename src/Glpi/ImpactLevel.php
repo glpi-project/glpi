@@ -54,7 +54,7 @@ enum ImpactLevel: int
                 array_map(fn($case) => $case->value, self::cases()),
                 array_map(fn($case) => \CommonITILObject::getImpactName($case->value), self::cases()),
             ),
-            fn($key) => (($CFG_GLPI['impact_mask'] & (1 << $key)) > 0),
+            fn($key): bool => (($CFG_GLPI['impact_mask'] & (1 << $key)) > 0),
             ARRAY_FILTER_USE_KEY
         );
     }

@@ -279,7 +279,7 @@ final class UrgencyFieldTest extends AbstractDestinationFieldTest
                 'urgency_rule'     => 3, // PluginFormcreatorAbstractItilTarget::URGENCY_RULE_ANSWER
                 'urgency_question' => 79,
             ],
-            'field_config' => fn($migration, $form) => new UrgencyFieldConfig(
+            'field_config' => fn($migration, $form): UrgencyFieldConfig => new UrgencyFieldConfig(
                 strategy: UrgencyFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: $migration->getMappedItemTarget(
                     'PluginFormcreatorQuestion',

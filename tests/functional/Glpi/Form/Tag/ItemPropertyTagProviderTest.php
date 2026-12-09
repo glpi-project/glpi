@@ -315,7 +315,7 @@ final class ItemPropertyTagProviderTest extends DbTestCase
         $allowed_types = $item_property_tag_provider->getAllowedDataTypes();
         $black_listed_search_options = array_filter(
             SearchOption::getOptionsForItemtype(User::class, true, false),
-            fn($option) => isset($option['datatype']) && !in_array($option['datatype'], $allowed_types, true)
+            fn($option): bool => isset($option['datatype']) && !in_array($option['datatype'], $allowed_types, true)
         );
 
         foreach ($black_listed_search_options as $id => $option) {

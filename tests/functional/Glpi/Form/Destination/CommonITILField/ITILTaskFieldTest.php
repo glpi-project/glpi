@@ -133,7 +133,7 @@ final class ITILTaskFieldTest extends DbTestCase
         $this->assertEquals(
             array_values(
                 array_map(
-                    fn(array $tickettask) => strip_tags($tickettask['content']),
+                    fn(array $tickettask): string => strip_tags($tickettask['content']),
                     $tickettasks
                 )
             ),

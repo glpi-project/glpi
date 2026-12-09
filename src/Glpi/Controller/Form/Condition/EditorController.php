@@ -96,7 +96,7 @@ final class EditorController extends AbstractController
         $question_uuid = $form_data->getSelectedItemUuid();
         $question_name = current(array_filter(
             $form_data->getQuestionsData(),
-            fn(QuestionData $question) => $question->getUuid() === $question_uuid
+            fn(QuestionData $question): bool => $question->getUuid() === $question_uuid
         ))->getName();
 
         // Retrieve the conditions data

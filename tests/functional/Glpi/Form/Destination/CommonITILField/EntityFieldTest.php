@@ -381,7 +381,7 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
             'fields_to_set' => [
                 'destination_entity' => 3, // PluginFormcreatorAbstractTarget::DESTINATION_ENTITY_REQUESTER_DYN_FIRST
             ],
-            'field_config' => fn($migration, $form) => (new EntityField())->getDefaultConfig($form),
+            'field_config' => fn($migration, $form): EntityFieldConfig => (new EntityField())->getDefaultConfig($form),
         ];
 
         yield 'Last dynamic requester user\'s entity (alphabetical)' => [
@@ -389,7 +389,7 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
             'fields_to_set' => [
                 'destination_entity' => 4, // PluginFormcreatorAbstractTarget::DESTINATION_ENTITY_REQUESTER_DYN_LAST
             ],
-            'field_config' => fn($migration, $form) => (new EntityField())->getDefaultConfig($form),
+            'field_config' => fn($migration, $form): EntityFieldConfig => (new EntityField())->getDefaultConfig($form),
         ];
 
         yield 'The form entity' => [
@@ -407,7 +407,7 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
             'fields_to_set' => [
                 'destination_entity' => 6, // PluginFormcreatorAbstractTarget::DESTINATION_ENTITY_VALIDATOR
             ],
-            'field_config' => fn($migration, $form) => (new EntityField())->getDefaultConfig($form),
+            'field_config' => fn($migration, $form): EntityFieldConfig => (new EntityField())->getDefaultConfig($form),
         ];
 
         yield 'Specific entity' => [
@@ -427,7 +427,7 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
             'fields_to_set' => [
                 'destination_entity' => 8, // PluginFormcreatorAbstractTarget::DESTINATION_ENTITY_USER
             ],
-            'field_config' => fn($migration, $form) => (new EntityField())->getDefaultConfig($form),
+            'field_config' => fn($migration, $form): EntityFieldConfig => (new EntityField())->getDefaultConfig($form),
         ];
 
         yield 'From a GLPI object > Entity type question answer' => [
@@ -436,7 +436,7 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
                 'destination_entity'       => 9, // PluginFormcreatorAbstractTarget::DESTINATION_ENTITY_ENTITY_FROM_OBJECT
                 'destination_entity_value' => 71, // Question ID
             ],
-            'field_config' => fn($migration, $form) => new EntityFieldConfig(
+            'field_config' => fn($migration, $form): EntityFieldConfig => new EntityFieldConfig(
                 strategy: EntityFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: $migration->getMappedItemTarget('PluginFormcreatorQuestion', 71)['items_id'] ?? throw new \Exception("Question not found")
             ),

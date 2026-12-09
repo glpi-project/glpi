@@ -315,7 +315,7 @@ class MassiveActionTest extends DbTestCase
      */
     public static function stateVisibilitySearchOptionIdsProvider(): array
     {
-        return array_map(fn($so_id) => [$so_id], range(21, 39));
+        return array_map(fn($so_id): array => [$so_id], range(21, 39));
     }
 
     /**

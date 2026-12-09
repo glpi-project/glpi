@@ -92,7 +92,7 @@ class OpenAPIGeneratorTest extends HLAPITestCase
         $openapi = $generator->getSchema();
 
         foreach ($to_check as $endpoint) {
-            $this->assertEmpty(array_filter($openapi['paths'][$endpoint['path']]['get']['parameters'], static fn($v) => isset($v['name']) && $v['name'] === $endpoint['placeholder']));
+            $this->assertEmpty(array_filter($openapi['paths'][$endpoint['path']]['get']['parameters'], static fn($v): bool => isset($v['name']) && $v['name'] === $endpoint['placeholder']));
         }
     }
 
@@ -101,8 +101,8 @@ class OpenAPIGeneratorTest extends HLAPITestCase
         // Compare OpenAPI route paths and return differences
         $differences = [];
         // ignore "/Assets/Custom' paths
-        $snapshot_paths = array_filter($snapshot ?? [], static fn($p) => !str_starts_with($p, '/Assets/Custom'), ARRAY_FILTER_USE_KEY);
-        $schema_paths = array_filter($schema ?? [], static fn($p) => !str_starts_with($p, '/Assets/Custom'), ARRAY_FILTER_USE_KEY);
+        $snapshot_paths = array_filter($snapshot ?? [], static fn($p): bool => !str_starts_with($p, '/Assets/Custom'), ARRAY_FILTER_USE_KEY);
+        $schema_paths = array_filter($schema ?? [], static fn($p): bool => !str_starts_with($p, '/Assets/Custom'), ARRAY_FILTER_USE_KEY);
         $common_paths = array_intersect(array_keys($snapshot_paths), array_keys($schema_paths));
 
         if (count($common_paths) < count($snapshot_paths) || count($common_paths) < count($schema_paths)) {
@@ -224,8 +224,8 @@ class OpenAPIGeneratorTest extends HLAPITestCase
         // Compare OpenAPI component schemas and return differences
         $differences = [];
         // Ignore custom assets
-        $snapshot_schemas = array_filter($snapshot['schemas'] ?? [], static fn($k) => !str_starts_with($k, 'Custom'), ARRAY_FILTER_USE_KEY);
-        $schema_schemas = array_filter($schema['schemas'] ?? [], static fn($k) => !str_starts_with($k, 'Custom'), ARRAY_FILTER_USE_KEY);
+        $snapshot_schemas = array_filter($snapshot['schemas'] ?? [], static fn($k): bool => !str_starts_with($k, 'Custom'), ARRAY_FILTER_USE_KEY);
+        $schema_schemas = array_filter($schema['schemas'] ?? [], static fn($k): bool => !str_starts_with($k, 'Custom'), ARRAY_FILTER_USE_KEY);
         $common_schemas = array_intersect(array_keys($snapshot_schemas), array_keys($schema_schemas));
 
         if (count($common_schemas) < count($snapshot_schemas) || count($common_schemas) < count($schema_schemas)) {

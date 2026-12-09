@@ -942,7 +942,7 @@ class CustomFieldDefinitionTest extends DbTestCase
                 'order' => [$order],
             ], [1, $number_opt]);
             $values = array_map(
-                static fn($row) => (float) $row['raw']['ITEM_' . $asset_classname . '_' . $number_opt],
+                static fn($row): float => (float) $row['raw']['ITEM_' . $asset_classname . '_' . $number_opt],
                 $data['data']['rows']
             );
             $this->assertSame($expected_values, $values, "Sort {$order}");

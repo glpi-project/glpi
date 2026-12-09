@@ -2092,7 +2092,7 @@ TWIG, ['msg' => __('Last run list')]);
             $msg = __s('Automatic actions may not be running as expected');
             $params = [
                 'status_message' => $msg,
-                'extra_message' => '<ul>' . implode('', array_map(static fn($warning) => '<li>' . htmlescape($warning) . '</li>', $warnings)) . '</ul>',
+                'extra_message' => '<ul>' . implode('', array_map(static fn($warning): string => '<li>' . htmlescape($warning) . '</li>', $warnings)) . '</ul>',
             ];
             TemplateRenderer::getInstance()->display(
                 'components/search/status_area.html.twig',

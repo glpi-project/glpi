@@ -467,7 +467,7 @@ class RuleCollection extends CommonDBTM
 
         $rules = self::getRules();
         // exclude inventory rules from the "others" block
-        $rules = array_filter($rules, fn($rule) => !in_array($rule['sub_type'], [
+        $rules = array_filter($rules, fn($rule): bool => !in_array($rule['sub_type'], [
             'RuleImportEntity',
             'RuleLocation',
             'RuleImportAsset',

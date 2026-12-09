@@ -243,7 +243,7 @@ abstract class AbstractDefinition extends CommonDBTM
                 'existing_system_names' => array_values(array_filter(array_map(
                     static fn(self $definition) => $definition->fields['system_name'],
                     $definition_manager->getDefinitions()
-                ), fn($name) => $name !== $this->fields['system_name'])),
+                ), fn($name): bool => $name !== $this->fields['system_name'])),
                 'item_count'            => $item_count,
             ]
         );
@@ -270,7 +270,7 @@ abstract class AbstractDefinition extends CommonDBTM
 
         $central_profiles = \array_filter(
             $profiles_data,
-            static fn(array $profile) => $profile['interface'] !== 'heldesk'
+            static fn(array $profile): bool => $profile['interface'] !== 'heldesk'
         );
 
         $nb_cb_per_col = array_fill_keys(
@@ -360,7 +360,7 @@ abstract class AbstractDefinition extends CommonDBTM
 
         usort(
             $translations,
-            static fn(array $a, array $b) => strnatcasecmp(
+            static fn(array $a, array $b): int => strnatcasecmp(
                 LanguageRegistry::get($a['language'])->native_name,
                 LanguageRegistry::get($b['language'])->native_name
             )
@@ -426,7 +426,7 @@ abstract class AbstractDefinition extends CommonDBTM
             );
             return false;
         } else {
-            $existing_system_names = array_map(static fn($d) => strtolower($d->fields['system_name'] ?? ''), static::getDefinitionManagerClass()::getInstance()->getDefinitions());
+            $existing_system_names = array_map(static fn($d): string => strtolower($d->fields['system_name'] ?? ''), static::getDefinitionManagerClass()::getInstance()->getDefinitions());
             if (in_array(strtolower($input['system_name']), $existing_system_names, true)) {
                 Session::addMessageAfterRedirect(
                     htmlescape(sprintf(

@@ -225,7 +225,7 @@ abstract class ITIL_ValidationStep extends CommonDBChild
             ];
         }
 
-        $count_by_status = fn($status) => count(array_filter($validations, fn($v) => $v["status"] === $status));
+        $count_by_status = fn($status): int => count(array_filter($validations, fn($v): bool => $v["status"] === $status));
 
         $result = [
             CommonITILValidation::ACCEPTED => $count_by_status(CommonITILValidation::ACCEPTED) / $validations_count * 100,
@@ -249,13 +249,13 @@ abstract class ITIL_ValidationStep extends CommonDBChild
             return CommonITILValidation::NONE;
         }
         // One validation step is REFUSED -> REFUSED
-        $has_refused = !empty(array_filter($validation_steps_status, fn($status) => $status === CommonITILValidation::REFUSED));
+        $has_refused = !empty(array_filter($validation_steps_status, fn($status): bool => $status === CommonITILValidation::REFUSED));
         if ($has_refused) {
             return CommonITILValidation::REFUSED;
         }
 
         // One validation step is WAITING -> WAITING
-        $has_waiting = !empty(array_filter($validation_steps_status, fn($status) => $status === CommonITILValidation::WAITING));
+        $has_waiting = !empty(array_filter($validation_steps_status, fn($status): bool => $status === CommonITILValidation::WAITING));
         if ($has_waiting) {
             return CommonITILValidation::WAITING;
         }

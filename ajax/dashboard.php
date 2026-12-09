@@ -188,7 +188,7 @@ Profiler::getInstance()->start('Grid::construct');
 $grid_size = array_filter([
     'grid_cols' => (int) ($_REQUEST['cols'] ?? 0),
     'grid_rows' => (int) ($_REQUEST['rows'] ?? 0),
-], static fn(int $size) => $size > 0);
+], static fn(int $size): bool => $size > 0);
 $grid = new Grid($_REQUEST['dashboard'] ?? "", ...$grid_size);
 if ($is_embed_request) {
     $grid->initEmbed($request_data);

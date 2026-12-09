@@ -151,7 +151,7 @@ class SupplierTest extends DbTestCase
         $excluded = Infocom::getExcludedTypes();
         $expected_itemtypes = array_filter(
             $CFG_GLPI['infocom_types'],
-            static fn($t) => !in_array($t, $excluded, true)
+            static fn($t): bool => !in_array($t, $excluded, true)
         );
         foreach ($expected_itemtypes as $itemtype) {
             $this->createItem(Infocom::class, [

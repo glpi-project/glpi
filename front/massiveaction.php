@@ -137,7 +137,7 @@ function get_item_types_from_post(): array
     $items = isset($_POST['items']) ? array_keys($_POST['items']) : [];
     // ensure item types are glpi class names - phpstan complains "will always evaluate to true"
     // but this filtering is required for security -> forbiddynamicinstantiationrule
-    $items = array_filter($items, fn($item) => is_a($item, CommonGLPI::class, true));
+    $items = array_filter($items, fn($item): bool => is_a($item, CommonGLPI::class, true));
 
     return array_values($items);
 }

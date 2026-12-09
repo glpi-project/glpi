@@ -228,7 +228,7 @@ class Plugins
             // without having to purge the cache manually.
             foreach ($plugins_colct as &$plugin) {
                 if (!GLPI_MARKETPLACE_PRERELEASES) {
-                    $plugin['versions'] = array_filter($plugin['versions'], fn($version) => !isset($version['stability']) || $version['stability'] === "stable");
+                    $plugin['versions'] = array_filter($plugin['versions'], fn($version): bool => !isset($version['stability']) || $version['stability'] === "stable");
                 }
 
                 if (count($plugin['versions']) === 0) {
@@ -255,7 +255,7 @@ class Plugins
         }
 
         if ($string_filter !== '') {
-            $plugins_colct = array_filter($plugins_colct, fn($plugin) => str_contains(strtolower(json_encode($plugin)), strtolower($string_filter)));
+            $plugins_colct = array_filter($plugins_colct, fn($plugin): bool => str_contains(strtolower(json_encode($plugin)), strtolower($string_filter)));
         }
 
         // manage sorting of collection

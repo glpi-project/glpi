@@ -1278,7 +1278,7 @@ class Reservation extends CommonDBChild
 
         return array_filter(
             $CFG_GLPI['reservation_types'],
-            static fn($type) => ReservationItem::countAvailableItems($type) > 0
+            static fn($type): bool => ReservationItem::countAvailableItems($type) > 0
         );
     }
 

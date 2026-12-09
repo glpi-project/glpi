@@ -1536,7 +1536,7 @@ class MailCollector extends CommonDBTM
         $message_id = $this->getMessageIdFromHeaders($message);
         if ($message_id === null) {
             $raw_headers = array_map(
-                static fn(array $header) => $header[0] . ': ' . $header[1],
+                static fn(array $header): string => $header[0] . ': ' . $header[1],
                 $message->getRawHeaders()
             );
             $message_id = 'MISSING_ID_' . sha1(implode("\r\n", $raw_headers));
@@ -2034,7 +2034,7 @@ class MailCollector extends CommonDBTM
     private function getLeafParts(IMimePart $part): array
     {
         return $part->getAllParts(
-            static fn(IMessagePart $mypart) => !($mypart instanceof IMimePart && $mypart->isMultiPart())
+            static fn(IMessagePart $mypart): bool => !($mypart instanceof IMimePart && $mypart->isMultiPart())
         );
     }
 
@@ -2266,7 +2266,7 @@ class MailCollector extends CommonDBTM
 
         if (count($servers)) {
             $server_links = implode(' ', array_map(
-                static fn($v) => '<a class="btn btn-sm btn-ghost-danger align-baseline" href="' . $v['link'] . '">' . $v['name'] . '</a>',
+                static fn($v): string => '<a class="btn btn-sm btn-ghost-danger align-baseline" href="' . $v['link'] . '">' . $v['name'] . '</a>',
                 $servers
             ));
             TemplateRenderer::getInstance()->display(

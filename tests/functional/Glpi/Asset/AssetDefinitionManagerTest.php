@@ -228,7 +228,7 @@ class AssetDefinitionManagerTest extends DbTestCase
 
         // Assert that the registered capacity is listed in the available capacities
         $available_capacities = $asset_definition_manager->getAvailableCapacities();
-        $this->assertCount(1, \array_filter($available_capacities, fn($capactity) => $capactity instanceof HasFooCapacity));
+        $this->assertCount(1, \array_filter($available_capacities, fn($capactity): bool => $capactity instanceof HasFooCapacity));
 
         // Assert that the registered capacity instance can be retrieved
         $this->assertInstanceOf(HasFooCapacity::class, $asset_definition_manager->getCapacity(HasFooCapacity::class));

@@ -59,7 +59,7 @@ trait ArrayConditionHandlerTrait
 
         // HTML forms might produce default empty values for optional inputs like
         // checkboxes, we'll need to remove them
-        $a = array_filter($a, fn($v) => $v !== "");
+        $a = array_filter($a, fn($v): bool => $v !== "");
 
         // Normalize values
         $a = array_values($a);

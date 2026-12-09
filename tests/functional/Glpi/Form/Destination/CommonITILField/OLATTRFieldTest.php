@@ -326,7 +326,7 @@ final class OLATTRFieldTest extends AbstractDestinationFieldTest
                     ]
                 )->getID(),
             ],
-            'field_config' => fn($migration, $form) => new OLATTRFieldConfig(
+            'field_config' => fn($migration, $form): OLATTRFieldConfig => new OLATTRFieldConfig(
                 strategy: SLMFieldStrategy::SPECIFIC_VALUE,
                 specific_slm_id: getItemByTypeName(OLA::class, '_test_ola_ttr', true)
             ),

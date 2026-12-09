@@ -745,7 +745,7 @@ final class AssigneeFieldTest extends AbstractActorFieldTest
                     'actor_value' => 0,
                 ],
             ],
-            'field_config' => fn($migration, $form) => (new AssigneeField())->getDefaultConfig($form),
+            'field_config' => fn($migration, $form): AssigneeFieldConfig => (new AssigneeField())->getDefaultConfig($form),
         ];
 
         yield 'Specific person' => [
@@ -782,7 +782,7 @@ final class AssigneeFieldTest extends AbstractActorFieldTest
                     'actor_value' => 75,
                 ],
             ],
-            'field_config' => fn($migration, $form) => new AssigneeFieldConfig(
+            'field_config' => fn($migration, $form): AssigneeFieldConfig => new AssigneeFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     $migration->getMappedItemTarget('PluginFormcreatorQuestion', 75)['items_id']
@@ -825,7 +825,7 @@ final class AssigneeFieldTest extends AbstractActorFieldTest
                     'actor_value' => 76,
                 ],
             ],
-            'field_config' => fn($migration, $form) => new AssigneeFieldConfig(
+            'field_config' => fn($migration, $form): AssigneeFieldConfig => new AssigneeFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     $migration->getMappedItemTarget('PluginFormcreatorQuestion', 76)['items_id']
@@ -843,7 +843,7 @@ final class AssigneeFieldTest extends AbstractActorFieldTest
                     'actor_value' => 77,
                 ],
             ],
-            'field_config' => fn($migration, $form) => new AssigneeFieldConfig(
+            'field_config' => fn($migration, $form): AssigneeFieldConfig => new AssigneeFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     $migration->getMappedItemTarget('PluginFormcreatorQuestion', 77)['items_id']
@@ -893,7 +893,7 @@ final class AssigneeFieldTest extends AbstractActorFieldTest
                     'actor_value' => 74, // Computer question
                 ],
             ],
-            'field_config' => fn($migration, $form) => new AssigneeFieldConfig(
+            'field_config' => fn($migration, $form): AssigneeFieldConfig => new AssigneeFieldConfig(
                 strategies: [ITILActorFieldStrategy::GROUP_FROM_OBJECT_ANSWER],
                 specific_question_ids: [
                     $migration->getMappedItemTarget('PluginFormcreatorQuestion', 74)['items_id']
@@ -911,7 +911,7 @@ final class AssigneeFieldTest extends AbstractActorFieldTest
                     'actor_value' => 74, // Computer question
                 ],
             ],
-            'field_config' => fn($migration, $form) => new AssigneeFieldConfig(
+            'field_config' => fn($migration, $form): AssigneeFieldConfig => new AssigneeFieldConfig(
                 strategies: [ITILActorFieldStrategy::TECH_GROUP_FROM_OBJECT_ANSWER],
                 specific_question_ids: [
                     $migration->getMappedItemTarget('PluginFormcreatorQuestion', 74)['items_id']
@@ -929,7 +929,7 @@ final class AssigneeFieldTest extends AbstractActorFieldTest
                     'actor_value' => 0,
                 ],
             ],
-            'field_config' => fn($migration, $form) => (new AssigneeField())->getDefaultConfig($form),
+            'field_config' => fn($migration, $form): AssigneeFieldConfig => (new AssigneeField())->getDefaultConfig($form),
         ];
 
         yield 'Specific supplier' => [
@@ -952,7 +952,7 @@ final class AssigneeFieldTest extends AbstractActorFieldTest
                     ])->getID(),
                 ],
             ],
-            'field_config' => fn($migration, $form) => new AssigneeFieldConfig(
+            'field_config' => fn($migration, $form): AssigneeFieldConfig => new AssigneeFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_VALUES],
                 specific_itilactors_ids: [
                     'Supplier' => [
@@ -972,7 +972,7 @@ final class AssigneeFieldTest extends AbstractActorFieldTest
                     'actor_value' => 78,
                 ],
             ],
-            'field_config' => fn($migration, $form) => new AssigneeFieldConfig(
+            'field_config' => fn($migration, $form): AssigneeFieldConfig => new AssigneeFieldConfig(
                 strategies: [ITILActorFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     $migration->getMappedItemTarget('PluginFormcreatorQuestion', 78)['items_id']

@@ -383,7 +383,7 @@ abstract class AbstractController
         $matches = array_filter($route_paths, static fn(
             /** @var RoutePath $route_path */
             $route_path
-        ) => $route_path->getController() === $controller && $route_path->getMethod()->getName() === $function);
+        ): bool => $route_path->getController() === $controller && $route_path->getMethod()->getName() === $function);
         if (count($matches) === 0) {
             return '/';
         }

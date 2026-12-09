@@ -213,7 +213,7 @@ class Update
             $sql_mode = (string) ($request->fetch_assoc()['sql_mode'] ?? '');
             $sql_mode_flags = array_filter(
                 explode(',', $sql_mode),
-                fn(string $flag) => !in_array(
+                fn(string $flag): bool => !in_array(
                     trim($flag),
                     [
                         'STRICT_ALL_TABLES',

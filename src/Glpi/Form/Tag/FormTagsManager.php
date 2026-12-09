@@ -263,7 +263,7 @@ final class FormTagsManager
     {
         $filtered_tags = array_filter(
             $tags,
-            fn($tag) => $tag instanceof Tag && str_contains(
+            fn($tag): bool => $tag instanceof Tag && str_contains(
                 strtoupper($tag->label),
                 strtoupper($filter)
             )

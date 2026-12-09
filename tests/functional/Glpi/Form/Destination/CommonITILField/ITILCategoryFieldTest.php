@@ -272,7 +272,7 @@ final class ITILCategoryFieldTest extends AbstractDestinationFieldTest
             'fields_to_set' => [
                 'category_rule' => 1, // PluginFormcreatorAbstractItilTarget::CATEGORY_RULE_NONE
             ],
-            'field_config' => fn($migration, $form) => (new ITILCategoryField())->getDefaultConfig($form),
+            'field_config' => fn($migration, $form): ITILCategoryFieldConfig => (new ITILCategoryField())->getDefaultConfig($form),
         ];
 
         // Start a transaction to rollback changes
@@ -302,7 +302,7 @@ final class ITILCategoryFieldTest extends AbstractDestinationFieldTest
                 'category_rule'     => 3, // PluginFormcreatorAbstractItilTarget::CATEGORY_RULE_ANSWER
                 'category_question' => 72,
             ],
-            'field_config' => fn($migration, $form) => new ITILCategoryFieldConfig(
+            'field_config' => fn($migration, $form): ITILCategoryFieldConfig => new ITILCategoryFieldConfig(
                 strategy: ITILCategoryFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: $migration->getMappedItemTarget(
                     'PluginFormcreatorQuestion',

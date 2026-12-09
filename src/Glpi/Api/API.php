@@ -179,7 +179,7 @@ abstract class API
         }
 
         // construct api url
-        $api_version_info = array_filter(Router::getAPIVersions(), static fn($info) => (int) $info['api_version'] === 1);
+        $api_version_info = array_filter(Router::getAPIVersions(), static fn($info): bool => (int) $info['api_version'] === 1);
         $api_version_info = reset($api_version_info);
         self::$api_url = trim($api_version_info['endpoint'], "/");
 

@@ -444,7 +444,7 @@ trait FormTesterTrait
             // Search by name
             $filtered_questions = array_filter(
                 $questions,
-                fn($question) => $question->fields['name'] === $question_name
+                fn($question): bool => $question->fields['name'] === $question_name
             );
 
             $question = array_pop($filtered_questions);
@@ -454,14 +454,14 @@ trait FormTesterTrait
             $sections = $form->getSections();
             $filtered_sections = array_filter(
                 $sections,
-                fn($section) => $section->fields['name'] === $section_name
+                fn($section): bool => $section->fields['name'] === $section_name
             );
             $section = array_pop($filtered_sections);
 
             // Search by name AND section
             $filtered_questions = array_filter(
                 $questions,
-                fn($question) => $question->fields['name'] === $question_name
+                fn($question): bool => $question->fields['name'] === $question_name
                     && $question->fields['forms_sections_id'] === $section->getID()
             );
             $this->assertCount(1, $filtered_questions);
@@ -491,7 +491,7 @@ trait FormTesterTrait
         // Search by name
         $filtered_sections = array_filter(
             $sections,
-            fn($section) => $section->fields['name'] === $section_name
+            fn($section): bool => $section->fields['name'] === $section_name
         );
 
         $section = array_pop($filtered_sections);
@@ -522,7 +522,7 @@ trait FormTesterTrait
             // Search by name
             $filtered_comments = array_filter(
                 $comments,
-                fn($comment) => $comment->fields['name'] === $comment_name
+                fn($comment): bool => $comment->fields['name'] === $comment_name
             );
 
             $comment = array_pop($filtered_comments);
@@ -532,14 +532,14 @@ trait FormTesterTrait
             $sections = $form->getSections();
             $filtered_sections = array_filter(
                 $sections,
-                fn($section) => $section->fields['name'] === $section_name
+                fn($section): bool => $section->fields['name'] === $section_name
             );
             $section = array_pop($filtered_sections);
 
             // Search by name AND section
             $filtered_comments = array_filter(
                 $comments,
-                fn($comment) => $comment->fields['name'] === $comment_name
+                fn($comment): bool => $comment->fields['name'] === $comment_name
                     && $comment->fields['forms_sections_id'] === $section->getID()
             );
             $this->assertCount(1, $filtered_comments);
@@ -553,7 +553,7 @@ trait FormTesterTrait
         $destinations = $form->getDestinations();
         $destination = array_filter(
             $destinations,
-            fn($destination) => $destination->fields['name'] === $name
+            fn($destination): bool => $destination->fields['name'] === $name
         );
         if (count($destination) !== 1) {
             throw new RuntimeException("Destination not found or ambiguous: $name");
@@ -578,7 +578,7 @@ trait FormTesterTrait
 
         $controls = array_filter(
             $controls,
-            fn($control) => $control->fields['strategy'] === $control_type
+            fn($control): bool => $control->fields['strategy'] === $control_type
         );
 
         $control = array_pop($controls);
@@ -589,7 +589,7 @@ trait FormTesterTrait
     {
         return current(array_filter(
             $tags,
-            fn($tag) => $tag->label === $name,
+            fn($tag): bool => $tag->label === $name,
         ));
     }
 

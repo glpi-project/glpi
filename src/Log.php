@@ -1391,7 +1391,7 @@ class Log extends CommonDBTM
                         } elseif ($key === 'itemtype_link') {
                             $values = array_filter(
                                 $values,
-                                fn($val) => getItemForItemtype($val) !== false
+                                fn($val): bool => getItemForItemtype($val) !== false
                             );
                         }
 

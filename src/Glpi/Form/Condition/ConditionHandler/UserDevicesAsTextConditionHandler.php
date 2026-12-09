@@ -91,18 +91,18 @@ final class UserDevicesAsTextConditionHandler implements ConditionHandlerInterfa
         $a = (new QuestionTypeUserDevice())->transformConditionValueForComparisons($a, $this->question_config);
 
         // Normalize values
-        $a = array_map(fn(string $item) => Toolbox::removeLatinDiacritics(mb_convert_case((string) $item, MB_CASE_FOLD)), $a);
+        $a = array_map(fn(string $item): string => Toolbox::removeLatinDiacritics(mb_convert_case((string) $item, MB_CASE_FOLD)), $a);
         $b = Toolbox::removeLatinDiacritics(mb_convert_case((string) $b, MB_CASE_FOLD));
 
         return match ($operator) {
             ValueOperator::CONTAINS     => array_reduce(
                 $a,
-                fn(bool $carry, string $item) => $carry || str_contains($item, $b),
+                fn(bool $carry, string $item): bool => $carry || str_contains($item, $b),
                 false
             ),
             ValueOperator::NOT_CONTAINS => !array_reduce(
                 $a,
-                fn(bool $carry, string $item) => $carry || str_contains($item, $b),
+                fn(bool $carry, string $item): bool => $carry || str_contains($item, $b),
                 false
             ),
 

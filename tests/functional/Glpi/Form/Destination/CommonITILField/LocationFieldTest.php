@@ -336,7 +336,7 @@ final class LocationFieldTest extends AbstractDestinationFieldTest
                 'location_rule'     => 3, // PluginFormcreatorAbstractItilTarget::LOCATION_RULE_ANSWER
                 'location_question' => 73,
             ],
-            'field_config' => fn($migration, $form) => new LocationFieldConfig(
+            'field_config' => fn($migration, $form): LocationFieldConfig => new LocationFieldConfig(
                 strategy: LocationFieldStrategy::SPECIFIC_ANSWER,
                 specific_question_id: $migration->getMappedItemTarget(
                     'PluginFormcreatorQuestion',

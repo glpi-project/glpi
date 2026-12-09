@@ -328,7 +328,7 @@ final class FakeProvider extends Provider
             $series[] = [
                 'name' => $serie_name,
                 'data' => array_map(
-                    static fn(string $label) => ['value' => self::getObscureNumberForString($serie_name . $label, $max), 'url' => ''],
+                    static fn(string $label): array => ['value' => self::getObscureNumberForString($serie_name . $label, $max), 'url' => ''],
                     $labels
                 ),
             ];
@@ -358,7 +358,7 @@ final class FakeProvider extends Provider
             $series[] = [
                 'name' => $serie_name,
                 'data' => array_map(
-                    static fn(string $label) => ['value' => self::getObscureNumberForString($serie_name . $label, $max), 'url' => ''],
+                    static fn(string $label): array => ['value' => self::getObscureNumberForString($serie_name . $label, $max), 'url' => ''],
                     $labels
                 ),
             ];
@@ -437,7 +437,7 @@ final class FakeProvider extends Provider
             $series[] = [
                 'name' => Ticket::getStatus($status),
                 'data' => array_map(
-                    static fn(string $label) => self::getObscureNumberForString($label . $status, 40),
+                    static fn(string $label): int => self::getObscureNumberForString($label . $status, 40),
                     $labels
                 ),
             ];
@@ -540,7 +540,7 @@ final class FakeProvider extends Provider
             $series[] = [
                 'name' => Ticket::getStatus($status),
                 'data' => array_map(
-                    static fn(string $label) => self::getObscureNumberForString($label . $status, 30),
+                    static fn(string $label): int => self::getObscureNumberForString($label . $status, 30),
                     $labels
                 ),
             ];
@@ -616,7 +616,7 @@ final class FakeProvider extends Provider
             $series[] = [
                 'name' => $name,
                 'data' => array_map(
-                    static fn(string $label) => ['value' => self::getObscureNumberForString($name . $label, 80) + 20, 'url' => ''],
+                    static fn(string $label): array => ['value' => self::getObscureNumberForString($name . $label, 80) + 20, 'url' => ''],
                     $labels
                 ),
             ];
@@ -661,7 +661,7 @@ final class FakeProvider extends Provider
             $series[] = [
                 'name' => $serie_name,
                 'data' => array_map(
-                    static fn(string $label) => ['value' => self::getObscureNumberForString($serie_name . $label, $max) + 5, 'url' => ''],
+                    static fn(string $label): array => ['value' => self::getObscureNumberForString($serie_name . $label, $max) + 5, 'url' => ''],
                     $labels
                 ),
             ];
@@ -792,7 +792,7 @@ final class FakeProvider extends Provider
             ];
         }
         // sort by date so newest is first
-        usort($data, static fn($a, $b) => $b['date'] <=> $a['date']);
+        usort($data, static fn($a, $b): int => $b['date'] <=> $a['date']);
         return [
             'data'   => $data,
             'number' => 5,
@@ -860,7 +860,7 @@ final class FakeProvider extends Provider
             $series[] = [
                 'name' => $name,
                 'data' => array_map(
-                    static fn(string $label) => self::getObscureNumberForString($name . $label, 40),
+                    static fn(string $label): int => self::getObscureNumberForString($name . $label, 40),
                     $labels
                 ),
             ];
@@ -889,7 +889,7 @@ final class FakeProvider extends Provider
             $series[] = [
                 'name' => $name,
                 'data' => array_map(
-                    static fn(string $label) => self::getObscureNumberForString($case . $name . $label, 40),
+                    static fn(string $label): int => self::getObscureNumberForString($case . $name . $label, 40),
                     $labels
                 ),
             ];
@@ -918,7 +918,7 @@ final class FakeProvider extends Provider
             $series[] = [
                 'name' => $status_name,
                 'data' => array_map(
-                    static fn(string $label) => ['value' => self::getObscureNumberForString($status_name . $label, 30), 'url' => ''],
+                    static fn(string $label): array => ['value' => self::getObscureNumberForString($status_name . $label, 30), 'url' => ''],
                     $labels
                 ),
             ];
@@ -1110,7 +1110,7 @@ final class FakeProvider extends Provider
             $series[] = [
                 'name' => $status_name,
                 'data' => array_map(
-                    static fn(string $label) => ['value' => self::getObscureNumberForString($status_name . $label, 50), 'url' => ''],
+                    static fn(string $label): array => ['value' => self::getObscureNumberForString($status_name . $label, 50), 'url' => ''],
                     $labels
                 ),
             ];

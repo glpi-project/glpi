@@ -532,7 +532,7 @@ class Conf extends CommonGLPI
 
         $defaults = self::getDefaults();
 
-        $ext_configs = array_filter($values, static fn($k, $v) => str_starts_with($v, '_'), ARRAY_FILTER_USE_BOTH);
+        $ext_configs = array_filter($values, static fn($k, $v): bool => str_starts_with($v, '_'), ARRAY_FILTER_USE_BOTH);
 
         $unknown = array_diff_key($values, $defaults, $ext_configs);
         if (count($unknown)) {
@@ -605,7 +605,7 @@ class Conf extends CommonGLPI
                 } elseif ($prop == 'stale_agents_status_condition') {
                     $to_process[$prop] = ArrayNormalizer::normalizeValues(
                         $to_process[$prop],
-                        fn(mixed $val) => $val === 'all' ? 'all' : intval($val)
+                        fn(mixed $val): int|string => $val === 'all' ? 'all' : intval($val)
                     );
                 }
                 $to_process[$prop] = exportArrayToDB($to_process[$prop]);

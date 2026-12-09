@@ -251,7 +251,7 @@ final class LocalesExtractCommand extends AbstractCommand
         $this->io->section('Processing JS files...');
         $js_files = $this->getFiles($working_dir, 'js', $exclude_regex);
         // Exclude min.js
-        $js_files = array_filter($js_files, fn($f) => !str_ends_with($f, '.min.js'));
+        $js_files = array_filter($js_files, fn($f): bool => !str_ends_with($f, '.min.js'));
 
         if (count($js_files) > 0) {
             try {

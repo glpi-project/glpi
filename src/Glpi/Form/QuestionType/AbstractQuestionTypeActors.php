@@ -139,7 +139,7 @@ abstract class AbstractQuestionTypeActors extends AbstractQuestionType implement
             // ["Group"]
             $types = array_filter(
                 array_keys($input[$allowed_types_key]),
-                fn($key) => $input[$allowed_types_key][$key] == 1,
+                fn($key): bool => $input[$allowed_types_key][$key] == 1,
             );
             $types = array_values($types);
             $input[$allowed_types_key] = $types;
@@ -349,7 +349,7 @@ abstract class AbstractQuestionTypeActors extends AbstractQuestionType implement
             'allowed_types'            => $this->getAllowedActorTypes(),
             'enabled_types'            => array_filter(
                 $this->getAllowedActorTypes(),
-                fn($type) => $this->isTypeEnabled($question, $type),
+                fn($type): bool => $this->isTypeEnabled($question, $type),
             ),
             'is_multiple_actors'       => $this->isMultipleActors($question),
             'right_for_users'          => $this->getRightForUsers(),
@@ -421,7 +421,7 @@ TWIG;
             'question'           => $question,
             'allowed_types'      => array_filter(
                 $this->getAllowedActorTypes(),
-                fn($type) => $this->isTypeEnabled($question, $type),
+                fn($type): bool => $this->isTypeEnabled($question, $type),
             ),
             'is_multiple_actors' => $is_multiple_actors,
             'aria_label'         => $question->fields['name'],

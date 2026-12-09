@@ -317,8 +317,8 @@ class ResourceAccessorTest extends DbTestCase
                 $response->getStatusCode(),
             ];
         };
-        $fn_names = static fn(int $from, int $to) => array_map(
-            static fn($i) => $prefix . str_pad($i, 3, '0', STR_PAD_LEFT),
+        $fn_names = static fn(int $from, int $to): array => array_map(
+            static fn($i): string => $prefix . str_pad($i, 3, '0', STR_PAD_LEFT),
             range($from, $to)
         );
 
@@ -410,8 +410,8 @@ class ResourceAccessorTest extends DbTestCase
             ];
         };
         // Names of the items on the given 1-based page
-        $fn_page = static fn(int $page) => array_map(
-            static fn($i) => $prefix . str_pad($i, 3, '0', STR_PAD_LEFT),
+        $fn_page = static fn(int $page): array => array_map(
+            static fn($i): string => $prefix . str_pad($i, 3, '0', STR_PAD_LEFT),
             range(($page - 1) * 5, $page * 5 - 1)
         );
 
@@ -523,7 +523,7 @@ class ResourceAccessorTest extends DbTestCase
         }
         $sort_order['id'] ??= 'ASC';
         if ($manufacturer_filter !== null) {
-            $rows = array_filter($rows, static fn($row) => $row['manufacturer.name'] === $prefix . $manufacturer_filter);
+            $rows = array_filter($rows, static fn($row): bool => $row['manufacturer.name'] === $prefix . $manufacturer_filter);
         }
         usort($rows, static function ($a, $b) use ($sort_order) {
             foreach ($sort_order as $field => $direction) {
@@ -623,7 +623,7 @@ class ResourceAccessorTest extends DbTestCase
             ]);
             return [
                 array_map(
-                    static fn($name) => substr($name, strlen($prefix)),
+                    static fn($name): string => substr($name, strlen($prefix)),
                     array_column(json_decode((string) $response->getBody(), true), 'name')
                 ),
                 $response->getHeaders(),

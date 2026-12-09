@@ -327,7 +327,7 @@ final class OLATTOFieldTest extends AbstractDestinationFieldTest
                     ]
                 )->getID(),
             ],
-            'field_config' => fn($migration, $form) => new OLATTOFieldConfig(
+            'field_config' => fn($migration, $form): OLATTOFieldConfig => new OLATTOFieldConfig(
                 strategy: SLMFieldStrategy::SPECIFIC_VALUE,
                 specific_slm_id: getItemByTypeName(OLA::class, '_test_ola_tto', true)
             ),

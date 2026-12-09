@@ -558,7 +558,7 @@ final class AssetController extends AbstractController
             ],
         ];
 
-        $fn_get_group_property = (static fn(string $asset_type) => [
+        $fn_get_group_property = (static fn(string $asset_type): array => [
             'type' => Doc\Schema::TYPE_ARRAY,
             'x-input-field' => 'groups_id',
             'items' => [
@@ -588,7 +588,7 @@ final class AssetController extends AbstractController
                 ],
             ],
         ]);
-        $fn_get_group_tech_property = (static fn(string $asset_type) => [
+        $fn_get_group_tech_property = (static fn(string $asset_type): array => [
             'type' => Doc\Schema::TYPE_ARRAY,
             'x-input-field' => 'groups_id_tech',
             'items' => [
@@ -685,7 +685,7 @@ final class AssetController extends AbstractController
                     'format' => Doc\Schema::FORMAT_NUMBER_FLOAT,
                     'minimum' => 0,
                     'x-rights-conditions' => [
-                        'read' => static fn() => Session::haveRight(Infocom::$rightname, READ),
+                        'read' => static fn(): bool => Session::haveRight(Infocom::$rightname, READ),
                     ],
                 ],
                 'last_inventory_update' => [
@@ -811,7 +811,7 @@ final class AssetController extends AbstractController
                     'format' => Doc\Schema::FORMAT_NUMBER_FLOAT,
                     'minimum' => 0,
                     'x-rights-conditions' => [
-                        'read' => static fn() => Session::haveRight(Infocom::$rightname, READ),
+                        'read' => static fn(): bool => Session::haveRight(Infocom::$rightname, READ),
                     ],
                 ],
                 'is_dynamic' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => false, 'x-version-introduced' => '2.3.0'],
@@ -871,7 +871,7 @@ final class AssetController extends AbstractController
                     'format' => Doc\Schema::FORMAT_NUMBER_FLOAT,
                     'minimum' => 0,
                     'x-rights-conditions' => [
-                        'read' => static fn() => Session::haveRight(Infocom::$rightname, READ),
+                        'read' => static fn(): bool => Session::haveRight(Infocom::$rightname, READ),
                     ],
                 ],
                 'is_dynamic' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => false, 'x-version-introduced' => '2.3.0'],
@@ -940,7 +940,7 @@ final class AssetController extends AbstractController
                     'format' => Doc\Schema::FORMAT_NUMBER_FLOAT,
                     'minimum' => 0,
                     'x-rights-conditions' => [
-                        'read' => static fn() => Session::haveRight(Infocom::$rightname, READ),
+                        'read' => static fn(): bool => Session::haveRight(Infocom::$rightname, READ),
                     ],
                 ],
                 'is_dynamic' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => false, 'x-version-introduced' => '2.3.0'],
@@ -999,7 +999,7 @@ final class AssetController extends AbstractController
                     'format' => Doc\Schema::FORMAT_NUMBER_FLOAT,
                     'x-version-introduced' => '2.3.0',
                     'x-rights-conditions' => [
-                        'read' => static fn() => Session::haveRight(Infocom::$rightname, READ),
+                        'read' => static fn(): bool => Session::haveRight(Infocom::$rightname, READ),
                     ],
                 ],
                 'is_dynamic' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => false, 'x-version-introduced' => '2.3.0'],
@@ -1090,7 +1090,7 @@ final class AssetController extends AbstractController
                     'format' => Doc\Schema::FORMAT_NUMBER_FLOAT,
                     'minimum' => 0,
                     'x-rights-conditions' => [
-                        'read' => static fn() => Session::haveRight(Infocom::$rightname, READ),
+                        'read' => static fn(): bool => Session::haveRight(Infocom::$rightname, READ),
                     ],
                 ],
                 'is_dynamic' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => false, 'x-version-introduced' => '2.3.0'],
@@ -1614,7 +1614,7 @@ final class AssetController extends AbstractController
                     'minimum' => 0,
                     'x-version-introduced' => '2.3.0',
                     'x-rights-conditions' => [
-                        'read' => static fn() => Session::haveRight(Infocom::$rightname, READ),
+                        'read' => static fn(): bool => Session::haveRight(Infocom::$rightname, READ),
                     ],
                 ],
             ],
@@ -2820,7 +2820,7 @@ EOT,
     private static function getGlobalAssetSchema(array $asset_schemas): array
     {
         $asset_types = self::getAssetTypes();
-        $asset_schemas = array_filter($asset_schemas, static fn($key) => !str_starts_with($key, '_') && in_array($key, $asset_types, true), ARRAY_FILTER_USE_KEY);
+        $asset_schemas = array_filter($asset_schemas, static fn($key): bool => !str_starts_with($key, '_') && in_array($key, $asset_types, true), ARRAY_FILTER_USE_KEY);
         $union_schema = Doc\Schema::getUnionSchema($asset_schemas);
         $union_schema['x-version-introduced'] = '2.0';
         return $union_schema;

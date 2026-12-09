@@ -165,7 +165,7 @@ final class ShareTokenControllerTest extends DbTestCase
 
         $new_logs = array_values(array_filter(
             $logs_after,
-            static fn(array $row) => !in_array($row['id'], $ids_before, true)
+            static fn(array $row): bool => !in_array($row['id'], $ids_before, true)
         ));
 
         // Exactly one new sharing log row, encoding the regeneration.
@@ -175,7 +175,7 @@ final class ShareTokenControllerTest extends DbTestCase
         // The automatic "disabled"/"enabled" pair must not have been written by the regenerate.
         $spurious = array_filter(
             $new_logs,
-            static fn(array $row) => in_array(
+            static fn(array $row): bool => in_array(
                 (int) $row['linked_action'],
                 [Log::HISTORY_ADD_RELATION, Log::HISTORY_DEL_RELATION],
                 true

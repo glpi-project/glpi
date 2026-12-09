@@ -180,14 +180,14 @@ class Grid
         // claimed afterwards by positioned items, and may loop infinitely while pushing them away.
         $items = self::$all_dashboards[$this->current]['items'];
         // x, y, width, height
-        $position = static fn(array $specs) => [
+        $position = static fn(array $specs): array => [
             (int) ($specs['x'] ?? -1),
             (int) ($specs['y'] ?? -1),
             (int) ($specs['width'] ?? 2),
             (int) ($specs['height'] ?? 2),
         ];
-        $is_in_grid = fn(array $specs) => $this->isInGrid(...$position($specs));
-        usort($items, static fn(array $a, array $b) => $is_in_grid($b) <=> $is_in_grid($a));
+        $is_in_grid = fn(array $specs): bool => $this->isInGrid(...$position($specs));
+        usort($items, static fn(array $a, array $b): int => $is_in_grid($b) <=> $is_in_grid($a));
 
         foreach ($items as $specs) {
             $card_id      = $specs['card_id'] ?? $specs['gridstack_id'] ?? $specs['id'];
@@ -246,7 +246,7 @@ HTML;
 
         $viewable = self::$all_dashboards;
         if ($context) {
-            $viewable = array_filter(self::$all_dashboards, fn($dashboard) => $dashboard['context'] === $context);
+            $viewable = array_filter(self::$all_dashboards, fn($dashboard): bool => $dashboard['context'] === $context);
         }
         return (count($viewable) > 0);
     }
@@ -2190,7 +2190,7 @@ HTML;
             self::loadAllDashboards();
             $dashboards = $menu === 'mini_ticket'
                 ? self::$all_dashboards
-                : array_filter(self::$all_dashboards, static fn($d) => $d['key'] !== 'mini_tickets');
+                : array_filter(self::$all_dashboards, static fn($d): bool => $d['key'] !== 'mini_tickets');
 
             return array_shift($dashboards)['key'] ?? "";
         }

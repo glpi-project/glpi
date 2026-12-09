@@ -782,27 +782,27 @@ class QueryFunctionTest extends GLPITestCase
         $sub = static fn(int $value): QueryExpression => new QueryExpression('(SELECT x FROM t WHERE y = ?)', values: [$value]);
 
         yield 'dateAdd interval' => [
-            static fn() => QueryFunction::dateAdd(new QueryIdentifier('date_creation'), $sub(42), 'SECOND'),
+            static fn(): QueryExpression => QueryFunction::dateAdd(new QueryIdentifier('date_creation'), $sub(42), 'SECOND'),
             'DATE_ADD(`date_creation`, INTERVAL (SELECT x FROM t WHERE y = ?) SECOND)',
             [42],
         ];
         yield 'dateAdd date' => [
-            static fn() => QueryFunction::dateAdd($sub(42), 3, 'DAY'),
+            static fn(): QueryExpression => QueryFunction::dateAdd($sub(42), 3, 'DAY'),
             'DATE_ADD((SELECT x FROM t WHERE y = ?), INTERVAL 3 DAY)',
             [42],
         ];
         yield 'dateSub interval' => [
-            static fn() => QueryFunction::dateSub(new QueryIdentifier('date_creation'), $sub(42), 'SECOND'),
+            static fn(): QueryExpression => QueryFunction::dateSub(new QueryIdentifier('date_creation'), $sub(42), 'SECOND'),
             'DATE_SUB(`date_creation`, INTERVAL (SELECT x FROM t WHERE y = ?) SECOND)',
             [42],
         ];
         yield 'concat_ws separator and elements' => [
-            static fn() => QueryFunction::concat_ws($sub(1), [$sub(2), new QueryIdentifier('a.b'), $sub(3)]),
+            static fn(): QueryExpression => QueryFunction::concat_ws($sub(1), [$sub(2), new QueryIdentifier('a.b'), $sub(3)]),
             'CONCAT_WS((SELECT x FROM t WHERE y = ?), (SELECT x FROM t WHERE y = ?), `a`.`b`, (SELECT x FROM t WHERE y = ?))',
             [1, 2, 3],
         ];
         yield 'groupConcat order by' => [
-            static fn() => QueryFunction::groupConcat(
+            static fn(): QueryExpression => QueryFunction::groupConcat(
                 new QueryIdentifier('a.x'),
                 ',',
                 false,
@@ -812,7 +812,7 @@ class QueryFunctionTest extends GLPITestCase
             [9],
         ];
         yield 'groupConcat order by inside an array' => [
-            static fn() => QueryFunction::groupConcat(
+            static fn(): QueryExpression => QueryFunction::groupConcat(
                 new QueryIdentifier('a.x'),
                 null,
                 false,
@@ -822,27 +822,27 @@ class QueryFunctionTest extends GLPITestCase
             [9],
         ];
         yield 'if' => [
-            static fn() => QueryFunction::if($sub(1), $sub(2), $sub(3)),
+            static fn(): QueryExpression => QueryFunction::if($sub(1), $sub(2), $sub(3)),
             'IF((SELECT x FROM t WHERE y = ?), (SELECT x FROM t WHERE y = ?), (SELECT x FROM t WHERE y = ?))',
             [1, 2, 3],
         ];
         yield 'if with array criteria' => [
-            static fn() => QueryFunction::if(['a.x' => 5], new QueryExpression("'yes'"), new QueryExpression("'no'")),
+            static fn(): QueryExpression => QueryFunction::if(['a.x' => 5], new QueryExpression("'yes'"), new QueryExpression("'no'")),
             "IF(`a`.`x` = ?, 'yes', 'no')",
             [5],
         ];
         yield 'cast' => [
-            static fn() => QueryFunction::cast($sub(1), 'CHAR'),
+            static fn(): QueryExpression => QueryFunction::cast($sub(1), 'CHAR'),
             'CAST((SELECT x FROM t WHERE y = ?) AS CHAR)',
             [1],
         ];
         yield 'convert' => [
-            static fn() => QueryFunction::convert($sub(1), 'utf8mb4'),
+            static fn(): QueryExpression => QueryFunction::convert($sub(1), 'utf8mb4'),
             'CONVERT((SELECT x FROM t WHERE y = ?) USING utf8mb4)',
             [1],
         ];
         yield 'sum distinct' => [
-            static fn() => QueryFunction::sum($sub(1), true),
+            static fn(): QueryExpression => QueryFunction::sum($sub(1), true),
             'SUM(DISTINCT (SELECT x FROM t WHERE y = ?))',
             [1],
         ];
@@ -852,7 +852,7 @@ class QueryFunctionTest extends GLPITestCase
             [1, 2],
         ];
         yield 'nested calls' => [
-            static fn() => QueryFunction::ifnull(QueryFunction::cast($sub(1), 'CHAR'), $sub(2)),
+            static fn(): QueryExpression => QueryFunction::ifnull(QueryFunction::cast($sub(1), 'CHAR'), $sub(2)),
             'IFNULL(CAST((SELECT x FROM t WHERE y = ?) AS CHAR), (SELECT x FROM t WHERE y = ?))',
             [1, 2],
         ];
@@ -890,20 +890,20 @@ class QueryFunctionTest extends GLPITestCase
 
     public static function queryValueProvider(): iterable
     {
-        yield 'aggregate' => [static fn() => QueryFunction::sum(new QueryValue(5)), 'SUM(?)', [5]];
+        yield 'aggregate' => [static fn(): QueryExpression => QueryFunction::sum(new QueryValue(5)), 'SUM(?)', [5]];
         yield 'ifnull' => [
-            static fn() => QueryFunction::ifnull(new QueryIdentifier('a.x'), new QueryValue('fallback')),
+            static fn(): QueryExpression => QueryFunction::ifnull(new QueryIdentifier('a.x'), new QueryValue('fallback')),
             'IFNULL(`a`.`x`, ?)',
             ['fallback'],
         ];
-        yield 'cast' => [static fn() => QueryFunction::cast(new QueryValue(7), 'CHAR'), 'CAST(? AS CHAR)', [7]];
+        yield 'cast' => [static fn(): QueryExpression => QueryFunction::cast(new QueryValue(7), 'CHAR'), 'CAST(? AS CHAR)', [7]];
         yield 'date interval' => [
-            static fn() => QueryFunction::dateAdd(new QueryIdentifier('a.d'), new QueryValue(3), 'DAY'),
+            static fn(): QueryExpression => QueryFunction::dateAdd(new QueryIdentifier('a.d'), new QueryValue(3), 'DAY'),
             'DATE_ADD(`a`.`d`, INTERVAL ? DAY)',
             [3],
         ];
         yield 'concat_ws' => [
-            static fn() => QueryFunction::concat_ws(new QueryValue('-'), [new QueryValue('a'), new QueryIdentifier('b.c')]),
+            static fn(): QueryExpression => QueryFunction::concat_ws(new QueryValue('-'), [new QueryValue('a'), new QueryIdentifier('b.c')]),
             'CONCAT_WS(?, ?, `b`.`c`)',
             ['-', 'a'],
         ];

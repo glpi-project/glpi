@@ -718,7 +718,7 @@ final class TilesManagerTest extends DbTestCase
     {
         $tiles = array_filter(
             $tiles,
-            fn(TileInterface $tile) => $tile->getTitle() === $name
+            fn(TileInterface $tile): bool => $tile->getTitle() === $name
         );
 
         return count($tiles) > 0;

@@ -190,7 +190,7 @@ class EnvironmentTest extends AbstractInventoryAsset
         // existing environments are updated, not deleted then re-created
         $this->assertSame(array_keys($first), array_keys($second));
 
-        $changed_id = array_key_first(array_filter($first, static fn($env) => $env['key'] === $json->content->envs[0]->key));
+        $changed_id = array_key_first(array_filter($first, static fn($env): bool => $env['key'] === $json->content->envs[0]->key));
         $this->assertSame('changed value', $second[$changed_id]['value']);
 
         // environments are not historized

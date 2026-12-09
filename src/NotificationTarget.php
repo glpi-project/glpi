@@ -884,7 +884,7 @@ class NotificationTarget extends CommonDBChild
                     continue;
                 }
                 if (is_array($target->fields['groups_id'])) {
-                    foreach (array_filter($target->fields['groups_id'], static fn($g) => $g > 0) as $group_id) {
+                    foreach (array_filter($target->fields['groups_id'], static fn($g): bool => $g > 0) as $group_id) {
                         $this->addForGroup(0, $group_id);
                     }
                 } elseif ($target->fields['groups_id'] > 0) {
@@ -913,7 +913,7 @@ class NotificationTarget extends CommonDBChild
                     continue;
                 }
                 if (is_array($target->fields['groups_id'])) {
-                    foreach (array_filter($target->fields['groups_id'], static fn($g) => $g > 0) as $group_id) {
+                    foreach (array_filter($target->fields['groups_id'], static fn($g): bool => $g > 0) as $group_id) {
                         $this->addForGroup(1, $group_id);
                     }
                 } elseif ($target->fields['groups_id'] > 0) {
@@ -942,7 +942,7 @@ class NotificationTarget extends CommonDBChild
                     continue;
                 }
                 if (is_array($target->fields['groups_id'])) {
-                    foreach (array_filter($target->fields['groups_id'], static fn($g) => $g > 0) as $group_id) {
+                    foreach (array_filter($target->fields['groups_id'], static fn($g): bool => $g > 0) as $group_id) {
                         $this->addForGroup(2, $group_id);
                     }
                 } elseif ($target->fields['groups_id'] > 0) {
@@ -1331,7 +1331,7 @@ class NotificationTarget extends CommonDBChild
                     continue;
                 }
                 if (is_array($val->fields['groups_id_tech'])) {
-                    foreach (array_filter($val->fields['groups_id_tech'], static fn($g) => $g > 0) as $group_id) {
+                    foreach (array_filter($val->fields['groups_id_tech'], static fn($g): bool => $g > 0) as $group_id) {
                         $this->addForGroup(0, $group_id);
                     }
                 } elseif ($val->fields['groups_id_tech'] > 0) {

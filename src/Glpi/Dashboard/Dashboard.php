@@ -560,9 +560,9 @@ class Dashboard extends CommonDBTM
                 $key = $dashboard['key'];
                 $id  = $dashboard['id'];
 
-                $d_rights = array_filter($rights, static fn($right_line) => $right_line['dashboards_dashboards_id'] == $id);
+                $d_rights = array_filter($rights, static fn($right_line): bool => $right_line['dashboards_dashboards_id'] == $id);
                 $converted_rights = self::convertRights($d_rights);
-                $d_items = array_filter($items, static fn($i) => $i['dashboards_dashboards_id'] == $id);
+                $d_items = array_filter($items, static fn($i): bool => $i['dashboards_dashboards_id'] == $id);
                 $d_items = array_map(static function ($item) {
                     $item['card_options'] = importArrayFromDB($item['card_options']);
                     return $item;
@@ -579,7 +579,7 @@ class Dashboard extends CommonDBTM
                 }
                 $dashboard['rights'] = $converted_rights;
 
-                $d_items = array_filter($items, static fn($item) => $item['dashboards_dashboards_id'] == $id);
+                $d_items = array_filter($items, static fn($item): bool => $item['dashboards_dashboards_id'] == $id);
                 $d_items = array_map(static function ($item) {
                     $options = importArrayFromDB($item['card_options']);
                     $item['card_options'] = \is_array($options) ? Item::cleanCardOptions($options) : $options;
@@ -593,7 +593,7 @@ class Dashboard extends CommonDBTM
 
         // Return dashboards filtered by context (if applicable)
         if ($context !== null && $context !== '') {
-            return array_filter(self::$all_dashboards, static fn($dashboard) => $dashboard['context'] === $context);
+            return array_filter(self::$all_dashboards, static fn($dashboard): bool => $dashboard['context'] === $context);
         }
 
         return self::$all_dashboards;

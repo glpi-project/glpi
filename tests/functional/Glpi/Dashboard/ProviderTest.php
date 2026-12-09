@@ -3021,7 +3021,7 @@ class ProviderTest extends DbTestCase
                 'locations_id' => $ticket_location->getID(),
                 '_actors'      => [
                     'requester' => array_map(
-                        static fn(User $user) => ['itemtype' => User::class, 'items_id' => $user->getID()],
+                        static fn(User $user): array => ['itemtype' => User::class, 'items_id' => $user->getID()],
                         $requesters
                     ),
                 ],
@@ -3231,7 +3231,7 @@ class ProviderTest extends DbTestCase
             array_column($result['data']['series'], 'name')
         );
         $values = array_map(
-            static fn(array $serie) => array_column($serie['data'], 'value'),
+            static fn(array $serie): array => array_column($serie['data'], 'value'),
             $result['data']['series']
         );
         $this->assertSame([1, 1, 2], $values[0], 'opened tickets per month');

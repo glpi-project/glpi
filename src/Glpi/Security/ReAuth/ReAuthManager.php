@@ -252,7 +252,7 @@ final class ReAuthManager
 
         return array_reduce(
             $item_types,
-            fn($carry, string $item_type) => $carry || $item_type::isUserReauthenticationNeeded(),
+            fn($carry, string $item_type): bool => $carry || $item_type::isUserReauthenticationNeeded(),
             false
         );
     }
@@ -323,7 +323,7 @@ final class ReAuthManager
         }
 
         // Sort strategies by priority (descending): highest priority first
-        usort($available, static fn($a, $b) => $b->getPriority() <=> $a->getPriority());
+        usort($available, static fn($a, $b): int => $b->getPriority() <=> $a->getPriority());
 
         return $available[0];
     }

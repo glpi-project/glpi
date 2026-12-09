@@ -338,7 +338,7 @@ EOT,
         $swagger_content .= Html::css('/lib/swagger-ui.css');
         $favicon = Html::getPrefixedUrl('/pics/favicon.ico');
 
-        $hlapi_versions = array_filter(Router::getAPIVersions(), static fn($v) => $v['api_version'] !== '1');
+        $hlapi_versions = array_filter(Router::getAPIVersions(), static fn($v): bool => $v['api_version'] !== '1');
         $doc_json_paths = [];
         foreach ($hlapi_versions as $version_info) {
             $is_deprecated = $version_info['deprecated'] ?? false;
@@ -602,7 +602,7 @@ HTML;
             }, []);
             return $acc;
         }, []);
-        $ticket_status = array_map(static fn($transitions) => array_map(static fn($allowed) => $allowed === 1, $transitions), $active_profile['ticket_status'] ?? []);
+        $ticket_status = array_map(static fn($transitions): array => array_map(static fn($allowed): bool => $allowed === 1, $transitions), $active_profile['ticket_status'] ?? []);
 
         $default_change_status = array_reduce(array_keys(Change::getAllStatusArray()), static function ($acc, $status) {
             $acc[$status] = array_reduce(array_keys(Change::getAllStatusArray()), static function ($acc2, $target_status) {
@@ -611,7 +611,7 @@ HTML;
             }, []);
             return $acc;
         }, []);
-        $change_status = array_map(static fn($transitions) => array_map(static fn($allowed) => $allowed === 1, $transitions), $active_profile['change_status'] ?? []);
+        $change_status = array_map(static fn($transitions): array => array_map(static fn($allowed): bool => $allowed === 1, $transitions), $active_profile['change_status'] ?? []);
 
         $default_problem_status = array_reduce(array_keys(Problem::getAllStatusArray()), static function ($acc, $status) {
             $acc[$status] = array_reduce(array_keys(Problem::getAllStatusArray()), static function ($acc2, $target_status) {
@@ -620,7 +620,7 @@ HTML;
             }, []);
             return $acc;
         }, []);
-        $problem_status = array_map(static fn($transitions) => array_map(static fn($allowed) => $allowed === 1, $transitions), $active_profile['problem_status'] ?? []);
+        $problem_status = array_map(static fn($transitions): array => array_map(static fn($allowed): bool => $allowed === 1, $transitions), $active_profile['problem_status'] ?? []);
 
         $session['active_profile'] = [
             'id' => $active_profile['id'],
@@ -875,7 +875,7 @@ HTML;
         $params = $request->getParameters();
         $transfer = new Transfer();
 
-        $transfer_records = array_filter($params, static fn($param)
+        $transfer_records = array_filter($params, static fn($param): bool
             // must have itemtype, items_id and entity keys
             => is_array($param) && isset($param['itemtype'], $param['items_id'], $param['entity']));
         $original_record_count = count($transfer_records);

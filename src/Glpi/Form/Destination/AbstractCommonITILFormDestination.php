@@ -184,7 +184,7 @@ abstract class AbstractCommonITILFormDestination implements FormDestinationInter
         // Applied early for template resolution, then re-applied in the loop below so the form answer still prevails over a predefined type
         $request_type_field = current(array_filter(
             $fields_to_apply,
-            fn($field) => $field instanceof RequestTypeField
+            fn($field): bool => $field instanceof RequestTypeField
         ));
         if ($request_type_field !== false) {
             $input = $request_type_field->applyConfiguratedValueToInputUsingAnswers(
@@ -200,7 +200,7 @@ abstract class AbstractCommonITILFormDestination implements FormDestinationInter
         // Remove already applied fields from fields to apply
         $fields_to_apply = array_filter(
             $fields_to_apply,
-            fn($field) => !in_array(get_class($field), $already_applied_fields)
+            fn($field): bool => !in_array(get_class($field), $already_applied_fields)
         );
 
         // Compute input from fields configuration

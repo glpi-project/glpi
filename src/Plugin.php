@@ -840,7 +840,7 @@ class Plugin extends CommonDBTM
         // Filter information to keep only fields expected to be inserted/updated into the DB.
         $information = array_filter(
             $information,
-            fn($key) => in_array(
+            fn($key): bool => in_array(
                 $key,
                 ['name', 'version', 'author', 'homepage', 'license'],
                 true

@@ -798,7 +798,7 @@ class ProjectTask extends CommonDBChild implements CalDAVCompatibleItemInterface
         }
 
         if (
-            !array_filter($tasks, static fn($task) => !empty($task['plan_start_date']) || !empty($task['real_start_date']))
+            !array_filter($tasks, static fn($task): bool => !empty($task['plan_start_date']) || !empty($task['real_start_date']))
         ) {
             // If no task has plan dates, sort by hierarchy
             $tasks = self::sortProjectTasksByHierarchy($tasks);
@@ -832,7 +832,7 @@ class ProjectTask extends CommonDBChild implements CalDAVCompatibleItemInterface
         }
 
         if (
-            !array_filter($tasks, static fn($task) => !empty($task['plan_start_date']) || !empty($task['real_start_date']))
+            !array_filter($tasks, static fn($task): bool => !empty($task['plan_start_date']) || !empty($task['real_start_date']))
         ) {
             // If no task has plan dates, sort by hierarchy
             $tasks = self::sortProjectTasksByHierarchy($tasks);
@@ -1526,7 +1526,7 @@ TWIG, $twig_params);
         // sort using hierarchical order (father followed by its children, recursively)
         if (
             $_GET['sort'] === 'plan_start_date'
-            && !array_filter($entries, static fn($entry) => !empty($entry['plan_start_date']))
+            && !array_filter($entries, static fn($entry): bool => !empty($entry['plan_start_date']))
         ) {
             $entries = self::sortProjectTasksByHierarchy($entries);
             $order = 'none'; // No order to apply, as the order is already set by the hierarchy

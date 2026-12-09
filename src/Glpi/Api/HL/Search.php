@@ -467,10 +467,10 @@ final class Search
             $unknown_properties = array_keys(
                 array: array_filter(
                     array: $filter_result->getInvalidFilters(),
-                    callback: static fn($error) => $error === Error::UNKNOWN_PROPERTY
+                    callback: static fn($error): bool => $error === Error::UNKNOWN_PROPERTY
                 )
             );
-            $other_invalid_filters = array_filter($filter_result->getInvalidFilters(), static fn($error) => $error !== Error::UNKNOWN_PROPERTY);
+            $other_invalid_filters = array_filter($filter_result->getInvalidFilters(), static fn($error): bool => $error !== Error::UNKNOWN_PROPERTY);
             // Fail the request if any of the filters are invalid
             if ($schema_resolver === null && $other_invalid_filters !== []) {
                 throw new RSQLException(
@@ -805,7 +805,7 @@ final class Search
         $sort_order = [];
         $sort = $this->context->getRequestParameter('sort');
         if ($sort !== null) {
-            $sorts = array_map(static fn($s) => trim($s), explode(',', (string) $sort));
+            $sorts = array_map(static fn($s): string => trim($s), explode(',', (string) $sort));
             foreach ($sorts as $s) {
                 if ($s === '') {
                     // Ignore empty sorts. probably a trailing comma.
@@ -1106,12 +1106,12 @@ final class Search
                 $current_path = implode('.', $new_path);
                 $next_id = array_shift($ids_path);
                 // if current path points to an object, we don't need to add the ID to the path
-                $path_without_ids = implode('.', array_filter(explode('.', $current_path), static fn($p) => !is_numeric($p)));
+                $path_without_ids = implode('.', array_filter(explode('.', $current_path), static fn($p): bool => !is_numeric($p)));
                 if (!isset($this->context->getJoins()[$path_without_ids]['parent_type']) && $this->context->getJoins()[$path_without_ids]['parent_type'] === Doc\Schema::TYPE_OBJECT) {
                     if (!empty($next_id) && preg_match('/\.\d+/', $current_path)) {
                         $items = ArrayPathAccessor::getElementByArrayPath($hydrated_record, $current_path);
                         // Remove numeric id parts from the path to get the join name
-                        $current_join = implode('.', array_filter(explode('.', $current_path), static fn($p) => !is_numeric($p)));
+                        $current_join = implode('.', array_filter(explode('.', $current_path), static fn($p): bool => !is_numeric($p)));
                         $primary_prop = $this->context->getPrimaryKeyPropertyForJoin($current_join);
                         // We just need the last part of the property name (not the full path)
                         $primary_prop = substr($primary_prop, strrpos($primary_prop, '.') + 1);
@@ -1126,7 +1126,7 @@ final class Search
                     $new_path[] = $next_id;
                 }
             }
-            $new_path = array_filter($new_path, static fn($p) => !empty($p));
+            $new_path = array_filter($new_path, static fn($p): bool => !empty($p));
             $join_prop_path = implode('.', $new_path);
         }
         return [$join_prop_path ?? $join_name, $id];
@@ -1161,7 +1161,7 @@ final class Search
         $cursors = $record_set->getCursors();
         Profiler::getInstance()->stop('Hydrate matching records');
 
-        $mapped_props = array_filter($search->context->getFlattenedProperties(), static fn($prop) => isset($prop['x-mapper']));
+        $mapped_props = array_filter($search->context->getFlattenedProperties(), static fn($prop): bool => isset($prop['x-mapper']));
 
         Profiler::getInstance()->start('Map and cast properties', Profiler::CATEGORY_HLAPI);
         foreach ($results as &$result) {

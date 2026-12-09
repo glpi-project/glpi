@@ -175,7 +175,7 @@ final class HistoryBuilderTest extends DbTestCase
         $events = $history->getEvents();
         $log_events = array_values(array_filter(
             $events,
-            static fn($e) => $e instanceof LogEvent
+            static fn($e): bool => $e instanceof LogEvent
         ));
 
         // Assert: no failures, both the renaming and the current version are
@@ -221,7 +221,7 @@ final class HistoryBuilderTest extends DbTestCase
         $events = $history->getEvents();
         $revision_events = array_values(array_filter(
             $events,
-            static fn($e) => $e instanceof RevisionEvent
+            static fn($e): bool => $e instanceof RevisionEvent
         ));
 
         // Assert: no failures, the revision is still reported without a date
@@ -282,7 +282,7 @@ final class HistoryBuilderTest extends DbTestCase
         // still reported without a date
         $translation_events = array_values(array_filter(
             $events,
-            static fn($e) => $e instanceof CurrentTranslationEvent
+            static fn($e): bool => $e instanceof CurrentTranslationEvent
         ));
         $this->assertCount(1, $translation_events);
         $this->assertNull($translation_events[0]->getDate());
@@ -290,7 +290,7 @@ final class HistoryBuilderTest extends DbTestCase
 
         $revision_events = array_values(array_filter(
             $events,
-            static fn($e) => $e instanceof TranslationRevisionEvent
+            static fn($e): bool => $e instanceof TranslationRevisionEvent
         ));
         $this->assertCount(1, $revision_events);
         $this->assertNull($revision_events[0]->getDate());
@@ -650,7 +650,7 @@ final class HistoryBuilderTest extends DbTestCase
 
         $renamed_events = array_values(array_filter(
             $events,
-            static fn($e) => $e instanceof LogEvent && $e->getLabel() === "Renamed"
+            static fn($e): bool => $e instanceof LogEvent && $e->getLabel() === "Renamed"
         ));
 
         $this->assertCount(2, $renamed_events);
@@ -1211,7 +1211,7 @@ final class HistoryBuilderTest extends DbTestCase
         // No spurious "Sharing disabled" event from the purge+add pair.
         $disabled_events = array_values(array_filter(
             $events,
-            static fn($e) => $e instanceof LogEvent && $e->getLabel() === "Sharing disabled"
+            static fn($e): bool => $e instanceof LogEvent && $e->getLabel() === "Sharing disabled"
         ));
         $this->assertCount(0, $disabled_events);
     }
@@ -1770,7 +1770,7 @@ final class HistoryBuilderTest extends DbTestCase
         $events = $history->getEvents();
         $translation_events = array_values(array_filter(
             $events,
-            static fn($e) => $e instanceof CurrentTranslationEvent
+            static fn($e): bool => $e instanceof CurrentTranslationEvent
         ));
 
         // Assert: there should be two events: one per translations
@@ -1826,7 +1826,7 @@ final class HistoryBuilderTest extends DbTestCase
 
         $revision_events = array_values(array_filter(
             $events,
-            static fn($e) => $e instanceof TranslationRevisionEvent
+            static fn($e): bool => $e instanceof TranslationRevisionEvent
         ));
 
         $this->assertCount(2, $revision_events);
@@ -1891,11 +1891,11 @@ final class HistoryBuilderTest extends DbTestCase
 
         $fr_revisions = array_values(array_filter(
             $events,
-            static fn($e) => $e instanceof TranslationRevisionEvent && $e->getLanguage() === 'fr_FR'
+            static fn($e): bool => $e instanceof TranslationRevisionEvent && $e->getLanguage() === 'fr_FR'
         ));
         $de_revisions = array_values(array_filter(
             $events,
-            static fn($e) => $e instanceof TranslationRevisionEvent && $e->getLanguage() === 'de_DE'
+            static fn($e): bool => $e instanceof TranslationRevisionEvent && $e->getLanguage() === 'de_DE'
         ));
 
         // Assert: the event should be indexed properly
@@ -2000,7 +2000,7 @@ final class HistoryBuilderTest extends DbTestCase
         // ones were built or not.
         $revisions = array_values(array_filter(
             (new HistoryBuilder($kb))->buildHistory(2)->getEvents(),
-            static fn($event) => $event instanceof RevisionEvent
+            static fn($event): bool => $event instanceof RevisionEvent
         ));
         $this->assertCount(1, $revisions);
         $this->assertEquals("Version 3", $revisions[0]->getLabel());

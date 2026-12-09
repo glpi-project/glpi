@@ -1931,7 +1931,7 @@ class CommonDBTM extends CommonGLPI
             && (!isset($this->input['is_dynamic']) || $this->input['is_dynamic'] == false)
         ) {
             $fields = array_values($this->updates);
-            $fields = array_filter($fields, fn($f) => $f !== 'date_mod');
+            $fields = array_filter($fields, fn($f): bool => $f !== 'date_mod');
             $insert_stmt = $DB->buildInsert(
                 $lockedfield->getTable(),
                 [

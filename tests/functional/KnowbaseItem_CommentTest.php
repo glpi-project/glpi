@@ -622,7 +622,7 @@ class KnowbaseItem_CommentTest extends DbTestCase
         $anchors = KnowbaseItem_Comment::getAnchorsForItem($kb1);
         $matching = array_values(array_filter(
             $anchors,
-            fn($anchor) => $anchor['id'] === $anchored_id,
+            fn($anchor): bool => $anchor['id'] === $anchored_id,
         ));
 
         $this->assertCount(1, $matching);

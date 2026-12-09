@@ -258,7 +258,7 @@ class SearchOptionTest extends DbTestCase
         $this->assertTrue($restricted[$excluded_num]['nosearch'] ?? false);
         $this->assertTrue($restricted[$excluded_num]['nodisplay'] ?? false);
 
-        $other_nums = array_filter($option_nums, fn($n) => $n !== $excluded_num);
+        $other_nums = array_filter($option_nums, fn($n): bool => $n !== $excluded_num);
         $other_num  = reset($other_nums);
         $this->assertFalse($restricted[$other_num]['nosearch'] ?? false);
         $this->assertFalse($restricted[$other_num]['nodisplay'] ?? false);

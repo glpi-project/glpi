@@ -2424,7 +2424,7 @@ class APIRestTest extends TestCase
                 'verb' => 'POST',
                 'itemtype' => 'Computer',
                 'headers' => ['Session-Token' => $this->session_token],
-                'json' => ['input' => array_map(fn($name) => ['name' => $name], $names)],
+                'json' => ['input' => array_map(fn($name): array => ['name' => $name], $names)],
             ],
             201
         );
@@ -3644,7 +3644,7 @@ class APIRestTest extends TestCase
 
         $notifications = \array_filter(
             $result,
-            fn($notification) => $notification['name'] === '[GLPI] Forgotten password?'
+            fn($notification): bool => $notification['name'] === '[GLPI] Forgotten password?'
         );
 
         $this->assertNotEmpty($notifications);
@@ -3687,7 +3687,7 @@ class APIRestTest extends TestCase
 
         $notifications = \array_filter(
             $result['data'],
-            fn($notification) => $notification['1'] === '[GLPI] Forgotten password?'
+            fn($notification): bool => $notification['1'] === '[GLPI] Forgotten password?'
         );
 
         foreach ($notifications as $notification) {

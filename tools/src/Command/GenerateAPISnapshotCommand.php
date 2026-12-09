@@ -75,7 +75,7 @@ class GenerateAPISnapshotCommand extends AbstractCommand
         }
 
         $selected_version = $input->getArgument('version');
-        $supported_versions = array_filter(array_column(Router::getAPIVersions(), 'version'), static fn($version) => !str_starts_with($version, '1.0'));
+        $supported_versions = array_filter(array_column(Router::getAPIVersions(), 'version'), static fn($version): bool => !str_starts_with($version, '1.0'));
         if (str_starts_with($selected_version, 'v')) {
             $selected_version = substr($selected_version, 1);
         }

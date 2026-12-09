@@ -396,7 +396,7 @@ class DbTestCase extends GLPITestCase
     protected function createItemsWithNames(string $itemtype, array $names): array
     {
         return array_map(
-            fn($name) => $this->createItem($itemtype, ['name' => $name]),
+            fn($name): CommonDBTM => $this->createItem($itemtype, ['name' => $name]),
             $names,
         );
     }
@@ -537,7 +537,7 @@ class DbTestCase extends GLPITestCase
         }
 
         $capacity_input = array_map(
-            fn(Capacity $capacity) => $capacity->jsonSerialize(),
+            fn(Capacity $capacity): array => $capacity->jsonSerialize(),
             $capacities
         );
 
@@ -641,7 +641,7 @@ class DbTestCase extends GLPITestCase
         $existing_capacities = $this->callPrivateMethod($definition, 'getDecodedCapacitiesField');
         $existing_capacities[] = new Capacity(name: $capacity_classname, config: $config);
 
-        $capacity_input = array_map(fn(Capacity $capacity) => $capacity->jsonSerialize(), $existing_capacities);
+        $capacity_input = array_map(fn(Capacity $capacity): array => $capacity->jsonSerialize(), $existing_capacities);
 
         $this->updateItem(
             AssetDefinition::class,
@@ -765,7 +765,7 @@ class DbTestCase extends GLPITestCase
             'name' => $right,
         ]);
         // Fixture setup: bypass the "cannot grant rights you do not have" check of the logged-in user.
-        Session::callAsSystem(fn() => $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
+        Session::callAsSystem(fn(): CommonDBTM => $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
             'rights' => $profile_right->fields['rights'] | $value,
         ]));
     }
@@ -781,7 +781,7 @@ class DbTestCase extends GLPITestCase
             'name' => $right,
         ]);
         // Fixture setup: bypass the "cannot grant rights you do not have" check of the logged-in user.
-        Session::callAsSystem(fn() => $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
+        Session::callAsSystem(fn(): CommonDBTM => $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
             'rights' => $profile_right->fields['rights'] & ~$value,
         ]));
     }

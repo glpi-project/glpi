@@ -1610,7 +1610,7 @@ TWIG, $twig_params);
             }
 
             // sort by name ASC
-            uasort($result, static fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
+            uasort($result, static fn($a, $b): int => strnatcasecmp($a['name'], $b['name']));
         }
 
         return $result;
@@ -1665,7 +1665,7 @@ TWIG, $twig_params);
         }
         $project_ids = array_map(
             static fn($e) => $e['id'],
-            array_filter($projects, static fn($e)
+            array_filter($projects, static fn($e): bool
                 // Filter tasks of closed projects in Global view
                 => $ID > 0 || !$e['is_finished'])
         );
@@ -1694,7 +1694,7 @@ TWIG, $twig_params);
         foreach ($supported_teamtypes as $itemtype => $fields) {
             $all_ids = array_map(
                 static fn($e) => $e['items_id'],
-                array_filter(array_merge($projectteams, $projecttaskteams), static fn($e) => $e['itemtype'] === $itemtype)
+                array_filter(array_merge($projectteams, $projecttaskteams), static fn($e): bool => $e['itemtype'] === $itemtype)
             );
             if (count($all_ids)) {
                 $itemtable = $itemtype::getTable();
@@ -1731,19 +1731,19 @@ TWIG, $twig_params);
             $project->fields = $subproject;
             $item['_readonly'] = !$project->can($project->getID(), UPDATE);
 
-            $subproject_teams = array_filter($projectteams, static fn($e) => $e['projects_id'] === $subproject['id']);
+            $subproject_teams = array_filter($projectteams, static fn($e): bool => $e['projects_id'] === $subproject['id']);
             foreach ($subproject_teams as $teammember) {
                 switch ($teammember['itemtype']) {
                     case 'Group':
                     case 'Supplier':
-                        $matches = array_filter($all_members[$teammember['itemtype']], static fn($e) => $e['id'] === $teammember['items_id']);
+                        $matches = array_filter($all_members[$teammember['itemtype']], static fn($e): bool => $e['id'] === $teammember['items_id']);
                         if (count($matches)) {
                             $item['_team'][] = array_merge($teammember, reset($matches));
                         }
                         break;
                     case 'User':
                     case 'Contact':
-                        $contact_matches = array_filter($all_members[$teammember['itemtype']], static fn($e) => $e['id'] === $teammember['items_id']);
+                        $contact_matches = array_filter($all_members[$teammember['itemtype']], static fn($e): bool => $e['id'] === $teammember['items_id']);
                         if (count($contact_matches)) {
                             $match = reset($contact_matches);
                             // contact -> name, user -> realname
@@ -1774,19 +1774,19 @@ TWIG, $twig_params);
             $projecttask->fields = $subtask;
             $item['_readonly'] = !$projecttask->can($projecttask->getID(), UPDATE);
 
-            $subtask_teams = array_filter($projecttaskteams, static fn($e) => $e['projecttasks_id'] == $subtask['id']);
+            $subtask_teams = array_filter($projecttaskteams, static fn($e): bool => $e['projecttasks_id'] == $subtask['id']);
             foreach ($subtask_teams as $teammember) {
                 switch ($teammember['itemtype']) {
                     case 'Group':
                     case 'Supplier':
-                        $matches = array_filter($all_members[$teammember['itemtype']], static fn($e) => $e['id'] === $teammember['items_id']);
+                        $matches = array_filter($all_members[$teammember['itemtype']], static fn($e): bool => $e['id'] === $teammember['items_id']);
                         if (count($matches)) {
                             $item['_team'][] = array_merge($teammember, reset($matches));
                         }
                         break;
                     case 'User':
                     case 'Contact':
-                        $contact_matches = array_filter($all_members[$teammember['itemtype']], static fn($e) => $e['id'] === $teammember['items_id']);
+                        $contact_matches = array_filter($all_members[$teammember['itemtype']], static fn($e): bool => $e['id'] === $teammember['items_id']);
                         if (count($contact_matches)) {
                             $match = reset($contact_matches);
                             if ($teammember['itemtype'] === 'User') {
@@ -1870,7 +1870,7 @@ TWIG, $twig_params);
             }
             $content .= "<div class='flex-break'></div>";
             if ($itemtype === 'ProjectTask' && $item['projecttasktypes_id'] !== 0) {
-                $typematches = array_filter($alltypes, static fn($t) => $t['id'] === $item['projecttasktypes_id']);
+                $typematches = array_filter($alltypes, static fn($t): bool => $t['id'] === $item['projecttasktypes_id']);
                 $content .= htmlescape(reset($typematches)['name']) . '&nbsp;';
             }
             if (array_key_exists('is_milestone', $item) && $item['is_milestone']) {
@@ -1878,7 +1878,7 @@ TWIG, $twig_params);
                     . "<span class='visually-hidden'>" . __s('Milestone') . "</span>&nbsp;";
             }
             if (isset($item['_steps']) && count($item['_steps'])) {
-                $done = count(array_filter($item['_steps'], static fn($step) => (int) $step['percent_done'] === 100));
+                $done = count(array_filter($item['_steps'], static fn($step): bool => (int) $step['percent_done'] === 100));
                 $total = count($item['_steps']);
                 $content .= "<div class='flex-break'></div>";
                 $content .= sprintf(__s('%s / %s tasks complete'), $done, $total);

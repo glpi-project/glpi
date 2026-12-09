@@ -209,7 +209,7 @@ final class DefaultDataManagerTest extends DbTestCase
         $this->assertCount(4, $ticket->getTimelineItems());
         $this->assertNotEmpty(array_filter(
             $ticket->getTimelineItems(),
-            fn($item) => $item['type'] == Document_Item::class
+            fn($item): bool => $item['type'] == Document_Item::class
         ));
         $this->assertEquals($category->getID(), $ticket->fields['itilcategories_id']);
         $this->assertEquals($location->getID(), $ticket->fields['locations_id']);
@@ -355,7 +355,7 @@ final class DefaultDataManagerTest extends DbTestCase
         $this->assertCount(4, $ticket->getTimelineItems());
         $this->assertNotEmpty(array_filter(
             $ticket->getTimelineItems(),
-            fn($item) => $item['type'] == Document_Item::class
+            fn($item): bool => $item['type'] == Document_Item::class
         ));
         $this->assertEquals($category->getID(), $ticket->fields['itilcategories_id']);
         $this->assertEquals($location->getID(), $ticket->fields['locations_id']);

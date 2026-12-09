@@ -337,7 +337,7 @@ class IPAddressTest extends DbTestCase
         ]));
         $this->assertContains(
             (int) $ipaddress_id,
-            array_map(static fn($row) => (int) $row['ipaddresses_id'], $linked),
+            array_map(static fn($row): int => (int) $row['ipaddresses_id'], $linked),
             'Addressable network did not link its contained address'
         );
     }

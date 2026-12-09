@@ -70,7 +70,7 @@ final class QuestionTypeItemTest extends DbTestCase
     {
         return [
             'basic asset — only name' => [
-                fn(self $t) => [
+                fn(self $t): array => [
                     'itemtype'   => Computer::class,
                     'items_ids'   => [$t->createItem(Computer::class, [
                         'name'        => 'My Computer',
@@ -85,7 +85,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'user — friendly name (realname firstname)' => [
-                fn(self $t) => [
+                fn(self $t): array => [
                     'itemtype'  => User::class,
                     'items_ids'  => [$t->createItem(User::class, [
                         'name'      => 'jdoe',
@@ -101,7 +101,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'asset with serial only' => [
-                fn(self $t) => [
+                fn(self $t): array => [
                     'itemtype'  => Computer::class,
                     'items_ids'  => [$t->createItem(Computer::class, [
                         'name'        => 'My Laptop',
@@ -117,7 +117,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'asset with serial and otherserial' => [
-                fn(self $t) => [
+                fn(self $t): array => [
                     'itemtype'  => Computer::class,
                     'items_ids'  => [$t->createItem(Computer::class, [
                         'name'        => 'My Laptop',
@@ -134,7 +134,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'asset with linked user' => [
-                fn(self $t) => [
+                fn(self $t): array => [
                     'itemtype'  => Computer::class,
                     'items_ids'  => [$t->createItem(Computer::class, [
                         'name'        => 'My Desktop',
@@ -154,7 +154,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'asset with all extra fields' => [
-                fn(self $t) => [
+                fn(self $t): array => [
                     'itemtype'  => Computer::class,
                     'items_ids'  => [$t->createItem(Computer::class, [
                         'name'        => 'My Workstation',
@@ -176,7 +176,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'asset with empty serial — no parentheses' => [
-                fn(self $t) => [
+                fn(self $t): array => [
                     'itemtype'  => Computer::class,
                     'items_ids'  => [$t->createItem(Computer::class, [
                         'name'        => 'My Server',
@@ -237,7 +237,7 @@ final class QuestionTypeItemTest extends DbTestCase
     public static function itemAnswerInTicketMultipleProvider(): iterable
     {
         yield 'multiple assets' => [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'itemtype'  => Computer::class,
                 'items_ids'  => [
                     $t->createItem(Computer::class, [
@@ -258,7 +258,7 @@ final class QuestionTypeItemTest extends DbTestCase
         ];
 
         yield 'multiple users' => [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'itemtype'  => User::class,
                 'items_ids'  => [
                     $t->createItem(User::class, [
@@ -281,7 +281,7 @@ final class QuestionTypeItemTest extends DbTestCase
         ];
 
         yield 'multiple assets with some having empty serials' => [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'itemtype'  => Computer::class,
                 'items_ids'  => [
                     $t->createItem(Computer::class, [
@@ -367,7 +367,7 @@ final class QuestionTypeItemTest extends DbTestCase
     public static function transformConditionValueForComparisonsProvider()
     {
         yield [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: Computer::class),
                 'itemtype_id' => ['items_ids' => $t->createItem(Computer::class, [
                     'name'        => 'ComputerTest',
@@ -378,7 +378,7 @@ final class QuestionTypeItemTest extends DbTestCase
         ];
 
         yield [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: \ITILCategory::class),
                 'itemtype_id' => ['items_ids' => $t->createItem(\ITILCategory::class, [
                     'name' => 'Parent Category',
@@ -389,7 +389,7 @@ final class QuestionTypeItemTest extends DbTestCase
         ];
 
         yield [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: \ITILCategory::class),
                 'itemtype_id' => ['items_ids' => $t->createItem(\ITILCategory::class, [
                     'name' => 'Child Category',
@@ -411,7 +411,7 @@ final class QuestionTypeItemTest extends DbTestCase
     public static function transformConditionValueForComparisonsMultipleProvider()
     {
         yield 'multiple assets' => [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: Computer::class, is_multiple_items: true),
                 'itemtype_id' => ['items_ids' => [
                     $t->createItem(Computer::class, [
@@ -428,7 +428,7 @@ final class QuestionTypeItemTest extends DbTestCase
         ];
 
         yield 'multiple itil categories - flat dropdown' => [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: \ITILCategory::class),
                 'itemtype_id' => ['items_ids' => [
                     $t->createItem(\ITILCategory::class, [
@@ -445,7 +445,7 @@ final class QuestionTypeItemTest extends DbTestCase
         ];
 
         yield 'multiple itil categories - hierarchical dropdown with parent-child relationship' => [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: \ITILCategory::class),
                 'itemtype_id' => ['items_ids' => [
                     $t->createItem(\ITILCategory::class, [
@@ -489,7 +489,7 @@ final class QuestionTypeItemTest extends DbTestCase
     {
         return [
             'item is a user' => [
-                fn(self $t) => [
+                fn(self $t): array => [
                     'answer'   => [
                         'itemtype'  => User::class,
                         'items_ids' => [$t->createItem(User::class, [
@@ -503,7 +503,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'item is a contact' => [
-                fn(self $t) => [
+                fn(self $t): array => [
                     'answer'   => [
                         'itemtype' => Contact::class,
                         'items_ids' => [$t->createItem(Contact::class, [
@@ -517,7 +517,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'location without parent' => [
-                fn(self $t) => [
+                fn(self $t): array => [
                     'answer'   => [
                         'itemtype'  => Location::class,
                         'items_ids' => [$t->createItem(Location::class, [
@@ -556,7 +556,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'non-existent item' => [
-                fn(self $t) => [
+                fn(self $t): array => [
                     'answer'   => [
                         'itemtype'  => Computer::class,
                         'items_ids' => [PHP_INT_MAX],
@@ -570,7 +570,7 @@ final class QuestionTypeItemTest extends DbTestCase
     public static function formatRawAnswerMultipleProvider(): iterable
     {
         yield 'multiple users' => [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'answer'   => [
                     'itemtype'  => User::class,
                     'items_ids' => [
@@ -641,7 +641,7 @@ final class QuestionTypeItemTest extends DbTestCase
         ];
 
         yield 'multiple items with all non-existent' => [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'answer'   => [
                     'itemtype'  => Computer::class,
                     'items_ids' => [PHP_INT_MAX - 1, PHP_INT_MAX],
@@ -651,7 +651,7 @@ final class QuestionTypeItemTest extends DbTestCase
         ];
 
         yield 'multiple items with some non-existent' => [
-            fn(self $t) => [
+            fn(self $t): array => [
                 'answer'   => [
                     'itemtype'  => Computer::class,
                     'items_ids' => [

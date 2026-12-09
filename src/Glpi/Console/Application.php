@@ -450,7 +450,7 @@ class Application extends BaseApplication
         }
 
         $config_files_to_update = array_map(
-            fn($path) => GLPI_CONFIG_DIR . DIRECTORY_SEPARATOR . $path,
+            fn($path): string => GLPI_CONFIG_DIR . DIRECTORY_SEPARATOR . $path,
             $command->getConfigurationFilesToUpdate($input)
         );
         if (!Filesystem::canWriteFiles($config_files_to_update)) {

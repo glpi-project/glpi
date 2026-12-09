@@ -258,9 +258,9 @@ TWIG, $twig_params);
             $type = preg_match('/_virtual_(.*)_percent/', $field, $matches) ? $matches[1] : '';
             $raw_data = $options['raw_data']['Printer_' . $printer->getSearchOptionIDByField('field', $field)] ?? [];
             // Filter to keep only numeric keys (actual data entries, not metadata like 'count')
-            $data_entries = array_filter($raw_data, static fn($key) => is_int($key), ARRAY_FILTER_USE_KEY);
+            $data_entries = array_filter($raw_data, static fn($key): bool => is_int($key), ARRAY_FILTER_USE_KEY);
             $badges = array_filter(array_map(
-                static fn($data) => self::createCartridgeInformationBadge($data, $type),
+                static fn($data): ?string => self::createCartridgeInformationBadge($data, $type),
                 $data_entries
             ));
 

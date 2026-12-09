@@ -69,7 +69,7 @@ final class GetFormTranslationController extends AbstractController
 
         $form_translation = current(array_filter(
             FormTranslation::getTranslationsForItem($form),
-            fn($translation) => $translation instanceof FormTranslation && $translation->fields['language'] === $language
+            fn($translation): bool => $translation instanceof FormTranslation && $translation->fields['language'] === $language
         ));
         if ($form_translation === false) {
             throw new NotFoundHttpException('Form translation not found');

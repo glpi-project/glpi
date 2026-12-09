@@ -842,7 +842,7 @@ class DisplayPreference extends CommonDBTM
     {
         global $DB;
         $tables = require(GLPI_ROOT . '/install/empty_data.php');
-        $prefs = array_filter($tables[self::getTable()], static fn($pref) => $pref['itemtype'] === $itemtype);
+        $prefs = array_filter($tables[self::getTable()], static fn($pref): bool => $pref['itemtype'] === $itemtype);
         if (!count($prefs)) {
             // plugin type or not supported
             $plugin_opts = Plugin::doHookFunction(Hooks::DEFAULT_DISPLAY_PREFS, [

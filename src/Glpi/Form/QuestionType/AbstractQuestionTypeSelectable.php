@@ -154,7 +154,7 @@ TWIG;
     {
         $uuids = array_filter(
             array_map('trim', explode(',', $value)),
-            fn($uuid) => $uuid !== ''
+            fn($uuid): bool => $uuid !== ''
         );
 
         if ($uuids === []) {
@@ -189,7 +189,7 @@ TWIG;
     {
         if (is_array($value)) {
             // Filter out empty values
-            $value = array_filter($value, fn($v) => $v !== '');
+            $value = array_filter($value, fn($v): bool => $v !== '');
             return implode(',', $value);
         }
 
@@ -276,7 +276,7 @@ TWIG;
         $values = json_decode($rawData['values'] ?? '[]', true) ?? [];
 
         // Formcreator may include some empty values, remove them
-        $values = array_filter($values, fn($v) => $v !== "");
+        $values = array_filter($values, fn($v): bool => $v !== "");
         $values = array_values($values); // Re-index keys
 
         // Convert array values to use index + 1 as keys
@@ -296,7 +296,7 @@ TWIG;
     {
         $options = $this->getOptions($question);
         $handlers = array_map(
-            fn($uuid, $option) => new TranslationHandler(
+            fn($uuid, $option): TranslationHandler => new TranslationHandler(
                 item: $question,
                 key: sprintf('%s-%s', self::TRANSLATION_KEY_OPTION, $uuid),
                 name: sprintf('%s %s', self::getName(), __('Option')),
@@ -553,7 +553,7 @@ TWIG;
     private function filterEmptyValues(mixed $value): mixed
     {
         if (is_array($value)) {
-            return array_values(array_filter($value, fn($v) => $v !== ''));
+            return array_values(array_filter($value, fn($v): bool => $v !== ''));
         }
         return $value;
     }

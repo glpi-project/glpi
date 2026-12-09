@@ -225,7 +225,7 @@ final class ManagementController extends AbstractController
             }
             return true;
         };
-        $fn_get_group_property = (static fn(string $itemtype) => [
+        $fn_get_group_property = (static fn(string $itemtype): array => [
             'type' => Doc\Schema::TYPE_ARRAY,
             'x-input-field' => 'groups_id',
             'items' => [
@@ -255,7 +255,7 @@ final class ManagementController extends AbstractController
                 ],
             ],
         ]);
-        $fn_get_group_tech_property = (static fn(string $itemtype) => [
+        $fn_get_group_tech_property = (static fn(string $itemtype): array => [
             'type' => Doc\Schema::TYPE_ARRAY,
             'x-input-field' => 'groups_id_tech',
             'items' => [
@@ -670,14 +670,14 @@ EOT,
                     'filepath' => [
                         'type' => Doc\Schema::TYPE_STRING,
                         'x-mapped-from' => 'id',
-                        'x-mapper' => static fn($v) => $CFG_GLPI["root_doc"] . "/front/document.send.php?docid=" . $v,
+                        'x-mapper' => static fn($v): string => $CFG_GLPI["root_doc"] . "/front/document.send.php?docid=" . $v,
                         'readOnly' => true,
                     ],
                     'download_url' => [
                         'x-version-introduced' => '2.3.0',
                         'type' => Doc\Schema::TYPE_STRING,
                         'x-mapped-from' => 'id',
-                        'x-mapper' => static fn($v) => '/Management/Document/' . $v . '/Download',
+                        'x-mapper' => static fn($v): string => '/Management/Document/' . $v . '/Download',
                         'readOnly' => true,
                     ],
                     'mime' => ['type' => Doc\Schema::TYPE_STRING, 'readOnly' => true],
@@ -903,7 +903,7 @@ EOT,
                 'filepath' => [
                     'type' => Doc\Schema::TYPE_STRING,
                     'x-mapped-from' => 'documents_id',
-                    'x-mapper' => static fn($v) => $CFG_GLPI["root_doc"] . "/front/document.send.php?docid=" . $v,
+                    'x-mapper' => static fn($v): string => $CFG_GLPI["root_doc"] . "/front/document.send.php?docid=" . $v,
                     'readOnly' => true,
                 ],
                 'timeline_position' => [

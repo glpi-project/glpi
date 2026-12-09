@@ -1192,13 +1192,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         // Compute requester groups
         $requester_groups = array_filter(
             $my_groups,
-            fn($group) => $this->isGroup(CommonITILActor::REQUESTER, $group)
+            fn($group): bool => $this->isGroup(CommonITILActor::REQUESTER, $group)
         );
 
         // Compute assigned groups
         $assigned_groups = array_filter(
             $my_groups,
-            fn($group) => $this->isGroup(CommonITILActor::ASSIGN, $group)
+            fn($group): bool => $this->isGroup(CommonITILActor::ASSIGN, $group)
         );
 
         $ami_requester       = $this->isUser(CommonITILActor::REQUESTER, $my_id);
@@ -4071,7 +4071,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 if (isset($p['value']) && !empty($p['value'])) {
                     $allowed_statuses[] = $p['value'];
                 }
-                $tab = array_filter($tab, static fn($status) => in_array($status, $allowed_statuses, false), ARRAY_FILTER_USE_KEY);
+                $tab = array_filter($tab, static fn($status): bool => in_array($status, $allowed_statuses, false), ARRAY_FILTER_USE_KEY);
             }
         }
 
@@ -7234,7 +7234,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 $linked_items = $item_itil->find([
                     $itemtype::getForeignKeyField() => $item->getID(),
                 ]);
-                $linked_items = array_filter($linked_items, static fn($val) => !empty($val["itemtype"]) && $val["items_id"] > 0);
+                $linked_items = array_filter($linked_items, static fn($val): bool => !empty($val["itemtype"]) && $val["items_id"] > 0);
                 $entry['associated_elements'] = '';
                 foreach ($linked_items as $val) {
                     if (!isset($asset_cache[$val['itemtype']][$val['items_id']])) {
@@ -10267,7 +10267,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             // Core content
             $content .= "<div class='kanban-core-content'>";
             if (isset($item['_steps']) && count($item['_steps'])) {
-                $done = count(array_filter($item['_steps'], static fn($l) => in_array($l['status'], static::getClosedStatusArray())));
+                $done = count(array_filter($item['_steps'], static fn($l): bool => in_array($l['status'], static::getClosedStatusArray())));
                 $total = count($item['_steps']);
                 $content .= "<div class='flex-break'></div>";
                 $content .= sprintf(__s('%s / %s tasks complete'), $done, $total);
@@ -10322,7 +10322,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 }
             }
         }
-        $category_ids = array_filter(array_unique($category_ids), static fn($id) => $id > 0);
+        $category_ids = array_filter(array_unique($category_ids), static fn($id): bool => $id > 0);
 
         $categories = [];
         if ($category_ids !== []) {
@@ -10627,7 +10627,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
         usort(
             $team,
-            fn(array $member_1, array $member_2) => strcasecmp($member_1['display_name'], $member_2['display_name'])
+            fn(array $member_1, array $member_2): int => strcasecmp($member_1['display_name'], $member_2['display_name'])
         );
 
         return $team;
@@ -11493,7 +11493,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 continue;
             }
 
-            $input[$key] = array_filter($input[$key], static fn($value) => !in_array($value, $values_to_drop));
+            $input[$key] = array_filter($input[$key], static fn($value): bool => !in_array($value, $values_to_drop));
             if (empty($input[$key])) {
                 unset($input[$key]);
             }

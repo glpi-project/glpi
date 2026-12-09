@@ -513,7 +513,7 @@ final class ValidationFieldTest extends AbstractDestinationFieldTest
                 'commonitil_validation_rule'     => 3, // PluginFormcreatorAbstractItilTarget::VALIDATION_ANSWER_USER
                 'commonitil_validation_question' => 75, // Question ID
             ],
-            'field_config' => fn($migration, $form) => new ValidationFieldConfig([
+            'field_config' => fn($migration, $form): ValidationFieldConfig => new ValidationFieldConfig([
                 new ValidationFieldStrategyConfig(
                     strategy: ValidationFieldStrategy::SPECIFIC_ANSWERS,
                     specific_question_ids: [
@@ -530,7 +530,7 @@ final class ValidationFieldTest extends AbstractDestinationFieldTest
                 'commonitil_validation_rule'     => 4, // PluginFormcreatorAbstractItilTarget::VALIDATION_ANSWER_GROUP
                 'commonitil_validation_question' => 76, // Question ID
             ],
-            'field_config' => fn($migration, $form) => new ValidationFieldConfig([
+            'field_config' => fn($migration, $form): ValidationFieldConfig => new ValidationFieldConfig([
                 new ValidationFieldStrategyConfig(
                     strategy: ValidationFieldStrategy::SPECIFIC_ANSWERS,
                     specific_question_ids: [

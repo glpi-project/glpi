@@ -573,7 +573,7 @@ class AdministrationControllerTest extends HLAPITestCase
                     ->jsonContent(function ($content) use ($expected_used) {
                         $this->assertGreaterThanOrEqual(count($expected_used), count($content));
                         foreach ($expected_used as $type => $ids) {
-                            $this->assertCount(count($ids), array_intersect(array_column(array_filter($content, static fn($v) => $v['_itemtype'] === $type), 'id'), $ids));
+                            $this->assertCount(count($ids), array_intersect(array_column(array_filter($content, static fn($v): bool => $v['_itemtype'] === $type), 'id'), $ids));
                         }
                     });
             });
@@ -585,7 +585,7 @@ class AdministrationControllerTest extends HLAPITestCase
                     ->jsonContent(function ($content) use ($expected_managed) {
                         $this->assertGreaterThanOrEqual(count($expected_managed), count($content));
                         foreach ($expected_managed as $type => $ids) {
-                            $this->assertCount(count($ids), array_intersect(array_column(array_filter($content, static fn($v) => $v['_itemtype'] === $type), 'id'), $ids));
+                            $this->assertCount(count($ids), array_intersect(array_column(array_filter($content, static fn($v): bool => $v['_itemtype'] === $type), 'id'), $ids));
                         }
                     });
             });

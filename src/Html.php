@@ -658,7 +658,7 @@ TWIG,
             //Remove huge memory waste by loading dashboard and related libraries (looking at you echarts...)
             //on pages when there is no right to view dashboards (mainly for simplified interface users)
             if (!Grid::canViewOneDashboard()) {
-                $jslibs = array_filter($jslibs, static fn($lib) => $lib !== 'dashboard');
+                $jslibs = array_filter($jslibs, static fn($lib): bool => $lib !== 'dashboard');
             }
 
             if (in_array('dashboard', $jslibs)) {
@@ -4778,7 +4778,7 @@ HTML;
                 implode(
                     ',',
                     array_map(
-                        fn($ext) => '.' . $ext,
+                        fn($ext): string => '.' . $ext,
                         Document::ALLOWED_IMAGE_EXTENSIONS
                     )
                 )

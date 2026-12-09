@@ -94,7 +94,7 @@ class Item_Ola extends CommonDBRelation
 
         $ola_data = $item->getOlasData();
         $current_not_completed_olas_ids = array_column(
-            array_filter($ola_data, fn($ola_data) => $ola_data['end_time'] === null),
+            array_filter($ola_data, fn($ola_data): bool => $ola_data['end_time'] === null),
             'olas_id'
         );
         $request_olas_ids = array_diff($request_olas_ids, $current_not_completed_olas_ids);

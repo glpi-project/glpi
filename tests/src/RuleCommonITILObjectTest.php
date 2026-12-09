@@ -3203,7 +3203,7 @@ abstract class RuleCommonITILObjectTest extends DbTestCase
         $this->createRule($rule_builder);
 
         // --- act : add an itil object with the requesters, or update one to match the rule
-        $requesters = array_map(fn($id) => ['itemtype' => User::class, 'items_id' => $id], $requesters_ids);
+        $requesters = array_map(fn($id): array => ['itemtype' => User::class, 'items_id' => $id], $requesters_ids);
         $itil = $this->createItem(
             $this->getITILObjectClass(),
             $this->getMinimalCreationInput($this->getITILObjectClass()) + [

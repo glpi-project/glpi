@@ -100,7 +100,7 @@ final readonly class SchemaGenerator
             if ($schema_info['is_singleton'] ?? false) {
                 // load type from name
                 $query_args = array_map(
-                    static fn($arg_type) => ['type' => Type::builtInScalars()[$arg_type]],
+                    static fn($arg_type): array => ['type' => Type::builtInScalars()[$arg_type]],
                     $schema_info['query_args'] ?? []
                 );
                 $query_type_config['fields'][$schema_name] = [

@@ -164,7 +164,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
             category_id: 0,
         );
         $forms = self::$manager->getItems($item_request)['items'];
-        $forms_names = array_map(fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(), $forms);
+        $forms_names = array_map(fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(), $forms);
 
         // Assert: forms must be ordered by name
         $this->assertEquals([
@@ -199,7 +199,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
             new FormAccessParameters(Session::getCurrentSessionInfo())
         );
         $forms = self::$manager->getItems($item_request)['items'];
-        $forms_names = array_map(fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(), $forms);
+        $forms_names = array_map(fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(), $forms);
 
         // Assert: pinned forms must be displayed first, then forms are ordered by name
         $this->assertEquals([
@@ -514,7 +514,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         );
         $items = self::$manager->getItems($item_request)['items'];
         $items_names = array_map(
-            fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(),
+            fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(),
             $items
         );
 
@@ -555,7 +555,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         );
         $items = self::$manager->getItems($item_request)['items'];
         $items_names = array_map(
-            fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(),
+            fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(),
             $items
         );
 
@@ -595,7 +595,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         );
         $items = self::$manager->getItems($item_request)['items'];
         $items_names = array_map(
-            fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(),
+            fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(),
             $items
         );
 
@@ -642,7 +642,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         );
         $items = self::$manager->getItems($item_request)['items'];
         $items_names = array_map(
-            fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(),
+            fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(),
             $items
         );
 
@@ -696,7 +696,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         );
         $items = self::$manager->getItems($item_request)['items'];
         $items_names = array_map(
-            fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(),
+            fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(),
             $items
         );
 
@@ -716,7 +716,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         );
         $items = self::$manager->getItems($item_request)['items'];
         $items_names = array_map(
-            fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(),
+            fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(),
             $items
         );
 
@@ -769,7 +769,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         );
         $items = self::$manager->getItems($item_request)['items'];
         $items_names = array_map(
-            fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(),
+            fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(),
             $items
         );
 
@@ -787,7 +787,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         );
         $items = self::$manager->getItems($item_request)['items'];
         $items_names = array_map(
-            fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(),
+            fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(),
             $items
         );
 
@@ -805,7 +805,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         );
         $items = self::$manager->getItems($item_request)['items'];
         $items_names = array_map(
-            fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(),
+            fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(),
             $items
         );
 
@@ -823,7 +823,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         );
         $items = self::$manager->getItems($item_request)['items'];
         $items_names = array_map(
-            fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(),
+            fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(),
             $items
         );
 
@@ -971,7 +971,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         );
         $items = self::$manager->getItems($item_request)['items'];
         $items_names = array_map(
-            fn(ServiceCatalogItemInterface $item) => $item->getServiceCatalogItemTitle(),
+            fn(ServiceCatalogItemInterface $item): string => $item->getServiceCatalogItemTitle(),
             $items
         );
 
@@ -1119,7 +1119,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         // Assert: computers should be found thanks to the ComputerProvider from
         // the tester plugin
         $names = array_map(
-            fn(ComputerForServiceCatalog $c) => $c->getServiceCatalogItemTitle(),
+            fn(ComputerForServiceCatalog $c): string => $c->getServiceCatalogItemTitle(),
             $results["items"],
         );
         $this->assertEquals(['Computer 1', 'Computer 2', 'Computer 3'], $names);

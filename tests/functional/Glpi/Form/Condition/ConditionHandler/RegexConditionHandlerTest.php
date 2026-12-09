@@ -187,11 +187,11 @@ final class RegexConditionHandlerTest extends AbstractConditionHandlerTest
             QuestionTypeItem::class => [
                 [
                     'regex' => '/^_test_pc01+$/',
-                    'valid_answer' => fn() => [
+                    'valid_answer' => fn(): array => [
                         'itemtype' => Computer::class,
                         'items_ids' => [getItemByTypeName(Computer::class, "_test_pc01", true)],
                     ],
-                    'invalid_answer' => fn() => [
+                    'invalid_answer' => fn(): array => [
                         'itemtype' => Computer::class,
                         'items_ids' => [getItemByTypeName(Computer::class, "_test_pc02", true)],
                     ],
@@ -201,11 +201,11 @@ final class RegexConditionHandlerTest extends AbstractConditionHandlerTest
             QuestionTypeItemDropdown::class => [
                 [
                     'regex'        => '/^_location01$/',
-                    'valid_answer' => fn() => [
+                    'valid_answer' => fn(): array => [
                         'itemtype' => Location::class,
                         'items_ids' => [getItemByTypeName(Location::class, "_location01", true)],
                     ],
-                    'invalid_answer' => fn() => [
+                    'invalid_answer' => fn(): array => [
                         'itemtype' => Location::class,
                         'items_ids' => [getItemByTypeName(Location::class, "_location02", true)],
                     ],
@@ -215,14 +215,14 @@ final class RegexConditionHandlerTest extends AbstractConditionHandlerTest
             QuestionTypeUserDevice::class => [
                 [
                     'regex'          => '/^_test_pc01$/',
-                    'valid_answer'   => fn() => Computer::getType() . '_' . getItemByTypeName(Computer::class, "_test_pc01", true),
-                    'invalid_answer' => fn() => Computer::getType() . '_' . getItemByTypeName(Computer::class, "_test_pc02", true),
+                    'valid_answer'   => fn(): string => Computer::getType() . '_' . getItemByTypeName(Computer::class, "_test_pc01", true),
+                    'invalid_answer' => fn(): string => Computer::getType() . '_' . getItemByTypeName(Computer::class, "_test_pc02", true),
                     'question_extra_data' => new QuestionTypeUserDevicesConfig(false),
                 ],
                 [
                     'regex'          => '/^_test_pc01$/',
-                    'valid_answer'   => fn() => [Computer::getType() . '_' . getItemByTypeName(Computer::class, "_test_pc01", true)],
-                    'invalid_answer' => fn() => [Computer::getType() . '_' . getItemByTypeName(Computer::class, "_test_pc02", true)],
+                    'valid_answer'   => fn(): array => [Computer::getType() . '_' . getItemByTypeName(Computer::class, "_test_pc01", true)],
+                    'invalid_answer' => fn(): array => [Computer::getType() . '_' . getItemByTypeName(Computer::class, "_test_pc02", true)],
                     'question_extra_data' => new QuestionTypeUserDevicesConfig(true),
                 ],
             ],
@@ -291,10 +291,10 @@ final class RegexConditionHandlerTest extends AbstractConditionHandlerTest
                 $second_actor_name = sprintf('%s-%s-2', $type_name, getForeignKeyFieldForItemType($actor_type));
                 $datas[$type][] = [
                     'regex'          => '/^' . $first_actor_name . '$/',
-                    'valid_answer'   => fn() => [
+                    'valid_answer'   => fn(): array => [
                         sprintf('%s-%s', getForeignKeyFieldForItemType($actor_type), getItemByTypeName($actor_type, $first_actor_name, true)),
                     ],
-                    'invalid_answer' => fn() => [
+                    'invalid_answer' => fn(): array => [
                         sprintf('%s-%s', getForeignKeyFieldForItemType($actor_type), getItemByTypeName($actor_type, $second_actor_name, true)),
                     ],
                     'question_extra_data' => new QuestionTypeActorsExtraDataConfig(

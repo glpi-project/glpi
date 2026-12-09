@@ -160,11 +160,11 @@ trait FilterableTrait
         ]);
 
         $matching_ids = array_map(
-            static fn(array $row) => (int) $row['id'],
+            static fn(array $row): int => (int) $row['id'],
             $data['data']['rows']
         );
 
-        return array_values(array_filter($ids, static fn($id) => in_array((int) $id, $matching_ids, true)));
+        return array_values(array_filter($ids, static fn($id): bool => in_array((int) $id, $matching_ids, true)));
     }
 
     public function saveFilter(

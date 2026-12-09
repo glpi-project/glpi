@@ -1685,7 +1685,7 @@ TWIG, $twig_params);
             'start' => $values['start'],
             'limit' => $_SESSION['glpilist_limit'],
             // preserve all existing parameters in the URL except start and order which are managed by the datatable component
-            'additional_params' => http_build_query(array_filter($values, static fn($key) => !in_array($key, ['start', 'order']), ARRAY_FILTER_USE_KEY)),
+            'additional_params' => http_build_query(array_filter($values, static fn($key): bool => !in_array($key, ['start', 'order']), ARRAY_FILTER_USE_KEY)),
             'columns' => $columns,
             'formatters' => [
                 'user' => 'raw_html',
@@ -2338,7 +2338,7 @@ TWIG, $twig_params);
 
             usort(
                 $groups,
-                static fn($a, $b) => strcasecmp($a['cn'], $b['cn'])
+                static fn($a, $b): int => strcasecmp($a['cn'], $b['cn'])
             );
         }
         return $groups;

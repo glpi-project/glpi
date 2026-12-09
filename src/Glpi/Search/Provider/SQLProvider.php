@@ -7443,7 +7443,7 @@ final class SQLProvider implements SearchProviderInterface
                 case "glpi_items_olas.due_time":
                     $out = '';
 
-                    $data_items = array_filter($data[$ID], fn($key) => is_numeric($key), ARRAY_FILTER_USE_KEY);
+                    $data_items = array_filter($data[$ID], fn($key): bool => is_numeric($key), ARRAY_FILTER_USE_KEY);
                     foreach ($data_items as $data_item) {
                         // data used :
                         // - name -> due_time (see below)
@@ -8236,12 +8236,12 @@ final class SQLProvider implements SearchProviderInterface
                     return __('Default value');
                 case 'progressbar':
                     if (!isset($progressbar_data)) {
-                        $progressbar_data = array_map(fn($entry) => [
+                        $progressbar_data = array_map(fn($entry): array => [
                             'percent'      => (int) ltrim(($entry['name'] ?? ""), "0"),
                             'percent_text' => ltrim(($entry['name'] ?? ""), "0"),
                             'color'        => 'green',
                             'text'         => '',
-                        ], array_filter($data[$ID], static fn($k) => is_numeric($k), ARRAY_FILTER_USE_KEY));
+                        ], array_filter($data[$ID], static fn($k): bool => is_numeric($k), ARRAY_FILTER_USE_KEY));
                     } elseif (array_key_exists('percent', $progressbar_data)) {
                         // progressbar data is only a single entry
                         $progressbar_data = [$progressbar_data];

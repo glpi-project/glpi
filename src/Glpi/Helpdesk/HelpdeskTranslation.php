@@ -143,8 +143,8 @@ final class HelpdeskTranslation extends ItemTranslation implements ProvideTransl
         }
 
         $tiles = $tiles_manager->getAllTiles();
-        $tiles = array_filter($tiles, fn($tile) => $tile instanceof ProvideTranslationsInterface);
-        $tiles_handlers = array_map(fn(ProvideTranslationsInterface $tile) => $tile->listTranslationsHandlers(), $tiles);
+        $tiles = array_filter($tiles, fn($tile): bool => $tile instanceof ProvideTranslationsInterface);
+        $tiles_handlers = array_map(fn(ProvideTranslationsInterface $tile): array => $tile->listTranslationsHandlers(), $tiles);
 
         return array_merge(...$entities_handlers, ...$tiles_handlers);
     }
@@ -179,7 +179,7 @@ final class HelpdeskTranslation extends ItemTranslation implements ProvideTransl
         return array_merge(
             $entities_translations,
             ...array_map(
-                fn($item) => self::getTranslationsForItem($item),
+                fn($item): array => self::getTranslationsForItem($item),
                 $tiles_manager->getAllTiles()
             )
         );
@@ -211,9 +211,9 @@ final class HelpdeskTranslation extends ItemTranslation implements ProvideTransl
     {
         // Filter out handlers with empty values and those that do not have a translation yet
         return array_map(
-            fn(array $handlers) => array_filter(
+            fn(array $handlers): array => array_filter(
                 $handlers,
-                fn(TranslationHandler $handler) => !empty($handler->getValue()) || !empty(self::getForItemKeyAndLanguage(
+                fn(TranslationHandler $handler): bool => !empty($handler->getValue()) || !empty(self::getForItemKeyAndLanguage(
                     $handler->getItem(),
                     $handler->getKey(),
                     $this->fields['language']

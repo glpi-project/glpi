@@ -3833,7 +3833,7 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
             'rand' => mt_rand(),
             'zero_on_empty' => true,
             'display' => true,
-            'check_method' => static fn($element, $field) => (($field & $element) === $element),
+            'check_method' => static fn($element, $field): bool => (($field & $element) === $element),
         ];
 
         if (count($options)) {

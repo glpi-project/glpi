@@ -202,7 +202,7 @@ final class MoveCandidatesTest extends DbTestCase
 
         // Visible under the root, its nearest visible ancestor, yet a descendant of `moved`.
         $shown_under_root = array_map(
-            static fn(Article $article) => $article->id,
+            static fn(Article $article): int => $article->id,
             (new Builder())->buildChildren(KnowbaseItem::getRootId())
         );
         $this->assertContains($visible_grandchild->getID(), $shown_under_root);

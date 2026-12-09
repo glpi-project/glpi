@@ -920,7 +920,7 @@ class ProjectTaskTest extends DbTestCase
             // if the values are different between the input and the result
             $skip_fields = array_filter(
                 array_intersect(array_keys($input), array_keys($result)),
-                fn($key) => $input[$key] !== $result[$key],
+                fn($key): bool => $input[$key] !== $result[$key],
             );
 
             // Create a project task with percent_done < 100 and > 0
@@ -1362,7 +1362,7 @@ class ProjectTaskTest extends DbTestCase
 
         $fields = ['plan_start_date', 'plan_end_date', 'real_start_date', 'real_end_date'];
         foreach ($fields as $field) {
-            $found = array_filter($options, static fn($opt) => ($opt['field'] ?? '') === $field);
+            $found = array_filter($options, static fn($opt): bool => ($opt['field'] ?? '') === $field);
             $this->assertNotEmpty($found, "Search option for '{$field}' not found");
             $option = reset($found);
             $this->assertTrue(

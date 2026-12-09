@@ -170,7 +170,7 @@ final class HomeSearchManagerTest extends DbTestCase
         // Assert: computers should be found thanks to the ComputerProvider from
         // the tester plugin
         $names = array_map(
-            fn(ComputerForServiceCatalog $c) => $c->getServiceCatalogItemTitle(),
+            fn(ComputerForServiceCatalog $c): string => $c->getServiceCatalogItemTitle(),
             $results["Computers with the 'test' type"],
         );
         $this->assertEquals(['Computer 1', 'Computer 2', 'Computer 3'], $names);

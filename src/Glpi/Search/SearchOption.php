@@ -487,7 +487,7 @@ final class SearchOption implements ArrayAccess
         }
 
         $infocom_options = Infocom::rawSearchOptionsToAdd($itemtype);
-        $found_infocoms  = array_filter($infocom_options, static fn($option) => isset($option['id']) && $searchID == $option['id']);
+        $found_infocoms  = array_filter($infocom_options, static fn($option): bool => isset($option['id']) && $searchID == $option['id']);
 
         return (count($found_infocoms) > 0);
     }
@@ -802,9 +802,9 @@ final class SearchOption implements ArrayAccess
                 $namefield_key = $itemtype::getCompleteNameField();
             }
 
-            $options = array_filter(self::getOptionsForItemtype($itemtype, false), static fn($o) => is_numeric($o), ARRAY_FILTER_USE_KEY);
-            $id_field = array_filter($options, static fn($option) => $option['field'] === $itemtype::getIndexName() && $option['table'] === $itemtype::getTable());
-            $name_field = array_filter($options, static fn($option) => $option['field'] === $namefield_key && $option['table'] === $itemtype::getTable());
+            $options = array_filter(self::getOptionsForItemtype($itemtype, false), static fn($o): bool => is_numeric($o), ARRAY_FILTER_USE_KEY);
+            $id_field = array_filter($options, static fn($option): bool => $option['field'] === $itemtype::getIndexName() && $option['table'] === $itemtype::getTable());
+            $name_field = array_filter($options, static fn($option): bool => $option['field'] === $namefield_key && $option['table'] === $itemtype::getTable());
         } else {
             $id_field = [];
             $name_field = [];

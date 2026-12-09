@@ -95,7 +95,7 @@ class MyIsamToInnoDbCommand extends AbstractCommand implements ConfigurationComm
             }
             sort($tables);
 
-            $progress_message = (fn(string $table) => sprintf(__('Migrating table "%s"...'), $table));
+            $progress_message = (fn(string $table): string => sprintf(__('Migrating table "%s"...'), $table));
 
             foreach ($this->iterate($tables, $progress_message) as $table) {
                 try {

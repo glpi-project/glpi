@@ -1372,7 +1372,7 @@ HTML;
             $search_options = SearchOption::getOptionsForItemtype($item::class);
             $id_field = array_filter(
                 $search_options,
-                static fn($option, $id) => is_numeric($id)
+                static fn($option, $id): bool => is_numeric($id)
                     && $option['field'] === $item::getIndexName()
                     && $option['table'] === $item::getTable(),
                 ARRAY_FILTER_USE_BOTH

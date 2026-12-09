@@ -5622,7 +5622,7 @@ HTML;
                     if (!Session::haveAccessToEntity($entity_id)) {
                         $filters['entity'] = array_filter(
                             $filters['entity'],
-                            fn($value) => $value != $entity_id
+                            fn($value): bool => $value != $entity_id
                         );
                     }
                 }

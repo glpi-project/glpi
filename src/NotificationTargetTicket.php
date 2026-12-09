@@ -244,7 +244,7 @@ class NotificationTargetTicket extends NotificationTargetCommonITILObject
             ],
         ]);
 
-        return array_map(static fn($row) => (int) $row[$field], iterator_to_array($iterator, false));
+        return array_map(static fn($row): int => (int) $row[$field], iterator_to_array($iterator, false));
     }
 
     #[Override]

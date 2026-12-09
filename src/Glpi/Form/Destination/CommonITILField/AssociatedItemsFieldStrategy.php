@@ -126,7 +126,7 @@ enum AssociatedItemsFieldStrategy: string
 
         return array_reduce(
             $question_ids,
-            fn($carry, $question_id) => array_merge(
+            fn($carry, $question_id): array => array_merge(
                 $carry ?? [],
                 $this->getAssociatedItemsForSpecificAnswer($question_id, $answers_set) ?? []
             )
@@ -204,7 +204,7 @@ enum AssociatedItemsFieldStrategy: string
             ]),
             fn($answer) => array_reduce(
                 $this->getItemsFromRawAnswer($answer->getRawAnswer()),
-                fn($carry, $value) => $carry || $this->isValidAnswer($value),
+                fn($carry, $value): bool => $carry || $this->isValidAnswer($value),
                 false
             )
         );
@@ -219,7 +219,7 @@ enum AssociatedItemsFieldStrategy: string
         // Item questions store the selected ids in items_ids (single value or list)
         if (isset($raw_answer['items_ids'])) {
             return array_map(
-                fn($items_id) => [
+                fn($items_id): array => [
                     'itemtype' => $raw_answer['itemtype'] ?? null,
                     'items_id' => $items_id,
                 ],

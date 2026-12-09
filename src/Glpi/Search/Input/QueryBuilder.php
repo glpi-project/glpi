@@ -113,7 +113,7 @@ final class QueryBuilder implements SearchInputInterface
         // and must neither be displayed nor submitted back by the search form.
         $p['criteria'] = array_filter(
             $p['criteria'],
-            static fn($criterion) => !($criterion['virtual'] ?? false)
+            static fn($criterion): bool => !($criterion['virtual'] ?? false)
         );
 
         // Itemtype name used in JS function names, etc

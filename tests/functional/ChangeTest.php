@@ -1057,7 +1057,7 @@ class ChangeTest extends DbTestCase
                     ['field' => 1, 'searchtype' => 'contains', 'value' => 'createChangesForApproverTests'],
                 ],
             ]);
-            return array_map(static fn($row) => (int) $row['raw']['id'], $data['data']['rows']);
+            return array_map(static fn($row): int => (int) $row['raw']['id'], $data['data']['rows']);
         };
 
         $this->assertSame([$ids['approver']], $search());

@@ -72,7 +72,7 @@ abstract class AbstractConditionHandlerTest extends DbTestCase
             fn($op) => $op->value,
             array_merge(
                 ...array_map(
-                    fn(ConditionHandlerInterface $handler) => $handler->getSupportedValueOperators(),
+                    fn(ConditionHandlerInterface $handler): array => $handler->getSupportedValueOperators(),
                     $handlers
                 )
             )

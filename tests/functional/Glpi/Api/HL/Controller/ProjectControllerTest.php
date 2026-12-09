@@ -202,14 +202,14 @@ class ProjectControllerTest extends HLAPITestCase
         $this->api->call(new Request('GET', '/Project/' . $project->getID() . '/Task'), function ($call) use ($project_task) {
             $call->response
                 ->isOK()
-                ->jsonContent(static fn($c) => count($c) === 1 && $c[0]['id'] === $project_task->getID());
+                ->jsonContent(static fn($c): bool => count($c) === 1 && $c[0]['id'] === $project_task->getID());
         });
 
         $_SESSION['glpiactiveprofile'][Project::$rightname] = 0;
         $this->api->call(new Request('GET', '/Project/' . $project->getID() . '/Task'), function ($call) {
             $call->response
                 ->isOK()
-                ->jsonContent(static fn($c) => empty($c));
+                ->jsonContent(static fn($c): bool => empty($c));
         });
         $this->api->call(new Request('GET', '/Project/Task/' . $project_task->getID()), function ($call) {
             $call->response->isNotFoundError();

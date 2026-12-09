@@ -232,7 +232,7 @@ class SearchTest extends DbTestCase
         // even though it is targeted by two meta criteria
         $cols = array_filter(
             $data['data']['cols'],
-            static fn($col) => ($col['itemtype'] ?? null) === 'Software' && $col['id'] == 160
+            static fn($col): bool => ($col['itemtype'] ?? null) === 'Software' && $col['id'] == 160
         );
         $this->assertCount(1, $cols);
 
@@ -281,7 +281,7 @@ class SearchTest extends DbTestCase
 
         $cols = array_filter(
             $data['data']['cols'],
-            static fn($col) => ($col['itemtype'] ?? null) === 'Software' && $col['id'] == 160
+            static fn($col): bool => ($col['itemtype'] ?? null) === 'Software' && $col['id'] == 160
         );
         $this->assertCount(1, $cols);
 

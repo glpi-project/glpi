@@ -1291,7 +1291,7 @@ class Provider
 
         // try to autodetect searchoption id
         $searchoptions = $item->rawSearchOptions();
-        $found_so = array_filter($searchoptions, fn($searchoption) => isset($searchoption['table']) && $searchoption['table'] === $fk_table);
+        $found_so = array_filter($searchoptions, fn($searchoption): bool => isset($searchoption['table']) && $searchoption['table'] === $fk_table);
         $found_so = array_shift($found_so);
         $found_so_id = $found_so['id'] ?? 0;
 
@@ -1332,7 +1332,7 @@ class Provider
             self::getFiltersCriteria($c_table, $params['apply_filters']),
             $item instanceof Ticket ? Ticket::getCriteriaFromProfile() : []
         );
-        $has_join = array_filter(array_keys($items_criteria), static fn($key) => str_contains((string) $key, 'JOIN')) !== [];
+        $has_join = array_filter(array_keys($items_criteria), static fn($key): bool => str_contains((string) $key, 'JOIN')) !== [];
 
         if ($params['join_key'] === 'LEFT JOIN' && !$has_join) {
             // No join can repeat an item: count them per foreign key first, then join the names of the few groups left.
@@ -2125,7 +2125,7 @@ class Provider
                 }
                 $nodes[] = $node;
             }
-            usort($nodes, static fn(array $a, array $b) => strnatcasecmp($a['label'], $b['label']));
+            usort($nodes, static fn(array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
 
             return $nodes;
         };

@@ -2456,7 +2456,7 @@ HTML;
             if (!empty($param['add_data_attributes'])) {
                 if (is_array($param['add_data_attributes'])) {
                     $output .= ' ' . implode(' ', array_map(
-                        fn($key, $value) => htmlescape('data-' . $key) . '="' . htmlescape($value) . '"',
+                        fn($key, $value): string => htmlescape('data-' . $key) . '="' . htmlescape($value) . '"',
                         array_keys($param['add_data_attributes']),
                         $param['add_data_attributes']
                     ));
@@ -2931,7 +2931,7 @@ HTML;
 
         return array_filter(
             $values,
-            static fn($label) => is_scalar($label) && preg_match($pattern, $remove_accents((string) $label))
+            static fn($label): bool => is_scalar($label) && preg_match($pattern, $remove_accents((string) $label))
         );
     }
 

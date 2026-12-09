@@ -168,7 +168,7 @@ class Utf8mb4Command extends AbstractCommand implements ConfigurationCommandInte
             // Early update property to prevent warnings related to bad collation detection.
             $this->getDb()->use_utf8mb4 = true;
 
-            $progress_message = (fn(string $table) => sprintf(__('Migrating table "%s"...'), $table));
+            $progress_message = (fn(string $table): string => sprintf(__('Migrating table "%s"...'), $table));
 
             foreach ($this->iterate($tables, $progress_message) as $table) {
                 try {

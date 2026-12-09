@@ -1642,7 +1642,7 @@ class EntityTest extends DbTestCase
 
         $this->login();
 
-        $fn_get_current_entities = (static fn() => iterator_to_array($DB->request([
+        $fn_get_current_entities = (static fn(): array => iterator_to_array($DB->request([
             'SELECT' => ['id', 'name', 'entities_id'],
             'FROM' => 'glpi_entities',
         ])));

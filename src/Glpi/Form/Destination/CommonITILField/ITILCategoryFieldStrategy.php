@@ -107,10 +107,10 @@ enum ITILCategoryFieldStrategy: string
             $answers_set->getAnswersByType(
                 QuestionTypeItemDropdown::class
             ),
-            fn($answer) => $answer->getRawAnswer()['itemtype'] === ITILCategory::class
+            fn($answer): bool => $answer->getRawAnswer()['itemtype'] === ITILCategory::class
                 && array_filter(
                     (array) ($answer->getRawAnswer()['items_ids'] ?? []),
-                    fn($id) => is_numeric($id) && $id > -1
+                    fn($id): bool => is_numeric($id) && $id > -1
                 ) !== []
         );
 

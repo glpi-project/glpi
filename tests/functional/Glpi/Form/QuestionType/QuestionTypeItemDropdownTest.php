@@ -236,14 +236,14 @@ final class QuestionTypeItemDropdownTest extends DbTestCase
         return [
             'ITILCategory without dropdown tree' => [
                 'itemtype' => ITILCategory::class,
-                'config' => fn() => new QuestionTypeItemDropdownExtraDataConfig(
+                'config' => fn(): QuestionTypeItemDropdownExtraDataConfig => new QuestionTypeItemDropdownExtraDataConfig(
                     itemtype: ITILCategory::class,
                     categories_filter: ['request'],
                     root_items_id: 0,
                     subtree_depth: 0,
                     selectable_tree_root: false,
                 ),
-                'expected' => fn() => [
+                'expected' => fn(): array => [
                     'WHERE' => [
                         ['OR' => ['glpi_itilcategories.is_request' => 1]],
                     ],
@@ -251,14 +251,14 @@ final class QuestionTypeItemDropdownTest extends DbTestCase
             ],
             'ITILCategory with request filter and dropdown tree' => [
                 'itemtype' => ITILCategory::class,
-                'config' => fn() => new QuestionTypeItemDropdownExtraDataConfig(
+                'config' => fn(): QuestionTypeItemDropdownExtraDataConfig => new QuestionTypeItemDropdownExtraDataConfig(
                     itemtype: ITILCategory::class,
                     categories_filter: ['request'],
                     root_items_id: getItemByTypeName(ITILCategory::class, 'Root Item', true),
                     subtree_depth: 0,
                     selectable_tree_root: true,
                 ),
-                'expected' => fn() => [
+                'expected' => fn(): array => [
                     'WHERE' => [
                         ['OR' => ['glpi_itilcategories.is_request' => 1]],
                         'glpi_itilcategories.id' => [
@@ -271,14 +271,14 @@ final class QuestionTypeItemDropdownTest extends DbTestCase
             ],
             'ITILCategory with request filter, dropdown tree and depth' => [
                 'itemtype' => ITILCategory::class,
-                'config' => fn() => new QuestionTypeItemDropdownExtraDataConfig(
+                'config' => fn(): QuestionTypeItemDropdownExtraDataConfig => new QuestionTypeItemDropdownExtraDataConfig(
                     itemtype: ITILCategory::class,
                     categories_filter: ['request'],
                     root_items_id: getItemByTypeName(ITILCategory::class, 'Root Item', true),
                     subtree_depth: 1,
                     selectable_tree_root: true,
                 ),
-                'expected' => fn() => [
+                'expected' => fn(): array => [
                     'WHERE' => [
                         ['OR' => ['glpi_itilcategories.is_request' => 1]],
                         'glpi_itilcategories.id' => [
@@ -292,14 +292,14 @@ final class QuestionTypeItemDropdownTest extends DbTestCase
             ],
             'ITILCategory with request filter, dropdown tree, depth and child item as root' => [
                 'itemtype' => ITILCategory::class,
-                'config' => fn() => new QuestionTypeItemDropdownExtraDataConfig(
+                'config' => fn(): QuestionTypeItemDropdownExtraDataConfig => new QuestionTypeItemDropdownExtraDataConfig(
                     itemtype: ITILCategory::class,
                     categories_filter: ['request'],
                     root_items_id: getItemByTypeName(ITILCategory::class, 'Child Item', true),
                     subtree_depth: 1,
                     selectable_tree_root: true,
                 ),
-                'expected' => fn() => [
+                'expected' => fn(): array => [
                     'WHERE' => [
                         ['OR' => ['glpi_itilcategories.is_request' => 1]],
                         'glpi_itilcategories.id' => [
@@ -312,14 +312,14 @@ final class QuestionTypeItemDropdownTest extends DbTestCase
             ],
             'ITILCategory with request filter, dropdown tree, depth, child item as root and disabled selectable_tree_root' => [
                 'itemtype' => ITILCategory::class,
-                'config' => fn() => new QuestionTypeItemDropdownExtraDataConfig(
+                'config' => fn(): QuestionTypeItemDropdownExtraDataConfig => new QuestionTypeItemDropdownExtraDataConfig(
                     itemtype: ITILCategory::class,
                     categories_filter: ['request'],
                     root_items_id: getItemByTypeName(ITILCategory::class, 'Child Item', true),
                     subtree_depth: 1,
                     selectable_tree_root: false,
                 ),
-                'expected' => fn() => [
+                'expected' => fn(): array => [
                     'WHERE' => [
                         ['OR' => ['glpi_itilcategories.is_request' => 1]],
                         'glpi_itilcategories.id' => [

@@ -69,7 +69,7 @@ class EntityFilterTest extends DbTestCase
             'SELECT' => ['glpi_tickets.id AS tickets_id'],
             'FROM'   => Ticket::getTable(),
         ];
-        $fetch = fn($value) => array_column(
+        $fetch = fn($value): array => array_column(
             iterator_to_array($DB->request($base + EntityFilter::getCriteria('glpi_tickets', $value))),
             'tickets_id'
         );

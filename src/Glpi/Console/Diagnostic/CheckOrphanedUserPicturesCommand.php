@@ -67,7 +67,7 @@ final class CheckOrphanedUserPicturesCommand extends AbstractCommand
 
         $has_error = false;
 
-        $progress_message = (fn(array $row) => sprintf(
+        $progress_message = (fn(array $row): string => sprintf(
             __('Checking user #%s "%s" (%s)...'),
             $row['id'],
             $row['name'],

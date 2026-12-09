@@ -596,7 +596,7 @@ final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
             'fields_to_set' => [
                 'associate_rule' => 1, // PluginFormcreatorAbstractItilTarget::ASSOCIATE_RULE_NONE
             ],
-            'field_config' => fn($migration, $form) => (new AssociatedItemsField())->getDefaultConfig($form),
+            'field_config' => fn($migration, $form): AssociatedItemsFieldConfig => (new AssociatedItemsField())->getDefaultConfig($form),
         ];
 
         yield 'Equals to the answer to the question' => [
@@ -605,7 +605,7 @@ final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
                 'associate_rule'     => 3, // PluginFormcreatorAbstractItilTarget::ASSOCIATE_RULE_ANSWER
                 'associate_question' => 74,
             ],
-            'field_config' => fn($migration, $form) => new AssociatedItemsFieldConfig(
+            'field_config' => fn($migration, $form): AssociatedItemsFieldConfig => new AssociatedItemsFieldConfig(
                 strategies: [AssociatedItemsFieldStrategy::SPECIFIC_ANSWERS],
                 specific_question_ids: [
                     $migration->getMappedItemTarget(

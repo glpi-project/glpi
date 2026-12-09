@@ -320,7 +320,7 @@ final class ITILFollowupFieldTest extends DbTestCase
         $this->assertEquals(
             array_values(
                 array_map(
-                    fn(array $itilfollowup) => strip_tags($itilfollowup['content']),
+                    fn(array $itilfollowup): string => strip_tags($itilfollowup['content']),
                     $itilfollowups
                 )
             ),

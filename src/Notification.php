@@ -260,7 +260,7 @@ class Notification extends CommonDBTM implements FilterableInterface
         if (!is_subclass_of($this->fields['itemtype'], CommonDBTM::class)) {
             $parent_tabs = array_filter(
                 $parent_tabs,
-                static fn($key) => str_contains(CriteriaFilter::class, $key),
+                static fn($key): bool => str_contains(CriteriaFilter::class, $key),
                 ARRAY_FILTER_USE_KEY
             );
         }

@@ -53,7 +53,7 @@ class DatabaseSchemaIntegrityCheckerTest extends GLPITestCase
                 'schema'               => implode(
                     "\n",
                     array_map(
-                        static fn($sql) => $sql . ';',
+                        static fn($sql): string => $sql . ';',
                         array_column($tables, 'raw_sql')
                     )
                 ),

@@ -9545,7 +9545,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
         ];
 
         // Test environment data
-        $root_entity = array_filter($tables['glpi_entities'], static fn($e) => $e['id'] === 0);
+        $root_entity = array_filter($tables['glpi_entities'], static fn($e): bool => $e['id'] === 0);
         $root_entity = current($root_entity);
 
         if ($add_playwright_data) {
@@ -9613,7 +9613,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             // // Create required users
             $default_glpi_user = array_filter(
                 $tables['glpi_users'],
-                static fn($u) => $u['id'] === self::USER_GLPI
+                static fn($u): bool => $u['id'] === self::USER_GLPI
             );
             $default_glpi_user = array_shift($default_glpi_user);
 

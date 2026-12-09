@@ -97,7 +97,7 @@ final class Parser
                     'operator' => '==',
                     'description' => 'equivalent to',
                     'value_expected' => true,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [$this->db::quoteName($a) => $b],
                     ],
                 ],
@@ -105,7 +105,7 @@ final class Parser
                     'operator' => '!=',
                     'description' => 'not equivalent to',
                     'value_expected' => true,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [$this->db::quoteName($a) => ['<>', $b]],
                     ],
                 ],
@@ -113,7 +113,7 @@ final class Parser
                     'operator' => '=in=',
                     'description' => 'in',
                     'value_expected' => true,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [$this->db::quoteName($a) => $this->rsqlGroupToArray($b)],
                     ],
                 ],
@@ -121,7 +121,7 @@ final class Parser
                     'operator' => '=out=',
                     'description' => 'not in',
                     'value_expected' => true,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         ['NOT' => [$this->db::quoteName($a) => $this->rsqlGroupToArray($b)]],
                     ],
                 ],
@@ -129,7 +129,7 @@ final class Parser
                     'operator' => '=lt=',
                     'description' => 'less than',
                     'value_expected' => true,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [$this->db::quoteName($a) => ['<', $b]],
                     ],
                 ],
@@ -137,7 +137,7 @@ final class Parser
                     'operator' => '=le=',
                     'description' => 'less than or equal to',
                     'value_expected' => true,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [$this->db::quoteName($a) => ['<=', $b]],
                     ],
                 ],
@@ -145,7 +145,7 @@ final class Parser
                     'operator' => '=gt=',
                     'description' => 'greater than',
                     'value_expected' => true,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [$this->db::quoteName($a) => ['>', $b]],
                     ],
                 ],
@@ -153,7 +153,7 @@ final class Parser
                     'operator' => '=ge=',
                     'description' => 'greater than or equal to',
                     'value_expected' => true,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [$this->db::quoteName($a) => ['>=', $b]],
                     ],
                 ],
@@ -185,7 +185,7 @@ final class Parser
                     'operator' => '=isnull=',
                     'description' => 'is null',
                     'value_expected' => false,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [$this->db::quoteName($a) => null],
                     ],
                 ],
@@ -193,7 +193,7 @@ final class Parser
                     'operator' => '=notnull=',
                     'description' => 'is not null',
                     'value_expected' => false,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         ['NOT' => [$this->db::quoteName($a) => null]],
                     ],
                 ],
@@ -202,7 +202,7 @@ final class Parser
                     'operator' => '=empty=',
                     'description' => 'is empty',
                     'value_expected' => false,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [
                             'OR' => [
                                 // Cast to CHAR so a numeric 0 is not coerced to an empty string
@@ -216,7 +216,7 @@ final class Parser
                     'operator' => '=notempty=',
                     'description' => 'is not empty',
                     'value_expected' => false,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [
                             'AND' => [
                                 // Cast to CHAR so a numeric 0 is not coerced to an empty string
@@ -252,7 +252,7 @@ final class Parser
                     'operator' => '=istruthy=',
                     'description' => 'is truthy',
                     'value_expected' => false,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [new QueryExpression($this->db::quoteName($a) . ' IS TRUE')],
                     ],
                 ],
@@ -260,7 +260,7 @@ final class Parser
                     'operator' => '=isnottruthy=',
                     'description' => 'is not truthy',
                     'value_expected' => false,
-                    'sql_where_callable' => fn($a, $b) => [
+                    'sql_where_callable' => fn($a, $b): array => [
                         [new QueryExpression($this->db::quoteName($a) . ' IS NOT TRUE')],
                     ],
                 ],

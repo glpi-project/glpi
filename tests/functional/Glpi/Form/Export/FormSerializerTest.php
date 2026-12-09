@@ -1186,11 +1186,11 @@ final class FormSerializerTest extends DbTestCase
         $keys_to_exclude = ['id' => '', 'items_id' => ''];
         $this->assertEquals(
             array_map(
-                fn($translation) => array_diff_key($translation->fields, $keys_to_exclude),
+                fn($translation): array => array_diff_key($translation->fields, $keys_to_exclude),
                 $translations
             ),
             array_map(
-                fn($translation) => array_diff_key($translation->fields, $keys_to_exclude),
+                fn($translation): array => array_diff_key($translation->fields, $keys_to_exclude),
                 $translations_copy
             ),
         );
@@ -1462,7 +1462,7 @@ final class FormSerializerTest extends DbTestCase
             $calls[] = [
                 'imported_forms' => count($params['result']->getImportedForms()),
                 'questions_ids'  => array_map(
-                    fn(array $spec) => [
+                    fn(array $spec): array => [
                         $mapper->tryGetItemId(Question::class, $spec['id']),
                         $mapper->tryGetItemId(Question::class, $spec['uuid']),
                     ],
@@ -3158,12 +3158,12 @@ final class FormSerializerTest extends DbTestCase
             if ($new_relations !== false) {
                 $a = array_filter(
                     $ids_for_default_form,
-                    fn($key) => $key === $relation_item->getForeignKeyField(),
+                    fn($key): bool => $key === $relation_item->getForeignKeyField(),
                     ARRAY_FILTER_USE_KEY
                 );
                 $b = array_filter(
                     $ids_for_imported_form,
-                    fn($key) => $key === $relation_item->getForeignKeyField(),
+                    fn($key): bool => $key === $relation_item->getForeignKeyField(),
                     ARRAY_FILTER_USE_KEY
                 );
                 if (!empty($a) && !empty($b)) {
