@@ -408,7 +408,7 @@ class APIRest extends API
      *
      * @return false|class-string<CommonDBTM>
      */
-    private function getItemtype($index = 0, $recursive = true, $all_assets = false)
+    private function getItemtype(int $index = 0, $recursive = true, $all_assets = false)
     {
 
         if (isset($this->url_elements[$index])) {
