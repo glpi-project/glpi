@@ -409,7 +409,7 @@ class UserTest extends DbTestCase
         $newHash = $user->fields['password'];
 
         // Test the new password was saved
-        $this->assertNotSame(false, \Auth::checkPassword('NewPassword', $newHash));
+        $this->assertNotFalse(\Auth::checkPassword('NewPassword', $newHash));
 
         // Validates that password reset token has been removed
         $user = getItemByTypeName('User', TU_USER);
@@ -713,7 +713,7 @@ class UserTest extends DbTestCase
         $user_id = $user->add($input);
         $this->assertGreaterThan(0, $user_id);
         $this->assertTrue($user->getFromDB($user_id));
-        $this->assertSame(null, $user->fields['entities_id']);
+        $this->assertNull($user->fields['entities_id']);
     }
 
     public static function addLanguageProvider(): iterable
