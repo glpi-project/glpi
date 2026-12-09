@@ -3123,6 +3123,37 @@ class TicketTest extends DbTestCase
         $this->assertSame($priority, $result['priority']);
     }
 
+    public function testNewTicketFormPriorityOnReload(): void
+    {
+        $category = $this->createItem(ITILCategory::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+
+        // Form reloaded on category change: the disabled priority field is not submitted
+        $reload_input = [
+            'urgency'           => 5,
+            'impact'            => 5,
+            'itilcategories_id' => $category->getID(),
+        ];
+
+        $this->login('tech', 'tech');
+        $this->assertFalse((bool) Session::haveRight(Ticket::$rightname, Ticket::CHANGEPRIORITY));
+
+        ob_start();
+        (new Ticket())->showForm(0, $reload_input);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame('5', $crawler->filter('select[name="priority"] option[selected]')->attr('value'));
+
+        // A user allowed to change the priority keeps the submitted value
+        $_SESSION['glpiactiveprofile']['ticket'] |= Ticket::CHANGEPRIORITY;
+
+        ob_start();
+        (new Ticket())->showForm(0, $reload_input + ['priority' => 2]);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame('2', $crawler->filter('select[name="priority"] option[selected]')->attr('value'));
+    }
+
     public function testComputePriorityWithPermissions()
     {
         $this->login();
