@@ -72,16 +72,11 @@ class ParametersPreset
      */
     public static function getByKey(string $key): array
     {
-        switch ($key) {
-            case self::ITIL_CHILD_TEMPLATE:
-                return self::getForAbstractTemplates();
-
-            case self::TICKET_SOLUTION:
-                return self::getForTicketSolution();
-
-            default:
-                return [];
-        }
+        return match ($key) {
+            self::ITIL_CHILD_TEMPLATE => self::getForAbstractTemplates(),
+            self::TICKET_SOLUTION => self::getForTicketSolution(),
+            default => [],
+        };
     }
 
     /**

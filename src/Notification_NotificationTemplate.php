@@ -95,14 +95,11 @@ class Notification_NotificationTemplate extends CommonDBRelation
     #[Override]
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
-        switch (get_class($item)) {
-            case Notification::class:
-                return self::showForNotification($item, $withtemplate);
-            case NotificationTemplate::class:
-                return self::showForNotificationTemplate($item, $withtemplate);
-        }
-
-        return false;
+        return match (get_class($item)) {
+            Notification::class => self::showForNotification($item, $withtemplate),
+            NotificationTemplate::class => self::showForNotificationTemplate($item, $withtemplate),
+            default => false,
+        };
     }
 
     /**

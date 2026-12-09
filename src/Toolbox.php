@@ -966,21 +966,11 @@ class Toolbox
 
         //output img
         try {
-            switch ($img_type) {
-                case IMAGETYPE_GIF:
-                case IMAGETYPE_PNG:
-                    imagepng($source_dest, $dest_path);
-                    break;
-
-                case IMAGETYPE_WEBP:
-                    imagewebp($source_dest, $dest_path);
-                    break;
-
-                case IMAGETYPE_JPEG:
-                default:
-                    imagejpeg($source_dest, $dest_path, 90);
-                    break;
-            }
+            match ($img_type) {
+                IMAGETYPE_GIF, IMAGETYPE_PNG => imagepng($source_dest, $dest_path),
+                IMAGETYPE_WEBP => imagewebp($source_dest, $dest_path),
+                default => imagejpeg($source_dest, $dest_path, 90),
+            };
         } catch (ImageException $e) {
             return false;
         }

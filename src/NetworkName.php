@@ -825,13 +825,10 @@ TWIG, $twig_params);
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
-        switch ($item::class) {
-            case NetworkPort::class:
-            case FQDN::class:
-            case NetworkEquipment::class:
-                self::showForItem($item, $withtemplate);
-                break;
-        }
+        match ($item::class) {
+            NetworkPort::class, FQDN::class, NetworkEquipment::class => self::showForItem($item, $withtemplate),
+            default => true,
+        };
         return true;
     }
 

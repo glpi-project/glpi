@@ -106,14 +106,11 @@ class ProjectTask_Ticket extends CommonDBRelation
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
-        switch ($item::class) {
-            case ProjectTask::class:
-                self::showForProjectTask($item);
-                break;
-            case Ticket::class:
-                self::showForTicket($item);
-                break;
-        }
+        match ($item::class) {
+            ProjectTask::class => self::showForProjectTask($item),
+            Ticket::class => self::showForTicket($item),
+            default => true,
+        };
         return true;
     }
 

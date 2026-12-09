@@ -107,12 +107,10 @@ class DeviceSensor extends CommonDevice
             return $father;
         }
 
-        switch ($item::class) {
-            case Computer::class:
-            case Peripheral::class:
-                Manufacturer::getHTMLTableCellsForItem($row, $this, null, $options);
-                break;
-        }
+        match ($item::class) {
+            Computer::class, Peripheral::class => Manufacturer::getHTMLTableCellsForItem($row, $this, null, $options),
+            default => null,
+        };
         return null;
     }
 

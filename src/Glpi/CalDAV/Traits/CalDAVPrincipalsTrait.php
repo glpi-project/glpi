@@ -59,17 +59,11 @@ trait CalDAVPrincipalsTrait
     protected function canViewPrincipalObjects(string $path): bool
     {
         $principal_type = $this->getPrincipalItemtypeFromUri($path);
-        switch ($principal_type) {
-            case Group::class:
-                $can_view = $this->canViewGroupObjects($this->getGroupIdFromPrincipalUri($path));
-                break;
-            case User::class:
-                $can_view = $this->canViewUserObjects($this->getUsernameFromPrincipalUri($path));
-                break;
-            default:
-                $can_view = false;
-                break;
-        }
+        $can_view = match ($principal_type) {
+            Group::class => $this->canViewGroupObjects($this->getGroupIdFromPrincipalUri($path)),
+            User::class => $this->canViewUserObjects($this->getUsernameFromPrincipalUri($path)),
+            default => false,
+        };
 
         return $can_view;
     }

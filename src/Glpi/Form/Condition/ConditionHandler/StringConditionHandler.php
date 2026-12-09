@@ -66,21 +66,16 @@ class StringConditionHandler implements ConditionHandlerInterface
     #[Override]
     public function getTemplateParameters(ConditionData $condition): array
     {
-        switch ($condition->getValueOperator()) {
-            case ValueOperator::LENGTH_GREATER_THAN:
-            case ValueOperator::LENGTH_GREATER_THAN_OR_EQUALS:
-            case ValueOperator::LENGTH_LESS_THAN:
-            case ValueOperator::LENGTH_LESS_THAN_OR_EQUALS:
-                // For length operators, we want to display a number input.
-                return [
-                    'attributes' => [
-                        'type' => 'number',
-                        'step' => 'any',
-                    ],
-                ];
-            default:
-                return [];
-        }
+        return match ($condition->getValueOperator()) {
+            // For length operators, we want to display a number input.
+            ValueOperator::LENGTH_GREATER_THAN, ValueOperator::LENGTH_GREATER_THAN_OR_EQUALS, ValueOperator::LENGTH_LESS_THAN, ValueOperator::LENGTH_LESS_THAN_OR_EQUALS => [
+                'attributes' => [
+                    'type' => 'number',
+                    'step' => 'any',
+                ],
+            ],
+            default => [],
+        };
     }
 
     #[Override]

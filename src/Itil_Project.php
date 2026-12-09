@@ -104,16 +104,11 @@ class Itil_Project extends CommonDBRelation
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
-        switch ($item::class) {
-            case Change::class:
-            case Problem::class:
-            case Ticket::class:
-                return self::showForItil($item);
-
-            case Project::class:
-                return self::showForProject($item);
-        }
-        return false;
+        return match ($item::class) {
+            Change::class, Problem::class, Ticket::class => self::showForItil($item),
+            Project::class => self::showForProject($item),
+            default => false,
+        };
     }
 
     /**

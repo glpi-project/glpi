@@ -2574,18 +2574,15 @@ TWIG, ['msg' => __('Your planning')]);
     {
         $calendar_uri = null;
 
-        switch (get_class($item)) {
-            case Group::class:
-                $calendar_uri = Calendar::PREFIX_GROUPS
-                 . '/' . $item->fields['id']
-                 . '/' . Calendar::BASE_CALENDAR_URI;
-                break;
-            case User::class:
-                $calendar_uri = Calendar::PREFIX_USERS
-                . '/' . $item->fields['name']
-                . '/' . Calendar::BASE_CALENDAR_URI;
-                break;
-        }
+        $calendar_uri = match (get_class($item)) {
+            Group::class => Calendar::PREFIX_GROUPS
+             . '/' . $item->fields['id']
+             . '/' . Calendar::BASE_CALENDAR_URI,
+            User::class => Calendar::PREFIX_USERS
+            . '/' . $item->fields['name']
+            . '/' . Calendar::BASE_CALENDAR_URI,
+            default => $calendar_uri,
+        };
 
         return $calendar_uri;
     }

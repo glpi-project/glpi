@@ -59,14 +59,11 @@ class CalDAV extends Plugin
         $calendar_uri = null;
 
         $principal_itemtype = $this->getPrincipalItemtypeFromUri($principalUrl);
-        switch ($principal_itemtype) {
-            case Group::class:
-                $calendar_uri = Calendar::PREFIX_GROUPS . '/' . $this->getGroupIdFromPrincipalUri($principalUrl);
-                break;
-            case User::class:
-                $calendar_uri = Calendar::PREFIX_USERS . '/' . $this->getUsernameFromPrincipalUri($principalUrl);
-                break;
-        }
+        $calendar_uri = match ($principal_itemtype) {
+            Group::class => Calendar::PREFIX_GROUPS . '/' . $this->getGroupIdFromPrincipalUri($principalUrl),
+            User::class => Calendar::PREFIX_USERS . '/' . $this->getUsernameFromPrincipalUri($principalUrl),
+            default => $calendar_uri,
+        };
 
         return $calendar_uri;
     }

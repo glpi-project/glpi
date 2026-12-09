@@ -44,11 +44,9 @@ class AutoUpdateSystem extends CommonDropdown
 
     public static function getLabelFor(string $key): string
     {
-        switch ($key) {
-            case self::NATIVE_INVENTORY:
-                return __('GLPI Native Inventory');
-        }
-
-        return '';
+        return match ($key) {
+            self::NATIVE_INVENTORY => __('GLPI Native Inventory'),
+            default => '',
+        };
     }
 }

@@ -65,14 +65,11 @@ trait CalDAVUriUtilTrait
 
         $principal_uri = null;
 
-        switch (get_class($item)) {
-            case Group::class:
-                $principal_uri = $this->getGroupPrincipalUri($item->fields['id']);
-                break;
-            case User::class:
-                $principal_uri = $this->getUserPrincipalUri($item->fields['name']);
-                break;
-        }
+        $principal_uri = match (get_class($item)) {
+            Group::class => $this->getGroupPrincipalUri($item->fields['id']),
+            User::class => $this->getUserPrincipalUri($item->fields['name']),
+            default => $principal_uri,
+        };
 
         return $principal_uri;
     }
@@ -150,14 +147,11 @@ trait CalDAVUriUtilTrait
 
         $itemtype = null;
 
-        switch ($prefix) {
-            case Principal::PREFIX_GROUPS:
-                $itemtype = Group::class;
-                break;
-            case Principal::PREFIX_USERS:
-                $itemtype = User::class;
-                break;
-        }
+        $itemtype = match ($prefix) {
+            Principal::PREFIX_GROUPS => Group::class,
+            Principal::PREFIX_USERS => User::class,
+            default => $itemtype,
+        };
 
         return $itemtype;
     }

@@ -768,15 +768,11 @@ TWIG, ['tree' => $tree, 'reload_suffix' => $reload_suffix, 'label' => __('Includ
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
-        switch ($item::class) {
-            case User::class:
-                self::showForUser($item);
-                break;
-
-            case Group::class:
-                self::showForGroup($item);
-                break;
-        }
+        match ($item::class) {
+            User::class => self::showForUser($item),
+            Group::class => self::showForGroup($item),
+            default => true,
+        };
         return true;
     }
 

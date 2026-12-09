@@ -84,15 +84,11 @@ class Change_Ticket extends CommonITILObject_CommonITILObject
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
-        switch ($item::class) {
-            case Change::class:
-                self::showForChange($item);
-                break;
-
-            case Ticket::class:
-                self::showForTicket($item);
-                break;
-        }
+        match ($item::class) {
+            Change::class => self::showForChange($item),
+            Ticket::class => self::showForTicket($item),
+            default => true,
+        };
         return true;
     }
 

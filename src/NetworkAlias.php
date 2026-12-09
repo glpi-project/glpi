@@ -447,14 +447,11 @@ class NetworkAlias extends FQDNLabel
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
-        switch ($item::class) {
-            case NetworkName::class:
-                self::showForNetworkName($item, $withtemplate);
-                break;
-            case FQDN::class:
-                self::showForFQDN($item, $withtemplate);
-                break;
-        }
+        match ($item::class) {
+            NetworkName::class => self::showForNetworkName($item, $withtemplate),
+            FQDN::class => self::showForFQDN($item, $withtemplate),
+            default => true,
+        };
         return true;
     }
 

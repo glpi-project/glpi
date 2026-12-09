@@ -261,14 +261,11 @@ class Principal extends AbstractBackend
 
         $principal = null;
 
-        switch (get_class($item)) {
-            case Group::class:
-                $principal = $this->getPrincipalFromGroupFields($item->fields);
-                break;
-            case User::class:
-                $principal = $this->getPrincipalFromUserFields($item->fields);
-                break;
-        }
+        $principal = match (get_class($item)) {
+            Group::class => $this->getPrincipalFromGroupFields($item->fields),
+            User::class => $this->getPrincipalFromUserFields($item->fields),
+            default => $principal,
+        };
 
         return $principal;
     }

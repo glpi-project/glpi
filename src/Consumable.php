@@ -896,14 +896,11 @@ class Consumable extends CommonDBChild
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
-        switch ($item::class) {
-            case ConsumableItem::class:
-                self::displayConsumableList($item);
-                break;
-            case User::class:
-                self::showForUser($item);
-                break;
-        }
+        match ($item::class) {
+            ConsumableItem::class => self::displayConsumableList($item),
+            User::class => self::showForUser($item),
+            default => true,
+        };
         return true;
     }
 

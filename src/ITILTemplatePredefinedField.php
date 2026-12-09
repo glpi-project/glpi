@@ -217,19 +217,12 @@ abstract class ITILTemplatePredefinedField extends ITILTemplateField
         $itil_object = getItemForItemtype(static::$itiltype);
 
         $itemstable = null;
-        switch ($itil_class) {
-            case Change::class:
-                $itemstable = 'glpi_changes_items';
-                break;
-            case Problem::class:
-                $itemstable = 'glpi_items_problems';
-                break;
-            case Ticket::class:
-                $itemstable = 'glpi_items_tickets';
-                break;
-            default:
-                throw new RuntimeException('Unknown ITIL type ' . $itil_class);
-        }
+        $itemstable = match ($itil_class) {
+            Change::class => 'glpi_changes_items',
+            Problem::class => 'glpi_items_problems',
+            Ticket::class => 'glpi_items_tickets',
+            default => throw new RuntimeException('Unknown ITIL type ' . $itil_class),
+        };
 
         $fields = [
             $itil_object->getSearchOptionIDByField('field', 'name', 'glpi_documents'),

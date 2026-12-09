@@ -1647,12 +1647,10 @@ TWIG, $twig_params);
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
-        switch ($item::class) {
-            case Project::class:
-            case self::class:
-                self::showFor($item);
-                break;
-        }
+        match ($item::class) {
+            Project::class, self::class => self::showFor($item),
+            default => true,
+        };
         return true;
     }
 

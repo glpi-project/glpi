@@ -94,15 +94,11 @@ class Contract_Supplier extends CommonDBRelation
             return false;
         }
 
-        switch ($item::class) {
-            case Supplier::class:
-                self::showForSupplier($item);
-                break;
-
-            case Contract::class:
-                self::showForContract($item);
-                break;
-        }
+        match ($item::class) {
+            Supplier::class => self::showForSupplier($item),
+            Contract::class => self::showForContract($item),
+            default => true,
+        };
         return true;
     }
 

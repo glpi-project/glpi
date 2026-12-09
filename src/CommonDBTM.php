@@ -6851,19 +6851,12 @@ class CommonDBTM extends CommonGLPI
      */
     public static function getMessageReferenceEvent(string $event): ?string
     {
-        switch ($event) {
-            case 'new':
-            case 'update':
-            case 'delete':
-            case 'user_mention':
-                // Add the CRUD actions and the `user_mention` notifications to thread instantiated by `new` event
-                $reference_event = 'new';
-                break;
-            default:
-                // Other actions should have their own thread
-                $reference_event = null;
-                break;
-        }
+        $reference_event = match ($event) {
+            // Add the CRUD actions and the `user_mention` notifications to thread instantiated by `new` event
+            'new', 'update', 'delete', 'user_mention' => 'new',
+            // Other actions should have their own thread
+            default => null,
+        };
         return $reference_event;
     }
 

@@ -67,15 +67,10 @@ class DbEngine extends AbstractRequirement
         $server  = preg_match('/-MariaDB/', $version_string) ? 'MariaDB' : 'MySQL';
         $version = preg_replace('/^((\d+\.?)+).*$/', '$1', $version_string);
 
-        switch ($server) {
-            case 'MariaDB':
-                $min_version = '10.11';
-                break;
-            case 'MySQL':
-            default:
-                $min_version = '8.0';
-                break;
-        }
+        $min_version = match ($server) {
+            'MariaDB' => '10.11',
+            default => '8.0',
+        };
         $is_supported = version_compare($version, $min_version, '>=');
 
         if ($is_supported) {

@@ -74,15 +74,11 @@ class Problem_Ticket extends CommonITILObject_CommonITILObject
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
-        switch ($item::class) {
-            case Ticket::class:
-                self::showForTicket($item);
-                break;
-
-            case Problem::class:
-                self::showForProblem($item);
-                break;
-        }
+        match ($item::class) {
+            Ticket::class => self::showForTicket($item),
+            Problem::class => self::showForProblem($item),
+            default => true,
+        };
         return true;
     }
 

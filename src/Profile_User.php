@@ -1123,19 +1123,12 @@ TWIG, $avatar_params) . $username;
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
 
-        switch (get_class($item)) {
-            case Entity::class:
-                self::showForEntity($item);
-                break;
-
-            case Profile::class:
-                self::showForProfile($item);
-                break;
-
-            case User::class:
-                self::showForUser($item);
-                break;
-        }
+        match (get_class($item)) {
+            Entity::class => self::showForEntity($item),
+            Profile::class => self::showForProfile($item),
+            User::class => self::showForUser($item),
+            default => true,
+        };
         return true;
     }
 

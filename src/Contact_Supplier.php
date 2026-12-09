@@ -97,15 +97,11 @@ class Contact_Supplier extends CommonDBRelation
             return false;
         }
 
-        switch ($item::class) {
-            case Supplier::class:
-                self::showForSupplier($item);
-                break;
-
-            case Contact::class:
-                self::showForContact($item);
-                break;
-        }
+        match ($item::class) {
+            Supplier::class => self::showForSupplier($item),
+            Contact::class => self::showForContact($item),
+            default => true,
+        };
         return true;
     }
 
