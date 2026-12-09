@@ -1036,6 +1036,36 @@ class User extends CommonDBTM implements TreeBrowseInterface
             unset($input['use_mode']);
         }
 
+        // Restrict the requested authorization scope to the creator's own entities.
+        // Done on the raw input so that authorizations granted afterwards by right
+        // rules, which may legitimately target any entity, are left untouched.
+        if (
+            Session::getLoginUserID() !== false
+            && !Session::isCron()
+            && !Session::isInventory()
+            && !Session::isRightChecksDisabled()
+        ) {
+            // Normalize first: the checked value must be the stored value.
+            if (isset($input['_entities_id'])) {
+                $input['_entities_id'] = (int) $input['_entities_id'];
+            }
+            if (isset($input['_is_recursive'])) {
+                $input['_is_recursive'] = (int) (bool) $input['_is_recursive'];
+            }
+            $entity = $input['_entities_id'] ?? (int) ($_SESSION['glpiactive_entity'] ?? 0);
+            if (
+                (isset($input['_entities_id']) && !Session::haveAccessToEntity($entity))
+                || (!empty($input['_is_recursive']) && !Session::haveRecursiveAccessToEntity($entity))
+            ) {
+                Session::addMessageAfterRedirect(
+                    __s("You don't have permission to perform this action."),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
+        }
+
         return $input;
     }
 
@@ -1089,6 +1119,24 @@ class User extends CommonDBTM implements TreeBrowseInterface
                 // Default right as dynamic. If dynamic rights are set it will disappear.
                 $affectation['is_dynamic'] = 1;
                 $affectation['is_default_profile'] = 1;
+
+                // The default profile is granted on behalf of the creating user:
+                // it must not have more rights than their own.
+                if (
+                    $profile
+                    && Session::getLoginUserID() !== false
+                    && !Session::isCron()
+                    && !Session::isInventory()
+                    && !Session::isRightChecksDisabled()
+                    && !Profile::currentUserHaveMoreRightThan([$profile])
+                ) {
+                    Session::addMessageAfterRedirect(
+                        __s('The default profile has more rights than yours, it has not been assigned.'),
+                        false,
+                        WARNING
+                    );
+                    $profile = 0;
+                }
             }
 
             if ($profile) {
@@ -1394,6 +1442,35 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     );
                     return false;
                 }
+            }
+        } elseif (Session::getLoginUserID() !== false && $this->must_process_ruleright !== true) {
+            // Security checks to prevent a user to bypass the 2FA enforcement of their own account
+            // without having the rights to manage it.
+            // They are not done when the update results from an authentication process (e.g. LDAP synchronisation at login).
+            $protected_input_keys = [];
+            if (!Session::haveRight(self::$rightname, self::UPDATEAUTHENT)) {
+                $protected_input_keys[] = '2fa_unenforced';
+            }
+            $ignored_fields = [];
+            foreach ($protected_input_keys as $input_key) {
+                if (
+                    array_key_exists($input_key, $input)
+                    && !$this->isSameScalarValue($input[$input_key], $this->getField($input_key))
+                ) {
+                    $ignored_fields[] = $input_key;
+                }
+                unset($input[$input_key]);
+            }
+            if ($ignored_fields !== []) {
+                Session::addMessageAfterRedirect(
+                    sprintf(
+                        __s('You are not allowed to update the following fields: %s'),
+                        htmlescape(implode(', ', $ignored_fields))
+                    ),
+                    false,
+                    ERROR
+                );
+                return false;
             }
         }
 
@@ -3590,7 +3667,10 @@ HTML;
                     $status = MassiveAction::ACTION_OK;
                     foreach ($emails as $email) {
                         // Delete each emails found
-                        if (!(new UserEmail())->delete(['id' => $email['id']])) {
+                        $useremail = new UserEmail();
+                        if (!$useremail->can($email['id'], PURGE)) {
+                            $status = MassiveAction::ACTION_NORIGHT;
+                        } elseif (!$useremail->delete(['id' => $email['id']])) {
                             $status = MassiveAction::ACTION_KO;
                         }
                     }
@@ -6571,9 +6651,9 @@ HTML;
     public static function showSwitchLangForm()
     {
         $params = [
-            'value'     => $_SESSION["glpilanguage"],
-            'display'   => false,
-            'on_change' => 'this.form.submit()',
+            'value'               => $_SESSION["glpilanguage"],
+            'display'             => false,
+            'add_data_attributes' => ['glpi-submit-on-change' => ''],
         ];
 
         $out = "<form method='post' name='switchlang' action='" . htmlescape(User::getFormURL()) . "' autocomplete='off'>";
@@ -7587,6 +7667,12 @@ HTML;
                 ERROR
             );
             unset($input['pdffont']);
+        }
+
+        if ($this->must_process_ruleright !== true) {
+            // `_ldap_rules` and `_groups` carry the result of the authorization rules and of the directory groups lookup.
+            // They must only be accepted when set by these processes, never from a user input.
+            unset($input['_ldap_rules'], $input['_groups']);
         }
 
         return $input;

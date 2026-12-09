@@ -48,6 +48,7 @@ use Glpi\OAuth\Server;
 use Glpi\Plugin\Hooks;
 use Glpi\Progress\AbstractProgressIndicator;
 use Glpi\Rules\RulesManager;
+use Glpi\Security\ContentSecurityPolicy\CspState;
 use Glpi\Toolbox\HttpClient;
 use Glpi\Toolbox\URL;
 use Glpi\Toolbox\VersionParser;
@@ -468,6 +469,30 @@ class Toolbox
         ) {
             trigger_error($message, E_USER_DEPRECATED);
         }
+    }
+
+    /**
+     * Report the usage of a deprecated feature that is ignored when the Content Security Policy (CSP) is enabled.
+     *
+     * When the CSP is enabled, a warning is triggered, as the feature has no effect and deprecations
+     * may not be reported (e.g. in production environment).
+     * Otherwise, a deprecation is triggered.
+     *
+     * @param string $message
+     *
+     * @return void
+     */
+    public static function deprecatedCspIncompatibleUsage(string $message): void
+    {
+        if (CspState::isEnabled()) {
+            trigger_error(
+                $message . ' This usage is ignored because the Content Security Policy (CSP) is enabled.',
+                E_USER_WARNING
+            );
+            return;
+        }
+
+        self::deprecated($message);
     }
 
     /**
@@ -3268,5 +3293,23 @@ class Toolbox
                 )],
             );
         }
+    }
+
+    /**
+     * Remove the diacritical marks of Latin letters (e.g. "école" => "ecole").
+     *
+     * Marks that distinguish letters of other scripts are kept (e.g. "й" is not "и").
+     * Casing is left untouched, apply the desired case policy before calling this method.
+     */
+    public static function removeLatinDiacritics(string $value): string
+    {
+        $decomposed = Normalizer::normalize($value, Normalizer::FORM_D);
+        if ($decomposed === false) {
+            return $value;
+        }
+        $stripped = preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', $decomposed) ?? $decomposed;
+        $composed = Normalizer::normalize($stripped, Normalizer::FORM_C);
+
+        return $composed === false ? $stripped : $composed;
     }
 }

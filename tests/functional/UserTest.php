@@ -967,6 +967,85 @@ class UserTest extends DbTestCase
         $this->assertArrayNotHasKey('authtype', $output);
     }
 
+    public function testUpdateOwnMfaEnforcement(): void
+    {
+        $user = \getItemByTypeName(User::class, 'post-only');
+
+        $this->login('post-only', 'postonly');
+
+        $this->assertFalse($user->update(['id' => $user->getID(), '2fa_unenforced' => 1]));
+        $this->hasSessionMessages(ERROR, ['You are not allowed to update the following fields: 2fa_unenforced']);
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertSame(0, $user->fields['2fa_unenforced']);
+
+        // Unchanged values are ignored and do not prevent the update of other fields
+        $this->assertTrue($user->update([
+            'id'             => $user->getID(),
+            '2fa_unenforced' => 0,
+            'realname'       => 'Self-Service',
+        ]));
+        $this->assertSame('Self-Service', $user->fields['realname']);
+
+        // A user allowed to manage users authentication can still update it on their own account
+        $admin = \getItemByTypeName(User::class, 'glpi');
+        $this->login();
+        $this->assertTrue($admin->update(['id' => $admin->getID(), '2fa_unenforced' => 1]));
+        $this->assertSame(1, $admin->fields['2fa_unenforced']);
+
+        // Updates resulting from an authentication process (e.g. LDAP synchronisation at login) are not filtered,
+        // even if a session of the same user is still open
+        $this->login('post-only', 'postonly');
+        $user->willProcessRuleRight();
+        $this->assertTrue($user->update(['id' => $user->getID(), '2fa_unenforced' => 1]));
+        $this->assertSame(1, $user->fields['2fa_unenforced']);
+    }
+
+    public function testUpdateWithAuthorizationRulesInput(): void
+    {
+        global $DB;
+
+        $group = $this->createItem(Group::class, ['name' => __FUNCTION__, 'entities_id' => 0, 'is_recursive' => 1]);
+        $user = \getItemByTypeName(User::class, 'post-only');
+
+        // Make the user a directory user, so the `_groups` input would reach the directory groups synchronisation
+        $ldap = $this->createItem(AuthLDAP::class, [
+            'name'        => __FUNCTION__,
+            'is_active'   => 1,
+            'basedn'      => 'ou=people,dc=example,dc=org',
+            'login_field' => 'uid',
+        ]);
+        $this->login('post-only', 'postonly');
+
+        $this->assertTrue($DB->update(
+            User::getTable(),
+            ['authtype' => \Auth::LDAP, 'auths_id' => $ldap->getID()],
+            ['id' => $user->getID()]
+        ));
+        $this->assertTrue($user->getFromDB($user->getID()));
+
+        // Groups that authorization rules or directory would assign must not be accepted from a user input
+        // (`_blank_picture` only prevents an attempt to fetch the picture from the directory)
+        $this->assertTrue($user->update([
+            'id'             => $user->getID(),
+            '_ldap_rules'    => ['groups_id' => [$group->getID()]],
+            '_groups'        => [$group->getID()],
+            'groups_id'      => $group->getID(),
+            '_blank_picture' => 1,
+        ]));
+        $this->assertFalse(Group_User::isUserInGroup($user->getID(), $group->getID()));
+        $this->assertSame(0, $user->fields['groups_id']);
+
+        // Groups resulting from the authorization rules processing are still applied
+        $this->logout();
+        $user->willProcessRuleRight();
+        $this->assertTrue($user->update([
+            'id'             => $user->getID(),
+            '_ldap_rules'    => ['groups_id' => [$group->getID()]],
+            '_blank_picture' => 1,
+        ]));
+        $this->assertTrue(Group_User::isUserInGroup($user->getID(), $group->getID()));
+    }
+
     public function testPrepareInputForUpdateAuthLinkFields(): void
     {
         $this->login();
@@ -3573,6 +3652,53 @@ class UserTest extends DbTestCase
         $this->assertEquals($expected, $password_match);
         if ($expected_session_message !== null) {
             $this->hasSessionMessageThatContains($expected_session_message, ERROR);
+        }
+    }
+
+    public function testDefaultProfileHavingMoreRightsIsNotGrantedOnCreation(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $super_admin_id = getItemByTypeName(\Profile::class, 'Super-Admin', true);
+        $this->updateItem(\Profile::class, $super_admin_id, ['is_default' => 1]);
+        $this->restrictActiveProfileRights(['profile' => READ | UPDATE, 'user' => READ | CREATE]);
+        assert(!\Profile::currentUserHaveMoreRightThan([$super_admin_id]), 'The delegated profile manager must have fewer rights than the Super-Admin default profile.');
+
+        // --- act ---
+        $user = $this->createItem(User::class, ['name' => __FUNCTION__]);
+
+        // --- assert ---
+        $this->hasSessionMessages(WARNING, ['The default profile has more rights than yours, it has not been assigned.']);
+        $this->assertSame(0, countElementsInTable(Profile_User::getTable(), ['users_id' => $user->getID(), 'profiles_id' => $super_admin_id]));
+    }
+
+    public function testDefaultProfileHavingLessRightsIsGrantedOnCreation(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $self_service_id = getItemByTypeName(\Profile::class, 'Self-Service', true);
+        $this->updateItem(\Profile::class, $self_service_id, ['is_default' => 1]);
+        $this->restrictActiveProfileRights(['profile' => READ | UPDATE, 'user' => READ | CREATE]);
+        assert(\Profile::currentUserHaveMoreRightThan([$self_service_id]), 'The delegated profile manager must have more rights than the Self-Service default profile.');
+
+        // --- act ---
+        $user = $this->createItem(User::class, ['name' => __FUNCTION__]);
+
+        // --- assert ---
+        // Exactly one authorization (Profile_User row) links the new user to Self-Service: the default-profile fallback still grants a profile with fewer rights than the creator's.
+        $this->assertSame(1, countElementsInTable(Profile_User::getTable(), ['users_id' => $user->getID(), 'profiles_id' => $self_service_id]));
+    }
+
+    /**
+     * Turn the active profile into a delegated profile manager: only the given rights, nothing else (no `config`).
+     * No `profile` CREATE should be given: its holders are considered above all profiles.
+     *
+     * @param array<string, int> $rights
+     */
+    private function restrictActiveProfileRights(array $rights): void
+    {
+        foreach (array_keys(\ProfileRight::getAllPossibleRights()) as $name) {
+            $_SESSION['glpiactiveprofile'][$name] = $rights[$name] ?? 0;
         }
     }
 }

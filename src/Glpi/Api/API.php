@@ -348,7 +348,7 @@ abstract class API
             unset($_REQUEST['user_token']);
 
             $auth = new Auth();
-            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '');
+            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '', (bool) $CFG_GLPI['refuse_password_login_for_2fa_users']);
             $error_code    = 'ERROR_GLPI_LOGIN';
             $error_msg     = implode(' ', $auth->getErrors());
         }
@@ -2537,7 +2537,7 @@ abstract class API
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             <div class='documentation'>{{ md|raw }}</div>
-            <script type="module">
+            <script nonce="{{ csp_nonce() }}" type="module">
                 import('/js/modules/Monaco/MonacoEditor.js').then(() => {
                     const lang_elements = $('code[class^="language-"]');
                     lang_elements.each((index, element) => {

@@ -40,6 +40,8 @@ use Glpi\Features\Clonable;
 use Glpi\Features\DCBreadcrumb;
 use Glpi\Features\Kanban;
 use Glpi\Features\PlanningEvent;
+use Glpi\Security\ContentSecurityPolicy\CspState;
+use Glpi\Tests\CspTesterTrait;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -51,7 +53,30 @@ use Ticket;
 
 class ToolboxTest extends DbTestCase
 {
+    use CspTesterTrait;
+
     private const TEST_CUSTOM_LOG_FILE_NAME = 'test_log_file';
+
+    public function testDeprecatedCspIncompatibleUsageWhenCspIsEnabled(): void
+    {
+        $this->assertTrue(CspState::isEnabled());
+
+        \Toolbox::deprecatedCspIncompatibleUsage('The `foo` option is deprecated.');
+
+        $this->hasPhpLogRecordThatContains(
+            'The `foo` option is deprecated. This usage is ignored because the Content Security Policy (CSP) is enabled.',
+            LogLevel::WARNING
+        );
+    }
+
+    public function testDeprecatedCspIncompatibleUsageWhenCspIsDisabled(): void
+    {
+        $this->disableCsp();
+
+        \Toolbox::deprecatedCspIncompatibleUsage('The `foo` option is deprecated.');
+
+        $this->hasPhpLogRecordThatContains('User Deprecated: The `foo` option is deprecated.', LogLevel::INFO);
+    }
 
     public function testGetRandomString()
     {
@@ -1954,5 +1979,22 @@ HTML;
     private function getCustomLogFilePath(): string
     {
         return GLPI_LOG_DIR . "/" . self::TEST_CUSTOM_LOG_FILE_NAME . ".log";
+    }
+
+    public static function removeLatinDiacriticsProvider(): iterable
+    {
+        yield 'accented latin letters' => ['école für ÉCÔLE', 'ecole fur ECOLE'];
+        yield 'decomposed latin letters' => ["e\u{0301}cole", 'ecole'];
+        yield 'casing is untouched' => ['Été', 'Ete'];
+        yield 'cyrillic marks are kept' => ['чай ёж', 'чай ёж'];
+        yield 'decomposed cyrillic is recomposed' => ["чаи\u{0306}", 'чай'];
+        yield 'plain ascii' => ['plain text 123', 'plain text 123'];
+        yield 'empty string' => ['', ''];
+    }
+
+    #[DataProvider('removeLatinDiacriticsProvider')]
+    public function testRemoveLatinDiacritics(string $value, string $expected): void
+    {
+        $this->assertSame($expected, \Toolbox::removeLatinDiacritics($value));
     }
 }
