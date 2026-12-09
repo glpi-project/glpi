@@ -87,37 +87,38 @@ class ProviderTest extends DbTestCase
         );
 
         $ticket = new \Ticket();
+        // created without session, the assignee is set through its link (actors in the input need a session with the right)
         $ticket->add([
             'name' => "test dashboard card SLA / tech",
             'content' => 'foo',
-            '_users_id_assign' => 2, // glpi
             'sla_id_tto'       => $slaTto->getID(),
             'sla_id_ttr'       => $slaTtr->getID(),
             'status'           => \Ticket::ASSIGNED,
         ]);
         $this->assertFalse($ticket->isNewItem());
+        $this->createItem(\Ticket_User::class, ['tickets_id' => $ticket->getID(), 'users_id' => 2, 'type' => \CommonITILActor::ASSIGN]); // glpi
 
         $ticket2 = new \Ticket();
         $ticket2->add([
             'name' => "test dashboard card SLA / tech",
             'content' => 'foo',
-            '_users_id_assign' => 4, // tech
             'sla_id_tto'       => $slaTto->getID(),
             'sla_id_ttr'       => $slaTtr->getID(),
             'status'           => \Ticket::ASSIGNED,
         ]);
         $this->assertFalse($ticket2->isNewItem());
+        $this->createItem(\Ticket_User::class, ['tickets_id' => $ticket2->getID(), 'users_id' => 4, 'type' => \CommonITILActor::ASSIGN]); // tech
 
         $ticket3 = new \Ticket();
         $ticket3->add([
             'name' => "test dashboard card SLA / tech",
             'content' => 'foo',
-            '_users_id_assign' => 4, // tech
             'sla_id_tto'       => $slaTto->getID(),
             'sla_id_ttr'       => $slaTtr->getID(),
             'status'           => \Ticket::ASSIGNED,
         ]);
         $this->assertFalse($ticket3->isNewItem());
+        $this->createItem(\Ticket_User::class, ['tickets_id' => $ticket3->getID(), 'users_id' => 4, 'type' => \CommonITILActor::ASSIGN]); // tech
 
         $output = Provider::nbTicketsByAgreementStatusAndTechnician();
         $expected = [
@@ -398,37 +399,38 @@ class ProviderTest extends DbTestCase
         $this->assertFalse($group2->isNewItem());
 
         $ticket = new \Ticket();
+        // created without session, the assignee is set through its link (actors in the input need a session with the right)
         $ticket->add([
             'name' => "test dashboard card SLA / tech",
             'content' => 'foo',
-            '_groups_id_assign' => $group->getID(),
             'sla_id_tto'       => $slaTto->getID(),
             'sla_id_ttr'       => $slaTtr->getID(),
             'status'           => \Ticket::ASSIGNED,
         ]);
         $this->assertFalse($ticket->isNewItem());
+        $this->createItem(\Group_Ticket::class, ['tickets_id' => $ticket->getID(), 'groups_id' => $group->getID(), 'type' => \CommonITILActor::ASSIGN]);
 
         $ticket2 = new \Ticket();
         $ticket2->add([
             'name' => "test dashboard card SLA / tech for second group",
             'content' => 'foo',
-            '_groups_id_assign' => $group2->getID(),
             'sla_id_tto'       => $slaTto->getID(),
             'sla_id_ttr'       => $slaTtr->getID(),
             'status'           => \Ticket::ASSIGNED,
         ]);
         $this->assertFalse($ticket2->isNewItem());
+        $this->createItem(\Group_Ticket::class, ['tickets_id' => $ticket2->getID(), 'groups_id' => $group2->getID(), 'type' => \CommonITILActor::ASSIGN]);
 
         $ticket3 = new \Ticket();
         $ticket3->add([
             'name' => "test dashboard card SLA / tech for second group",
             'content' => 'foo',
-            '_groups_id_assign' => $group2->getID(),
             'sla_id_tto'       => $slaTto->getID(),
             'sla_id_ttr'       => $slaTtr->getID(),
             'status'           => \Ticket::ASSIGNED,
         ]);
         $this->assertFalse($ticket3->isNewItem());
+        $this->createItem(\Group_Ticket::class, ['tickets_id' => $ticket3->getID(), 'groups_id' => $group2->getID(), 'type' => \CommonITILActor::ASSIGN]);
 
         $output = Provider::nbTicketsByAgreementStatusAndTechnicianGroup();
         $expected = [
@@ -883,6 +885,75 @@ class ProviderTest extends DbTestCase
             $this->assertIsString($data['label']);
             $this->assertStringContainsString(\Ticket::getSearchURL(), $data['url']);
         }
+    }
+
+    public function testTopTicketsCategoriesUrlWithFilters(): void
+    {
+        $this->login();
+
+        $parent = $this->createItem(\ITILCategory::class, [
+            'name'        => 'Dashboard parent category',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $child = $this->createItem(\ITILCategory::class, [
+            'name'              => 'Dashboard child category',
+            'itilcategories_id' => $parent->getID(),
+            'entities_id'       => $this->getTestRootEntity(true),
+        ]);
+        $ticket = $this->createItem(\Ticket::class, [
+            'name'              => 'Dashboard ticket',
+            'content'           => 'content',
+            'itilcategories_id' => $child->getID(),
+            'entities_id'       => $this->getTestRootEntity(true),
+        ]);
+
+        $result = Provider::multipleNumberTicketByITILCategory([
+            'apply_filters' => [
+                'itilcategory' => $parent->getID(),
+                'dates'        => [date('Y-m-d', strtotime('-1 day')), date('Y-m-d', strtotime('+1 day'))],
+            ],
+        ]);
+        $this->assertCount(1, $result['data']);
+
+        // filters criteria must target ticket search options, not ITILCategory ones
+        parse_str(parse_url($result['data'][0]['url'], PHP_URL_QUERY), $query);
+        $this->assertEquals(
+            [
+                ['link' => 'AND', 'field' => '15', 'searchtype' => 'morethan', 'value' => date('Y-m-d 00:00:00', strtotime('-1 day'))],
+                ['link' => 'AND', 'field' => '15', 'searchtype' => 'lessthan', 'value' => date('Y-m-d 00:00:00', strtotime('+1 day'))],
+                ['link' => 'AND', 'field' => '7', 'searchtype' => 'under', 'value' => (string) $parent->getID()],
+                ['field' => '7', 'searchtype' => 'equals', 'value' => (string) $child->getID()],
+            ],
+            $query['criteria']
+        );
+
+        $data = \Search::getDatas(\Ticket::class, ['criteria' => $query['criteria']]);
+        $this->assertEquals(1, $data['data']['totalcount']);
+        $this->assertEquals($ticket->getID(), $data['data']['rows'][0]['id']);
+    }
+
+    public function testNbTicketsActorGroupLabel(): void
+    {
+        $this->login();
+
+        $group = $this->createItem(\Group::class, [
+            'name'        => 'Dashboard requester group',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $ticket = $this->createItem(\Ticket::class, [
+            'name'        => 'Dashboard ticket',
+            'content'     => 'content',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem(\Group_Ticket::class, [
+            'tickets_id' => $ticket->getID(),
+            'groups_id'  => $group->getID(),
+            'type'       => \CommonITILActor::REQUESTER,
+        ]);
+
+        $result = Provider::nbTicketsActor('group_requester');
+
+        $this->assertContains('Dashboard requester group', array_column($result['data'], 'label'));
     }
 
     public static function monthYearProvider()

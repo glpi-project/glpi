@@ -366,6 +366,8 @@ class Ajax
                 // Format the badge with parentheses before stripping tags for option and aria-label
                 $title_clean = preg_replace('/<span[^>]*class="[^"]*\bbadge\b[^"]*"[^>]*>(.*?)<\/span>/', '($1)', $title);
                 $title_clean = strip_tags($title_clean);
+                // Since this will land in an HTML attribute, ensure all special chars are properly escaped.
+                $title_clean = htmlescape(html_entity_decode($title_clean));
 
                 // Compute direct link that user can reach in a new tab using
                 // middle mouse click.

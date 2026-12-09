@@ -157,6 +157,12 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
     }
 
     #[Override]
+    public static function getReopeningStatuses(): array
+    {
+        return [self::INCOMING, self::EVALUATION];
+    }
+
+    #[Override]
     public function prepareInputForAdd($input)
     {
         $input =  parent::prepareInputForAdd($input);
@@ -191,7 +197,10 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
     {
         $input = $this->transformActorsInput($input);
 
-        $entid = $input['entities_id'] ?? $this->fields['entities_id'];
+        // a target entity that handleTemplateFields() will refuse must not select the rules: the object stays in its entity
+        $entid = isset($input['entities_id']) && $this->canMoveToEntity((int) $input['entities_id'])
+            ? (int) $input['entities_id']
+            : (int) $this->fields['entities_id'];
         $this->processRules(RuleCommonITILObject::ONUPDATE, $input, $entid);
 
         $input = parent::prepareInputForUpdate($input);

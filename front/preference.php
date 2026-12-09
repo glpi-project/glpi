@@ -51,7 +51,7 @@ if (
     isset($_POST["update"])
     && ($_POST["id"] == Session::getLoginUserID())
 ) {
-    $user->update($_POST);
+    $user->update(Preference::filterUpdateInput($_POST));
     Event::log(
         $_POST["id"],
         "users",
