@@ -349,7 +349,7 @@ final class Search
             if (isset($join['condition'])) {
                 $condition = $join['condition'];
                 // recursively inject the join alias into the condition keys in the cases where they don't contain a '.'
-                $fn_update_keys = static function ($condition) use (&$fn_update_keys, $join_alias) {
+                $fn_update_keys = static function ($condition) use (&$fn_update_keys, $join_alias): array {
                     $new_condition = [];
                     if (is_callable($condition)) {
                         $condition = $condition();
@@ -383,7 +383,7 @@ final class Search
             foreach ($this->context->getUnionTableNames() as $table) {
                 $query = $criteria;
                 // Remove join props from the select for now (complex to handle)
-                $query['SELECT'] = array_filter($query['SELECT'], function ($select) {
+                $query['SELECT'] = array_filter($query['SELECT'], function ($select): bool {
                     $select_str = (string) $select;
                     return str_starts_with($select_str, $this->db_read::quoteName('_.id'));
                 });
@@ -519,7 +519,7 @@ final class Search
             if ($item instanceof ExtraVisibilityCriteria) {
                 $main_table = $item::getTable();
                 $visibility_restrict = $item::getVisibilityCriteria();
-                $fn_update_keys = static function ($restrict) use (&$fn_update_keys, $main_table) {
+                $fn_update_keys = static function ($restrict) use (&$fn_update_keys, $main_table): array {
                     $new_restrict = [];
                     foreach ($restrict as $key => $value) {
                         $new_key = $key;
@@ -583,7 +583,7 @@ final class Search
                 ];
                 // if $entity_restrict has nothing except empty values as leafs, replace with a simple empty array.
                 // Expected in root entity when recursive. Having empty arrays will fail the query (thinks it is empty IN).
-                $fn_is_empty = static function ($where) use (&$fn_is_empty) {
+                $fn_is_empty = static function ($where) use (&$fn_is_empty): bool {
                     foreach ($where as $where_field => $where_value) {
                         if (is_array($where_value)) {
                             if (!$fn_is_empty($where_value)) {

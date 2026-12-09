@@ -277,26 +277,26 @@ class ImpactTest extends DbTestCase
 
         // Nodes should contain 8 elements (6 nodes + 2 compounds)
         $this->assertCount(8, $graph["nodes"]);
-        $nodes = array_filter($graph["nodes"], function ($elem) {
+        $nodes = array_filter($graph["nodes"], function ($elem): bool {
             return !isset($elem['color']);
         });
         $this->assertCount(6, $nodes);
-        $compounds = array_filter($graph["nodes"], function ($elem) {
+        $compounds = array_filter($graph["nodes"], function ($elem): bool {
             return isset($elem['color']);
         });
         $this->assertCount(2, $compounds);
 
         // Edges should contain 6 elements (3 forward, 1 backward, 2 both)
         $this->assertCount(6, $graph["edges"]);
-        $backward = array_filter($graph["edges"], function ($elem) {
+        $backward = array_filter($graph["edges"], function ($elem): bool {
             return $elem["flag"] == \Impact::DIRECTION_BACKWARD;
         });
         $this->assertCount(1, $backward);
-        $forward = array_filter($graph["edges"], function ($elem) {
+        $forward = array_filter($graph["edges"], function ($elem): bool {
             return $elem["flag"] == \Impact::DIRECTION_FORWARD;
         });
         $this->assertCount(3, $forward);
-        $both = array_filter($graph["edges"], function ($elem) {
+        $both = array_filter($graph["edges"], function ($elem): bool {
             return $elem["flag"] == (\Impact::DIRECTION_FORWARD | \Impact::DIRECTION_BACKWARD);
         });
         $this->assertCount(2, $both);

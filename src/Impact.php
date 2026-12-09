@@ -1815,7 +1815,7 @@ TWIG, $twig_params);
         }
 
         // Remove any forbidden values
-        return array_filter($enabled_itemtypes, static function ($itemtype) {
+        return array_filter($enabled_itemtypes, static function ($itemtype): bool {
             global $CFG_GLPI;
 
             return array_key_exists($itemtype, $CFG_GLPI['impact_asset_types']);

@@ -912,7 +912,7 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
          * @param array $options
          * @return array
          */
-        $fn_get_rights = static function (?string $itemtype, string $interface, array $options = []) {
+        $fn_get_rights = static function (?string $itemtype, string $interface, array $options = []): array {
             $options = array_replace([
                 'field' => null,
                 'label' => null,

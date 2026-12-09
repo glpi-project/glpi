@@ -110,7 +110,7 @@ class SeLinuxTest extends GLPITestCase
         $instance->method('getSelinxEnforceStatus')->willReturn(1);
         $instance->method('doesSelinuxBooleanFunctionExists')->willReturn(true);
         $instance->method('getSelinuxBoolean')->willReturnCallback(
-            function ($bool) {
+            function ($bool): int {
                 return (int) ($bool != 'httpd_can_network_connect');
             }
         );
@@ -143,7 +143,7 @@ class SeLinuxTest extends GLPITestCase
         $instance->method('getSelinxEnforceStatus')->willReturn(1);
         $instance->method('doesSelinuxBooleanFunctionExists')->willReturn(true);
         $instance->method('getSelinuxBoolean')->willReturnCallback(
-            function ($bool) {
+            function ($bool): int {
                 return (int) ($bool != 'httpd_can_network_connect_db');
             }
         );
@@ -176,7 +176,7 @@ class SeLinuxTest extends GLPITestCase
         $instance->method('getSelinxEnforceStatus')->willReturn(1);
         $instance->method('doesSelinuxBooleanFunctionExists')->willReturn(true);
         $instance->method('getSelinuxBoolean')->willReturnCallback(
-            function ($bool) {
+            function ($bool): int {
                 return (int) ($bool != 'httpd_can_sendmail');
             }
         );

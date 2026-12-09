@@ -72,7 +72,7 @@ class CasReAuthStrategyTest extends DbTestCase
     private function makeStrategy(string $body): CasReAuthStrategy
     {
         return new CasReAuthStrategy($this->makeHttpClient(
-            new MockHttpClient(function (string $method, string $url) use ($body) {
+            new MockHttpClient(function (string $method, string $url) use ($body): MockResponse {
                 $this->validate_url = $url;
                 return new MockResponse($body);
             })

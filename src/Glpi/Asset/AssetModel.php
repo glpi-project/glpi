@@ -232,7 +232,7 @@ abstract class AssetModel extends CommonDCModelDropdown
                 'datatype' => 'bool',
             ];
         } else {
-            $options = array_filter($options, static function ($option) {
+            $options = array_filter($options, static function ($option): bool {
                 $field = $option['field'] ?? null;
                 return $field !== 'picture_front' && $field !== 'picture_rear';
             });

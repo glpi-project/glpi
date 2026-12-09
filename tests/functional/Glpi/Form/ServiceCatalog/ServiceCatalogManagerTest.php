@@ -870,7 +870,7 @@ final class ServiceCatalogManagerTest extends DbTestCase
         $items = self::$manager->getItems($item_request)['items'];
 
         // Extract just the KB items from results (filtering out categories)
-        $kb_items = array_filter($items, function ($item) {
+        $kb_items = array_filter($items, function ($item): bool {
             return $item instanceof KnowbaseItem;
         });
 

@@ -663,7 +663,7 @@ abstract class CommonITILObject_CommonITILObject extends CommonDBRelation
             if ($ticket->getFromDB($items_id)) {
                 $linked_tickets = Ticket_Ticket::getLinkedTo($itemtype, $items_id);
                 if (count($linked_tickets)) {
-                    $tickets = array_filter($linked_tickets, static function ($data) {
+                    $tickets = array_filter($linked_tickets, static function ($data): bool {
                         $linked_ticket = new Ticket();
                         $linked_ticket->getFromDB($data['items_id']);
                         return $linked_ticket->can($data['items_id'], UPDATE)

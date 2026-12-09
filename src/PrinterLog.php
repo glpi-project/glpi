@@ -172,7 +172,7 @@ class PrinterLog extends CommonDBChild
 
                 $series = array_filter(
                     $series,
-                    function ($k) use ($series, $format, $formats) {
+                    function ($k) use ($series, $format, $formats): bool {
                         if (!isset($series[$k + 1])) {
                             return true;
                         }

@@ -161,7 +161,7 @@ final class Parser
                     'operator' => '=like=',
                     'description' => 'like',
                     'value_expected' => true,
-                    'sql_where_callable' => function ($a, $b) {
+                    'sql_where_callable' => function ($a, $b): array {
                         $b = str_replace(['%', '*'], ['_', '%'], $b);
                         return [
                             [
@@ -174,7 +174,7 @@ final class Parser
                     'operator' => '=ilike=',
                     'description' => 'case insensitive like',
                     'value_expected' => true,
-                    'sql_where_callable' => function ($a, $b) {
+                    'sql_where_callable' => function ($a, $b): array {
                         $b = str_replace(['%', '*'], ['_', '%'], $b);
                         return [
                             [$this->db::quoteName($a) => ['LIKE', $b]],
@@ -230,7 +230,7 @@ final class Parser
                     'operator' => '=notlike=',
                     'description' => 'not like',
                     'value_expected' => true,
-                    'sql_where_callable' => function ($a, $b) {
+                    'sql_where_callable' => function ($a, $b): array {
                         $b = str_replace(['%', '*'], ['_', '%'], $b);
                         return [
                             [$this->db::quoteName($a) => ['NOT LIKE', QueryFunction::cast(new QueryExpression('?', null, [$b]), 'BINARY')]],
@@ -241,7 +241,7 @@ final class Parser
                     'operator' => '=notilike=',
                     'description' => 'case insensitive not like',
                     'value_expected' => true,
-                    'sql_where_callable' => function ($a, $b) {
+                    'sql_where_callable' => function ($a, $b): array {
                         $b = str_replace(['%', '*'], ['_', '%'], $b);
                         return [
                             [$this->db::quoteName($a) => ['NOT LIKE', $b]],

@@ -793,7 +793,7 @@ final class HLAPIHelper
         // Test sorting
         $sorted_dataset = $dataset;
         // Sort by the $unique_field DESC
-        usort($sorted_dataset, static function ($a, $b) use ($unique_field) {
+        usort($sorted_dataset, static function ($a, $b) use ($unique_field): int {
             return $b[$unique_field] <=> $a[$unique_field];
         });
 
@@ -819,7 +819,7 @@ final class HLAPIHelper
         $sort = $unique_field . ':asc';
         $request->setParameter('sort', $sort);
         // Re-sort the dataset to match the new sort order
-        usort($sorted_dataset, static function ($a, $b) use ($unique_field) {
+        usort($sorted_dataset, static function ($a, $b) use ($unique_field): int {
             return $a[$unique_field] <=> $b[$unique_field];
         });
         $this->call($request, function ($call) use ($sorted_dataset, $endpoint, $sort, $unique_field): void {

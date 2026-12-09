@@ -382,7 +382,7 @@ JSON;
             ->onlyMethods(['tableExists'])
             ->getMock();
         $DB->beginTransaction();
-        $DB->method('tableExists')->willReturnCallback(function ($table) {
+        $DB->method('tableExists')->willReturnCallback(function ($table): bool {
             if ($table === 'glpi_webhooks') {
                 throw new \Exception("Simulated failure");
             }

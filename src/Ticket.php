@@ -5483,7 +5483,7 @@ JAVASCRIPT;
                     if (preg_match("/" . preg_quote($data, '/') . "/i", $src_attr)) {
                         $html = preg_replace_callback(
                             "/<img[^>]*" . preg_quote($src_attr, '/') . "[^>]*>/s",
-                            function ($img_matches) use ($tags, $filename) {
+                            function ($img_matches) use ($tags, $filename): string {
                                 $img_tag = $img_matches[0];
 
                                 // Extract width attribute if present
@@ -6027,7 +6027,7 @@ JAVASCRIPT;
                                 'tickets_id' => $id,
                                 'type' => $actor_type,
                             ]);
-                            $users = array_filter($users, function ($user) use ($existing_users) {
+                            $users = array_filter($users, function ($user) use ($existing_users): bool {
                                 foreach ($existing_users as $existing_user) {
                                     if (
                                         $existing_user['users_id'] > 0 && $user['users_id'] > 0
@@ -6047,7 +6047,7 @@ JAVASCRIPT;
                                 }
                                 return true;
                             });
-                            $groups = array_filter($groups, function ($group) use ($existing_groups) {
+                            $groups = array_filter($groups, function ($group) use ($existing_groups): bool {
                                 foreach ($existing_groups as $existing_group) {
                                     if (
                                         $existing_group['groups_id'] === $group['groups_id']
@@ -6058,7 +6058,7 @@ JAVASCRIPT;
                                 }
                                 return true;
                             });
-                            $suppliers = array_filter($suppliers, function ($supplier) use ($existing_suppliers) {
+                            $suppliers = array_filter($suppliers, function ($supplier) use ($existing_suppliers): bool {
                                 foreach ($existing_suppliers as $existing_supplier) {
                                     if (
                                         $existing_supplier['suppliers_id'] > 0 && $supplier['suppliers_id'] > 0

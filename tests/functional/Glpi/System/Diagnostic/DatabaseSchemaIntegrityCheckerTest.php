@@ -48,7 +48,7 @@ class DatabaseSchemaIntegrityCheckerTest extends GLPITestCase
     {
         $table_increment = 0;
 
-        $convert_to_provider_entry = static function (array $tables, array $args) {
+        $convert_to_provider_entry = static function (array $tables, array $args): array {
             return [
                 'schema'               => implode(
                     "\n",
@@ -1633,7 +1633,7 @@ SQL,
 
             $checker = new DatabaseSchemaIntegrityChecker($this->getDbMock([
                 'use_utf8mb4' => true,
-                '_mock_tableExists' => function ($table_name) use ($table_prefix) {
+                '_mock_tableExists' => function ($table_name) use ($table_prefix): bool {
                     return $table_name !== "glpi_{$table_prefix}missingtable";
                 },
                 '_mock_listTables' => [['TABLE_NAME' => "glpi_{$table_prefix}unknowntable"]], // $DB->listTables() is used to list unknown tables

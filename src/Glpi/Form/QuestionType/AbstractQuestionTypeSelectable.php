@@ -212,7 +212,7 @@ TWIG;
     {
         // Sort options by order
         if (isset($input['options_order']) && is_array($input['options_order'])) {
-            uksort($input['options'], function ($a, $b) use ($input) {
+            uksort($input['options'], function ($a, $b) use ($input): int {
                 $orderA = $input['options_order'][$a] ?? 0;
                 $orderB = $input['options_order'][$b] ?? 0;
                 return $orderA <=> $orderB;

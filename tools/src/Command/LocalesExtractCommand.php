@@ -338,7 +338,7 @@ final class LocalesExtractCommand extends AbstractCommand
         $dir_iterator = new RecursiveDirectoryIterator($directory);
         $iterator = new RecursiveIteratorIterator($dir_iterator);
 
-        $filter = new \CallbackFilterIterator($iterator, function ($file) use ($directory, $extension, $exclude_regex) {
+        $filter = new \CallbackFilterIterator($iterator, function ($file) use ($directory, $extension, $exclude_regex): bool {
             /** @var SplFileInfo $file */
             if (!$file->isFile() || $file->getExtension() !== $extension) {
                 return false;

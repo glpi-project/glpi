@@ -346,7 +346,7 @@ final class FormSerializerTest extends DbTestCase
 
         // Assert: validate sections fields
         $sections = array_values($form_copy->getSections());
-        $sections_data = array_map(function (Section $section) {
+        $sections_data = array_map(function (Section $section): array {
             return [
                 'name'        => $section->fields['name'],
                 'description' => $section->fields['description'],
@@ -388,7 +388,7 @@ final class FormSerializerTest extends DbTestCase
 
         // Assert: validate comments fields
         $comments = array_values($form_copy->getFormComments());
-        $comments_data = array_map(function (Comment $comment) {
+        $comments_data = array_map(function (Comment $comment): array {
             return [
                 'name'              => $comment->fields['name'],
                 'description'       => $comment->fields['description'],
@@ -488,7 +488,7 @@ final class FormSerializerTest extends DbTestCase
 
         // Assert: validate questions fields
         $questions = array_values($form_copy->getQuestions());
-        $questions_data = array_map(function (Question $question) {
+        $questions_data = array_map(function (Question $question): array {
             return [
                 'name'              => $question->fields['name'],
                 'type'              => $question->fields['type'],
@@ -682,7 +682,7 @@ final class FormSerializerTest extends DbTestCase
 
         // Assert: validate questions fields
         $questions = array_values($form_copy->getQuestions());
-        $questions_data = array_map(function (Question $question) {
+        $questions_data = array_map(function (Question $question): array {
             return [
                 'name'                => $question->fields['name'],
                 'visibility_strategy' => $question->fields['visibility_strategy'],

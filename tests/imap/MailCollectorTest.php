@@ -1504,10 +1504,10 @@ HTML,
             'hook_result'               => [
                 'custom-protocol' => [
                     'label'    => 'Custom email protocol',
-                    'protocol' => function () {
+                    'protocol' => function (): \PluginTesterFakeProtocol {
                         return new \PluginTesterFakeProtocol();
                     },
-                    'mailbox'  => function (array $config) {
+                    'mailbox'  => function (array $config): \PluginTesterFakeMailbox {
                         return new \PluginTesterFakeMailbox($config);
                     },
                 ],
@@ -1524,10 +1524,10 @@ HTML,
             'hook_result'               => [
                 'custom-protocol' => [
                     'label'    => 'Custom email protocol',
-                    'protocol' => function () {
+                    'protocol' => function (): \PluginTesterFakeProtocol {
                         return new \PluginTesterFakeProtocol();
                     },
-                    'mailbox'  => function (array $config) {
+                    'mailbox'  => function (array $config): \PluginTesterFakeMailbox {
                         return new \PluginTesterFakeMailbox($config);
                     },
                 ],

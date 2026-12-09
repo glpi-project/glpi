@@ -997,7 +997,7 @@ class TicketTest extends DbTestCase
 
             $expected_actors_for_itemtype = array_filter(
                 $expected_actors,
-                function (array $actor) use ($link_obj) {
+                function (array $actor) use ($link_obj): bool {
                     return $actor['itemtype'] === getItemtypeForForeignKeyField($link_obj->getActorForeignKey());
                 }
             );
@@ -9104,7 +9104,7 @@ HTML,
     {
         $this->login();
 
-        $fn_dropdown_has_id = static function ($dropdown_values, $id) use (&$fn_dropdown_has_id) {
+        $fn_dropdown_has_id = static function ($dropdown_values, $id) use (&$fn_dropdown_has_id): bool {
             foreach ($dropdown_values as $dropdown_value) {
                 if (isset($dropdown_value['children'])) {
                     if ($fn_dropdown_has_id($dropdown_value['children'], $id)) {

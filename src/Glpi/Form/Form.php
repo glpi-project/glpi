@@ -723,7 +723,7 @@ final class Form extends CommonDBTM implements
 
         return array_filter(
             $this->getQuestions(),
-            function (Question $question) use ($types) {
+            function (Question $question) use ($types): bool {
                 $type = $question->getQuestionType() !== null ? get_class($question->getQuestionType()) : self::class;
                 return in_array($type, $types);
             }

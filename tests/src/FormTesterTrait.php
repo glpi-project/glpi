@@ -156,7 +156,7 @@ trait FormTesterTrait
 
         // Add visibility conditions on form
         if (!empty($builder->getSubmitButtonVisibility())) {
-            $form_conditions = array_map(function ($condition) use ($form) {
+            $form_conditions = array_map(function ($condition) use ($form): array {
                 // Find the correct UUID
                 if ($condition['item_type'] == Type::SECTION) {
                     $item = Section::getById($this->getSectionId(
@@ -199,7 +199,7 @@ trait FormTesterTrait
             // Find the correct question
             $id = $this->getQuestionId($form, $name);
 
-            $params['conditions'] = array_map(function ($condition) use ($form) {
+            $params['conditions'] = array_map(function ($condition) use ($form): array {
                 // Find the correct UUID
                 if ($condition['item_type'] == Type::SECTION) {
                     $item = Section::getById($this->getSectionId(
@@ -242,7 +242,7 @@ trait FormTesterTrait
             // Find the correct question
             $id = $this->getQuestionId($form, $name);
 
-            $params['conditions'] = array_map(function ($condition) use ($form) {
+            $params['conditions'] = array_map(function ($condition) use ($form): array {
                 // Find the correct UUID
                 if ($condition['item_type'] == Type::QUESTION) {
                     $item = Question::getById($this->getQuestionId(
@@ -286,7 +286,7 @@ trait FormTesterTrait
             // Find the correct comment
             $id = $this->getCommentId($form, $name);
 
-            $params['conditions'] = array_map(function ($condition) use ($form) {
+            $params['conditions'] = array_map(function ($condition) use ($form): array {
                 // Find the correct UUID
                 if ($condition['item_type'] == Type::SECTION) {
                     $item = Section::getById($this->getSectionId(
@@ -329,7 +329,7 @@ trait FormTesterTrait
             // Find the correct comment
             $id = $this->getSectionId($form, $name);
 
-            $params['conditions'] = array_map(function ($condition) use ($form) {
+            $params['conditions'] = array_map(function ($condition) use ($form): array {
                 // Find the correct UUID
                 if ($condition['item_type'] == Type::SECTION) {
                     $item = Section::getById($this->getSectionId(
@@ -372,7 +372,7 @@ trait FormTesterTrait
             // Find the correct comment
             $id = $this->getDestinationId($form, $name);
 
-            $params['conditions'] = array_map(function ($condition) use ($form) {
+            $params['conditions'] = array_map(function ($condition) use ($form): array {
                 // Find the correct UUID
                 if ($condition['item_type'] == Type::SECTION) {
                     $item = Section::getById($this->getSectionId(

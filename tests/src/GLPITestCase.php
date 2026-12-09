@@ -375,7 +375,7 @@ class GLPITestCase extends TestCase
         $this->has_failed = true;
 
         $records = array_map(
-            function ($record) {
+            function ($record): array {
                 // Keep only useful info to display a comprehensive dump
                 return [
                     'level'   => $record['level'],

@@ -65,7 +65,7 @@ class DBConnectionTest extends GLPITestCase
         $dbh->expects($this->once())
             ->method('query')
             ->willReturnCallback(
-                function ($query) use (&$queries) {
+                function ($query) use (&$queries): bool {
                     $queries[] = $query;
                     return true;
                 }

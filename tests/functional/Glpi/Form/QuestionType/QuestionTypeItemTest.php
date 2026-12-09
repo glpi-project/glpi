@@ -193,7 +193,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'ITIL type — ID appended when not visible in session' => [
-                fn(self $t) => (static function () use ($t) {
+                fn(self $t) => (static function () use ($t): array {
                     $_SESSION['glpiis_ids_visible'] = false;
                     $linked = $t->createItem(Ticket::class, [
                         'name'        => 'Some Ticket',
@@ -213,7 +213,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'ITIL type — no ID appended when already visible in session' => [
-                fn(self $t) => (static function () use ($t) {
+                fn(self $t) => (static function () use ($t): array {
                     $_SESSION['glpiis_ids_visible'] = true;
                     $linked = $t->createItem(Ticket::class, [
                         'name'        => 'Some Ticket',
@@ -304,7 +304,7 @@ final class QuestionTypeItemTest extends DbTestCase
         ];
 
         yield 'multiple ITIL type — IDs appended when not visible in session' => [
-            fn(self $t) => (static function () use ($t) {
+            fn(self $t) => (static function () use ($t): array {
                 $_SESSION['glpiis_ids_visible'] = false;
                 $linked1 = $t->createItem(Ticket::class, [
                     'name'        => 'Ticket A',
@@ -530,7 +530,7 @@ final class QuestionTypeItemTest extends DbTestCase
             ],
 
             'location with deep hierarchy' => [
-                fn(self $t) => (static function () use ($t) {
+                fn(self $t) => (static function () use ($t): array {
                     $root = $t->createItem(Location::class, [
                         'name'        => 'France',
                         'entities_id' => $t->getTestRootEntity(true),
@@ -591,7 +591,7 @@ final class QuestionTypeItemTest extends DbTestCase
         ];
 
         yield 'multiple locations without hierarchy' => [
-            fn(self $t) => (static function () use ($t) {
+            fn(self $t) => (static function () use ($t): array {
                 $loc1 = $t->createItem(Location::class, [
                     'name'        => 'New York Office',
                     'entities_id' => $t->getTestRootEntity(true),
@@ -611,7 +611,7 @@ final class QuestionTypeItemTest extends DbTestCase
         ];
 
         yield 'multiple locations with hierarchy' => [
-            fn(self $t) => (static function () use ($t) {
+            fn(self $t) => (static function () use ($t): array {
                 $root1 = $t->createItem(Location::class, [
                     'name'        => 'USA',
                     'entities_id' => $t->getTestRootEntity(true),

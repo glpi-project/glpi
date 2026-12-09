@@ -90,7 +90,7 @@ final class CustomAssetController extends AbstractController
                 'x-itemtype' => $asset_class,
                 'type' => Doc\Schema::TYPE_OBJECT,
                 'x-rights-conditions' => [
-                    'read' => static function () use ($asset_class, $definition) {
+                    'read' => static function () use ($asset_class, $definition): array {
                         $criteria = ['WHERE' => $asset_class::getAssignableVisiblityCriteria('_')];
                         $criteria['WHERE']['_.assets_assetdefinitions_id'] = $definition->getID();
                         return $criteria;
@@ -218,7 +218,7 @@ final class CustomAssetController extends AbstractController
                 'x-itemtype' => $asset_type_class,
                 'type' => Doc\Schema::TYPE_OBJECT,
                 'x-rights-conditions' => [
-                    'read' => static function () use ($asset_class) {
+                    'read' => static function () use ($asset_class): array {
                         $criteria = ['WHERE' => $asset_class::getAssignableVisiblityCriteria('_') + $asset_class::getSystemSQLCriteria('_')];
                         return $criteria;
                     },
@@ -265,7 +265,7 @@ final class CustomAssetController extends AbstractController
                 'x-itemtype' => $asset_model_class,
                 'type' => Doc\Schema::TYPE_OBJECT,
                 'x-rights-conditions' => [
-                    'read' => static function () use ($asset_class) {
+                    'read' => static function () use ($asset_class): array {
                         $criteria = ['WHERE' => $asset_class::getAssignableVisiblityCriteria('_') + $asset_class::getSystemSQLCriteria('_')];
                         return $criteria;
                     },

@@ -2232,7 +2232,7 @@ final class SQLProvider implements SearchProviderInterface
                 ];
 
                 // Recursively walk through add_criteria array and make the placeholder replacements in the keys and values
-                $replace_placeholders = static function ($add_criteria) use (&$replace_placeholders, $placeholders) {
+                $replace_placeholders = static function ($add_criteria) use (&$replace_placeholders, $placeholders): array {
                     $new_criteria = [];
                     foreach ($add_criteria as $key => $value) {
                         $new_key = strtr($key, $placeholders);
@@ -3106,7 +3106,7 @@ final class SQLProvider implements SearchProviderInterface
                 'NEWTABLE'                  => $DB::quoteName($nt),
             ];
             // Recursively walk through add_criteria array and make the placeholder replacements in the keys and values
-            $replace_placeholders = static function ($add_criteria) use (&$replace_placeholders, $placeholders) {
+            $replace_placeholders = static function ($add_criteria) use (&$replace_placeholders, $placeholders): array {
                 $new_criteria = [];
                 foreach ($add_criteria as $key => $value) {
                     $new_key = strtr($key, $placeholders);

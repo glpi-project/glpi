@@ -935,7 +935,7 @@ class Session
         $TRANSLATE->addTranslationFile('gettext', GLPI_I18N_DIR . $newfile, 'glpi', $trytoload);
 
         $core_folders = is_dir(GLPI_LOCAL_I18N_DIR) ? scandir(GLPI_LOCAL_I18N_DIR) : [];
-        $core_folders = array_filter($core_folders, function ($dir) {
+        $core_folders = array_filter($core_folders, function ($dir): bool {
             if (!is_dir(GLPI_LOCAL_I18N_DIR . "/$dir")) {
                 return false;
             }
@@ -989,7 +989,7 @@ class Session
         global $TRANSLATE;
 
         $core_folders = is_dir(GLPI_LOCAL_I18N_DIR) ? scandir(GLPI_LOCAL_I18N_DIR) : [];
-        $core_folders = array_filter($core_folders, static function ($dir) {
+        $core_folders = array_filter($core_folders, static function ($dir): bool {
             if (!is_dir(GLPI_LOCAL_I18N_DIR . "/$dir")) {
                 return false;
             }
@@ -1853,7 +1853,7 @@ class Session
             );
 
             // Check that data stored in IDOR token has not be altered in the posted data.
-            $match_expected = function ($expected, $given) use (&$match_expected) {
+            $match_expected = function ($expected, $given) use (&$match_expected): bool {
                 if (is_array($expected)) {
                     if (!is_array($given)) {
                         return false;

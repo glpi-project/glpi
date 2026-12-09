@@ -644,7 +644,7 @@ class Stat extends CommonGLPI
                 $html_output .= $output::showItem($link, $item_num, $row_num);
             }
 
-            $fn_show_entry_values = static function (int $i, string $data_type) use ($itemtype, $date1, $date2, $type, $value, $value2, &$item_num, $row_num, $output, &$html_output, $is_html_output, &$current_row, &$colnum) {
+            $fn_show_entry_values = static function (int $i, string $data_type) use ($itemtype, $date1, $date2, $type, $value, $value2, &$item_num, $row_num, $output, &$html_output, $is_html_output, &$current_row, &$colnum): array {
                 $values = self::constructEntryValues(
                     $itemtype,
                     $data_type,

@@ -306,7 +306,7 @@ class ResourceAccessorTest extends DbTestCase
 
         $prefix = __FUNCTION__;
         $schema = AssetController::getKnownSchemas(Router::API_VERSION)['Computer'];
-        $fn_search = static function (array $params) use ($schema, $prefix) {
+        $fn_search = static function (array $params) use ($schema, $prefix): array {
             $response = ResourceAccessor::searchBySchema($schema, $params + [
                 'filter' => 'name=like=' . $prefix . '*',
                 'limit' => 10,
@@ -397,7 +397,7 @@ class ResourceAccessorTest extends DbTestCase
 
         $prefix = __FUNCTION__;
         $schema = AssetController::getKnownSchemas(Router::API_VERSION)['Computer'];
-        $fn_search = static function (array $params) use ($schema, $prefix) {
+        $fn_search = static function (array $params) use ($schema, $prefix): array {
             $response = ResourceAccessor::searchBySchema($schema, $params + [
                 'filter' => 'name=like=' . $prefix . '*',
                 'limit' => 5,
@@ -549,7 +549,7 @@ class ResourceAccessorTest extends DbTestCase
             $filter .= ';manufacturer.name=="' . $prefix . $manufacturer_filter . '"';
         }
         $schema = AssetController::getKnownSchemas(Router::API_VERSION)['Computer'];
-        $fn_search = static function (?string $cursor) use ($schema, $filter, $sort, $limit) {
+        $fn_search = static function (?string $cursor) use ($schema, $filter, $sort, $limit): array {
             $params = [
                 'filter' => $filter,
                 'sort' => $sort,
@@ -615,7 +615,7 @@ class ResourceAccessorTest extends DbTestCase
         }
 
         $schema = AssetController::getKnownSchemas(Router::API_VERSION)['Computer'];
-        $fn_search = static function (array $params) use ($schema, $prefix) {
+        $fn_search = static function (array $params) use ($schema, $prefix): array {
             $response = ResourceAccessor::searchBySchema($schema, $params + [
                 'filter' => 'name=like=' . $prefix . '*',
                 'sort' => 'name',

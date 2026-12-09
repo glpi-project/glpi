@@ -1013,7 +1013,7 @@ TWIG, ['tree' => $tree, 'reload_suffix' => $reload_suffix, 'label' => __('Includ
     {
         $user_ids = [];
 
-        return array_filter($data, static function ($user_data) use (&$user_ids) {
+        return array_filter($data, static function ($user_data) use (&$user_ids): bool {
             if (!isset($user_ids[$user_data['id']])) {
                 $user_ids[$user_data['id']] = true;
                 return true;

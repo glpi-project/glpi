@@ -521,7 +521,7 @@ class CommonDBTM extends CommonGLPI
             'sysdescr', 'snmpcredentials_id', 'users_id', 'is_global', 'size', 'networks_id', 'groups_id', 'uuid', 'version',
             'comment', 'ram', 'alarm_threshold', 'brand', 'begin_date', 'autoupdatesystems_id', 'pictures', 'is_active', 'last_boot',
         ];
-        return array_filter($fields, function ($f) {
+        return array_filter($fields, function ($f): bool {
             $assignable_item = Toolbox::hasTrait(static::class, AssignableItem::class);
             if ($assignable_item && in_array($f, ['groups_id', 'groups_id_tech'], true)) {
                 return true;
@@ -3053,7 +3053,7 @@ class CommonDBTM extends CommonGLPI
          *
          * @return array{bool, bool} first value is the allowed result, second value is reauth_needed
          */
-        $allowed_against_reauth = static function (bool $allowed) use ($is_user_reauthentication_needed) {
+        $allowed_against_reauth = static function (bool $allowed) use ($is_user_reauthentication_needed): array {
             if (!$allowed) {
                 // case 3 - not allowed
                 return [false, false];

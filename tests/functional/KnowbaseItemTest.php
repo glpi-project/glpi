@@ -2749,7 +2749,7 @@ HTML,
     {
         $this->login();
 
-        $fn_can_tech_see_kb = static function () {
+        $fn_can_tech_see_kb = static function (): bool {
             $criteria = [
                 'itemtype' => KnowbaseItem::class,
                 'criteria' => [

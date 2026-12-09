@@ -237,7 +237,7 @@ class DefaultResolvers
             $this->object_cache->add($schema_name, (int) $id, $fields_requested);
         }
 
-        $executor = function () use (&$context, $source, $schema_name, $schema, $ids, &$args, $info) {
+        $executor = function () use (&$context, $source, $schema_name, $schema, $ids, &$args, $info): array {
             Profiler::getInstance()->start('GraphQL::resolveListField::executor::' . $schema_name, Profiler::CATEGORY_HLAPI);
             $to_load = $this->object_cache->getPending($schema_name);
             if ($to_load === []) {

@@ -358,7 +358,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $actors = [];
 
         $fn_add_actor = static function (string $itemtype, int $items_id, array $params) use (&$actors): void {
-            $already_added = !empty(array_filter($actors, static function ($actor) use ($itemtype, $items_id, $params) {
+            $already_added = !empty(array_filter($actors, static function ($actor) use ($itemtype, $items_id, $params): bool {
                 if ($actor['itemtype'] === $itemtype && (int) $actor['items_id'] === 0) {
                     // Anonymous actors unique based on email
                     return ($actor['alternative_email'] ?? null) === ($params['alternative_email'] ?? null);
@@ -10221,7 +10221,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         }
         // Never try getting cards in drop-only columns
         $columns_defined = self::getAllKanbanColumns('status');
-        $statuses_from_db = array_filter($column_ids, static function ($id) use ($columns_defined) {
+        $statuses_from_db = array_filter($column_ids, static function ($id) use ($columns_defined): bool {
             $id = (int) $id;
             return isset($columns_defined[$id]) && (!isset($columns_defined[$id]['drop_only']) || $columns_defined[$id]['drop_only'] === false);
         });

@@ -163,7 +163,7 @@ class ITILControllerTest extends HLAPITestCase
                             'Task' => ['test0' => 1, 'test1' => 1],
                             'Followup' => ['test0' => 1, 'test1' => 1],
                         ];
-                        $tasks = array_filter($content, static function ($item) {
+                        $tasks = array_filter($content, static function ($item): bool {
                             return $item['type'] === 'Task';
                         });
                         $this->assertCount(2, $tasks);
@@ -171,7 +171,7 @@ class ITILControllerTest extends HLAPITestCase
                             unset($remaining_matches['Task'][$task['item']['content']]);
                         }
 
-                        $fups = array_filter($content, static function ($item) {
+                        $fups = array_filter($content, static function ($item): bool {
                             return $item['type'] === 'Followup';
                         });
                         $this->assertCount(2, $fups);

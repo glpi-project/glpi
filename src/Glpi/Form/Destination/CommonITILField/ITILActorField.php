@@ -488,7 +488,7 @@ abstract class ITILActorField extends AbstractConfigField implements Destination
     {
         $allowed_item_questions = array_filter(
             $form->getQuestionsByType(QuestionTypeItem::class),
-            function ($question) {
+            function ($question): bool {
                 $question_itemtype = (new QuestionTypeItem())->getDefaultValueItemtype($question);
                 if ($question_itemtype === null) {
                     return false;

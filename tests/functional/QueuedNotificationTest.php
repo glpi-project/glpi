@@ -242,7 +242,7 @@ class QueuedNotificationTest extends DbTestCase
         $t0 = date('Y-m-d H:i:s', strtotime('-5 minutes'));
 
         $queued = new QueuedNotification();
-        $make = static function (string $name, string $send_time) use ($recipient) {
+        $make = static function (string $name, string $send_time) use ($recipient): array {
             return [
                 'itemtype'   => 'Ticket',
                 'items_id'   => 1,

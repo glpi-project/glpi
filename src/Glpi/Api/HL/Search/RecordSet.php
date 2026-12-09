@@ -72,7 +72,7 @@ final class RecordSet
     {
         if ($fkey === 'id') {
             // Main item
-            $props_to_use = array_filter($this->search->getContext()->getFlattenedProperties(), function ($prop_params, $prop_name) {
+            $props_to_use = array_filter($this->search->getContext()->getFlattenedProperties(), function ($prop_params, $prop_name): bool {
                 if (isset($this->search->getContext()->getJoins()[$prop_name])) {
                     /** Scalar joined properties are fetched directly during {@link self::getMatchingRecords()} */
                     return false;
@@ -87,7 +87,7 @@ final class RecordSet
             }, ARRAY_FILTER_USE_BOTH);
         } else {
             $join_name = $this->getJoinNameForFKey($fkey);
-            $props_to_use = array_filter($this->search->getContext()->getFlattenedProperties(), function ($prop_name) use ($join_name) {
+            $props_to_use = array_filter($this->search->getContext()->getFlattenedProperties(), function ($prop_name) use ($join_name): bool {
                 if (isset($this->search->getContext()->getJoins()[$prop_name])) {
                     /** Scalar joined properties are fetched directly during {@link self::getMatchingRecords()} */
                     return false;

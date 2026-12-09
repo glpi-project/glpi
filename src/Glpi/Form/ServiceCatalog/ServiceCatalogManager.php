@@ -140,7 +140,7 @@ final class ServiceCatalogManager
     ): array {
         return array_filter(
             $items,
-            function (ServiceCatalogItemInterface $item) {
+            function (ServiceCatalogItemInterface $item): bool {
                 // Not a composite, do not remove it from the list.
                 if ($item instanceof ServiceCatalogLeafInterface) {
                     return true;

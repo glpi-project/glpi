@@ -282,7 +282,7 @@ class DbTestCase extends GLPITestCase
 
         // Remove special fields
         $skip_fields[] = 'id';
-        $input = array_filter($input, function ($key) use ($skip_fields) {
+        $input = array_filter($input, function ($key) use ($skip_fields): bool {
             return !in_array($key, $skip_fields) && strpos($key, '_') !== 0;
         }, ARRAY_FILTER_USE_KEY);
 
@@ -308,7 +308,7 @@ class DbTestCase extends GLPITestCase
         $this->assertTrue($success, 'Failed to update item ' . $itemtype . ' with id ' . $id . ' and input ' . json_encode($input));
 
         // Remove special fields
-        $input = array_filter($input, function ($key) use ($skip_fields) {
+        $input = array_filter($input, function ($key) use ($skip_fields): bool {
             return !in_array($key, $skip_fields) && strpos($key, '_') !== 0;
         }, ARRAY_FILTER_USE_KEY);
 

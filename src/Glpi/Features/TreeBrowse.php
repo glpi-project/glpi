@@ -368,7 +368,7 @@ JAVASCRIPT;
         }
 
         // recursive construct tree data
-        $buildtree = function (array &$elements, $parent = 0) use (&$buildtree) {
+        $buildtree = function (array &$elements, $parent = 0) use (&$buildtree): array {
             $branch = [];
 
             foreach ($elements as $index => $element) {

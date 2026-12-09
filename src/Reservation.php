@@ -1128,7 +1128,7 @@ class Reservation extends CommonDBChild
 
         $ri = new ReservationItem();
 
-        $fn_get_entry = static function (array $data) use ($ri) {
+        $fn_get_entry = static function (array $data) use ($ri): array {
             $entry = [
                 'id' => $data['reservationitems_id'],
                 'start_date' => $data['begin'],
@@ -1172,7 +1172,7 @@ class Reservation extends CommonDBChild
     public static function showReservationsAsList(array $reservations, string $title): void
     {
         $entity_cache = [];
-        $fn_format_entry = static function (array $data, bool $is_old) use (&$entity_cache) {
+        $fn_format_entry = static function (array $data, bool $is_old) use (&$entity_cache): array {
             global $CFG_GLPI;
             $entry = [
                 'itemtype' => ReservationItem::class,

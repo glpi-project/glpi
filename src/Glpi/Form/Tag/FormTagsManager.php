@@ -246,7 +246,7 @@ final class FormTagsManager
 
     private function removeInvalidProviders(array $providers): array
     {
-        return array_filter($providers, function ($provider) {
+        return array_filter($providers, function ($provider): bool {
             if (!($provider instanceof TagProviderInterface)) {
                 trigger_error(
                     "Provider must implement TagProviderInterface",

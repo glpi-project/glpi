@@ -178,7 +178,7 @@ final class LogParser extends CommonGLPI
             $last_date = "";
             $line = preg_replace_callback(
                 "/$datetime_pattern/",
-                function ($matches) use (&$last_date) {
+                function ($matches) use (&$last_date): string {
                     $last_date = $matches[0];
                     return "";
                 },

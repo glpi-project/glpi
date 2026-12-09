@@ -286,7 +286,7 @@ class MigrationTest extends DbTestCase
                 'name'      => '',
                 'value'     => '',
             ],
-            '_mock_request' => function ($criteria) {
+            '_mock_request' => function ($criteria): ArrayIterator {
                 // Call using 'glpi_configs' value for first parameter
                 // corresponds to the call made to retrieve existing values
                 // -> returns a value for config 'one'
@@ -379,7 +379,7 @@ class MigrationTest extends DbTestCase
     {
         $migration = $this->getMigrationMock(db_options: [
             '_mock_numrows' => 0,
-            '_mock_tableExists' => function ($name) {
+            '_mock_tableExists' => function ($name): bool {
                 return $name === 'glpi_existingtest';
             },
         ]);
@@ -844,13 +844,13 @@ class MigrationTest extends DbTestCase
     public function testRenameTable()
     {
         $migration = $this->getMigrationMock(db_options: [
-            '_mock_tableExists' => function ($table) {
+            '_mock_tableExists' => function ($table): bool {
                 return $table === 'glpi_oldtable';
             },
-            '_mock_fieldExists' => function ($table, $field) {
+            '_mock_fieldExists' => function ($table, $field): bool {
                 return $table === 'glpi_oldtable' && $field !== 'bool_field';
             },
-            '_mock_doQuery' => function ($query) {
+            '_mock_doQuery' => function ($query): bool {
                 // Make DbUtils::isIndex return false
                 if ($query === 'SHOW INDEX FROM `glpi_oldtable`') {
                     throw new QueryException('mocked query failure');
@@ -939,7 +939,7 @@ class MigrationTest extends DbTestCase
     public function testRenameItemtypeWhenDestinationFieldAlreadyExists()
     {
         $migration = $this->getMigrationMock(db_options: [
-            '_mock_tableExists' => function ($table) {
+            '_mock_tableExists' => function ($table): bool {
                 return $table === 'glpi_someoldtypes';
             },
             '_mock_fieldExists' => true,
@@ -963,10 +963,10 @@ class MigrationTest extends DbTestCase
     {
         $migration = $this->getMigrationMock(db_options: [
             'allow_signed_keys' => false,
-            '_mock_tableExists' => function ($table) {
+            '_mock_tableExists' => function ($table): bool {
                 return $table === 'glpi_someoldtypes';
             },
-            '_mock_fieldExists' => function ($table, $field) {
+            '_mock_fieldExists' => function ($table, $field): bool {
                 return str_starts_with($field, "someoldtypes_id");
             },
             '_mock_request' => function ($request) {
@@ -1083,7 +1083,7 @@ class MigrationTest extends DbTestCase
     {
         $migration = $this->getMigrationMock(db_options: [
             '_mock_tableExists' => true,
-            '_mock_request' => function ($request) {
+            '_mock_request' => function ($request): ArrayIterator {
                 if (isset($request['INNER JOIN'])) {
                     $result = [];
                     if ($request['INNER JOIN'][\DisplayPreference::getTable() . ' AS old']['ON'][0]['AND']['new.itemtype'] === 'Printer') {
@@ -1243,7 +1243,7 @@ class MigrationTest extends DbTestCase
     {
         $migration = $this->getMigrationMock(db_options: [
             '_mock_tableExists' => true,
-            '_mock_request' => function ($request) use ($query) {
+            '_mock_request' => function ($request) use ($query): ArrayIterator {
                 if (($request['FROM'] ?? null) === \SavedSearch::getTable()) {
                     return new ArrayIterator([
                         [
@@ -1278,7 +1278,7 @@ class MigrationTest extends DbTestCase
     {
         $migration = $this->getMigrationMock(db_options: [
             '_mock_tableExists' => true,
-            '_mock_request' => function ($request) {
+            '_mock_request' => function ($request): ArrayIterator {
                 if (isset($request['INNER JOIN'])) {
                     $result = [];
                     if ($request['INNER JOIN'][\DisplayPreference::getTable() . ' AS old']['ON'][0]['AND']['new.itemtype'] === 'Printer') {

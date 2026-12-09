@@ -642,7 +642,7 @@ class AbstractPluginMigrationTest extends DbTestCase
         $definition = $this->initDropdownDefinition('MyCustomCategory');
 
         $db = $this->createMock(DBmysql::class);
-        $db->method('request')->willReturnCallback(function ($criteria) {
+        $db->method('request')->willReturnCallback(function ($criteria): \ArrayIterator {
             if (($criteria['OFFSET'] ?? 0) > 0) {
                 return new \ArrayIterator([]);
             }
@@ -1109,7 +1109,7 @@ class AbstractPluginMigrationTest extends DbTestCase
     {
         // Arrange
         $db = $this->createMock(DBmysql::class);
-        $db->method('request')->willReturnCallback(function ($criteria) {
+        $db->method('request')->willReturnCallback(function ($criteria): \ArrayIterator {
             $result = ['cpt' => 0]; // Default to 0
 
             if ($criteria['FROM'] === 'test_table') {

@@ -1442,7 +1442,7 @@ HTML;
         });
 
         foreach ($menu_itemtypes as &$firstlvl) {
-            $firstlvl = array_filter($firstlvl, static function ($itemtype) use ($exclude) {
+            $firstlvl = array_filter($firstlvl, static function ($itemtype) use ($exclude): bool {
                 if (
                     in_array($itemtype, $exclude)
                     || !is_subclass_of($itemtype, 'CommonDBTM')

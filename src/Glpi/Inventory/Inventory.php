@@ -334,7 +334,7 @@ class Inventory
             $properties = array_keys((array) $schema->properties->content->properties);
             $properties = array_filter(
                 $properties,
-                function ($property_name) {
+                function ($property_name): bool {
                     return !in_array($property_name, ['versionclient', 'versionprovider']); //already handled in extractMetadata
                 }
             );

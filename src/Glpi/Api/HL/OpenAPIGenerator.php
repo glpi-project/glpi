@@ -1021,7 +1021,7 @@ EOT;
                 if (isset($path_item[$method]['parameters'])) {
                     $path_item[$method]['parameters'] = array_filter(
                         $path_item[$method]['parameters'],
-                        static function ($parameter) {
+                        static function ($parameter): bool {
                             if (!isset($parameter['name'])) {
                                 return true;
                             }
@@ -1033,7 +1033,7 @@ EOT;
                     // The force parameter is generic and can be removed
                     $path_item[$method]['parameters'] = array_filter(
                         $path_item[$method]['parameters'] ?? [],
-                        static function ($parameter) {
+                        static function ($parameter): bool {
                             if (!isset($parameter['name'])) {
                                 return true;
                             }

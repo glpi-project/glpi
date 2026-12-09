@@ -412,7 +412,7 @@ final class TargetsMigrationTest extends DbTestCase
             // Find the matching expected destination
             $expected_destination = current(array_filter(
                 $expected_destinations,
-                function ($expected_destination) use ($itil_destination, $destination) {
+                function ($expected_destination) use ($itil_destination, $destination): bool {
                     if ((new $expected_destination['itemtype']())->getTarget()::class !== $itil_destination->getTarget()::class) {
                         return false;
                     }

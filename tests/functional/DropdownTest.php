@@ -2707,7 +2707,7 @@ HTML;
         ];
         $results = Dropdown::getDropdownActors($params + ['_idor_token' => Session::getNewIDORToken(Ticket::class, $params)], false);
         $this->assertNotEmpty($results['results'][0]['children']);
-        $this->assertCount(0, array_filter($results['results'][0]['children'], function ($result) use ($inactive_supplier) {
+        $this->assertCount(0, array_filter($results['results'][0]['children'], function ($result) use ($inactive_supplier): bool {
             return $result['id'] === Supplier::class . '_' . $inactive_supplier->getID();
         }));
 
@@ -2715,7 +2715,7 @@ HTML;
         $params['inactive_deleted'] = 1;
         $results = Dropdown::getDropdownActors($params + ['_idor_token' => Session::getNewIDORToken(Ticket::class, $params)], false);
         $this->assertNotEmpty($results['results'][0]['children']);
-        $this->assertCount(1, array_filter($results['results'][0]['children'], function ($result) use ($inactive_supplier) {
+        $this->assertCount(1, array_filter($results['results'][0]['children'], function ($result) use ($inactive_supplier): bool {
             return $result['id'] === Supplier::class . '_' . $inactive_supplier->getID();
         }));
     }

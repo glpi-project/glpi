@@ -128,7 +128,7 @@ final class ResourceAccessor
         $params = [];
         $flattened_properties = Doc\Schema::flattenProperties($schema['properties']);
         $joins = Doc\Schema::getJoins($schema['properties']);
-        $writable_props = array_filter($flattened_properties, static function ($v, $k) use ($joins) {
+        $writable_props = array_filter($flattened_properties, static function ($v, $k) use ($joins): bool {
             $base_k = strstr($k, '.', true) ?: $k;
             $is_join = isset($joins[$base_k]);
             $is_dropdown_identifier = preg_match('/^(\w+)\.id$/', $k);

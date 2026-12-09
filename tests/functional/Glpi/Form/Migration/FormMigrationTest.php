@@ -637,7 +637,7 @@ final class FormMigrationTest extends DbTestCase
 
         /** @var Form $form */
         $questions = $form->getQuestions();
-        $exportable_questions = array_filter($questions, function ($question) use ($migration) {
+        $exportable_questions = array_filter($questions, function ($question) use ($migration): bool {
             return in_array(
                 $question->getQuestionType()::class,
                 array_map(
@@ -796,7 +796,7 @@ final class FormMigrationTest extends DbTestCase
                 'Description question' => 'Description question',
                 '&#60;p&#62;Description &#60;span style="background-color: #e03e2d; color: #ffffff;"&#62;content&#60;/span&#62;&#60;/p&#62;' => '&#60;p&#62;&#60;span style="background-color: #e03e2d; color: #ffffff;"&#62;Contenu&#60;/span&#62; de la description&#60;/p&#62;',
             ],
-            'expected_translations' => function () {
+            'expected_translations' => function (): array {
                 /** @var Form $form */
                 $form = getItemByTypeName(Form::class, 'Test form migration for translations');
                 $sections = array_combine(

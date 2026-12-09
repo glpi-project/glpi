@@ -127,7 +127,7 @@ class ImportResultTest extends GLPITestCase
         );
 
         $errors = [];
-        set_error_handler(static function ($errno, $errstr) use (&$errors) {
+        set_error_handler(static function ($errno, $errstr) use (&$errors): bool {
             $errors[] = $errstr;
             return true;
         }, E_USER_DEPRECATED);

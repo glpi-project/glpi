@@ -363,7 +363,7 @@ class FormTranslationTest extends DbTestCase
     ): void {
         foreach ($handlers as $handler) {
             $row = $crawler->filter('tbody tr')
-                ->reduce(function (Crawler $node) use ($handler) {
+                ->reduce(function (Crawler $node) use ($handler): bool {
                     return str_contains($node->text(), $handler->getName());
                 });
             $this->assertEquals(

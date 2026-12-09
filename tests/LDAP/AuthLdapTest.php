@@ -2660,7 +2660,7 @@ class AuthLdapTest extends DbTestCase
             ],
         ];
 
-        return array_map(function ($dn, $key) use ($entry) {
+        return array_map(function ($dn, $key) use ($entry): array {
             $ret = [
                 'manager_dn' => $dn,
                 'manager_entry' => $entry,

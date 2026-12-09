@@ -388,7 +388,7 @@ class ProfileTest extends DbTestCase
     {
         $search_opts = \Search::getOptions(\Profile::class);
         // We can keep only the options that have 'right' as the field
-        $search_opts = array_filter($search_opts, static function ($opt) {
+        $search_opts = array_filter($search_opts, static function ($opt): bool {
             return is_array($opt) && isset($opt['field']) && $opt['field'] === 'rights';
         });
         $failures = [];
@@ -404,7 +404,7 @@ class ProfileTest extends DbTestCase
                             ? "The previous right was: " . print_r($previous_right, true) . " in {$interface}/{$form}/{$group}"
                             : "The right was the first one in {$interface}/{$form}/{$group}";
                         $this->assertNotEmpty($right['field'], $failure_message . ' ' . $locator_message);
-                        $search_opt_matches = array_filter($search_opts, static function ($opt) use ($right) {
+                        $search_opt_matches = array_filter($search_opts, static function ($opt) use ($right): bool {
                             return array_key_exists('rightname', $opt) && $opt['rightname'] === $right['field'];
                         });
                         if (!count($search_opt_matches)) {

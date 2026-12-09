@@ -8016,7 +8016,7 @@ class SearchTest extends DbTestCase
             $item = new $itemtype();
             $options = $item->rawSearchOptions();
 
-            $filtered_options = array_filter($options, function ($option) {
+            $filtered_options = array_filter($options, function ($option): bool {
                 return isset($option['id']) && $option['id'] === 290
                     && isset($option['field']) && $option['field'] === 'asset_url';
             });

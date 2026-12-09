@@ -539,7 +539,7 @@ class RuleRightTest extends DbTestCase
             1,
             array_filter(
                 $events,
-                static function ($event) use ($username) {
+                static function ($event) use ($username): bool {
                     return str_starts_with($event['message'], "Login for {$username} denied by authorization rules from IP ");
                 }
             )
