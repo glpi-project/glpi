@@ -735,8 +735,9 @@ class Agent extends CommonDBTM
                 }
                 self::$found_addresses[$agents_id] = $address;
                 break;
-            } catch (ExceptionInterface $exception) {
+            } catch (ExceptionInterface $e) {
                 // many addresses will be incorrect
+                $exception = $e;
             }
         }
 
