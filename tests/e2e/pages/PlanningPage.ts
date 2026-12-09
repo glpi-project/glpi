@@ -30,7 +30,7 @@
  * ---------------------------------------------------------------------
  */
 
-import { Page } from "@playwright/test";
+import { Locator, Page } from "@playwright/test";
 import { GlpiPage } from "./GlpiPage";
 import {expect} from "../fixtures/glpi_fixture";
 
@@ -44,6 +44,11 @@ export class PlanningPage extends GlpiPage
     public async goto(): Promise<void>
     {
         await this.page.goto(`/front/planning.php`);
+    }
+
+    public get dayHeaders(): Locator
+    {
+        return this.page.getByRole('columnheader');
     }
 
     public async gotoView(view: string): Promise<void>
