@@ -248,7 +248,7 @@ class CacheManagerTest extends GLPITestCase
             ],
         ];
 
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
     }
 
@@ -294,19 +294,19 @@ class CacheManagerTest extends GLPITestCase
         $this->expectExceptionMessage('Invalid or non configurable context: "notavalidcontext".');
         $instance->unsetConfiguration('notavalidcontext');
 
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
 
         // Unsetting core config only removes core entry in config file
         $this->assertTrue($instance->unsetConfiguration('core'));
         unset($expected_config['contexts']['core']);
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
 
         // Unsetting a plugin config only removes this plugin entry in config file
         $this->assertTrue($instance->unsetConfiguration('plugin:tester'));
         unset($expected_config['contexts']['plugin:tester']);
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
     }
 
@@ -518,7 +518,7 @@ class CacheManagerTest extends GLPITestCase
             'contexts' => [],
         ];
 
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
 
         // Defines an empty namespace, should be saved as null
@@ -529,7 +529,7 @@ class CacheManagerTest extends GLPITestCase
             'contexts' => [],
         ];
 
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
     }
 

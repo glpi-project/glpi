@@ -42,14 +42,32 @@ if ($_POST['ipnetworks_id'] && $network->can($_POST['ipnetworks_id'], READ)) {
     echo "<br>";
     echo "<a href='" . htmlescape($network->getLinkURL()) . "'>" . htmlescape($network->fields['completename']) . "</a><br>";
 
-    $address = $network->getAddress()->getTextual();
-    $netmask = $network->getNetmask()->getTextual();
-    $gateway = $network->getGateway()->getTextual();
+    $address = $network->getAddress();
+    if ($address === false) {
+        // Can't happen, id is already checked by can()
+        throw new LogicException();
+    }
+    $address = $address->getTextual();
+
+    $netmask = $network->getNetmask();
+    if ($netmask === false) {
+        throw new LogicException();
+    }
+    $netmask = $netmask->getTextual();
+
+    $gateway = $network->getGateway();
+    if ($gateway !== false) {
+        $gateway = $gateway->getTextual();
+    }
 
     $start   = new IPAddress();
     $end     = new IPAddress();
 
     $network->computeNetworkRange($start, $end);
+    if (!$start instanceof IPAddress || !$end instanceof IPAddress) {
+        // Can't happen here
+        throw new LogicException();
+    }
 
     //TRANS: %1$s is address, %2$s is netmask
     echo htmlescape(sprintf(__('IP network: %1$s/%2$s'), $address, $netmask)) . "<br>";

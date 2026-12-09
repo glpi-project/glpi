@@ -362,7 +362,7 @@ class StateTest extends DbTestCase
         $this->assertSame(3, $data['data']['totalcount']);
         foreach ($data['data']['rows'] as $row) {
             $raw = $row['raw'];
-            $this->assertTrue(array_key_exists('ITEM_AllAssets_31', $raw));
+            $this->assertArrayHasKey('ITEM_AllAssets_31', $raw);
         }
     }
 

@@ -1012,6 +1012,10 @@ TWIG, $twig_params);
                 if (!in_array($field['type'], $available_types, true)) {
                     continue;
                 }
+                if ($field['itemtype'] !== null && !class_exists($field['itemtype'])) {
+                    // Field is linked to a class that does not exist anymore (e.g. a purged custom dropdown).
+                    continue;
+                }
                 if (in_array($field['itemtype'], $inactive_itemtypes, true)) {
                     // Field is linked to a custom asset or dropdown that has been disabled.
                     continue;

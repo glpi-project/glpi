@@ -34,7 +34,11 @@
 
 namespace tests\units;
 
+use Glpi\Search\Input\QueryBuilder;
 use Glpi\Tests\DbTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Search;
+use Symfony\Component\DomCrawler\Crawler;
 
 class DefaultFilterTest extends DbTestCase
 {
@@ -92,5 +96,49 @@ class DefaultFilterTest extends DbTestCase
         $this->createActiveFilterWithoutCriteria();
 
         $this->assertNull(\DefaultFilter::getSearchCriteria(\Ticket::class));
+    }
+
+    public static function searchFormKeepsDisabledDefaultFilterProvider(): iterable
+    {
+        yield 'default filter enabled' => [
+            'nodefault'          => false,
+            'expected_hidden'    => 0,
+            'expected_checked'   => 1,
+        ];
+
+        yield 'default filter disabled' => [
+            'nodefault'          => true,
+            'expected_hidden'    => 1,
+            'expected_checked'   => 0,
+        ];
+    }
+
+    #[DataProvider('searchFormKeepsDisabledDefaultFilterProvider')]
+    public function testSearchFormKeepsDisabledDefaultFilter(
+        bool $nodefault,
+        int $expected_hidden,
+        int $expected_checked
+    ): void {
+        $this->login();
+        $this->createDefaultFilterWithCriteria(true);
+
+        $input = [
+            'criteria' => [
+                ['link' => 'AND', 'field' => 12, 'searchtype' => 'equals', 'value' => 'old'],
+            ],
+        ];
+        if ($nodefault) {
+            $input['nodefault'] = 1;
+        }
+        $params = Search::manageParams(\Ticket::class, $input, false);
+
+        ob_start();
+        QueryBuilder::showGenericSearch(\Ticket::class, $params);
+        $crawler = new Crawler(ob_get_clean());
+
+        // The disabled state must be submitted back with the search form,
+        // otherwise the default filter is applied again on the next search
+        $this->assertCount($expected_hidden, $crawler->filter('form input[type="hidden"][name="nodefault"][value="1"]'));
+        $this->assertCount($expected_checked, $crawler->filter('input.default-filter[checked]'));
     }
 }

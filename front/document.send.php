@@ -102,7 +102,8 @@ if (isset($_GET['docid'])) {
                 $send = GLPI_INVENTORY_DIR . '/' . $splitter[1];
 
                 $finfo = new finfo(FILEINFO_MIME_TYPE);
-                $mime = ($finfo->file($send));
+                // Let Toolbox::getFileAsResponse() guess the mime type if detection fails
+                $mime = $finfo->file($send) ?: null;
                 switch ($mime) {
                     case 'text/xml':
                         $mime = 'application/xml';

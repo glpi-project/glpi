@@ -81,6 +81,9 @@ if (($_POST['action'] ?? null) === 'change_task_state') {
     }
 
     $item = getItemForItemtype($_REQUEST['type']);
+    if ($item === false) {
+        throw new BadRequestHttpException();
+    }
 
     if (!$item->canView()) {
         throw new AccessDeniedHttpException();

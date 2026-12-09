@@ -132,10 +132,7 @@ class CentralTest extends DbTestCase
         Central::showMyView();
         $output = ob_get_clean();
 
-        $this->assertFalse(
-            str_contains($output, 'data-itemtype="Reminder"'),
-            'Reminder widget must not be rendered without permission.',
-        );
+        $this->assertStringNotContainsString('data-itemtype="Reminder"', $output, 'Reminder widget must not be rendered without permission.');
     }
 
     public function testGroupViewDoesNotRenderWithoutRight(): void
@@ -185,10 +182,7 @@ class CentralTest extends DbTestCase
         Central::showGroupView();
         $output = ob_get_clean();
 
-        $this->assertTrue(
-            str_contains($output, 'data-itemtype="Ticket"'),
-            'Group View must be rendered with permission.',
-        );
+        $this->assertStringContainsString('data-itemtype="Ticket"', $output, 'Group View must be rendered with permission.');
     }
 
     public function testPersonalViewRendersReminderWithRight(): void
@@ -201,10 +195,7 @@ class CentralTest extends DbTestCase
         Central::showMyView();
         $output = ob_get_clean();
 
-        $this->assertTrue(
-            str_contains($output, 'data-itemtype="Reminder"'),
-            'Reminder widget must be rendered with permission.',
-        );
+        $this->assertStringContainsString('data-itemtype="Reminder"', $output, 'Reminder widget must be rendered with permission.');
     }
 
     public function testShowMessagesWarnsAboutPopMailServers(): void

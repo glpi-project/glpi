@@ -42,8 +42,12 @@ $user = new User();
 
 // Manage 2FA
 if (isset($_POST['disable_2fa'])) {
+    $users_id = Session::getLoginUserID();
+    if ($users_id === false) {
+        throw new LogicException('The firewall guarantees a logged in user.');
+    }
     $totp_manager = new TOTPManager();
-    $totp_manager->disable2FAForUser(Session::getLoginUserID());
+    $totp_manager->disable2FAForUser((int) $users_id);
     Html::redirect(Preference::getSearchURL());
 }
 

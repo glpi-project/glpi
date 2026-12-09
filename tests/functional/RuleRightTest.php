@@ -53,7 +53,7 @@ class RuleRightTest extends DbTestCase
     {
         $rule = new \RuleRight();
         $actions  = $rule->getActions();
-        $this->assertEquals(17, count($actions));
+        $this->assertCount(17, $actions);
     }
 
     public function testDefaultRuleExists()

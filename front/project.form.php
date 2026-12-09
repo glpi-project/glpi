@@ -52,20 +52,20 @@ $project = new Project();
 if (isset($_POST["add"])) {
     $project->check(-1, CREATE, $_POST);
 
-    $newID = $project->add($_POST);
-    Event::log(
-        $newID,
-        "project",
-        4,
-        "maintain",
-        //TRANS: %1$s is the user login, %2$s is the name of the item
-        sprintf(__('%1$s adds the item %2$s'), $_SESSION["glpiname"], $_POST["name"])
-    );
-    if ($_SESSION['glpibackcreated']) {
-        Html::redirect($project->getLinkURL());
-    } else {
-        Html::back();
+    if ($newID = $project->add($_POST)) {
+        Event::log(
+            $newID,
+            "project",
+            4,
+            "maintain",
+            //TRANS: %1$s is the user login, %2$s is the name of the item
+            sprintf(__('%1$s adds the item %2$s'), $_SESSION["glpiname"], $_POST["name"])
+        );
+        if ($_SESSION['glpibackcreated']) {
+            Html::redirect($project->getLinkURL());
+        }
     }
+    Html::back();
 } elseif (isset($_POST["delete"])) {
     $project->check($_POST["id"], DELETE);
 

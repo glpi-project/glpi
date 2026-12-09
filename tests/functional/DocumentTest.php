@@ -120,7 +120,7 @@ class DocumentTest extends DbTestCase
             $item_device_types,
         );
 
-        $this->assertEquals(count($itemtypes_doc), count($itemtypes));
+        $this->assertCount(count($itemtypes_doc), $itemtypes);
         foreach ($itemtypes as $itemtype) {
             $this->assertContains($itemtype, $itemtypes_doc);
         }
@@ -2135,8 +2135,9 @@ class DocumentTest extends DbTestCase
             [EntityFieldStrategy::FORM_FILLER, '_test_root_entity', 'Root entity'],
             [EntityFieldStrategy::FROM_FORM, '_test_child_1', '_test_child_1'],
             [EntityFieldStrategy::SPECIFIC_VALUE, '_test_child_2', '_test_child_2'],
-            [EntityFieldStrategy::SPECIFIC_ANSWER, '_test_child_2', '_test_child_2'],
-            [EntityFieldStrategy::LAST_VALID_ANSWER, '_test_child_2', '_test_child_2'],
+            // Anonymous users have no access to any entity: their entity answer is ignored
+            [EntityFieldStrategy::SPECIFIC_ANSWER, '_test_child_2', 'Root entity'],
+            [EntityFieldStrategy::LAST_VALID_ANSWER, '_test_child_2', 'Root entity'],
             [EntityFieldStrategy::REQUESTER_ENTITY, '_test_child_3', '_test_child_3'],
         ];
 
@@ -2211,7 +2212,8 @@ class DocumentTest extends DbTestCase
         if ($anonymous) {
             $this->logOut();
         } else {
-            $this->assertTrue(\Session::changeActiveEntities($root_entities_id, false));
+            // Recursive, so the answered child entity is accessible to the form filler
+            $this->assertTrue(\Session::changeActiveEntities($root_entities_id, true));
         }
 
         // Copy the test file

@@ -55,4 +55,7 @@ if (!empty($_POST["test_ajax_send"])) {
 
 $menus = ["config", "notification", NotificationAjaxSetting::class];
 $config_id = Config::getConfigIDForContext('core');
+if ($config_id === null) {
+    throw new RuntimeException('Unable to find any configs for context "core"');
+}
 NotificationAjaxSetting::displayFullPageForItem($config_id, $menus);

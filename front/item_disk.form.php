@@ -93,11 +93,11 @@ if (isset($_POST["add"])) {
             sprintf(__('%s purges a volume'), $_SESSION["glpiname"])
         );
     }
-    $itemtype = $disk->fields['itemtype'];
-    $item = getItemForItemtype($itemtype);
-    $item->getFromDB($disk->fields['items_id']);
-    Html::redirect($itemtype::getFormURLWithID($disk->fields['items_id'])
-                  . ($item->fields['is_template'] ? "&withtemplate=1" : ""));
+    $item = $disk->getItem();
+    if ($item !== false) {
+        Html::redirect($item->getLinkURL());
+    }
+    $disk->redirectToList();
 } elseif (isset($_POST["update"])) {
     $disk->check($_POST["id"], UPDATE);
 

@@ -234,6 +234,7 @@ class CommonGLPI implements CommonGLPIInterface
      * @param ?array<string,mixed> $input         array of input data (used for adding item)
      * @param null                 $reauth_needed param is used as a return value (modified by reference) to know if reauth is needed
      *
+     * @param-out ($input is null ? null : array<string, mixed>) $input
      * @param-out bool $reauth_needed On true, it tells that soly a reauth is needed to perform action. On false, ignore it.
      *
      */

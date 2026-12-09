@@ -69,6 +69,10 @@ switch ($action) {
     case 'get_items_from_itemtype':
         if (array_key_exists($_POST['itemtype'], Webhook::getSubItemForAssistance())) {
             $object = getItemForItemtype($_POST['itemtype']);
+            if ($object === false) {
+                // Itemtype was validated by getSubItemForAssistance
+                throw new LogicException();
+            }
             $data = $object->find();
             $values = [];
             foreach ($data as $items_id => $items_data) {

@@ -47,14 +47,15 @@ $note = new Notepad();
 if (isset($_POST['add'])) {
     $note->check(-1, CREATE, $_POST);
 
-    $newID = $note->add($_POST);
-    Event::log(
-        $newID,
-        "notepad",
-        4,
-        "tools",
-        sprintf(__('%1$s adds the item %2$s'), $_SESSION["glpiname"], $newID)
-    );
+    if ($newID = $note->add($_POST)) {
+        Event::log(
+            $newID,
+            "notepad",
+            4,
+            "tools",
+            sprintf(__('%1$s adds the item %2$s'), $_SESSION["glpiname"], $newID)
+        );
+    }
     Html::back();
 } elseif (isset($_POST["purge"])) {
     $note->check($_POST["id"], PURGE);

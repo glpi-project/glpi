@@ -48,7 +48,11 @@ if (isset($_GET['check_version'])) {
 }
 
 $config = new Config();
-$_POST['id'] = Config::getConfigIDForContext('core');
+$config_id = Config::getConfigIDForContext('core');
+if ($config_id === null) {
+    throw new RuntimeException('Unable to find any configs for context "core"');
+}
+$_POST['id'] = $config_id;
 if (!empty($_POST["update_auth"])) {
     $config->checkGlobal(UPDATE);
     $config->update($_POST);
@@ -89,6 +93,6 @@ if (!empty($_POST['reset_translation_cache'])) {
 }
 
 // Right and re-authentication checks are performed inside displayFullPageForItem().
-Config::displayFullPageForItem($_POST['id'], ["config", "config"], [
+Config::displayFullPageForItem($config_id, ["config", "config"], [
     'formoptions'  => "data-track-changes=true",
 ]);

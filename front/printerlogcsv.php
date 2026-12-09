@@ -38,12 +38,24 @@ require_once(__DIR__ . '/_check_webserver_config.php');
 use Glpi\Csv\CsvResponse;
 use Glpi\Csv\PrinterLogCsvExport;
 use Glpi\Csv\PrinterLogCsvExportComparison;
+use Glpi\Exception\Http\BadRequestHttpException;
+use Glpi\Exception\Http\NotFoundHttpException;
 use Safe\DateTime;
 
 Session::checkRight(Printer::$rightname, READ);
 
 if (isset($_GET["id"])) {
-    $printers = array_map(fn($id) => Printer::getById($id), $_GET["id"]);
+    if (!is_array($_GET["id"]) || $_GET["id"] === []) {
+        throw new BadRequestHttpException();
+    }
+    $printers = [];
+    foreach ($_GET["id"] as $id) {
+        $printer = Printer::getById((int) $id);
+        if ($printer === false) {
+            throw new NotFoundHttpException();
+        }
+        $printers[] = $printer;
+    }
     $interval = $_GET['interval'] ?? 'P1Y';
     $start = empty($_GET['start']) ? null : new DateTime($_GET['start']);
     $end = empty($_GET['end']) ? new DateTime() : new DateTime($_GET['end']);
@@ -63,7 +75,7 @@ if (isset($_GET["id"])) {
     } else {
         CsvResponse::output(
             new PrinterLogCsvExport(
-                array_shift($printers),
+                $printers[0],
                 $interval,
                 $start,
                 $end,

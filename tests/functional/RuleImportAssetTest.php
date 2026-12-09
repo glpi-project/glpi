@@ -980,19 +980,19 @@ class RuleImportAssetTest extends DbTestCase
     public function testGetCriteria()
     {
         $instance = new \RuleImportAsset();
-        $this->assertSame(24, count($instance->getCriterias()));
+        $this->assertCount(24, $instance->getCriterias());
     }
 
     public function testGetActions()
     {
         $instance = new \RuleImportAsset();
-        $this->assertSame(2, count($instance->getActions()));
+        $this->assertCount(2, $instance->getActions());
     }
 
     public function testGetRuleActionValues()
     {
         $instance = new \RuleImportAsset();
-        $this->assertSame(3, count($instance->getRuleActionValues()));
+        $this->assertCount(3, $instance->getRuleActionValues());
     }
 
     public static function ruleactionProvider()

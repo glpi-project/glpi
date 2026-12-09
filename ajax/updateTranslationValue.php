@@ -34,6 +34,7 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Exception\Http\BadRequestHttpException;
 
 header("Content-Type: text/html; charset=UTF-8");
 Html::header_nocache();
@@ -42,8 +43,11 @@ Session::checkRight(DropdownTranslation::$rightname, UPDATE);
 
 $matching_field = null;
 
-if (isset($_POST['itemtype'], $_POST['field']) && is_a($_POST['itemtype'], CommonDropdown::class, true)) {
+if (isset($_POST['itemtype'], $_POST['field'])) {
     $itemtype = getItemForItemtype($_POST['itemtype']);
+    if (!$itemtype instanceof CommonDropdown) {
+        throw new BadRequestHttpException();
+    }
     $matching_field = $itemtype->getAdditionalField($_POST['field']);
 }
 

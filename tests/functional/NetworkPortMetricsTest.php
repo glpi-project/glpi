@@ -123,7 +123,7 @@ class NetworkPortMetricsTest extends DbTestCase
             ],
         ]);
 
-        $this->assertSame(2, count($iterator));
+        $this->assertCount(2, $iterator);
         foreach ($iterator as $row) {
             $this->assertNotEquals(34, $row['id_search_option']);
             $this->assertNotEquals(35, $row['id_search_option']);

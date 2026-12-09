@@ -3381,9 +3381,9 @@ class SearchTest extends DbTestCase
                 $data = $this->doSearch($itemtype, $search_params, [$custom_id]);
 
                 $query = $data['sql']['search']->getQuery();
-                $this->assertSame(
+                $this->assertCount(
                     substr_count($query, '?'),
-                    count($data['sql']['search']->getParams()),
+                    $data['sql']['search']->getParams(),
                     "$itemtype: bound values count does not match placeholders count"
                 );
             } finally {
@@ -8021,9 +8021,9 @@ class SearchTest extends DbTestCase
                     && isset($option['field']) && $option['field'] === 'asset_url';
             });
 
-            $this->assertEquals(
+            $this->assertCount(
                 1,
-                count($filtered_options),
+                $filtered_options,
                 "Itemtype $itemtype does not have the asset_url search option (id=290)"
             );
         }
@@ -8121,9 +8121,9 @@ class SearchTest extends DbTestCase
         $ref = \Search::getDatas(Computer::class, $base + ['start' => 0, 'list_limit' => 1000], [49]);
         $query = $ref['sql']['search']->getQuery();
         $this->assertStringContainsString('deferred_page', $query, 'deferred-join optimisation should be active');
-        $this->assertSame(
+        $this->assertCount(
             substr_count($query, '?'),
-            count($ref['sql']['search']->getParams()),
+            $ref['sql']['search']->getParams(),
             'placeholder/param count mismatch: ' . $query
         );
         $this->assertSame(5, $ref['data']['totalcount']);
@@ -8287,9 +8287,9 @@ class SearchTest extends DbTestCase
         );
         // The filtered group join must be present (inside the inner subquery / minimal FROM).
         $this->assertStringContainsString('glpi_groups', $query);
-        $this->assertSame(
+        $this->assertCount(
             substr_count($query, '?'),
-            count($data['sql']['search']->getParams()),
+            $data['sql']['search']->getParams(),
             'placeholder/param count mismatch: ' . $query
         );
     }

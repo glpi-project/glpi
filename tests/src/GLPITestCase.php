@@ -692,7 +692,7 @@ class GLPITestCase extends TestCase
             }
 
             // Be sure that there is the same entries count (no missing or extra entries in the actual value).
-            $this->assertEquals(count($expected), count($actual));
+            $this->assertCount(count($expected), $actual);
         } catch (ExpectationFailedException $e) {
             throw new ExpectationFailedException(
                 $message ?? 'Failed asserting that two arrays are equal.',

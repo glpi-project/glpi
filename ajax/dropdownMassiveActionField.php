@@ -78,7 +78,7 @@ if (
     if (
         ($plug = isPluginItemType($_POST["itemtype"]))
         // Specific for plugin which add link to core object
-        || ($plug = isPluginItemType(getItemTypeForTable($search['table'])))
+        || ($plug = isPluginItemType(getItemTypeForTable($search['table']) ?? ""))
     ) {
         $plugdisplay = Plugin::doOneHook(
             $plug['plugin'],

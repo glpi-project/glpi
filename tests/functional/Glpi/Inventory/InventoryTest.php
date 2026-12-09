@@ -394,9 +394,9 @@ class InventoryTest extends InventoryTestCase
         ];
 
         foreach ($expecteds as $type => $count) {
-            $this->assertSame(
+            $this->assertCount(
                 $count,
-                count($components[$type]),
+                $components[$type],
                 sprintf(
                     'Expected %1$s %2$s, got %3$s',
                     $count,
@@ -2149,9 +2149,9 @@ class InventoryTest extends InventoryTestCase
         ];
 
         foreach ($expecteds as $type => $count) {
-            $this->assertSame(
+            $this->assertCount(
                 $count,
-                count($components[$type]),
+                $components[$type],
                 sprintf(
                     'Expected %1$s %2$s, got %3$s of them',
                     $count,
@@ -2399,9 +2399,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
                     'itemtype'           => 'NetworkEquipment',
                 ],
             ]);
-            $this->assertSame(
+            $this->assertCount(
                 $expected_count,
-                count($ports_iterator),
+                $ports_iterator,
                 sprintf(
                     '%s ports found on %s, %s expected',
                     count($ports_iterator),
@@ -2572,9 +2572,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
             ];
 
             foreach ($expecteds as $type => $count) {
-                $this->assertSame(
+                $this->assertCount(
                     $count,
-                    count($components[$type]),
+                    $components[$type],
                     sprintf(
                         'Expected %1$s %2$s, got %3$s of them',
                         $count,
@@ -2631,9 +2631,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
                 ],
             ]);
 
-            $this->assertSame(
+            $this->assertCount(
                 $stacks[$stack_id]['connections'],
-                count($connections),
+                $connections,
                 sprintf(
                     '%s connections found on stack %s, %s expected',
                     count($connections),
@@ -3010,9 +3010,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
                     'itemtype'           => 'NetworkEquipment',
                 ],
             ]);
-            $this->assertSame(
+            $this->assertCount(
                 $expected_count,
-                count($ports_iterator),
+                $ports_iterator,
                 sprintf(
                     '%s ports found on %s, %s expected',
                     count($ports_iterator),
@@ -3155,9 +3155,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
             ];
 
             foreach ($expecteds as $type => $count) {
-                $this->assertSame(
+                $this->assertCount(
                     $count,
-                    count($components[$type]),
+                    $components[$type],
                     sprintf(
                         'Expected %1$s %2$s, got %3$s of them',
                         $count,
@@ -3701,9 +3701,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
                     'itemtype'           => 'NetworkEquipment',
                 ],
             ]);
-            $this->assertSame(
+            $this->assertCount(
                 $expected_count,
-                count($ports_iterator),
+                $ports_iterator,
                 sprintf(
                     '%s ports found on %s, %s expected',
                     count($ports_iterator),
@@ -3850,9 +3850,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
             ];
 
             foreach ($expecteds as $type => $count) {
-                $this->assertSame(
+                $this->assertCount(
                     $count,
-                    count($components[$type]),
+                    $components[$type],
                     sprintf(
                         'Expected %1$s %2$s, got %3$s of them',
                         $count,
@@ -4220,9 +4220,9 @@ Compiled Tue 28-Sep-10 13:44 by prod_rel_team",
         ];
 
         foreach ($expecteds as $type => $count) {
-            $this->assertSame(
+            $this->assertCount(
                 $count,
-                count($components[$type]),
+                $components[$type],
                 sprintf(
                     'Expected %1$s %2$s, got %3$s of them',
                     $count,
