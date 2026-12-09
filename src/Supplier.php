@@ -407,7 +407,7 @@ class Supplier extends CommonDBTM
      * @param class-string<CommonDBTM> $itemtype
      * @return array{linktype: class-string<CommonDBTM>, entities_id: int, name: string, id: int, serial: ?string, otherserial: ?string, is_deleted: 0|1}[]
      */
-    private function getInfocomsForItemtype(string $itemtype)
+    private function getInfocomsForItemtype(string $itemtype): array
     {
         global $DB;
         if (!($item = getItemForItemtype($itemtype)) || !$item::canView()) {

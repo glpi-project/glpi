@@ -4643,7 +4643,7 @@ HTML;
      *
      * @return string CSS link tag
      **/
-    private static function csslink($url, $options)
+    private static function csslink($url, $options): string
     {
         if (!isset($options['media']) || $options['media'] == '') {
             $options['media'] = 'all';

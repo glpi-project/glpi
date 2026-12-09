@@ -381,7 +381,7 @@ class Application extends BaseApplication
      *
      * @return bool
      */
-    private function isLanguageValid($language)
+    private function isLanguageValid($language): bool
     {
         return LanguageRegistry::has($language);
     }

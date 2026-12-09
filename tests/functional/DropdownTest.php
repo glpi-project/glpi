@@ -1896,7 +1896,7 @@ HTML;
         $this->assertCount(2, $values['results']);
     }
 
-    private function generateIdor(array $params = [])
+    private function generateIdor(array $params = []): string
     {
         $idor_add_params = [];
         if (isset($params['entity_restrict'])) {

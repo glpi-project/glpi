@@ -2665,7 +2665,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
      *
      * @return bool true if search is applicable, false otherwise
      */
-    private function getFromLDAPGroupDiscret($ldap_connection, array $ldap_method, $userdn, $login, bool $batch_mode = false)
+    private function getFromLDAPGroupDiscret($ldap_connection, array $ldap_method, $userdn, $login, bool $batch_mode = false): bool
     {
         global $DB;
 

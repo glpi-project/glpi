@@ -2416,7 +2416,7 @@ class APIRestTest extends TestCase
         $this->assertNetworkPortLink($computers, $networkports);
     }
 
-    private function createComputers(array $names)
+    private function createComputers(array $names): array
     {
         $data = $this->query(
             'createItems',
