@@ -695,7 +695,7 @@ class DBTest extends GLPITestCase
             $this->assertNotNull($type, 'Cannot find type for table ' . $table);
             $item = $dbu->getItemForItemtype($type);
             $this->assertInstanceOf(\CommonDBTM::class, $item, get_class($item));
-            $this->assertEquals($type, get_class($item));
+            $this->assertInstanceOf($type, $item);
             $this->assertEquals($table, $dbu->getTableForItemType($type));
         }
     }

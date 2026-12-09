@@ -183,7 +183,7 @@ class TemplateManagerTest extends DbTestCase
 
         /** @var \CommonITILObject $common_itil_object */
         $common_itil_object = new $common_itil_object_class();
-        $this->assertTrue($common_itil_object instanceof \CommonITILObject);
+        $this->assertInstanceOf(\CommonITILObject::class, $common_itil_object);
 
         // Test entity
         $entities_id = getItemByTypeName("Entity", "_test_root_entity", true);
