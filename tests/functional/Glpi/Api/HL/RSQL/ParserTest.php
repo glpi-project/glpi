@@ -44,7 +44,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 class ParserTest extends GLPITestCase
 {
-    private function getParserInstance($schema = null)
+    private function getParserInstance($schema = null): Parser
     {
         $schema ??= [
             'properties' => [

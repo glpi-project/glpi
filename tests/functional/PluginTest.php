@@ -1176,7 +1176,7 @@ PHP
             $this->assertSame(array_values(array_unique($activated_plugins)), array_values($activated_plugins));
         }
 
-        private function getPluginMock(array $options = [])
+        private function getPluginMock(array $options = []): object
         {
             $plugin = new class extends Plugin {
                 public array $_mock_options;

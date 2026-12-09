@@ -548,7 +548,7 @@ final class FormAccessControlManagerTest extends DbTestCase
         );
     }
 
-    private static function getActiveAllowListAccessControl()
+    private static function getActiveAllowListAccessControl(): FormAccessControl
     {
         $control = new FormAccessControl();
         $control->fields = [
@@ -558,7 +558,7 @@ final class FormAccessControlManagerTest extends DbTestCase
         return $control;
     }
 
-    private static function getInactiveAllowListAccessControl()
+    private static function getInactiveAllowListAccessControl(): FormAccessControl
     {
         $control = new FormAccessControl();
         $control->fields = [
@@ -568,7 +568,7 @@ final class FormAccessControlManagerTest extends DbTestCase
         return $control;
     }
 
-    private static function getActiveDirectAccessControl()
+    private static function getActiveDirectAccessControl(): FormAccessControl
     {
         $control = new FormAccessControl();
         $control->fields = [
@@ -578,7 +578,7 @@ final class FormAccessControlManagerTest extends DbTestCase
         return $control;
     }
 
-    private static function getInactiveDirectAccessControl()
+    private static function getInactiveDirectAccessControl(): FormAccessControl
     {
         $control = new FormAccessControl();
         $control->fields = [

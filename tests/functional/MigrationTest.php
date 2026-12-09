@@ -1601,7 +1601,7 @@ class MigrationTest extends DbTestCase
         }
     }
 
-    private function getDbMock(array $options = [])
+    private function getDbMock(array $options = []): object
     {
         $db = new class ($options) extends \DB {
             private array $_mock_options;
@@ -1738,7 +1738,7 @@ class MigrationTest extends DbTestCase
         return $db;
     }
 
-    private function getMigrationMock($ver = GLPI_VERSION, ?AbstractProgressIndicator $progress_indicator = null, array $db_options = [])
+    private function getMigrationMock($ver = GLPI_VERSION, ?AbstractProgressIndicator $progress_indicator = null, array $db_options = []): object
     {
         global $DB;
         $db = ($db_options['_real_db'] ?? false) ? $DB : $this->getDbMock($db_options);

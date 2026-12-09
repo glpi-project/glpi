@@ -50,7 +50,7 @@ class LogTest extends DbTestCase
 {
     use FormTesterTrait;
 
-    private function createComputer()
+    private function createComputer(): Computer
     {
         $computer = new Computer();
         $this->assertGreaterThan(
@@ -63,7 +63,7 @@ class LogTest extends DbTestCase
     private function createLogEntry(
         \CommonDBTM $item,
         $log_data
-    ) {
+    ): Log {
         $log_data = array_merge(
             [
                 'items_id'         => $item->fields['id'],
