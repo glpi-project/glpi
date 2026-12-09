@@ -292,7 +292,7 @@ class Calendar extends AbstractBackend
      *
      * @return array
      */
-    private function convertVCalendarToCalendarObject(VCalendar $vcalendar)
+    private function convertVCalendarToCalendarObject(VCalendar $vcalendar): array
     {
 
         $vcalendar->PRODID = '-//glpi-project.org//GLPI CalDAV server//EN';

@@ -66,7 +66,7 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
         $this->login();
     }
 
-    private function getAnswers()
+    private function getAnswers(): array
     {
         $entities = $this->createItems(Entity::class, [
             ['name' => 'Entity 1', 'entities_id' => $this->getTestRootEntity(true)],

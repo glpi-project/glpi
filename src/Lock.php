@@ -1205,7 +1205,7 @@ TWIG, $twig_params);
      *     <li>'type' refers to the class of the item to look for locked fields.</li>
      * </ul>
      **/
-    private static function getLocksQueryInfosByItemType($itemtype, $baseitemtype)
+    private static function getLocksQueryInfosByItemType($itemtype, $baseitemtype): array
     {
         $criteria = [];
         $field     = '';
