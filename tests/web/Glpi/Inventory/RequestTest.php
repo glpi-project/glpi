@@ -80,7 +80,7 @@ class RequestTest extends TestCase
      *
      * @return void
      */
-    private function checkXmlResponse(ResponseInterface $res, $reply, $code)
+    private function checkXmlResponse(ResponseInterface $res, string $reply, $code)
     {
         $this->assertSame($code, $res->getStatusCode());
         $this->assertSame(
@@ -102,7 +102,7 @@ class RequestTest extends TestCase
      *
      * @return void
      */
-    private function checkJsonResponse(ResponseInterface $res, $reply, $code)
+    private function checkJsonResponse(ResponseInterface $res, string $reply, $code)
     {
         $this->assertSame($code, $res->getStatusCode());
         $this->assertSame('application/json', $res->getHeaders(false)['content-type'][0]);

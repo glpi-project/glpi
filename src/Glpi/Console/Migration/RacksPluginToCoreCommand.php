@@ -1370,7 +1370,7 @@ class RacksPluginToCoreCommand extends AbstractCommand
      *
      * @return void
      */
-    private function addElementToMapping($old_itemtype, $old_id, $new_itemtype, $new_id)
+    private function addElementToMapping(string $old_itemtype, $old_id, $new_itemtype, $new_id)
     {
 
         if (!array_key_exists($old_itemtype, $this->elements_mapping)) {

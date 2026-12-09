@@ -473,7 +473,7 @@ class Item_SoftwareVersion extends CommonDBRelation
      *
      * @return void
      **/
-    private static function showInstallations($searchID, $crit)
+    private static function showInstallations($searchID, string $crit)
     {
         global $CFG_GLPI, $DB;
 

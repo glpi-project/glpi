@@ -160,7 +160,7 @@ final class FormMigrationTest extends DbTestCase
         $DB->setMustUnsanitizeData(true); // plugin data has been autosanitized
     }
 
-    private static function getSectionIDFromFormName($form_name, $section_name)
+    private static function getSectionIDFromFormName(string $form_name, string $section_name)
     {
         $section = new Section();
         $form_id = getItemByTypeName(Form::class, $form_name, true);

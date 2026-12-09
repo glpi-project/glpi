@@ -3176,9 +3176,9 @@ TWIG, ['label' => $this->getTitle()]);
         $item,
         $field,
         $ruleitem,
-        $table,
-        $valfield,
-        $fieldfield
+        string $table,
+        string $valfield,
+        string $fieldfield
     ) {
         global $DB;
 

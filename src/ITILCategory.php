@@ -350,7 +350,7 @@ class ITILCategory extends CommonTreeDropdown
      * @param mixed  $value
      * @return int
      **/
-    private static function getITILCategoryIDByField($field, $value)
+    private static function getITILCategoryIDByField(string $field, $value)
     {
         global $DB;
 

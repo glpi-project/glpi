@@ -333,7 +333,7 @@ final class LocalesExtractCommand extends AbstractCommand
     /**
      * @return string[]
      */
-    private function getFiles($directory, $extension, $exclude_regex = null): array
+    private function getFiles($directory, string $extension, $exclude_regex = null): array
     {
         $dir_iterator = new RecursiveDirectoryIterator($directory);
         $iterator = new RecursiveIteratorIterator($dir_iterator);
