@@ -62,15 +62,25 @@ final class LegacyFileLoadController implements PublicService
             throw new RuntimeException('Cannot load legacy controller without specifying a file to load.');
         }
 
-        ob_start();
         $buffer_level = ob_get_level();
+        ob_start();
         try {
             $response = require($target_file);
         } catch (Throwable $throwable) {
-            // Partial output must not leak into the response built from the exception (e.g. a redirect).
-            while (ob_get_level() >= $buffer_level) {
+            while (ob_get_level() > $buffer_level) {
+                // Discard any partial output to be sure it does not alter the response built by the exceptions handlers.
                 ob_end_clean();
             }
+
+            // Reset global variables to ensure the header/footer is properly rendered in the error page.
+            /**
+             * @var bool $HEADER_LOADED
+             * @var bool $FOOTER_LOADER
+             */
+            global $HEADER_LOADED, $FOOTER_LOADER;
+            $HEADER_LOADED = false;
+            $FOOTER_LOADER = false;
+
             throw $throwable;
         }
         try {
