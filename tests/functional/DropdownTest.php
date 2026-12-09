@@ -167,6 +167,23 @@ class DropdownTest extends DbTestCase
         }
     }
 
+    public function testImportFindsLegacyEncodedValue(): void
+    {
+        global $DB;
+
+        // Simulate GLPI 10.0.x encoded data
+        $manufacturer = $this->createItem(\Manufacturer::class, ['name' => __FUNCTION__ . ' AT&#38;T']);
+        $DB->setMustUnsanitizeData(true);
+
+        $count_before = countElementsInTable(\Manufacturer::getTable());
+
+        $this->assertSame(
+            $manufacturer->getID(),
+            (int) Dropdown::import(\Manufacturer::class, ['name' => __FUNCTION__ . ' AT&T'])
+        );
+        $this->assertSame($count_before, countElementsInTable(\Manufacturer::getTable()));
+    }
+
     public function testGetDropdownNameAndComment()
     {
         $ret = Dropdown::getDropdownName('not_a_known_table', 1);
@@ -449,6 +466,33 @@ HTML;
 
         $ret = Dropdown::getDropdownComments('glpi_locations', $location_id, tooltip: false);
         $this->assertSame($expected_comments, $ret);
+    }
+
+    public static function locationAddressCommentProvider(): iterable
+    {
+        $full = ['address' => '1 rue X', 'postcode' => '75001', 'town' => 'Paris', 'country' => 'France'];
+
+        yield 'full address' => [$full, "1 rue X<br />\n75001 - Paris - France"];
+        yield 'postcode only' => [['postcode' => '75001'], '75001'];
+        yield 'address and postcode' => [['address' => '1 rue X', 'postcode' => '75001'], "1 rue X<br />\n75001"];
+        yield 'postcode and town' => [['postcode' => '75001', 'town' => 'Paris'], '75001 - Paris'];
+        yield 'without postcode' => [['address' => '1 rue X', 'town' => 'Paris', 'country' => 'France'], "1 rue X<br />\nParis - France"];
+        yield 'postcode and country' => [['postcode' => '75001', 'country' => 'France'], '75001 - France'];
+    }
+
+    #[DataProvider('locationAddressCommentProvider')]
+    public function testLocationAddressComment(array $fields, string $expected_address): void
+    {
+        $location = $this->createItem(Location::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ] + $fields);
+
+        $ret = Dropdown::getDropdownComments('glpi_locations', $location->getID());
+        $this->assertStringContainsString(
+            '<span class="b">Address: </span>' . $expected_address . '<br />',
+            $ret
+        );
     }
 
     public function testEmptyDropdownComments(): void
@@ -797,19 +841,20 @@ HTML;
                     'itemtype'              => TaskCategory::class,
                     'searchText'            => 'subcat',
                     'toadd'                 => [
-                        'key'  => 'value',
-                        'key2' => "value with unescaped \t and escaped \\t",
+                        'key'  => 'subcat value',
+                        'key2' => "subcat value with unescaped \t and escaped \\t",
+                        'key3' => 'not matching the search',
                     ],
                 ],
                 'expected'  => [
                     'results' => [
                         [
                             'id'     => 'key',
-                            'text'   => 'value',
+                            'text'   => 'subcat value',
                         ],
                         [
                             'id'     => 'key2',
-                            'text'   => "value with unescaped \t and escaped \\t",
+                            'text'   => "subcat value with unescaped \t and escaped \\t",
                         ],
                         [
                             'text'      => 'Root entity',
@@ -1222,6 +1267,57 @@ HTML;
         }
 
         $this->assertSame($expected, $result);
+    }
+
+    public static function getDropdownValueToAddWithSearchTextProvider(): iterable
+    {
+        $toadd = [
+            -1 => Dropdown::EMPTY_VALUE,
+            -2 => 'Inheritance of the parent entity',
+            -3 => 'Special VALUE',
+        ];
+
+        foreach ([Entity::class, Location::class, Computer::class] as $itemtype) {
+            yield "$itemtype - no search" => [$itemtype, $toadd, '', [-1, -2, -3]];
+            yield "$itemtype - search matching no added value" => [$itemtype, $toadd, '_test', []];
+            yield "$itemtype - search is case insensitive" => [$itemtype, $toadd, 'special value', [-3]];
+            yield "$itemtype - search contains" => [$itemtype, $toadd, 'parent', [-2]];
+            yield "$itemtype - search starts with" => [$itemtype, $toadd, '^inheritance', [-2]];
+            yield "$itemtype - search starts with, not matching" => [$itemtype, $toadd, '^parent', []];
+            yield "$itemtype - search ends with" => [$itemtype, $toadd, 'value$', [-3]];
+            yield "$itemtype - search with regex chars" => [$itemtype, $toadd, '-----', [-1]];
+            yield "$itemtype - search is accent insensitive" => [$itemtype, [-4 => 'Toutes les catégories'], 'categorie', [-4]];
+        }
+    }
+
+    #[DataProvider('getDropdownValueToAddWithSearchTextProvider')]
+    public function testGetDropdownValueFiltersToAddWithSearchText(
+        string $itemtype,
+        array $toadd,
+        string $search_text,
+        array $expected_toadd_ids
+    ): void {
+        $this->login();
+
+        $params = [
+            'itemtype'            => $itemtype,
+            'display_emptychoice' => 0,
+            'searchText'          => $search_text,
+            'toadd'               => $toadd,
+        ];
+        $params['_idor_token'] = $this->generateIdor($params);
+
+        $result = Dropdown::getDropdownValue($params, false);
+
+        // Added values are listed at the top level, before the items
+        $toadd_ids = array_values(array_filter(
+            array_column($result['results'], 'id'),
+            static fn($id) => array_key_exists($id, $toadd)
+        ));
+        $this->assertSame($expected_toadd_ids, $toadd_ids);
+        if ($expected_toadd_ids !== []) {
+            $this->assertSame($expected_toadd_ids[0], $result['results'][0]['id']);
+        }
     }
 
     public static function getDropdownConnectProvider()
@@ -2418,9 +2514,8 @@ HTML;
 
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2434,9 +2529,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = READ_ASSIGNED;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2449,9 +2543,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = READ_OWNED;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2465,9 +2558,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = 0;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
         $this->assertNotContains(__FUNCTION__ . '1', array_column($results, 'text'));

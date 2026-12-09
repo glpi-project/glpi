@@ -60,6 +60,7 @@ use Glpi\Exception\ForgetPasswordException;
 use Glpi\Exception\PasswordTooWeakException;
 use Glpi\Search\Provider\SQLProvider;
 use Glpi\Search\SearchOption;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\MarkdownRenderer;
 use GLPIKey;
 use Html;
@@ -359,7 +360,7 @@ abstract class API
             unset($_REQUEST['user_token']);
 
             $auth = new Auth();
-            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '');
+            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '', (bool) $CFG_GLPI['refuse_password_login_for_2fa_users']);
             $error_code    = 'ERROR_GLPI_LOGIN';
             $error_msg     = implode(' ', $auth->getErrors());
         }
@@ -2542,7 +2543,7 @@ abstract class API
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             <div class='documentation'>{{ md|raw }}</div>
-            <script type="module">
+            <script nonce="{{ csp_nonce() }}" type="module">
                 import('/js/modules/Monaco/MonacoEditor.js').then(() => {
                     const lang_elements = $('code[class^="language-"]');
                     lang_elements.each((index, element) => {
@@ -2596,7 +2597,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
             if (is_array($value)) {
                 $value = self::parseDropdowns($value, $params);
             }
-            if (is_integer($key)) {
+            if (is_int($key)) {
                 continue;
             }
             if (isForeignKeyField($key)) {
@@ -2619,7 +2620,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
                 }
 
                 if (
-                    is_integer($value)
+                    is_int($value)
                     && ($value > 0 || ($key === 'entities_id' && $value >= 0))
                 ) {
                     $tablename = getTableNameForForeignKeyField($key);
@@ -3196,13 +3197,16 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
 
         if (!empty($user->fields['picture'])) {
             // Send file
-            $file = GLPI_PICTURE_DIR . '/' . $user->fields['picture'];
+            $file = Filesystem::getPathIfInsideDirectory($user->fields['picture'], GLPI_PICTURE_DIR);
 
-            Toolbox::getFileAsResponse($file, $user->fields['picture'])->send();
-        } else {
-            // No content
-            http_response_code(204); // @phpstan-ignore glpi.forbidHttpResponseCode (API response is streamed)
+            if ($file !== null) {
+                Toolbox::getFileAsResponse($file, $user->fields['picture'])->send();
+                exit(); // @phpstan-ignore glpi.forbidExit (API response is streamed)
+            }
         }
+
+        // No content
+        http_response_code(204); // @phpstan-ignore glpi.forbidHttpResponseCode (API response is streamed)
         exit(); // @phpstan-ignore glpi.forbidExit (API response is streamed)
     }
 

@@ -33,6 +33,7 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Application\Environment;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Dashboard\Dashboard;
 use Glpi\Dashboard\Grid;
@@ -42,6 +43,9 @@ use Glpi\Form\Migration\FormMigration;
 use Glpi\Marketplace\Controller;
 use Glpi\Migration\GenericobjectPluginMigration;
 use Glpi\Plugin\Hooks;
+use Glpi\Security\ContentSecurityPolicy\CspState;
+use Glpi\Security\TOTPManager;
+use Glpi\System\HousekeepingCron;
 use Glpi\System\Requirement\PhpSupportedVersion;
 use Glpi\System\Requirement\SessionsSecurityConfiguration;
 
@@ -609,6 +613,30 @@ class Central extends CommonGLPI
                     );
             }
 
+            if (
+                $CFG_GLPI['enable_api_login_credentials']
+                && !$CFG_GLPI['refuse_password_login_for_2fa_users']
+                && (new TOTPManager())->is2FAUsed()
+            ) {
+                $messages['warnings'][] = __s('The legacy API does not support the 2FA authentication. Therefore, enabling the login with credentials option is discouraged when the 2FA is active.')
+                    . ' '
+                    . sprintf(
+                        '<a href="%s">%s</a>',
+                        htmlescape($CFG_GLPI['root_doc'] . '/front/config.form.php?forcetab=Config$8'),
+                        __s('See configuration')
+                    );
+            }
+
+            if ($CFG_GLPI['cas_host'] !== '' && ($CFG_GLPI['cas_certificate_filepath'] ?? '') === '') {
+                $messages['warnings'][] = __s('No certificate has been configured in the CAS authentication settings. As a result, the authentication flow is not protected against man-in-the-middle attacks, which could allow a malicious actor to bypass authentication with the CAS server.')
+                    . ' '
+                    . sprintf(
+                        '<a href="%s">%s</a>',
+                        htmlescape($CFG_GLPI['root_doc'] . '/front/auth.others.php'),
+                        __s('See configuration')
+                    );
+            }
+
             if (($myisam_count = $DB->getMyIsamTables()->count()) > 0) {
                 $messages['warnings'][] = sprintf(__s('%d tables are using the deprecated MyISAM storage engine.'), $myisam_count)
                     . ' '
@@ -685,6 +713,24 @@ class Central extends CommonGLPI
                 );
             }
 
+            // Obsolete data is removed by the housekeeping automatic action, warn if it is disabled
+            $housekeeping = new CronTask();
+            if (
+                $housekeeping->getFromDBbyName(HousekeepingCron::class, HousekeepingCron::TASK_NAME)
+                && (int) $housekeeping->fields['state'] === CronTask::STATE_DISABLE
+                && HousekeepingCron::hasPendingWork()
+            ) {
+                $warning = __s('Some obsolete data should be removed, but the related automatic action is disabled.');
+                if (CronTask::canView()) {
+                    $warning .= ' ' . sprintf(
+                        '<a href="%s">%s</a>',
+                        htmlescape($housekeeping->getLinkURL()),
+                        __s('See automatic action')
+                    );
+                }
+                $messages['warnings'][] = $warning;
+            }
+
             // encrypt/decrypt key problems
             $messages['errors'] = (new GLPIKey())->getKeyFileReadErrors();
 
@@ -708,6 +754,32 @@ class Central extends CommonGLPI
                     _n('You have %d plugin to update', 'You have %d plugins to update', $count),
                     $count
                 ) . ' <a href="' . htmlescape($CFG_GLPI['root_doc']) . '/front/marketplace.php">' . __s('View plugins') . '</a>';
+            }
+
+            // Warn if the CSP is disabled because of incompatible plugins
+            $csp_incompatible_plugins = Environment::get()->shouldWarnAboutCspIncompatiblePlugins()
+                ? CspState::getIncompatiblePlugins()
+                : [];
+            if ($csp_incompatible_plugins !== []) {
+                $plugins_names = \array_map(
+                    static function (string $plugin_key): string {
+                        $name = Plugin::getInfo($plugin_key, 'name');
+                        return htmlescape((\is_string($name) ? Toolbox::stripTags($name) : '') ?: $plugin_key);
+                    },
+                    $csp_incompatible_plugins
+                );
+                $messages['warnings'][] = sprintf(
+                    _sn(
+                        'The Content Security Policy (CSP), which protects GLPI against cross-site scripting (XSS) attacks, is disabled because the following plugin is not compatible with it: %s.',
+                        'The Content Security Policy (CSP), which protects GLPI against cross-site scripting (XSS) attacks, is disabled because the following plugins are not compatible with it: %s.',
+                        count($csp_incompatible_plugins)
+                    ),
+                    implode(', ', $plugins_names)
+                ) . ' ' . sprintf(
+                    '<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
+                    htmlescape(GLPI_DOCUMENTATION_ROOT_URL . '/csp'),
+                    __s('Forward this link to your plugin maintainers')
+                );
             }
         }
 

@@ -49,6 +49,8 @@ use Glpi\OAuth\Server;
 use Glpi\Plugin\Hooks;
 use Glpi\Progress\AbstractProgressIndicator;
 use Glpi\Rules\RulesManager;
+use Glpi\Security\ContentSecurityPolicy\CspState;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\URL;
 use Glpi\Toolbox\VersionParser;
 use GuzzleHttp\Client;
@@ -111,7 +113,6 @@ use function Safe\parse_url;
 use function Safe\preg_match;
 use function Safe\preg_match_all;
 use function Safe\preg_replace;
-use function Safe\realpath;
 use function Safe\rename;
 use function Safe\rmdir;
 use function Safe\strtotime;
@@ -491,6 +492,30 @@ class Toolbox
     }
 
     /**
+     * Report the usage of a deprecated feature that is ignored when the Content Security Policy (CSP) is enabled.
+     *
+     * When the CSP is enabled, a warning is triggered, as the feature has no effect and deprecations
+     * may not be reported (e.g. in production environment).
+     * Otherwise, a deprecation is triggered.
+     *
+     * @param string $message
+     *
+     * @return void
+     */
+    public static function deprecatedCspIncompatibleUsage(string $message): void
+    {
+        if (CspState::isEnabled()) {
+            trigger_error(
+                $message . ' This usage is ignored because the Content Security Policy (CSP) is enabled.',
+                E_USER_WARNING
+            );
+            return;
+        }
+
+        self::deprecated($message);
+    }
+
+    /**
      * Log a message in log file
      *
      * @param string    $name   name of the log file, relative to GLPI_LOG_DIR, without '.log' extension
@@ -600,24 +625,28 @@ class Toolbox
             throw new NotFoundHttpException();
         }
 
+        // Strip control chars: a CR/LF here would break the Content-disposition header and let
+        // the file be served inline.
+        $filename = preg_replace('/[\x00-\x1F\x7F]/', '', $filename);
+
         // if $mime is defined, ignore mime type by extension
         if ($mime === null && preg_match('/\.(...)$/', $path)) {
             $mime = self::getMime($path);
         }
+        // The stored mime may come from the client (a value set before it was filtered)
+        $mime = self::normalizeMimeType($mime);
 
         $can_be_inlined = false;
-        if ($mime !== null) {
-            if (
-                str_starts_with(strtolower($mime), 'image/')
-                && strtolower($mime) !== 'image/svg+xml'
-            ) {
-                // images files can be inlined
-                // except for svg (vector of attack, see https://github.com/glpi-project/glpi/issues/3873)
-                $can_be_inlined = true;
-            } elseif (strtolower($mime) === 'application/pdf') {
-                // PDF files can be inlined
-                $can_be_inlined = true;
-            }
+        if (
+            str_starts_with($mime, 'image/')
+            && $mime !== 'image/svg+xml'
+        ) {
+            // images files can be inlined
+            // except for svg (vector of attack, see https://github.com/glpi-project/glpi/issues/3873)
+            $can_be_inlined = true;
+        } elseif ($mime === 'application/pdf') {
+            // PDF files can be inlined
+            $can_be_inlined = true;
         }
         $attachment = $can_be_inlined === false ? ' attachment;' : '';
 
@@ -645,6 +674,8 @@ class Toolbox
             . rawurlencode($filename);
         $headers['Content-Disposition'] = $content_disposition;
         $headers['Content-type'] = $mime;
+        // Never let the browser sniff/override the declared type for a downloaded file.
+        $headers['X-Content-Type-Options'] = 'nosniff';
 
         // HTTP_IF_NONE_MATCH takes precedence over HTTP_IF_MODIFIED_SINCE
         // http://tools.ietf.org/html/rfc7232#section-3.3
@@ -697,6 +728,26 @@ class Toolbox
         Toolbox::deprecated();
 
         static::getFileAsResponse($file, $filename, $mime, $expires_headers)->send();
+    }
+
+    /**
+     * Keep only the lowercased `type/subtype` of a mime type, without parameters.
+     * Parameters (`image/svg+xml;charset=utf-8`) or control chars would bypass the inline check
+     * or break the `Content-type` header; an invalid value falls back to `application/octet-stream`.
+     */
+    private static function normalizeMimeType(?string $mime): string
+    {
+        if ($mime === null) {
+            return 'application/octet-stream';
+        }
+
+        $mime = strtolower(trim(explode(';', preg_replace('/[\x00-\x1F\x7F]/', '', $mime), 2)[0]));
+        if (preg_match('/^[a-z0-9_.+-]+\/[a-z0-9_.+-]+$/', $mime) !== 1) {
+            // We just validate the format, not the mime type validity.
+            return 'application/octet-stream';
+        }
+
+        return $mime;
     }
 
 
@@ -2615,18 +2666,22 @@ class Toolbox
                             $attributes = [];
                             preg_match_all('/(width|height)="([^"]*)"/i', $match_img, $attributes);
                             if (isset($attributes[1][0])) {
-                                $width = $attributes[2][0];
+                                $width = (int) $attributes[2][0];
                             }
                             if (isset($attributes[1][1])) {
-                                $height = $attributes[2][1];
+                                $height = (int) $attributes[2][1];
                             }
 
                             // retrieve dimensions
                             if ($width == null || $height == null) {
-                                $path = GLPI_DOC_DIR . "/" . $image['filepath'];
-                                $img_infos  = getimagesize($path);
-                                $width = $img_infos[0];
-                                $height = $img_infos[1];
+                                $path = $image['filepath'] !== null
+                                    ? Filesystem::getPathIfInsideDirectory($image['filepath'], GLPI_DOC_DIR)
+                                    : null;
+                                if ($path !== null) {
+                                    $img_infos  = getimagesize($path);
+                                    $width = $img_infos[0];
+                                    $height = $img_infos[1];
+                                }
                             }
                             // Avoids creating a link within a link, when the image is already in an <a> tag
                             $add_link_tmp = $add_link;
@@ -3027,7 +3082,7 @@ class Toolbox
     /**
      * Delete a picture.
      *
-     * @param string $path
+     * @param string|null $path
      *
      * @return bool
      *
@@ -3036,15 +3091,11 @@ class Toolbox
     public static function deletePicture($path)
     {
 
-        $fullpath = GLPI_PICTURE_DIR . '/' . $path;
+        $fullpath = $path !== null
+            ? Filesystem::getPathIfInsideDirectory($path, GLPI_PICTURE_DIR)
+            : null;
 
-        if (!file_exists($fullpath)) {
-            return false;
-        }
-
-        $fullpath = realpath($fullpath);
-        if (!str_starts_with($fullpath, realpath(GLPI_PICTURE_DIR))) {
-            // Prevent deletion of a file outside pictures directory
+        if ($fullpath === null) {
             return false;
         }
 
@@ -3350,6 +3401,8 @@ class Toolbox
      * @param string $filename
      *
      * @return string
+     *
+     * @psalm-taint-escape file
      */
     public static function filename($filename): string
     {
@@ -3557,5 +3610,23 @@ class Toolbox
                 )],
             );
         }
+    }
+
+    /**
+     * Remove the diacritical marks of Latin letters (e.g. "école" => "ecole").
+     *
+     * Marks that distinguish letters of other scripts are kept (e.g. "й" is not "и").
+     * Casing is left untouched, apply the desired case policy before calling this method.
+     */
+    public static function removeLatinDiacritics(string $value): string
+    {
+        $decomposed = Normalizer::normalize($value, Normalizer::FORM_D);
+        if ($decomposed === false) {
+            return $value;
+        }
+        $stripped = preg_replace('/(\p{Latin})\p{Mn}+/u', '$1', $decomposed) ?? $decomposed;
+        $composed = Normalizer::normalize($stripped, Normalizer::FORM_C);
+
+        return $composed === false ? $stripped : $composed;
     }
 }

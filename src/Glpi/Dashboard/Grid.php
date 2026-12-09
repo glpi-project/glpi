@@ -44,6 +44,7 @@ use Glpi\Debug\Profiler;
 use Glpi\Error\ErrorHandler;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Plugin\Hooks;
+use Glpi\Security\ContentSecurityPolicy\CspState;
 use Html;
 use Item_Devices;
 use Location;
@@ -61,6 +62,7 @@ use Throwable;
 use Ticket;
 use Toolbox;
 
+use function Safe\ini_get;
 use function Safe\json_encode;
 use function Safe\preg_replace;
 
@@ -162,7 +164,20 @@ class Grid
             ];
         }
 
-        foreach (self::$all_dashboards[$this->current]['items'] as $specs) {
+        // Autopositioned items must come last: gridstack would otherwise place them on slots
+        // claimed afterwards by positioned items, and may loop infinitely while pushing them away.
+        $items = self::$all_dashboards[$this->current]['items'];
+        // x, y, width, height
+        $position = static fn(array $specs) => [
+            (int) ($specs['x'] ?? -1),
+            (int) ($specs['y'] ?? -1),
+            (int) ($specs['width'] ?? 2),
+            (int) ($specs['height'] ?? 2),
+        ];
+        $is_in_grid = fn(array $specs) => $this->isInGrid(...$position($specs));
+        usort($items, static fn(array $a, array $b) => $is_in_grid($b) <=> $is_in_grid($a));
+
+        foreach ($items as $specs) {
             $card_id      = $specs['card_id'] ?? $specs['gridstack_id'] ?? $specs['id'];
             $gridstack_id = $specs['gridstack_id']   ?? $specs['id'];
             $card_options = ($specs['card_options'] ?? []) + [
@@ -177,11 +192,8 @@ HTML;
             $this->addGridItem(
                 $card_html,
                 $gridstack_id,
-                $specs['x'] ?? -1,
-                $specs['y'] ?? -1,
-                $specs['width'] ?? 2,
-                $specs['height'] ?? 2,
-                $card_options
+                ...$position($specs),
+                data_option: $card_options
             );
         }
     }
@@ -393,7 +405,7 @@ HTML;
                         <div class='edit-dashboard-properties'>
                             <button class='btn btn-ghost-danger btn-sm ms-1 reset-dashboard'>
                                <i class='ti ti-refresh' ></i>
-                               {$reset_label}
+                               <span>{$reset_label}</span>
                            </button>
                         </div>
                     </div>
@@ -449,7 +461,7 @@ HTML;
                                         <i class="ti ti-presentation-off"></i>
                                         <span>{{ messages['disable_demo_msg'] }}</span>
                                     </button>
-                                    <script>
+                                    <script nonce="{{ csp_nonce() }}">
                                         $('button.disable-dashboard-demo').on('click', function() {
                                             $.post(CFG_GLPI.root_doc + '/ajax/dashboard.php', {
                                                 action: 'disable_placeholders'
@@ -467,7 +479,8 @@ TWIG, $params);
         }
 
         $ajax_cards = GLPI_AJAX_DASHBOARD;
-        $cache_key  = sha1($_SESSION['glpiactiveentities_string'] ?? "");
+        // Cards are not cached by the browser when the CSP is enabled, as cached contents would contain outdated nonces.
+        $cache_key  = CspState::isEnabled() ? '' : sha1($_SESSION['glpiactiveentities_string'] ?? "");
 
         $twig_params = [
             'mini' => $mini,
@@ -524,7 +537,7 @@ TWIG, $params);
                     </div>
                 </div>
             {% endif %}
-            <script type="module">
+            <script nonce="{{ csp_nonce() }}" type="module">
                 import('/js/modules/Dashboard/Dashboard.js').then((m) => {
                     new m.GLPIDashboard({{ js_params|json_encode|raw }});
                 });
@@ -704,6 +717,18 @@ TWIG, $twig_params);
             throw new AccessDeniedHttpException();
         }
 
+        if (
+            session_status() === PHP_SESSION_ACTIVE
+            || filter_var(ini_get('session.use_cookies'), FILTER_VALIDATE_BOOLEAN)
+        ) {
+            // The embed session must be built in the isolated context of a stateless request
+            // (see `SessionManager::isResourceStateless()`), never on top of the session
+            // of the current visitor, as it would replace their identity and rights.
+            // Session cookies are disabled for stateless requests, so a cookie-enabled
+            // context means that `Session::start()` could resume the visitor session.
+            throw new AccessDeniedHttpException();
+        }
+
         self::$embed = true;
         $this->initEmbedSession($params);
     }
@@ -791,6 +816,12 @@ TWIG, $twig_params);
             return true;
         }
 
+        // The legacy token binds no identity: honor it only when the request carries no
+        // users_id/profiles_id, else its holder could impersonate any user (e.g. Super-Admin).
+        if ((int) $params['users_id'] !== 0 || (int) $params['profiles_id'] !== 0) {
+            return false;
+        }
+
         $legacy_token = self::getLegacyToken(
             $params['dashboard'],
             $params['entities_id'],
@@ -836,6 +867,17 @@ HTML;
 
 
     /**
+     * Check if an item with the given position and size fits in the grid
+     */
+    private function isInGrid(int $x, int $y, int $width, int $height): bool
+    {
+        return $x >= 0 && $y >= 0
+            && $x + $width <= $this->grid_cols
+            && $y + $height <= $this->grid_rows;
+    }
+
+
+    /**
      * Add a new grid item
      *
      * @param string $html content of the card
@@ -859,9 +901,10 @@ HTML;
     ) {
 
         // let grid-stack to autoposition item
+        // (also when the stored position does not fit in the grid, as gridstack may loop infinitely on it)
         $autoposition = 'gs-auto-position="true"';
         $coordinates  = '';
-        if ($x >= 0 && $y >= 0) {
+        if ($this->isInGrid($x, $y, $width, $height)) {
             $autoposition = "";
             $coordinates  = "gs-x='$x' gs-y='$y'";
         }
@@ -1149,22 +1192,23 @@ HTML;
      * @param string $card_id identifier return by @see self::getAllDasboardCards
      * @param array $card_options contains these keys:
      * - array 'args':
-     *    - string 'gridstack_id' unique identifier of the card in the grid, used to return html by cache
-     *    - bool 'force' if true, cache will be bypassed
+     *    - string 'gridstack_id' unique identifier of the card in the grid
+     *    - bool 'force' (deprecated) if true, cache will be bypassed; ignored when the Content-Security-Policy is enabled
      *    - bool 'embed' is the dashboard emebeded or not
      *
      * @return string html of the card
      */
     public function getCardHtml(string $card_id = "", array $card_options = []): string
     {
-        global $GLPI_CACHE;
-
         if (\is_array($card_options['args'] ?? null)) {
             $card_options['args'] = Item::cleanCardOptions($card_options['args']);
         }
 
         $start = microtime(true);
 
+        if (\array_key_exists('force', $card_options['args'] ?? []) || \array_key_exists('force', $card_options)) {
+            Toolbox::deprecated('The `force` option of `Glpi\\Dashboard\\Grid::getCardHtml()` is deprecated.');
+        }
         $force = ($card_options['args']['force'] ?? $card_options['force'] ?? false);
 
         // retrieve card
@@ -1187,9 +1231,16 @@ HTML;
             }
             $card = $cards[$card_id];
 
-            $use_cache = !$force
+            if (\array_key_exists('cache', $card)) {
+                Toolbox::deprecated(sprintf('The `cache` key of dashboard cards definitions is deprecated (found in `%s` card).', $card_id));
+            }
+
+            $use_cache = !CspState::isEnabled()
+                && !$force
                 && Environment::get()->shouldForceExtraBrowserCache()
-                && (!isset($card['cache']) || $card['cache'] == true);
+                && (!isset($card['cache']) || $card['cache'] == true)
+                // the ticket counter cards may contain user-specific data and must not be cached
+                && !($card['args']['params']['validation_check_user'] ?? false);
             $cache_age = 40;
 
             if ($use_cache) {
@@ -1526,7 +1577,6 @@ HTML;
                             'validation_check_user' => true,
                         ],
                     ],
-                    'cache'      => false,
                     'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
                 ];
 

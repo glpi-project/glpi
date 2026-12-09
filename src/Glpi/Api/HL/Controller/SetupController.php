@@ -956,7 +956,7 @@ EOT,
                     ],
                     'scopes' => [
                         'type' => Doc\Schema::TYPE_STRING,
-                        'description' => 'JSON encoded array of allowed scopes for this client. Allowed values are "email", "user", "api", "inventory", "status" and "graphql".',
+                        'description' => 'JSON encoded array of allowed scopes for this client. Allowed values are "email", "user", "api", "inventory", "status", "graphql" and "mcp".',
                     ],
                     'is_active' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => true],
                     'is_confidential' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => true],
