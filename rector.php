@@ -39,7 +39,7 @@ use Rector\DeadCode\Rector as DeadCode;
 use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
 use Rector\Php74\Rector\If_\IfToNullCoalescingAssignRector;
 use Rector\Php80\Rector\Class_\ClassPropertyAssignToConstructorPromotionRector;
-use Rector\Php80\Rector\Switch_\SwitchToMatchRector;
+use Rector\Php80\Rector\Switch_\ChangeSwitchToMatchRector;
 use Rector\ValueObject\PhpVersion;
 use RectorGlpi\Set\GlpiSetList;
 
@@ -65,7 +65,7 @@ return RectorConfig::configure()
         ],
         IfToNullCoalescingAssignRector::class, // Too much changes, may be done in another PR
         ClassPropertyAssignToConstructorPromotionRector::class, // may be done in another PR
-        SwitchToMatchRector::class, // may be done in another PR
+        ChangeSwitchToMatchRector::class, // may be done in another PR
     ])
     ->withPhpVersion(PhpVersion::PHP_83)
     ->withCache(
