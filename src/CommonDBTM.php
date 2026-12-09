@@ -1418,6 +1418,11 @@ class CommonDBTM extends CommonGLPI
                     }
 
                     $this->post_addItem();
+
+                    if (in_array(static::class, $CFG_GLPI['unread_types'], true)) {
+                        UnreadItem::createForItem($this);
+                    }
+
                     if ($this instanceof CacheableListInterface) {
                         $this->invalidateListCache();
                     }
@@ -1840,6 +1845,10 @@ class CommonDBTM extends CommonGLPI
                 }
 
                 $this->post_updateItem($history);
+
+                if ($this instanceof CommonITILValidation && in_array('status', $this->updates, true)) {
+                    UnreadItem::createForItem($this);
+                }
                 if ($this instanceof CacheableListInterface) {
                     $this->invalidateListCache();
                 }
