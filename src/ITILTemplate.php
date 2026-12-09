@@ -730,10 +730,14 @@ abstract class ITILTemplate extends CommonDropdown
         global $DB;
 
         $to_merge = [];
-        $to_merge = match (static::class) {
-            Ticket::class => ['tickettemplates_id_incident', 'tickettemplates_id_demand'],
-            default => [strtolower(static::class . 'templates_id')],
-        };
+        switch (static::class) {
+            case Ticket::class:
+                $to_merge = ['tickettemplates_id_incident', 'tickettemplates_id_demand'];
+                break;
+            default:
+                $to_merge = [strtolower(static::class . 'templates_id')];
+                break;
+        }
 
         // Source categories
         $source = [];
