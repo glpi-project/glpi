@@ -989,20 +989,6 @@ abstract class MainAsset extends InventoryAsset
             $this->handleAssets();
 
             if ($this instanceof Computer && (!$this->isPartial() || count($this->ports))) {
-                if (isset($this->assets[NetworkCard::class])) {
-                    $previous_cards = [];
-                    $ports_linked_to_deleted_cards = [];
-                    foreach ($this->assets[NetworkCard::class] as $networkcard) {
-                        if ($networkcard instanceof NetworkCard) {
-                            foreach ($networkcard->getExistingCardIdsByMac() as $mac => $card_id) {
-                                $previous_cards[$mac] = isset($previous_cards[$mac]) ? -1 : $card_id;
-                            }
-                            $ports_linked_to_deleted_cards += $networkcard->getPortsLinkedToDeletedCards();
-                        }
-                    }
-                    $this->setPreviousNetworkCardsByMac($previous_cards, $ports_linked_to_deleted_cards);
-                }
-
                 // Ethernet ports reference the network card components created above.
                 $this->handlePorts();
             }
@@ -1108,6 +1094,20 @@ abstract class MainAsset extends InventoryAsset
                 $asset->handle();
                 $ignored_controllers = array_merge($ignored_controllers, $asset->getIgnored('controllers'));
             }
+        }
+
+        if ($this instanceof Computer && (!$this->isPartial() || count($this->ports)) && isset($assets_list[NetworkCard::class])) {
+            $previous_cards = [];
+            $ports_linked_to_deleted_cards = [];
+            foreach ($assets_list[NetworkCard::class] as $networkcard) {
+                if ($networkcard instanceof NetworkCard) {
+                    foreach ($networkcard->getExistingCardIdsByMac() as $mac => $card_id) {
+                        $previous_cards[$mac] = isset($previous_cards[$mac]) ? -1 : $card_id;
+                    }
+                    $ports_linked_to_deleted_cards += $networkcard->getPortsLinkedToDeletedCards();
+                }
+            }
+            $this->setPreviousNetworkCardsByMac($previous_cards, $ports_linked_to_deleted_cards);
         }
 
         //do controllers
