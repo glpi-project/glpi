@@ -1324,12 +1324,12 @@ class GenericAssetInventoryTest extends InventoryTestCase
             'Item_DeviceProcessor' => 1,
             'Item_DeviceMemory' => 2,
             'Item_DeviceHardDrive' => 1,
-            'Item_DeviceNetworkCard' => 1,
+            'Item_DeviceNetworkCard' => 0,
             'Item_DeviceDrive' => 0,
             'Item_DeviceBattery' => 1,
             'Item_DeviceGraphicCard' => 0,
             'Item_DeviceSoundCard' => 1,
-            'Item_DeviceControl' => 24,
+            'Item_DeviceControl' => 25,
             'Item_DevicePci' => 0,
             'Item_DeviceCase' => 0,
             'Item_DevicePowerSupply' => 0,
@@ -1339,9 +1339,9 @@ class GenericAssetInventoryTest extends InventoryTestCase
         ];
 
         foreach ($expecteds as $type => $count) {
-            $this->assertSame(
+            $this->assertCount(
                 $count,
-                count($components[$type]),
+                $components[$type],
                 sprintf(
                     'Expected %1$s %2$s, got %3$s',
                     $count,
@@ -1437,23 +1437,7 @@ class GenericAssetInventoryTest extends InventoryTestCase
                     'states_id' => 0,
                 ],
             ],
-            'Item_DeviceNetworkCard' => [
-                [
-                    'items_id' => $assets_id,
-                    'itemtype' => $classname,
-                    'devicenetworkcards_id' => 0,
-                    'mac' => '44:85:00:2b:90:bc',
-                    'is_deleted' => 0,
-                    'is_dynamic' => 1,
-                    'entities_id' => 0,
-                    'is_recursive' => 0,
-                    'serial' => null,
-                    'busID' => null,
-                    'otherserial' => null,
-                    'locations_id' => 0,
-                    'states_id' => 0,
-                ],
-            ],
+            'Item_DeviceNetworkCard' => [],
             'Item_DeviceDrive' => [],
             'Item_DeviceGraphicCard' => [],
             'Item_DeviceSoundCard' => [
@@ -1750,6 +1734,19 @@ class GenericAssetInventoryTest extends InventoryTestCase
                     'items_id' => $assets_id,
                     'itemtype' => $classname,
                     'devicecontrols_id' => 2264,
+                    'is_deleted' => 0,
+                    'is_dynamic' => 1,
+                    'entities_id' => 0,
+                    'is_recursive' => 0,
+                    'serial' => null,
+                    'busID' => null,
+                    'otherserial' => null,
+                    'locations_id' => 0,
+                    'states_id' => 0,
+                ], [
+                    'items_id' => $assets_id,
+                    'itemtype' => $classname,
+                    'devicecontrols_id' => 2265,
                     'is_deleted' => 0,
                     'is_dynamic' => 1,
                     'entities_id' => 0,

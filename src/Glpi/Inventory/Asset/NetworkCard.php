@@ -54,7 +54,7 @@ class NetworkCard extends Device
     public function prepare(): array
     {
         $mapping = [
-            'model'         => 'designation',
+            'name'          => 'designation',
             'manufacturer'  => 'manufacturers_id',
             'macaddr'       => 'mac',
         ];
@@ -115,25 +115,27 @@ class NetworkCard extends Device
                 }
             }
 
-            $found_controller = $this->findController($val);
-
-            $found_usb = false;
-            if (!$found_controller && isset($this->extra_data['usbdevices'])) {
-                $usbdevices = is_array($this->extra_data['usbdevices']) ? $this->extra_data['usbdevices'] : [$this->extra_data['usbdevices']];
-                foreach ($usbdevices as $usbdevice) {
-                    /** @var stdClass $usbdevice */
+            if (isset($this->extra_data['controllers'])) {
+                $found_controller = false;
+                // Search in controller if find NAME = CONTROLLER TYPE
+                foreach ($this->extra_data['controllers'] as $controller) {
                     if (
-                        property_exists($usbdevice, 'name') && property_exists($val, 'model') && $val->model === $usbdevice->name
-                        && property_exists($usbdevice, 'manufacturer') && property_exists($val, 'manufacturer') && $val->manufacturer === $usbdevice->manufacturer
+                        property_exists($controller, 'type')
+                        && ($val->description == $controller->type
+                        || strtolower($val->description . " controller")
+                              == strtolower($controller->type))
+                        && !isset($this->ignored['controllers'][$controller->name])
                     ) {
-                        $found_usb = $usbdevice;
-                        break;
+                        $found_controller = $controller;
+                        if (property_exists($val, 'macaddr')) {
+                            $found_controller->macaddr = $val->macaddr;
+                            break; //found, stop the loop
+                        }
                     }
                 }
-            }
 
-            if (isset($this->extra_data['controllers']) || isset($this->extra_data['usbdevices'])) {
                 if ($found_controller) {
+                    /** @var stdClass $found_controller */
                     if ($this->applyPciInfoFromController($val, $found_controller)) {
                         if (empty($val->designation)) {
                             $val->designation = ($found_controller->name ?? '') ?: $val->description;
@@ -141,31 +143,21 @@ class NetworkCard extends Device
                         $val->devicenetworkcardmodels_id = $val->designation;
                     }
 
-                    if (property_exists($found_controller, 'name')) {
-                        $this->ignored['controllers'][$found_controller->name] = $found_controller->name;
-                    }
-                } elseif ($found_usb) {
-                    if ($this->applyUsbInfoFromDevice($val, $found_usb)) {
-                        $val->devicenetworkcardmodels_id = $val->designation;
+                    if (property_exists($val, 'mac')) {
+                        $val->mac = strtolower($val->mac);
+                        $val->mac_default = $val->mac;
                     }
 
-                    if (property_exists($found_usb, 'name')) {
-                        $this->ignored['usbdevices'][$found_usb->name] = $found_usb->name;
+                    if (property_exists($val, 'name')) {
+                        $this->ignored['controllers'][$val->name] = $val->name;
                     }
-                } elseif (
-                    isset($val->pciid)
-                    && $this->applyPciInfoFromController($val, $val)
-                    && !empty($val->designation)
-                ) {
-                    $val->devicenetworkcardmodels_id = $val->designation;
                 } else {
-                    unset($this->data[$k]);
+                    if (!$this->applyUsbNetworkCard($val)) {
+                        unset($this->data[$k]);
+                    }
                 }
-
-                if (isset($this->data[$k]) && property_exists($val, 'mac')) {
-                    $val->mac = strtolower($val->mac);
-                    $val->mac_default = $val->mac;
-                }
+            } elseif (isset($this->extra_data['usbdevices']) && !$this->applyUsbNetworkCard($val)) {
+                unset($this->data[$k]);
             }
 
             //network ports
@@ -293,54 +285,47 @@ class NetworkCard extends Device
         return $this->data;
     }
 
-    private function findController(stdClass $network): ?stdClass
-    {
-        [$adapter_vendor, $adapter_product] = array_pad(explode(':', strtolower((string) ($network->pciid ?? '')), 3), 2, '');
-        $has_pci = $adapter_vendor !== '' && $adapter_product !== '';
-        $description = strtolower($network->description);
-        $model = strtolower((string) ($network->model ?? ''));
-        $controllers = $this->extra_data['controllers'];
-        $pci_matches = [];
-        $type_matches = [];
-
-        $controllers = is_array($controllers) ? $controllers : ($controllers instanceof stdClass ? [$controllers] : []);
-        foreach ($controllers as $key => $controller) {
-            /** @var stdClass $controller */
-            $vendor = strtolower((string) ($controller->vendorid ?? ''));
-            $product = strtolower((string) ($controller->productid ?? ''));
-            if (
-                ($adapter_vendor !== '' && $vendor !== '' && $vendor !== $adapter_vendor)
-                || ($adapter_product !== '' && $product !== '' && $product !== $adapter_product)
-            ) {
-                continue;
-            }
-            if ($has_pci && $vendor !== '' && $product !== '') {
-                $pci_matches[$key] = $controller;
-            }
-
-            $type = strtolower((string) ($controller->type ?? ''));
-            if (
-                $type !== ''
-                && ($type === $description || $type === $description . ' controller'
-                    || ($model !== '' && ($type === $model || $type === $model . ' controller')))
-            ) {
-                $type_matches[$key] = $controller;
-            }
-        }
-
-        if (count($pci_matches) === 1) {
-            return reset($pci_matches);
-        }
-        if (count($pci_matches) > 1) {
-            $type_matches = array_intersect_key($type_matches, $pci_matches);
-        }
-        return count($type_matches) === 1 ? reset($type_matches) : null;
-    }
-
     public function checkConf(Conf $conf): bool
     {
         $this->conf = $conf;
         return $conf->component_networkcard == 1 && parent::checkConf($conf);
+    }
+
+    private function applyUsbNetworkCard(stdClass $val): bool
+    {
+        if (!isset($this->extra_data['usbdevices'])) {
+            return false;
+        }
+
+        $usbdevices = is_array($this->extra_data['usbdevices'])
+            ? $this->extra_data['usbdevices']
+            : [$this->extra_data['usbdevices']];
+        foreach ($usbdevices as $usbdevice) {
+            /** @var stdClass $usbdevice */
+            if (
+                property_exists($usbdevice, 'name') && property_exists($val, 'model') && $val->model === $usbdevice->name
+                && property_exists($usbdevice, 'manufacturer') && property_exists($val, 'manufacturer') && $val->manufacturer === $usbdevice->manufacturer
+            ) {
+                if ($this->applyUsbInfoFromDevice($val, $usbdevice)) {
+                    if (empty($val->designation)) {
+                        $val->designation = $usbdevice->name ?: $val->description;
+                    }
+                    $val->devicenetworkcardmodels_id = $val->designation;
+                } elseif (empty($val->designation)) {
+                    $val->designation = $usbdevice->name ?: $val->description;
+                }
+
+                if (property_exists($val, 'mac')) {
+                    $val->mac = strtolower($val->mac);
+                    $val->mac_default = $val->mac;
+                }
+
+                $this->ignored['usbdevices'][$usbdevice->name] = $usbdevice->name;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

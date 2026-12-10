@@ -1067,15 +1067,18 @@ abstract class MainAsset extends InventoryAsset
         $controllers = [];
         $ignored_controllers = [];
 
-        $peripherals = [];
-        $ignored_peripherals = [];
-
-        //ensure controllers and peripherals are done last, some components will
-        //ask to ignore their associated controller or usbdevice
+        //ensure controllers are done last, some components will
+        //ask to ignore their associated controller
         if (isset($assets_list[Controller::class])) {
             $controllers = $assets_list[Controller::class];
             unset($assets_list[Controller::class]);
         }
+
+        $peripherals = [];
+        $ignored_peripherals = [];
+
+        //ensure peripherals are done last, some components will
+        //ask to ignore their associated usbdevice
         if (isset($assets_list[Peripheral::class])) {
             $peripherals = $assets_list[Peripheral::class];
             unset($assets_list[Peripheral::class]);
@@ -1092,10 +1095,10 @@ abstract class MainAsset extends InventoryAsset
                     }
                 }
                 $asset->setExtraData([static::class => $mainasset]);
+                $ignored_peripherals = array_merge($ignored_peripherals, $asset->getIgnored('usbdevices'));
                 $asset->handleLinks();
                 $asset->handle();
                 $ignored_controllers = array_merge($ignored_controllers, $asset->getIgnored('controllers'));
-                $ignored_peripherals = array_merge($ignored_peripherals, $asset->getIgnored('usbdevices'));
             }
         }
 

@@ -43,10 +43,20 @@ use PCIVendor;
 use stdClass;
 use USBVendor;
 
+use function Safe\preg_match;
 use function Safe\strtotime;
 
 abstract class Device extends InventoryAsset
 {
+    protected static function normalizePciSlot(string $pci_slot): string
+    {
+        $pci_slot = strtolower(trim($pci_slot));
+        if (!preg_match('/^(?:[0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/D', $pci_slot)) {
+            return '';
+        }
+        return strlen($pci_slot) === 7 ? '0000:' . $pci_slot : $pci_slot;
+    }
+
     /**
      * Get existing entries from database
      *
@@ -279,20 +289,23 @@ abstract class Device extends InventoryAsset
      */
     protected function applyUsbInfoFromDevice(stdClass $val, stdClass $usb): bool
     {
+        $vendorid = strtolower((string) ($usb->vendorid ?? ''));
+        if ($vendorid === '') {
+            return false;
+        }
+
         $usbvendor = new USBVendor();
         $updated = false;
 
-        if (property_exists($usb, 'vendorid')) {
-            if ($usb_manufacturer = $usbvendor->getManufacturer($usb->vendorid)) {
-                $val->manufacturers_id = $usb_manufacturer;
-                $updated = true;
-            }
-            if (property_exists($usb, 'productid')) {
-                if ($usb_product = $usbvendor->getProductName($usb->vendorid, $usb->productid)) {
-                    $val->designation = $usb_product;
-                    $updated = true;
-                }
-            }
+        if ($usb_manufacturer = $usbvendor->getManufacturer($vendorid)) {
+            $val->manufacturers_id = $usb_manufacturer;
+            $updated = true;
+        }
+
+        $productid = strtolower((string) ($usb->productid ?? ''));
+        if ($productid !== '' && ($usb_product = $usbvendor->getProductName($vendorid, $productid))) {
+            $val->designation = $usb_product;
+            $updated = true;
         }
 
         return $updated;

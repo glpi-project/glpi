@@ -130,7 +130,7 @@ class GraphicCardTest extends AbstractInventoryAsset
         $asset->setExtraData(['controllers' => [
             (object) ['name' => 'Controller in a different slot', 'type' => $driver, 'pcislot' => '00:01.0'],
             (object) ['name' => 'Controller without a slot', 'type' => $driver],
-            (object) ['name' => 'Controller in the matching slot', 'pcislot' => '00:02.0'],
+            (object) ['name' => 'Controller in the matching slot', 'pcislot' => '0000:00:02.0'],
         ]]);
 
         $expected = ['Controller in the matching slot', 'Controller without a slot'];

@@ -37,6 +37,7 @@ namespace Glpi\Inventory\Asset;
 
 use Glpi\Inventory\Conf;
 use Item_DeviceGraphicCard;
+use stdClass;
 
 use function Safe\preg_match;
 
@@ -52,7 +53,7 @@ class GraphicCard extends Device
         ];
 
         foreach ($this->data as $k => &$val) {
-            /** @var \stdClass $val */
+            /** @var stdClass $val */
             if (property_exists($val, 'name')) {
                 foreach ($mapping as $origin => $dest) {
                     if (property_exists($val, $origin)) {
@@ -65,10 +66,12 @@ class GraphicCard extends Device
                 if (isset($this->extra_data['controllers'])) {
                     $found_controller = false;
                     $controllers = is_array($this->extra_data['controllers']) ? $this->extra_data['controllers'] : [$this->extra_data['controllers']];
+                    $val_slot = self::normalizePciSlot((string) ($val->pcislot ?? ''));
                     foreach ($controllers as $controller) {
-                        /** @var \stdClass $controller */
-                        if (!empty($controller->pcislot) && !empty($val->pcislot)) {
-                            if (strcasecmp($controller->pcislot, $val->pcislot) === 0) {
+                        /** @var stdClass $controller */
+                        $controller_slot = self::normalizePciSlot((string) ($controller->pcislot ?? ''));
+                        if ($controller_slot !== '' && $val_slot !== '') {
+                            if ($controller_slot === $val_slot) {
                                 $found_controller = $controller;
                                 break;
                             }
