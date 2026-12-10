@@ -34,6 +34,7 @@
  */
 
 use Glpi\DBAL\QuerySubQuery;
+use Glpi\Toolbox\Filesystem;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
@@ -289,12 +290,16 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 PREG_PATTERN_ORDER
                             )
                         ) {
+                            $image_path = $doc->fields['filepath'] !== null
+                                ? Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR)
+                                : null;
+
                             // Make sure file still exists
-                            if (!file_exists(GLPI_DOC_DIR . "/" . $doc->fields['filepath'])) {
+                            if ($image_path === null) {
                                 trigger_error('Failed to add document ' . $doc->fields['filepath'] . ' to mail: file not found', E_USER_WARNING);
                                 continue;
                             }
-                            $image_path = GLPI_DOC_DIR . "/" . $doc->fields['filepath'];
+
                             // Prefix with document ID, as several documents may share the same filename
                             $cid = $document_id . '-' . $doc->fields['filename'];
                             $mail->embedFromPath($image_path, $cid);
@@ -346,8 +351,12 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 continue;
                             }
 
+                            $image_path = $doc->fields['filepath'] !== null
+                                ? Filesystem::getPathIfInsideDirectory($doc->fields['filepath'], GLPI_DOC_DIR)
+                                : null;
+
                             // Make sure file still exists
-                            if (!file_exists(GLPI_DOC_DIR . "/" . $doc->fields['filepath'])) {
+                            if ($image_path === null) {
                                 trigger_error('Failed to add document ' . $doc->fields['filepath'] . ' to mail: file not found', E_USER_WARNING);
                                 continue;
                             }
@@ -369,14 +378,11 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 $custom_height = null;
                             }
 
-                            if ($custom_height === null && $custom_width === null) {
-                                // no custom size, use original file
-                                $image_path = GLPI_DOC_DIR . "/" . $doc->fields['filepath'];
-                            } else {
+                            if ($custom_height !== null || $custom_width !== null) {
                                 if ($custom_width === null || $custom_height === null) {
                                     // When either width or height is null, but the other is defined,
                                     // compute the missing dimension using a cross-multiplication.
-                                    $img_infos = getimagesize(GLPI_DOC_DIR . "/" . $doc->fields['filepath']);
+                                    $img_infos = getimagesize($image_path);
 
                                     if (!$img_infos) {
                                         // Failure to read image size, skip to avoid a divide by zero exception
@@ -399,11 +405,9 @@ class NotificationEventMailing extends NotificationEventAbstract
                                     }
                                 }
 
-                                if ($custom_width <= 0 || $custom_height <= 0) {
-                                    $image_path = GLPI_DOC_DIR . "/" . $doc->fields['filepath'];
-                                } else {
+                                if ($custom_width > 0 && $custom_height > 0) {
                                     $image_path = Document::getResizedImagePath(
-                                        GLPI_DOC_DIR . "/" . $doc->fields['filepath'],
+                                        $image_path,
                                         $custom_width,
                                         $custom_height
                                     );
@@ -565,8 +569,13 @@ class NotificationEventMailing extends NotificationEventAbstract
                 trigger_error(sprintf('Unable to load document %d.', $document_id), E_USER_WARNING);
                 continue;
             }
-            $path = GLPI_DOC_DIR . "/" . $document->fields['filepath'];
-            $mail->attachFromPath($path, $document->fields['filename']);
+            $path = $document->fields['filepath'] !== null
+                ? Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR)
+                : null;
+
+            if ($path !== null) {
+                $mail->attachFromPath($path, $document->fields['filename']);
+            }
         }
     }
 

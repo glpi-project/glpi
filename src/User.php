@@ -52,10 +52,10 @@ use Glpi\Locale\LanguageRegistry;
 use Glpi\Plugin\Hooks;
 use Glpi\Security\SessionTracker;
 use Glpi\Security\TOTPManager;
+use Glpi\Toolbox\Filesystem;
 use LDAP\Connection;
 use LDAP\Result;
 use Sabre\VObject\Component\VCard;
-use Safe\Exceptions\FilesystemException;
 
 use function Safe\fclose;
 use function Safe\fopen;
@@ -66,7 +66,6 @@ use function Safe\mkdir;
 use function Safe\preg_match;
 use function Safe\preg_match_all;
 use function Safe\preg_replace_callback;
-use function Safe\realpath;
 use function Safe\sha1_file;
 use function Safe\strtotime;
 use function Safe\unlink;
@@ -1218,11 +1217,8 @@ class User extends CommonDBTM implements TreeBrowseInterface
                 $newPicture = true;
             }
             if ($newPicture) {
-                if (!$fullpath = realpath(GLPI_TMP_DIR . "/" . $input["_picture"])) {
-                    return false;
-                }
-                if (!str_starts_with($fullpath, realpath(GLPI_TMP_DIR))) {
-                    trigger_error(sprintf('Invalid picture path `%s`', $input["_picture"]), E_USER_WARNING);
+                $fullpath = Filesystem::getPathIfInsideDirectory($input["_picture"], GLPI_TMP_DIR);
+                if ($fullpath === null) {
                     return false;
                 }
                 if (Document::isImage($fullpath)) {
@@ -2073,7 +2069,9 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     $file      = GLPI_PICTURE_DIR . "/{$sub}/{$filename}.jpg";
 
                     if (array_key_exists('picture', $this->fields)) {
-                        $oldfile = GLPI_PICTURE_DIR . "/" . $this->fields["picture"];
+                        $oldfile = $this->fields["picture"] !== null
+                            ? Filesystem::getPathIfInsideDirectory($this->fields["picture"], GLPI_PICTURE_DIR)
+                            : null;
                     } else {
                         $oldfile = null;
                     }
@@ -2081,7 +2079,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     // update picture if not exist or changed
                     if (
                         empty($this->fields["picture"])
-                        || !file_exists($oldfile)
+                        || $oldfile === null
                         || sha1_file($oldfile) !== sha1($img)
                     ) {
                         if (!is_dir(GLPI_PICTURE_DIR . "/$sub")) {
@@ -3124,10 +3122,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
                     case "email2":
                     case "email3":
                     case "email4":
-                        // Manage multivaluable fields
-                        if (!preg_match('/count/', $value)) {
-                            $this->fields["_emails"][] = $value;
-                        }
+                        $this->fields["_emails"][] = $value;
                         // Only get them once if duplicated
                         $this->fields["_emails"] = array_unique($this->fields["_emails"]);
                         break;
@@ -5262,13 +5257,8 @@ HTML;
         }
         asort($type_choices);
 
+        // Filled with the entities of the found items
         $entity_choices = [];
-        foreach ($this->getEntities() as $entity_id) {
-            if (Session::haveAccessToEntity($entity_id)) {
-                $entity_choices[$entity_id] = Dropdown::getDropdownName("glpi_entities", $entity_id);
-            }
-        }
-        asort($entity_choices);
 
         $state_choices = [];
         $state_iterator = $DB->request([
@@ -5345,7 +5335,6 @@ HTML;
 
         $array_filters_choices = [
             'type'     => $type_choices,
-            'entity'   => $entity_choices,
             'states'   => $state_choices,
         ];
 
@@ -5367,6 +5356,13 @@ HTML;
                             }
                         }
                         $filters[$f][] = (int) $v;
+                    }
+                } elseif ($f === 'entity') {
+                    foreach ((array) $value as $v) {
+                        // Recursive check, as items of a parent entity are visible when they are recursive
+                        if (is_numeric($v) && Session::haveAccessToEntity((int) $v, true)) {
+                            $filters['entity'][] = (int) $v;
+                        }
                     }
                 } elseif (isset($array_filters_choices[$f])) {
                     foreach ((array) $value as $v) {
@@ -5418,18 +5414,12 @@ HTML;
                     $item_criteria[$itemtable . '.' . $field_user] = $filters['users'];
                 }
 
-                foreach ($filters['entity'] as $entity_id) {
-                    if (!Session::haveAccessToEntity($entity_id)) {
-                        $filters['entity'] = array_filter(
-                            $filters['entity'],
-                            fn($value) => $value != $entity_id
-                        );
-                    }
+                // restrict to the entities of the viewer as the search engine does so that items
+                // of a user without any authorization (ex: a user who left) remain visible
+                $where = $criteria + $item::getSystemSQLCriteria();
+                if ($item->isEntityAssign()) {
+                    $where[] = getEntitiesRestrictCriteria($itemtable, '', '', $item->maybeRecursive());
                 }
-
-                $target_entities = count($filters['entity']) > 0 ? $filters['entity'] : $this->getEntities();
-
-                $where = ['entities_id' => $target_entities] + $criteria + $item::getSystemSQLCriteria();
                 if (count($item_criteria) > 0) {
                     $where[] = $item_criteria;
                 }
@@ -5473,6 +5463,15 @@ HTML;
                 $type_name = $item->getTypeName(1);
 
                 foreach ($item_iterator as $data) {
+                    $entity_id = (int) $data['entities_id'];
+                    if (!isset($entity_choices[$entity_id])) {
+                        $entity_choices[$entity_id] = Dropdown::getDropdownName('glpi_entities', $entity_id);
+                    }
+                    // Entity filter is applied here so that its choices list all the entities of the found items
+                    if (count($filters['entity']) > 0 && !in_array($entity_id, $filters['entity'], true)) {
+                        continue;
+                    }
+
                     $cansee   = $item->can($data["id"], READ);
                     $raw_name = $data[$item->getNameField()] ?? '';
                     $link     = $raw_name;
@@ -5503,7 +5502,7 @@ HTML;
                         'itemtype'      => $itemtype,
                         'id'            => $data["id"],
                         'type'          => $type_name,
-                        'entity'        => $entity_choices[$data["entities_id"]] ?? Dropdown::getDropdownName("glpi_entities", $data["entities_id"]),
+                        'entity'        => $entity_choices[$entity_id],
                         'name'          => $link,
                         'name_sort'     => $raw_name,
                         'serial'        => $data["serial"] ?? '',
@@ -5518,6 +5517,14 @@ HTML;
                 }
             }
         }
+
+        // Keep the selected entities in the choices even if other filters exclude their items
+        foreach ($filters['entity'] as $entity_id) {
+            if (!isset($entity_choices[$entity_id])) {
+                $entity_choices[$entity_id] = Dropdown::getDropdownName('glpi_entities', $entity_id);
+            }
+        }
+        asort($entity_choices);
 
         $sort_key = $sort === 'name' ? 'name_sort' : $sort;
         usort($entries, function ($a, $b) use ($sort_key, $order) {
@@ -6507,30 +6514,16 @@ HTML;
     public static function dropPictureFiles($picture)
     {
         if (!empty($picture)) {
-            try {
-                if (!$filepath = realpath(GLPI_PICTURE_DIR . "/$picture")) {
-                    return;
-                }
-            } catch (FilesystemException $e) {
-                return;
-            }
-            if (!str_starts_with($filepath, realpath(GLPI_PICTURE_DIR))) {
-                trigger_error(sprintf('Invalid picture path `%s`', $picture), E_USER_WARNING);
-            }
+            $filepath = Filesystem::getPathIfInsideDirectory($picture, GLPI_PICTURE_DIR);
             // unlink main file
-            if (file_exists($filepath)) {
+            if ($filepath !== null) {
                 @unlink($filepath);
             }
             // unlink Thumbnail
             $tmp = explode(".", $picture);
             if (count($tmp) == 2) {
-                if (!$thumbpath = realpath(GLPI_PICTURE_DIR . "/" . $tmp[0] . "_min." . $tmp[1])) {
-                    return;
-                }
-                if (!str_starts_with($thumbpath, realpath(GLPI_PICTURE_DIR))) {
-                    trigger_error(sprintf('Invalid picture path `%s`', $tmp[0] . "_min." . $tmp[1]), E_USER_WARNING);
-                }
-                if (file_exists($thumbpath)) {
+                $thumbpath = Filesystem::getPathIfInsideDirectory($tmp[0] . "_min." . $tmp[1], GLPI_PICTURE_DIR);
+                if ($thumbpath !== null) {
                     @unlink($thumbpath);
                 }
             }

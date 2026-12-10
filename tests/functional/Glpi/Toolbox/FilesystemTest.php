@@ -151,4 +151,60 @@ class FilesystemTest extends GLPITestCase
         $instance = new Filesystem();
         $this->assertSame($is_safe, $instance->isFilepathSafe($path, $restricted_directory));
     }
+
+
+    public static function getPathIfInsideDirectoryProvider(): iterable
+    {
+        // Unknown dir
+        yield [
+            'relative_path' => 'file.txt',
+            'directory'     => '/path/to/unkown/',
+            'result'        => null,
+        ];
+
+        // Unknown file
+        yield [
+            'relative_path' => 'file.txt',
+            'directory'     => GLPI_ROOT,
+            'result'        => null,
+        ];
+
+        // Outside the directory
+        yield [
+            'relative_path' => '../composer.json',
+            'directory'     => GLPI_ROOT . '/tests',
+            'result'        => null,
+        ];
+        yield [
+            'relative_path' => './../composer.json',
+            'directory'     => GLPI_ROOT . '/tests',
+            'result'        => null,
+        ];
+
+        // Inside the directory
+        yield [
+            'relative_path' => 'config_db.php',
+            'directory'     => GLPI_CONFIG_DIR,
+            'result'        => GLPI_CONFIG_DIR . '/config_db.php',
+        ];
+        yield [
+            'relative_path' => './config_db.php',
+            'directory'     => GLPI_CONFIG_DIR,
+            'result'        => GLPI_CONFIG_DIR . '/config_db.php',
+        ];
+        yield [
+            'relative_path' => '../config/config_db.php',
+            'directory'     => GLPI_CONFIG_DIR,
+            'result'        => GLPI_CONFIG_DIR . '/config_db.php',
+        ];
+    }
+
+    #[DataProvider('getPathIfInsideDirectoryProvider')]
+    public function testGetPathIfInsideDirectory(string $relative_path, string $directory, ?string $result): void
+    {
+        $this->assertEquals(
+            $result,
+            Filesystem::getPathIfInsideDirectory($relative_path, $directory)
+        );
+    }
 }
