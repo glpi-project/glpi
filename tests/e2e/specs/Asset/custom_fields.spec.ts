@@ -32,6 +32,7 @@
 
 import { test, expect } from '../../fixtures/glpi_fixture';
 import { AssetDefinitionPage } from '../../pages/AssetDefinitionPage';
+import { AssetPage } from '../../pages/AssetPage';
 import { Profiles } from '../../utils/Profiles';
 
 const ALLSTANDARDRIGHT = 31;
@@ -179,17 +180,14 @@ test('Mandatory multiple dropdown field without value', async ({ page, profile, 
     const page_errors: string[] = [];
     page.on('pageerror', (error) => page_errors.push(error.message));
 
-    await page.goto(`/front/asset/asset.form.php?class=${system_name}`);
-    const select = page.getByLabel('Mandatory multiple dropdown');
-    await expect(select).toBeAttached();
-    // Skip native validation, like ITIL forms do, to rely only on the mandatory dropdown check
-    await select.evaluate((element: HTMLSelectElement) => element.form!.noValidate = true);
-    await page.getByRole('button', { name: 'Add' }).click();
+    const asset_page = new AssetPage(page);
+    await asset_page.gotoCreationForm(system_name);
+    const field = asset_page.getFieldByLabel('Mandatory multiple dropdown');
+    await expect(field).toBeAttached();
+    await asset_page.doSubmitWithoutNativeValidation();
 
     // The empty select has no option: the submit must be blocked with the mandatory message, without JS error
-    await expect.poll(
-        () => select.evaluate((element: HTMLSelectElement) => element.validationMessage)
-    ).toBe('This field is mandatory');
+    await expect.poll(() => asset_page.getValidationMessage(field)).toBe('This field is mandatory');
     expect(page_errors).toEqual([]);
-    await expect(page).toHaveURL(/\/front\/asset\/asset\.form\.php\?class=/);
+    await expect(page).not.toHaveURL(/[?&]id=/);
 });
