@@ -153,11 +153,15 @@ TWIG, $twig_params);
                 ),
             ];
         } else {
+            // Expand the JSON array of linked IDs into rows, to join the linked items on their primary key.
+            // A `JSON_CONTAINS()` condition cannot use any index and requires to compare every pair of items.
+            $opt['joinparams']['json_table'] = [
+                'field' => 'custom_fields',
+                'path'  => '$."' . $this->custom_field->fields['id'] . '"[*]',
+            ];
             $opt['joinparams']['condition'] = [
-                QueryFunction::jsonContains(
-                    'REFTABLE.custom_fields',
-                    'NEWTABLE.id',
-                    '$."' . $this->custom_field->fields['id'] . '"'
+                new QueryExpression(
+                    'NEWTABLE.' . $DB::quoteName('id') . ' = JSONTABLE.' . $DB::quoteName('id')
                 ),
             ];
             $opt['forcegroupby'] = true;
