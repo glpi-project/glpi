@@ -37,6 +37,8 @@ namespace functional\Glpi\Search\Output;
 use Glpi\Search\Output\Csv;
 use Glpi\Search\Output\Xlsx;
 use Glpi\Tests\GLPITestCase;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use Ticket;
 
 class SpreadsheetTest extends GLPITestCase
 {
@@ -46,11 +48,11 @@ class SpreadsheetTest extends GLPITestCase
         ob_start();
         try {
             $xlsx->displayData([
-                'itemtype' => \Ticket::class,
+                'itemtype' => Ticket::class,
                 'search'   => ['as_map' => 0, 'criteria' => []],
                 'data'     => [
                     'totalcount' => 1,
-                    'cols' => [['itemtype' => \Ticket::class, 'id' => 1, 'name' => 'Label']],
+                    'cols' => [['itemtype' => Ticket::class, 'id' => 1, 'name' => 'Label']],
                     'rows' => [['Ticket_1' => ['displayname' => '=1+1']]],
                 ],
             ]);
@@ -59,7 +61,7 @@ class SpreadsheetTest extends GLPITestCase
         }
 
         $cell = $xlsx->getSpreasheet()->getActiveSheet()->getCell('A2');
-        $this->assertSame(\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING, $cell->getDataType());
+        $this->assertSame(DataType::TYPE_STRING, $cell->getDataType());
         $this->assertSame('=1+1', $cell->getValue());
     }
 
