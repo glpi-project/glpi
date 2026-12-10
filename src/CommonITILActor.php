@@ -185,8 +185,7 @@ abstract class CommonITILActor extends CommonDBRelation
             return false;
         }
 
-        return $itil->canAssign()
-            || ($users_id !== null && $users_id === Session::getLoginUserID() && $itil->canAssignToMe());
+        return $itil->canAssignActor($users_id);
     }
 
     /**
