@@ -1440,9 +1440,11 @@ TWIG, $twig_params);
         // (e.g. `base-de` is indexed as `base` and `de`).
         // Outside of a quoted phrase, the resulting words are wrapped in double quotes to only match them as a phrase
         // (e.g. `base-de` becomes `"base de"`, instead of `base* de*` that would match any word starting with `de`).
-        // When the term ends the search, its last word may still be being typed: all the words are required,
-        // and the last one is searched as a prefix, as wildcards are not supported inside a phrase
-        // (e.g. `docker-c` becomes `(+docker +c*)` to match `docker-compose`).
+        // When the term ends the search, its last word may still be being typed. As wildcards are not supported inside a phrase,
+        // the term also matches when its last word is a prefix that follows the other words, required as a phrase.
+        // The whole phrase is kept, as a stopword is never indexed and only matches inside a phrase
+        // (e.g. `docker-c` becomes `("docker c" (+"docker" +c*))` to match `docker-compose`,
+        // `answer-for` becomes `("answer for" (+"answer" +for*))` and `answer-for-know` becomes `("answer for know" (+"answer for" +know*))`).
         // This group is set aside until the end, so that the cleanup of the user parenthesis does not remove its own.
         $inner_symbols = "[^{$word_chars}()\"* ]+";
         $parts = preg_split('/("[^"]*")/u', $search, -1, PREG_SPLIT_DELIM_CAPTURE);
@@ -1459,7 +1461,7 @@ TWIG, $twig_params);
                         [$term, $offset] = $matches[0];
                         $words = preg_replace("/{$inner_symbols}/u", ' ', rtrim($term, '*'));
                         if ($i === $last_part_index && $offset + strlen($term) === strlen($part)) {
-                            $prefix_group = '(+' . str_replace(' ', ' +', $words) . '*)';
+                            $prefix_group = '("' . $words . '" ' . preg_replace('/^(.*) (\S+)$/u', '(+"$1" +$2*)', $words) . ')';
                             return '';
                         }
                         return '"' . $words . '"';
