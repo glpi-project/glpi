@@ -307,6 +307,27 @@
         }
     }
 
+    // Followup giving the reason of the refusal of a solution
+    &.ITILFollowup .timeline-content.refused {
+        border-inline-start: 1em rgb(226, 80, 80) solid;
+    }
+
+    // A solution waiting for an approval: a label (not a low contrast badge) names its state
+    .solution-waiting-label i {
+        color: rgb(190, 108, 0);
+
+        html[data-glpi-theme-dark="1"] & {
+            color: rgb(255, 172, 51);
+        }
+    }
+
+    // Answer to a solution, in its card: Refuse, then Approve, at the end
+    .solution-approval .validation-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+    }
+
     &.Document_Item {
         .timeline-content {
             border: 0;
