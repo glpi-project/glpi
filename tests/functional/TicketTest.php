@@ -6127,30 +6127,31 @@ HTML,
         $tickets_id = $ticket->add([
             'name' => 'testRemoveAssignWithoutUpdateRight',
             'content' => 'testRemoveAssignWithoutUpdateRight',
+            'entities_id' => $this->getTestRootEntity(true),
             '_skip_auto_assign' => true,
             '_actors' => [
                 'requester' => [
                     [
-                        'itemtype'  => 'User',
-                        'items_id'  => getItemByTypeName('User', 'post-only', true),
+                        'itemtype'  => User::class,
+                        'items_id'  => getItemByTypeName(User::class, 'post-only', true),
                         'use_notification' => 0,
                         'alternative_email' => '',
                     ],
                 ],
                 'assign' => [
                     [
-                        'itemtype'  => 'User',
-                        'items_id'  => getItemByTypeName('User', 'tech', true),
+                        'itemtype'  => User::class,
+                        'items_id'  => getItemByTypeName(User::class, 'tech', true),
                         'use_notification' => 0,
                         'alternative_email' => '',
                     ],
                     [
-                        'itemtype'  => 'Group',
-                        'items_id'  => getItemByTypeName('Group', '_test_group_1', true),
+                        'itemtype'  => Group::class,
+                        'items_id'  => getItemByTypeName(Group::class, '_test_group_1', true),
                     ],
                     [
-                        'itemtype'  => 'Supplier',
-                        'items_id'  => getItemByTypeName('Supplier', '_suplier01_name', true),
+                        'itemtype'  => Supplier::class,
+                        'items_id'  => getItemByTypeName(Supplier::class, '_suplier01_name', true),
                         'use_notification' => 0,
                         'alternative_email' => '',
                     ],
@@ -6164,7 +6165,7 @@ HTML,
         $this->assertEquals(1, $ticket->countGroups(CommonITILActor::ASSIGN));
         $this->assertEquals(1, $ticket->countSuppliers(CommonITILActor::ASSIGN));
 
-        $this->changeTechRight(Ticket::ASSIGN | Ticket::READALL);
+        $this->changeTechRights(['ticket' => Ticket::ASSIGN | Ticket::READALL]);
         $this->assertFalse($ticket->canUpdateItem());
         $this->assertTrue((bool) $ticket->canAssign());
         $this->assertTrue($ticket->update([
@@ -6172,8 +6173,8 @@ HTML,
             '_actors' => [
                 'assign' => [
                     [
-                        'itemtype'  => 'User',
-                        'items_id'  => getItemByTypeName('User', 'glpi', true),
+                        'itemtype'  => User::class,
+                        'items_id'  => getItemByTypeName(User::class, 'glpi', true),
                         'use_notification' => 0,
                         'alternative_email' => '',
                     ],
@@ -6183,7 +6184,7 @@ HTML,
         $ticket->loadActors();
         // Verify new assignee was added and previous assignees were removed
         $this->assertEquals(1, $ticket->countUsers(CommonITILActor::ASSIGN));
-        $this->assertTrue($ticket->isUser(CommonITILActor::ASSIGN, getItemByTypeName('User', 'glpi', true)));
+        $this->assertTrue($ticket->isUser(CommonITILActor::ASSIGN, getItemByTypeName(User::class, 'glpi', true)));
         $this->assertEquals(0, $ticket->countGroups(CommonITILActor::ASSIGN));
         $this->assertEquals(0, $ticket->countSuppliers(CommonITILActor::ASSIGN));
     }
