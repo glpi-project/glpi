@@ -48,6 +48,7 @@ use Glpi\System\Requirement\DbConfiguration;
 use GLPIKey;
 use LogicException;
 use mysqli;
+use mysqli_driver;
 use Symfony\Component\Console\Exception\RuntimeException;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
@@ -233,6 +234,8 @@ class InstallCommand extends AbstractConfigureCommand implements ConfigurationCo
             return self::ERROR_CANNOT_CREATE_ENCRYPTION_KEY_FILE;
         }
 
+        // Native `mysqli` calls below are checked through their return values.
+        $previous_report_mode = (new mysqli_driver())->report_mode;
         mysqli_report(MYSQLI_REPORT_OFF);
         $mysqli = new mysqli();
         // `ssl_set()` alone only enables SSL when at least one of its parameters is set,
@@ -323,6 +326,9 @@ class InstallCommand extends AbstractConfigureCommand implements ConfigurationCo
             );
             return self::ERROR_DB_ALREADY_CONTAINS_TABLES;
         }
+
+        // Doctrine DBAL detects errors through `mysqli_sql_exception`, the reporting mode must be restored.
+        mysqli_report($previous_report_mode);
 
         $output->writeln(
             '<comment>' . __('Initializing database tables and default data...') . '</comment>',
