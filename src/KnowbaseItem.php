@@ -1472,7 +1472,7 @@ TWIG, $twig_params);
             }
         }
         // Operators and symbols that precede the set aside group belong to it, only its first operator is kept
-        // (e.g. `-(docker-c` or `-[docker-c` becomes `-(+docker +c*)`).
+        // (e.g. `-(docker-c` or `-[docker-c` becomes `-("docker c" (+"docker" +c*))`).
         // They are searched in the last unquoted part only, to keep the closing quote of a phrase,
         // and a closing parenthesis is excluded, as it ends a user group.
         $last_part = $parts[$last_part_index];
