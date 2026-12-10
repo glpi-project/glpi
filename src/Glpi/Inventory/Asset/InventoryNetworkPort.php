@@ -125,16 +125,13 @@ trait InventoryNetworkPort
             return;
         }
 
-        $itemtype ??= $this->item::class;
-        $items_id ??= $this->item->getID();
-        $this->port_itemtype = $itemtype;
-        $this->port_items_id = $items_id;
-
+        $this->port_itemtype = $itemtype ?? $this->item::class;
+        $this->port_items_id = $items_id ?? $this->item->fields['id'];
         if (!$this->isMainPartial()) {
             $this->cleanUnmanageds();
         }
 
-        $this->handleDeletesManagementPorts($itemtype, $items_id);
+        $this->handleDeletesManagementPorts();
         $this->handleIpNetworks();
         $this->handleUpdates();
         $this->handleCreates();
@@ -768,8 +765,14 @@ trait InventoryNetworkPort
      *
      * @return void
      */
-    protected function handleDeletesManagementPorts(string $itemtype, int $items_id): void
+    protected function handleDeletesManagementPorts(?string $itemtype = null, ?int $items_id = null): void
     {
+        $itemtype ??= $this->port_itemtype ?? null;
+        $items_id ??= $this->port_items_id ?? null;
+        if ($itemtype === null || $items_id === null) {
+            return;
+        }
+
         if (method_exists($this, 'getManagementPorts')) {
             if (empty($this->getManagementPorts())) {
                 //remove all port management ports
