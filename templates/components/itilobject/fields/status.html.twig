@@ -36,8 +36,7 @@
    {% set field_options = field_options|merge({'readonly': true}) %}
 {% endif %}
 
-{# status is also saved for users allowed to assign (see prepareInputForUpdate()) #}
-{% if canupdate or canassign or canassigntome|default(false) %}
+{% if canupdate %}
    {% set status_field %}
       {{ item.dropdownStatus({
          'value': item.input['status']|default(item.fields['status']),

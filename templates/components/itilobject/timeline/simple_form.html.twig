@@ -55,6 +55,7 @@
             recipient,
             __('By'),
             field_options|merge({
+                disabled: not canupdate,
                 maxlength: 255,
                 entity: item.fields['entities_id'],
                 right: 'all',

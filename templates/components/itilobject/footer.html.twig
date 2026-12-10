@@ -176,7 +176,7 @@
                      </button>
                   {% endif %}
 
-                   {% if canupdate %}
+                   {% if canupdate or (can_requester and get_current_interface() == 'central') %}
                        {{ include('components/form/single-action.html.twig', {
                            'onlyicon': true
                        }) }}

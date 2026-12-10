@@ -8273,11 +8273,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
      */
     public static function showEditDescriptionForm(CommonITILObject $item)
     {
-        $can_requester = $item->canRequesterUpdateItem();
+        // without UPDATE right, only initial fields are saved (see prepareInputForUpdate())
         TemplateRenderer::getInstance()->display('components/itilobject/timeline/simple_form.html.twig', [
             'item'          => $item,
-            'canupdate'     => (Session::getCurrentInterface() == "central" && $item->canUpdateItem()),
-            'can_requester' => $can_requester,
+            'canupdate'     => Session::getCurrentInterface() == "central"
+                && Session::haveRight($item::$rightname, UPDATE)
+                && $item->canUpdateItem(),
+            'can_requester' => $item->canUpdateItem(),
         ]);
     }
 

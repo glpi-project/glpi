@@ -1756,6 +1756,13 @@ class TicketTest extends DbTestCase
         // initial fields still editable by the requester
         $this->assertNull($crawler->filter('#itil-data select[name=urgency]')->attr('disabled'));
         $this->assertCount(1, $crawler->filter('.edit-timeline-item'));
+        $this->assertCount(1, $crawler->filter('#single-action'));
+
+        ob_start();
+        Ticket::showEditDescriptionForm($ticket);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame($readonly, $crawler->filter('select[name=users_id_recipient]')->attr('disabled') !== null);
+        $this->assertNull($crawler->filter('input[name=name]')->attr('disabled'));
     }
 
     public function testShowFormFromItemUsesItemEntity(): void
