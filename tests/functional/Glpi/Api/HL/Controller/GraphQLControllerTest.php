@@ -510,4 +510,34 @@ class GraphQLControllerTest extends HLAPITestCase
                 });
         });
     }
+
+    public function testInlineObjectStatusOnITILObject(): void
+    {
+        $this->login();
+        $ticket = new \Ticket();
+        $this->assertGreaterThan(0, $tickets_id = $ticket->add([
+            'name' => __FUNCTION__,
+            'content' => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            'status' => \CommonITILObject::INCOMING,
+        ]));
+
+        $this->graphql->call("query { Ticket(id: $tickets_id) { id status { id } } }", function ($call) {
+            $call->response
+                ->isOK()
+                ->data('Ticket', function ($tickets) {
+                    $this->assertCount(1, $tickets);
+                    $this->assertEquals(\CommonITILObject::INCOMING, $tickets[0]['status']['id']);
+                });
+        });
+
+        $this->graphql->call("query { Ticket(id: $tickets_id) { id status { id name } } }", function ($call) {
+            $call->response
+                ->isOK()
+                ->data('Ticket', function ($tickets) {
+                    $this->assertEquals(\CommonITILObject::INCOMING, $tickets[0]['status']['id']);
+                    $this->assertEquals(\Ticket::getStatus(\CommonITILObject::INCOMING), $tickets[0]['status']['name']);
+                });
+        });
+    }
 }

@@ -127,6 +127,21 @@ class DefaultResolvers
         $fields_requested = array_keys($info->getFieldSelection(1));
         $field_name = $info->fieldName;
         $id = $source[$field_name . chr(0x1F) . 'id'] ?? null;
+
+        // Inline objects (no full schema, itemtype or table) cannot be loaded separately. Build them from the parent's row.
+        $inline_parent_schema = $source !== null ? $this->getSchemaForObjectName($info->parentType->name) : null;
+        $inline_property = $inline_parent_schema['properties'][$field_name] ?? null;
+        if (
+            is_array($inline_property)
+            && ($inline_property['type'] ?? null) === 'object'
+            && !array_key_exists('x-full-schema', $inline_property)
+            && !array_key_exists('x-itemtype', $inline_property)
+            && !array_key_exists('x-table', $inline_property)
+            && is_numeric($id)
+        ) {
+            return $this->resolveInlineObject($source, $field_name, $inline_property);
+        }
+
         if (!is_numeric($id)) {
             //See State Visibilities for example why this can happen
             $parent_schema = $this->getSchemaForObjectName($info->parentType->name);
@@ -178,6 +193,33 @@ class DefaultResolvers
             Profiler::getInstance()->stop('GraphQL2::resolveObjectField::deferred::' . $schema_name);
             return $r;
         });
+    }
+
+    /**
+     * Build an inline object (an object property not backed by its own schema) from the flattened parent row.
+     * Mapped sub-properties are computed from their source value.
+     * @param array<string, mixed> $source
+     * @param string $field_name
+     * @param array<string, mixed> $property
+     * @return array<string, mixed>
+     */
+    private function resolveInlineObject(array $source, string $field_name, array $property): array
+    {
+        $prefix = $field_name . chr(0x1F);
+        $values = [];
+        foreach ($source as $key => $value) {
+            if (str_starts_with((string) $key, $prefix)) {
+                $values[substr((string) $key, strlen($prefix))] = $value;
+            }
+        }
+        foreach ($property['properties'] ?? [] as $sub_name => $sub_schema) {
+            if (isset($sub_schema['x-mapper'], $sub_schema['x-mapped-from'])) {
+                $from = str_replace('.', chr(0x1F), $sub_schema['x-mapped-from']);
+                $from_value = $source[$from] ?? null;
+                $values[$sub_name] = $from_value === null ? null : $sub_schema['x-mapper']($from_value);
+            }
+        }
+        return $values;
     }
 
     /**
