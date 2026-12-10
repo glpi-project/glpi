@@ -106,18 +106,6 @@
 
         &.timeline-meta-right {
             flex-direction: row-reverse;
-
-            // Reversed line: the separator of the last update is on the other side
-            .timeline-meta-update {
-                &::before {
-                    content: none;
-                }
-
-                &::after {
-                    content: "·";
-                    margin-inline-start: 0.25em;
-                }
-            }
         }
 
         .timeline-author {
@@ -131,32 +119,6 @@
                 display: none;
             }
         }
-
-        .timeline-time {
-            color: var(--tblr-secondary);
-        }
-
-        // Last update of the description, as plain text next to the creation time
-        .timeline-meta-update {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.25em;
-            color: var(--tblr-secondary);
-
-            &::before {
-                content: "·";
-                margin-inline-end: 0.25em;
-            }
-
-
-            i {
-                display: none;
-            }
-
-            a {
-                color: inherit;
-            }
-        }
     }
 
     .user-part .avatar {
@@ -164,6 +126,33 @@
         height: 34px;
         border-radius: 50% !important; // Override `.rounded` utility class
         font-size: 0.75rem;
+    }
+
+    // Entry following another entry of the same author (see updateTimelineGroups()): it sticks to the
+    // previous one, the avatar keeps its room and the author is only given to screen readers
+    &.timeline-grouped {
+        margin-block-start: -0.5rem;
+
+        .user-part > * {
+            visibility: hidden;
+        }
+
+        // As the .visually-hidden utility class
+        .timeline-meta {
+            position: absolute !important;
+            width: 1px !important;
+            height: 1px !important;
+            padding: 0 !important;
+            margin: -1px !important;
+            overflow: hidden !important;
+            clip-path: inset(50%) !important;
+            white-space: nowrap !important;
+            border: 0 !important;
+        }
+
+        .todo-list-state {
+            margin-top: 0.5rem;
+        }
     }
 
     .todo-list-state {
@@ -373,10 +362,11 @@
     }
 
     &.Document_Item {
+        // A light card, as the other entries
         .timeline-content {
-            border: 0;
+            border: var(--tblr-border-width) solid var(--tblr-border-color);
             box-shadow: none;
-            background-color: transparent;
+            background-color: var(--tblr-bg-surface);
         }
 
         &#new-Document_Item-block {
@@ -402,6 +392,45 @@
             @include tabler-badge-fix;
 
             display: inline-block;
+        }
+
+        // Date of the entry (see entry_date in timeline.html.twig), at the end of the line
+        .timeline-date {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25em;
+            margin-inline-start: auto;
+            padding-inline-start: 0.75rem;
+            font-size: 0.75rem;
+            color: var(--tblr-secondary);
+            white-space: nowrap;
+
+            a {
+                color: inherit;
+            }
+
+            .timeline-date-edited {
+                cursor: help;
+            }
+        }
+    }
+
+    // Alone in its line after the text: moved up on the last line of the text, which keeps its room
+    .rich_text_container + .timeline-badges:has(> .timeline-date):not(:has(> :not(.timeline-date))) {
+        margin-block-start: -1lh;
+    }
+
+    // Room kept at the end of the last line of the text for the date moved up on it,
+    // as an invisible copy of its label (see entry_date_room in timeline.html.twig)
+    .rich_text_container:has(+ .timeline-badges > .timeline-date:only-child) {
+        > :last-child::after,
+        &:not(:has(> *))::after {
+            content: var(--timeline-date-text, "");
+            display: inline-block;
+            padding-inline-start: 0.75rem;
+            font-size: 0.75rem;
+            white-space: nowrap;
+            visibility: hidden;
         }
     }
 

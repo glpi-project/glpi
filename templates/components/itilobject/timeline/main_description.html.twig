@@ -35,6 +35,7 @@
 
 <div class="timeline-item mb-3 ITILContent"
      data-itemtype="{{ item.getType() }}" data-items-id="{{ item.fields['id'] }}"
+     data-timeline-author="{{ users_id ? ((anonym_user ?? false) ? 'anonymous' : users_id) : '' }}"
      data-testid="timeline-ITILContent">
    <div class="row">
       <div class="col-auto d-flex flex-column user-part">
@@ -44,23 +45,13 @@
       </div>
       <div class="col-12 col-sm d-flex flex-column content-part">
          {% import 'components/itilobject/timeline/timeline.html.twig' as timeline_macros %}
-         {# The last update is displayed next to the creation time, above the card #}
-         {% set last_update %}
-            {{ include('components/itilobject/timeline/timeline_item_header_badges.html.twig', {
-               'users_id': users_id,
-               'date_creation': item.fields['date_creation'],
-               'date_mod': item.fields['date_mod'],
-               'users_id_editor': item.fields['users_id_lastupdater'],
-               'anonym_user': anonym_user ?? false,
-               'show_creation': false,
-               'last_update_class': 'timeline-meta-update',
-            }, with_context = false) }}
-         {% endset %}
-         {{ timeline_macros.meta(users_id, null, anonym_user ?? false, item.fields['date'], get_class(item) ~ '_' ~ item.getID(), false, null, last_update) }}
+         {{ timeline_macros.meta(users_id, null, anonym_user ?? false, false) }}
          {# Actions added by plugins on the description: its entry is the item itself #}
          {% set plugin_actions = item.getTimelineItemPluginActions({'type': item.getType(), 'item': item.fields}, item) %}
          {% import 'components/itilobject/timeline/timeline_item_plugin_actions.html.twig' as plugin_actions_macros %}
-         <div class="timeline-content left card">
+         {# The date of the description (editable) and its last update, compared to its creation as before #}
+         <div class="timeline-content left card"
+              style="{{ timeline_macros.entry_date_room(item.fields['date'], item.fields['date_creation'] != item.fields['date_mod'] ? item.fields['date_mod'] : item.fields['date'], item.fields['users_id_lastupdater']) }}">
             <div class="card-body px-1 px-xxl-3">
                <div class="d-flex timeline-header">
                   <div class="d-flex creator">
@@ -118,6 +109,14 @@
                         }) }}
                      </div>
                   {% endif %}
+                  <div class="timeline-badges">
+                     {{ timeline_macros.entry_date(
+                        item.fields['date'],
+                        get_class(item) ~ '_' ~ item.getID(),
+                        item.fields['date_creation'] != item.fields['date_mod'] ? item.fields['date_mod'] : item.fields['date'],
+                        item.fields['users_id_lastupdater']
+                     ) }}
+                  </div>
                </div>
                <div class="edit-content collapse">
                   <div class="ajax-content"></div>
