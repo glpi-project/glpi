@@ -780,6 +780,16 @@ TWIG;
             );
         }
 
+        if (is_array($value) && array_is_list($value)) {
+            $ids = [];
+            foreach ($value as $entry) {
+                if (is_array($entry)) {
+                    array_push($ids, ...array_values((array) ($entry['items_ids'] ?? $entry['items_id'] ?? [])));
+                }
+            }
+            $value = ['items_ids' => $ids];
+        }
+
         // Get the default value config
         $config = $this->getDefaultValueConfig($value);
         if (!($config instanceof QuestionTypeItemDefaultValueConfig)) {

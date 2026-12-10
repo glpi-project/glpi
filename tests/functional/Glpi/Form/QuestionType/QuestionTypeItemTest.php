@@ -351,6 +351,7 @@ final class QuestionTypeItemTest extends DbTestCase
         $builder = new FormBuilder();
         $builder->addQuestion(
             name: 'Asset',
+            is_mandatory: true,
             type: QuestionTypeItem::class,
             extra_data: \Safe\json_encode((new QuestionTypeItemExtraDataConfig(itemtype: Computer::class))->jsonSerialize()),
         );
