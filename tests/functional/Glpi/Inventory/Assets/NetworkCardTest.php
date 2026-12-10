@@ -293,6 +293,83 @@ class NetworkCardTest extends AbstractInventoryAsset
         $this->assertSame([], $asset->getIgnored('usbdevices'));
     }
 
+    public function testRejectedInterfaceDoesNotReserveSharedMac(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $mac = '3c:0a:f3:8b:09:b8';
+        $asset = new NetworkCard($computer, [
+            (object) [
+                'description' => 'LoadBalance',
+                'macaddr' => $mac,
+                'virtualdev' => true,
+            ],
+            (object) [
+                'description' => 'Bluetooth Network Connection',
+                'macaddr' => $mac,
+                'model' => 'Realtek Bluetooth Adapter',
+                'manufacturer' => 'Realtek Semiconductor Corp.',
+            ],
+            (object) [
+                'description' => 'Other Bluetooth Network Connection',
+                'macaddr' => $mac,
+                'model' => 'Intel Wireless Bluetooth',
+                'manufacturer' => 'Intel Corporation',
+            ],
+        ]);
+        $asset->setExtraData([
+            'controllers' => [(object) ['type' => 'Unrelated adapter']],
+            'usbdevices' => [
+                (object) ['name' => 'Realtek Bluetooth Adapter', 'manufacturer' => 'Realtek Semiconductor Corp.'],
+                (object) ['name' => 'Intel Wireless Bluetooth', 'manufacturer' => 'Intel Corporation'],
+            ],
+        ]);
+        $conf = new Conf();
+        $this->login();
+        $this->assertTrue($conf->saveConf(['component_networkcardvirtual' => 1]));
+        $this->logOut();
+        $asset->checkConf($conf);
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame('Realtek Bluetooth Adapter', $cards[1]->designation);
+        $this->assertSame(['Realtek Bluetooth Adapter' => 'Realtek Bluetooth Adapter'], $asset->getIgnored('usbdevices'));
+        $this->assertSame(
+            ['LoadBalance', 'Bluetooth Network Connection', 'Other Bluetooth Network Connection'],
+            array_column($asset->getNetworkPorts(), 'name')
+        );
+    }
+
+    public static function conflictingControllerVendorProvider(): iterable
+    {
+        yield 'separate vendor ID' => [['vendorid' => '14E4']];
+        yield 'combined PCI ID' => [['pciid' => '14E4:165F']];
+    }
+
+    #[DataProvider('conflictingControllerVendorProvider')]
+    public function testLegacyControllerMatchRejectsConflictingVendor(array $conflicting_ids): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $asset = new NetworkCard($computer, [(object) [
+            'description' => 'Shared driver',
+            'macaddr' => '18:db:f2:29:99:36',
+            'pciid' => '8086:156F',
+        ]]);
+        $asset->setExtraData([
+            'controllers' => [
+                (object) (['name' => 'Other vendor adapter', 'type' => 'Shared driver'] + $conflicting_ids),
+                (object) ['name' => 'Matching vendor adapter', 'type' => 'Shared driver', 'vendorid' => '8086'],
+            ],
+        ]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame('Intel Corporation', $cards[0]->manufacturers_id);
+        $this->assertSame('Matching vendor adapter', $cards[0]->designation);
+    }
+
     public function testMatchedControllerWithoutProductIdProvidesCardDesignation(): void
     {
         $computer = getItemByTypeName('Computer', '_test_pc01');

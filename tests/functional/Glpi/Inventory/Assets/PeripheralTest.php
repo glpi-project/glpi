@@ -1324,7 +1324,14 @@ class PeripheralTest extends AbstractInventoryAsset
         $this->assertCount(1, $peripherals);
     }
 
-    public function testInventoryIgnoredUsbDevice()
+    public static function ignoredUsbDeviceNameProvider(): iterable
+    {
+        yield 'text name' => ['Realtek Bluetooth Adapter'];
+        yield 'numeric name' => ['1234'];
+    }
+
+    #[DataProvider('ignoredUsbDeviceNameProvider')]
+    public function testInventoryIgnoredUsbDevice(string $usb_name): void
     {
         $usb_vendor = new \USBVendor();
         $this->assertGreaterThan(0, $usb_vendor->add([
@@ -1337,18 +1344,24 @@ class PeripheralTest extends AbstractInventoryAsset
 <REQUEST>
   <CONTENT>
     <USBDEVICES>
-      <CAPTION>Realtek Bluetooth Adapter</CAPTION>
+      <CAPTION>{$usb_name}</CAPTION>
       <MANUFACTURER>Realtek Semiconductor Corp.</MANUFACTURER>
-      <NAME>Realtek Bluetooth Adapter</NAME>
+      <NAME>{$usb_name}</NAME>
       <PRODUCTID>C829</PRODUCTID>
       <SERIAL>00E04C000001</SERIAL>
       <VENDORID>0BDA</VENDORID>
+    </USBDEVICES>
+    <USBDEVICES>
+      <NAME>0</NAME>
+      <PRODUCTID>C077</PRODUCTID>
+      <SERIAL>LOGITECH-001</SERIAL>
+      <VENDORID>046D</VENDORID>
     </USBDEVICES>
     <NETWORKS>
       <DESCRIPTION>Bluetooth Device (Personal Area Network)</DESCRIPTION>
       <MACADDR>3C:0A:F3:8B:09:B8</MACADDR>
       <MANUFACTURER>Realtek Semiconductor Corp.</MANUFACTURER>
-      <MODEL>Realtek Bluetooth Adapter</MODEL>
+      <MODEL>{$usb_name}</MODEL>
       <PNPDEVICEID>BTH\\MS_BTHPAN\\6&amp;1aac2cac&amp;0&amp;2</PNPDEVICEID>
       <SPEED>3</SPEED>
       <STATUS>Down</STATUS>
@@ -1378,13 +1391,16 @@ class PeripheralTest extends AbstractInventoryAsset
         $this->assertTrue($device_network_card->getFromDB(current($cards)['devicenetworkcards_id']));
         $this->assertSame('Resolved USB Bluetooth product', $device_network_card->fields['designation']);
 
-        // Check that the USB device was NOT imported as a Peripheral
+        // Only the unrelated USB device is imported as a peripheral.
         $item_peripheral = new Asset_PeripheralAsset();
         $peripherals = $item_peripheral->find([
             'itemtype_asset'    => 'Computer',
             'items_id_asset'    => $computers_id,
             'itemtype_peripheral' => 'Peripheral',
         ]);
-        $this->assertCount(0, $peripherals);
+        $this->assertCount(1, $peripherals);
+        $peripheral = new \Peripheral();
+        $this->assertTrue($peripheral->getFromDB(current($peripherals)['items_id_peripheral']));
+        $this->assertSame('LOGITECH-001', $peripheral->fields['serial']);
     }
 }

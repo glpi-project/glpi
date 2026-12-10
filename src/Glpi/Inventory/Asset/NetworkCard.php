@@ -115,9 +115,11 @@ class NetworkCard extends Device
                 }
             }
 
+            $matched_usb_name = null;
             if (isset($this->extra_data['controllers'])) {
                 $found_controller = false;
                 $controllers = $this->extra_data['controllers'];
+                [$adapter_vendor] = self::getPciIds($val);
                 // Search in controller if find NAME = CONTROLLER TYPE
                 foreach (is_array($controllers) ? $controllers : [$controllers] as $controller) {
                     if (
@@ -128,6 +130,10 @@ class NetworkCard extends Device
                               == strtolower($controller->type))
                         && !isset($this->ignored['controllers'][$controller->name ?? ''])
                     ) {
+                        [$controller_vendor] = self::getPciIds($controller);
+                        if ($adapter_vendor !== '' && $controller_vendor !== '' && $adapter_vendor !== $controller_vendor) {
+                            continue;
+                        }
                         $found_controller = $controller;
                         if (property_exists($val, 'macaddr')) {
                             $found_controller->macaddr = $val->macaddr;
@@ -153,12 +159,13 @@ class NetworkCard extends Device
                         $this->ignored['controllers'][$val->name] = $val->name;
                     }
                 } else {
-                    if (!$this->applyUsbNetworkCard($val)) {
+                    $matched_usb_name = $this->applyUsbNetworkCard($val);
+                    if ($matched_usb_name === null) {
                         unset($this->data[$k]);
                     }
                 }
             } else {
-                $this->applyUsbNetworkCard($val);
+                $matched_usb_name = $this->applyUsbNetworkCard($val);
             }
 
             //network ports
@@ -273,14 +280,21 @@ class NetworkCard extends Device
                 $this->ports += $ports;
             }
 
-            //check for mac unicity among cards
+            if (!isset($this->data[$k])) {
+                continue;
+            }
+
+            // Check MAC uniqueness among imported network cards.
             if (property_exists($val, 'mac')) {
                 if (in_array($val->mac, $this->cards_macs)) {
                     unset($this->data[$k]);
                     continue;
-                } else {
-                    $this->cards_macs[] = $val->mac;
                 }
+                $this->cards_macs[] = $val->mac;
+            }
+
+            if ($matched_usb_name !== null) {
+                $this->ignored['usbdevices'][$matched_usb_name] = $matched_usb_name;
             }
         }
         return $this->data;
@@ -292,10 +306,10 @@ class NetworkCard extends Device
         return $conf->component_networkcard == 1 && parent::checkConf($conf);
     }
 
-    private function applyUsbNetworkCard(stdClass $val): bool
+    private function applyUsbNetworkCard(stdClass $val): ?string
     {
         if (!isset($this->extra_data['usbdevices'])) {
-            return false;
+            return null;
         }
 
         $usbdevices = is_array($this->extra_data['usbdevices'])
@@ -318,12 +332,11 @@ class NetworkCard extends Device
                     $val->mac_default = $val->mac;
                 }
 
-                $this->ignored['usbdevices'][$usbdevice->name] = $usbdevice->name;
-                return true;
+                return (string) $usbdevice->name;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**

@@ -1095,7 +1095,7 @@ abstract class MainAsset extends InventoryAsset
                     }
                 }
                 $asset->setExtraData([static::class => $mainasset]);
-                $ignored_peripherals = array_merge($ignored_peripherals, $asset->getIgnored('usbdevices'));
+                $ignored_peripherals = array_replace($ignored_peripherals, $asset->getIgnored('usbdevices'));
                 $asset->handleLinks();
                 $asset->handle();
                 $ignored_controllers = array_merge($ignored_controllers, $asset->getIgnored('controllers'));

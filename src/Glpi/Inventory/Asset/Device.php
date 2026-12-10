@@ -248,18 +248,11 @@ abstract class Device extends InventoryAsset
      */
     protected function applyPciInfoFromController(stdClass $val, stdClass $controller): bool
     {
-        if (isset($controller->pciid)) {
-            [$vendorid, $productid] = array_pad(explode(':', $controller->pciid, 3), 2, '');
-        } else {
-            $vendorid = $controller->vendorid ?? '';
-            $productid = $controller->productid ?? '';
-        }
-
+        [$vendorid, $productid] = self::getPciIds($controller);
         if ($vendorid === '') {
             return false;
         }
 
-        $vendorid = strtolower($vendorid);
         $pcivendor = new PCIVendor();
         $updated = false;
 
@@ -267,12 +260,28 @@ abstract class Device extends InventoryAsset
             $val->manufacturers_id = $pci_manufacturer;
             $updated = true;
         }
-        if ($productid !== '' && ($pci_product = $pcivendor->getProductName($vendorid, strtolower($productid)))) {
+        if ($productid !== '' && ($pci_product = $pcivendor->getProductName($vendorid, $productid))) {
             $val->designation = $pci_product;
             $updated = true;
         }
 
         return $updated;
+    }
+
+    /**
+     * @return array{string, string} PCI vendor and product IDs
+     */
+    protected static function getPciIds(stdClass $device): array
+    {
+        if (isset($device->pciid)) {
+            [$vendorid, $productid] = array_pad(explode(':', strtolower((string) $device->pciid), 3), 2, '');
+            return [$vendorid, $productid];
+        }
+
+        return [
+            strtolower((string) ($device->vendorid ?? '')),
+            strtolower((string) ($device->productid ?? '')),
+        ];
     }
 
     /**
