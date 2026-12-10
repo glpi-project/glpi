@@ -6948,10 +6948,10 @@ class CommonDBTM extends CommonGLPI
         }
 
         $tags_ids = array_map('intval', array_filter((array) $this->input['_tags']));
-        $old_tags_ids = Tag_Item::getTagsForItem($this);
+        $old_tags_ids = Tag_Item::getTagIdsForItem($this);
 
         // Only the tags proposed in the form can be removed to keep inactive tags.
-        $available_tags = Tag_Itemtype::getTagIdsByItemtype($this::class, Tag::getTagsEntityID($this));
+        $available_tags = $this->getTagsAvailable();
 
         foreach ($old_tags_ids as $tags_id) {
             if (in_array($tags_id, $available_tags, true) && !in_array($tags_id, $tags_ids, true)) {
@@ -6964,6 +6964,20 @@ class CommonDBTM extends CommonGLPI
                 Tag_Item::addTag($this, $tags_id);
             }
         }
+    }
+
+    /**
+     * Get the IDs of the tags that can be attached to this item.
+     *
+     * @return list<int>
+     */
+    public function getTagsAvailable(): array
+    {
+        return Tag_Itemtype::getTagIdsByItemtype(
+            $this::class,
+            Tag::getTagsEntityID($this),
+            Tag_Itemtype::getAvailableTagsCriteria()
+        );
     }
 
     /**

@@ -214,11 +214,11 @@ class Tag_ItemTest extends DbTestCase
 
         $this->assertSame(
             [$all_assets_tag->getID(), $computer_tag->getID()],
-            Tag_Item::getTagsForItem($computer)
+            Tag_Item::getTagIdsForItem($computer)
         );
         $this->assertSame(
             [$all_assets_tag->getID()],
-            Tag_Item::getTagsForItem($computer2)
+            Tag_Item::getTagIdsForItem($computer2)
         );
     }
 
@@ -247,7 +247,7 @@ class Tag_ItemTest extends DbTestCase
         ]);
 
         // Restricted to Computer but inactive
-        $this->createTag([
+        $inactive_computer_tag = $this->createTag([
             'name' => 'Inactive Computer Tag',
             '_itemtypes' => [Computer::class],
             'is_active' => 0,
@@ -264,11 +264,15 @@ class Tag_ItemTest extends DbTestCase
             Tag_Itemtype::getTagsByItemtype(Printer::class)
         );
 
-        $expected_ids = [$computer_tag->getID(), $all_assets_tag->getID()];
-        $actual_ids = Tag_Itemtype::getTagIdsByItemtype(Computer::class);
-        sort($expected_ids);
-        sort($actual_ids);
-        $this->assertSame($expected_ids, $actual_ids);
+        $this->assertEqualsCanonicalizing(
+            [$computer_tag->getID(), $all_assets_tag->getID()],
+            Tag_Itemtype::getTagIdsByItemtype(Computer::class, criteria: ['is_active' => 1])
+        );
+        // Without criteria, the inactive tags are included
+        $this->assertEqualsCanonicalizing(
+            [$computer_tag->getID(), $all_assets_tag->getID(), $inactive_computer_tag->getID()],
+            Tag_Itemtype::getTagIdsByItemtype(Computer::class)
+        );
         $this->assertSame([], Tag_Itemtype::getTagIdsByItemtype(Tag::class));
 
         // Tags allowed for both Computer and Printer
@@ -571,9 +575,52 @@ class Tag_ItemTest extends DbTestCase
         $this->assertGreaterThan(0, $tag_item->add($input));
         $this->assertTrue(Tag_Item::hasTag($computer, $recursive_tag->getID()));
 
-        // The link cannot be moved to an invalid tag
+        // A link cannot be updated, only created or deleted
+        $this->assertFalse(Tag_Item::canUpdate());
+        $this->assertFalse($tag_item->can($tag_item->getID(), UPDATE));
         $this->assertFalse($tag_item->update(['id' => $tag_item->getID(), 'tags_id' => $printer_tag->getID()]));
         $this->assertTrue(Tag_Item::hasTag($computer, $recursive_tag->getID()));
+    }
+
+    public function testCanRestrictTagItemtypes(): void
+    {
+        $this->login();
+
+        $tag = $this->createTag(['name' => 'Tag for other itemtypes', 'entities_id' => $this->getTestRootEntity(true)]);
+        $computer = $this->createItem(Computer::class, ['name' => 'Computer for other itemtypes', 'entities_id' => $this->getTestRootEntity(true)]);
+
+        // No item attached
+        $this->assertTrue(Tag_Item::canRestrictTagItemtypes($tag->getID(), [Printer::class]));
+
+        $this->assertTrue(Tag_Item::addTag($computer, $tag->getID()));
+        $this->assertTrue(Tag_Item::canRestrictTagItemtypes($tag->getID(), [Computer::class]));
+        $this->assertTrue(Tag_Item::canRestrictTagItemtypes($tag->getID(), [Computer::class, Printer::class]));
+        $this->assertFalse(Tag_Item::canRestrictTagItemtypes($tag->getID(), [Printer::class]));
+    }
+
+    public function testCanChangeTagScope(): void
+    {
+        $this->login();
+
+        $root_entity_id = $this->getTestRootEntity(true);
+        $child_entity_id = getItemByTypeName('Entity', '_test_child_1', true);
+
+        $tag = $this->createTag(['name' => 'Tag for scope', 'entities_id' => $root_entity_id, 'is_recursive' => 1]);
+
+        // No item attached
+        $this->assertTrue(Tag_Item::canChangeTagScope($tag->getID(), $child_entity_id, false));
+
+        $root_computer = $this->createItem(Computer::class, ['name' => 'Root computer for scope', 'entities_id' => $root_entity_id]);
+        $child_computer = $this->createItem(Computer::class, ['name' => 'Child computer for scope', 'entities_id' => $child_entity_id]);
+        $this->assertTrue(Tag_Item::addTag($root_computer, $tag->getID()));
+        $this->assertTrue(Tag_Item::addTag($child_computer, $tag->getID()));
+
+        // Recursive in the root entity: visible from both computers
+        $this->assertTrue(Tag_Item::canChangeTagScope($tag->getID(), $root_entity_id, true));
+        // Not recursive in the root entity: no longer visible from the child computer
+        $this->assertFalse(Tag_Item::canChangeTagScope($tag->getID(), $root_entity_id, false));
+        // In the child entity: no longer visible from the root computer
+        $this->assertFalse(Tag_Item::canChangeTagScope($tag->getID(), $child_entity_id, true));
     }
 
     public function testUpdateKeepsTagsNotProposedInForm(): void
@@ -583,22 +630,29 @@ class Tag_ItemTest extends DbTestCase
         $computer = $this->createItem(Computer::class, ['name' => 'Computer for hidden tags', 'entities_id' => $this->getTestRootEntity(true)]);
         $tag1 = $this->createTag(['name' => 'Active tag 1 for hidden tags', 'is_active' => 1, 'entities_id' => $this->getTestRootEntity(true)]);
         $tag2 = $this->createTag(['name' => 'Active tag 2 for hidden tags', 'is_active' => 1, 'entities_id' => $this->getTestRootEntity(true)]);
-        $inactive_tag = $this->createTag(['name' => 'Inactive tag for hidden tags', 'entities_id' => $this->getTestRootEntity(true), 'is_active' => 0]);
+        $inactive_tag = $this->createTag(['name' => 'Inactive tag for hidden tags', 'entities_id' => $this->getTestRootEntity(true), 'is_active' => 1]);
 
         foreach ([$tag1, $tag2, $inactive_tag] as $tag) {
             $this->assertTrue(Tag_Item::addTag($computer, $tag->getID()));
         }
 
+        // The tag is deactivated after being attached
+        $this->updateTag($inactive_tag, ['is_active' => 0]);
+
+        // An inactive tag cannot be attached
+        $other_computer = $this->createItem(Computer::class, ['name' => 'Other computer for hidden tags', 'entities_id' => $this->getTestRootEntity(true)]);
+        $this->assertFalse(Tag_Item::addTag($other_computer, $inactive_tag->getID()));
+
         // The inactive tag is not proposed in the form, so it is not submitted and must be kept
         $this->assertTrue($computer->update(['id' => $computer->getID(), '_tags' => [$tag1->getID()]]));
         $this->assertEqualsCanonicalizing(
             [$tag1->getID(), $inactive_tag->getID()],
-            Tag_Item::getTagsForItem($computer)
+            Tag_Item::getTagIdsForItem($computer)
         );
 
         // Same when every proposed tag is unselected
         $this->assertTrue($computer->update(['id' => $computer->getID(), '_tags' => '']));
-        $this->assertSame([$inactive_tag->getID()], Tag_Item::getTagsForItem($computer));
+        $this->assertSame([$inactive_tag->getID()], Tag_Item::getTagIdsForItem($computer));
     }
 
     public function testTagsNotVisibleFromActiveEntitiesAreNotProposed(): void
@@ -629,19 +683,52 @@ class Tag_ItemTest extends DbTestCase
         $this->assertTrue(Tag_Item::addTag($computer, $local_tag->getID()));
 
         // From the root entity, both tags are proposed
-        $proposed_tags_ids = Tag_Itemtype::getTagIdsByItemtype(Computer::class, Tag::getTagsEntityID($computer));
+        $proposed_tags_ids = $computer->getTagsAvailable();
         $this->assertContains($recursive_tag->getID(), $proposed_tags_ids);
         $this->assertContains($local_tag->getID(), $proposed_tags_ids);
 
         // From a child entity, the not recursive tag of the root entity is not visible, so it is not proposed
         $this->setEntity('_test_child_1', true);
-        $proposed_tags_ids = Tag_Itemtype::getTagIdsByItemtype(Computer::class, Tag::getTagsEntityID($computer));
+        $proposed_tags_ids = $computer->getTagsAvailable();
         $this->assertContains($recursive_tag->getID(), $proposed_tags_ids);
         $this->assertNotContains($local_tag->getID(), $proposed_tags_ids);
 
         // As it is not proposed in the form, the not recursive tag is kept when every proposed tag is unselected
         $this->assertTrue($computer->update(['id' => $computer->getID(), '_tags' => '']));
-        $this->assertSame([$local_tag->getID()], Tag_Item::getTagsForItem($computer));
+        $this->assertSame([$local_tag->getID()], Tag_Item::getTagIdsForItem($computer));
+    }
+
+    public function testTransferFlagDoesNotWidenTagsOfItemWithoutEntity(): void
+    {
+        $this->login();
+
+        // Not visible from the active entities
+        $other_entity_tag = $this->createTag([
+            'name'         => 'Tag of another entity',
+            'entities_id'  => getItemByTypeName('Entity', '_test_child_2', true),
+            'is_recursive' => 0,
+        ]);
+        $inactive_tag = $this->createTag([
+            'name'         => 'Inactive tag for an item without entity',
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 1,
+            'is_active'    => 0,
+        ]);
+        $this->setEntity('_test_child_1', false);
+
+        $item = $this->createItem(\User::class, ['name' => 'User without entity for tags']);
+        $this->assertTrue($item->isTaggable());
+        $this->assertFalse($item->isEntityAssign());
+
+        foreach ([$other_entity_tag, $inactive_tag] as $tag) {
+            $this->assertFalse((new Tag_Item())->add([
+                'tags_id'   => $tag->getID(),
+                'itemtype'  => $item::class,
+                'items_id'  => $item->getID(),
+                '_transfer' => true,
+            ]));
+        }
+        $this->assertSame([], Tag_Item::getTagIdsForItem($item));
     }
 
     public function testTagFieldIsPresentOnTaggableItemsForm(): void

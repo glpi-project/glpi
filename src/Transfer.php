@@ -227,6 +227,7 @@ final class Transfer extends CommonDBTM
 
             'lock_updated_fields' => 0,
             'keep_location'       => 1,
+            'keep_tag'            => 1,
         ], $options);
 
         if ($to < 0) {
@@ -1240,6 +1241,9 @@ final class Transfer extends CommonDBTM
         $item->update($input);
         $this->addToAlreadyTransfer($itemtype, $ID, $newID);
 
+        // Do it after item transfer, so the tags are checked against the destination entity
+        $this->transferTags($item, $ID, $newID);
+
         // Do it after item transfer for entity checks
         if (in_array($itemtype, [Ticket::class, Problem::class, Change::class])) {
             $this->transferTaskCategory($itemtype, $ID, $newID);
@@ -1324,6 +1328,119 @@ final class Transfer extends CommonDBTM
                     return $newID;
                 }
             }
+        }
+        return 0;
+    }
+
+    /**
+     * Transfer the tags of an item, the same way as its location.
+     *
+     * @param CommonDBTM $item The transferred item
+     * @param int $ID          ID of the source item
+     * @param int $newID       ID of the copy, or $ID if the item is moved
+     */
+    private function transferTags(CommonDBTM $item, int $ID, int $newID): void
+    {
+        if (!$item->isTaggable() || (int) $item->getEntityID() !== $this->to) {
+            return;
+        }
+
+        $is_copy = $ID !== $newID;
+
+        if (!$this->options['keep_tag']) {
+            // The copy has no tag yet
+            if (!$is_copy) {
+                Tag_Item::cleanTag($item);
+            }
+            return;
+        }
+
+        $source = $is_copy ? $item::getById($ID) : $item;
+        if ($source === false) {
+            return;
+        }
+
+        foreach (Tag_Item::getTagIdsForItem($source) as $tag_id) {
+            $new_tag_id = $this->transferDropdownTag($tag_id);
+
+            if (!$is_copy && $new_tag_id === $tag_id) {
+                // The tag is still visible from the destination entity
+                continue;
+            }
+
+            if ($new_tag_id > 0 && !Tag_Item::hasTag($item, $new_tag_id)) {
+                $this->allowTagForItemtype($new_tag_id, $item::class);
+                (new Tag_Item())->add([
+                    'tags_id'   => $new_tag_id,
+                    'itemtype'  => $item::class,
+                    'items_id'  => $item->getID(),
+                    '_transfer' => true,
+                ]);
+            }
+
+            if (!$is_copy) {
+                // Not visible from the destination entity
+                Tag_Item::removeTag($item, $tag_id);
+            }
+        }
+    }
+
+    /**
+     * Allow the tag for the itemtype, if the tag is restricted to other itemtypes.
+     *
+     * @param class-string<CommonDBTM> $itemtype
+     */
+    private function allowTagForItemtype(int $tag_id, string $itemtype): void
+    {
+        $tag = Tag::getById($tag_id);
+        if ($tag === false) {
+            return;
+        }
+
+        $itemtypes = $tag->getItemtypes(false);
+        if ($itemtypes !== [] && !in_array($itemtype, $itemtypes, true)) {
+            (new Tag_Itemtype())->add([
+                'tags_id'  => $tag_id,
+                'itemtype' => $itemtype,
+            ]);
+        }
+    }
+
+    /**
+     * Keep the tag if visible from the destination entity, else use or create the tag with the same name there.
+     *
+     * @param int $tag_id Tag ID
+     *
+     * @return int The new tag ID. May be 0 if the tag is not transferred.
+     */
+    private function transferDropdownTag(int $tag_id): int
+    {
+        if (isset($this->already_transfer[Tag::class][$tag_id])) {
+            return $this->already_transfer[Tag::class][$tag_id];
+        }
+
+        $tag = new Tag();
+        if (!$tag->getFromDB($tag_id)) {
+            return 0;
+        }
+
+        if ($tag->isAccessibleFromEntities([$this->to])) {
+            $new_tag_id = $tag_id;
+        } else {
+            $new_tag_id = (int) (new Tag())->import([
+                'name'        => $tag->fields['name'],
+                'entities_id' => $this->to,
+                'comment'     => $tag->fields['comment'],
+                'is_active'   => $tag->fields['is_active'],
+                'color'       => $tag->fields['color'],
+                'bg_color'    => $tag->fields['bg_color'],
+                '_itemtypes'  => $tag->getItemtypes(false),
+            ]);
+        }
+
+        if ($new_tag_id > 0) {
+            $this->addToAlreadyTransfer(Tag::class, $tag_id, $new_tag_id);
+            return $new_tag_id;
         }
         return 0;
     }
@@ -1589,6 +1706,9 @@ final class Transfer extends CommonDBTM
                     $input['entities_id'] = $this->to;
                     $soft->fields = [];
                     $newsoftID            = $soft->add($input);
+                    if ($newsoftID > 0) {
+                        $this->transferTags($soft, $ID, $newsoftID);
+                    }
                 }
             }
 
@@ -1847,11 +1967,15 @@ final class Transfer extends CommonDBTM
                             }
                         }
 
+                        $licID = $license->getID();
                         unset($input['id']);
                         $input['number']       = 1;
                         $input['entities_id']  = $this->to;
                         $input['softwares_id'] = $newsoftID;
                         $newlicID              = $license->add($input);
+                        if ($newlicID > 0) {
+                            $this->transferTags($license, $licID, $newlicID);
+                        }
                     }
 
                     if ($newlicID > 0) {
@@ -3164,6 +3288,8 @@ final class Transfer extends CommonDBTM
                         $input['entities_id'] = $this->to;
 
                         $job->update($input);
+                        // Do it after ticket transfer, so the tags are checked against the destination entity
+                        $this->transferTags($job, $data['id'], $data['id']);
 
                         $input = [];
                         $input['id']          = $data['_relid'];
@@ -3265,6 +3391,9 @@ final class Transfer extends CommonDBTM
                         // Not set new entity Do by transferItem
                         $supplier->fields = [];
                         $newID                 = $supplier->add($input);
+                        if ($newID > 0) {
+                            $this->transferTags($supplier, $data['suppliers_id'], $newID);
+                        }
                     }
 
                     $input2['id']           = $data['id'];
