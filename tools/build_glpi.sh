@@ -81,13 +81,29 @@ find $WORKING_DIR/public -type f -name "*.map" -delete
 find $WORKING_DIR/public -type f \( -name "*.js" -o -name "*.css" \) \
     -exec sed -i -E '\@^/[*/]# sourceMappingURL=@d' {} +
 
+# Some files are loaded using their exact name, so they can never be served minified and are
+# therefore not minified at all:
+#  - webpack chunks, workers and assets, that are loaded by the webpack runtime (see `publicPath`
+#    webpack option), and are named using either an ID or a hash;
+#  - libraries that are imported as ES modules, as the import map is built on the unminified
+#    paths (see `Glpi\Application\ImportMapGenerator::addModulesToImportMap()`).
+no_minify_regex="^public/lib/[0-9a-f]+\.js$|^public/lib/[^/]+\.worker\.js$|^public/lib/(monaco|tablericons-definitions)\.js$"
+
 echo "Minifying stylesheets..."
-find $WORKING_DIR/public \( -iname "*.css" ! -iname "*.min.css" \) \
-    -exec sh -c 'echo "> {}" && '"$WORKING_DIR"'/node_modules/.bin/csso {} --output $(dirname {})/$(basename {} ".css").min.css' \;
+for file in $(cd $WORKING_DIR && find public -type f -iname "*.css" ! -iname "*.min.css" | grep -Ev "$no_minify_regex")
+do
+    echo "> $file"
+    $WORKING_DIR/node_modules/.bin/csso $WORKING_DIR/$file \
+        --output $WORKING_DIR/$(dirname $file)/$(basename $file ".css").min.css
+done
 
 echo "Minifying javascripts..."
-find $WORKING_DIR/public \( -iname "*.js" ! -iname "*.min.js" \) \
-    -exec sh -c 'echo "> {}" && '"$WORKING_DIR"'/node_modules/.bin/terser {} --mangle --output $(dirname {})/$(basename {} ".js").min.js' \;
+for file in $(cd $WORKING_DIR && find public -type f -iname "*.js" ! -iname "*.min.js" | grep -Ev "$no_minify_regex")
+do
+    echo "> $file"
+    $WORKING_DIR/node_modules/.bin/terser $WORKING_DIR/$file --mangle \
+        --output $WORKING_DIR/$(dirname $file)/$(basename $file ".js").min.js
+done
 
 echo "Compiling SCSS..."
 $WORKING_DIR/bin/console build:compile_scss
