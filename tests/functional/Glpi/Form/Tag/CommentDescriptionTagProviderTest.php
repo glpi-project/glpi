@@ -38,6 +38,7 @@ use Glpi\Form\AnswersSet;
 use Glpi\Form\Comment;
 use Glpi\Form\Form;
 use Glpi\Form\Tag\CommentDescriptionTagProvider;
+use Glpi\Form\Tag\FormTagsManager;
 use Glpi\Form\Tag\Tag;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\FormBuilder;
@@ -65,6 +66,62 @@ final class CommentDescriptionTagProviderTest extends DbTestCase
             new Tag(
                 label: 'Comment description: Second comment description',
                 value: $this->getCommentId($form, 'Second comment title'),
+                provider: new CommentDescriptionTagProvider(),
+            ),
+        ]);
+    }
+
+    public function testGetTagsUsesPlainTextDescriptionAsLabel(): void
+    {
+        $builder = new FormBuilder();
+        $builder->addComment(
+            "Formatted comment title",
+            '<div style="border: 1px solid;"><span style="color: #2f3e7d;">Service d&#039;affectation : '
+            . '<strong>(AC) - Agence comptable</strong></span><br /><span>Valideur : <strong>M. Martin</strong></span></div>'
+            . '<p>Fin du bloc</p>'
+        );
+        $form = $this->createForm($builder);
+
+        $this->checkTestGetTags($form, [
+            new Tag(
+                label: "Comment description: Service d'affectation : (AC) - Agence comptable Valideur : M. Martin Fin du bloc",
+                value: $this->getCommentId($form, 'Formatted comment title'),
+                provider: new CommentDescriptionTagProvider(),
+            ),
+        ]);
+    }
+
+    public function testTagsCanBeFilteredOnTheEndOfALongDescription(): void
+    {
+        $builder = new FormBuilder();
+        $builder->addComment("Long comment title", '<p>' . str_repeat('a ', 100) . '<strong>payroll</strong></p>');
+        $form = $this->createForm($builder);
+
+        $tags = (new FormTagsManager())->getTags($form, 'payroll');
+        $this->assertEquals([
+            new Tag(
+                label: 'Comment description: ' . str_repeat('a ', 100) . 'payroll',
+                value: $this->getCommentId($form, 'Long comment title'),
+                provider: new CommentDescriptionTagProvider(),
+            ),
+        ], array_values($tags));
+    }
+
+    public function testGetTagsWithNullDescription(): void
+    {
+        global $DB;
+
+        $builder = new FormBuilder();
+        $builder->addComment("Empty comment title", "");
+        $form = $this->createForm($builder);
+        $comment_id = $this->getCommentId($form, 'Empty comment title');
+        $DB->update(Comment::getTable(), ['description' => null], ['id' => $comment_id]);
+
+        // Reload the form so its comments are read again from the database
+        $this->checkTestGetTags(Form::getById($form->getID()), [
+            new Tag(
+                label: 'Comment description: ',
+                value: $comment_id,
                 provider: new CommentDescriptionTagProvider(),
             ),
         ]);
