@@ -555,6 +555,30 @@ HTML,
             'expected' => '(apple) -(+docker +c*)',
         ];
         yield [
+            'search'   => '+apple -[docker-c',
+            'expected' => '+apple -(+docker +c*)', // symbols located between the operator and the term are removed
+        ];
+        yield [
+            'search'   => 'apple -.docker-c',
+            'expected' => 'apple -(+docker +c*)',
+        ];
+        yield [
+            'search'   => 'apple ~[(docker-c',
+            'expected' => 'apple ~(+docker +c*)',
+        ];
+        yield [
+            'search'   => 'apple -"docker-c',
+            'expected' => 'apple -(+docker +c*)', // odd double quote
+        ];
+        yield [
+            'search'   => '+(apple banana )docker-c',
+            'expected' => '+(apple banana ) (+docker +c*)', // closing parenthesis of a user group is preserved
+        ];
+        yield [
+            'search'   => '"apple banana" -docker-c',
+            'expected' => '"apple banana" -(+docker +c*)', // quotes of a phrase are preserved
+        ];
+        yield [
             'search'   => 'base-de install',
             'expected' => '"base de" install',
         ];

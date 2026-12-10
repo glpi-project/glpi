@@ -1469,15 +1469,19 @@ TWIG, $twig_params);
                 );
             }
         }
-        $search = implode('', $parts);
-        if ($prefix_group !== null && preg_match("/(?<=^|[ (])[{$ponderation_chars}(]+$/u", $search, $operator_matches)) {
-            // Operators and opening parenthesis that precede the set aside group belong to it,
-            // only its first operator is kept (e.g. `-(docker-c` becomes `-(+docker +c*)`).
+        // Operators and symbols that precede the set aside group belong to it, only its first operator is kept
+        // (e.g. `-(docker-c` or `-[docker-c` becomes `-(+docker +c*)`).
+        // They are searched in the last unquoted part only, to keep the closing quote of a phrase,
+        // and a closing parenthesis is excluded, as it ends a user group.
+        $last_part = $parts[$last_part_index];
+        $boundary = $last_part_index === 0 ? '^|' : '';
+        if ($prefix_group !== null && preg_match("/(?<={$boundary}[ (])[^{$word_chars} )]+$/u", $last_part, $operator_matches)) {
             if (preg_match("/[{$ponderation_chars}]/u", $operator_matches[0], $first_operator)) {
                 $prefix_group = $first_operator[0] . $prefix_group;
             }
-            $search = mb_substr($search, 0, mb_strlen($search) - mb_strlen($operator_matches[0]));
+            $parts[$last_part_index] = mb_substr($last_part, 0, mb_strlen($last_part) - mb_strlen($operator_matches[0]));
         }
+        $search = implode('', $parts);
 
         // Remove all symbols except word chars, ponderation chars, parenthesis, quotes, wildcards and spaces.
         // @distance is not included, since it's unlikely a human will be using it through UI form
