@@ -259,9 +259,9 @@ class Enclosure extends CommonDBTM implements AssignableItemInterface, DCBreadcr
 
         $tab = array_merge($tab, Notepad::rawSearchOptionsToAdd());
 
-        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd(static::class));
 
-        $tab = array_merge($tab, Rack::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, Rack::rawSearchOptionsToAdd(static::class));
 
         $tab = array_merge($tab, EnclosureModel::rawSearchOptionsToAdd());
 

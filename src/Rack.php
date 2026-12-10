@@ -373,14 +373,14 @@ class Rack extends CommonDBTM implements AssignableItemInterface, DCBreadcrumbIn
 
         $tab = array_merge($tab, Notepad::rawSearchOptionsToAdd());
 
-        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd(static::class));
 
         return $tab;
     }
 
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
     {
-        switch (get_class($item)) {
+        switch ($item::class) {
             case DCRoom::class:
                 $nb = 0;
                 if ($_SESSION['glpishow_count_on_tabs']) {

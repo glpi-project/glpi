@@ -105,7 +105,7 @@ final class Xlsx extends Spreadsheet
                         ->getNumberFormat()
                         ->setFormatCode($excelFormat);
                     return; // Success: native date applied, we exit.
-                } catch (\Throwable $e) {
+                } catch (\Throwable) {
                     // Parsing failed: we intentionally swallow the error and fall through
                     // to the parent's default behavior below.
                 }

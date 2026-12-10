@@ -448,7 +448,7 @@ class Infocom extends CommonDBChild
     public static function manageDateOnStatusChange(CommonDBTM $item, $action_add = true)
     {
         global $CFG_GLPI;
-        $itemtype = get_class($item);
+        $itemtype = $item::class;
         $changes  = $item->fields;
 
         //Autofill date on item's status change ?
@@ -1088,7 +1088,7 @@ HTML;
                 throw new RuntimeException('Empty date');
             }
             $fiscaldate = new DateTime($fiscaldate, new DateTimeZone($TZ));
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             Session::addMessageAfterRedirect(
                 __s('Please fill you fiscal year date in preferences.'),
                 false,
@@ -1107,7 +1107,7 @@ HTML;
             } else {
                 $usedate = new DateTime($buydate, new DateTimeZone($TZ));
             }
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             Session::addMessageAfterRedirect(
                 __s('Please fill either buy or use date in preferences.'),
                 false,

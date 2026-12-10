@@ -46,7 +46,7 @@ $certif_item = new Certificate_Item();
 if (isset($_POST["add"])) {
     try {
         $certif_item->check(-1, CREATE, $_POST);
-    } catch (ItemLinkException $e) {
+    } catch (ItemLinkException) {
         Html::back();
     }
 

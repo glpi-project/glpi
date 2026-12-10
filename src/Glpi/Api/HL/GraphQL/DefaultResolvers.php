@@ -495,7 +495,7 @@ class DefaultResolvers
         $search->addVisibilityCriteria($criteria);
         try {
             $search->addReadRestrictCriteria($criteria);
-        } catch (RightConditionNotMetException $e) {
+        } catch (RightConditionNotMetException) {
             throw new Error('Unable to resolve field "' . $info->fieldName . '": schema not found or not viewable');
         }
         $search->addPaginationCriteria($criteria);

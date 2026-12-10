@@ -106,7 +106,7 @@ final class FormDestinationManager
 
         $values = [];
         foreach ($this->getDestinationTypes() as $type) {
-            $values[get_class($type)] = $type->getLabel();
+            $values[$type::class] = $type->getLabel();
         }
 
         return $values;

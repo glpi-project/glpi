@@ -109,7 +109,7 @@ if (isset($_GET['action'])) {
             } else {
                 $options = [];
             }
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             $options = [];
         }
         $options = array_filter($options, static fn($k) => is_numeric($k), ARRAY_FILTER_USE_KEY);

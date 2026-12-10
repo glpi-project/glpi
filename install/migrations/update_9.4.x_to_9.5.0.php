@@ -1988,7 +1988,7 @@ HTML,
         // if it can be base64 decoded then json decoded, we can consider that it was not encrypted
         try {
             $b64_decoded = base64_decode($CFG_GLPI['glpinetwork_registration_key'], true);
-        } catch (UrlException $e) {
+        } catch (UrlException) {
             $b64_decoded = false;
         }
         if ($b64_decoded !== false && json_decode($b64_decoded, true) !== null) {

@@ -85,7 +85,7 @@ final class DataAndPrivacyConfig extends Config
 
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
     {
-        if (!get_class($item)) {
+        if (!$item::class) {
             return '';
         }
         if (Config::canUpdate()) {

@@ -1054,7 +1054,7 @@ TWIG, $avatar_params) . $username;
 
         if (!$withtemplate) {
             $nb = 0;
-            switch (get_class($item)) {
+            switch ($item::class) {
                 case Entity::class:
                     if (Session::haveRight(User::$rightname, READ)) {
                         if ($_SESSION['glpishow_count_on_tabs']) {
@@ -1123,7 +1123,7 @@ TWIG, $avatar_params) . $username;
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case Entity::class:
                 self::showForEntity($item);
                 break;

@@ -215,7 +215,7 @@ class Problem extends CommonITILObject implements DefaultSearchRequestInterface
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case self::class:
                 switch ($tabnum) {
                     case 1:
@@ -1368,7 +1368,7 @@ class Problem extends CommonITILObject implements DefaultSearchRequestInterface
             'metacriteria' => [],
         ];
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case Group::class:
                 // Mini search engine
                 /** @var Group $item */

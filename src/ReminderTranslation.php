@@ -203,7 +203,7 @@ TWIG, $twig_params);
         } else {
             // Create item
             $item                = $options['parent'];
-            $options['itemtype'] = get_class($item);
+            $options['itemtype'] = $item::class;
             $options['reminders_id'] = $item->getID();
             $this->check(-1, CREATE, $options);
         }

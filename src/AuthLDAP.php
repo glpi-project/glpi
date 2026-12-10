@@ -1273,7 +1273,7 @@ TWIG, ['authldaps_id' => $ID]);
     {
         try {
             $strdate = strtotime($date);
-        } catch (DatetimeException $e) {
+        } catch (DatetimeException) {
             $strdate = 0;
         }
         return date("YmdHis", $strdate) . '.0Z';
@@ -1417,7 +1417,7 @@ TWIG, ['authldaps_id' => $ID]);
                 'success' => true,
                 'message' => sprintf(__('Connection to %s on port %s succeeded'), $host, $port_num),
             ];
-        } catch (NetworkException $e) {
+        } catch (NetworkException) {
             return [
                 'success' => false,
                 'message' => sprintf(__('%s (ERR: %s) to %s on port %s'), $errstr, $errno, $host, $port_num),
@@ -2946,7 +2946,7 @@ TWIG, $twig_params);
             }
             try {
                 @ldap_set_option(null, LDAP_OPT_X_TLS_CIPHER_SUITE, $cipher_suite);
-            } catch (LdapException $e) {
+            } catch (LdapException) {
                 trigger_error("Unable to set LDAP option `LDAP_OPT_X_TLS_CIPHER_SUITE`", E_USER_WARNING);
             }
         }
@@ -2980,7 +2980,7 @@ TWIG, $twig_params);
         foreach ($ldap_options as $option => $value) {
             try {
                 @ldap_set_option($ds, $option, $value);
-            } catch (LdapException $e) {
+            } catch (LdapException) {
                 trigger_error(
                     static::buildError(
                         $ds,
@@ -3031,7 +3031,7 @@ TWIG, $twig_params);
                 // Anonymous bind
                 @ldap_bind($ds);
             }
-        } catch (LdapException $e) {
+        } catch (LdapException) {
             self::$last_errno = ldap_errno($ds);
             self::$last_error = ldap_error($ds);
 
@@ -4107,7 +4107,7 @@ TWIG, $twig_params);
         try {
             $entries = @ldap_get_entries($link, $result);
             return $entries;
-        } catch (LdapException $e) {
+        } catch (LdapException) {
             $error = true;
             trigger_error(
                 static::buildError(
@@ -4249,7 +4249,7 @@ TWIG, $twig_params);
                     throw new RuntimeException('Not a valid GUID!');
                 }
             }
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             $value = $infos[$field];
         }
 

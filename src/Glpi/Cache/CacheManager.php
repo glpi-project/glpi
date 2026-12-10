@@ -394,7 +394,7 @@ class CacheManager
             foreach ($tpl_files as $tpl_file) {
                 try {
                     unlink($tpl_file);
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     $success = false;
                 }
             }
@@ -403,7 +403,7 @@ class CacheManager
             foreach ($tpl_dirs as $tpl_dir) {
                 try {
                     rmdir($tpl_dir);
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     $success = false;
                 }
             }

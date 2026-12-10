@@ -4430,7 +4430,7 @@ HTML;
         ];
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(static::class));
 
         return $tab;
     }
@@ -6692,7 +6692,7 @@ HTML;
                 if (!$filepath = realpath(GLPI_PICTURE_DIR . "/$picture")) {
                     return;
                 }
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 return;
             }
             if (!str_starts_with($filepath, realpath(GLPI_PICTURE_DIR))) {

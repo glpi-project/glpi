@@ -358,7 +358,7 @@ class Auth extends CommonGLPI
                     $this->addToError(__('User not authorized to connect in GLPI'));
                     // Use is present by has no right to connect because of a plugin
                     return false;
-                } catch (LdapException $e) {
+                } catch (LdapException) {
                     //empty catch
                 }
             }

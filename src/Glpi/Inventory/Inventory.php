@@ -464,7 +464,7 @@ class Inventory
             if (!defined('TU_USER')) {
                 try {
                     $DB->rollback();
-                } catch (Throwable $rollback_e) {
+                } catch (Throwable) {
                     // Catch rollback failures so the original exception is propagated
                 }
             }
@@ -1035,7 +1035,7 @@ class Inventory
                 try {
                     unlink($temp_file);
                     $message = sprintf(__('File %1$s has been removed'), $temp_file);
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     $message = sprintf(__('Unable to remove file %1$s'), $temp_file);
                 }
                 if ($task) {

@@ -803,7 +803,7 @@ class Item_Rack extends CommonDBRelation
                          : "";
             $icon        = $reserved
                          ? self::getItemIcon("Reserved")
-                         : self::getItemIcon(get_class($item));
+                         : self::getItemIcon($item::class);
             $bg_color    = $gs_item['bgcolor'];
             if ($item->maybeDeleted() && $item->isDeleted()) {
                 $bg_color = '#ff0000'; //red for deleted items

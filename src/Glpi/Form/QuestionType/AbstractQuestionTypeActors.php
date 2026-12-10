@@ -267,7 +267,7 @@ abstract class AbstractQuestionTypeActors extends AbstractQuestionType implement
                 return false;
             }
             return $config->isMultipleActors();
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }
@@ -288,7 +288,7 @@ abstract class AbstractQuestionTypeActors extends AbstractQuestionType implement
             }
 
             return $config->isTypeEnabled($type);
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return true;
         }
     }
@@ -481,7 +481,7 @@ TWIG;
         $config = $this->getDefaultValueConfig($value);
         if (!($config instanceof QuestionTypeActorsDefaultValueConfig)) {
             throw new LogicException(
-                'Expected QuestionTypeActorsDefaultValueConfig, got ' . get_class($config)
+                'Expected QuestionTypeActorsDefaultValueConfig, got ' . $config::class
             );
         }
 

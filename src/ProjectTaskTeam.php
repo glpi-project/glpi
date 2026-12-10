@@ -187,7 +187,7 @@ class ProjectTaskTeam extends CommonDBRelation
 
         if (!$withtemplate && static::canView()) {
             $nb = 0;
-            switch (get_class($item)) {
+            switch ($item::class) {
                 case ProjectTask::class:
                     if ($_SESSION['glpishow_count_on_tabs']) {
                         $nb = $item->getTeamCount();
@@ -202,7 +202,7 @@ class ProjectTaskTeam extends CommonDBRelation
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case ProjectTask::class:
                 $item->showTeam($item);
                 break;

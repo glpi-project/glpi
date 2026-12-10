@@ -1808,7 +1808,7 @@ class Plugin extends CommonDBTM
 
         // Apply hook only for the item
         if (($param != null) && is_object($param)) {
-            $itemtype = get_class($param);
+            $itemtype = $param::class;
             if (isset($PLUGIN_HOOKS[$name]) && is_array($PLUGIN_HOOKS[$name])) {
                 foreach ($PLUGIN_HOOKS[$name] as $plugin_key => $tab) {
                     if (!Plugin::isPluginActive($plugin_key)) {

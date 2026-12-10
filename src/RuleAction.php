@@ -708,11 +708,11 @@ class RuleAction extends CommonDBChild
             // Create item
             $options[static::$items_id] = $rule->getField('id');
             // force itemtype of parent
-            static::$itemtype = get_class($rule);
+            static::$itemtype = $rule::class;
             $this->check(-1, CREATE, $options);
         }
 
-        $used = $this->getAlreadyUsedForRuleID($rule->getID(), get_class($rule));
+        $used = $this->getAlreadyUsedForRuleID($rule->getID(), $rule::class);
         if (isset($used[$this->fields['field']]) && !static::isNewID($ID)) {
             unset($used[$this->fields['field']]);
         }

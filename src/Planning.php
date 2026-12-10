@@ -2574,7 +2574,7 @@ TWIG, ['msg' => __('Your planning')]);
     {
         $calendar_uri = null;
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case Group::class:
                 $calendar_uri = Calendar::PREFIX_GROUPS
                  . '/' . $item->fields['id']

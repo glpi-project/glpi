@@ -219,7 +219,7 @@ abstract class CommonDBChild extends CommonDBConnexity
                 static::$itemtype,
                 static::$items_id
             );
-        } catch (CommonDBConnexityItemNotFound $e) {
+        } catch (CommonDBConnexityItemNotFound) {
             return !static::$mustBeAttached;
         }
     }

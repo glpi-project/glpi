@@ -100,7 +100,7 @@ class MyIsamToInnoDbCommand extends AbstractCommand implements ConfigurationComm
             foreach ($this->iterate($tables, $progress_message) as $table) {
                 try {
                     $this->getDb()->doQuery(sprintf('ALTER TABLE %s ENGINE = InnoDB', $this->getDb()->quoteName($table)));
-                } catch (QueryException $e) {
+                } catch (QueryException) {
                     $message = sprintf(
                         __('Migration of table "%s" failed with message "(%s) %s".'),
                         $table,

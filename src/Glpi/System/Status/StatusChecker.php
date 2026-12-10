@@ -318,7 +318,7 @@ final class StatusChecker
                                 $total_error++;
                                 $global_status = self::STATUS_PROBLEM;
                             }
-                        } catch (RuntimeException $e) {
+                        } catch (RuntimeException) {
                             // May be missing LDAP extension (Probably test environment)
                             $status['servers'][$display_name] = [
                                 'status' => self::STATUS_PROBLEM,
@@ -440,7 +440,7 @@ final class StatusChecker
                     $status['status'] = $response->getContent() !== ''
                         ? self::STATUS_OK
                         : self::STATUS_PROBLEM;
-                } catch (ExceptionInterface $e) {
+                } catch (ExceptionInterface) {
                     $status['status'] = self::STATUS_PROBLEM;
                 }
             }

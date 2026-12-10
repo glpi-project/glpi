@@ -255,7 +255,7 @@ class GLPIKey
         $key = sodium_crypto_aead_chacha20poly1305_ietf_keygen();
         try {
             $written_bytes = file_put_contents($this->keyfile, $key);
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             $written_bytes = false;
         }
         if ($written_bytes !== strlen($key)) {
@@ -485,7 +485,7 @@ class GLPIKey
 
         try {
             $string = base64_decode($string);
-        } catch (UrlException $e) {
+        } catch (UrlException) {
             trigger_error(
                 'Unable to base64_decode the string. The string was probably not encrypted using GLPIKey::encrypt',
                 E_USER_WARNING
@@ -512,7 +512,7 @@ class GLPIKey
                 $key
             );
             return $plaintext;
-        } catch (SodiumException $e) {
+        } catch (SodiumException) {
             trigger_error(
                 'Unable to decrypt string. It may have been crypted with another key.',
                 E_USER_WARNING

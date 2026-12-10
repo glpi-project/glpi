@@ -63,7 +63,7 @@ final class Filesystem
         // If the file does not exist, try to create it.
         try {
             $file = @fopen($path, 'c');
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return false;
         }
         @fclose($file);
@@ -137,7 +137,7 @@ final class Filesystem
         try {
             // Use realpath if possible (not always possible, for instance when file not exists).
             $path = realpath($path);
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             //no error handling here, just continue with the original path
         }
 

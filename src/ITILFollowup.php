@@ -297,7 +297,7 @@ class ITILFollowup extends CommonDBChild
         ];
         Log::history(
             $this->fields['items_id'],
-            get_class($parentitem),
+            $parentitem::class,
             $changes,
             static::class,
             Log::HISTORY_ADD_SUBITEM

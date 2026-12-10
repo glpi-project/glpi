@@ -332,7 +332,7 @@ final class RuleController extends AbstractController
         try {
             $decoded = json_decode((string) $result->getBody(), true, 512, JSON_THROW_ON_ERROR);
             return isset($decoded['rule']['id']) && $decoded['rule']['id'] === (int) $request->getAttribute('rule_id');
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }

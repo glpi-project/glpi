@@ -290,7 +290,7 @@ class QuestionTypeItem extends AbstractQuestionType implements
                 return false;
             }
             return $config->isMultipleItems();
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }
@@ -380,7 +380,7 @@ class QuestionTypeItem extends AbstractQuestionType implements
             [
                 'init'              => $question != null,
                 'question'          => $question,
-                'question_type'     => $this::class,
+                'question_type'     => static::class,
                 'default_itemtype'  => $default_itemtype,
                 'default_items_ids' => $this->getDefaultValuesItemIds($question),
                 'itemtypes'         => $this->getAllowedItemtypes(),
@@ -646,7 +646,7 @@ TWIG;
         // Check the extra data config
         if (!($question_config instanceof QuestionTypeItemExtraDataConfig)) {
             throw new LogicException(
-                'Expected QuestionTypeItemExtraDataConfig, got ' . ($question_config !== null ? get_class($question_config) : self::class)
+                'Expected QuestionTypeItemExtraDataConfig, got ' . ($question_config !== null ? $question_config::class : self::class)
             );
         }
 
@@ -654,7 +654,7 @@ TWIG;
         $config = $this->getDefaultValueConfig($value);
         if (!($config instanceof QuestionTypeItemDefaultValueConfig)) {
             throw new LogicException(
-                'Expected QuestionTypeItemDefaultValueConfig, got ' . ($config !== null ? get_class($config) : self::class)
+                'Expected QuestionTypeItemDefaultValueConfig, got ' . ($config !== null ? $config::class : self::class)
             );
         }
 

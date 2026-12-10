@@ -87,7 +87,7 @@ final class QuestionTypeUserDevice extends AbstractQuestionType implements
                 return false;
             }
             return $config->isMultipleDevices();
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }

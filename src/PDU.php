@@ -276,15 +276,15 @@ class PDU extends CommonDBTM implements AssignableItemInterface, DCBreadcrumbInt
             'datatype'           => 'dropdown',
         ];
 
-        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd(static::class));
 
-        $tab = array_merge($tab, Rack::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, Rack::rawSearchOptionsToAdd(static::class));
 
         $tab = array_merge($tab, PDUModel::rawSearchOptionsToAdd());
 
         $tab = array_merge($tab, DCRoom::rawSearchOptionsToAdd());
 
-        $tab = array_merge($tab, Item_Devices::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, Item_Devices::rawSearchOptionsToAdd(static::class));
 
         return $tab;
     }

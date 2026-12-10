@@ -1509,7 +1509,7 @@ class MailCollector extends CommonDBTM
         if ($date_value !== null) {
             try {
                 $date = date("Y-m-d H:i:s", strtotime($date_value));
-            } catch (DatetimeException $e) {
+            } catch (DatetimeException) {
                 //wrong date, ignoring
             }
         }
@@ -2733,7 +2733,7 @@ class MailCollector extends CommonDBTM
 
         try {
             return iconv_mime_decode($value, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8');
-        } catch (IconvException $e) {
+        } catch (IconvException) {
             return $value;
         }
     }
@@ -2804,7 +2804,7 @@ class MailCollector extends CommonDBTM
                     try {
                         $converted = @iconv($charset, $target_charset, $contents);
                         break;
-                    } catch (IconvException $e) {
+                    } catch (IconvException) {
                         // Conversion failed, try the next target charset, or fallback below.
                     }
                 }

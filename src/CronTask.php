@@ -1661,7 +1661,7 @@ TWIG, ['msg' => __('Last run list')]);
                 try {
                     @unlink($filename);
                     ++$nb;
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     //empty catch
                 }
             }
@@ -1725,7 +1725,7 @@ TWIG, ['msg' => __('Last run list')]);
                         unlink($file);
                         $task->log(sprintf(__('Deletion of archived log file: %s'), $shortfile));
                         $actionCode = 1;
-                    } catch (FilesystemException $e) {
+                    } catch (FilesystemException) {
                         $task->log(sprintf(__('Unable to delete archived log file: %s'), $shortfile));
                         $error = true;
                     }
@@ -1783,7 +1783,7 @@ TWIG, ['msg' => __('Last run list')]);
                 try {
                     @unlink($filename);
                     ++$nb;
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     //empty catch
                 }
             }
@@ -1839,7 +1839,7 @@ TWIG, ['msg' => __('Last run list')]);
                 try {
                     @unlink($filename);
                     ++$nb;
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     //empty catch
                 }
             }
@@ -1852,7 +1852,7 @@ TWIG, ['msg' => __('Last run list')]);
                 try {
                     @rmdir($filename);
                     ++$nb;
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     //empty catch
                 }
             }

@@ -778,7 +778,7 @@ trait PlanningEvent
     {
         try {
             $rrule = json_decode($rrule, true) ?? [];
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             $rrule = [];
         }
         $defaults = [

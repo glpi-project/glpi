@@ -782,9 +782,9 @@ class CommonGLPI implements CommonGLPIInterface
                     $options['tabnum'] = $tabnum;
                     $options['itemtype'] = $itemtype;
                     Plugin::doHook(Hooks::PRE_SHOW_TAB, [ 'item' => $item, 'options' => &$options]);
-                    Profiler::getInstance()->start(get_class($obj) . '::displayTabContentForItem');
+                    Profiler::getInstance()->start($obj::class . '::displayTabContentForItem');
                     $ret = $obj->displayTabContentForItem($item, (int) $tabnum, $withtemplate);
-                    Profiler::getInstance()->stop(get_class($obj) . '::displayTabContentForItem');
+                    Profiler::getInstance()->stop($obj::class . '::displayTabContentForItem');
 
                     Plugin::doHook(Hooks::POST_SHOW_TAB, ['item' => $item, 'options' => $options]);
                     return $ret;
@@ -1372,7 +1372,7 @@ class CommonGLPI implements CommonGLPIInterface
 
         // try to lock object
         // $options must contain the id of the object, and if locked by manageObjectLock will contain 'locked' => 1
-        ObjectLock::manageObjectLock(get_class($this), $options);
+        ObjectLock::manageObjectLock(static::class, $options);
 
         // manage custom options passed to tabs
         if (isset($_REQUEST['tab_params']) && is_array($_REQUEST['tab_params'])) {
