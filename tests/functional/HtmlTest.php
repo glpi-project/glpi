@@ -654,6 +654,25 @@ class HtmlTest extends DbTestCase
         $this->assertSame($expected, Html::script($dir . '/file.js', ['version' => $fake_version]));
     }
 
+    public static function pluginScriptProvider(): iterable
+    {
+        yield ['/plugins/tester/js/plugin_scripts_1.js', '/plugins/tester/js/plugin_scripts_1.min.js'];
+        yield ['/marketplace/tester/js/plugin_scripts_1.js', '/marketplace/tester/js/plugin_scripts_1.min.js'];
+        yield ['/plugins/tester/js/plugin_scripts_2.js', '/plugins/tester/js/plugin_scripts_2.js'];
+        yield ['/plugins/unknown/js/plugin_scripts_1.js', '/plugins/unknown/js/plugin_scripts_1.js'];
+    }
+
+    #[DataProvider('pluginScriptProvider')]
+    public function testScriptFromPlugin(string $path, string $expected_path): void
+    {
+        global $CFG_GLPI;
+
+        $this->assertStringContainsString(
+            'src="' . $CFG_GLPI['root_doc'] . $expected_path . '?v=',
+            Html::script($path)
+        );
+    }
+
     public static function scriptBlockProvider(): iterable
     {
         yield 'default type' => [

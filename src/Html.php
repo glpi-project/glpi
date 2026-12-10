@@ -6407,11 +6407,11 @@ JS);
 
         $path_matches = [];
         if (preg_match(Plugin::PLUGIN_RESOURCE_PATTERN, $file_path, $path_matches) === 1) {
-            $plugin_dir = Plugin::getPhpDir($path_matches['plugin_key']);
+            $plugin_dir = Plugin::getPhpDir($path_matches['plugin_key'] ?? '');
             if ($plugin_dir === false) {
                 return null;
             }
-            return $plugin_dir . '/public' . $path_matches['plugin_resource'];
+            return $plugin_dir . '/public' . ($path_matches['plugin_resource'] ?? '');
         }
 
         return GLPI_ROOT . '/public' . $file_path;
