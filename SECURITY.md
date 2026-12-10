@@ -90,6 +90,7 @@ Reports scoring an attacker with a standard-interface profile as PR:L will be re
 ## Disclosure
 
 Only **High and Critical** vulnerabilities will receive a GHSA identifier and a CVE identifier.
+Do not request a CVE identifier yourself.
 Their advisory will be published one month after the fix release.
 You will receive credit on the advisory unless you request anonymity. Unilateral disclosure before a fix ships ends our engagement.
 
