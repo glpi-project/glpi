@@ -46,6 +46,8 @@ use Glpi\Tests\HLAPITestCase;
 use Link;
 use MailCollector;
 use NotImportedEmail;
+use Plugin;
+use Psr\Log\LogLevel;
 use QueuedWebhook;
 use SLM;
 
@@ -611,5 +613,42 @@ class SetupControllerTest extends HLAPITestCase
             ],
             extra_options: ['skip_create_test' => true, 'skip_update_test' => true],
         );
+    }
+
+    public function testInstallPluginFailure(): void
+    {
+        $this->login();
+
+        // A plugin without install function cannot be installed.
+        $plugin = $this->createItem(Plugin::class, [
+            'directory' => 'hlapimissingplugin',
+            'name'      => 'Missing plugin',
+            'version'   => '1.0.0',
+            'state'     => Plugin::NOTINSTALLED,
+        ]);
+
+        $this->api->call(new Request('POST', '/Setup/Plugin/' . $plugin->getID() . '/Install'), function ($call) {
+            $call->response
+                ->status(fn($status) => $this->assertEquals(500, $status))
+                ->jsonContent(function ($content) {
+                    $this->assertEquals('Failed to install item(s)', $content['title']);
+                    $this->assertContains(
+                        ['priority' => 'warning', 'message' => 'Plugin Missing plugin has no install function!'],
+                        $content['additional_messages']
+                    );
+                });
+        });
+
+        $this->hasPhpLogRecordThatContains(
+            'plugin_version_hlapimissingplugin method must be defined!',
+            LogLevel::WARNING
+        );
+        $this->assertTrue($plugin->getFromDB($plugin->getID()));
+        $this->assertEquals(Plugin::NOTINSTALLED, (int) $plugin->fields['state']);
+
+        // An unknown plugin cannot be installed.
+        $this->api->call(new Request('POST', '/Setup/Plugin/999999/Install'), function ($call) {
+            $call->response->status(fn($status) => $this->assertEquals(500, $status));
+        });
     }
 }
