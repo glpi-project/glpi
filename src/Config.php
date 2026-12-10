@@ -46,6 +46,7 @@ use Glpi\Helpdesk\HelpdeskTranslation;
 use Glpi\Kernel\Kernel;
 use Glpi\Locale\LanguageRegistry;
 use Glpi\Mail\SMTP\OauthConfig;
+use Glpi\Marketplace\UpgradeReadiness;
 use Glpi\Plugin\Hooks;
 use Glpi\Security\TOTPManager;
 use Glpi\System\Diagnostic\SourceCodeIntegrityChecker;
@@ -80,6 +81,8 @@ class Config extends CommonDBTM
 
     public const TIMELINE_ACTION_BTN_MERGED = 0;
     public const TIMELINE_ACTION_BTN_SPLITTED = 1;
+
+    public const GLPI_UPDATES_TAB = 13;
 
     public const TIMELINE_RELATIVE_DATE = 0;
     public const TIMELINE_ABSOLUTE_DATE = 1;
@@ -1057,6 +1060,7 @@ class Config extends CommonDBTM
                     $tabs[7]  = self::createTabEntry(__('Performance'), 0, $item::class, 'ti ti-dashboard');
                     $tabs[8]  = self::createTabEntry(__('API'), 0, $item::class, 'ti ti-api-app');
                     $tabs[11] = self::createTabEntry(Impact::getTypeName(), 0, $item::class, Impact::getIcon());
+                    $tabs[self::GLPI_UPDATES_TAB] = self::createTabEntry(__('GLPI updates'), 0, $item::class, 'ti ti-refresh-alert');
                 }
 
                 if (
@@ -1135,6 +1139,10 @@ class Config extends CommonDBTM
 
                 case 12:
                     $item->showFormManagement();
+                    break;
+
+                case self::GLPI_UPDATES_TAB:
+                    UpgradeReadiness::showForm();
                     break;
             }
         }

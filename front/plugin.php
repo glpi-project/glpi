@@ -61,6 +61,16 @@ echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             <span>{{ label }}</span>
         </a>
     </div>
-TWIG, ['label' => __('See the catalog of plugins')]);
+    <div class="text-center my-2">
+        <a href="{{ updates_url }}" class="link-secondary small">
+            <i class="ti ti-refresh-alert" aria-hidden="true"></i>
+            <span>{{ updates_label }}</span>
+        </a>
+    </div>
+TWIG, [
+    'label'         => __('See the catalog of plugins'),
+    'updates_url'   => Config::getFormURL() . '?forcetab=' . urlencode('Config$' . Config::GLPI_UPDATES_TAB),
+    'updates_label' => __('Check the plugins availability for the next GLPI versions'),
+]);
 
 Html::footer();
