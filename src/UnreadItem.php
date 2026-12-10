@@ -396,6 +396,11 @@ class UnreadItem extends CommonDBChild
     {
         global $DB;
 
+        // Nothing can be written on a read-only replica, the parent must still be displayed
+        if ($DB->isReplica()) {
+            return;
+        }
+
         $DB->update(
             self::getTable(),
             ['is_read' => 1],

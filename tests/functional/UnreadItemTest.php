@@ -889,6 +889,27 @@ class UnreadItemTest extends DbTestCase
         $this->assertFalse($this->isRead($collective_id));
     }
 
+    public function testMarkAsReadForParentWritesNothingOnAReplica(): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $message_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $replica = new \ReflectionProperty($DB, 'replica');
+        $replica->setValue($DB, true);
+        try {
+            UnreadItem::markAsReadForParent($ticket);
+        } finally {
+            $replica->setValue($DB, false);
+        }
+
+        $this->assertFalse($this->isRead($message_id));
+    }
+
     /**
      * @return iterable<string, array{class-string<CommonITILObject>}>
      */
