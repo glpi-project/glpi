@@ -1807,8 +1807,8 @@ HTML;
         return $get_html(self::getChartAttributes([
             'type'         => 'line',
             'options'      => $options,
-            'show_points'  => $p['show_points'],
-            'point_labels' => $p['point_labels'],
+            'show_points'  => (bool) $p['show_points'],
+            'point_labels' => (bool) $p['point_labels'],
         ]));
     }
 

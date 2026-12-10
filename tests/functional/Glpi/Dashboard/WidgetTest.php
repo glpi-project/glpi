@@ -499,6 +499,27 @@ class WidgetTest extends DbTestCase
         }
     }
 
+    public static function linePointLabelsProvider(): iterable
+    {
+        // the card form sends an unchecked checkbox as "0"
+        yield 'disabled' => ['0', false];
+        yield 'enabled' => ['1', true];
+    }
+
+    #[DataProvider('linePointLabelsProvider')]
+    public function testLinePointLabels(string $point_labels, bool $expected): void
+    {
+        $settings = $this->extractChartSettings(Widget::simpleLine([
+            'label'        => 'Tickets',
+            'point_labels' => $point_labels,
+            'data'         => [['number' => 3, 'label' => 'New', 'url' => '']],
+        ]));
+
+        // Charts.js adds a formatter to the series label when point_labels is true
+        $this->assertSame($expected, $settings['point_labels']);
+        $this->assertSame($expected, isset($settings['options']['series'][0]['label']));
+    }
+
     public static function csvExportProvider(): iterable
     {
         $params = [
