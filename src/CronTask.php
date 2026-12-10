@@ -1986,10 +1986,8 @@ TWIG, ['msg' => __('Last run list')]);
             'FROM'   => self::getTable(),
             'WHERE'  => [
                 'state' => self::STATE_RUNNING,
-                new QueryExpression(QueryFunction::unixTimestamp('lastrun') . ' + 10 * '
-                    . $DB::quoteName('frequency') . ' < ' . QueryFunction::unixTimestamp()),
-                new QueryExpression(QueryFunction::unixTimestamp('lastrun') . ' + '
-                    . HOUR_TIMESTAMP . ' < ' . QueryFunction::unixTimestamp()),
+                new QueryExpression('UNIX_TIMESTAMP(lastrun) + 10 * frequency < UNIX_TIMESTAMP()'),
+                'lastrun' => ['<', QueryFunction::dateSub(QueryFunction::now(), 1, 'HOUR')],
             ],
         ]);
         foreach ($iterator as $data) {
