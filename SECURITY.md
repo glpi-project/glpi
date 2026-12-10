@@ -71,7 +71,7 @@ Reports scoring an attacker with a standard-interface profile as PR:L will be re
 
 Critical and High advisories are published one month after the fix release. All other advisories are published one week after the fix release.
 
-CVE is reserved on report acceptance. You will be credited in the published advisory unless you request anonymity. Unilateral disclosure before a fix ships ends our engagement.
+CVE is reserved on report acceptance. Do not request a CVE identifier yourself. You will be credited in the published advisory unless you request anonymity. Unilateral disclosure before a fix ships ends our engagement.
 
 We do not offer monetary rewards.
 
