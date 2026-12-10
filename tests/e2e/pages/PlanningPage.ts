@@ -50,6 +50,11 @@ export class PlanningPage extends GlpiPage
         await this.page.goto(`/front/planning.php`);
     }
 
+    public get dayHeaders(): Locator
+    {
+        return this.page.getByRole('columnheader');
+    }
+
     public async gotoView(view: string): Promise<void>
     {
         const view_button = this.page.getByRole('button', { name: view, exact: true });
