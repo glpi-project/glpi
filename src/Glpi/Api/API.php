@@ -59,6 +59,7 @@ use Glpi\Config\ConfigContainer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 use Glpi\Exception\ForgetPasswordException;
 use Glpi\Exception\PasswordTooWeakException;
 use Glpi\Search\Provider\SQLProvider;
@@ -3045,7 +3046,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
                         $concat_expr = QueryFunction::groupConcat(
                             expression: QueryFunction::concat([
                                 new QueryIdentifier('ipadr.id'),
-                                new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
+                                new QueryValue(Search::SHORTSEP),
                                 new QueryIdentifier('ipadr.name'),
                             ]),
                             separator: Search::LONGSEP,

@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 
 /**
  * Manage link between items and software licenses.
@@ -730,7 +731,7 @@ JAVASCRIPT;
                     'glpi_softwarelicenses.softwares_id AS softid',
                     "{$itemtable}.name AS itemname",
                     "{$itemtable}.id AS iID",
-                    new QueryExpression($DB::quoteValue($itemtype), 'item_type'),
+                    new QueryExpression(new QueryValue($itemtype), 'item_type'),
                 ],
                 'FROM'   => $item_license_table,
                 'INNER JOIN' => [
@@ -760,12 +761,12 @@ JAVASCRIPT;
             if ($DB->fieldExists($itemtable, 'serial')) {
                 $query['SELECT'][] = $itemtable . '.serial';
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), $itemtable . ".serial");
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), $itemtable . ".serial");
             }
             if ($DB->fieldExists($itemtable, 'otherserial')) {
                 $query['SELECT'][] = $itemtable . '.otherserial';
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), $itemtable . ".otherserial");
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), $itemtable . ".otherserial");
             }
             if ($DB->fieldExists($itemtable, 'users_id')) {
                 $query['SELECT'][] = 'glpi_users.name AS username';
@@ -779,10 +780,10 @@ JAVASCRIPT;
                     ],
                 ];
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), $itemtable . ".username");
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), $itemtable . ".userid");
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), $itemtable . ".userrealname");
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), $itemtable . ".userfirstname");
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), $itemtable . ".username");
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), $itemtable . ".userid");
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), $itemtable . ".userrealname");
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), $itemtable . ".userfirstname");
             }
             $entity_fkey  = Entity::getForeignKeyField();
             $entity_table = Entity::getTable();
@@ -796,7 +797,7 @@ JAVASCRIPT;
                 ];
                 $query['WHERE'] += getEntitiesRestrictCriteria($itemtable, '', '', true);
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), 'entity');
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), 'entity');
             }
             $location_fkey  = Location::getForeignKeyField();
             $location_table = Location::getTable();
@@ -809,7 +810,7 @@ JAVASCRIPT;
                     ],
                 ];
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), 'location');
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), 'location');
             }
             $state_fkey  = State::getForeignKeyField();
             $state_table = State::getTable();
@@ -822,7 +823,7 @@ JAVASCRIPT;
                     ],
                 ];
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), 'state');
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), 'state');
             }
             $group_fkey  = Group::getForeignKeyField();
             $group_table = Group::getTable();
@@ -835,7 +836,7 @@ JAVASCRIPT;
                     ],
                 ];
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), 'groupe');
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), 'groupe');
             }
             if ($DB->fieldExists($itemtable, 'is_deleted')) {
                 $query['WHERE']["{$itemtable}.is_deleted"] = 0;
@@ -856,26 +857,26 @@ JAVASCRIPT;
             'SELECT' => [
                 "$license_users_table.id",
                 "$license_users_table.users_id AS items_id",
-                new QueryExpression($DB::quoteValue(User::class), 'itemtype'),
+                new QueryExpression(new QueryValue(User::class), 'itemtype'),
                 "$license_users_table.softwarelicenses_id",
-                new QueryExpression($DB::quoteValue(0), 'id_deleted'),
-                new QueryExpression($DB::quoteValue(0), 'is_dynamic'),
+                new QueryExpression(new QueryValue(0), 'id_deleted'),
+                new QueryExpression(new QueryValue(0), 'is_dynamic'),
                 'glpi_softwarelicenses.name AS license',
                 'glpi_softwarelicenses.id AS vID',
                 'glpi_softwarelicenses.softwares_id AS softid',
                 User::getFriendlyNameFields('itemname'),
                 "$users_table.id AS iID",
-                new QueryExpression($DB::quoteValue(User::class), 'item_type'),
-                new QueryExpression($DB::quoteValue(''), "serial"),
-                new QueryExpression($DB::quoteValue(''), "otherserial"),
-                new QueryExpression($DB::quoteValue(''), "username"),
-                new QueryExpression($DB::quoteValue(-1), "userid"),
-                new QueryExpression($DB::quoteValue(''), "userrealname"),
-                new QueryExpression($DB::quoteValue(''), "userfirstname"),
-                new QueryExpression($DB::quoteValue(''), "entity"),
+                new QueryExpression(new QueryValue(User::class), 'item_type'),
+                new QueryExpression(new QueryValue(''), "serial"),
+                new QueryExpression(new QueryValue(''), "otherserial"),
+                new QueryExpression(new QueryValue(''), "username"),
+                new QueryExpression(new QueryValue(-1), "userid"),
+                new QueryExpression(new QueryValue(''), "userrealname"),
+                new QueryExpression(new QueryValue(''), "userfirstname"),
+                new QueryExpression(new QueryValue(''), "entity"),
                 Location::getFriendlyNameFields('location'),
-                new QueryExpression($DB::quoteValue(''), "state"),
-                new QueryExpression($DB::quoteValue(''), "group"),
+                new QueryExpression(new QueryValue(''), "state"),
+                new QueryExpression(new QueryValue(''), "group"),
             ],
             'FROM' => $users_table,
             'LEFT JOIN' => [

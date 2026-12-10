@@ -59,6 +59,7 @@ use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
+use Glpi\DBAL\QueryValue;
 use Glpi\Debug\Profiler;
 use Glpi\Search\Input\QueryBuilder;
 use Group;
@@ -607,7 +608,7 @@ class Provider
         $query_criteria = [
             'COUNT' => 'cpt',
             'SELECT'    => [
-                QueryFunction::concat([new QueryIdentifier("{$userTable}.{$first}"), new QueryExpression($DB::quoteValue(' ')), new QueryIdentifier("{$userTable}.{$second}")], 'username'),
+                QueryFunction::concat([new QueryIdentifier("{$userTable}.{$first}"), new QueryValue(' '), new QueryIdentifier("{$userTable}.{$second}")], 'username'),
                 "$userTable.name",
                 $slaState,
             ],
@@ -3693,7 +3694,7 @@ class Provider
             'SELECT'   => [
                 QueryFunction::fromUnixtime(
                     expression: QueryFunction::unixTimestamp(new QueryIdentifier("{$t_table}_distinct.date")),
-                    format: new QueryExpression($DB::quoteValue('%Y-%m')),
+                    format: new QueryValue('%Y-%m'),
                     alias: 'period'
                 ),
                 QueryFunction::sum(

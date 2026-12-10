@@ -36,8 +36,8 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\CalDAV\Contracts\CalDAVCompatibleItemInterface;
 use Glpi\CalDAV\Traits\VobjectConverterTrait;
-use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryValue;
 use Glpi\Features\PlanningEvent;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Component\VTodo;
@@ -218,7 +218,7 @@ class PlanningExternalEvent extends CommonDBTM implements CalDAVCompatibleItemIn
                 self::getTableField('users_id')        => $users_id,
                 QueryFunction::jsonContains(
                     self::getTableField('users_id_guests'),
-                    new QueryExpression($DB::quoteValue((int) $users_id)),
+                    new QueryValue((int) $users_id),
                     '$'
                 ),
             ],
@@ -309,7 +309,7 @@ class PlanningExternalEvent extends CommonDBTM implements CalDAVCompatibleItemIn
                 self::getTableField('users_id') => Session::getLoginUserID(),
                 QueryFunction::jsonContains(
                     self::getTableField('users_id_guests'),
-                    new QueryExpression($DB::quoteValue((int) Session::getLoginUserID())),
+                    new QueryValue((int) Session::getLoginUserID()),
                     '$'
                 ),
             ],

@@ -1672,10 +1672,8 @@ class DbUtilsTest extends DbTestCase
         $this->assertSame('<=', $result[0]['date'][0]);
         $this->assertInstanceOf('\Glpi\DBAL\QueryExpression', $result[0]['date'][1]);
 
-        $this->assertSame(
-            "DATE_ADD('2018-11-09', INTERVAL 1 DAY)",
-            $result[0]['date'][1]->getValue()
-        );
+        $this->assertSame('DATE_ADD(?, INTERVAL 1 DAY)', $result[0]['date'][1]->getValue());
+        $this->assertSame(['2018-11-09'], $result[0]['date'][1]->getParams());
 
         $result = $instance->getDateCriteria('date', '2018-11-08', '2018-11-09');
         $this->assertCount(2, $result);
@@ -1685,10 +1683,8 @@ class DbUtilsTest extends DbTestCase
         $this->assertSame('<=', $result[1]['date'][0]);
         $this->assertInstanceOf('\Glpi\DBAL\QueryExpression', $result[1]['date'][1]);
 
-        $this->assertSame(
-            "DATE_ADD('2018-11-09', INTERVAL 1 DAY)",
-            $result[1]['date'][1]->getValue()
-        );
+        $this->assertSame('DATE_ADD(?, INTERVAL 1 DAY)', $result[1]['date'][1]->getValue());
+        $this->assertSame(['2018-11-09'], $result[1]['date'][1]->getParams());
     }
 
     public function testGetDateCriteriaError1()
