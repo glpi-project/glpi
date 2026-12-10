@@ -125,17 +125,16 @@ const showAllCategoryLabels = (chart, options) => {
         chart.convertToPixel({'xAxisIndex': 0}, 1)
         - chart.convertToPixel({'xAxisIndex': 0}, 0)
     );
-    if (category_width >= 60) {
-        chart.setOption({
-            'xAxis': {
-                'axisLabel': {
-                    'interval': 0,
-                    'overflow': 'truncate',
-                    'width': category_width - 6,
-                }
+    const show_all = category_width >= 60;
+    chart.setOption({
+        'xAxis': {
+            'axisLabel': {
+                'interval': show_all ? 0 : 'auto',
+                'overflow': show_all ? 'truncate' : 'none',
+                'width': show_all ? category_width - 6 : null,
             }
-        });
-    }
+        }
+    });
 };
 
 /**
@@ -230,7 +229,13 @@ const initChart = (target) => {
             break;
         case 'bar':
             if (!settings.horizontal) {
-                showAllCategoryLabels(chart, options);
+                // The label width depends on the chart width, compute it again when the card is resized
+                new ResizeObserver(() => {
+                    if (!chart.isDisposed()) {
+                        chart.resize();
+                        showAllCategoryLabels(chart, options);
+                    }
+                }).observe(target);
             }
             chart.on('click', openDataUrl);
             break;
