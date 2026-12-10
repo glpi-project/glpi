@@ -743,6 +743,12 @@ class CommonITILObject_CommonITILObjectTest extends DbTestCase
             'link'                   => \CommonITILObject_CommonITILObject::LINK_TO,
         ];
         $link = new $link_class();
+
+        // Without access to the parent entity, the view right check on both sides must refuse the link
+        $this->setEntity('_test_child_1', false);
+        $this->assertFalse($link->can(-1, CREATE, $input));
+
+        $this->setEntity('_test_root_entity', true);
         $this->assertTrue($link->can(-1, CREATE, $input));
         $this->assertGreaterThan(0, $link->add($input));
     }
