@@ -38,6 +38,7 @@ namespace Glpi\Console\Diagnostic;
 use DirectoryIterator;
 use Document;
 use Glpi\Console\AbstractCommand;
+use RecursiveCallbackFilterIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -52,6 +53,7 @@ use function Safe\fopen;
 use function Safe\fwrite;
 use function Safe\preg_match;
 use function Safe\preg_replace;
+use function Safe\realpath;
 use function Safe\sha1_file;
 
 final class CheckDocumentsIntegrityCommand extends AbstractCommand
@@ -60,6 +62,34 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
     private const ERROR_MISSING_FILE = 1;
     private const ERROR_UNEXPECTED_CONTENT = 2;
     private const ERROR_UNREADABLE_FILE = 3;
+    private const DOCUMENT_WITHOUT_FILE = 4;
+    private const DOCUMENT_WITHOUT_CHECKSUM = 5;
+
+    /**
+     * Constants of the GLPI directories that may be configured inside the documents directory,
+     * and that are not documents storage.
+     */
+    private const AUXILIARY_DIRECTORIES = [
+        'GLPI_CACHE_DIR',
+        'GLPI_CRON_DIR',
+        'GLPI_GRAPH_DIR',
+        'GLPI_INVENTORY_DIR',
+        'GLPI_LOCAL_I18N_DIR',
+        'GLPI_LOCK_DIR',
+        'GLPI_LOG_DIR',
+        'GLPI_PICTURE_DIR',
+        'GLPI_PLUGIN_DOC_DIR',
+        'GLPI_RSS_DIR',
+        'GLPI_SESSION_DIR',
+        'GLPI_THEMES_DIR',
+        'GLPI_TMP_DIR',
+        'GLPI_UPLOAD_DIR',
+    ];
+
+    /**
+     * Documents storage directory.
+     */
+    private string $documents_dir;
 
     /**
      * Path of the log file.
@@ -84,6 +114,17 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
      * @var string[]
      */
     private array $log_summary_lines = [];
+
+    /**
+     * @param string|null $documents_dir Documents storage directory, defaults to `GLPI_DOC_DIR`
+     */
+    public function __construct(?string $documents_dir = null)
+    {
+        // Trailing separator is removed to get clean paths in messages
+        $this->documents_dir = rtrim($documents_dir ?? GLPI_DOC_DIR, '/\\');
+
+        parent::__construct();
+    }
 
     protected function configure()
     {
@@ -142,10 +183,12 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
 
         // Keep track of each status count, for the final summary
         $summary = [
-            self::DOCUMENT_OK              => 0,
-            self::ERROR_MISSING_FILE       => 0,
-            self::ERROR_UNEXPECTED_CONTENT => 0,
-            self::ERROR_UNREADABLE_FILE    => 0,
+            self::DOCUMENT_OK               => 0,
+            self::DOCUMENT_WITHOUT_FILE     => 0,
+            self::DOCUMENT_WITHOUT_CHECKSUM => 0,
+            self::ERROR_MISSING_FILE        => 0,
+            self::ERROR_UNEXPECTED_CONTENT  => 0,
+            self::ERROR_UNREADABLE_FILE     => 0,
         ];
 
         $count = $this->countDocuments();
@@ -153,7 +196,7 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
             $status = $this->validateDocument($document_row);
             $summary[$status]++;
 
-            if ($status != self::DOCUMENT_OK) {
+            if (!in_array($status, [self::DOCUMENT_OK, self::DOCUMENT_WITHOUT_FILE, self::DOCUMENT_WITHOUT_CHECKSUM], true)) {
                 $this->report($this->getDetailedError($status, $document_row), 'error');
                 $has_error = true;
             }
@@ -215,7 +258,7 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
                 $this->report(
                     sprintf(
                         __('Orphan thumbnail %s: original document %s not found in database.'),
-                        GLPI_DOC_DIR . '/' . $filepath,
+                        $this->documents_dir . '/' . $filepath,
                         $original_filepath
                     ),
                     'error'
@@ -226,7 +269,7 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
             }
 
             $this->report(
-                sprintf(__('Orphan file %s: no matching document in database.'), GLPI_DOC_DIR . '/' . $filepath),
+                sprintf(__('Orphan file %s: no matching document in database.'), $this->documents_dir . '/' . $filepath),
                 'error'
             );
             $files_summary['orphans']++;
@@ -275,19 +318,29 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
      *
      * @param array $row Simplified row of glpi_documents (id, filepath, sha1sum, filename)
      *
-     * @return int DOCUMENT_OK or error code
+     * @return int DOCUMENT_OK, DOCUMENT_WITHOUT_FILE, DOCUMENT_WITHOUT_CHECKSUM or error code
      */
     protected function validateDocument(array $row): int
     {
+        // Documents can be a simple link, without any file
+        if (($row['filepath'] ?? '') === '') {
+            return self::DOCUMENT_WITHOUT_FILE;
+        }
+
         // Check that file exist
-        $path = GLPI_DOC_DIR . '/' . $row['filepath'];
-        if (!file_exists($path)) {
+        $path = $this->documents_dir . '/' . $row['filepath'];
+        if (!is_file($path)) {
             return self::ERROR_MISSING_FILE;
         }
 
         // Check that file can be read
         if (!is_readable($path)) {
             return self::ERROR_UNREADABLE_FILE;
+        }
+
+        // Content cannot be validated without a stored checksum
+        if (($row['sha1sum'] ?? '') === '') {
+            return self::DOCUMENT_WITHOUT_CHECKSUM;
         }
 
         // Validate content
@@ -327,26 +380,34 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
 
     /**
      * Get relative paths of all files stored in documents directories
-     * (i.e. `GLPI_DOC_DIR/<EXT>/`, `_*` directories are not documents storage).
+     * (i.e. `GLPI_DOC_DIR/<EXT>/`, `_*` directories and other GLPI configured directories are not documents storage).
      *
      * @return iterable<string>
      */
     protected function getStoredFiles(): iterable
     {
-        $basedir = GLPI_DOC_DIR;
+        $excluded_dirs = $this->getAuxiliaryDirectories();
+        $is_excluded   = (fn(SplFileInfo $dir) => isset($excluded_dirs[realpath($dir->getPathname())]));
 
-        foreach (new DirectoryIterator($basedir) as $directory) {
+        foreach (new DirectoryIterator($this->documents_dir) as $directory) {
             if (
                 !$directory->isDir()
                 || $directory->isDot()
                 || str_starts_with($directory->getFilename(), '_')
                 || str_starts_with($directory->getFilename(), '.')
+                || $is_excluded($directory)
             ) {
                 continue;
             }
 
+            $directory_name = $directory->getFilename();
+            $directory_path = $directory->getPathname();
+
             $files = new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator($directory->getPathname(), RecursiveDirectoryIterator::SKIP_DOTS)
+                new RecursiveCallbackFilterIterator(
+                    new RecursiveDirectoryIterator($directory_path, RecursiveDirectoryIterator::SKIP_DOTS),
+                    fn(SplFileInfo $file) => !$file->isDir() || !$is_excluded($file)
+                )
             );
             /** @var SplFileInfo $file */
             foreach ($files as $file) {
@@ -354,13 +415,39 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
                     continue;
                 }
 
-                yield str_replace(
+                // Relative path is built from the directory name, so it does not depend on how `GLPI_DOC_DIR` is written
+                // (e.g. with a trailing slash)
+                yield $directory_name . str_replace(
                     DIRECTORY_SEPARATOR,
                     '/',
-                    substr($file->getPathname(), strlen($basedir) + 1)
+                    substr($file->getPathname(), strlen($directory_path))
                 );
             }
         }
+    }
+
+    /**
+     * Get real paths of the GLPI configured directories located inside the documents directory,
+     * as keys for a fast lookup.
+     *
+     * @return array<string, true>
+     */
+    private function getAuxiliaryDirectories(): array
+    {
+        $documents_dir = realpath($this->documents_dir);
+
+        $directories = [];
+        foreach (self::AUXILIARY_DIRECTORIES as $constant) {
+            if (!defined($constant) || !is_dir(constant($constant))) {
+                continue;
+            }
+            $directory = realpath(constant($constant));
+            if (str_starts_with($directory, $documents_dir . DIRECTORY_SEPARATOR)) {
+                $directories[$directory] = true;
+            }
+        }
+
+        return $directories;
     }
 
     /**
@@ -376,6 +463,8 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
         $this->report(__('Summary'), 'info', true);
         $this->report(sprintf(__('Checked documents: %d'), array_sum($summary)), 'info', true);
         $this->report(sprintf(__('Valid documents: %d'), $summary[self::DOCUMENT_OK]), 'info', true);
+        $this->report(sprintf(__('Documents without file: %d'), $summary[self::DOCUMENT_WITHOUT_FILE]), 'info', true);
+        $this->report(sprintf(__('Documents without checksum: %d'), $summary[self::DOCUMENT_WITHOUT_CHECKSUM]), 'info', true);
 
         $errors = [
             self::ERROR_MISSING_FILE       => __('File not found'),
