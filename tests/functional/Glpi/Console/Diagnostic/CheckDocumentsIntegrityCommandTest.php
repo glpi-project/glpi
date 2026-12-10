@@ -221,6 +221,51 @@ class CheckDocumentsIntegrityCommandTest extends DbTestCase
         $this->assertStringContainsString('Checked files: 3', $tester->getDisplay());
         $this->assertStringContainsString('Document files: 2', $tester->getDisplay());
         $this->assertStringContainsString('Thumbnails: 1', $tester->getDisplay());
+        $this->assertStringContainsString('Unreadable directories: 0', $tester->getDisplay());
+    }
+
+    public function testCheckOrphansWithUnreadableDirectory(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('Root user can read any directory.');
+        }
+
+        $this->createDocument('linked.txt', 'linked content');
+        $this->createFile('PDF/12/' . sha1('orphan') . '.PDF', 'orphan');
+        $this->createFile('PDF/34/' . sha1('hidden') . '.PDF', 'not scanned');
+        $unreadable_dir = $this->documents_dir . '/PDF/34';
+
+        chmod($unreadable_dir, 0o000);
+        try {
+            $tester    = new CommandTester(new CheckDocumentsIntegrityCommand($this->documents_dir));
+            $exit_code = $tester->execute(['--check-orphans' => true]);
+        } finally {
+            chmod($unreadable_dir, 0o755);
+        }
+        $display = $tester->getDisplay();
+
+        // Scan is not stopped by the unreadable directory: other files are checked and the summary is displayed
+        $this->assertSame(1, $exit_code);
+        $this->assertStringContainsString('Unreadable directory ' . $unreadable_dir . ': its files cannot be checked.', $display);
+        $this->assertStringContainsString('Checked files: 2', $display);
+        $this->assertStringContainsString('Document files: 1', $display);
+        $this->assertStringContainsString('Orphan files: 1', $display);
+        $this->assertStringContainsString('Unreadable directories: 1', $display);
+
+        $this->assertLogFileContains($display, ['Unreadable directory', 'Unreadable directories: 1']);
+    }
+
+    public function testDocumentAddedDuringOrphansCheckIsNotAnOrphan(): void
+    {
+        $command  = new CheckDocumentsIntegrityCommand($this->documents_dir);
+        $filepath = 'PDF/56/' . sha1('uploaded during scan') . '.PDF';
+
+        // Not linked yet: the file would be reported as an orphan
+        $this->assertFalse($this->callPrivateMethod($command, 'isLinkedToDocument', $filepath));
+
+        // Document added after the known filepaths have been loaded: the check made before reporting an orphan finds it
+        $this->createDocument('uploaded during scan.pdf', null, ['filepath' => $filepath]);
+        $this->assertTrue($this->callPrivateMethod($command, 'isLinkedToDocument', $filepath));
     }
 
     /**
@@ -272,7 +317,8 @@ class CheckDocumentsIntegrityCommandTest extends DbTestCase
      */
     private function assertLogFileContains(string $display, array $expected): void
     {
-        $this->assertSame(1, preg_match('/Log file: (\S+)/', $display, $matches));
+        // Path may contain spaces, so it is captured until the end of the line
+        $this->assertSame(1, preg_match('/Log file: (.+?)\r?$/m', $display, $matches));
         $log_file = $matches[1] ?? '';
         $this->assertFileExists($log_file);
 

@@ -116,6 +116,11 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
     private array $log_summary_lines = [];
 
     /**
+     * Number of directories that could not be scanned during orphans check.
+     */
+    private int $unreadable_directories = 0;
+
+    /**
      * @param string|null $documents_dir Documents storage directory, defaults to `GLPI_DOC_DIR`
      */
     public function __construct(?string $documents_dir = null)
@@ -241,20 +246,23 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
         foreach ($this->iterate($this->getStoredFiles(), $progress_message) as $filepath) {
             $files_summary['checked']++;
 
-            if (isset($known_filepaths[$filepath])) {
+            // Known filepaths are loaded before the scan, so a document added during the scan is checked again in db
+            // before reporting its file as an orphan
+            if (isset($known_filepaths[$filepath]) || $this->isLinkedToDocument($filepath)) {
                 $files_summary['documents']++;
                 continue;
             }
 
             preg_match('/^(.+)_\d+-\d+\.(png|jpg)$/', $filepath, $matches);
             if ($matches !== []) {
-                if (isset($known_filepaths_without_ext[$matches[1]])) {
+                // Documents are stored in a directory named after their extension
+                $original_filepath = $matches[1] . '.' . strstr($filepath, '/', true);
+
+                if (isset($known_filepaths_without_ext[$matches[1]]) || $this->isLinkedToDocument($original_filepath)) {
                     $files_summary['thumbnails']++;
                     continue;
                 }
 
-                // Documents are stored in a directory named after their extension
-                $original_filepath = $matches[1] . '.' . strstr($filepath, '/', true);
                 $this->report(
                     sprintf(
                         __('Orphan thumbnail %s: original document %s not found in database.'),
@@ -276,7 +284,38 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
             $has_error = true;
         }
 
+        $files_summary['unreadable_directories'] = $this->unreadable_directories;
+        if ($this->unreadable_directories > 0) {
+            $has_error = true;
+        }
+
         return [$has_error, $files_summary];
+    }
+
+    /**
+     * Check in db whether a document uses the given filepath.
+     */
+    private function isLinkedToDocument(string $filepath): bool
+    {
+        return countElementsInTable(Document::getTable(), ['filepath' => $filepath]) > 0;
+    }
+
+    /**
+     * Check whether a directory can be scanned. If not, it is reported as an issue.
+     */
+    private function isScannableDirectory(SplFileInfo $directory): bool
+    {
+        if ($directory->isReadable()) {
+            return true;
+        }
+
+        $this->report(
+            sprintf(__('Unreadable directory %s: its files cannot be checked.'), $directory->getPathname()),
+            'error'
+        );
+        $this->unreadable_directories++;
+
+        return false;
     }
 
     /**
@@ -396,6 +435,7 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
                 || str_starts_with($directory->getFilename(), '_')
                 || str_starts_with($directory->getFilename(), '.')
                 || $is_excluded($directory)
+                || !$this->isScannableDirectory($directory)
             ) {
                 continue;
             }
@@ -406,7 +446,8 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
             $files = new RecursiveIteratorIterator(
                 new RecursiveCallbackFilterIterator(
                     new RecursiveDirectoryIterator($directory_path, RecursiveDirectoryIterator::SKIP_DOTS),
-                    fn(SplFileInfo $file) => !$file->isDir() || !$is_excluded($file)
+                    // Unreadable sub directories are reported and skipped, instead of stopping the whole scan
+                    fn(SplFileInfo $file) => !$file->isDir() || (!$is_excluded($file) && $this->isScannableDirectory($file))
                 )
             );
             /** @var SplFileInfo $file */
@@ -492,8 +533,9 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
         $this->report(sprintf(__('Thumbnails: %d'), $files_summary['thumbnails']), 'info', true);
 
         $errors = [
-            'orphans'           => __('Orphan files'),
-            'orphan_thumbnails' => __('Orphan thumbnails'),
+            'orphans'                => __('Orphan files'),
+            'orphan_thumbnails'      => __('Orphan thumbnails'),
+            'unreadable_directories' => __('Unreadable directories'),
         ];
         foreach ($errors as $key => $label) {
             $this->report(sprintf('%s: %d', $label, $files_summary[$key]), $files_summary[$key] > 0 ? 'error' : 'info', true);
