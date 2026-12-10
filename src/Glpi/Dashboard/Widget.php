@@ -1332,6 +1332,27 @@ HTML;
 
                     const myChart = echarts.init(target[0]);
                     myChart.setOption(chart_options);
+
+                    if (!{{ horizontal ? 'true' : 'false' }} && chart_options['xAxis']['data'].length > 1) {
+                        // ECharts automatic interval hides category labels that overlap.
+                        // When categories are wide enough, display all labels, truncated to the category width.
+                        const category_width = Math.abs(
+                            myChart.convertToPixel({'xAxisIndex': 0}, 1)
+                            - myChart.convertToPixel({'xAxisIndex': 0}, 0)
+                        );
+                        if (category_width >= 60) {
+                            myChart.setOption({
+                                'xAxis': {
+                                    'axisLabel': {
+                                        'interval': 0,
+                                        'overflow': 'truncate',
+                                        'width': category_width - 6,
+                                    }
+                                }
+                            });
+                        }
+                    }
+
                     myChart
                         .on('click', function (params) {
                             const data_url = _.get(params, 'data.url', '');
