@@ -6382,13 +6382,39 @@ JS);
          && $_SESSION['glpi_use_mode'] == Session::DEBUG_MODE);
 
         $file_minpath = str_replace(['.css', '.js'], ['.min.css', '.min.js'], $file_path);
-        if (file_exists(GLPI_ROOT . '/' . $file_minpath)) {
-            if (!$debug || !file_exists(GLPI_ROOT . '/' . $file_path)) {
+        $fs_minpath = self::getPublicFilesystemPath($file_minpath);
+        if ($fs_minpath !== null && file_exists($fs_minpath)) {
+            $fs_path = self::getPublicFilesystemPath($file_path);
+            if (!$debug || $fs_path === null || !file_exists($fs_path)) {
                 return $file_minpath;
             }
         }
 
         return $file_path;
+    }
+
+    /**
+     * Return the filesystem path of a file served from a `public` directory,
+     * either the GLPI one or a plugin one.
+     *
+     * @param string $file_path Path of the file, relative to the GLPI root URL.
+     *
+     * @return string|null The filesystem path, or `null` if the file belongs to an unknown plugin.
+     */
+    private static function getPublicFilesystemPath(string $file_path): ?string
+    {
+        $file_path = '/' . ltrim($file_path, '/');
+
+        $path_matches = [];
+        if (preg_match(Plugin::PLUGIN_RESOURCE_PATTERN, $file_path, $path_matches) === 1) {
+            $plugin_dir = Plugin::getPhpDir($path_matches['plugin_key']);
+            if ($plugin_dir === false) {
+                return null;
+            }
+            return $plugin_dir . '/public' . $path_matches['plugin_resource'];
+        }
+
+        return GLPI_ROOT . '/public' . $file_path;
     }
 
     /**
