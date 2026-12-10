@@ -9152,9 +9152,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         if (!empty($this->input['items_id'])) {
             $item_link_class = static::getItemLinkClass();
             $item_link = getItemForItemtype($item_link_class);
+            $my_devices = null;
             foreach ($this->input['items_id'] as $itemtype => $items) {
                 foreach ($items as $items_id) {
-                    if (!$this->canLinkItem((string) $itemtype, (int) $items_id)) {
+                    if (!$this->canLinkItem((string) $itemtype, (int) $items_id, $my_devices)) {
                         continue;
                     }
                     $item_link->add([
@@ -9173,10 +9174,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
      *
      * @param string $itemtype
      * @param int $items_id
+     * @param array|null $my_devices Devices indexed by their dropdown value, shared across this operation.
      *
      * @return bool
      */
-    private function canLinkItem(string $itemtype, int $items_id): bool
+    private function canLinkItem(string $itemtype, int $items_id, ?array &$my_devices): bool
     {
         if (Session::getLoginUserID() === false || Session::isRightChecksDisabled()) {
             // System action (cron, rule, inventory, ...)
@@ -9198,15 +9200,17 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             return false;
         }
         $hardware = $profile['helpdesk_hardware'] ?? 0;
-        if ($hardware & (2 ** self::HELPDESK_ALL_HARDWARE)) {
+        if (Session::getCurrentInterface() === 'helpdesk' && ($hardware & (2 ** self::HELPDESK_ALL_HARDWARE))) {
             return true;
         }
         if ($hardware & (2 ** self::HELPDESK_MY_HARDWARE)) {
-            foreach (CommonItilObject_Item::getMyDevices(Session::getLoginUserID(), Session::getActiveEntities()) as $devices) {
-                if (isset($devices[$itemtype . '_' . $items_id])) {
-                    return true;
+            if ($my_devices === null) {
+                $my_devices = [];
+                foreach (CommonItilObject_Item::getMyDevices((int) Session::getLoginUserID(), Session::getActiveEntities()) as $devices) {
+                    $my_devices += $devices;
                 }
             }
+            return isset($my_devices[$itemtype . '_' . $items_id]);
         }
         return false;
     }

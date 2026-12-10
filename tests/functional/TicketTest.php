@@ -12717,6 +12717,7 @@ HTML,
         $entity_2 = getItemByTypeName(Entity::class, '_test_child_2', true);
         $computer_1 = $this->createItem(Computer::class, ['name' => 'Computer 1', 'entities_id' => $entity_1]);
         $computer_2 = $this->createItem(Computer::class, ['name' => 'Computer 2', 'entities_id' => $entity_2]);
+        $unassigned = $this->createItem(Computer::class, ['name' => 'Unassigned', 'entities_id' => $entity_1]);
 
         // A user that can only access the first entity
         $this->createItem(User::class, [
@@ -12730,13 +12731,19 @@ HTML,
         $this->assertTrue($computer_1->update(['id' => $computer_1->getID(), 'users_id' => getItemByTypeName(User::class, 'restricted_user', true)]));
         $this->login('restricted_user', 'Restricted-Pass-123!');
 
+        if ($profile === 'Hotliner') {
+            // The "All items" setting must not grant a central profile access to unrelated assets.
+            $_SESSION['glpiactiveprofile']['helpdesk_hardware'] = (2 ** Ticket::HELPDESK_MY_HARDWARE)
+                | (2 ** Ticket::HELPDESK_ALL_HARDWARE);
+        }
+
         $ticket = new Ticket();
         $ticket_id = $ticket->add([
             'name'        => 'Ticket with items',
             'content'     => 'Content',
             'entities_id' => $entity_1,
             'items_id'    => [
-                Computer::class => [$computer_1->getID(), $computer_2->getID()],
+                Computer::class => [$computer_1->getID(), $computer_2->getID(), $unassigned->getID()],
             ],
         ]);
         $this->assertGreaterThan(0, $ticket_id);
@@ -12744,6 +12751,9 @@ HTML,
         // Only the item of the entity of the user is linked
         $this->assertSame(1, countElementsInTable(\Item_Ticket::getTable(), ['tickets_id' => $ticket_id, 'items_id' => $computer_1->getID()]));
         $this->assertSame(0, countElementsInTable(\Item_Ticket::getTable(), ['tickets_id' => $ticket_id, 'items_id' => $computer_2->getID()]));
+        if ($profile === 'Hotliner') {
+            $this->assertSame(0, countElementsInTable(\Item_Ticket::getTable(), ['tickets_id' => $ticket_id, 'items_id' => $unassigned->getID()]));
+        }
     }
 
     public function testAttachedDocumentsRequireAccessToTheDocuments(): void
