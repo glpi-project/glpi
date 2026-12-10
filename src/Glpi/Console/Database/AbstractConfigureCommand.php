@@ -43,6 +43,7 @@ use Glpi\Console\Exception\EarlyExitException;
 use Glpi\DBAL\Doctrine\ConnectionFactory;
 use Glpi\System\Requirement\DbTimezones;
 use mysqli;
+use mysqli_driver;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Helper\Table;
@@ -323,6 +324,8 @@ abstract class AbstractConfigureCommand extends AbstractCommand
             $db_ssl_cipher
         );
 
+        // Native `mysqli` calls below are checked through their return values.
+        $previous_report_mode = (new mysqli_driver())->report_mode;
         mysqli_report(MYSQLI_REPORT_OFF);
         $mysqli = new mysqli();
         // `ssl_set()` alone only enables SSL when at least one of its parameters is set,
@@ -358,6 +361,10 @@ abstract class AbstractConfigureCommand extends AbstractCommand
         $db_version_data = $mysqli->query('SELECT version()')->fetch_array();
         $checkdb = Config::displayCheckDbEngine(false, $db_version_data[0]);
         $message = ob_get_clean();
+
+        // Doctrine DBAL detects errors through `mysqli_sql_exception`, the reporting mode must be restored.
+        mysqli_report($previous_report_mode);
+
         if ($checkdb > 0) {
             throw new EarlyExitException(
                 '<error>' . $message . '</error>',
