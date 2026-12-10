@@ -37,8 +37,10 @@ namespace tests\units\Glpi\Api\HL\Controller;
 
 use Glpi\Api\HL\Controller\CustomAssetController;
 use Glpi\Asset\AssetDefinitionManager;
+use Glpi\CustomAsset\Test01Asset;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use Group;
 use Group_Item;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -141,17 +143,16 @@ class CustomAssetControllerTest extends HLAPITestCase
     {
         global $DB;
 
-        $asset_id = getItemByTypeName('Glpi\\CustomAsset\\Test01Asset', 'TestA', true);
-        $itemtype = 'Glpi\\CustomAsset\\Test01Asset';
-        $DB->delete('glpi_groups_items', [
-            'itemtype' => $itemtype,
+        $asset_id = getItemByTypeName(Test01Asset::class, 'TestA', true);
+        $DB->delete(Group_Item::getTable(), [
+            'itemtype' => Test01Asset::class,
             'items_id' => $asset_id,
         ]);
         foreach (['_test_group_1', '_test_group_2'] as $group_name) {
-            $DB->insert('glpi_groups_items', [
-                'itemtype' => $itemtype,
+            $DB->insert(Group_Item::getTable(), [
+                'itemtype' => Test01Asset::class,
                 'items_id' => $asset_id,
-                'groups_id' => getItemByTypeName('Group', $group_name, true),
+                'groups_id' => getItemByTypeName(Group::class, $group_name, true),
                 'type' => Group_Item::GROUP_TYPE_NORMAL,
             ]);
         }
