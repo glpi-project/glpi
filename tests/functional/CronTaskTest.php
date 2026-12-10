@@ -528,6 +528,31 @@ class CronTaskTest extends DbTestCase
         $this->assertStringContainsString('Detail logged during the run', $html);
     }
 
+    public function testOldRunCannotCompleteItsReplacement(): void
+    {
+        global $DB;
+
+        $old = $this->createItem(CronTask::class, [
+            'itemtype' => CronTask::class,
+            'name' => 'test_replaced_run',
+            'frequency' => MINUTE_TIMESTAMP,
+        ]);
+        $this->assertTrue($old->start());
+        $DB->update(CronTask::getTable(), [
+            'lastrun' => QueryFunction::dateSub(QueryFunction::now(), 2, 'HOUR'),
+        ], ['id' => $old->getID()]);
+        CronTask::cronWatcher(new CronTask());
+
+        $replacement = new CronTask();
+        $this->assertTrue($replacement->getFromDB($old->getID()));
+        $this->assertTrue($replacement->start());
+        $this->assertFalse($old->end(1));
+        $current = CronTask::getById($old->getID());
+        $this->assertSame(CronTask::STATE_RUNNING, $current->fields['state']);
+        $this->assertSame(1, $current->fields['error_count']);
+        $this->assertTrue($replacement->end(1));
+    }
+
     public function testWatcherUnlocksDeadTasks(): void
     {
         global $DB;

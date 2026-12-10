@@ -65,6 +65,7 @@ class CronTask extends CommonDBTM
     // Specific ones
     private static string $lockname = '';
     private float $timer           = 0.0;
+    private ?string $run_token = null;
     private int $startlog        = 0;
     private int $volume          = 0;
     public static string $rightname        = 'config';
@@ -278,9 +279,11 @@ class CronTask extends CommonDBTM
         // Shutdown handler will be used to catch unexpected PHP script execution ending (unrecoverable errors, uncaught errors, unexpected exit, etc).
         register_shutdown_function($this->handleAbnormalTermination(...));
 
+        $run_token = bin2hex(random_bytes(16));
         $DB->update(
             self::getTable(),
             [
+                'run_token' => $run_token,
                 'state'  => self::STATE_RUNNING,
                 'lastrun'   => QueryFunction::dateFormat(
                     expression: QueryFunction::now(),
@@ -294,6 +297,7 @@ class CronTask extends CommonDBTM
         );
 
         if ($DB->getAffectedRows() > 0) {
+            $this->run_token = $run_token;
             $this->timer  = microtime(true);
             $this->volume = 0;
             $log = new CronTaskLog();
@@ -439,16 +443,22 @@ class CronTask extends CommonDBTM
     {
         global $DB;
 
+        if ($this->run_token === null) {
+            return false;
+        }
+
         $DB->update(
             self::getTable(),
             [
                 'state'  => $this->fields['state'],
+                'run_token' => null,
                 'next_run' => $this->calculateNextRunDateTime()->format('Y-m-d H:i:s'),
                 'error_count' => $this->fields['error_count'] ?? 0,
             ],
             [
                 'id'     => $this->fields['id'],
                 'state'  => self::STATE_RUNNING,
+                'run_token' => $this->run_token,
             ]
         );
 
@@ -1972,7 +1982,7 @@ TWIG, ['msg' => __('Last run list')]);
         // CronTasks still running after 10 frequency and 1 hour are considered as dead
         // (e.g. process killed or database restarted during the run), unlock them
         $iterator = $DB->request([
-            'SELECT' => ['id', 'itemtype', 'name', 'error_count'],
+            'SELECT' => ['id', 'itemtype', 'name', 'error_count', 'run_token'],
             'FROM'   => self::getTable(),
             'WHERE'  => [
                 'state' => self::STATE_RUNNING,
@@ -1982,17 +1992,19 @@ TWIG, ['msg' => __('Last run list')]);
                     . HOUR_TIMESTAMP . ' < ' . QueryFunction::unixTimestamp()),
             ],
         ]);
-        $crontask = new self();
         foreach ($iterator as $data) {
             // Count the dead run as an error, so a task failing repeatedly is stopped in error state
             $error_count = $data['error_count'] + 1;
-            if (
-                $crontask->update([
-                    'id'          => $data['id'],
-                    'state'       => $error_count >= self::MAX_ERROR_COUNT ? self::STATE_ERROR : self::STATE_WAITING,
-                    'error_count' => $error_count,
-                ])
-            ) {
+            $DB->update(self::getTable(), [
+                'state'       => $error_count >= self::MAX_ERROR_COUNT ? self::STATE_ERROR : self::STATE_WAITING,
+                'error_count' => $error_count,
+                'run_token'   => null,
+            ], [
+                'id'        => $data['id'],
+                'state'     => self::STATE_RUNNING,
+                'run_token' => $data['run_token'],
+            ]);
+            if ($DB->getAffectedRows() > 0) {
                 Event::log(
                     $data['id'],
                     'CronTask',
