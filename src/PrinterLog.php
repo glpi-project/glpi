@@ -38,6 +38,7 @@ use Glpi\Asset\Asset;
 use Glpi\Dashboard\Widget;
 use Safe\DateTime;
 
+use function Safe\preg_replace;
 use function Safe\strtotime;
 
 /**
@@ -200,13 +201,27 @@ class PrinterLog extends CommonDBChild
      */
     public function showMetrics(Printer|Asset $printer)
     {
-        $printers = array_map(
-            fn($id) => Printer::getById($id),
-            array_reduce(array_merge(
-                explode(',', $_GET['compare_printers'] ?? ''),
-                [$printer->getID()]
-            ), fn($acc, $id) => !empty($id) && !in_array($id, $acc, false) ? array_merge($acc, [$id]) : $acc, [])
-        );
+        $current_printer = $printer;
+        $printer_ids = array_reduce(array_merge(
+            explode(',', $_GET['compare_printers'] ?? ''),
+            [$current_printer->getID()]
+        ), fn($acc, $id) => !empty($id) && !in_array($id, $acc, false) ? array_merge($acc, [$id]) : $acc, []);
+        $printers = [];
+        foreach ($printer_ids as $id) {
+            if ((int) $id === $current_printer->getID()) {
+                $printers[] = $current_printer;
+                continue;
+            }
+
+            $printer_item = Printer::getById($id);
+            if ($printer_item !== false) {
+                $printers[] = $printer_item;
+            }
+        }
+        $printer_names = [];
+        foreach ($printers as $printer_item) {
+            $printer_names[$printer_item->getID()] = $printer_item->fields['name'];
+        }
         $compare_printer_stat = $_GET['compare_printer_stat'] ?? 'total_pages';
         $is_comparison = count($printers) > 1;
 
@@ -234,7 +249,7 @@ class PrinterLog extends CommonDBChild
 
         // build graph data
         $params = [
-            'label'         => static::getTypeName(),
+            'label'         => static::getTypeName() . ' - ' . $current_printer->fields['name'],
             'icon'          => Printer::getIcon(),
             'apply_filters' => [],
         ];
@@ -282,7 +297,7 @@ class PrinterLog extends CommonDBChild
         // Otherwise, it sets the name and data for each metric key with a positive value.
         foreach ($raw_metrics as $printer_id => $metrics) {
             if ($is_comparison) {
-                $series[$printer_id]['name'] = Printer::getById($printer_id)->fields['name'];
+                $series[$printer_id]['name'] = $printer_names[$printer_id];
             }
 
             foreach ($metrics as $metric) {
@@ -319,6 +334,42 @@ class PrinterLog extends CommonDBChild
                 unset($series[$key]);
             }
         }
+        $export_name = trim(preg_replace(
+            '~[\\\\/:*?"<>|]+~u',
+            '-',
+            (string) $current_printer->fields['name']
+        ));
+        if ($export_name === '') {
+            $export_name = 'printer-' . $current_printer->getID();
+        }
+        $export_name_base = strtoupper(explode('.', $export_name, 2)[0]);
+        if (in_array($export_name_base, [
+            'CON',
+            'PRN',
+            'AUX',
+            'NUL',
+            'COM1',
+            'COM2',
+            'COM3',
+            'COM4',
+            'COM5',
+            'COM6',
+            'COM7',
+            'COM8',
+            'COM9',
+            'LPT1',
+            'LPT2',
+            'LPT3',
+            'LPT4',
+            'LPT5',
+            'LPT6',
+            'LPT7',
+            'LPT8',
+            'LPT9',
+        ], true)) {
+            $export_name = 'printer-' . $export_name;
+        }
+
         $bar_conf = [
             'data'  => [
                 'labels' => array_map(fn($date) => $fmt->format(new DateTime($date)), $labels), // Format the labels array
@@ -326,6 +377,8 @@ class PrinterLog extends CommonDBChild
             ],
             'label' => $params['label'],
             'icon'  => $params['icon'],
+            'save_as_image_name' => $export_name,
+            'save_as_image_footer' => $params['label'],
             'color' => '#ffffff',
             'distributed' => false,
             'show_points' => true,

@@ -14731,18 +14731,8 @@ $ignoreErrors[] = [
 	'count' => 1,
 	'path' => __DIR__ . '/src/Printer.php',
 ];
-$ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$fields on Printer\\|false\\.$#',
-	'identifier' => 'property.nonObject',
-	'count' => 1,
-	'path' => __DIR__ . '/src/PrinterLog.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Cannot call method getID\\(\\) on Printer\\|false\\.$#',
-	'identifier' => 'method.nonObject',
-	'count' => 3,
-	'path' => __DIR__ . '/src/PrinterLog.php',
-];
+
+
 $ignoreErrors[] = [
 	'message' => '#^Offset \'data\' might not exist on non\\-empty\\-array\\{data\\?\\: non\\-empty\\-array\\<int\\<0, max\\>, mixed\\>, name\\?\\: mixed\\}\\.$#',
 	'identifier' => 'offsetAccess.notFound',
