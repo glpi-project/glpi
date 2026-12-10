@@ -95,18 +95,24 @@ class Tag_Item extends CommonDBRelation
     }
 
     /**
-     * Check that the tag can be attached to the item: the item must be taggable
-     * and the tag must be one of its available tags (see CommonDBTM::getTagsAvailable()).
+     * Check that the tag can be attached to the item.
      *
      * @param array<string, mixed> $input
      */
     private static function checkTagCanBeAttached(array $input): bool
     {
         $item = static::getItemFromArray(static::$itemtype_2, static::$items_id_2, $input);
+        if (!$item instanceof CommonDBTM) {
+            return false;
+        }
 
-        return $item instanceof CommonDBTM
-            // A transfer may move the item outside the active entities
-            && in_array((int) ($input['tags_id'] ?? 0), $item->getTagsAvailable(!isset($input['_transfer'])), true);
+        $entities_id = Tag::getTagsEntityID($item);
+        $available_tags = isset($input['_transfer']) && $entities_id !== null
+            // A transfer keeps inactive tags and ignores the active entities
+            ? Tag_Itemtype::getTagIdsByItemtype($item::class, $entities_id)
+            : $item->getTagsAvailable();
+
+        return in_array((int) ($input['tags_id'] ?? 0), $available_tags, true);
     }
 
     /**

@@ -6967,16 +6967,17 @@ class CommonDBTM extends CommonGLPI
     }
 
     /**
-     * Get the IDs of the tags that can be attached to this item:
-     * active tags allowed for its itemtype and visible from its entity.
-     *
-     * @param bool $from_active_entities Also restrict to the tags visible from the active entities.
+     * Get the IDs of the tags that can be attached to this item.
      *
      * @return list<int>
      */
-    public function getTagsAvailable(bool $from_active_entities = true): array
+    public function getTagsAvailable(): array
     {
-        return Tag_Itemtype::getTagIdsByItemtype($this::class, Tag::getTagsEntityID($this), $from_active_entities);
+        return Tag_Itemtype::getTagIdsByItemtype(
+            $this::class,
+            Tag::getTagsEntityID($this),
+            Tag_Itemtype::getAvailableTagsCriteria()
+        );
     }
 
     /**

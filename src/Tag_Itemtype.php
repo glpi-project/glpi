@@ -101,69 +101,67 @@ class Tag_Itemtype extends CommonDBChild
     }
 
     /**
-     * Get tags allowed to be attached to items of the given itemtype.
+     * Get the tags that can be proposed for the given itemtype.
      *
      * @param class-string<CommonGLPI> $itemtype
-     * @param int|null $entities_id Also restrict to the tags visible from this entity (e.g. the entity of the item to tag).
+     * @param int|null $entities_id Entity the tags must be visible from.
      *
      * @return iterable<Tag>
      */
     public static function getTagsByItemtype(string $itemtype, ?int $entities_id = null): iterable
     {
-        global $DB;
-
-        if (!Tag_Itemtype::isTaggableItemtype($itemtype)) {
+        $tags_ids = self::getTagIdsByItemtype($itemtype, $entities_id, self::getAvailableTagsCriteria());
+        if ($tags_ids === []) {
             return [];
         }
 
-        return Tag::getFromIter($DB->request(self::getTagsByItemtypeCriteria($itemtype, $entities_id)));
+        return Tag::getSeveralFromDBByCrit(['id' => $tags_ids]);
     }
 
     /**
-     * Get the IDs of the tags allowed to be attached to items of the given itemtype.
+     * Criteria of the tags that can be proposed: active and visible from the active entities.
+     *
+     * @return array<mixed>
+     */
+    public static function getAvailableTagsCriteria(): array
+    {
+        return [
+            'is_active' => 1,
+            getEntitiesRestrictCriteria(Tag::getTable(), '', '', true),
+        ];
+    }
+
+    /**
+     * Get the IDs of the tags allowed for the given itemtype.
      *
      * @param class-string<CommonGLPI> $itemtype
-     * @param int|null $entities_id Also restrict to the tags visible from this entity (e.g. the entity of the item to tag).
-     * @param bool $from_active_entities Restrict to the tags visible from the active entities.
+     * @param int|null $entities_id Entity the tags must be visible from.
+     * @param array<mixed> $criteria Additional criteria on the tags.
      *
      * @return list<int>
      */
-    public static function getTagIdsByItemtype(string $itemtype, ?int $entities_id = null, bool $from_active_entities = true): array
+    public static function getTagIdsByItemtype(string $itemtype, ?int $entities_id = null, array $criteria = []): array
     {
         global $DB;
 
-        if (!Tag_Itemtype::isTaggableItemtype($itemtype)) {
+        if (!self::isTaggableItemtype($itemtype)) {
             return [];
         }
 
-        $ids = [];
-        foreach ($DB->request(self::getTagsByItemtypeCriteria($itemtype, $entities_id, $from_active_entities)) as $row) {
-            $ids[] = (int) $row['id'];
-        }
-
-        return $ids;
-    }
-
-    /**
-     * Build the request selecting the IDs of the tags allowed for the given itemtype.
-     *
-     * @param class-string<CommonGLPI> $itemtype
-     *
-     * @return array<string, mixed>
-     */
-    private static function getTagsByItemtypeCriteria(string $itemtype, ?int $entities_id, bool $from_active_entities = true): array
-    {
         $tag_table = Tag::getTable();
 
-        $entities_criteria = [];
-        if ($from_active_entities || $entities_id === null) {
-            $entities_criteria[] = getEntitiesRestrictCriteria($tag_table, '', '', true);
-        }
+        $criteria[] = [
+            'OR' => [
+                ['itemtype' => $itemtype],
+                ['itemtype' => null],
+            ],
+        ];
         if ($entities_id !== null) {
-            $entities_criteria[] = getEntitiesRestrictCriteria($tag_table, '', $entities_id, true);
+            $criteria[] = getEntitiesRestrictCriteria($tag_table, '', $entities_id, true);
         }
 
-        return [
+        $ids = [];
+        foreach ($DB->request([
             'SELECT' => [$tag_table . '.id'],
             'FROM' => $tag_table,
             'LEFT JOIN' => [
@@ -174,17 +172,12 @@ class Tag_Itemtype extends CommonDBChild
                     ],
                 ],
             ],
-            'WHERE' => [
-                'is_active' => 1,
-                [
-                    'OR' => [
-                        ['itemtype' => $itemtype],
-                        ['itemtype' => null],
-                    ],
-                ],
-                ...$entities_criteria,
-            ],
-        ];
+            'WHERE' => $criteria,
+        ]) as $row) {
+            $ids[] = (int) $row['id'];
+        }
+
+        return $ids;
     }
 
     /**
@@ -196,8 +189,6 @@ class Tag_Itemtype extends CommonDBChild
      */
     public static function getTagsByItemtypes(array $itemtypes): iterable
     {
-        global $DB;
-
         $itemtypes = array_values(array_unique($itemtypes));
         if ($itemtypes === []) {
             return [];
@@ -225,20 +216,13 @@ class Tag_Itemtype extends CommonDBChild
             ],
         ]);
 
-        $iterator = $DB->request([
-            'SELECT' => [$tag_table . '.id'],
-            'FROM' => $tag_table,
-            'WHERE' => [
-                'is_active' => 1,
-                getEntitiesRestrictCriteria($tag_table, '', '', true),
-                'OR' => [
-                    [$tag_table . '.id' => ['NOT IN', $tags_ids_with_a_restriction]],
-                    [$tag_table . '.id' => $tags_covering_all_itemtypes],
-                ],
+        return Tag::getSeveralFromDBByCrit([
+            ...self::getAvailableTagsCriteria(),
+            'OR' => [
+                [$tag_table . '.id' => ['NOT IN', $tags_ids_with_a_restriction]],
+                [$tag_table . '.id' => $tags_covering_all_itemtypes],
             ],
         ]);
-
-        return Tag::getFromIter($iterator);
     }
 
     /**
