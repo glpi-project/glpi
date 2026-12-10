@@ -46,6 +46,7 @@ use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
 use Search;
+use Session;
 use Stat;
 
 use function Safe\mktime;
@@ -344,6 +345,10 @@ class ReportController extends AbstractController
     )]
     public function listStatisticReports(Request $request): Response
     {
+        if (!Session::haveRight(Stat::$rightname, READ)) {
+            return self::getAccessDeniedErrorResponse();
+        }
+
         $available_reports = Stat::getAvailableStatistics();
         $results = [];
         // We cannot handle stats from plugins here. Plugins should add their own routes to handle them such as `/Assistance/Stat/PluginName/ReportName`.
@@ -425,6 +430,10 @@ class ReportController extends AbstractController
     )]
     public function getITILGlobalStats(Request $request): Response
     {
+        if (!Session::haveRight(Stat::$rightname, READ)) {
+            return self::getAccessDeniedErrorResponse();
+        }
+
         $itemtype = $request->getAttribute('assistance_type');
         $date_end = $request->getQueryParams()['date_end'] ?? date('Y-m-d', strtotime($_SESSION['glpi_currenttime']));
         $date_start = $request->getQueryParams()['date_start'] ?? date('Y-m-d', strtotime('-1 year', strtotime($date_end)));
@@ -489,6 +498,10 @@ class ReportController extends AbstractController
     )]
     public function getITILStats(Request $request): Response
     {
+        if (!Session::haveRight(Stat::$rightname, READ)) {
+            return self::getAccessDeniedErrorResponse();
+        }
+
         $itemtype = $request->getAttribute('assistance_type');
         $date_end = $request->hasParameter('date_end')
             ? $request->getParameter('date_end')
@@ -609,6 +622,10 @@ class ReportController extends AbstractController
     )]
     public function exportITILStats(Request $request): Response
     {
+        if (!Session::haveRight(Stat::$rightname, READ)) {
+            return self::getAccessDeniedErrorResponse();
+        }
+
         $format = match ($request->getHeaderLine('Accept')) {
             'text/csv' => Search::CSV_OUTPUT,
             'application/vnd.oasis.opendocument.spreadsheet' => Search::ODS_OUTPUT,
@@ -682,6 +699,10 @@ class ReportController extends AbstractController
     )]
     public function getAssetStats(Request $request): Response
     {
+        if (!Session::haveRight(Stat::$rightname, READ)) {
+            return self::getAccessDeniedErrorResponse();
+        }
+
         $itemtype = $request->getAttribute('assistance_type');
         $date_end = $request->hasParameter('date_end')
             ? $request->getParameter('date_end')
@@ -751,6 +772,10 @@ class ReportController extends AbstractController
     )]
     public function exportAssetStats(Request $request): Response
     {
+        if (!Session::haveRight(Stat::$rightname, READ)) {
+            return self::getAccessDeniedErrorResponse();
+        }
+
         $format = match ($request->getHeaderLine('Accept')) {
             'text/csv' => Search::CSV_OUTPUT,
             'application/vnd.oasis.opendocument.spreadsheet' => Search::ODS_OUTPUT,
@@ -830,6 +855,10 @@ class ReportController extends AbstractController
     )]
     public function getAssetCharacteristicsStats(Request $request): Response
     {
+        if (!Session::haveRight(Stat::$rightname, READ)) {
+            return self::getAccessDeniedErrorResponse();
+        }
+
         $itemtype = $request->getAttribute('assistance_type');
         $date_end = $request->hasParameter('date_end')
             ? $request->getParameter('date_end')
@@ -961,6 +990,10 @@ class ReportController extends AbstractController
     )]
     public function exportAssetCharacteristicsStats(Request $request): Response
     {
+        if (!Session::haveRight(Stat::$rightname, READ)) {
+            return self::getAccessDeniedErrorResponse();
+        }
+
         $format = match ($request->getHeaderLine('Accept')) {
             'text/csv' => Search::CSV_OUTPUT,
             'application/vnd.oasis.opendocument.spreadsheet' => Search::ODS_OUTPUT,

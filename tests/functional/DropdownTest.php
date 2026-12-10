@@ -1833,7 +1833,13 @@ HTML;
 
         $this->assertEquals(10, $values['count']);
 
-        $this->assertCount(10, $values['results']);
+        $this->assertCount(1, $values['results']);
+        $list_results = (array) $values['results'][0];
+        $this->assertSame('', $list_results['text']);
+        $this->assertSame(Entity::class, $list_results['itemtype']);
+
+        $children = (array) $list_results['children'];
+        $this->assertCount(10, $children);
         $this->assertSame(
             [
                 'id',
@@ -1842,7 +1848,7 @@ HTML;
                 'title',
                 'selection_text',
             ],
-            array_keys((array) $values['results'][0])
+            array_keys((array) $children[0])
         );
 
         //use a string condition
@@ -1883,6 +1889,62 @@ HTML;
 
         $this->assertEquals(10, $values['count']);
         $this->assertCount(2, $values['results']);
+    }
+
+    /**
+     * On paging mode, the entity name of the previous page must not be displayed again,
+     * even when the entity changes in the middle of the next page.
+     */
+    public function testGetDropdownValuePaginateDoesNotRepeatEntityName(): void
+    {
+        $this->login();
+
+        $entity_a = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $entity_b = getItemByTypeName(Entity::class, '_test_child_2', true);
+        $this->createItems(Location::class, array_merge(
+            array_map(fn(int $i) => ['name' => "Location A$i", 'entities_id' => $entity_a], range(1, 7)),
+            array_map(fn(int $i) => ['name' => "Location B$i", 'entities_id' => $entity_b], range(1, 5)),
+        ));
+
+        $restrict = [$entity_a, $entity_b];
+        $post = [
+            'itemtype'            => Location::class,
+            'display_emptychoice' => false,
+            'entity_restrict'     => $restrict,
+            'page_limit'          => 5,
+            '_idor_token'         => Session::getNewIDORToken(Location::class, ['entity_restrict' => $restrict]),
+        ];
+
+        // Page 1: entity A
+        $this->assertSame(
+            [['Root entity > _test_root_entity > _test_child_1' => ['Location A1', 'Location A2', 'Location A3', 'Location A4', 'Location A5']]],
+            $this->getDropdownValueGroups($post, 1)
+        );
+        // Page 2: end of entity A (name not displayed again), then entity B in the middle of the page
+        $this->assertSame(
+            [
+                ['' => ['Location A6', 'Location A7']],
+                ['Root entity > _test_root_entity > _test_child_2' => ['Location B1', 'Location B2', 'Location B3']],
+            ],
+            $this->getDropdownValueGroups($post, 2)
+        );
+        // Page 3: end of entity B (name not displayed again)
+        $this->assertSame(
+            [['' => ['Location B4', 'Location B5']]],
+            $this->getDropdownValueGroups($post, 3)
+        );
+    }
+
+    /**
+     * Returns, for each entity group of the given dropdown page, its displayed name and the names of its items.
+     */
+    private function getDropdownValueGroups(array $post, int $page): array
+    {
+        $values = json_decode(Dropdown::getDropdownValue($post + ['page' => $page]), true);
+        return array_map(
+            fn(array $group) => [$group['text'] => array_column($group['children'], 'text')],
+            $values['results']
+        );
     }
 
     private function generateIdor(array $params = [])
