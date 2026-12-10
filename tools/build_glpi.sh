@@ -112,6 +112,21 @@ do
     rm -rf $WORKING_DIR/$node
 done
 
+echo "Removing unshipped PDF fonts..."
+# PDF fonts are the largest part of the PHP dependencies, and some of them are redundant.
+# Kept fonts are the core and PDF/A fonts, the regular DejaVu families (wide unicode coverage)
+# and the CID-keyed CJK fonts.
+pdf_fonts_dir="$WORKING_DIR/vendor/tecnickcom/tc-lib-pdf-font/target/fonts"
+unshipped_fonts=(
+    "dejavu/dejavu*condensed*"
+    "dejavu/dejavusansextralight*"
+    "freefont"
+)
+for font in "${unshipped_fonts[@]}"
+do
+    rm -rf $pdf_fonts_dir/$font
+done
+
 echo "Clearing Symfony cache compiled with dev dependencies..."
 rm -rf $WORKING_DIR/files/_cache/*
 
