@@ -669,9 +669,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $this->restoreInputAndDefaults($ID, $options);
 
         $canupdate = !$ID || (Session::getCurrentInterface() == "central" && $this->canUpdateItem());
+        $can_requester = $ID && $this->canUpdateItem();
 
         if ($ID && in_array($this->fields['status'], static::getClosedStatusArray())) {
             $canupdate = false;
+            $can_requester = false;
             // No update for actors
             $options['_noupdate'] = true;
         }
@@ -731,7 +733,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             'canupdate'               => $canupdate,
             'canpriority'             => $canupdate,
             'canassign'               => $canupdate,
-            'can_requester'           => $this->canRequesterUpdateItem(),
+            'can_requester'           => $can_requester,
             'has_pending_reason'      => PendingReason_Item::getForItem($this) !== false,
             'survey'                  => $this->getSatisfactionSurvey(),
         ]);

@@ -1721,14 +1721,14 @@ class TicketTest extends DbTestCase
         $this->checkFormOutput($ticket);
     }
 
-    public static function externalIdFieldProvider(): iterable
+    public static function showFormFieldsWithoutUpdateRightProvider(): iterable
     {
         yield 'requester without UPDATE right' => ['normal', 'normal', true];
         yield 'technician with UPDATE right' => ['tech', 'tech', false];
     }
 
-    #[DataProvider('externalIdFieldProvider')]
-    public function testExternalIdFieldOnExistingTicket(string $login, string $password, bool $disabled): void
+    #[DataProvider('showFormFieldsWithoutUpdateRightProvider')]
+    public function testShowFormFieldsWithoutUpdateRight(string $login, string $password, bool $readonly): void
     {
         $this->login();
         $ticket = $this->createItem(Ticket::class, [
@@ -1746,9 +1746,16 @@ class TicketTest extends DbTestCase
         $ticket->showForm($ticket->getID());
         $crawler = new Crawler(ob_get_clean());
 
-        $field = $crawler->filter('#itil-data input[name=externalid]');
-        $this->assertCount(1, $field);
-        $this->assertSame($disabled, $field->attr('disabled') !== null);
+        // fields dropped on save without UPDATE right
+        foreach (['input[name=externalid]', 'select[name=type]'] as $selector) {
+            $field = $crawler->filter('#itil-data ' . $selector);
+            $this->assertCount(1, $field, $selector);
+            $this->assertSame($readonly, $field->attr('disabled') !== null, $selector);
+        }
+
+        // initial fields still editable by the requester
+        $this->assertNull($crawler->filter('#itil-data select[name=urgency]')->attr('disabled'));
+        $this->assertCount(1, $crawler->filter('.edit-timeline-item'));
     }
 
     public function testShowFormFromItemUsesItemEntity(): void
@@ -1954,7 +1961,7 @@ class TicketTest extends DbTestCase
             $location = true
         );
 
-        //drop UPDATE ticket right from tech profile (still with OWN)
+        //drop UPDATE ticket right from tech profile (still with OWN): only initial fields are saved
         $this->changeTechRights(['ticket' => 168965]);
         $this->checkFormOutput(
             $ticket,
@@ -1963,15 +1970,15 @@ class TicketTest extends DbTestCase
             $priority = false,
             $save = true,
             $assign = false,
-            $openDate = true,
-            $timeOwnResolve = true,
-            $type = true,
-            $status = true,
+            $openDate = false,
+            $timeOwnResolve = false,
+            $type = false,
+            $status = false,
             $urgency = true,
-            $impact = true,
+            $impact = false,
             $category = true,
-            $requestSource = true,
-            $location = true
+            $requestSource = false,
+            $location = false
         );
 
         //drop UPDATE ticket right from tech profile (without OWN)
