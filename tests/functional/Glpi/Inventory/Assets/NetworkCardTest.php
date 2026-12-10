@@ -272,6 +272,27 @@ class NetworkCardTest extends AbstractInventoryAsset
         }
     }
 
+    public function testNetworkCardIsKeptWithUnrelatedUsbDevice(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $asset = new NetworkCard($computer, [(object) [
+            'name' => 'Intel(R) Ethernet Connection I219-LM',
+            'description' => 'Ethernet',
+            'mac' => '18:db:f2:29:99:36',
+        ]]);
+        $asset->setExtraData(['usbdevices' => [(object) [
+            'name' => 'Realtek Bluetooth Adapter',
+            'manufacturer' => 'Realtek Semiconductor Corp.',
+        ]]]);
+        $asset->checkConf(new Conf());
+
+        $cards = $asset->prepare();
+
+        $this->assertCount(1, $cards);
+        $this->assertSame('Intel(R) Ethernet Connection I219-LM', $cards[0]->designation);
+        $this->assertSame([], $asset->getIgnored('usbdevices'));
+    }
+
     public function testMatchedControllerWithoutProductIdProvidesCardDesignation(): void
     {
         $computer = getItemByTypeName('Computer', '_test_pc01');
@@ -280,11 +301,11 @@ class NetworkCardTest extends AbstractInventoryAsset
             'macaddr' => '00:11:22:33:44:55',
             'pciid' => '8086:156F',
         ]]);
-        $asset->setExtraData(['controllers' => [(object) [
+        $asset->setExtraData(['controllers' => (object) [
             'name' => 'Reported adapter',
             'type' => 'Ethernet adapter',
             'vendorid' => '8086',
-        ]]]);
+        ]]);
         $asset->checkConf(new Conf());
 
         $cards = $asset->prepare();

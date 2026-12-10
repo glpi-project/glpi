@@ -117,14 +117,16 @@ class NetworkCard extends Device
 
             if (isset($this->extra_data['controllers'])) {
                 $found_controller = false;
+                $controllers = $this->extra_data['controllers'];
                 // Search in controller if find NAME = CONTROLLER TYPE
-                foreach ($this->extra_data['controllers'] as $controller) {
+                foreach (is_array($controllers) ? $controllers : [$controllers] as $controller) {
                     if (
-                        property_exists($controller, 'type')
+                        $controller instanceof stdClass
+                        && property_exists($controller, 'type')
                         && ($val->description == $controller->type
                         || strtolower($val->description . " controller")
                               == strtolower($controller->type))
-                        && !isset($this->ignored['controllers'][$controller->name])
+                        && !isset($this->ignored['controllers'][$controller->name ?? ''])
                     ) {
                         $found_controller = $controller;
                         if (property_exists($val, 'macaddr')) {
@@ -135,7 +137,6 @@ class NetworkCard extends Device
                 }
 
                 if ($found_controller) {
-                    /** @var stdClass $found_controller */
                     if ($this->applyPciInfoFromController($val, $found_controller)) {
                         if (empty($val->designation)) {
                             $val->designation = ($found_controller->name ?? '') ?: $val->description;
@@ -156,8 +157,8 @@ class NetworkCard extends Device
                         unset($this->data[$k]);
                     }
                 }
-            } elseif (isset($this->extra_data['usbdevices']) && !$this->applyUsbNetworkCard($val)) {
-                unset($this->data[$k]);
+            } else {
+                $this->applyUsbNetworkCard($val);
             }
 
             //network ports
@@ -306,14 +307,11 @@ class NetworkCard extends Device
                 property_exists($usbdevice, 'name') && property_exists($val, 'model') && $val->model === $usbdevice->name
                 && property_exists($usbdevice, 'manufacturer') && property_exists($val, 'manufacturer') && $val->manufacturer === $usbdevice->manufacturer
             ) {
-                if ($this->applyUsbInfoFromDevice($val, $usbdevice)) {
-                    if (empty($val->designation)) {
-                        $val->designation = $usbdevice->name ?: $val->description;
-                    }
-                    $val->devicenetworkcardmodels_id = $val->designation;
-                } elseif (empty($val->designation)) {
+                $this->applyUsbInfoFromDevice($val, $usbdevice);
+                if (empty($val->designation)) {
                     $val->designation = $usbdevice->name ?: $val->description;
                 }
+                $val->devicenetworkcardmodels_id = $val->designation;
 
                 if (property_exists($val, 'mac')) {
                     $val->mac = strtolower($val->mac);

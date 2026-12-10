@@ -1339,9 +1339,9 @@ class GenericAssetInventoryTest extends InventoryTestCase
         ];
 
         foreach ($expecteds as $type => $count) {
-            $this->assertCount(
+            $this->assertSame(
                 $count,
-                $components[$type],
+                count($components[$type]),
                 sprintf(
                     'Expected %1$s %2$s, got %3$s',
                     $count,
