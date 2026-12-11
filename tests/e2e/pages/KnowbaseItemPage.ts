@@ -51,11 +51,17 @@ export class KnowbaseItemPage extends GlpiPage
     private _readModeCommentBubbleHelper: ReadModeCommentBubbleHelper | null = null;
 
     public readonly aside_resizer: Locator;
+    public readonly side_panel: Locator;
+    public readonly side_panel_close_button: Locator;
+    public readonly add_comment_button: Locator;
 
     public constructor(page: Page)
     {
         super(page);
         this.aside_resizer = this.aside.getByRole('separator', { name: 'Resize articles list' });
+        this.side_panel = page.getByTestId('side-panel');
+        this.side_panel_close_button = this.side_panel.getByTestId('side-panel-close');
+        this.add_comment_button = this.getButton('Add comment');
     }
 
     public get editor(): TipTapEditorHelper
@@ -431,6 +437,18 @@ export class KnowbaseItemPage extends GlpiPage
     {
         await this.articleActionsMenu.click();
         await this.getButton('Comments').click();
+    }
+
+    public async doCloseSidePanel(): Promise<void>
+    {
+        await this.side_panel_close_button.click();
+        await expect(this.side_panel).toBeHidden();
+    }
+
+    public async doAddComment(content: string): Promise<void>
+    {
+        await this.getNewCommentTextarea().fill(content);
+        await this.add_comment_button.click();
     }
 
     /**

@@ -55,8 +55,7 @@ test.describe('Knowledge Base - Comment on a text selection', () => {
 
         expect(await quoteWhenLoaded).toBe('Selectable passage of text');
         await expect(kb.getPendingAnchorQuote()).toHaveText('Selectable passage of text');
-        await kb.getNewCommentTextarea().fill('A comment on the selection');
-        await page.getByRole('button', { name: 'Add comment' }).click();
+        await kb.doAddComment('A comment on the selection');
 
         await expect(kb.getComment('A comment on the selection')).toBeVisible();
         // Article was never put into edit mode.
@@ -79,15 +78,12 @@ test.describe('Knowledge Base - Comment on a text selection', () => {
         await kb.readModeCommentBubble.click();
         await expect(kb.getPendingAnchorQuote()).toHaveText('worth quoting');
 
-        const panel = page.getByTestId('side-panel');
-        await panel.getByTestId('side-panel-close').click();
-        await expect(panel).toBeHidden();
+        await kb.doCloseSidePanel();
         await kb.doOpenCommentsPanel();
-        await expect(panel).toBeVisible();
+        await expect(kb.side_panel).toBeVisible();
         await expect(kb.getPendingAnchorQuote()).toBeHidden();
 
-        await kb.getNewCommentTextarea().fill('A comment on the whole article');
-        await page.getByRole('button', { name: 'Add comment' }).click();
+        await kb.doAddComment('A comment on the whole article');
         await expect(kb.getComment('A comment on the whole article')).toBeVisible();
         await expect(kb.getCommentAnchorQuotes()).toHaveCount(0);
         await expect(kb.getCommentHighlights()).toHaveCount(0);
