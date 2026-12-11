@@ -54,6 +54,7 @@ export class KnowbaseItemPage extends GlpiPage
     public readonly side_panel: Locator;
     public readonly side_panel_close_button: Locator;
     public readonly add_comment_button: Locator;
+    public readonly article: Locator;
     public readonly diagrams: Locator;
     public readonly diagram_tab: Locator;
     public readonly diagram_source_tab: Locator;
@@ -67,6 +68,7 @@ export class KnowbaseItemPage extends GlpiPage
         this.side_panel = page.getByTestId('side-panel');
         this.side_panel_close_button = this.side_panel.getByTestId('side-panel-close');
         this.add_comment_button = this.getButton('Add comment');
+        this.article = page.getByRole('article');
         this.diagrams = page.getByRole('figure', { name: 'Diagram' });
         this.diagram_tab = page.getByRole('tab', { name: 'Diagram' });
         this.diagram_source_tab = page.getByRole('tab', { name: 'Source' });
