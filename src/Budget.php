@@ -548,7 +548,7 @@ class Budget extends CommonDropdown
             'FROM'     => 'glpi_infocoms',
             'WHERE'    => [
                 'budgets_id' => $budgets_id,
-                'NOT'        => ['itemtype' => [ConsumableItem::class, CartridgeItem::class, Software::class]],
+                'NOT'        => ['itemtype' => [ConsumableItem::class, CartridgeItem::class]],
             ],
         ]);
 
