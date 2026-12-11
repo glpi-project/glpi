@@ -12728,7 +12728,8 @@ HTML,
             'recipient' => 'requester@assignment.test',
         ]);
 
-        foreach ([[], ['itilcategories_id' => $category->getID()]] as $other_changes) {
+        $technician = getItemByTypeName(User::class, 'tech', true);
+        foreach (['assignment', 'with_category', 'assign_only'] as $scenario) {
             $ticket = $this->createItem(Ticket::class, [
                 'name'        => 'Assignment notification',
                 'content'     => 'Assignment notification',
@@ -12741,17 +12742,25 @@ HTML,
             ]);
             $this->assertEquals(CommonITILObject::INCOMING, $ticket->fields['status']);
 
-            // Assigning a technician changes the status, the requester is notified once
-            $this->assertTrue($ticket->update(['id' => $ticket->getID()] + $other_changes + [
+            $assignment = [
                 '_actors' => [
                     'requester' => [
                         ['itemtype' => User::class, 'items_id' => $requester->getID(), 'use_notification' => 1],
                     ],
                     'assign' => [
-                        ['itemtype' => User::class, 'items_id' => getItemByTypeName(User::class, 'tech', true), 'use_notification' => 1],
+                        ['itemtype' => User::class, 'items_id' => $technician, 'use_notification' => 1],
                     ],
                 ],
-            ]));
+            ];
+            if ($scenario === 'with_category') {
+                $assignment['itilcategories_id'] = $category->getID();
+            } elseif ($scenario === 'assign_only') {
+                $this->changeTechRights(['ticket' => Ticket::ASSIGN | Ticket::READALL]);
+                $this->assertFalse(Session::haveRight('ticket', UPDATE));
+                $this->assertNotEquals(Session::getLoginUserID(), $ticket->fields['users_id_lastupdater']);
+                $assignment = ['_users_id_assign' => $technician];
+            }
+            $this->assertTrue($ticket->update(['id' => $ticket->getID()] + $assignment));
             $this->assertTrue($ticket->getFromDB($ticket->getID()));
             $this->assertEquals(CommonITILObject::ASSIGNED, $ticket->fields['status']);
             $this->assertEquals(1, $count_update_notifications($ticket));

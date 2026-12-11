@@ -121,6 +121,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
     protected static $showTitleInNavigationHeader = true;
 
+    private bool $suppress_assignment_notification = false;
+
     public const MATRIX_FIELD         = '';
     public const URGENCY_MASK_FIELD   = '';
     public const IMPACT_MASK_FIELD    = '';
@@ -1992,6 +1994,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             if (count($input) == 1) {
                 return false;
             }
+        }
+
+        // The outer update owns the notification for this internal status change.
+        if ($this->suppress_assignment_notification) {
+            $input['_disablenotif'] = true;
         }
 
         // First get ticket template associated: entity and type/category
@@ -9911,10 +9918,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         '_from_assignment'                => true,
                     ];
                     // The current update already sends its own notification, or none was requested
-                    if (count($this->updates) || isset($this->input['_forcenotif']) || isset($this->input['_disablenotif'])) {
-                        $status_input['_disablenotif'] = true;
-                    }
                     $self = new static();
+                    $self->suppress_assignment_notification = count($this->updates) > 0
+                        || isset($this->input['_forcenotif'])
+                        || isset($this->input['_disablenotif']);
                     $self->update($status_input);
                     $this->fields['status'] = $self->fields['status'];
                 }
