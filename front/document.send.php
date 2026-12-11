@@ -40,6 +40,7 @@ use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Exception\Http\HttpException;
 use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Inventory\Conf;
+use Glpi\Toolbox\Filesystem;
 
 use function Safe\sha1_file;
 
@@ -89,17 +90,20 @@ if (isset($_GET['docid'])) {
         $expires_headers = false;
         $send = false;
         if ($splitter[0] == "_pictures") {
-            if (Document::isImage(GLPI_PICTURE_DIR . '/' . $splitter[1])) {
+            $file = Filesystem::getPathIfInsideDirectory($splitter[1], GLPI_PICTURE_DIR);
+
+            if ($file !== null && Document::isImage($file)) {
                 // Can use expires header as picture file path changes when picture changes.
                 $expires_headers = true;
-                $send = GLPI_PICTURE_DIR . '/' . $splitter[1];
+                $send = $file;
             }
         }
 
         if ($splitter[0] == "_inventory" && Session::haveRight(Conf::$rightname, READ)) {
-            $iconf = new Conf();
-            if ($iconf->isInventoryFile(GLPI_INVENTORY_DIR . '/' . $splitter[1])) {
-                $send = GLPI_INVENTORY_DIR . '/' . $splitter[1];
+            $file = Filesystem::getPathIfInsideDirectory($splitter[1], GLPI_INVENTORY_DIR);
+
+            if ($file !== null &&  (new Conf())->isInventoryFile($file)) {
+                $send = $file;
 
                 $finfo = new finfo(FILEINFO_MIME_TYPE);
                 // Let Toolbox::getFileAsResponse() guess the mime type if detection fails
@@ -112,7 +116,7 @@ if (isset($_GET['docid'])) {
             }
         }
 
-        if ($send && file_exists($send)) {
+        if ($send !== false) {
             return Toolbox::getFileAsResponse($send, $splitter[1], $mime, $expires_headers);
         } else {
             $exception = new AccessDeniedHttpException();
