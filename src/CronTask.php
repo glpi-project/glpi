@@ -46,6 +46,7 @@ use Safe\Exceptions\InfoException;
 
 use function Safe\fclose;
 use function Safe\filemtime;
+use function Safe\flock;
 use function Safe\fopen;
 use function Safe\glob;
 use function Safe\ini_get;
@@ -288,7 +289,9 @@ class CronTask extends CommonDBTM
         // disconnect does not release it while the worker is still executing.
         $lock_path = self::getRunLockPath($run_token);
         $lock = fopen($lock_path, 'x+b');
-        if (!flock($lock, LOCK_EX | LOCK_NB)) {
+        try {
+            flock($lock, LOCK_EX | LOCK_NB);
+        } catch (FilesystemException) {
             fclose($lock);
             unlink($lock_path);
             return false;
@@ -2025,12 +2028,12 @@ TWIG, ['msg' => __('Last run list')]);
             $lock_path = self::getRunLockPath($data['run_token']);
             try {
                 $lock = @fopen($lock_path, 'r+b');
+                try {
+                    flock($lock, LOCK_EX | LOCK_NB);
+                } finally {
+                    fclose($lock);
+                }
             } catch (FilesystemException) {
-                continue;
-            }
-            $stopped = flock($lock, LOCK_EX | LOCK_NB);
-            fclose($lock);
-            if (!$stopped) {
                 continue;
             }
             // Count the dead run as an error, so a task failing repeatedly is stopped in error state
