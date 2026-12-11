@@ -115,3 +115,12 @@
       <i class="ti ti-x" aria-hidden="true"></i>
    </button>
 </div>
+
+{% if is_refusal_reason ?? false %}
+   <div class="timeline-refusal-reason mb-2">
+      <span class="badge bg-danger-lt" data-testid="refusal-reason-badge">
+         <i class="ti ti-x me-1" aria-hidden="true"></i>
+         {{ __('Reason of rejection') }}
+      </span>
+   </div>
+{% endif %}
