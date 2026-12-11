@@ -252,4 +252,19 @@ describe('FuzzySearch/Modal Vue Component', () => {
         await new Promise(process.nextTick);
         expect($('#fuzzysearch').hasClass('show')).toBeTrue();
     });
+    test.each([
+        ['US layout', '\u00a9'],
+        ['French layout', '\ufb01'],
+    ])('mac hotkeys with the character produced by Option (%s)', async (layout, key) => {
+        mount(FuzzySearchModal, {
+            attachTo: '#fuzzy-search-modal'
+        });
+        await new Promise(process.nextTick);
+        $('#fuzzysearch').removeClass('show');
+
+        // On macOS, Option alters the character, only the physical key code stays "KeyG"
+        $('body').trigger($.Event('keydown', {metaKey: true, altKey: true, key: key, code: 'KeyG'}));
+        await new Promise(process.nextTick);
+        expect($('#fuzzysearch').hasClass('show')).toBeTrue();
+    });
 });
