@@ -12709,6 +12709,8 @@ HTML,
         yield 'assignment with category change' => ['with_category'];
         yield 'assignment without update rights' => ['assign_only'];
         yield 'assignment solved by a rule' => ['solved_by_rule'];
+        yield 'assignment with attachment' => ['attachment'];
+        yield 'assignment with attachment and notifications disabled' => ['silent_attachment'];
     }
 
     #[DataProvider('assignmentNotificationProvider')]
@@ -12730,7 +12732,7 @@ HTML,
         ]);
         $category = $this->createItem(ITILCategory::class, ['name' => 'Assignment notification category']);
 
-        $count_notifications = static fn(Ticket $ticket, string $event): int => countElementsInTable('glpi_queuednotifications', [
+        $count_notifications = static fn(Ticket $ticket, string $event): int => countElementsInTable(\QueuedNotification::getTable(), [
             'itemtype'  => Ticket::class,
             'items_id'  => $ticket->getID(),
             'event'     => $event,
@@ -12761,7 +12763,17 @@ HTML,
             ],
         ];
         $expected_status = CommonITILObject::ASSIGNED;
-        if ($scenario === 'solved_by_rule') {
+        if (in_array($scenario, ['attachment', 'silent_attachment'], true)) {
+            $prefix = uniqid('', true);
+            $filename = $prefix . 'foo.txt';
+            $this->assertTrue(copy(FIXTURE_DIR . '/uploads/foo.txt', GLPI_TMP_DIR . '/' . $filename));
+            $assignment['content'] = 'Assignment with an attachment';
+            $assignment['_filename'] = [$filename];
+            $assignment['_prefix_filename'] = [$prefix];
+            if ($scenario === 'silent_attachment') {
+                $assignment['_disablenotif'] = true;
+            }
+        } elseif ($scenario === 'solved_by_rule') {
             $this->updateItem(Entity::class, 0, ['autoclose_delay' => 5]);
             $this->updateItem(Notification::class, getItemByTypeName(Notification::class, 'Resolve ticket', true), ['is_active' => 1]);
             $rule = $this->createItem(Rule::class, [
@@ -12799,7 +12811,7 @@ HTML,
         $this->assertTrue($ticket->update(['id' => $ticket->getID()] + $assignment));
         $this->assertTrue($ticket->getFromDB($ticket->getID()));
         $this->assertEquals($expected_status, $ticket->fields['status']);
-        $this->assertEquals(1, $count_notifications($ticket, 'update'));
+        $this->assertEquals($scenario === 'silent_attachment' ? 0 : 1, $count_notifications($ticket, 'update'));
         if ($scenario === 'solved_by_rule') {
             $this->assertEquals(1, $count_notifications($ticket, 'solved'));
         }

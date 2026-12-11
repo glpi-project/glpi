@@ -122,6 +122,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     protected static $showTitleInNavigationHeader = true;
 
     private ?self $assignment_parent = null;
+    protected bool $notification_deferred_for_files = false;
 
     public const MATRIX_FIELD         = '';
     public const URGENCY_MASK_FIELD   = '';
@@ -1996,7 +1997,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             }
         }
 
-        if (isset($this->assignment_parent->input['_disablenotif'])) {
+        if (isset($this->assignment_parent->input['_disablenotif']) && !$this->assignment_parent->notification_deferred_for_files) {
             $input['_disablenotif'] = true;
         }
 
@@ -2628,6 +2629,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         if (
             $event === 'update'
             && $this->assignment_parent !== null
+            && !isset($this->assignment_parent->input['_disablenotif'])
             && (count($this->assignment_parent->updates) || isset($this->assignment_parent->input['_forcenotif']))
         ) {
             return;

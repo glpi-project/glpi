@@ -1103,10 +1103,11 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
 
         $this->processRules(RuleTicket::ONUPDATE, $input, $entid);
 
-        if (isset($input['content'])) {
-            if (isset($input['_filename']) || isset($input['_content'])) {
-                $input['_disablenotif'] = true;
-            }
+        $this->notification_deferred_for_files = !isset($input['_disablenotif'])
+            && isset($input['content'])
+            && (isset($input['_filename']) || isset($input['_content']));
+        if ($this->notification_deferred_for_files) {
+            $input['_disablenotif'] = true;
         }
 
         $input = parent::prepareInputForUpdate($input);
