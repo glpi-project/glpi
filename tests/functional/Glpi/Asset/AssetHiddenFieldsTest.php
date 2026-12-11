@@ -46,6 +46,7 @@ use Glpi\Asset\CustomFieldType\StringType;
 use Glpi\Search\SearchEngine;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\DbTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Session;
 
 use function Safe\json_encode;
@@ -1143,6 +1144,9 @@ class AssetHiddenFieldsTest extends DbTestCase
         $data = $search('#');
         $this->assertCount(1, $data['data']['rows']);
         $this->assertStringNotContainsString('LEAKNAME-001', json_encode($data['data']['rows']));
+        // The ID label of the parent is actually displayed, and the own (hidden) name of the row is not
+        $this->assertStringContainsString('#' . $asset->getID(), json_encode($data['data']['rows']));
+        $this->assertStringNotContainsString('LEAKNAME-002', json_encode($data['data']['rows']));
     }
 
     public function testHiddenNameOfSearchedAssetDoesNotRemoveDropdownToAssetWithVisibleName(): void
@@ -1288,6 +1292,54 @@ class AssetHiddenFieldsTest extends DbTestCase
         $not_empty = $found_names('AND NOT');
         $this->assertCount(1, $not_empty);
         $this->assertNotContains($empty_asset->getID(), $not_empty);
+    }
+
+    public static function linkedMaskedNameSearchTypesProvider(): iterable
+    {
+        yield 'single value' => [false];
+        yield 'multiple values' => [true];
+    }
+
+    #[DataProvider('linkedMaskedNameSearchTypesProvider')]
+    public function testMaskedLinkedNameSupportsEverySearchType(bool $multiple): void
+    {
+        $this->login();
+        $profile_id = Session::getCurrentProfile()->getID();
+
+        [, $hidden_classname, $hidden_asset] = $this->createHiddenFieldsAsset([$profile_id]);
+        $linking_classname = $this->createLinkingAsset($hidden_classname, $hidden_asset->getID(), $multiple);
+        $option_id = $this->getCustomFieldOptionId($linking_classname, 'Linked');
+        $this->assertNotNull($option_id);
+
+        $search = static fn(array $criterion, ?array $sort = null): array => SearchEngine::getData($linking_classname, [
+            'criteria' => [$criterion],
+            'reset' => 'reset',
+        ] + ($sort === null ? [] : $sort), [$option_id]);
+
+        // None of them may fail, nor disclose the hidden name
+        $cases = [
+            'contains the ID label' => [['field' => $option_id, 'searchtype' => 'contains', 'value' => '#'], 1],
+            'does not contain the name' => [['link' => 'AND NOT', 'field' => $option_id, 'searchtype' => 'contains', 'value' => 'LEAKNAME'], 1],
+            'does not contain the ID label' => [['link' => 'AND NOT', 'field' => $option_id, 'searchtype' => 'contains', 'value' => '#'], null],
+            'equals the asset' => [['field' => $option_id, 'searchtype' => 'equals', 'value' => $hidden_asset->getID()], null],
+            'not equals the asset' => [['field' => $option_id, 'searchtype' => 'notequals', 'value' => $hidden_asset->getID()], null],
+            'equals the name' => [['field' => $option_id, 'searchtype' => 'equals', 'value' => 'LEAKNAME-001'], 0],
+        ];
+        foreach ($cases as $label => [$criterion, $expected_count]) {
+            $data = $search($criterion);
+            $this->assertStringNotContainsString('LEAKNAME', json_encode($data['data']['rows']), $label);
+            if ($expected_count !== null) {
+                $this->assertCount($expected_count, $data['data']['rows'], $label);
+            }
+        }
+
+        // Sorting on the masked column must not fail either
+        $data = SearchEngine::getData($linking_classname, [
+            'criteria' => [['field' => 'view', 'searchtype' => 'contains', 'value' => '']],
+            'sort' => [$option_id],
+            'order' => ['ASC'],
+        ], [$option_id]);
+        $this->assertStringNotContainsString('LEAKNAME', json_encode($data['data']['rows']));
     }
 
     public function testLinkedAssetsWithMultipleValuesDoNotDiscloseHiddenName(): void
