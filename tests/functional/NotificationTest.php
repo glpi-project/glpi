@@ -75,6 +75,7 @@ use Symfony\Component\Mime\Part\DataPart;
 use Ticket;
 use TicketTask;
 use User;
+use UserEmail;
 
 use function Safe\json_encode;
 
@@ -895,8 +896,12 @@ HTML,
     /**
      * Queue an HTML mail notification on the given item and send it.
      */
-    private function sendHtmlNotification(CommonDBTM $item, string $body_html, int $notificationtemplates_id = 0): Email
-    {
+    private function sendHtmlNotification(
+        CommonDBTM $item,
+        string $body_html,
+        int $notificationtemplates_id = 0,
+        string $recipient = 'recipient@glpi.com'
+    ): Email {
         global $CFG_GLPI;
 
         $CFG_GLPI['use_notifications'] = $CFG_GLPI['notifications_mailing'] = true;
@@ -910,7 +915,7 @@ HTML,
             'name'             => __FUNCTION__,
             'sender'           => 'sender@glpi.com',
             'sendername'       => 'Sender',
-            'recipient'        => 'recipient@glpi.com',
+            'recipient'        => $recipient,
             'recipientname'    => 'Recipient',
             'body_html'        => $body_html,
             'body_text'        => 'text',
@@ -1054,6 +1059,63 @@ HTML,
         $this->assertSame(1, preg_match_all('/src="cid:/', $html));
         $this->assertStringContainsString('docid=' . $documents['private']->getID(), $html);
         $this->assertStringNotContainsString('docid=' . $documents['public']->getID(), $html);
+    }
+
+    public static function privateDocumentOfTicketProvider(): iterable
+    {
+        yield 'anonymous recipient' => [null, 'tech', false];
+        yield 'recipient without the right to see private documents' => ['post-only', 'tech', false];
+        yield 'recipient that is the author of the private link' => ['post-only', 'post-only', true];
+        yield 'recipient with the right to see private documents' => ['glpi', 'tech', true];
+    }
+
+    #[DataProvider('privateDocumentOfTicketProvider')]
+    public function testInlineImageOfPrivateDocumentOfTicketIsEmbeddedOnlyIfRecipientCanSeeIt(
+        ?string $recipient_login,
+        string $author_login,
+        bool $expected_embedded
+    ): void {
+        $this->login();
+
+        $recipient = 'recipient@glpi.com';
+        if ($recipient_login !== null) {
+            $recipient = $recipient_login . '-' . mt_rand() . '@glpi.com';
+            $this->createItem(UserEmail::class, [
+                'users_id' => getItemByTypeName(User::class, $recipient_login, true),
+                'email'    => $recipient,
+            ]);
+        }
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+
+        $body_html = '';
+        $documents = [];
+        foreach (['public' => 0, 'private' => 1] as $key => $is_private) {
+            $documents[$key] = $this->createImageDocument();
+            $this->createItem(Document_Item::class, [
+                'documents_id' => $documents[$key]->getID(),
+                'itemtype'     => Ticket::class,
+                'items_id'     => $ticket->getID(),
+                'is_private'   => $is_private,
+                'users_id'     => getItemByTypeName(User::class, $author_login, true),
+            ]);
+            $body_html .= '<p><img src="/front/document.send.php?docid=' . $documents[$key]->getID() . '" /></p>';
+        }
+
+        $html = (string) $this->sendHtmlNotification($ticket, $body_html, recipient: $recipient)->getHtmlBody();
+
+        // The public document is always embedded
+        $this->assertStringNotContainsString('docid=' . $documents['public']->getID(), $html);
+        $this->assertSame($expected_embedded ? 2 : 1, preg_match_all('/src="cid:/', $html));
+        if ($expected_embedded) {
+            $this->assertStringNotContainsString('docid=' . $documents['private']->getID(), $html);
+        } else {
+            $this->assertStringContainsString('docid=' . $documents['private']->getID(), $html);
+        }
     }
 
     private function createNotificationTemplateTranslation(): NotificationTemplateTranslation

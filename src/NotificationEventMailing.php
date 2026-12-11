@@ -255,7 +255,10 @@ class NotificationEventMailing extends NotificationEventAbstract
                             [
                                 'SELECT' => ['documents_id'],
                                 'FROM'   => Document_Item::getTable(),
-                                'WHERE'  => $doc_crit,
+                                'WHERE'  => [
+                                    $doc_crit,
+                                    ...Document_Item::getPrivacyRestrictionCriteria($user, $current->fields['entities_id']),
+                                ],
                             ]
                         );
                         foreach ($doc_items_iterator as $doc_item) {
@@ -329,7 +332,7 @@ class NotificationEventMailing extends NotificationEventAbstract
                     ) {
                         $embeddable_docs_ids = self::getEmbeddableDocumentsIds(
                             $current->fields,
-                            $is_anonymous_requester ? null : $user,
+                            $user,
                             $is_anonymous_requester
                         );
                         foreach ($matches[2] as $pos => $docID) {
@@ -582,13 +585,15 @@ class NotificationEventMailing extends NotificationEventAbstract
     /**
      * IDs of the documents that the HTML body of a queued notification may embed:
      * those linked to the notified item (and to its visible children for ITIL objects),
-     * to the trigger item, or to the notification template.
+     * to the trigger item, or to the notification template; private links are kept only
+     * when the recipient may see them.
      *
      * @param array<string, mixed> $notification Queued notification fields
+     * @param User                 $recipient    Recipient, an empty `User` when anonymous
      *
      * @return int[]
      */
-    private static function getEmbeddableDocumentsIds(array $notification, ?User $recipient, bool $is_anonymous_recipient): array
+    private static function getEmbeddableDocumentsIds(array $notification, User $recipient, bool $is_anonymous_recipient): array
     {
         global $DB;
 
@@ -602,23 +607,33 @@ class NotificationEventMailing extends NotificationEventAbstract
                 ]),
             ],
         ];
-        foreach ([['itemtype', 'items_id'], ['itemtype_trigger', 'items_id_trigger']] as [$itemtype_key, $items_id_key]) {
-            $itemtype = $notification[$itemtype_key] ?? null;
+        $items = [
+            [$notification['itemtype'] ?? null, $notification['items_id'] ?? null],
+            [$notification['itemtype_trigger'] ?? null, $notification['items_id_trigger'] ?? null],
+        ];
+        foreach (array_unique($items, SORT_REGULAR) as [$itemtype, $items_id]) {
             if (!is_string($itemtype) || $itemtype === '') {
                 continue;
             }
             $item = getItemForItemtype($itemtype);
-            if ($item instanceof CommonITILObject && $item->getFromDB($notification[$items_id_key])) {
-                $criteria[] = $item->getAssociatedDocumentsCriteria(false, $recipient, $is_anonymous_recipient);
+            if ($item instanceof CommonITILObject && $item->getFromDB($items_id)) {
+                $criteria[] = $item->getAssociatedDocumentsCriteria(
+                    false,
+                    $is_anonymous_recipient ? null : $recipient,
+                    $is_anonymous_recipient
+                );
             } else {
-                $criteria[] = ['itemtype' => $itemtype, 'items_id' => $notification[$items_id_key]];
+                $criteria[] = ['itemtype' => $itemtype, 'items_id' => $items_id];
             }
         }
 
         $iterator = $DB->request([
             'SELECT' => 'documents_id',
             'FROM'   => Document_Item::getTable(),
-            'WHERE'  => ['OR' => $criteria],
+            'WHERE'  => [
+                'OR' => $criteria,
+                ...Document_Item::getPrivacyRestrictionCriteria($recipient, $notification['entities_id']),
+            ],
         ]);
 
         return array_map('intval', array_column(iterator_to_array($iterator, false), 'documents_id'));
