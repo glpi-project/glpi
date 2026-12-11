@@ -1736,7 +1736,8 @@ class User extends CommonDBTM implements TreeBrowseInterface
 
     /**
      * Force authorization assignment rules to be processed for this user
-     * @return void
+     *
+     * @return bool False if the user fields set by the rules could not be persisted
      */
     public function reapplyRightRules()
     {
@@ -1763,6 +1764,24 @@ class User extends CommonDBTM implements TreeBrowseInterface
         $this->syncDynamicEmails();
         $this->applyGroupsRules();
         $this->applyRightRules();
+
+        // Persist user fields set by rule actions (default profile, default entity, default group, ...).
+        // Done after dynamic rights are applied so that the default profile/entity security checks
+        // of `prepareInputForUpdate()` find the newly assigned authorizations.
+        $changes = [];
+        foreach ($result as $field => $value) {
+            if (
+                !str_starts_with((string) $field, '_')
+                && array_key_exists($field, $this->fields)
+                // Loose comparison on purpose: `isSameScalarValue()` considers NULL and '0' as equal, which would
+                // drop a rule setting the root entity as default entity for a user having a NULL `entities_id`.
+                && $value != $this->fields[$field]
+            ) {
+                $changes[$field] = $value;
+            }
+        }
+
+        return $changes === [] || $this->update(['id' => $this->getID()] + $changes);
     }
 
     /**
@@ -3680,8 +3699,11 @@ HTML;
                     }
 
                     if ($user->getFromDB($id)) {
-                        $user->reapplyRightRules();
-                        $ma->itemDone(self::class, $id, MassiveAction::ACTION_OK);
+                        $ma->itemDone(
+                            self::class,
+                            $id,
+                            $user->reapplyRightRules() ? MassiveAction::ACTION_OK : MassiveAction::ACTION_KO
+                        );
                     } else {
                         $ma->itemDone(self::class, $id, MassiveAction::ACTION_KO);
                     }

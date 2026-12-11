@@ -2646,6 +2646,154 @@ class UserTest extends DbTestCase
         $this->assertNotContains($profiles_id, Profile_User::getUserProfiles($user->getID()));
     }
 
+    /**
+     * Create a user member of a new group, and an authorization rule matching this group.
+     *
+     * @param array<string, mixed> $user_input   Additional input of the created user
+     * @param array<string, mixed> $rule_actions Rule actions, as `field => value`
+     */
+    private function createUserMatchingRightRule(string $name, array $user_input, array $rule_actions): User
+    {
+        $root_entity_id = $this->getTestRootEntity(true);
+
+        $group = $this->createItem(Group::class, [
+            'name'        => $name,
+            'entities_id' => $root_entity_id,
+        ]);
+        $user = $this->createItem(User::class, ['name' => $name] + $user_input);
+        $this->createItem(Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $user->getID(),
+        ]);
+
+        $rule = $this->createItem(\RuleRight::class, [
+            'name'        => $name,
+            'entities_id' => $root_entity_id,
+            'match'       => 'AND',
+            'sub_type'    => \RuleRight::class,
+            'is_active'   => 1,
+        ]);
+        $this->createItem(\RuleCriteria::class, [
+            'rules_id'  => $rule->getID(),
+            'criteria'  => '_groups_id',
+            'condition' => \Rule::PATTERN_IS,
+            'pattern'   => $group->getID(),
+        ]);
+        foreach ($rule_actions as $field => $value) {
+            $this->createItem(\RuleAction::class, [
+                'rules_id'    => $rule->getID(),
+                'action_type' => 'assign',
+                'field'       => $field,
+                'value'       => $value,
+            ]);
+        }
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+
+        return $user;
+    }
+
+    public function testReapplyRightRulesSetsDefaultProfileAndEntity()
+    {
+        $this->login();
+        $root_entity_id  = $this->getTestRootEntity(true);
+        $child_entity_id = getItemByTypeName(\Entity::class, '_test_child_1', true);
+        $profile         = $this->createItem(\Profile::class, ['name' => __FUNCTION__]);
+
+        // Rule that assigns the profile on the child entity, and uses them as default profile and entity
+        $user = $this->createUserMatchingRightRule(
+            __FUNCTION__,
+            ['entities_id' => $root_entity_id],
+            [
+                'profiles_id'          => $profile->getID(),
+                'entities_id'          => $child_entity_id,
+                '_profiles_id_default' => $profile->getID(),
+                '_entities_id_default' => $child_entity_id,
+            ]
+        );
+        $this->assertNotEquals($profile->getID(), $user->fields['profiles_id']);
+        $this->assertNotEquals($child_entity_id, $user->fields['entities_id']);
+
+        $this->assertTrue($user->reapplyRightRules());
+
+        $this->assertContains($profile->getID(), Profile_User::getUserProfiles($user->getID()));
+
+        // Default profile and entity set by the rule must be persisted
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertEquals($profile->getID(), $user->fields['profiles_id']);
+        $this->assertEquals($child_entity_id, $user->fields['entities_id']);
+
+        // Nothing left to change: reapplying the rules again is still a success
+        $this->assertTrue($user->reapplyRightRules());
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertEquals($profile->getID(), $user->fields['profiles_id']);
+        $this->assertEquals($child_entity_id, $user->fields['entities_id']);
+    }
+
+    public function testReapplyRightRulesSetsRootEntityAsDefaultEntityOfFullStructureUser()
+    {
+        $this->login();
+        $profile = $this->createItem(\Profile::class, ['name' => __FUNCTION__]);
+
+        // Rule that assigns the profile on the root entity, and uses it as default entity
+        $user = $this->createUserMatchingRightRule(
+            __FUNCTION__,
+            [],
+            [
+                'profiles_id'          => $profile->getID(),
+                'entities_id'          => 0,
+                'is_recursive'         => 1,
+                '_entities_id_default' => 0,
+            ]
+        );
+
+        // "Full structure" default entity is stored as NULL
+        $this->updateItem(User::class, $user->getID(), ['entities_id' => -1], ['entities_id']);
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertNull($user->fields['entities_id']);
+
+        $this->assertTrue($user->reapplyRightRules());
+
+        // NULL and 0 must not be considered as equal: the root entity must be persisted as default entity
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertSame(0, $user->fields['entities_id']);
+    }
+
+    public function testReapplyRightRulesReportsRejectedUpdate()
+    {
+        $this->login();
+        $root_entity_id = $this->getTestRootEntity(true);
+        $profile        = $this->createItem(\Profile::class, ['name' => __FUNCTION__]);
+
+        // Rule that sets a default profile and disables the user
+        $user = $this->createUserMatchingRightRule(
+            __FUNCTION__,
+            [
+                'is_active' => 1,
+                // Target user has more rights than the acting user
+                '_profiles_id' => getItemByTypeName(\Profile::class, 'Super-Admin', true),
+                '_entities_id' => $root_entity_id,
+                '_is_recursive' => 1,
+            ],
+            [
+                'profiles_id'          => $profile->getID(),
+                'entities_id'          => $root_entity_id,
+                '_profiles_id_default' => $profile->getID(),
+                'is_active'            => 0,
+            ]
+        );
+        $profiles_id = $user->fields['profiles_id'];
+
+        // `is_active` is protected, the acting user is not allowed to change it: the whole update is rejected
+        $this->login('tech', 'tech');
+        $this->assertFalse($user->reapplyRightRules());
+        $this->hasSessionMessages(ERROR, ['You are not allowed to update the following fields: is_active']);
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertEquals(1, $user->fields['is_active']);
+        $this->assertEquals($profiles_id, $user->fields['profiles_id']);
+    }
+
     public static function getFriendlyNameFieldsProvider()
     {
         return [
