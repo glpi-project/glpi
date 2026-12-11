@@ -37,6 +37,7 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 use Glpi\Features\AssetImage;
 use Glpi\Features\Clonable;
 use Glpi\Toolbox\URL;
@@ -477,12 +478,12 @@ class Supplier extends CommonDBTM
         if ($item->isField('serial')) {
             $itemtable_fields[] = $itemtable . '.serial';
         } else {
-            $itemtable_fields[] = new QueryExpression($DB::quoteValue('-'), 'serial');
+            $itemtable_fields[] = new QueryExpression(new QueryValue('-'), 'serial');
         }
         if ($item->isField('otherserial')) {
             $itemtable_fields[] = $itemtable . '.otherserial';
         } else {
-            $itemtable_fields[] = new QueryExpression($DB::quoteValue('-'), 'otherserial');
+            $itemtable_fields[] = new QueryExpression(new QueryValue('-'), 'otherserial');
         }
         if ($item->maybeDeleted()) {
             $itemtable_fields[] = $itemtable . '.is_deleted';
@@ -491,7 +492,7 @@ class Supplier extends CommonDBTM
         }
 
         $criteria['SELECT'] = [
-            new QueryExpression($DB::quoteValue($linktype), 'linktype'),
+            new QueryExpression(new QueryValue($linktype), 'linktype'),
             'glpi_infocoms.entities_id',
             $linktype::getNameField() . ' AS name',
             ...$itemtable_fields,

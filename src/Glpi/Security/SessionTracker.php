@@ -43,6 +43,7 @@ use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 use Glpi\Debug\Profiler;
 use Glpi\Error\ErrorHandler;
 use Glpi\Exception\Http\AccessDeniedHttpException;
@@ -598,9 +599,9 @@ final class SessionTracker
                     'glpi_users.firstname' => ['LIKE', $user_filter],
                     'RAW' => [
                         (string) QueryFunction::concat([
-                            new QueryExpression($DB::quoteName("glpi_users.$name1")),
+                            new QueryIdentifier("glpi_users.$name1"),
                             new QueryExpression($DB::quoteValue(' ')),
-                            new QueryExpression($DB::quoteName("glpi_users.$name2")),
+                            new QueryIdentifier("glpi_users.$name2"),
                         ]) => ['LIKE', $user_filter],
                     ],
                 ],
@@ -641,7 +642,7 @@ final class SessionTracker
 
         $criteria = [
             'SELECT' => [
-                new QueryExpression($DB::quoteValue('web'), '_type'),
+                new QueryExpression(new QueryValue('web'), '_type'),
                 'glpi_users_sessionhistories.id',
                 new QueryExpression('glpi_users_sessionhistories.users_id', 'user_identifier'),
                 'glpi_users_sessionhistories.login_session_uid',
@@ -685,7 +686,7 @@ final class SessionTracker
 
         $criteria = [
             'SELECT' => [
-                new QueryExpression($DB::quoteValue('api'), '_type'),
+                new QueryExpression(new QueryValue('api'), '_type'),
                 new QueryExpression('glpi_oauth_access_tokens.uuid', 'id'),
                 'glpi_oauth_access_tokens.user_identifier',
                 new QueryExpression('NULL', 'login_session_uid'),
@@ -749,16 +750,16 @@ final class SessionTracker
 
             $criteria['WHERE'][] = [
                 'AND' => [
-                    'NOT' => ['glpi_oauth_access_tokens.user_identifier' => new QueryExpression($DB::quoteName('glpi_oauth_access_tokens.client'))],
+                    'NOT' => ['glpi_oauth_access_tokens.user_identifier' => new QueryIdentifier('glpi_oauth_access_tokens.client')],
                     'OR' => [
                         'glpi_users.name' => ['LIKE', $user_filter],
                         'glpi_users.realname' => ['LIKE', $user_filter],
                         'glpi_users.firstname' => ['LIKE', $user_filter],
                         'RAW' => [
                             (string) QueryFunction::concat([
-                                new QueryExpression($DB::quoteName("glpi_users.$name1")),
+                                new QueryIdentifier("glpi_users.$name1"),
                                 new QueryExpression($DB::quoteValue(' ')),
-                                new QueryExpression($DB::quoteName("glpi_users.$name2")),
+                                new QueryIdentifier("glpi_users.$name2"),
                             ]) => ['LIKE', $user_filter],
                         ],
                     ],

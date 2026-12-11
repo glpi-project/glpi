@@ -42,6 +42,7 @@ use Glpi\Api\HL\Search;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 use Glpi\Debug\Profiler;
 use Glpi\Toolbox\ArrayPathAccessor;
 use Session;
@@ -136,7 +137,7 @@ final class RecordSet
         if ($fkey === 'id') {
             $criteria['FROM'] = "$table AS " . $this->search->getDBRead()::quoteName('_');
             if ($this->search->getContext()->isUnionSearchMode()) {
-                $criteria['SELECT'][] = new QueryExpression($this->search->getDBRead()::quoteValue($schema_name), '_itemtype');
+                $criteria['SELECT'][] = new QueryExpression(new QueryValue($schema_name), '_itemtype');
             }
         } else {
             $criteria['FROM'] = "$table AS " . $this->search->getDBRead()::quoteName(str_replace('.', chr(0x1F), $join_name));

@@ -684,7 +684,7 @@ class Infocom extends CommonDBChild
                     new QueryExpression(QueryFunction::dateDiff(
                         expression1: QueryFunction::dateAdd(
                             date: new QueryIdentifier('glpi_infocoms.warranty_date'),
-                            interval: new QueryExpression($DB::quoteName('glpi_infocoms.warranty_duration')),
+                            interval: new QueryIdentifier('glpi_infocoms.warranty_duration'),
                             interval_unit: 'MONTH'
                         ),
                         expression2: QueryFunction::curdate()

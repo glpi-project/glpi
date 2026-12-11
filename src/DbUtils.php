@@ -39,6 +39,7 @@ use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 use Glpi\Exception\Database\QueryException;
 use Safe\Exceptions\JsonException;
 
@@ -2051,8 +2052,6 @@ final class DbUtils
      */
     public function getDateCriteria(string $field, string $begin, string $end): array
     {
-        global $DB;
-
         $date_pattern = '/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/'; // `YYYY-mm-dd` optionaly followed by ` HH:ii:ss`
 
         $criteria = [];
@@ -2066,7 +2065,7 @@ final class DbUtils
         }
 
         if (preg_match($date_pattern, $end) === 1) {
-            $end_expr = QueryFunction::dateAdd(date: new QueryExpression($DB::quoteValue($end)), interval: 1, interval_unit: 'DAY');
+            $end_expr = QueryFunction::dateAdd(date: new QueryValue($end), interval: 1, interval_unit: 'DAY');
             $criteria[] = [$field => ['<=', $end_expr]];
         } elseif ($end !== '') {
             trigger_error(
