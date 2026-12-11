@@ -601,8 +601,44 @@ class CronTaskTest extends DbTestCase
             $this->assertTrue($crontask->getFromDB($ids[$name]));
             $this->assertSame($values['state'], $crontask->fields['state'], $name);
             $this->assertSame($values['expected_errors'], $crontask->fields['error_count'], $name);
+            if ($values['expected_errors'] > $values['errors']) {
+                $this->assertGreaterThan(time(), strtotime($crontask->fields['next_run']));
+                $this->assertSame(1, countElementsInTable(CronTaskLog::getTable(), [
+                    'crontasks_id' => $crontask->getID(),
+                    'state' => CronTaskLog::STATE_ERROR,
+                ]));
+            }
         }
         foreach ($paths as $path) {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function testSchedulerRecoversTheWatcherBeforeSelectingTasks(): void
+    {
+        global $DB;
+
+        $watcher = new CronTask();
+        $this->assertTrue($watcher->getFromDBByCrit(['itemtype' => CronTask::class, 'name' => 'watcher']));
+        $token = bin2hex(random_bytes(16));
+        $path = GLPI_LOCK_DIR . '/cron-' . $token . '.lock';
+        $this->assertTrue(touch($path));
+        try {
+            $DB->update(CronTask::getTable(), [
+                'state' => CronTask::STATE_RUNNING,
+                'run_token' => $token,
+                'frequency' => MINUTE_TIMESTAMP,
+                'lastrun' => QueryFunction::dateSub(QueryFunction::now(), 2, 'HOUR'),
+            ], ['id' => $watcher->getID()]);
+
+            CronTask::launch(CronTask::MODE_INTERNAL, 0);
+            $this->assertTrue($watcher->getFromDB($watcher->getID()));
+            $this->assertSame(CronTask::STATE_WAITING, $watcher->fields['state']);
+            $this->assertNull($watcher->fields['run_token']);
+            $this->assertFileDoesNotExist($path);
+        } finally {
             if (is_file($path)) {
                 unlink($path);
             }

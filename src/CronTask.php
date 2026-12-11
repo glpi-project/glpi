@@ -288,7 +288,12 @@ class CronTask extends CommonDBTM
         // Publish the run only after taking its process-owned lock. A database
         // disconnect does not release it while the worker is still executing.
         $lock_path = self::getRunLockPath($run_token);
-        $lock = fopen($lock_path, 'x+b');
+        try {
+            $lock = fopen($lock_path, 'x+b');
+        } catch (FilesystemException $e) {
+            ErrorHandler::logCaughtException($e);
+            return false;
+        }
         try {
             flock($lock, LOCK_EX | LOCK_NB);
         } catch (FilesystemException) {
@@ -398,6 +403,11 @@ class CronTask extends CommonDBTM
             return $next_run;
         }
 
+        return self::getRetryDateTime($consecutive_errors);
+    }
+
+    private static function getRetryDateTime(int $consecutive_errors): DateTime
+    {
         $min_delay = 60; // 1 minute
         $max_delay = 60 * 30; // 30 minutes. 1 failure = 1 minute, 2 failures = 2 minutes, 3 failures = 4 minutes, 4 failures = 8 minutes, 5 failures = 16 minutes, more than 5 failures = 30 minutes
         $jitter = random_int(0, 2 * 60); // Random delay between 0 and 2 minutes in case multiple tasks failed for the same reason to avoid thundering herd effect
@@ -488,7 +498,7 @@ class CronTask extends CommonDBTM
 
         $updated = $DB->getAffectedRows() > 0;
         fclose($this->run_lock);
-        unlink(self::getRunLockPath($this->run_token));
+        self::removeRunFile(self::getRunLockPath($this->run_token));
         $this->run_lock = null;
         $this->run_token = null;
         if ($updated) {
@@ -1004,6 +1014,12 @@ class CronTask extends CommonDBTM
         }
 
         if (self::get_lock()) {
+            // A watcher that died cannot be selected to recover its own run.
+            try {
+                self::recoverStoppedRuns(watcher_only: true);
+            } catch (Throwable $e) {
+                ErrorHandler::logCaughtException($e);
+            }
             for ($i = 1; $i <= $max; $i++) {
                 $msgprefix = sprintf(
                     //TRANS: %1$s is mode (external or internal), %2$s is an order number,
@@ -1991,8 +2007,6 @@ TWIG, ['msg' => __('Last run list')]);
      **/
     public static function cronWatcher(self $task): int
     {
-        global $DB;
-
         // CronTasks running for more than 1 hour or 2 frequency
         $iterator = self::getZombieCrontasks();
         $crontasks = [];
@@ -2000,24 +2014,42 @@ TWIG, ['msg' => __('Last run list')]);
             $crontasks[$data['id']] = $data;
         }
 
+        self::recoverStoppedRuns();
+        self::removeAbandonedRunFiles();
+
         if (count($crontasks)) {
             $task = new self();
             $task->getFromDBByCrit(['itemtype' => self::class, 'name' => 'watcher']);
-            if (NotificationEvent::raiseEvent("alert", $task, ['items' => $crontasks])) {
-                $task->addVolume(1);
+            try {
+                if (NotificationEvent::raiseEvent("alert", $task, ['items' => $crontasks])) {
+                    $task->addVolume(1);
+                }
+            } catch (Throwable $e) {
+                // Alert delivery can be retried independently of the recovery task.
+                ErrorHandler::logCaughtException($e);
             }
         }
 
-        // CronTasks still running after 10 frequency and 1 hour are considered as dead
-        // (e.g. process killed or database restarted during the run), unlock them
+        return 1;
+    }
+
+    private static function recoverStoppedRuns(bool $watcher_only = false): void
+    {
+        global $DB;
+
+        $criteria = [
+            'state' => self::STATE_RUNNING,
+            new QueryExpression('UNIX_TIMESTAMP(lastrun) + 10 * frequency < UNIX_TIMESTAMP()'),
+            'lastrun' => ['<', QueryFunction::dateSub(QueryFunction::now(), 1, 'HOUR')],
+        ];
+        if ($watcher_only) {
+            $criteria['itemtype'] = self::class;
+            $criteria['name'] = 'watcher';
+        }
         $iterator = $DB->request([
-            'SELECT' => ['id', 'itemtype', 'name', 'error_count', 'run_token'],
+            'SELECT' => ['id', 'itemtype', 'name', 'error_count', 'run_token', 'lastrun'],
             'FROM'   => self::getTable(),
-            'WHERE'  => [
-                'state' => self::STATE_RUNNING,
-                new QueryExpression('UNIX_TIMESTAMP(lastrun) + 10 * frequency < UNIX_TIMESTAMP()'),
-                'lastrun' => ['<', QueryFunction::dateSub(QueryFunction::now(), 1, 'HOUR')],
-            ],
+            'WHERE'  => $criteria,
         ]);
         foreach ($iterator as $data) {
             // A missing lock file is ambiguous (e.g. a worker on another host).
@@ -2026,40 +2058,115 @@ TWIG, ['msg' => __('Last run list')]);
                 continue;
             }
             $lock_path = self::getRunLockPath($data['run_token']);
+            if (!self::isReleasedRunFile($lock_path)) {
+                continue;
+            }
+            $error_count = $data['error_count'] + 1;
+            $DB->beginTransaction();
             try {
-                $lock = @fopen($lock_path, 'r+b');
-                try {
-                    flock($lock, LOCK_EX | LOCK_NB);
-                } finally {
-                    fclose($lock);
+                $DB->update(self::getTable(), [
+                    'state'       => $error_count >= self::MAX_ERROR_COUNT ? self::STATE_ERROR : self::STATE_WAITING,
+                    'error_count' => $error_count,
+                    'next_run'    => self::getRetryDateTime($error_count)->format('Y-m-d H:i:s'),
+                    'run_token'   => null,
+                ], [
+                    'id'        => $data['id'],
+                    'state'     => self::STATE_RUNNING,
+                    'run_token' => $data['run_token'],
+                ]);
+                $recovered = $DB->getAffectedRows() > 0;
+                if ($recovered) {
+                    $start = $DB->request([
+                        'SELECT' => ['id'],
+                        'FROM' => CronTaskLog::getTable(),
+                        'WHERE' => [
+                            'crontasks_id' => $data['id'],
+                            'state' => CronTaskLog::STATE_START,
+                            'date' => ['>=', $data['lastrun']],
+                        ],
+                        'ORDERBY' => ['id DESC'],
+                        'LIMIT' => 1,
+                    ])->current();
+                    $DB->insert(CronTaskLog::getTable(), [
+                        'crontasks_id' => $data['id'],
+                        'crontasklogs_id' => $start['id'] ?? 0,
+                        'date' => Session::getCurrentTime(),
+                        'state' => CronTaskLog::STATE_ERROR,
+                        'elapsed' => 0,
+                        'volume' => 0,
+                        'content' => 'Execution interrupted',
+                    ]);
+                    Event::log(
+                        $data['id'],
+                        self::class,
+                        5,
+                        'Configuration',
+                        sprintf(__('Task "%s" unlocked.'), $data['itemtype'] . '::' . $data['name'])
+                    );
                 }
+                $DB->commit();
+            } catch (Throwable $e) {
+                $DB->rollBack();
+                throw $e;
+            }
+            if ($recovered) {
+                self::removeRunFile($lock_path);
+            }
+        }
+    }
+
+    private static function isReleasedRunFile(string $path): bool
+    {
+        try {
+            $lock = @fopen($path, 'rb');
+            try {
+                flock($lock, LOCK_SH | LOCK_NB);
+                return true;
+            } finally {
+                fclose($lock);
+            }
+        } catch (FilesystemException) {
+            return false;
+        }
+    }
+
+    private static function removeAbandonedRunFiles(): void
+    {
+        global $DB;
+
+        foreach (glob(GLPI_LOCK_DIR . '/cron-*.lock') as $path) {
+            if (!preg_match('/^cron-([a-f0-9]{32})\.lock$/D', basename($path), $matches)) {
+                continue;
+            }
+            try {
+                // A worker creates its run file just before it takes the lock.
+                $recent = filemtime($path) > time() - HOUR_TIMESTAMP;
             } catch (FilesystemException) {
                 continue;
             }
-            // Count the dead run as an error, so a task failing repeatedly is stopped in error state
-            $error_count = $data['error_count'] + 1;
-            $DB->update(self::getTable(), [
-                'state'       => $error_count >= self::MAX_ERROR_COUNT ? self::STATE_ERROR : self::STATE_WAITING,
-                'error_count' => $error_count,
-                'run_token'   => null,
-            ], [
-                'id'        => $data['id'],
-                'state'     => self::STATE_RUNNING,
-                'run_token' => $data['run_token'],
-            ]);
-            if ($DB->getAffectedRows() > 0) {
-                unlink($lock_path);
-                Event::log(
-                    $data['id'],
-                    self::class,
-                    5,
-                    'Configuration',
-                    sprintf(__('Task "%s" unlocked.'), $data['itemtype'] . '::' . $data['name'])
-                );
+            if ($recent || !self::isReleasedRunFile($path)) {
+                continue;
+            }
+            if (!$DB->request([
+                'SELECT' => ['id'],
+                'FROM' => self::getTable(),
+                'WHERE' => ['run_token' => $matches[1], 'state' => self::STATE_RUNNING],
+                'LIMIT' => 1,
+            ])->count()) {
+                self::removeRunFile($path);
             }
         }
+    }
 
-        return 1;
+    private static function removeRunFile(string $path): void
+    {
+        try {
+            unlink($path);
+        } catch (FilesystemException $e) {
+            if (is_file($path)) {
+                ErrorHandler::logCaughtException($e);
+            }
+        }
     }
 
     /**
