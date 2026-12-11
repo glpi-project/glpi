@@ -464,7 +464,7 @@ HTML,
         ];
         yield [
             'search'   => 'unicode😃unicode',
-            'expected' => '"unicode unicode"', // symbols inside a term are words separators, resulting words are searched as a phrase
+            'expected' => '("unicode unicode" (+"unicode" +unicode*))', // symbols inside a term are words separators, last term of the search is searched as a prefix
         ];
         yield [
             'search'   => '+underscore -_',
@@ -487,7 +487,7 @@ HTML,
         ];
         yield [
             'search'   => 'search wi+th ope-rators in~side t<ext>s',
-            'expected' => 'search "wi th" "ope rators" "in side" "t ext s"',
+            'expected' => 'search "wi th" "ope rators" "in side" ("t ext s" (+"t ext" +s*))',
         ];
         yield [
             'search'   => '++search --with +~-surnumerous >><<+operators',
@@ -495,11 +495,11 @@ HTML,
         ];
         yield [
             'search'   => '+collector IMAP+OAuth',
-            'expected' => '+collector "IMAP OAuth"',
+            'expected' => '+collector ("IMAP OAuth" (+"IMAP" +OAuth*))',
         ];
         yield [
             'search'   => '+прогр~аммное Беспл>атное обесп<ечение',
-            'expected' => '+"прогр аммное" "Беспл атное" "обесп ечение"',
+            'expected' => '+"прогр аммное" "Беспл атное" ("обесп ечение" (+"обесп" +ечение*))',
         ];
         yield [
             'search'   => "+search\t-with\n~whitespaces\u{00A0}>before\r\n<operators",
@@ -518,6 +518,77 @@ HTML,
         yield [
             'search'   => '+base-de* -"foo-bar"',
             'expected' => '+"base de" -"foo bar"',
+        ];
+
+        // The last word of a term ending the search may still be being typed, it is searched as a prefix
+        // (e.g. `docker-c` must match `docker-compose`)
+        yield [
+            'search'   => 'docker-c',
+            'expected' => '("docker c" (+"docker" +c*))',
+        ];
+        yield [
+            'search'   => 'answer-for-know',
+            'expected' => '("answer for know" (+"answer for" +know*))',
+        ];
+        yield [
+            'search'   => 'docker-compose ',
+            'expected' => '("docker compose" (+"docker" +compose*))',
+        ];
+        yield [
+            'search'   => 'install docker-comp*',
+            'expected' => 'install ("docker comp" (+"docker" +comp*))',
+        ];
+        yield [
+            'search'   => '+install -docker-c',
+            'expected' => '+install -("docker c" (+"docker" +c*))',
+        ];
+        yield [
+            'search'   => '(apple docker-c',
+            'expected' => 'apple ("docker c" (+"docker" +c*))', // odd user parenthesis are removed, not the ones of the prefix group
+        ];
+        yield [
+            'search'   => '(apple -docker-c',
+            'expected' => 'apple -("docker c" (+"docker" +c*))',
+        ];
+        yield [
+            'search'   => '-(docker-c',
+            'expected' => '-("docker c" (+"docker" +c*))', // operator located before an unclosed parenthesis is kept
+        ];
+        yield [
+            'search'   => '(apple) -(docker-c',
+            'expected' => '(apple) -("docker c" (+"docker" +c*))',
+        ];
+        yield [
+            'search'   => '+apple -[docker-c',
+            'expected' => '+apple -("docker c" (+"docker" +c*))', // symbols located between the operator and the term are removed
+        ];
+        yield [
+            'search'   => 'apple -.docker-c',
+            'expected' => 'apple -("docker c" (+"docker" +c*))',
+        ];
+        yield [
+            'search'   => 'apple ~[(docker-c',
+            'expected' => 'apple ~("docker c" (+"docker" +c*))',
+        ];
+        yield [
+            'search'   => 'apple -"docker-c',
+            'expected' => 'apple -("docker c" (+"docker" +c*))', // odd double quote
+        ];
+        yield [
+            'search'   => '+(apple banana )docker-c',
+            'expected' => '+(apple banana ) ("docker c" (+"docker" +c*))', // closing parenthesis of a user group is preserved
+        ];
+        yield [
+            'search'   => '"apple banana" -docker-c',
+            'expected' => '"apple banana" -("docker c" (+"docker" +c*))', // quotes of a phrase are preserved
+        ];
+        yield [
+            'search'   => 'base-de install',
+            'expected' => '"base de" install',
+        ];
+        yield [
+            'search'   => 'search "docker-c"',
+            'expected' => 'search "docker c"',
         ];
 
         // Parenthesis are removed when inside texts, when odd or when empty
@@ -854,6 +925,61 @@ HTML,
                 'type' => 'search',
                 'count' => 1,
                 'sort' => ['_knowbaseitem02'],
+            ],
+            [
+                'params' => [
+                    'knowbaseitemcategories_id' => 0,
+                    'faq' => false,
+                    'contains' => 'apple-mac',
+                    // Last word of a term ending the search is searched as a prefix
+                ],
+                'type' => 'search',
+                'count' => 1,
+                'sort' => ['_knowbaseitem02'],
+            ],
+            [
+                'params' => [
+                    'knowbaseitemcategories_id' => 0,
+                    'faq' => false,
+                    'contains' => 'apple-j',
+                    // Last word of a term ending the search is searched as a prefix, even with a single char
+                ],
+                'type' => 'search',
+                'count' => 1,
+                'sort' => ['_knowbaseitem01'],
+            ],
+            [
+                'params' => [
+                    'knowbaseitemcategories_id' => 0,
+                    'faq' => false,
+                    'contains' => 'answer-for-know',
+                    // `for` is a stopword, it is not indexed and must not be required
+                ],
+                'type' => 'search',
+                'count' => 2,
+                'sort' => null,
+            ],
+            [
+                'params' => [
+                    'knowbaseitemcategories_id' => 0,
+                    'faq' => false,
+                    'contains' => 'apple-macintosh-s',
+                    // Words preceding the last one are searched as a phrase
+                ],
+                'type' => 'search',
+                'count' => 1,
+                'sort' => ['_knowbaseitem02'],
+            ],
+            [
+                'params' => [
+                    'knowbaseitemcategories_id' => 0,
+                    'faq' => false,
+                    'contains' => 'answer-for',
+                    // A stopword is only matched inside a phrase, even as last word
+                ],
+                'type' => 'search',
+                'count' => 2,
+                'sort' => null,
             ],
         ];
     }
