@@ -2691,7 +2691,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
             $import_fields = [];
             foreach ($fields as $k => $e) {
                 $val = AuthLDAP::getFieldValue(
-                    [$e => self::getLdapFieldValue($e, $v)],
+                    [$e => self::getLdapFieldValue($e, $v, $k === 'locations_id')],
                     $e
                 );
                 if (empty($val)) {
@@ -6535,7 +6535,7 @@ HTML;
      *
      * @return string
      */
-    private static function getLdapFieldValue($map, array $res)
+    private static function getLdapFieldValue($map, array $res, bool $is_location = false)
     {
 
         $has_placeholder = false;
@@ -6554,15 +6554,26 @@ HTML;
             $map
         );
 
-        if ($has_placeholder) {
-            // No resolved placeholder: only the static text remains (e.g. "Site - ") and it must
-            // not be treated as a real value, otherwise an incomplete location
-            // would be created during LDAP synchronization.
-            return $has_value ? $ret : '';
+        if (!$has_placeholder) {
+            return $res[0][$map][0] ?? '';
         }
-
-        // No placeholder: the map is a plain field name, return its raw value.
-        return $res[0][$map][0] ?? '';
+        if ($has_value) {
+            return $ret;
+        }
+        if ($is_location) {
+            // Keep complete parent locations before the first unresolved component.
+            $parents = [];
+            foreach (explode('>', $map) as $component) {
+                if (str_contains($component, '%{')) {
+                    break;
+                }
+                if (trim($component) !== '') {
+                    $parents[] = trim($component);
+                }
+            }
+            return implode(' > ', $parents);
+        }
+        return '';
     }
 
     /**

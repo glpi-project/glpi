@@ -3329,6 +3329,14 @@ class UserTest extends DbTestCase
         $this->assertSame($expected, $result);
     }
 
+    public function testLdapLocationKeepsCompleteParentComponents(): void
+    {
+        $user = new User();
+        $this->assertSame('HQ', $this->callPrivateMethod($user, 'getLdapFieldValue', 'HQ > %{office}', [[]], true));
+        $this->assertSame('HQ > North', $this->callPrivateMethod($user, 'getLdapFieldValue', 'HQ > North > Site - %{office}', [[]], true));
+        $this->assertSame('', $this->callPrivateMethod($user, 'getLdapFieldValue', 'Site - %{office}', [[]], true));
+    }
+
     public function testIsValidUserForEntity(): void
     {
         $this->login();
