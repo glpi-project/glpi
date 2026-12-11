@@ -108,6 +108,15 @@ class DBmysql
     private ?DBALException $connection_error = null;
 
     /**
+     * Message and code of the error raised by the last query, if it failed.
+     * Doctrine DBAL `mysqli` driver prepares every query, and errors raised during the execution of a prepared statement
+     * are not always reported by the native connection.
+     *
+     * @var array{string, int}|null
+     */
+    private ?array $last_query_error = null;
+
+    /**
      * Whether instances are created only to read their configuration (see {@link self::readConfiguration()}).
      */
     private static bool $reading_configuration = false;
@@ -419,12 +428,14 @@ class DBmysql
         try {
             $result = $native_connection->query($query);
         } catch (mysqli_sql_exception $e) {
+            $this->last_query_error = [$e->getMessage(), (int) $e->getCode()];
             throw new QueryException(
                 sprintf('MySQL query error: %s (%d) in SQL query "%s".', $e->getMessage(), $e->getCode(), $query),
                 previous: $e
             );
         }
         if ($result === false) {
+            $this->last_query_error = [$native_connection->error, $native_connection->errno];
             throw new QueryException(
                 sprintf('MySQL query error: %s (%d) in SQL query "%s".', $native_connection->error, $native_connection->errno, $query)
             );
@@ -474,6 +485,7 @@ class DBmysql
         ];
 
         $start_time = microtime(true);
+        $this->last_query_error = null;
 
         $this->checkForDeprecatedTableOptions($query);
         $this->checkForDDLInsideTransaction($query);
@@ -492,6 +504,7 @@ class DBmysql
                 $res = $this->buildResult($result, fn() => $this->connection->executeQuery($query)) ?? true;
             } catch (DBALException $e) {
                 if (self::getDriverError($e)[1] !== self::ER_UNSUPPORTED_PS) {
+                    $this->last_query_error = self::getDriverError($e);
                     throw $this->createQueryException($query, $e);
                 }
                 // Statement cannot be prepared, execute it using the text protocol.
@@ -570,10 +583,11 @@ class DBmysql
      */
     public function prepare($query)
     {
+        $this->last_query_error = null;
         try {
             $statement = $this->connection->prepare($query);
         } catch (DBALException $e) {
-            [$message, $code] = self::getDriverError($e);
+            [$message, $code] = $this->last_query_error = self::getDriverError($e);
             throw new StatementException(sprintf('MySQL prepare error: %s (%d) in SQL query "%s".', $message, $code, $query), $code, $e);
         }
         return new Statement($this, $statement, $query);
@@ -1048,7 +1062,7 @@ class DBmysql
         if (!$this->connected) {
             return $this->connection_error !== null ? self::getDriverError($this->connection_error)[1] : 0;
         }
-        return $this->getNativeConnection()->errno;
+        return $this->last_query_error[1] ?? 0;
     }
 
     /**
@@ -1061,7 +1075,7 @@ class DBmysql
         if (!$this->connected) {
             return $this->connection_error !== null ? self::getDriverError($this->connection_error)[0] : '';
         }
-        return $this->getNativeConnection()->error;
+        return $this->last_query_error[0] ?? '';
     }
 
     /**
@@ -2180,6 +2194,7 @@ class DBmysql
         ];
 
         $start_time = microtime(true);
+        $this->last_query_error = null;
 
         if ($params !== null) {
             $this->bindStatementParams($handle, $query, $params, $types);
@@ -2187,7 +2202,7 @@ class DBmysql
         try {
             $res = $handle->executeQuery();
         } catch (DBALException $e) {
-            [$message, $code] = self::getDriverError($e);
+            [$message, $code] = $this->last_query_error = self::getDriverError($e);
             throw new StatementException(
                 sprintf('MySQL statement error: %s (%d) in SQL query "%s".', $message, $code, $query),
                 $code,

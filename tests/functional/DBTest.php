@@ -1322,6 +1322,49 @@ SQL,
         $this->assertFalse($instance->close());
     }
 
+    public static function failingQueryProvider(): iterable
+    {
+        yield 'prepare error' => [
+            static fn(\DBmysql $db) => $db->doQuery('SELECT * FROM `glpi_not_a_table`'),
+            1146,
+        ];
+        yield 'execution error' => [
+            static fn(\DBmysql $db) => $db->doQuery('SELECT 1 FROM DUAL WHERE 1 = (SELECT 1 UNION SELECT 2)'),
+            1242,
+        ];
+        yield 'execution error with parameters' => [
+            static fn(\DBmysql $db) => $db->insert('glpi_configs', ['id' => 1, 'context' => 'core', 'name' => 'test']),
+            1062,
+        ];
+        yield 'execution error with iterator' => [
+            static fn(\DBmysql $db) => $db->request([
+                'SELECT' => new QueryExpression('(SELECT 1 UNION SELECT 2)'),
+                'FROM'   => 'glpi_configs',
+            ]),
+            1242,
+        ];
+    }
+
+    #[DataProvider('failingQueryProvider')]
+    public function testErrorAccessorsReportLastQueryError(callable $query, int $errno): void
+    {
+        $instance = new \DB();
+
+        try {
+            $query($instance);
+            $this->fail('Query should have failed.');
+        } catch (QueryException | StatementException) {
+            // expected
+        }
+        $this->assertSame($errno, $instance->errno());
+        $this->assertNotSame('', $instance->error());
+
+        // A successful query resets the error.
+        $instance->doQuery('SELECT 1');
+        $this->assertSame(0, $instance->errno());
+        $this->assertSame('', $instance->error());
+    }
+
     public function testDoQueryUsesTextProtocolForStatementsThatCannotBePrepared(): void
     {
         // MariaDB prepares almost every statement, the error returned by MySQL for
