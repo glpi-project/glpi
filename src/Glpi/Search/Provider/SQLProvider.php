@@ -118,6 +118,7 @@ use TicketSatisfaction;
 use TicketTask;
 use TicketValidation;
 use Toolbox;
+use UnreadItem;
 use User;
 use ValidatorSubstitute;
 
@@ -6444,6 +6445,28 @@ final class SQLProvider implements SearchProviderInterface
             Profiler::getInstance()->stop('SQLProvider::constructData - giveItem');
 
             $data['data']['count'] = count($data['data']['rows']);
+
+            // Unread items : a single count for all the rows of the page then a red dot after their title
+            $title_key = $data['itemtype'] . '_1';
+            if (
+                in_array((int) $data['display_type'], [Search::HTML_OUTPUT, Search::GLOBAL_SEARCH], true)
+                && in_array($data['itemtype'], UnreadItem::getSupportedParentTypes(), true)
+            ) {
+                $counts = UnreadItem::countUnreadForParents($data['itemtype'], array_map('intval', array_keys($data['data']['items'])));
+                foreach ($counts as $items_id => $count) {
+                    $row_index = $data['data']['items'][$items_id];
+                    if (isset($data['data']['rows'][$row_index][$title_key])) {
+                        $data['data']['rows'][$row_index][$title_key]['displayname'] .= TemplateRenderer::getInstance()->render(
+                            'components/itilobject/unread_indicator.html.twig',
+                            [
+                                'count'    => $count,
+                                'itemtype' => $data['itemtype'],
+                                'items_id' => $items_id,
+                            ]
+                        );
+                    }
+                }
+            }
         } else {
             $error_no = $DBread->errno();
             if ($error_no == 1116) { // Too many tables; MySQL can only use 61 tables in a join

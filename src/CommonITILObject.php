@@ -7079,6 +7079,16 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         // Cache of category names
         $category_cache = [];
 
+        // Unread items : a single count per itemtype for all the entries
+        $ids_by_itemtype = [];
+        foreach ($data as $entry) {
+            $ids_by_itemtype[$entry['itemtype']][] = (int) $entry['item_id'];
+        }
+        $unread_counts = [];
+        foreach ($ids_by_itemtype as $itemtype => $ids) {
+            $unread_counts[$itemtype] = UnreadItem::countUnreadForParents($itemtype, $ids);
+        }
+
         foreach ($data as &$entry) {
             $itemtype = $entry['itemtype'];
             /** @var CommonITILObject $item */
@@ -7097,9 +7107,18 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
             $name = '<span class="fw-bold">' . htmlescape($item->getName()) . '</span>';
             if ($item->can($item->getID(), READ)) {
+                // Red dot of the unread items, next to the title and before the counts line
+                $unread_count = $unread_counts[$itemtype][$item->getID()] ?? 0;
+                $unread_indicator = $unread_count > 0
+                    ? TemplateRenderer::getInstance()->render('components/itilobject/unread_indicator.html.twig', [
+                        'count'    => $unread_count,
+                        'itemtype' => $itemtype,
+                        'items_id' => $item->getID(),
+                    ])
+                    : '';
                 $name  = sprintf(
                     __s('%1$s (%2$s)'),
-                    '<a id="' . htmlescape($name_link_id) . '" href="' . htmlescape($item->getLinkURL()) . '">' . $name . '</a><br>',
+                    '<a id="' . htmlescape($name_link_id) . '" href="' . htmlescape($item->getLinkURL()) . '">' . $name . '</a>' . $unread_indicator . '<br>',
                     sprintf(
                         __s('%1$s - %2$s'),
                         $item->numberOfFollowups($showprivate_fup),

@@ -771,8 +771,21 @@ class CommonGLPI implements CommonGLPIInterface
 
                 if ($tabnum == 'main') {
                     /** @var CommonDBTM $item */
+                    // read before the display : the timeline shows these items as unread
+                    // and the items added by someone else meanwhile will stay unread
+                    $unread_ids = !$item->isNewItem() && in_array($item::class, UnreadItem::getSupportedParentTypes(), true)
+                        ? UnreadItem::getUnreadIdsForParent($item)
+                        : [];
+
                     Plugin::doHook(Hooks::PRE_SHOW_ITEM, ['item' => $item, 'options' => &$options]);
                     $ret = $item->showForm($item->getID(), $options);
+
+                    if ($ret !== false && UnreadItem::markAsRead($unread_ids)) {
+                        TemplateRenderer::getInstance()->display('components/itilobject/unread_items_read.html.twig', [
+                            'itemtype' => $item::class,
+                            'items_id' => $item->getID(),
+                        ]);
+                    }
 
                     Plugin::doHook(Hooks::POST_SHOW_ITEM, ['item' => $item, 'options' => $options]);
                     return $ret;
