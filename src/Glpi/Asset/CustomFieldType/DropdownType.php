@@ -36,6 +36,8 @@ namespace Glpi\Asset\CustomFieldType;
 
 use CommonDBTM;
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Asset\Asset;
+use Glpi\Asset\AssetDefinition;
 use Glpi\Asset\CustomFieldOption\BooleanOption;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
@@ -162,6 +164,14 @@ TWIG, $twig_params);
             ];
             $opt['forcegroupby'] = true;
             $opt['usehaving'] = true;
+        }
+
+        if (is_subclass_of($itemtype, Asset::class)) {
+            // All the custom assets share the same table: the stored ID is only cast to an integer, so it may be the ID of
+            // an asset of another definition. Restrict the join to the assets of the targeted definition.
+            $opt['joinparams']['condition'][] = new QueryExpression(
+                'NEWTABLE.' . $DB::quoteName(AssetDefinition::getForeignKeyField()) . ' = ' . (int) $itemtype::getDefinition()->getID()
+            );
         }
 
         return $opt;

@@ -48,6 +48,8 @@ use Document;
 use Domain;
 use Entity;
 use Glpi\Asset\Asset;
+use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QueryFunction;
 use Glpi\Socket;
 use Group;
 use Group_Item;
@@ -443,9 +445,36 @@ final class SearchOption implements ArrayAccess
      */
     private static function restrictOptionsForProfile(string $itemtype, array $options): array
     {
+        /** @var \DBmysql $DB */
+        global $DB;
+
         if (is_subclass_of($itemtype, Asset::class)) {
             // Fields hidden for the active profile must not be searchable nor displayable.
             $itemtype::removeHiddenFieldsFromSearchOptions($options);
+        }
+
+        // Options that display another asset (e.g. a dropdown custom field targeting a custom asset) must not disclose
+        // the name of the targeted asset when this name is hidden for the active profile.
+        foreach ($options as $option_id => $option) {
+            if (!is_array($option)) {
+                continue;
+            }
+            $target = $option['itemlink_type'] ?? null;
+            if (
+                !is_string($target)
+                || $target === $itemtype
+                || !is_subclass_of($target, Asset::class)
+                || ($option['field'] ?? null) !== $target::getNameField()
+                || !$target::isFieldHiddenForCurrentProfile('name')
+            ) {
+                continue;
+            }
+            // Same replacement as the one used for the name of the searched asset: the ID is shown (and searched)
+            // instead of the name, so the name cannot be read nor used as a search oracle.
+            $options[$option_id]['computation'] = QueryFunction::concat([
+                new QueryExpression($DB::quoteValue('#')),
+                'TABLE.id',
+            ]);
         }
 
         return $options;

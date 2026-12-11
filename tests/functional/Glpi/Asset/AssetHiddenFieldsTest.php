@@ -41,6 +41,7 @@ use Glpi\Asset\AssetDefinition;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\HasHistoryCapacity;
 use Glpi\Asset\CustomFieldDefinition;
+use Glpi\Asset\CustomFieldType\DropdownType;
 use Glpi\Asset\CustomFieldType\StringType;
 use Glpi\Search\SearchEngine;
 use Glpi\Search\SearchOption;
@@ -986,6 +987,301 @@ class AssetHiddenFieldsTest extends DbTestCase
         };
         $this->assertSame(1, $search($control_classname, 'LEAKNAME'));
         $this->assertSame(0, $search($hidden_classname, 'LEAKNAME'));
+    }
+
+    public function testLinkedAssetNameIsNotDisclosedByAnotherAssetSearch(): void
+    {
+        $this->login();
+        $profile_id = Session::getCurrentProfile()->getID();
+
+        [, $hidden_classname, $hidden_asset] = $this->createHiddenFieldsAsset([$profile_id]);
+        [, $control_classname, $control_asset] = $this->createHiddenFieldsAsset([$profile_id + 1000]);
+
+        // Assets of another definition that have a dropdown custom field targeting the previous assets
+        $linking_assets = [];
+        foreach ([[$hidden_classname, $hidden_asset], [$control_classname, $control_asset]] as [$target_classname, $target]) {
+            $linking_definition = $this->initAssetDefinition();
+            $this->createItem(CustomFieldDefinition::class, [
+                'assets_assetdefinitions_id' => $linking_definition->getID(),
+                'system_name' => 'linked',
+                'label' => 'Linked',
+                'type' => DropdownType::class,
+                'itemtype' => $target_classname,
+            ]);
+            $this->updateItem(
+                AssetDefinition::class,
+                $linking_definition->getID(),
+                ['fields_display' => ['name', 'custom_linked']],
+                ['fields_display']
+            );
+            $linking_definition->getFromDB($linking_definition->getID());
+            $this->login();
+
+            $linking_classname = $linking_definition->getAssetClassName();
+            $this->createItem($linking_classname, [
+                'name' => 'linking asset',
+                'custom_linked' => $target->getID(),
+                'entities_id' => $this->getTestRootEntity(true),
+            ], ['custom_linked']);
+            $linking_assets[$target_classname] = $linking_classname;
+        }
+
+        $get_linked_option_id = function (string $classname): int {
+            $option_id = $this->getCustomFieldOptionId($classname, 'Linked');
+            $this->assertNotNull($option_id);
+            return $option_id;
+        };
+        $search = static function (string $classname, int $option_id, string $value): array {
+            return SearchEngine::getData($classname, [
+                'criteria' => [['field' => $option_id, 'searchtype' => 'contains', 'value' => $value]],
+            ], [$option_id]);
+        };
+
+        // Control: the name of the targeted asset can be displayed and searched when it is not hidden
+        $control_linking_classname = $linking_assets[$control_classname];
+        $control_option_id = $get_linked_option_id($control_linking_classname);
+        $data = $search($control_linking_classname, $control_option_id, 'LEAKNAME');
+        $this->assertCount(1, $data['data']['rows']);
+        $this->assertStringContainsString('LEAKNAME-001', json_encode($data['data']['rows']));
+
+        // The name of the targeted asset is hidden: it must neither be displayed nor be usable as a search oracle
+        $hidden_linking_classname = $linking_assets[$hidden_classname];
+        $hidden_option_id = $get_linked_option_id($hidden_linking_classname);
+        $data = $search($hidden_linking_classname, $hidden_option_id, 'LEAKNAME');
+        $this->assertCount(0, $data['data']['rows']);
+
+        $data = $search($hidden_linking_classname, $hidden_option_id, '#');
+        $this->assertCount(1, $data['data']['rows']);
+        $this->assertStringNotContainsString('LEAKNAME', json_encode($data['data']['rows']));
+    }
+
+    /**
+     * Create an asset definition having a dropdown custom field targeting the given asset class, and an asset of this
+     * definition linked to the given target asset.
+     *
+     * @param class-string<Asset> $target_classname
+     *
+     * @return class-string<Asset>
+     */
+    private function createLinkingAsset(string $target_classname, int|array $linked_id, bool $multiple = false): string
+    {
+        $linking_definition = $this->initAssetDefinition();
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $linking_definition->getID(),
+            'system_name' => 'linked',
+            'label' => 'Linked',
+            'type' => DropdownType::class,
+            'itemtype' => $target_classname,
+            'field_options' => ['multiple' => $multiple],
+        ], ['field_options']);
+        $this->updateItem(
+            AssetDefinition::class,
+            $linking_definition->getID(),
+            ['fields_display' => ['name', 'custom_linked']],
+            ['fields_display']
+        );
+        $linking_definition->getFromDB($linking_definition->getID());
+        $this->login();
+
+        $linking_classname = $linking_definition->getAssetClassName();
+        $this->createItem($linking_classname, [
+            'name' => 'linking asset',
+            'custom_linked' => $multiple ? (array) $linked_id : $linked_id,
+            'entities_id' => $this->getTestRootEntity(true),
+        ], ['custom_linked']);
+
+        return $linking_classname;
+    }
+
+    public function testSelfLinkedAssetNameIsNotDisclosedBySearch(): void
+    {
+        $this->login();
+        $profile_id = Session::getCurrentProfile()->getID();
+
+        // Definition whose name is hidden, with a dropdown custom field targeting its own assets
+        [$definition, $classname, $asset] = $this->createHiddenFieldsAsset([$profile_id]);
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $definition->getID(),
+            'system_name' => 'parent',
+            'label' => 'Parent',
+            'type' => DropdownType::class,
+            'itemtype' => $classname,
+            'field_options' => ['multiple' => false],
+        ], ['field_options']);
+        $this->updateItem(
+            AssetDefinition::class,
+            $definition->getID(),
+            [
+                'fields_display' => ['name', 'comment', 'serial', 'custom_parent'],
+                'field_options' => [
+                    'name' => ['hidden' => [$profile_id]],
+                    'comment' => ['hidden' => [$profile_id]],
+                    'serial' => ['hidden' => [$profile_id]],
+                ],
+            ],
+            ['fields_display', 'field_options']
+        );
+        $definition->getFromDB($definition->getID());
+        // The search options of this class were already built before the field was added
+        SearchOption::clearSearchOptionCache($classname);
+        $this->login();
+
+        $this->createItem($classname, [
+            'name' => 'LEAKNAME-002',
+            'custom_parent' => $asset->getID(),
+            'entities_id' => $this->getTestRootEntity(true),
+        ], ['custom_parent']);
+
+        // The option displaying the name of the linked asset targets the same table as the searched asset, and the name
+        // is hidden: the option must not be available at all (neither displayable nor searchable).
+        $this->assertNull($this->getCustomFieldOptionId($classname, 'Parent'));
+    }
+
+    public function testLinkedAssetOfAnotherDefinitionDoesNotDiscloseItsHiddenName(): void
+    {
+        $this->login();
+        $profile_id = Session::getCurrentProfile()->getID();
+
+        // Target with a visible name, and another definition whose name is hidden
+        [, $visible_classname] = $this->createHiddenFieldsAsset([$profile_id + 1000]);
+        [, , $hidden_asset] = $this->createHiddenFieldsAsset([$profile_id]);
+
+        // The stored value is only cast to an integer: it can be the ID of an asset of another definition
+        $linking_classname = $this->createLinkingAsset($visible_classname, $hidden_asset->getID());
+
+        $option_id = $this->getCustomFieldOptionId($linking_classname, 'Linked');
+        $this->assertNotNull($option_id);
+
+        $data = SearchEngine::getData($linking_classname, [
+            'criteria' => [['field' => $option_id, 'searchtype' => 'contains', 'value' => 'LEAKNAME']],
+        ], [$option_id]);
+        $this->assertCount(0, $data['data']['rows']);
+
+        $data = SearchEngine::getData($linking_classname, ['criteria' => []], [$option_id]);
+        $this->assertCount(1, $data['data']['rows']);
+        $this->assertStringNotContainsString('LEAKNAME', json_encode($data['data']['rows']));
+    }
+
+    public function testEmptySearchWithHiddenName(): void
+    {
+        $this->login();
+        $profile_id = Session::getCurrentProfile()->getID();
+
+        [, $hidden_classname, $hidden_asset] = $this->createHiddenFieldsAsset([$profile_id]);
+        $linking_classname = $this->createLinkingAsset($hidden_classname, $hidden_asset->getID());
+
+        $linked_option_id = $this->getCustomFieldOptionId($linking_classname, 'Linked');
+        $this->assertNotNull($linked_option_id);
+
+        // The "is empty" search (`searchtype` = `empty`) is applied on the computed name: it must not crash,
+        // nor disclose the name. It is done on the name of the asset itself and on the name of a linked asset.
+        foreach ([[$hidden_classname, 1], [$linking_classname, $linked_option_id]] as [$classname, $option_id]) {
+            // The displayed value is the ID, so it is never empty
+            $data = SearchEngine::getData($classname, [
+                'criteria' => [['field' => $option_id, 'searchtype' => 'empty', 'value' => 'null']],
+                'reset' => 'reset',
+            ], [$option_id]);
+            $this->assertCount(0, $data['data']['rows']);
+
+            // Negated: the asset is found, without disclosing its name
+            $data = SearchEngine::getData($classname, [
+                'criteria' => [['link' => 'AND NOT', 'field' => $option_id, 'searchtype' => 'empty', 'value' => 'null']],
+                'reset' => 'reset',
+            ], [$option_id]);
+            $this->assertGreaterThanOrEqual(1, count($data['data']['rows']));
+            $this->assertStringNotContainsString('LEAKNAME', json_encode($data['data']['rows']));
+        }
+    }
+
+    public function testEmptySearchOnLinkedAssetWithHiddenNameDistinguishesEmptyDropdown(): void
+    {
+        $this->login();
+        $profile_id = Session::getCurrentProfile()->getID();
+
+        [, $hidden_classname, $hidden_asset] = $this->createHiddenFieldsAsset([$profile_id]);
+        $linking_classname = $this->createLinkingAsset($hidden_classname, $hidden_asset->getID());
+        // Second asset of the same definition, without any linked asset
+        $empty_asset = $this->createItem($linking_classname, [
+            'name' => 'unlinked asset',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $option_id = $this->getCustomFieldOptionId($linking_classname, 'Linked');
+        $this->assertNotNull($option_id);
+
+        $found_names = function (string $link) use ($linking_classname, $option_id): array {
+            $data = SearchEngine::getData($linking_classname, [
+                'criteria' => [['link' => $link, 'field' => $option_id, 'searchtype' => 'empty', 'value' => 'null']],
+                'reset' => 'reset',
+            ], [$option_id]);
+            $json = json_encode($data['data']['rows']);
+            $this->assertStringNotContainsString('LEAKNAME', $json);
+            return array_map(
+                fn($row) => (int) $row['id'],
+                $data['data']['rows']
+            );
+        };
+
+        // Empty dropdown: only the unlinked asset
+        $this->assertSame([$empty_asset->getID()], $found_names('AND'));
+        // Not empty: only the asset linked to the (hidden) asset
+        $not_empty = $found_names('AND NOT');
+        $this->assertCount(1, $not_empty);
+        $this->assertNotContains($empty_asset->getID(), $not_empty);
+    }
+
+    public function testLinkedAssetsWithMultipleValuesDoNotDiscloseHiddenName(): void
+    {
+        $this->login();
+        $profile_id = Session::getCurrentProfile()->getID();
+
+        [, $hidden_classname, $hidden_asset] = $this->createHiddenFieldsAsset([$profile_id]);
+        [, $visible_classname, $visible_asset] = $this->createHiddenFieldsAsset([$profile_id + 1000]);
+
+        $search = static fn(string $classname, int $option_id, string $value): array => SearchEngine::getData($classname, [
+            'criteria' => [['field' => $option_id, 'searchtype' => 'contains', 'value' => $value]],
+        ], [$option_id]);
+
+        // Control: the name of a visible target is displayed and searchable
+        $control_classname = $this->createLinkingAsset($visible_classname, $visible_asset->getID(), true);
+        $control_option_id = $this->getCustomFieldOptionId($control_classname, 'Linked');
+        $this->assertNotNull($control_option_id);
+        $data = $search($control_classname, $control_option_id, 'LEAKNAME');
+        $this->assertCount(1, $data['data']['rows']);
+        $this->assertStringContainsString('LEAKNAME-001', json_encode($data['data']['rows']));
+
+        // Hidden name of the target
+        $hidden_linking_classname = $this->createLinkingAsset($hidden_classname, $hidden_asset->getID(), true);
+        $hidden_option_id = $this->getCustomFieldOptionId($hidden_linking_classname, 'Linked');
+        $this->assertNotNull($hidden_option_id);
+        $data = $search($hidden_linking_classname, $hidden_option_id, 'LEAKNAME');
+        $this->assertCount(0, $data['data']['rows']);
+        $data = $search($hidden_linking_classname, $hidden_option_id, '#');
+        $this->assertCount(1, $data['data']['rows']);
+        $this->assertStringNotContainsString('LEAKNAME', json_encode($data['data']['rows']));
+
+        // Asset of another definition than the one targeted by the field
+        $foreign_classname = $this->createLinkingAsset($visible_classname, $hidden_asset->getID(), true);
+        $foreign_option_id = $this->getCustomFieldOptionId($foreign_classname, 'Linked');
+        $this->assertNotNull($foreign_option_id);
+        $data = $search($foreign_classname, $foreign_option_id, 'LEAKNAME');
+        $this->assertCount(0, $data['data']['rows']);
+
+        // List containing a valid asset and an asset of another definition: only the valid one is kept
+        $this->updateItem($hidden_classname, $hidden_asset->getID(), ['name' => 'FOREIGN-SECRET-NAME']);
+        $mixed_classname = $this->createLinkingAsset(
+            $visible_classname,
+            [$visible_asset->getID(), $hidden_asset->getID()],
+            true
+        );
+        $mixed_option_id = $this->getCustomFieldOptionId($mixed_classname, 'Linked');
+        $this->assertNotNull($mixed_option_id);
+        $data = $search($mixed_classname, $mixed_option_id, 'LEAKNAME');
+        $this->assertCount(1, $data['data']['rows']);
+        $this->assertStringContainsString('LEAKNAME-001', json_encode($data['data']['rows']));
+        $this->assertStringNotContainsString('FOREIGN-SECRET-NAME', json_encode($data['data']['rows']));
+        $data = $search($mixed_classname, $mixed_option_id, 'FOREIGN-SECRET');
+        $this->assertCount(0, $data['data']['rows']);
     }
 
     public function testAbstractAssetClassIsNotRestricted(): void

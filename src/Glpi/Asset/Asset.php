@@ -450,17 +450,16 @@ abstract class Asset extends CommonDBTM implements AssignableItemInterface, Stat
      */
     public static function getHiddenFieldKeysForRow(array $row): array
     {
-        $definition = new AssetDefinition();
-        if (
-            !is_numeric($row[AssetDefinition::getForeignKeyField()] ?? null)
-            || !$definition->getFromDB((int) $row[AssetDefinition::getForeignKeyField()])
-        ) {
-            return [];
+        $definitions_id = (int) ($row[AssetDefinition::getForeignKeyField()] ?? 0);
+
+        // The definitions are already loaded by the manager, no need for an extra query.
+        foreach (AssetDefinitionManager::getInstance()->getDefinitions() as $definition) {
+            if ($definition->getID() === $definitions_id) {
+                return $definition->getAssetClassName()::getHiddenFieldKeysForCurrentProfile();
+            }
         }
 
-        $classname = $definition->getAssetClassName();
-
-        return $classname::getHiddenFieldKeysForCurrentProfile();
+        return [];
     }
 
     /**
