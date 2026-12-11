@@ -30,7 +30,7 @@
  * ---------------------------------------------------------------------
  */
 
-import { expect, Locator, Page } from "@playwright/test";
+import { expect, JSHandle, Locator, Page } from "@playwright/test";
 import path from 'path';
 import { GlpiPage } from "./GlpiPage";
 import { TipTapEditorHelper } from "../utils/TipTapEditorHelper";
@@ -48,11 +48,23 @@ export class KnowbaseItemPage extends GlpiPage
     private _readModeCommentBubbleHelper: ReadModeCommentBubbleHelper | null = null;
 
     public readonly aside_resizer: Locator;
+    public readonly article: Locator;
+    public readonly diagrams: Locator;
+    public readonly diagram_tab: Locator;
+    public readonly diagram_source_tab: Locator;
+    public readonly diagram_panel: Locator;
+    public readonly diagram_source_panel: Locator;
 
     public constructor(page: Page)
     {
         super(page);
         this.aside_resizer = this.aside.getByRole('separator', { name: 'Resize articles list' });
+        this.article = page.getByRole('article');
+        this.diagrams = page.getByRole('figure', { name: 'Diagram' });
+        this.diagram_tab = page.getByRole('tab', { name: 'Diagram' });
+        this.diagram_source_tab = page.getByRole('tab', { name: 'Source' });
+        this.diagram_panel = page.getByRole('tabpanel', { name: 'Diagram' });
+        this.diagram_source_panel = page.getByRole('tabpanel', { name: 'Source' });
     }
 
     public get editor(): TipTapEditorHelper
@@ -526,6 +538,50 @@ export class KnowbaseItemPage extends GlpiPage
         await this.selectTextIn('.ProseMirror[contenteditable="true"]', text, false);
     }
 
+    public async doShowDiagram(): Promise<void>
+    {
+        await this.diagram_tab.click();
+    }
+
+    public async doShowDiagramSource(): Promise<void>
+    {
+        await this.diagram_source_tab.click();
+    }
+
+    /**
+     * Put the caret at the start or the end of `text` inside the editor.
+     */
+    public async doPlaceCaretInEditMode(text: string, at: 'start' | 'end'): Promise<void>
+    {
+        await this.editor.contentContainer.getByRole('textbox').focus();
+        await this.selectTextIn('.ProseMirror[contenteditable="true"]', text, true, at);
+    }
+
+    /**
+     * Copy the whole read-only article content. The system clipboard is not used:
+     * the returned DataTransfer is given back to doPasteInEditMode().
+     */
+    public async doCopyContentInReadMode(): Promise<JSHandle<DataTransfer>>
+    {
+        await this.waitForArticleReady();
+        return this.editor.contentContainer.evaluateHandle((content) => {
+            const range = document.createRange();
+            range.selectNodeContents(content);
+            document.getSelection()?.removeAllRanges();
+            document.getSelection()?.addRange(range);
+            const data = new DataTransfer();
+            content.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
+            return data;
+        });
+    }
+
+    public async doPasteInEditMode(data: JSHandle<DataTransfer>): Promise<void>
+    {
+        await this.editor.getEditor().evaluate((element, clipboard_data) => {
+            element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard_data, bubbles: true, cancelable: true }));
+        }, data);
+    }
+
     /**
      * Scripted Range shared by the read-mode and edit-mode selection helpers.
      */
@@ -533,9 +589,10 @@ export class KnowbaseItemPage extends GlpiPage
         container_selector: string,
         text: string,
         dispatch_selectionchange: boolean,
+        collapse_to: 'start' | 'end' | null = null,
     ): Promise<void>
     {
-        await this.page.evaluate(({ selector, needle, dispatch }) => {
+        await this.page.evaluate(({ selector, needle, dispatch, collapse }) => {
             const container = document.querySelector(selector);
             if (!container) {
                 return;
@@ -548,6 +605,9 @@ export class KnowbaseItemPage extends GlpiPage
                     const range = document.createRange();
                     range.setStart(node, idx);
                     range.setEnd(node, idx + needle.length);
+                    if (collapse !== null) {
+                        range.collapse(collapse === 'start');
+                    }
                     const selection = window.getSelection();
                     if (!selection) {
                         return;
@@ -561,7 +621,7 @@ export class KnowbaseItemPage extends GlpiPage
                 }
                 node = walker.nextNode();
             }
-        }, { selector: container_selector, needle: text, dispatch: dispatch_selectionchange });
+        }, { selector: container_selector, needle: text, dispatch: dispatch_selectionchange, collapse: collapse_to });
     }
 
     /**
