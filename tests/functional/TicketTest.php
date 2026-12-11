@@ -12756,7 +12756,7 @@ HTML,
                 $assignment['itilcategories_id'] = $category->getID();
             } elseif ($scenario === 'assign_only') {
                 $this->changeTechRights(['ticket' => Ticket::ASSIGN | Ticket::READALL]);
-                $this->assertFalse(Session::haveRight('ticket', UPDATE));
+                $this->assertFalse((bool) Session::haveRight('ticket', UPDATE));
                 $this->assertNotEquals(Session::getLoginUserID(), $ticket->fields['users_id_lastupdater']);
                 $assignment = ['_users_id_assign' => $technician];
             }
