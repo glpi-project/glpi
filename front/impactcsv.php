@@ -47,11 +47,13 @@ if (empty($itemtype) || empty($items_id)) {
     throw new BadRequestHttpException();
 }
 
-// Check right
-Session::checkRight($itemtype::$rightname, READ);
+// Only assets with impact analysis enabled can be exported
+$item = is_string($itemtype) && Impact::isEnabled($itemtype) ? getItemForItemtype($itemtype) : false;
+if (!$item instanceof CommonDBTM) {
+    throw new BadRequestHttpException();
+}
 
-// Load item
-$item = getItemForItemtype($itemtype);
-$item->getFromDB($items_id);
+// Load item, checking the user can see it
+$item->check($items_id, READ);
 
 CsvResponse::output(new ImpactCsvExport($item));
