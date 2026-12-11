@@ -57,7 +57,9 @@ use Problem;
 use ProblemTask;
 use Profile;
 use ProfileRight;
+use Search;
 use Session;
+use Symfony\Component\DomCrawler\Crawler;
 use Ticket;
 use TicketTask;
 use TicketValidation;
@@ -1006,6 +1008,153 @@ class UnreadItemTest extends DbTestCase
         $this->assertTrue($this->isRead($own_id));
         // Collective items are only for the central interface
         $this->assertFalse($this->isRead($collective_id));
+    }
+
+    public function testCountUnreadForParentsCountsOnlyVisibleUnreadItems(): void
+    {
+        $this->login();
+        $two_unread = $this->createTicketWithActors();
+        $one_unread = $this->createTicketWithActors();
+        $none_unread = $this->createTicketWithActors();
+        $followups = [
+            $this->createTimelineItem(ITILFollowup::class, $two_unread),
+            $this->createTimelineItem(ITILFollowup::class, $two_unread),
+            $this->createTimelineItem(ITILFollowup::class, $one_unread),
+            $this->createTimelineItem(ITILFollowup::class, $none_unread),
+        ];
+        // Private followup: the observer profile cannot see it
+        $private = $this->createPrivateItem(ITILFollowup::class, $none_unread, '1');
+        foreach ([$two_unread, $one_unread, $none_unread] as $ticket) {
+            $this->clearUnreadItems($ticket);
+        }
+        $users_id = $this->getUserId('normal');
+        $this->createMessage($users_id, $two_unread, ITILFollowup::class, $followups[0]->getID());
+        $this->createMessage($users_id, $two_unread, ITILFollowup::class, $followups[1]->getID());
+        $this->createMessage($users_id, $one_unread, ITILFollowup::class, $followups[2]->getID());
+        $this->createMessage($users_id, $none_unread, ITILFollowup::class, $followups[3]->getID(), true);
+        $this->createMessage($users_id, $none_unread, ITILFollowup::class, $private->getID());
+        $this->createMessage($this->getUserId('tech'), $none_unread, ITILFollowup::class, $followups[3]->getID());
+
+        $this->login('normal', 'normal');
+        $counts = UnreadItem::countUnreadForParents(
+            Ticket::class,
+            [$two_unread->getID(), $one_unread->getID(), $none_unread->getID()]
+        );
+        ksort($counts);
+
+        $this->assertSame([$two_unread->getID() => 2, $one_unread->getID() => 1], $counts);
+        $this->assertSame([], UnreadItem::countUnreadForParents(Ticket::class, []));
+    }
+
+    public function testSearchShowsIndicatorOnTheTitleOfTicketsWithUnreadItems(): void
+    {
+        $this->login();
+        $unread_ticket = $this->createTicketWithActors();
+        $read_ticket = $this->createTicketWithActors();
+        $private_ticket = $this->createTicketWithActors();
+        foreach ([$unread_ticket, $read_ticket, $private_ticket] as $ticket) {
+            $this->updateItem(Ticket::class, $ticket->getID(), ['name' => __FUNCTION__]);
+        }
+        $followup = $this->createTimelineItem(ITILFollowup::class, $unread_ticket);
+        $read_followup = $this->createTimelineItem(ITILFollowup::class, $read_ticket);
+        $private_followup = $this->createPrivateItem(ITILFollowup::class, $private_ticket, '1');
+        foreach ([$unread_ticket, $read_ticket, $private_ticket] as $ticket) {
+            $this->clearUnreadItems($ticket);
+        }
+        $users_id = $this->getUserId('normal');
+        $this->createMessage($users_id, $unread_ticket, ITILFollowup::class, $followup->getID());
+        $this->createMessage($users_id, $read_ticket, ITILFollowup::class, $read_followup->getID(), true);
+        // The observer profile cannot see private followups: no indicator for them
+        $this->createMessage($users_id, $private_ticket, ITILFollowup::class, $private_followup->getID());
+
+        $this->login('normal', 'normal');
+        $params = ['criteria' => [['field' => 1, 'searchtype' => 'contains', 'value' => __FUNCTION__]]];
+        $indicators = $this->getSearchIndicators($params);
+
+        $this->assertSame([$unread_ticket->getID() => true, $read_ticket->getID() => false, $private_ticket->getID() => false], $indicators);
+
+        // Nothing in the exports
+        $csv_indicators = $this->getSearchIndicators($params + ['display_type' => Search::CSV_OUTPUT]);
+        $this->assertNotContains(true, $csv_indicators);
+    }
+
+    public function testTicketsTabOfAUserShowsIndicator(): void
+    {
+        $this->login();
+        $unread_ticket = $this->createTicketWithActors();
+        $read_ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $unread_ticket);
+        $this->clearUnreadItems($unread_ticket);
+        $this->clearUnreadItems($read_ticket);
+        $this->createMessage($this->getUserId('tech'), $unread_ticket, ITILFollowup::class, $followup->getID());
+
+        // Tickets tab of the requester user profile
+        $this->login('tech', 'tech');
+        $user = new User();
+        $this->assertTrue($user->getFromDB($this->getUserId('post-only')));
+        ob_start();
+        Ticket::showListForItem($user);
+        $html = (string) ob_get_clean();
+
+        $crawler = new Crawler($html);
+        $indicators = $crawler->filter('[data-glpi-unread-indicator]');
+        $this->assertCount(1, $indicators);
+        $this->assertSame('Ticket', $indicators->attr('data-glpi-unread-itemtype'));
+        $this->assertSame((string) $unread_ticket->getID(), $indicators->attr('data-glpi-unread-items-id'));
+    }
+
+    public function testDisplayTellsTheOtherBrowserTabsOnlyWhenItemsAreRead(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearUnreadItems($ticket);
+        $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $display = function () use ($ticket): string {
+            ob_start();
+            CommonGLPI::displayStandardTab($ticket, Ticket::class . '$main');
+            return (string) ob_get_clean();
+        };
+
+        $this->assertStringContainsString("notifyRead('Ticket', {$ticket->getID()})", $display());
+        // Already read: nothing to tell
+        $this->assertStringNotContainsString('notifyRead(', $display());
+    }
+
+    /**
+     * For each ticket of the search results: whether its title has the unread indicator.
+     *
+     * @param array<string, mixed> $params
+     *
+     * @return array<int, bool>
+     */
+    private function getSearchIndicators(array $params): array
+    {
+        $data = Search::getDatas(Ticket::class, $params);
+
+        $indicators = [];
+        foreach ($data['data']['rows'] as $row) {
+            $indicators[(int) $row['id']] = str_contains((string) ($row['Ticket_1']['displayname'] ?? ''), 'data-glpi-unread-indicator');
+        }
+        ksort($indicators);
+
+        return $indicators;
+    }
+
+    /**
+     * Remove the unread items created automatically when adding the timeline entries,
+     * so that each test controls its own items.
+     */
+    private function clearUnreadItems(CommonDBTM $parent): void
+    {
+        global $DB;
+
+        $DB->delete(UnreadItem::getTable(), [
+            'itemtype_parent' => $parent::class,
+            'items_id_parent' => $parent->getID(),
+        ]);
     }
 
     private function isRead(int $unread_item_id): bool

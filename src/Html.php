@@ -755,6 +755,8 @@ TWIG,
         // Search
         $tpl_vars['js_modules'][] = ['path' => 'js/modules/Search/ResultsView.js'];
         $tpl_vars['js_modules'][] = ['path' => 'js/modules/Search/Table.js'];
+        // Removes the unread items indicators read in another browser tab
+        $tpl_vars['js_modules'][] = ['path' => 'js/modules/UnreadItems/UnreadItemsChannel.js'];
 
         if ($_SESSION['glpi_use_mode'] === Session::DEBUG_MODE) {
             $tpl_vars['glpi_request_id'] = DebugProfile::getCurrent()->getID();

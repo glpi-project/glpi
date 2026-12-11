@@ -7079,6 +7079,16 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         // Cache of category names
         $category_cache = [];
 
+        // Unread items : a single count per itemtype for all the entries
+        $ids_by_itemtype = [];
+        foreach ($data as $entry) {
+            $ids_by_itemtype[$entry['itemtype']][] = (int) $entry['item_id'];
+        }
+        $unread_counts = [];
+        foreach ($ids_by_itemtype as $itemtype => $ids) {
+            $unread_counts[$itemtype] = UnreadItem::countUnreadForParents($itemtype, $ids);
+        }
+
         foreach ($data as &$entry) {
             $itemtype = $entry['itemtype'];
             /** @var CommonITILObject $item */
@@ -7117,6 +7127,17 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         ]
                     )
                 );
+                $unread_count = $unread_counts[$itemtype][$item->getID()] ?? 0;
+                if ($unread_count > 0) {
+                    $name .= TemplateRenderer::getInstance()->render(
+                        'components/itilobject/unread_indicator.html.twig',
+                        [
+                            'count'    => $unread_count,
+                            'itemtype' => $itemtype,
+                            'items_id' => $item->getID(),
+                        ]
+                    );
+                }
             }
             $entry['name'] = $name;
             $entry['status'] = static::getStatusIcon($item->fields["status"]);

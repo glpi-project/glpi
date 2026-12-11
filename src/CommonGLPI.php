@@ -780,8 +780,11 @@ class CommonGLPI implements CommonGLPIInterface
                     Plugin::doHook(Hooks::PRE_SHOW_ITEM, ['item' => $item, 'options' => &$options]);
                     $ret = $item->showForm($item->getID(), $options);
 
-                    if ($ret !== false) {
-                        UnreadItem::markAsRead($unread_ids);
+                    if ($ret !== false && UnreadItem::markAsRead($unread_ids)) {
+                        TemplateRenderer::getInstance()->display('components/itilobject/unread_items_read.html.twig', [
+                            'itemtype' => $item::class,
+                            'items_id' => $item->getID(),
+                        ]);
                     }
 
                     Plugin::doHook(Hooks::POST_SHOW_ITEM, ['item' => $item, 'options' => $options]);

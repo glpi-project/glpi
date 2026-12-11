@@ -415,16 +415,50 @@ class UnreadItem extends CommonDBChild
      * mark the given unread items as read
      *
      * @param int[] $ids
+     * @return bool Whether items have been marked as read
      */
-    public static function markAsRead(array $ids): void
+    public static function markAsRead(array $ids): bool
     {
         global $DB;
 
         // nothing can be written on a readonly replica, the parent must still be displayed
         if ($ids === [] || $DB->isReplica()) {
-            return;
+            return false;
         }
 
         $DB->update(self::getTable(), ['is_read' => 1], ['id' => $ids]);
+        return true;
+    }
+
+    /**
+     * Number of unread items of each given parent, with a single query
+     * @param class-string<CommonDBTM> $itemtype
+     * @param int[] $ids
+     * @return array<int, int> Count per parent id, parents without unread items are left out
+     */
+    public static function countUnreadForParents(string $itemtype, array $ids): array
+    {
+        global $DB;
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $criteria = self::getVisibleCriteria();
+        $criteria['SELECT'] = [self::getTableField('items_id_parent')];
+        $criteria['COUNT'] = 'unread_count';
+        $criteria['GROUPBY'] = [self::getTableField('items_id_parent')];
+        $criteria['WHERE'] += [
+            self::getTableField('itemtype_parent') => $itemtype,
+            self::getTableField('items_id_parent') => $ids,
+            self::getTableField('is_read')         => 0,
+        ];
+
+        $counts = [];
+        foreach ($DB->request($criteria) as $row) {
+            $counts[(int) $row['items_id_parent']] = (int) $row['unread_count'];
+        }
+
+        return $counts;
     }
 }
