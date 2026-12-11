@@ -127,7 +127,6 @@ trait InventoryNetworkPort
 
         $this->port_itemtype = $itemtype ?? $this->item::class;
         $this->port_items_id = $items_id ?? $this->item->fields['id'];
-
         if (!$this->isMainPartial()) {
             $this->cleanUnmanageds();
         }
@@ -292,7 +291,7 @@ trait InventoryNetworkPort
         }
 
         if (!isset($input['ifspeed']) && isset($input['speed'])) {
-            $input['ifspeed'] = $input['speed'] * 1000000;
+            $input['ifspeed'] = (int) round($input['speed'] * 1000000);
         }
 
         $netports_id = $networkport->add($input);
@@ -422,7 +421,7 @@ trait InventoryNetworkPort
                 }
 
                 if (!isset($criteria['ifspeed']) && !property_exists($data, 'ifspeed') && property_exists($data, 'speed')) {
-                    $computed_ifspeed = $data->speed * 1000000;
+                    $computed_ifspeed = (int) round($data->speed * 1000000);
                     if ($computed_ifspeed != $dbdata_copy['ifspeed']) {
                         $criteria['ifspeed'] = $computed_ifspeed;
                     }
@@ -766,15 +765,21 @@ trait InventoryNetworkPort
      *
      * @return void
      */
-    private function handleDeletesManagementPorts()
+    protected function handleDeletesManagementPorts(?string $itemtype = null, ?int $items_id = null): void
     {
+        $itemtype ??= $this->port_itemtype ?? null;
+        $items_id ??= $this->port_items_id ?? null;
+        if ($itemtype === null || $items_id === null) {
+            return;
+        }
+
         if (method_exists($this, 'getManagementPorts')) {
             if (empty($this->getManagementPorts())) {
                 //remove all port management ports
                 $networkport = new NetworkPort();
                 $networkport->deleteByCriteria([
-                    "itemtype"           => $this->port_itemtype,
-                    "items_id"           => $this->port_items_id,
+                    "itemtype"           => $itemtype,
+                    "items_id"           => $items_id,
                     "instantiation_type" => NetworkPortAggregate::class,
                     "name"               => "Management",
                 ], true);

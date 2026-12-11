@@ -53,6 +53,7 @@ use Glpi\Inventory\Asset\Firmware;
 use Glpi\Inventory\Asset\InventoryAsset;
 use Glpi\Inventory\Asset\InventoryNetworkPort;
 use Glpi\Inventory\Asset\NetworkCard;
+use Glpi\Inventory\Asset\NetworkPort;
 use Glpi\Inventory\Conf;
 use Glpi\Inventory\Request;
 use NetworkEquipment;
@@ -949,11 +950,22 @@ abstract class MainAsset extends InventoryAsset
 
         //Ports are handled a different way on network equipments and printers
         if (
-            !$this->item instanceof NetworkEquipment
+            !$this instanceof Computer
+            && !$this->item instanceof NetworkEquipment
             && !$this->item instanceof Printer
         ) {
             if (!$this->isPartial() || count($this->ports)) {
-                $this->handlePorts();
+                if (
+                    $this instanceof \Glpi\Inventory\MainAsset\NetworkEquipment
+                    && isset($this->assets[NetworkPort::class])
+                ) {
+                    // The SNMP port asset handles port updates and creation.
+                    if ($this->checkPortsConf($this->conf)) {
+                        $this->handleDeletesManagementPorts($this->item::class, $this->item->getID());
+                    }
+                } else {
+                    $this->handlePorts();
+                }
             }
         }
 
@@ -986,6 +998,11 @@ abstract class MainAsset extends InventoryAsset
 
         if (!($this->item instanceof RefusedEquipment)) {
             $this->handleAssets();
+
+            if ($this instanceof Computer && (!$this->isPartial() || count($this->ports))) {
+                // Ethernet ports reference the network card components created above.
+                $this->handlePorts();
+            }
         }
 
         $rulesmatched = new RuleMatchedLog();

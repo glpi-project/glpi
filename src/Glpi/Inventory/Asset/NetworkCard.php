@@ -54,7 +54,7 @@ class NetworkCard extends Device
     public function prepare(): array
     {
         $mapping = [
-            'name'          => 'designation',
+            'model'         => 'designation',
             'manufacturer'  => 'manufacturers_id',
             'macaddr'       => 'mac',
         ];
@@ -136,7 +136,7 @@ class NetworkCard extends Device
 
                 if ($found_controller) {
                     if (property_exists($found_controller, 'pciid')) {
-                        $exploded = explode(":", $found_controller->pciids);
+                        $exploded = explode(':', (string) $found_controller->pciid, 3);
 
                         //manufacturer
                         if ($pci_manufacturer = $pcivendor->getManufacturer($exploded[0])) {
@@ -144,7 +144,7 @@ class NetworkCard extends Device
                         }
 
                         //product name
-                        if ($pci_product = $pcivendor->getProductName($exploded[0], $exploded[1])) {
+                        if (isset($exploded[1]) && ($pci_product = $pcivendor->getProductName($exploded[0], $exploded[1]))) {
                             $val->designation = $pci_product;
                         }
                     } elseif (property_exists($found_controller, 'vendorid')) {
