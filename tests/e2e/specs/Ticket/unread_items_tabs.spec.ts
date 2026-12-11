@@ -31,39 +31,49 @@
  */
 
 import { expect, test } from '../../fixtures/glpi_fixture';
+import { TicketPage } from '../../pages/TicketPage';
 import { Profiles } from '../../utils/Profiles';
+import { getWorkerEntityId, getWorkerUserId } from '../../utils/WorkerEntities';
 
 test.describe('Unread items indicators', () => {
-    test('Reading a ticket in a tab removes its indicators in the other tabs', async ({
+    test('Reading a ticket in a browser tab removes its indicator in the other tabs', async ({
         profile,
         page,
+        api,
     }) => {
         await profile.set(Profiles.SuperAdmin);
 
-        // Tab B: a list showing the indicators of two tickets, as rendered by the server
-        const list_page = await page.context().newPage();
-        await list_page.goto('/front/ticket.php');
-        await list_page.evaluate(() => {
-            for (const items_id of ['1001', '1002']) {
-                const indicator = document.createElement('span');
-                indicator.dataset.glpiUnreadIndicator = '';
-                indicator.dataset.glpiUnreadItemtype = 'Ticket';
-                indicator.dataset.glpiUnreadItemsId = items_id;
-                indicator.dataset.testid = `unread-${items_id}`;
-                document.body.append(indicator);
-            }
-        });
-        await expect(list_page.getByTestId('unread-1001')).toBeAttached();
+        // Followups added by the API account: unread for the assigned user
+        const title = `Unread indicator ${Date.now()}`;
+        const ids: number[] = [];
+        for (const suffix of ['read', 'unread']) {
+            const id = await api.createItem('Ticket', {
+                name: `${title} ${suffix}`,
+                content: 'Content',
+                entities_id: getWorkerEntityId(),
+                _users_id_assign: getWorkerUserId(),
+            });
+            await api.createItem('ITILFollowup', {
+                itemtype: 'Ticket',
+                items_id: id,
+                content: 'Followup',
+            });
+            ids.push(id);
+        }
+        const [read_id, unread_id] = ids;
 
-        // Tab A: the ticket page tells the other tabs that ticket 1001 has been read
-        await page.goto('/front/ticket.php');
-        await page.evaluate(async () => {
-            const { notifyRead } = await import('/js/modules/UnreadItems/UnreadItemsChannel.js');
-            notifyRead('Ticket', 1001);
-        });
+        // Tab B: the tickets list shows both indicators
+        const list_page = new TicketPage(await page.context().newPage());
+        await list_page.gotoList(title);
+        await expect(list_page.getUnreadIndicator(read_id)).toBeAttached();
+        await expect(list_page.getUnreadIndicator(unread_id)).toBeAttached();
 
-        // Without reloading, only the indicator of ticket 1001 is removed
-        await expect(list_page.getByTestId('unread-1001')).not.toBeAttached();
-        await expect(list_page.getByTestId('unread-1002')).toBeAttached();
+        // Tab A: opening the ticket marks its items as read and tells the other tabs
+        const ticket_page = new TicketPage(page);
+        await ticket_page.goto(read_id);
+
+        // Without reloading tab B, only the indicator of the opened ticket is removed
+        await expect(list_page.getUnreadIndicator(read_id)).not.toBeAttached();
+        await expect(list_page.getUnreadIndicator(unread_id)).toBeAttached();
     });
 });

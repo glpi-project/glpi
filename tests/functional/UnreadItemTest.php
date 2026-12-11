@@ -1101,6 +1101,8 @@ class UnreadItemTest extends DbTestCase
         $this->assertCount(1, $indicators);
         $this->assertSame('Ticket', $indicators->attr('data-glpi-unread-itemtype'));
         $this->assertSame((string) $unread_ticket->getID(), $indicators->attr('data-glpi-unread-items-id'));
+        // Next to the title, before the line of the followups and tasks counts
+        $this->assertSame('br', $indicators->nextAll()->first()->nodeName());
     }
 
     public function testDisplayTellsTheOtherBrowserTabsOnlyWhenItemsAreRead(): void
