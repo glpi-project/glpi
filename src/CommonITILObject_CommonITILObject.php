@@ -44,6 +44,9 @@ abstract class CommonITILObject_CommonITILObject extends CommonDBRelation
     public const SON_OF         = 3;
     public const PARENT_OF      = 4;
 
+    // ITIL objects cannot be recursive, so entity coherency would forbid any link across entities
+    public static $check_entity_coherency = false;
+
     public static function getTypeName($nb = 0)
     {
         return _n('Linked assistance object', 'Linked assistance objects', $nb);
