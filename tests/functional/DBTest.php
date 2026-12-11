@@ -44,7 +44,6 @@ use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
 use Doctrine\DBAL\Driver\Result as DriverResult;
 use Doctrine\DBAL\Driver\Statement as DriverStatement;
 use Doctrine\DBAL\DriverManager;
-use Glpi\DBAL\Doctrine\ConnectionFactory;
 use Glpi\DBAL\Doctrine\ConnectionParamsFactory;
 use Glpi\DBAL\Parts\Select;
 use Glpi\DBAL\QueryExpression;
@@ -1288,26 +1287,6 @@ SQL,
         );
     }
 
-    public function testConnectionSurvivesTimezoneInitializationFailure(): void
-    {
-        $connection = ConnectionFactory::create(ConnectionParamsFactory::fromConfigClass(\DB::class));
-        $instance = new class (null, $connection) extends \DBmysql {
-            public function setTimezone($timezone)
-            {
-                $this->getConnection()->executeStatement("SET SESSION time_zone = 'Not/A_Timezone'");
-                return $this;
-            }
-        };
-
-        // Connection remains usable, the failure is reported.
-        $this->assertTrue($instance->connected);
-        $this->assertSame(1, $instance->getConnection()->fetchOne('SELECT 1'));
-        $this->hasPhpLogRecordThatContains(
-            "Unable to set the database session timezone: Unknown or incorrect time zone: 'Not/A_Timezone'",
-            LogLevel::WARNING
-        );
-    }
-
     public function testCloseMarksConnectionAsClosed(): void
     {
         $instance = new \DB();
@@ -1353,7 +1332,7 @@ SQL,
         try {
             $query($instance);
             $this->fail('Query should have failed.');
-        } catch (QueryException | StatementException) {
+        } catch (QueryException|StatementException) {
             // expected
         }
         $this->assertSame($errno, $instance->errno());

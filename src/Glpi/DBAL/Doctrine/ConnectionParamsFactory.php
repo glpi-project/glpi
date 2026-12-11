@@ -54,6 +54,7 @@ use function Safe\ini_get;
  *     password: string,
  *     dbname: string,
  *     charset: 'utf8'|'utf8mb4',
+ *     use_timezones: bool,
  *     ssl_key?: string,
  *     ssl_cert?: string,
  *     ssl_ca?: string,
@@ -101,6 +102,8 @@ final class ConnectionParamsFactory
             'password'      => rawurldecode((string) ($properties['dbpassword'] ?? '')),
             'dbname'        => (string) ($properties['dbdefault'] ?? ''),
             'charset'       => ($properties['use_utf8mb4'] ?? false) ? 'utf8mb4' : 'utf8',
+            // GLPI specific parameter, see `SessionInitializationDriver`
+            'use_timezones' => (bool) ($properties['use_timezones'] ?? false),
             'driverOptions' => [
                 MYSQLI_OPT_CONNECT_TIMEOUT      => self::CONNECT_TIMEOUT,
                 // force mysqlnd to return int and float types correctly (not as strings)
