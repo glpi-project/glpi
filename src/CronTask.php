@@ -44,7 +44,9 @@ use Safe\DateTime;
 use Safe\Exceptions\FilesystemException;
 use Safe\Exceptions\InfoException;
 
+use function Safe\fclose;
 use function Safe\filemtime;
+use function Safe\fopen;
 use function Safe\glob;
 use function Safe\ini_get;
 use function Safe\pcntl_signal;
@@ -66,6 +68,8 @@ class CronTask extends CommonDBTM
     private static string $lockname = '';
     private float $timer           = 0.0;
     private ?string $run_token = null;
+    /** @var resource|null */
+    private $run_lock = null;
     private int $startlog        = 0;
     private int $volume          = 0;
     public static string $rightname        = 'config';
@@ -280,6 +284,15 @@ class CronTask extends CommonDBTM
         register_shutdown_function($this->handleAbnormalTermination(...));
 
         $run_token = bin2hex(random_bytes(16));
+        // Publish the run only after taking its process-owned lock. A database
+        // disconnect does not release it while the worker is still executing.
+        $lock_path = self::getRunLockPath($run_token);
+        $lock = fopen($lock_path, 'x+b');
+        if (!flock($lock, LOCK_EX | LOCK_NB)) {
+            fclose($lock);
+            unlink($lock_path);
+            return false;
+        }
         $DB->update(
             self::getTable(),
             [
@@ -298,6 +311,7 @@ class CronTask extends CommonDBTM
 
         if ($DB->getAffectedRows() > 0) {
             $this->run_token = $run_token;
+            $this->run_lock = $lock;
             $this->timer  = microtime(true);
             $this->volume = 0;
             $log = new CronTaskLog();
@@ -320,7 +334,14 @@ class CronTask extends CommonDBTM
             ]);
             return true;
         }
+        fclose($lock);
+        unlink($lock_path);
         return false;
+    }
+
+    private static function getRunLockPath(string $run_token): string
+    {
+        return GLPI_LOCK_DIR . '/cron-' . $run_token . '.lock';
     }
 
     /**
@@ -443,7 +464,7 @@ class CronTask extends CommonDBTM
     {
         global $DB;
 
-        if ($this->run_token === null) {
+        if ($this->run_token === null || $this->run_lock === null) {
             return false;
         }
 
@@ -462,7 +483,12 @@ class CronTask extends CommonDBTM
             ]
         );
 
-        if ($DB->getAffectedRows() > 0) {
+        $updated = $DB->getAffectedRows() > 0;
+        fclose($this->run_lock);
+        unlink(self::getRunLockPath($this->run_token));
+        $this->run_lock = null;
+        $this->run_token = null;
+        if ($updated) {
             // No gettext for log but add gettext line to be parsed for pot generation
             // order is important for insertion in english in the database
             if ($log_state === CronTaskLog::STATE_ERROR) {
@@ -1991,6 +2017,22 @@ TWIG, ['msg' => __('Last run list')]);
             ],
         ]);
         foreach ($iterator as $data) {
+            // A missing lock file is ambiguous (e.g. a worker on another host).
+            // Only an existing run file that is no longer locked proves the worker stopped.
+            if (!is_string($data['run_token']) || !preg_match('/^[a-f0-9]{32}$/D', $data['run_token'])) {
+                continue;
+            }
+            $lock_path = self::getRunLockPath($data['run_token']);
+            try {
+                $lock = @fopen($lock_path, 'r+b');
+            } catch (FilesystemException) {
+                continue;
+            }
+            $stopped = flock($lock, LOCK_EX | LOCK_NB);
+            fclose($lock);
+            if (!$stopped) {
+                continue;
+            }
             // Count the dead run as an error, so a task failing repeatedly is stopped in error state
             $error_count = $data['error_count'] + 1;
             $DB->update(self::getTable(), [
@@ -2003,9 +2045,10 @@ TWIG, ['msg' => __('Last run list')]);
                 'run_token' => $data['run_token'],
             ]);
             if ($DB->getAffectedRows() > 0) {
+                unlink($lock_path);
                 Event::log(
                     $data['id'],
-                    'CronTask',
+                    self::class,
                     5,
                     'Configuration',
                     sprintf(__('Task "%s" unlocked.'), $data['itemtype'] . '::' . $data['name'])

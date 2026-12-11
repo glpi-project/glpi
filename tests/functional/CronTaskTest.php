@@ -545,11 +545,18 @@ class CronTaskTest extends DbTestCase
 
         $replacement = new CronTask();
         $this->assertTrue($replacement->getFromDB($old->getID()));
+        $this->assertSame(CronTask::STATE_RUNNING, $replacement->fields['state']);
+        $this->assertFalse($replacement->start());
+
+        // An administrator can still manually unlock the old run.
+        $DB->update(CronTask::getTable(), [
+            'state' => CronTask::STATE_WAITING,
+        ], ['id' => $old->getID()]);
         $this->assertTrue($replacement->start());
         $this->assertFalse($old->end(1));
         $current = CronTask::getById($old->getID());
         $this->assertSame(CronTask::STATE_RUNNING, $current->fields['state']);
-        $this->assertSame(1, $current->fields['error_count']);
+        $this->assertSame(0, $current->fields['error_count']);
         $this->assertTrue($replacement->end(1));
     }
 
@@ -568,14 +575,19 @@ class CronTaskTest extends DbTestCase
             'daily'   => ['frequency' => DAY_TIMESTAMP, 'minutes' => 120, 'errors' => 0, 'state' => CronTask::STATE_RUNNING, 'expected_errors' => 0],
         ];
         $ids = [];
+        $paths = [];
         foreach ($tasks as $name => $values) {
             $crontask = $this->createItem(CronTask::class, [
                 'itemtype'  => CronTask::class,
                 'name'      => 'test_watcher_' . $name,
                 'frequency' => $values['frequency'],
             ]);
+            $token = bin2hex(random_bytes(16));
+            $paths[] = $path = GLPI_LOCK_DIR . '/cron-' . $token . '.lock';
+            $this->assertTrue(touch($path));
             $DB->update(CronTask::getTable(), [
                 'state'       => CronTask::STATE_RUNNING,
+                'run_token'   => $token,
                 'error_count' => $values['errors'],
                 'lastrun'     => QueryFunction::dateSub(QueryFunction::now(), $values['minutes'], 'MINUTE'),
             ], ['id' => $crontask->getID()]);
@@ -589,6 +601,11 @@ class CronTaskTest extends DbTestCase
             $this->assertTrue($crontask->getFromDB($ids[$name]));
             $this->assertSame($values['state'], $crontask->fields['state'], $name);
             $this->assertSame($values['expected_errors'], $crontask->fields['error_count'], $name);
+        }
+        foreach ($paths as $path) {
+            if (is_file($path)) {
+                unlink($path);
+            }
         }
     }
 
