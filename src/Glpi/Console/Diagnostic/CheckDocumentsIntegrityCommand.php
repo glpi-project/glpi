@@ -246,9 +246,7 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
         foreach ($this->iterate($this->getStoredFiles(), $progress_message) as $filepath) {
             $files_summary['checked']++;
 
-            // Known filepaths are loaded before the scan, so a document added during the scan is checked again in db
-            // before reporting its file as an orphan
-            if (isset($known_filepaths[$filepath]) || $this->isLinkedToDocument($filepath)) {
+            if (isset($known_filepaths[$filepath])) {
                 $files_summary['documents']++;
                 continue;
             }
@@ -273,6 +271,12 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
                 );
                 $files_summary['orphan_thumbnails']++;
                 $has_error = true;
+                continue;
+            }
+
+            // Known filepaths are loaded before the scan, so a document added during the scan is checked again in db
+            if ($this->isLinkedToDocument($filepath)) {
+                $files_summary['documents']++;
                 continue;
             }
 
