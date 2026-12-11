@@ -64,6 +64,35 @@ test.describe('Knowledge Base - Comment on a text selection', () => {
         await expect(page.getByTestId('save-button')).toBeHidden();
     });
 
+    test('Reopening the Comments panel leaves the next comment unanchored', async ({ page, profile, api }) => {
+        await profile.set(Profiles.SuperAdmin);
+        const kb = new KnowbaseItemPage(page);
+
+        const id = await api.createItem('KnowbaseItem', {
+            name: 'Test reopening comments after selecting text',
+            entities_id: getWorkerEntityId(),
+            answer: '<p>A passage worth quoting</p>',
+        });
+
+        await kb.goto(id);
+        await kb.selectTextInReadMode('worth quoting');
+        await kb.readModeCommentBubble.click();
+        await expect(kb.getPendingAnchorQuote()).toHaveText('worth quoting');
+
+        const panel = page.getByTestId('side-panel');
+        await panel.getByTestId('side-panel-close').click();
+        await expect(panel).toBeHidden();
+        await kb.doOpenCommentsPanel();
+        await expect(panel).toBeVisible();
+        await expect(kb.getPendingAnchorQuote()).toBeHidden();
+
+        await kb.getNewCommentTextarea().fill('A comment on the whole article');
+        await page.getByRole('button', { name: 'Add comment' }).click();
+        await expect(kb.getComment('A comment on the whole article')).toBeVisible();
+        await expect(kb.getCommentAnchorQuotes()).toHaveCount(0);
+        await expect(kb.getCommentHighlights()).toHaveCount(0);
+    });
+
     test('Bubble is hidden without a selection and reappears when text is selected', async ({ page, profile, api }) => {
         await profile.set(Profiles.SuperAdmin);
         const kb = new KnowbaseItemPage(page);
