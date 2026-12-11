@@ -356,6 +356,7 @@ class Problem extends CommonITILObject implements DefaultSearchRequestInterface
     #[Override]
     public function prepareInputForUpdate($input)
     {
+        $input = $this->filterSubmittedItems($input);
         $input = $this->transformActorsInput($input);
 
         // a target entity that handleTemplateFields() will refuse must not select the rules: the object stays in its entity

@@ -2159,6 +2159,11 @@ abstract class RuleCommonITILObjectTest extends DbTestCase
         ]);
         $this->checkInput($ruleaction, $action_id, $action_input);
 
+        // The rule can assign this appliance even when the submitting user cannot select it.
+        $_SESSION['glpiactiveprofile']['appliance'] = 0;
+        $_SESSION['glpiactiveprofile']['helpdesk_hardware'] = 0;
+        $this->assertFalse($applianceTest1->can($appliancetest1_id, READ));
+
         //create ITIL Object to match rule on create
         $itilCreate = $this->getITILObjectInstance();
         $itil_fk = $itilCreate::getForeignKeyField();
@@ -2183,9 +2188,12 @@ abstract class RuleCommonITILObjectTest extends DbTestCase
 
         //create ITIL Object to match rule on update
         $itilUpdate = $this->getITILObjectInstance();
-        $itilUpdate_id = $itilUpdate->add($itilUpdate_input = [
+        $itilUpdate_input = [
             'name'              => 'test',
             'content'           => 'test',
+        ];
+        $itilUpdate_id = $itilUpdate->add($itilUpdate_input + [
+            'items_id' => [$applianceTest1::getType() => [$appliancetest1_id]],
         ]);
         $this->checkInput($itilUpdate, $itilUpdate_id, $itilUpdate_input);
 

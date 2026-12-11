@@ -3083,6 +3083,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     {
         global $CFG_GLPI;
 
+        $input = $this->filterSubmittedItems($input);
         $input = $this->handleInputDeprecations($input);
 
         if (!$this->checkFieldsConsistency($input)) {
@@ -9152,12 +9153,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         if (!empty($this->input['items_id'])) {
             $item_link_class = static::getItemLinkClass();
             $item_link = getItemForItemtype($item_link_class);
-            $my_devices = null;
             foreach ($this->input['items_id'] as $itemtype => $items) {
                 foreach ($items as $items_id) {
-                    if (!$this->canLinkItem((string) $itemtype, (int) $items_id, $my_devices)) {
-                        continue;
-                    }
                     $item_link->add([
                         'items_id'                    => $items_id,
                         'itemtype'                    => $itemtype,
@@ -9170,11 +9167,32 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     }
 
     /**
+     * Check submitted links before business rules add their own associated items.
+     */
+    protected function filterSubmittedItems(array $input): array
+    {
+        if (!is_array($input['items_id'] ?? null)) {
+            return $input;
+        }
+
+        $my_devices = null;
+        foreach ($input['items_id'] as $itemtype => $ids) {
+            unset($input['items_id'][$itemtype]);
+            foreach ((array) $ids as $key => $id) {
+                if (is_numeric($id) && $this->canLinkItem((string) $itemtype, (int) $id, $my_devices)) {
+                    $input['items_id'][$itemtype][$key] = $id;
+                }
+            }
+        }
+        return $input;
+    }
+
+    /**
      * Check that the current user can link the given item, like the item dropdowns of the forms only list the accessible items.
      *
      * @param string $itemtype
      * @param int $items_id
-     * @param array|null $my_devices Devices indexed by their dropdown value, shared across this operation.
+     * @param array<string, string>|null $my_devices Devices indexed by their dropdown value, shared across this operation.
      *
      * @return bool
      */
