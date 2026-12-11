@@ -123,15 +123,16 @@ if (isset($_POST["add"])) {
         }
         if (!is_null($item)) {
             $item->check(-1, CREATE, $_POST);
-            $item->add($_POST);
-            Event::log(
-                $_POST["reminders_id"],
-                "reminder",
-                4,
-                "tools",
-                //TRANS: %s is the user login
-                sprintf(__('%s adds a target'), $_SESSION["glpiname"])
-            );
+            if ($item->add($_POST)) {
+                Event::log(
+                    $_POST["reminders_id"],
+                    "reminder",
+                    4,
+                    "tools",
+                    //TRANS: %s is the user login
+                    sprintf(__('%s adds a target'), $_SESSION["glpiname"])
+                );
+            }
         }
     }
     Html::back();
