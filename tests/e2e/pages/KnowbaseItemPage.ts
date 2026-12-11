@@ -48,11 +48,21 @@ export class KnowbaseItemPage extends GlpiPage
     private _readModeCommentBubbleHelper: ReadModeCommentBubbleHelper | null = null;
 
     public readonly aside_resizer: Locator;
+    public readonly diagrams: Locator;
+    public readonly diagram_tab: Locator;
+    public readonly diagram_source_tab: Locator;
+    public readonly diagram_panel: Locator;
+    public readonly diagram_source_panel: Locator;
 
     public constructor(page: Page)
     {
         super(page);
         this.aside_resizer = this.aside.getByRole('separator', { name: 'Resize articles list' });
+        this.diagrams = page.getByRole('figure', { name: 'Diagram' });
+        this.diagram_tab = page.getByRole('tab', { name: 'Diagram' });
+        this.diagram_source_tab = page.getByRole('tab', { name: 'Source' });
+        this.diagram_panel = page.getByRole('tabpanel', { name: 'Diagram' });
+        this.diagram_source_panel = page.getByRole('tabpanel', { name: 'Source' });
     }
 
     public get editor(): TipTapEditorHelper
@@ -524,6 +534,16 @@ export class KnowbaseItemPage extends GlpiPage
         await editor.waitFor();
         await editor.focus();
         await this.selectTextIn('.ProseMirror[contenteditable="true"]', text, false);
+    }
+
+    public async doShowDiagram(): Promise<void>
+    {
+        await this.diagram_tab.click();
+    }
+
+    public async doShowDiagramSource(): Promise<void>
+    {
+        await this.diagram_source_tab.click();
     }
 
     /**
