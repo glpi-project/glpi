@@ -407,6 +407,15 @@ final class SQLProvider implements SearchProviderInterface
                                 "glpi_profiles_users{$addtable2}.is_recursive",
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
                                 "glpi_profiles_users{$addtable2}.is_dynamic",
+                                new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
+                                QueryFunction::ifnull(
+                                    new QueryExpression((string) new QuerySubQuery([
+                                        'SELECT' => 'glpi_profiles.name',
+                                        'FROM'   => 'glpi_profiles',
+                                        'WHERE'  => ['glpi_profiles.id' => new QueryExpression($DB::quoteName("glpi_profiles_users{$addtable2}.profiles_id"))],
+                                    ])),
+                                    new QueryExpression($DB::quoteValue(''))
+                                ),
                             ]),
                             distinct: true,
                             separator: Search::LONGSEP,
@@ -5350,6 +5359,7 @@ final class SQLProvider implements SearchProviderInterface
                                     $newrow[$j][0]["profiles_id"] = $split2[1];
                                     $newrow[$j][0]["is_recursive"] = $split2[2];
                                     $newrow[$j][0]["is_dynamic"] = $split2[3];
+                                    $newrow[$j][0]["profile_name"] = $split2[4] ?? '';
                                     $handled = true;
                                 } elseif ($j == "User_20") {
                                     $newrow[$j][0][$fieldname] = $split2[0];
@@ -5386,6 +5396,7 @@ final class SQLProvider implements SearchProviderInterface
                                         $newrow[$j][$key2]["profiles_id"] = $split2[1];
                                         $newrow[$j][$key2]["is_recursive"] = $split2[2];
                                         $newrow[$j][$key2]["is_dynamic"] = $split2[3];
+                                        $newrow[$j][$key2]["profile_name"] = $split2[4] ?? '';
                                         $handled = true;
                                     } elseif ($j == "User_20") {
                                         $newrow[$j][$key2][$fieldname] = $split2[0];
@@ -5953,7 +5964,7 @@ final class SQLProvider implements SearchProviderInterface
                                 $text = sprintf(
                                     __s('%1$s - %2$s'),
                                     Entity::badgeCompletename($data[$ID][$k]['name']),
-                                    htmlescape(Dropdown::getDropdownName('glpi_profiles', $data[$ID][$k]['profiles_id']))
+                                    htmlescape($data[$ID][$k]['profile_name'])
                                 );
                                 $comp = '';
                                 if ($data[$ID][$k]['is_recursive']) {

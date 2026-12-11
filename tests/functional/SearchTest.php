@@ -3572,6 +3572,52 @@ class SearchTest extends DbTestCase
         $this->assertStringContainsString(User::getThumbnailURLForPicture('bb/user_list_supervisor.png'), $html);
     }
 
+    public function testUserListEntitiesColumnDoesNotLoadEachProfile(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $profile = $this->createItem(\Profile::class, ['name' => 'user_list_entities_profile']);
+        $users_count = 30;
+        for ($i = 0; $i < $users_count; $i++) {
+            $user = $this->createItem(User::class, ['name' => 'user_list_n1_profiles_' . $i]);
+            $this->createItem(\Profile_User::class, [
+                'users_id'    => $user->getID(),
+                'profiles_id' => $profile->getID(),
+                'entities_id' => $this->getTestRootEntity(true),
+            ]);
+        }
+
+        $count_selects = function () use ($DB): int {
+            $result = $DB->doQuery("SHOW SESSION STATUS LIKE 'Com_select'");
+            $this->assertInstanceOf(\mysqli_result::class, $result);
+            $row = $result->fetch_assoc();
+            $this->assertIsArray($row);
+            return (int) $row['Value'];
+        };
+
+        $selects_before = $count_selects();
+        ob_start();
+        \Search::showList(User::class, [
+            'display_type' => \Search::HTML_OUTPUT,
+            'as_map'       => 0,
+            'list_limit'   => $users_count,
+            'criteria'     => [
+                [
+                    'field'      => 1,
+                    'searchtype' => 'contains',
+                    'value'      => '^user_list_n1_profiles_',
+                ],
+            ],
+        ], [80]);
+        $html = ob_get_clean();
+        $selects = $count_selects() - $selects_before;
+
+        $this->assertLessThan($users_count, $selects);
+        $this->assertStringContainsString(' - user_list_entities_profile', $html);
+    }
+
     protected function testMyselfSearchCriteriaProvider(): array
     {
         $TU_USER_users_id = getItemByTypeName('User', TU_USER, true);
