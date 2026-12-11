@@ -57,7 +57,7 @@
                      }, with_context = false) }}
                   </div>
 
-                  {% if canupdate %}
+                  {% if canupdate or can_requester %}
                     <div class="dropdown ms-auto timeline-item-buttons">
                         <button class="btn btn-sm btn-ghost-secondary timeline-more-actions" type="button" id="more-actions-{{ entry_rand }}" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="fas ti ti-dots-vertical"></i>
