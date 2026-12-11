@@ -35,7 +35,7 @@
 namespace tests\units;
 
 use AllAssets;
-use CommonDBTM;
+use CommonDropdown;
 use Contract;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
@@ -43,6 +43,7 @@ use Glpi\Tests\DbTestCase;
 use Location;
 use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
+use Supplier;
 use Throwable;
 use User;
 
@@ -82,8 +83,8 @@ class SearchMapAjaxTest extends DbTestCase
     }
 
     #[TestWith([stdClass::class, []])]
-    #[TestWith([CommonDBTM::class, []])]
-    #[TestWith([Contract::class, []])]
+    #[TestWith([CommonDropdown::class, []])]
+    #[TestWith([Supplier::class, []])]
     #[TestWith([Location::class, 'not-an-array'])]
     public function testInvalidOrNonLocatableItemtypeIsRejected(string $itemtype, mixed $params): void
     {
@@ -97,10 +98,24 @@ class SearchMapAjaxTest extends DbTestCase
     {
         $this->login();
 
-        $output = $this->callMapAjax(Location::class, ['as_map' => 1]);
+        $this->createItem(Location::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+            'latitude'    => '48.85',
+            'longitude'   => '2.35',
+        ]);
+
+        $output = $this->callMapAjax(Location::class, [
+            'as_map'   => 1,
+            'criteria' => [
+                ['link' => 'AND NOT', 'field' => 21, 'searchtype' => 'contains', 'value' => 'NULL'],
+                ['link' => 'AND NOT', 'field' => 20, 'searchtype' => 'contains', 'value' => 'NULL'],
+            ],
+        ]);
         $decoded = json_decode($output, true);
 
         $this->assertIsArray($decoded);
         $this->assertArrayHasKey('points', $decoded);
+        $this->assertArrayHasKey('48.85,2.35', $decoded['points']);
     }
 }
