@@ -221,4 +221,39 @@ class OAuthClientTest extends DbTestCase
             'WHERE' => ['identifier' => 'access_token_other_client'],
         ]));
     }
+
+    public function testMalformedGrantsAreRejectedForConfidentialClients(): void
+    {
+        $client = new \OAuthClient();
+        $this->assertFalse($client->add(['name' => __FUNCTION__, 'grants' => '{not json']));
+        $this->hasSessionMessages(ERROR, ['Invalid grants']);
+    }
+
+    public function testChangingConfidentialityRevokesPendingAuthCodes(): void
+    {
+        global $DB;
+
+        $client = $this->createItem(\OAuthClient::class, [
+            'name'            => __FUNCTION__,
+            'is_confidential' => 1,
+            'grants'          => ['authorization_code'],
+        ], ['grants']);
+        $identifier = $client->fields['identifier'];
+
+        $insert_code = fn() => $DB->insert('glpi_oauth_auth_codes', [
+            'identifier'      => 'auth_code_' . uniqid(),
+            'client'          => $identifier,
+            'date_expiration' => date('Y-m-d H:i:s', time() + 600),
+        ]);
+        $count_codes = fn() => count($DB->request(['FROM' => 'glpi_oauth_auth_codes', 'WHERE' => ['client' => $identifier]]));
+
+        // Unrelated update keeps the codes
+        $this->assertTrue($insert_code());
+        $this->updateItem(\OAuthClient::class, $client->getID(), ['name' => 'Renamed'], ['grants']);
+        $this->assertSame(1, $count_codes());
+
+        // Changing the client type revokes them
+        $this->updateItem(\OAuthClient::class, $client->getID(), ['is_confidential' => 0], ['grants']);
+        $this->assertSame(0, $count_codes());
+    }
 }

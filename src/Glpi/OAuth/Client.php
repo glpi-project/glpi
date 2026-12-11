@@ -92,6 +92,10 @@ class Client implements ClientEntityInterface
 
     public function supportsGrantType(string $grantType): bool
     {
+        if (!$this->isConfidential() && !in_array($grantType, ['authorization_code', 'refresh_token'], true)) {
+            // Public clients cannot authenticate with a secret, so they may only use PKCE-protected grants.
+            return false;
+        }
         $global_grants = ['refresh_token'];
         return in_array($grantType, array_merge($this->grants, $global_grants), true);
     }

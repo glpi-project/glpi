@@ -92,4 +92,50 @@ class ClientRepositoryTest extends DbTestCase
         $this->assertNull($repository->getClientEntity($identifier));
         $this->assertFalse($repository->validateClient($identifier, $secret, 'client_credentials'));
     }
+
+    public function testLegacyPublicClientCannotUseSecretBasedGrants(): void
+    {
+        global $DB;
+
+        $client = $this->createItem(OAuthClient::class, [
+            'name'      => __FUNCTION__,
+            'is_active' => 1,
+            'grants'    => ['authorization_code'],
+        ], ['grants']);
+        // Simulate a row created before public clients were restricted (bypasses input validation)
+        $this->assertTrue($DB->update('glpi_oauthclients', [
+            'is_confidential' => 0,
+            'grants'          => json_encode(['password', 'client_credentials', 'authorization_code']),
+        ], ['id' => $client->getID()]));
+
+        $entity = (new ClientRepository())->getClientEntity($client->fields['identifier']);
+        $this->assertNotNull($entity);
+        $this->assertFalse($entity->isConfidential());
+        $this->assertFalse($entity->supportsGrantType('password'));
+        $this->assertFalse($entity->supportsGrantType('client_credentials'));
+        $this->assertTrue($entity->supportsGrantType('authorization_code'));
+        $this->assertTrue($entity->supportsGrantType('refresh_token'));
+    }
+
+    public function testJsonStringAndEmptyGrantsAreStoredAsSingleEncodedArray(): void
+    {
+        global $DB;
+
+        $repository = new ClientRepository();
+        $cases = [
+            ['input' => '["client_credentials"]', 'stored' => '["client_credentials"]', 'expected' => ['client_credentials']],
+            ['input' => '',                       'stored' => '[]',                     'expected' => []],
+        ];
+        foreach ($cases as $case) {
+            $client = $this->createItem(OAuthClient::class, [
+                'name'      => __FUNCTION__,
+                'is_active' => 1,
+                'grants'    => $case['input'],
+            ], ['grants']);
+
+            $row = $DB->request(['FROM' => 'glpi_oauthclients', 'WHERE' => ['id' => $client->getID()]])->current();
+            $this->assertSame($case['stored'], $row['grants']);
+            $this->assertNotNull($repository->getClientEntity($client->fields['identifier']));
+        }
+    }
 }

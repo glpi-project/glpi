@@ -144,7 +144,15 @@ final class OAuthClient extends CommonDBTM
             );
             return false;
         }
-        if (!$this->validateGrantsForClientType((bool) ($input['is_confidential'] ?? 1), $input['grants'] ?? [])) {
+        $grants = $this->normalizeGrants($input['grants'] ?? []);
+        if ($grants === null) {
+            Session::addMessageAfterRedirect(
+                msg: __s('Invalid grants'),
+                message_type: ERROR
+            );
+            return false;
+        }
+        if (!$this->validateGrantsForClientType((bool) ($input['is_confidential'] ?? 1), $grants)) {
             Session::addMessageAfterRedirect(
                 msg: __s('Public clients may only use the authorization code grant'),
                 message_type: ERROR
@@ -155,7 +163,7 @@ final class OAuthClient extends CommonDBTM
         $input['identifier'] = self::getNewIDOrSecret();
         $input['secret'] = $key->encrypt(self::getNewIDOrSecret());
 
-        $input['grants'] = json_encode($input['grants'] ?? []);
+        $input['grants'] = json_encode($grants);
         $input['scopes'] = json_encode(empty($input['scopes']) ? [] : $input['scopes']);
 
         if (empty($input['redirect_uri'])) {
@@ -176,7 +184,14 @@ final class OAuthClient extends CommonDBTM
             return false;
         }
         $is_confidential = (bool) ($input['is_confidential'] ?? $this->fields['is_confidential'] ?? 1);
-        $grants = $input['grants'] ?? $this->fields['grants'] ?? [];
+        $grants = $this->normalizeGrants($input['grants'] ?? $this->fields['grants'] ?? []);
+        if ($grants === null) {
+            Session::addMessageAfterRedirect(
+                msg: __s('Invalid grants'),
+                message_type: ERROR
+            );
+            return false;
+        }
         if (!$this->validateGrantsForClientType($is_confidential, $grants)) {
             Session::addMessageAfterRedirect(
                 msg: __s('Public clients may only use the authorization code grant'),
@@ -189,7 +204,7 @@ final class OAuthClient extends CommonDBTM
             $input['secret'] = $key->encrypt($input['secret']);
         }
         if (isset($input['grants'])) {
-            $input['grants'] = json_encode($input['grants']);
+            $input['grants'] = json_encode($grants);
         }
         if (isset($input['scopes'])) {
             $input['scopes'] = json_encode(empty($input['scopes']) ? [] : $input['scopes']);
@@ -200,32 +215,39 @@ final class OAuthClient extends CommonDBTM
     }
 
     /**
-     * Ensure public (non-confidential) clients only use grants that do not rely on a client secret.
-     * Public clients must use the authorization code grant with PKCE.
-     * Malformed grants input is considered invalid.
-     * @param bool $is_confidential
-     * @param mixed $grants Grants array or JSON-encoded grants array
-     * @return bool
+     * Normalize grants input (array or JSON-encoded array, empty string meaning none) to a list of strings.
+     * @param mixed $grants
+     * @return string[]|null Null if the input is malformed
      */
-    private function validateGrantsForClientType(bool $is_confidential, mixed $grants): bool
+    private function normalizeGrants(mixed $grants): ?array
     {
-        if ($is_confidential) {
-            return true;
-        }
         if ($grants === null || $grants === '') {
             // An empty multiple select is submitted as an empty string
-            $grants = [];
-        } elseif (is_string($grants)) {
+            return [];
+        }
+        if (is_string($grants)) {
             try {
                 $grants = json_decode($grants, true);
             } catch (JsonException) {
-                return false;
+                return null;
             }
         }
         if (!is_array($grants) || !array_is_list($grants) || array_filter($grants, static fn($grant) => !is_string($grant)) !== []) {
-            return false;
+            return null;
         }
-        return array_diff($grants, ['authorization_code']) === [];
+        return $grants;
+    }
+
+    /**
+     * Ensure public (non-confidential) clients only use grants that do not rely on a client secret.
+     * Public clients must use the authorization code grant with PKCE.
+     * @param bool $is_confidential
+     * @param string[] $grants Normalized grants
+     * @return bool
+     */
+    private function validateGrantsForClientType(bool $is_confidential, array $grants): bool
+    {
+        return $is_confidential || array_diff($grants, ['authorization_code']) === [];
     }
 
     /**
@@ -266,6 +288,15 @@ final class OAuthClient extends CommonDBTM
             $this->fields['scopes'] = json_decode($this->fields['scopes'], true);
         }
         $this->fields['redirect_uri'] = json_decode($this->fields['redirect_uri'], true);
+    }
+
+    public function post_updateItem($history = true)
+    {
+        if (in_array('is_confidential', $this->updates, true)) {
+            // Codes issued under the previous client type must not be redeemable under the new one
+            (new AuthCodeRepository())->revokeByClient($this->fields['identifier']);
+        }
+        parent::post_updateItem($history);
     }
 
     public function cleanDBonPurge(): void
