@@ -48,11 +48,8 @@ final class InfoCardController extends AbstractController
     public function __invoke(Request $request, int $users_id): Response
     {
         $user = new User();
-        $input = null;
-        $reauth_needed = null;
-        // info card is a readonly summary displayed outside the sensitive areas (ex : tickets lists)
-        // so a missing user re auth must not prevent its display
-        if (!$user->can($users_id, READ, $input, $reauth_needed) && !$reauth_needed) {
+        // read-only summary shown in lists (e.g. tickets), a missing reauthentication must not hide it
+        if (!$user->can($users_id, READ, reauth_needed: $reauth_needed) && !$reauth_needed) {
             throw new AccessDeniedHttpException();
         }
 
