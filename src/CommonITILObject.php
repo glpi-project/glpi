@@ -9182,8 +9182,12 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         foreach ($input['items_id'] as $itemtype => $ids) {
             unset($input['items_id'][$itemtype]);
             foreach ((array) $ids as $key => $id) {
-                if (is_numeric($id) && $this->canLinkItem((string) $itemtype, (int) $id, $my_devices)) {
-                    $input['items_id'][$itemtype][$key] = $id;
+                if (!is_int($id) && !is_string($id)) {
+                    continue;
+                }
+                $items_id = filter_var($id, FILTER_VALIDATE_INT);
+                if ($items_id !== false && $this->canLinkItem((string) $itemtype, $items_id, $my_devices)) {
+                    $input['items_id'][$itemtype][$key] = $items_id;
                 }
             }
         }
