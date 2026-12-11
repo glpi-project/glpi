@@ -41,12 +41,16 @@ use CommonITILObject;
 use Glpi\DBAL\QueryExpression;
 use Glpi\Tests\DbTestCase;
 use Group;
+use Group_Ticket;
 use Log;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
 use Psr\Log\LogLevel;
+use Session;
 use Supplier;
+use Supplier_Ticket;
 use Ticket;
+use Ticket_User;
 use User;
 
 class CommonITILActorTest extends DbTestCase
@@ -252,6 +256,153 @@ class CommonITILActorTest extends DbTestCase
             sprintf('Invalid value "%d" found for actor in "%s_deleted"', $link->getID(), $input_key),
             LogLevel::WARNING
         );
+    }
+
+    public function testRequesterCannotAddAssignActor(): void
+    {
+        $this->login('post-only', 'postonly');
+
+        $ticket = $this->createItem(
+            Ticket::class,
+            [
+                'name'              => __FUNCTION__,
+                'content'           => __FUNCTION__,
+                'entities_id'         => $_SESSION['glpiactive_entity'],
+                '_users_id_requester' => Session::getLoginUserID(),
+                '_skip_auto_assign'   => true,
+            ],
+            ['_skip_auto_assign']
+        );
+        $this->assertTrue($ticket->isUser(CommonITILActor::REQUESTER, Session::getLoginUserID()));
+
+        $tech_id = getItemByTypeName(User::class, 'tech', true);
+        $cases = [
+            [Ticket_User::class, ['users_id' => $tech_id, 'type' => CommonITILActor::ASSIGN], false],
+            [Ticket_User::class, ['users_id' => $tech_id, 'type' => '1.9'], false],
+            [Ticket_User::class, ['users_id' => Session::getLoginUserID(), 'type' => CommonITILActor::ASSIGN], false],
+            [Group_Ticket::class, ['groups_id' => getItemByTypeName(Group::class, '_test_group_1', true), 'type' => CommonITILActor::ASSIGN], false],
+            [Supplier_Ticket::class, ['suppliers_id' => getItemByTypeName(Supplier::class, '_suplier01_name', true), 'type' => CommonITILActor::ASSIGN], false],
+            [Ticket_User::class, ['users_id' => $tech_id, 'type' => CommonITILActor::OBSERVER], true],
+            [Ticket_User::class, ['users_id' => $tech_id], true],
+        ];
+        foreach ($cases as [$link_class, $input, $expected]) {
+            $input['tickets_id'] = $ticket->getID();
+            $this->assertSame($expected, (new $link_class())->can(-1, CREATE, $input), json_encode([$link_class, $input]));
+        }
+    }
+
+    public function testSelfAssignmentRequiresAssignToMeRight(): void
+    {
+        $this->login();
+        $ticket = $this->createItem(
+            Ticket::class,
+            [
+                'name'              => __FUNCTION__,
+                'content'           => __FUNCTION__,
+                'entities_id'       => $this->getTestRootEntity(true),
+                '_skip_auto_assign' => true,
+            ],
+            ['_skip_auto_assign']
+        );
+        $assigned_ticket = $this->createItem(Ticket::class, [
+            'name'             => __FUNCTION__,
+            'content'          => __FUNCTION__,
+            'entities_id'      => $this->getTestRootEntity(true),
+            '_users_id_assign' => getItemByTypeName(User::class, 'normal', true),
+        ]);
+
+        $this->login('tech', 'tech');
+        $_SESSION['glpiactiveprofile']['ticket'] = READ | UPDATE | Ticket::READALL | Ticket::OWN;
+
+        $self_on_assigned_input = [
+            'tickets_id' => $assigned_ticket->getID(),
+            'users_id'   => Session::getLoginUserID(),
+            'type'       => CommonITILActor::ASSIGN,
+        ];
+        $this->assertFalse((new Ticket_User())->can(-1, CREATE, $self_on_assigned_input));
+        $_SESSION['glpiactiveprofile']['ticket'] |= Ticket::STEAL;
+        $this->assertTrue((new Ticket_User())->can(-1, CREATE, $self_on_assigned_input));
+        $_SESSION['glpiactiveprofile']['ticket'] &= ~Ticket::STEAL;
+
+        $self_input = [
+            'tickets_id' => $ticket->getID(),
+            'users_id'   => Session::getLoginUserID(),
+            'type'       => CommonITILActor::ASSIGN,
+        ];
+        $other_input = [
+            'tickets_id' => $ticket->getID(),
+            'users_id'   => getItemByTypeName(User::class, 'normal', true),
+            'type'       => CommonITILActor::ASSIGN,
+        ];
+        $this->assertTrue((new Ticket_User())->can(-1, CREATE, $self_input));
+        $this->assertFalse((new Ticket_User())->can(-1, CREATE, $other_input));
+        // '<id>.9' passes the parent check through user '<id>9' (Toolbox::cleanInteger) but is stored as '<id> + 1'
+        $this->createItem(User::class, ['id' => (int) (Session::getLoginUserID() . '9'), 'name' => __FUNCTION__]);
+        $decimal_self_input = ['users_id' => Session::getLoginUserID() . '.9'] + $self_input;
+        $this->assertFalse((new Ticket_User())->can(-1, CREATE, $decimal_self_input));
+
+        $_SESSION['glpiactiveprofile']['ticket'] |= Ticket::ASSIGN;
+        $this->assertTrue((new Ticket_User())->can(-1, CREATE, $other_input));
+    }
+
+    public function testRequesterCannotRemoveOrChangeAssignActor(): void
+    {
+        $this->login();
+        $requester_id = getItemByTypeName(User::class, 'post-only', true);
+        $tech_id      = getItemByTypeName(User::class, 'tech', true);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                => __FUNCTION__,
+            'content'             => __FUNCTION__,
+            'entities_id'         => $this->getTestRootEntity(true),
+            '_users_id_requester' => $requester_id,
+            '_users_id_assign'    => $tech_id,
+        ]);
+
+        $assign_link = new Ticket_User();
+        $this->assertTrue($assign_link->getFromDBByCrit([
+            'tickets_id' => $ticket->getID(),
+            'users_id'   => $tech_id,
+            'type'       => CommonITILActor::ASSIGN,
+        ]));
+        $requester_link = new Ticket_User();
+        $this->assertTrue($requester_link->getFromDBByCrit([
+            'tickets_id' => $ticket->getID(),
+            'users_id'   => $requester_id,
+            'type'       => CommonITILActor::REQUESTER,
+        ]));
+
+        $this->login('post-only', 'postonly');
+
+        $this->assertFalse((new Ticket_User())->can($assign_link->getID(), DELETE));
+        $this->assertFalse((new Ticket_User())->can($assign_link->getID(), PURGE));
+        $this->assertTrue((new Ticket_User())->can($requester_link->getID(), DELETE));
+
+        $this->assertFalse((new Ticket_User())->update([
+            'id'   => $requester_link->getID(),
+            'type' => CommonITILActor::ASSIGN,
+        ]));
+        $this->assertFalse((new Ticket_User())->update([
+            'id'   => $assign_link->getID(),
+            'type' => CommonITILActor::OBSERVER,
+        ]));
+        $this->assertFalse((new Ticket_User())->update([
+            'id'   => $requester_link->getID(),
+            'type' => '1.9',
+        ]));
+        $this->hasSessionMessages(ERROR, [
+            'You don&#039;t have permission to perform this action.',
+            'You don&#039;t have permission to perform this action.',
+            'You don&#039;t have permission to perform this action.',
+        ]);
+        $this->assertTrue($requester_link->getFromDB($requester_link->getID()));
+        $this->assertSame(CommonITILActor::REQUESTER, (int) $requester_link->fields['type']);
+        $this->assertTrue($assign_link->getFromDB($assign_link->getID()));
+        $this->assertSame(CommonITILActor::ASSIGN, (int) $assign_link->fields['type']);
+
+        // Assigned technician without assign rights can still remove their own link
+        $this->login('tech', 'tech');
+        $_SESSION['glpiactiveprofile']['ticket'] = READ | UPDATE | Ticket::OWN;
+        $this->assertTrue((new Ticket_User())->can($assign_link->getID(), PURGE));
     }
 
     private function checkLog(CommonITILObject $obj, CommonDBTM $actor, int $expected_action, string $expected_text)
