@@ -331,7 +331,7 @@
                 config('smtp_username'),
                 __('SMTP login (optional)'),
                 field_options|merge({
-                    'helper': __('With SMTP+OAUTH, if not set, the email address provided by the OAuth provider will be used.')
+                    'helper': __('With SMTP+OAUTH, if not set, it is filled with the email address provided by the OAuth provider. Empty it before authorizing another account.')
                 }),
             ) }}
 
