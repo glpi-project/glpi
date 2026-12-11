@@ -96,4 +96,28 @@ export class TicketPage extends GlpiPage
         const dropdown = this.getDropdownByLabel("Entity");
         await this.doSetDropdownValue(dropdown, value, false);
     }
+
+    /**
+     * Open the tickets list, filtered on the given title.
+     */
+    public async gotoList(title: string): Promise<void>
+    {
+        const params = new URLSearchParams({
+            'criteria[0][field]': '1',
+            'criteria[0][searchtype]': 'contains',
+            'criteria[0][value]': title,
+            'reset': 'reset',
+        });
+        await this.page.goto(`/front/ticket.php?${params.toString()}`);
+    }
+
+    /**
+     * Red dot shown in the lists next to the title of a ticket having unread items.
+     */
+    public getUnreadIndicator(id: number): Locator
+    {
+        return this.page.locator(
+            `[data-glpi-unread-indicator][data-glpi-unread-itemtype="Ticket"][data-glpi-unread-items-id="${id}"]`
+        );
+    }
 }
