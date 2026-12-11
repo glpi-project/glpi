@@ -93,6 +93,12 @@ final class ItemAsTextConditionHandlerTest extends AbstractConditionHandlerTest
 
         // Assert: the parent name is part of the child complete name
         $this->assertTrue($handler->applyValueOperator(
+            [$answer],
+            ValueOperator::CONTAINS,
+            'Parent location',
+            null,
+        ));
+        $this->assertTrue($handler->applyValueOperator(
             $answer,
             ValueOperator::CONTAINS,
             'Parent location',

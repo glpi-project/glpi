@@ -760,6 +760,31 @@ TWIG;
         }
     }
 
+    /**
+     * Collect selections from list answers in the shape used by item conditions.
+     *
+     * @param array<array-key, mixed> $answer
+     * @return array<array-key, mixed>
+     */
+    public static function normalizeAnswerForConditions(array $answer, ?string $itemtype): array
+    {
+        if (!array_is_list($answer)) {
+            if (!isset($answer['items_ids']) && isset($answer['items_id'])) {
+                $answer['items_ids'] = (array) $answer['items_id'];
+            }
+            return $answer;
+        }
+
+        $ids = [];
+        foreach ($answer as $entry) {
+            if (!is_array($entry) || ($entry['itemtype'] ?? $itemtype) !== $itemtype) {
+                return [];
+            }
+            array_push($ids, ...array_values((array) ($entry['items_ids'] ?? $entry['items_id'] ?? [])));
+        }
+        return ['itemtype' => $itemtype, 'items_ids' => $ids];
+    }
+
     #[Override]
     public function transformConditionValueForComparisons(mixed $value, ?JsonFieldInterface $question_config): string
     {
@@ -780,14 +805,8 @@ TWIG;
             );
         }
 
-        if (is_array($value) && array_is_list($value)) {
-            $ids = [];
-            foreach ($value as $entry) {
-                if (is_array($entry)) {
-                    array_push($ids, ...array_values((array) ($entry['items_ids'] ?? $entry['items_id'] ?? [])));
-                }
-            }
-            $value = ['items_ids' => $ids];
+        if (is_array($value)) {
+            $value = self::normalizeAnswerForConditions($value, $question_config->getItemtype());
         }
 
         // Get the default value config

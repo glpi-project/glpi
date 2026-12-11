@@ -175,4 +175,17 @@ final class ItemConditionHandlerTest extends AbstractConditionHandlerTest
         $this->expectException(UnresolvedConditionValueException::class);
         $handler->convertConditionValue('Deleted computer');
     }
+
+    public function testListAnswerMatchesTheSameItemSelection(): void
+    {
+        $handler = new ItemConditionHandler(Computer::class, true);
+        $condition = ['itemtype' => Computer::class, 'items_ids' => [1, 2]];
+        $answer = [
+            ['itemtype' => Computer::class, 'items_id' => 1],
+            ['itemtype' => Computer::class, 'items_ids' => [2]],
+        ];
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::EQUALS, $condition, null));
+        $answer[1]['itemtype'] = SoftwareCategory::class;
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::EQUALS, $condition, null));
+    }
 }
