@@ -663,8 +663,9 @@ class DBConnection extends CommonGLPI
                 $result = $db_main->doQuery($db_main->getBinaryLogStatusQuery());
 
                 if ($result && $db_main->numrows($result)) {
+                    $row = $db_main->fetchAssoc($result);
                     foreach (['File', 'Position'] as $var_name) {
-                        $data['source'][strtolower($var_name)] = $db_main->result($result, 0, $var_name);
+                        $data['source'][strtolower($var_name)] = $row[$var_name] ?? null;
                     }
                 } else {
                     $data['source']['error'] = $db_main->error();
@@ -705,8 +706,9 @@ class DBConnection extends CommonGLPI
                     if ($result && $db_replica->numrows($result)) {
                         $replica_vars = $db_replica->getReplicaStatusVars();
 
+                        $row = $db_replica->fetchAssoc($result);
                         foreach ($replica_vars as $var_name => $var_key) {
-                            $data['replica'][$num][$var_name] = $db_replica->result($result, 0, $var_key);
+                            $data['replica'][$num][$var_name] = $row[$var_key] ?? null;
                         }
                     } else {
                         $data['replica'][$num]['error'] = $db_replica->error();
