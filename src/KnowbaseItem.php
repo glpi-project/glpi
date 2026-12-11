@@ -1440,8 +1440,16 @@ TWIG, $twig_params);
         // (e.g. `base-de` is indexed as `base` and `de`).
         // Outside of a quoted phrase, the resulting words are wrapped in double quotes to only match them as a phrase
         // (e.g. `base-de` becomes `"base de"`, instead of `base* de*` that would match any word starting with `de`).
+        // When the term ends the search, its last word may still be being typed. As wildcards are not supported inside a phrase,
+        // the term also matches when its last word is a prefix that follows the other words, required as a phrase.
+        // The whole phrase is kept, as a stopword is never indexed and only matches inside a phrase
+        // (e.g. `docker-c` becomes `("docker c" (+"docker" +c*))` to match `docker-compose`,
+        // `answer-for` becomes `("answer for" (+"answer" +for*))` and `answer-for-know` becomes `("answer for know" (+"answer for" +know*))`).
+        // This group is set aside until the end, so that the cleanup of the user parenthesis does not remove its own.
         $inner_symbols = "[^{$word_chars}()\"* ]+";
         $parts = preg_split('/("[^"]*")/u', $search, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $last_part_index = count($parts) - 1;
+        $prefix_group = null;
         foreach ($parts as $i => $part) {
             if ($i % 2 === 1) {
                 // Quoted phrase
@@ -1449,10 +1457,31 @@ TWIG, $twig_params);
             } else {
                 $parts[$i] = preg_replace_callback(
                     "/[{$word_chars}]+(?:{$inner_symbols}[{$word_chars}]+)+\**/u",
-                    fn(array $matches) => '"' . preg_replace("/{$inner_symbols}/u", ' ', rtrim($matches[0], '*')) . '"',
-                    $part
+                    function (array $matches) use ($inner_symbols, $i, $last_part_index, $part, &$prefix_group): string {
+                        [$term, $offset] = $matches[0];
+                        $words = preg_replace("/{$inner_symbols}/u", ' ', rtrim($term, '*'));
+                        if ($i === $last_part_index && $offset + strlen($term) === strlen($part)) {
+                            $prefix_group = '("' . $words . '" ' . preg_replace('/^(.*) (\S+)$/u', '(+"$1" +$2*)', $words) . ')';
+                            return '';
+                        }
+                        return '"' . $words . '"';
+                    },
+                    $part,
+                    flags: PREG_OFFSET_CAPTURE
                 );
             }
+        }
+        // Operators and symbols that precede the set aside group belong to it, only its first operator is kept
+        // (e.g. `-(docker-c` or `-[docker-c` becomes `-("docker c" (+"docker" +c*))`).
+        // They are searched in the last unquoted part only, to keep the closing quote of a phrase,
+        // and a closing parenthesis is excluded, as it ends a user group.
+        $last_part = $parts[$last_part_index];
+        $boundary = $last_part_index === 0 ? '^|' : '';
+        if ($prefix_group !== null && preg_match("/(?<={$boundary}[ (])[^{$word_chars} )]+$/u", $last_part, $operator_matches)) {
+            if (preg_match("/[{$ponderation_chars}]/u", $operator_matches[0], $first_operator)) {
+                $prefix_group = $first_operator[0] . $prefix_group;
+            }
+            $parts[$last_part_index] = mb_substr($last_part, 0, mb_strlen($last_part) - mb_strlen($operator_matches[0]));
         }
         $search = implode('', $parts);
 
@@ -1502,6 +1531,10 @@ TWIG, $twig_params);
 
         // Remove extra spaces
         $search = preg_replace('/\s+/u', ' ', trim($search));
+
+        if ($prefix_group !== null) {
+            return ltrim($search . ' ' . $prefix_group);
+        }
 
         // Add * foreach word when no boolean operator is used
         if (!preg_match('/[^\p{L}\p{N}_ ]/u', $search)) {
