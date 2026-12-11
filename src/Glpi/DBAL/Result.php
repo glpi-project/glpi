@@ -197,6 +197,10 @@ final class Result
             $this->num_rows = (int) $this->driver_result->rowCount();
             $this->position = 0;
             $this->releaseDriverResultIfRead();
+            if ($position >= $this->num_rows) {
+                // Rows may have been deleted in the meantime.
+                return false;
+            }
         }
 
         while ($this->position < $position && $this->fetchRow() !== null) {
