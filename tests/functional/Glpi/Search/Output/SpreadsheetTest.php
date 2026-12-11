@@ -104,4 +104,30 @@ class SpreadsheetTest extends GLPITestCase
             $_SESSION['glpidate_format'] = $date_format;
         }
     }
+
+    public function testCsvArrayLabelsRemainTextOnImport(): void
+    {
+        $csv = new Csv();
+        ob_start();
+        try {
+            $csv->displayData([
+                'itemtype' => Ticket::class,
+                'search'   => ['as_map' => 0, 'criteria' => []],
+                'data'     => [
+                    'totalcount' => 2,
+                    'cols' => [['itemtype' => Ticket::class, 'id' => 1, 'name' => 'Label']],
+                    'rows' => [
+                        ['Ticket_1' => ['displayname' => '=1+1']],
+                        ['Ticket_1' => ['displayname' => '-12']],
+                    ],
+                ],
+            ]);
+            $output = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        $lines = explode("\r\n", trim($output));
+        $this->assertSame(["'=1+1"], str_getcsv($lines[1], escape: ''));
+        $this->assertSame(['-12'], str_getcsv($lines[2], escape: ''));
+    }
 }
