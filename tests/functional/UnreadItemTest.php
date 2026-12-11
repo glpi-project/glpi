@@ -37,6 +37,7 @@ namespace tests\units;
 use Change;
 use ChangeTask;
 use CommonDBTM;
+use CommonGLPI;
 use CommonITILActor;
 use CommonITILObject;
 use CommonITILTask;
@@ -52,11 +53,13 @@ use Group_User;
 use ITILFollowup;
 use ITILSolution;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Planning;
 use Problem;
 use ProblemTask;
 use Profile;
 use ProfileRight;
 use Session;
+use Symfony\Component\DomCrawler\Crawler;
 use Ticket;
 use TicketTask;
 use TicketValidation;
@@ -850,6 +853,338 @@ class UnreadItemTest extends DbTestCase
 
         $this->assertContains($own_id, $visible_ids);
         $this->assertNotContains($other_id, $visible_ids);
+    }
+
+    public function testMarkAsReadMarksOnlyTheItemsOfTheParentAndTheCurrentUser(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $other_ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $other_followup = $this->createTimelineItem(ITILFollowup::class, $other_ticket);
+        $own_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+        $collective_id = $this->createMessage(0, $ticket, ITILFollowup::class, $followup->getID());
+        $other_user_id = $this->createMessage($this->getUserId('normal'), $ticket, ITILFollowup::class, $followup->getID());
+        $other_ticket_id = $this->createMessage($this->getUserId('tech'), $other_ticket, ITILFollowup::class, $other_followup->getID());
+
+        $this->login('tech', 'tech');
+        UnreadItem::markAsRead(UnreadItem::getUnreadIdsForParent($ticket));
+
+        $this->assertTrue($this->isRead($own_id));
+        // Global mode: the collective item is read for everyone as soon as someone opens the ticket
+        $this->assertTrue($this->isRead($collective_id));
+        $this->assertFalse($this->isRead($other_user_id));
+        $this->assertFalse($this->isRead($other_ticket_id));
+    }
+
+    public function testMarkAsReadKeepsItemsTheUserCannotSee(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $private_followup = $this->createPrivateItem(ITILFollowup::class, $ticket, '1');
+        $collective_id = $this->createMessage(0, $ticket, ITILFollowup::class, $private_followup->getID());
+
+        // The observer profile cannot see private followups: the item stays unread for the others
+        $this->login('normal', 'normal');
+        UnreadItem::markAsRead(UnreadItem::getUnreadIdsForParent($ticket));
+
+        $this->assertFalse($this->isRead($collective_id));
+    }
+
+    public function testMarkAsReadWritesNothingOnAReplica(): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $message_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $replica = new \ReflectionProperty($DB, 'replica');
+        $replica->setValue($DB, true);
+        try {
+            UnreadItem::markAsRead(UnreadItem::getUnreadIdsForParent($ticket));
+        } finally {
+            $replica->setValue($DB, false);
+        }
+
+        $this->assertFalse($this->isRead($message_id));
+    }
+
+    public function testMarkAsReadKeepsItemsAddedAfterReadingTheIds(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $shown_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $unread_ids = UnreadItem::getUnreadIdsForParent($ticket);
+        // Followup added by someone else while the ticket is displayed
+        $new_followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $new_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $new_followup->getID());
+        UnreadItem::markAsRead($unread_ids);
+
+        $this->assertTrue($this->isRead($shown_id));
+        $this->assertFalse($this->isRead($new_id));
+    }
+
+    /**
+     * @return iterable<string, array{class-string<CommonITILObject>}>
+     */
+    public static function parentTypesProvider(): iterable
+    {
+        yield 'ticket' => [Ticket::class];
+        yield 'change' => [Change::class];
+        yield 'problem' => [Problem::class];
+    }
+
+    /**
+     * @param class-string<CommonITILObject> $parent_class
+     */
+    #[DataProvider('parentTypesProvider')]
+    public function testDisplayFromCentralMarksItemsAsRead(string $parent_class): void
+    {
+        $this->login();
+        $parent = $this->createTicketWithActors($parent_class);
+        $followup = $this->createTimelineItem(ITILFollowup::class, $parent);
+        $own_id = $this->createMessage($this->getUserId('tech'), $parent, ITILFollowup::class, $followup->getID());
+        $collective_id = $this->createMessage(0, $parent, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $this->assertSame('central', Session::getCurrentInterface());
+        ob_start();
+        CommonGLPI::displayStandardTab($parent, $parent_class . '$main');
+        ob_end_clean();
+
+        $this->assertTrue($this->isRead($own_id));
+        $this->assertTrue($this->isRead($collective_id));
+    }
+
+    public function testDisplayOfAnotherTabKeepsItemsUnread(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $message_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        // The items are read when the timeline is shown, not when the ticket opens on another tab
+        $this->login('tech', 'tech');
+        ob_start();
+        CommonGLPI::displayStandardTab($ticket, 'Log$1');
+        ob_end_clean();
+
+        $this->assertFalse($this->isRead($message_id));
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function helpdeskPropertiesProvider(): iterable
+    {
+        yield 'with properties panel' => [1];
+        yield 'without properties panel' => [0];
+    }
+
+    #[DataProvider('helpdeskPropertiesProvider')]
+    public function testDisplayFromHelpdeskMarksItemsAsRead(int $show_properties): void
+    {
+        $this->login();
+        $this->updateItem(Entity::class, $this->getTestRootEntity(true), [
+            'show_tickets_properties_on_helpdesk' => $show_properties,
+        ]);
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $own_id = $this->createMessage($this->getUserId('post-only'), $ticket, ITILFollowup::class, $followup->getID());
+        $collective_id = $this->createMessage(0, $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('post-only', 'postonly');
+        $this->assertSame('helpdesk', Session::getCurrentInterface());
+        ob_start();
+        CommonGLPI::displayStandardTab($ticket, Ticket::class . '$main');
+        ob_end_clean();
+
+        $this->assertTrue($this->isRead($own_id));
+        // Collective items are only for the central interface
+        $this->assertFalse($this->isRead($collective_id));
+    }
+
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function timelineOrderProvider(): iterable
+    {
+        // Natural order: the line is just before the oldest unread entry
+        yield 'natural order' => [CommonITILObject::TIMELINE_ORDER_NATURAL, -1];
+        // Reverse order: the line is just after the oldest unread entry, below the newer ones
+        yield 'reverse order' => [CommonITILObject::TIMELINE_ORDER_REVERSE, 1];
+    }
+
+    #[DataProvider('timelineOrderProvider')]
+    public function testTimelineShowsNewMessagesLineNextToTheOldestUnreadEntry(string $order, int $offset): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followups = [];
+        foreach (['2026-01-01 10:00:00', '2026-01-02 10:00:00', '2026-01-03 10:00:00'] as $date) {
+            $followups[] = $this->createTimelineItem(ITILFollowup::class, $ticket, ['date' => $date]);
+        }
+        $this->clearUnreadItems($ticket);
+        $users_id = $this->getUserId('tech');
+        // The first followup is read, the two others are not
+        $this->createMessage($users_id, $ticket, ITILFollowup::class, $followups[0]->getID(), true);
+        $this->createMessage($users_id, $ticket, ITILFollowup::class, $followups[1]->getID());
+        $this->createMessage(0, $ticket, ITILFollowup::class, $followups[2]->getID());
+
+        $this->login('tech', 'tech');
+        $_SESSION['glpitimeline_order'] = $order;
+        $blocks = $this->getTimelineBlocks($ticket);
+
+        $this->assertSame(1, array_count_values($blocks)['separator'] ?? 0);
+        $oldest_unread = array_search('ITILFollowup_' . $followups[1]->getID(), $blocks, true);
+        $this->assertIsInt($oldest_unread);
+        $this->assertSame('separator', $blocks[$oldest_unread + $offset]);
+    }
+
+    public function testTimelineShowsNewMessagesLineBeforeTheValidationAnswer(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $validation = $this->createTimelineItem(TicketValidation::class, $ticket);
+        $this->updateItem(TicketValidation::class, $validation->getID(), [
+            'status'            => CommonITILValidation::ACCEPTED,
+            'users_id_validate' => Session::getLoginUserID(),
+        ]);
+        $this->clearUnreadItems($ticket);
+        $this->createMessage($this->getUserId('tech'), $ticket, TicketValidation::class, $validation->getID());
+
+        $this->login('tech', 'tech');
+        $_SESSION['glpitimeline_order'] = CommonITILObject::TIMELINE_ORDER_NATURAL;
+        $blocks = $this->getTimelineBlocks($ticket);
+
+        // The request and the answer share the same anchor: the unread item is the answer
+        $answer = array_search('TicketValidation_' . $validation->getID(), $blocks, true);
+        $this->assertIsInt($answer);
+        $this->assertSame('separator', $blocks[$answer - 1]);
+        $this->assertSame(1, array_count_values($blocks)['separator'] ?? 0);
+    }
+
+    public function testTimelineShowsNewMessagesLineBeforeAnUnreadDocument(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $document_item = $this->createPrivateItem(Document_Item::class, $ticket, '0');
+        $this->clearUnreadItems($ticket);
+        $this->createMessage($this->getUserId('tech'), $ticket, Document_Item::class, $document_item->getID());
+
+        $this->login('tech', 'tech');
+        $_SESSION['glpitimeline_order'] = CommonITILObject::TIMELINE_ORDER_NATURAL;
+        $blocks = $this->getTimelineBlocks($ticket);
+
+        // The timeline entry of a document is identified by the document id, not by the link id
+        $document = array_search('Document_Item_' . $document_item->fields['documents_id'], $blocks, true);
+        $this->assertIsInt($document);
+        $this->assertSame('separator', $blocks[$document - 1]);
+    }
+
+    public function testNewMessagesLineIsHiddenWithItsEntryByTheTimelineFilters(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $task = $this->createTimelineItem(TicketTask::class, $ticket, ['state' => Planning::TODO]);
+        $this->clearUnreadItems($ticket);
+        $this->createMessage($this->getUserId('tech'), $ticket, TicketTask::class, $task->getID());
+
+        $this->login('tech', 'tech');
+        ob_start();
+        CommonGLPI::displayStandardTab($ticket, Ticket::class . '$main');
+        $html = (string) ob_get_clean();
+
+        // The filters and the TODO mode show and hide the entries by their ".timeline-item" classes
+        $line = (new Crawler($html))->filter('[data-testid="timeline-new-messages"]');
+        $this->assertCount(1, $line);
+        $classes = explode(' ', (string) $line->attr('class'));
+        $this->assertContains('timeline-item', $classes);
+        $this->assertContains('ITILTask', $classes);
+        $this->assertContains('todo', $classes);
+    }
+
+    public function testTimelineShowsNoNewMessagesLineWhenEverythingIsRead(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearUnreadItems($ticket);
+        $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID(), true);
+
+        $this->login('tech', 'tech');
+        $blocks = $this->getTimelineBlocks($ticket);
+
+        $this->assertContains('ITILFollowup_' . $followup->getID(), $blocks);
+        $this->assertNotContains('separator', $blocks);
+    }
+
+    public function testTimelineStillShowsNewMessagesLineBeforeMarkingAsRead(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearUnreadItems($ticket);
+        $message_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        // Opening the ticket shows the line, then marks the item as read: the next display has no line
+        $this->login('tech', 'tech');
+        $this->assertContains('separator', $this->getTimelineBlocks($ticket));
+        $this->assertTrue($this->isRead($message_id));
+        $this->assertNotContains('separator', $this->getTimelineBlocks($ticket));
+    }
+
+    /**
+     * Timeline blocks in display order: entry anchors ("_request" added for validation requests)
+     * and "separator" for the new messages line.
+     *
+     * @return string[]
+     */
+    private function getTimelineBlocks(CommonITILObject $parent): array
+    {
+        ob_start();
+        CommonGLPI::displayStandardTab($parent, $parent::class . '$main');
+        $html = (string) ob_get_clean();
+
+        $blocks = [];
+        foreach ((new Crawler($html))->filter('.itil-timeline > div') as $node) {
+            if ($node->getAttribute('data-testid') === 'timeline-new-messages') {
+                $blocks[] = 'separator';
+            } elseif ($node->getAttribute('id') !== '') {
+                $blocks[] = $node->getAttribute('id')
+                    . ($node->getAttribute('data-item-action') === 'validation-request' ? '_request' : '');
+            }
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * Remove the unread items created automatically when adding the timeline entries,
+     * so that each test controls its own items.
+     */
+    private function clearUnreadItems(CommonDBTM $parent): void
+    {
+        global $DB;
+
+        $DB->delete(UnreadItem::getTable(), [
+            'itemtype_parent' => $parent::class,
+            'items_id_parent' => $parent->getID(),
+        ]);
+    }
+
+    private function isRead(int $unread_item_id): bool
+    {
+        $unread_item = new UnreadItem();
+        $this->assertTrue($unread_item->getFromDB($unread_item_id));
+
+        return (bool) $unread_item->fields['is_read'];
     }
 
     /**
