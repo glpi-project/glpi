@@ -842,7 +842,7 @@ HTML;
         $icon = \htmlescape($p['icon']);
         $class = \htmlescape($class);
 
-        $html = <<<HTML
+        $get_html = static fn(string $chart_attributes = ''): string => <<<HTML
             <style>
                 #{$chart_id} {
                     background-color: {$bg_color};
@@ -855,14 +855,14 @@ HTML;
                 }
             </style>
             <div class="card g-chart {$class}" id="{$chart_id}" data-testid="dashboard-widget">
-                <div class="chart ct-chart">{$no_data_html}</div>
+                <div class="chart ct-chart"{$chart_attributes}>{$no_data_html}</div>
                 <span class="main-label" title="{$label}">{$label}</span>
                 <i class="main-icon {$icon}" aria-hidden="true"></i>
             </div>
 HTML;
 
         if ($nodata) {
-            return $html;
+            return $get_html();
         }
 
         $series = [];
@@ -918,7 +918,7 @@ HTML;
         ];
 
         if ($p['legend']) {
-            // below the chart, moved on its right side when the card is wide enough (see the script below)
+            // below the chart, moved on its right side when the card is wide enough (see js/modules/Dashboard/Charts.js)
             $options['legend'] = array_merge(self::getEChartsLegendOptions($fg_color), [
                 'left' => 'center',
                 'top'  => $p['half'] ? 0 : 'bottom',
@@ -973,66 +973,23 @@ HTML;
             ];
         }
 
-        $twig_params = [
-            'chart_id' => $chart_id,
-            'options' => $options,
+        return $get_html(self::getChartAttributes([
+            'type'        => 'pie',
+            'options'     => $options,
             'side_legend' => $p['legend'] && !$p['half'],
-        ];
-        // language=Twig
-        $js = TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
-            <script nonce="{{ csp_nonce() }}" type="module">
-                (async () => {
-                    await import('/js/modules/Dashboard/Dashboard.js');
+        ]));
+    }
 
-                    const target = GLPI.Dashboard.getActiveDashboard() ?
-                        GLPI.Dashboard.getActiveDashboard().element.find('#{{ chart_id }} .chart')
-                        : $('#{{ chart_id }} .chart');
-                    const chart_options = {{ options|json_encode|raw }};
-                    chart_options.toolbox.feature.myExportCsv.onclick = () => GLPI.Dashboard.exportChartToCsv(myChart);
-
-                    const myChart = echarts.init(target[0]);
-                    myChart.setOption(chart_options);
-                    if ({{ side_legend ? 'true' : 'false' }}) {
-                        // In a wide card, the legend is displayed on the right side of the chart instead of below it
-                        const place_legend = () => {
-                            const width = target[0].clientWidth;
-                            const wide = width > target[0].clientHeight * 1.2;
-                            const center = wide ? ['32%', '50%'] : ['50%', '45%'];
-                            myChart.setOption({
-                                'legend': wide
-                                    ? {'orient': 'vertical', 'left': 'auto', 'right': 0, 'top': 'middle', 'textStyle': {'width': width * 0.3, 'overflow': 'truncate'}}
-                                    : {'orient': 'horizontal', 'left': 'center', 'right': 'auto', 'top': 'bottom', 'textStyle': {'width': null, 'overflow': 'none'}},
-                                'series': [{'center': center}],
-                                'title': {'left': center[0], 'top': center[1]},
-                            });
-                            myChart.resize();
-                        };
-                        place_legend();
-                        new ResizeObserver(() => {
-                            if (!myChart.isDisposed()) {
-                                place_legend();
-                            }
-                        }).observe(target[0]);
-                    }
-                    myChart
-                        .on('click', function (params) {
-                            const data_url = _.get(params, 'data.url', '');
-                            if (data_url.length > 0) {
-                                window.location.href = data_url;
-                            }
-                        });
-
-                    target.on('mouseover', () => {
-                        myChart.setOption({'toolbox': {'show': true}});
-                    }).on('mouseout', () => {
-                        myChart.setOption({'toolbox': {'show': false}});
-                    });
-                })();
-            </script>
-TWIG, $twig_params);
-
-
-        return $html . $js;
+    /**
+     * Get the HTML attribute holding the settings of a chart, rendered by js/modules/Dashboard/Charts.js
+     *
+     * @param array{type: string, options: array<string, mixed>} $settings ECharts options and type specific settings
+     *
+     * @return string
+     */
+    private static function getChartAttributes(array $settings): string
+    {
+        return ' data-glpi-chart="' . \htmlescape(json_encode($settings, JSON_THROW_ON_ERROR)) . '"';
     }
 
 
@@ -1514,7 +1471,7 @@ TWIG, $twig_params);
         $icon = \htmlescape($p['icon']);
         $class = \htmlescape($class);
 
-        $html = <<<HTML
+        $get_html = static fn(string $chart_attributes): string => <<<HTML
             <style>
                 #{$chart_id} {
                     background-color: {$bg_color};
@@ -1528,7 +1485,7 @@ TWIG, $twig_params);
             </style>
 
             <div class="card g-chart $class" id="{$chart_id}" data-testid="dashboard-widget">
-                <div class="chart ct-chart">$no_data_html</div>
+                <div class="chart ct-chart"{$chart_attributes}>$no_data_html</div>
                 <span class="main-label" title="{$label}">{$label}</span>
                 <i class="main-icon {$icon}" aria-hidden="true"></i>
             </div>
@@ -1571,79 +1528,13 @@ HTML;
             $options['legend'] = self::getEChartsLegendOptions($fg_color);
         }
 
-        $twig_params = [
-            'chart_id' => $chart_id,
-            'options' => $options,
-            'palette' => $palette,
+        return $get_html(self::getChartAttributes([
+            'type'        => 'bar',
+            'options'     => $options,
+            'palette'     => $palette,
             'distributed' => $p['distributed'],
-            'horizontal' => $p['horizontal'],
-        ];
-        // language=Twig
-        $js = TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
-            <script nonce="{{ csp_nonce() }}" type="module">
-                (async () => {
-                    await import('/js/modules/Dashboard/Dashboard.js');
-
-                    const target = GLPI.Dashboard.getActiveDashboard() ?
-                        GLPI.Dashboard.getActiveDashboard().element.find('#{{ chart_id }} .chart')
-                        : $('#{{ chart_id }} .chart');
-                    const chart_options = {{ options|json_encode|raw }};
-                    const palette = {{ palette|json_encode|raw }};
-                    $.each(chart_options.series, function (index, serie) {
-                        if ({{ distributed ? 'true' : 'false' }}) {
-                            serie['itemStyle'] = {
-                                ...serie['itemStyle'],
-                                'color': (param) => palette[param.dataIndex % palette.length]
-                            }
-                        }
-                        // Hide labels with a value of zero to avoid overlapping values
-                        serie['label'] = {
-                            ...serie['label'],
-                            'formatter': (param) => {
-                                const raw_value = (param.data !== null && typeof param.data === 'object') ? param.data.value : param.data;
-                                return raw_value == 0 ? '' : raw_value;
-                            }
-                        };
-                    });
-                    chart_options.toolbox.feature.myExportCsv.onclick = () => GLPI.Dashboard.exportChartToCsv(myChart);
-                    if ({{ horizontal ? 'true' : 'false' }}) {
-                        chart_options['xAxis'] = {
-                            ...chart_options['xAxis'],
-                            'axisLabel': {
-                                ...chart_options['xAxis']['axisLabel'],
-                                'formatter': (value) => {
-                                    if (value < 1e3) {
-                                        return value;
-                                    } else if (value < 1e6) {
-                                        return value / 1e3 + "K";
-                                    } else {
-                                        return value / 1e6 + "M";
-                                    }
-                                }
-                            }
-                        };
-                    }
-
-                    const myChart = echarts.init(target[0]);
-                    myChart.setOption(chart_options);
-                    myChart
-                        .on('click', function (params) {
-                            const data_url = _.get(params, 'data.url', '');
-                            if (data_url.length > 0) {
-                                window.location.href = data_url;
-                            }
-                        });
-
-                    target.on('mouseover', () => {
-                        myChart.setOption({'toolbox': {'show': true}});
-                    }).on('mouseout', () => {
-                        myChart.setOption({'toolbox': {'show': false}});
-                    });
-                })();
-            </script>
-TWIG, $twig_params);
-
-        return $html . $js;
+            'horizontal'  => $p['horizontal'],
+        ]));
     }
 
 
@@ -1868,7 +1759,7 @@ TWIG, $twig_params);
         $icon = \htmlescape($p['icon']);
         $class = \htmlescape($class);
 
-        $html = <<<HTML
+        $get_html = static fn(string $chart_attributes): string => <<<HTML
             <style>
                 #{$chart_id} {
                     background-color: {$bg_color};
@@ -1882,7 +1773,7 @@ TWIG, $twig_params);
             </style>
 
             <div class="card g-chart $class" id="{$chart_id}" data-testid="dashboard-widget">
-                <div class="chart ct-chart"></div>
+                <div class="chart ct-chart"{$chart_attributes}></div>
                 <span class="main-label" title="{$label}">{$label}</span>
                 <i class="main-icon {$icon}" aria-hidden="true"></i>
             </div>
@@ -1913,54 +1804,12 @@ HTML;
             $options['legend'] = self::getEChartsLegendOptions($fg_color);
         }
 
-        $twig_params = [
-            'chart_id' => $chart_id,
-            'options' => $options,
-            'show_points' => $p['show_points'],
-            'point_labels' => $p['point_labels'],
-        ];
-        // language=Twig
-        $js = TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
-            <script nonce="{{ csp_nonce() }}" type="module">
-                (async () => {
-                    await import('/js/modules/Dashboard/Dashboard.js');
-
-                    const target = GLPI.Dashboard.getActiveDashboard() ?
-                        GLPI.Dashboard.getActiveDashboard().element.find('#{{ chart_id }} .chart')
-                        : $('#{{ chart_id }} .chart');
-                    const chart_options = {{ options|json_encode|raw }};
-
-                    $.each(chart_options.series, function (index, serie) {
-                        if ({{ show_points ? 'true' : 'false' }}) {
-                            serie['symbol'] = (value) => value > 0 ? 'circle': 'none';
-                        }
-                        if ({{ point_labels ? 'true' : 'false' }}) {
-                            serie['label']['formatter'] = (param) => param.data.value == 0 ? '': param.data.value;
-                        }
-                    });
-                    chart_options.toolbox.feature.myExportCsv.onclick = () => GLPI.Dashboard.exportChartToCsv(myChart);
-
-                    const myChart = echarts.init(target[0]);
-                    myChart.setOption(chart_options);
-                    myChart
-                        .on('click', function (params) {
-                            const data_url = _.get(params, 'data.url', '');
-                            if (data_url.length > 0) {
-                                window.location.href = data_url;
-                            }
-                        });
-
-                    target.on('mouseover', () => {
-                        myChart.setOption({'toolbox': {'show': true}});
-                    }).on('mouseout', () => {
-                        myChart.setOption({'toolbox': {'show': false}});
-                    });
-
-                })();
-            </script>
-TWIG, $twig_params);
-
-        return $html . $js;
+        return $get_html(self::getChartAttributes([
+            'type'         => 'line',
+            'options'      => $options,
+            'show_points'  => (bool) $p['show_points'],
+            'point_labels' => (bool) $p['point_labels'],
+        ]));
     }
 
 
