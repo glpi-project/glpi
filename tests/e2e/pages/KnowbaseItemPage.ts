@@ -95,6 +95,12 @@ export class KnowbaseItemPage extends GlpiPage
         return this._readModeCommentBubbleHelper;
     }
 
+    /** Text of the article content, in read and edit mode alike. */
+    public getArticleText(text: string): Locator
+    {
+        return this.editor.contentContainer.getByText(text, { exact: true });
+    }
+
     public get imageDialog(): Locator
     {
         return this.page.getByRole('dialog', { name: 'Insert/Edit Image' });

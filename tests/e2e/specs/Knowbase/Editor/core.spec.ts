@@ -97,6 +97,32 @@ test.describe('Knowledge Base Editor - Core', () => {
         await kb.editor.assertContainsText('Original content');
     });
 
+    test('Text and background colors from existing content are kept after edit and save', async ({ page, profile, api }) => {
+        await profile.set(Profiles.SuperAdmin);
+        const kb = new KnowbaseItemPage(page);
+
+        // Both formats TinyMCE may have stored: rgb() and hex.
+        const id = await api.createItem('KnowbaseItem', {
+            name: 'Test colors kept on edit',
+            entities_id: getWorkerEntityId(),
+            answer: '<p><span style="color: rgb(224, 62, 45);">Red text</span> and <span style="background-color: #FBEEB8;">yellow background</span>.</p>',
+        });
+
+        await kb.goto(id);
+        await kb.editor.enterEditMode();
+        // Same rendering while editing as in read mode.
+        await expect(kb.getArticleText('Red text')).toHaveCSS('color', 'rgb(224, 62, 45)');
+        await expect(kb.getArticleText('yellow background')).toHaveCSS('background-color', 'rgb(251, 238, 184)');
+        await kb.editor.pressKey('Control+End');
+        await kb.editor.typeText(' edited');
+        await kb.editor.save();
+
+        await page.reload();
+        await kb.editor.assertContainsText('edited');
+        await expect(kb.getArticleText('Red text')).toHaveCSS('color', 'rgb(224, 62, 45)');
+        await expect(kb.getArticleText('yellow background')).toHaveCSS('background-color', 'rgb(251, 238, 184)');
+    });
+
     test('Can edit title inline', async ({ page, profile, api }) => {
         await profile.set(Profiles.SuperAdmin);
         const kb = new KnowbaseItemPage(page);

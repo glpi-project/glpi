@@ -38,6 +38,8 @@ export type BubbleMenuCommand =
     | 'Italic'
     | 'Strikethrough'
     | 'Code'
+    | 'Text color menu'
+    | 'Background color menu'
     | 'Heading 1'
     | 'Heading 2'
     | 'Heading 3'

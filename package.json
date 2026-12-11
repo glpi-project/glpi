@@ -31,6 +31,7 @@
         "@tiptap/extension-image": "^3.30.6",
         "@tiptap/extension-placeholder": "^3.30.6",
         "@tiptap/extension-table": "^3.30.6",
+        "@tiptap/extension-text-style": "^3.30.6",
         "@tiptap/pm": "^3.30.6",
         "@tiptap/starter-kit": "^3.30.6",
         "@tiptap/suggestion": "^3.30.6",
