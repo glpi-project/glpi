@@ -853,7 +853,7 @@ class UnreadItemTest extends DbTestCase
         $this->assertNotContains($other_id, $visible_ids);
     }
 
-    public function testMarkAsReadForParentMarksOnlyItsItemsOfTheCurrentUser(): void
+    public function testMarkAsReadMarksOnlyTheItemsOfTheParentAndTheCurrentUser(): void
     {
         $this->login();
         $ticket = $this->createTicketWithActors();
@@ -866,7 +866,7 @@ class UnreadItemTest extends DbTestCase
         $other_ticket_id = $this->createMessage($this->getUserId('tech'), $other_ticket, ITILFollowup::class, $other_followup->getID());
 
         $this->login('tech', 'tech');
-        UnreadItem::markAsReadForParent($ticket);
+        UnreadItem::markAsRead(UnreadItem::getUnreadIdsForParent($ticket));
 
         $this->assertTrue($this->isRead($own_id));
         // Global mode: the collective item is read for everyone as soon as someone opens the ticket
@@ -875,7 +875,7 @@ class UnreadItemTest extends DbTestCase
         $this->assertFalse($this->isRead($other_ticket_id));
     }
 
-    public function testMarkAsReadForParentKeepsItemsTheUserCannotSee(): void
+    public function testMarkAsReadKeepsItemsTheUserCannotSee(): void
     {
         $this->login();
         $ticket = $this->createTicketWithActors();
@@ -884,12 +884,12 @@ class UnreadItemTest extends DbTestCase
 
         // The observer profile cannot see private followups: the item stays unread for the others
         $this->login('normal', 'normal');
-        UnreadItem::markAsReadForParent($ticket);
+        UnreadItem::markAsRead(UnreadItem::getUnreadIdsForParent($ticket));
 
         $this->assertFalse($this->isRead($collective_id));
     }
 
-    public function testMarkAsReadForParentWritesNothingOnAReplica(): void
+    public function testMarkAsReadWritesNothingOnAReplica(): void
     {
         global $DB;
 
@@ -902,12 +902,30 @@ class UnreadItemTest extends DbTestCase
         $replica = new \ReflectionProperty($DB, 'replica');
         $replica->setValue($DB, true);
         try {
-            UnreadItem::markAsReadForParent($ticket);
+            UnreadItem::markAsRead(UnreadItem::getUnreadIdsForParent($ticket));
         } finally {
             $replica->setValue($DB, false);
         }
 
         $this->assertFalse($this->isRead($message_id));
+    }
+
+    public function testMarkAsReadKeepsItemsAddedAfterReadingTheIds(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $shown_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $unread_ids = UnreadItem::getUnreadIdsForParent($ticket);
+        // Followup added by someone else while the ticket is displayed
+        $new_followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $new_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $new_followup->getID());
+        UnreadItem::markAsRead($unread_ids);
+
+        $this->assertTrue($this->isRead($shown_id));
+        $this->assertFalse($this->isRead($new_id));
     }
 
     /**
@@ -940,6 +958,22 @@ class UnreadItemTest extends DbTestCase
 
         $this->assertTrue($this->isRead($own_id));
         $this->assertTrue($this->isRead($collective_id));
+    }
+
+    public function testDisplayOfAnotherTabKeepsItemsUnread(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $message_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        // The items are read when the timeline is shown, not when the ticket opens on another tab
+        $this->login('tech', 'tech');
+        ob_start();
+        CommonGLPI::displayStandardTab($ticket, 'Log$1');
+        ob_end_clean();
+
+        $this->assertFalse($this->isRead($message_id));
     }
 
     /**
