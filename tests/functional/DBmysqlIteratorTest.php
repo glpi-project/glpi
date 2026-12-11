@@ -1810,11 +1810,12 @@ class DBmysqlIteratorTest extends DbTestCase
 
         // Statements opened by the current session (`Prepared_stmt_count` is server wide, and other processes
         // may use the same server). The counting query itself is counted as open, which does not change the differences.
+        // MySQL counts statements it prepares again internally (e.g. when a parameter type changes) as prepared ones.
         $count_prepared_statements = static function () use ($DB): int {
             $status = $DB->getConnection()->fetchAllKeyValue(
-                "SHOW SESSION STATUS WHERE `Variable_name` IN ('Com_stmt_prepare', 'Com_stmt_close')"
+                "SHOW SESSION STATUS WHERE `Variable_name` IN ('Com_stmt_prepare', 'Com_stmt_reprepare', 'Com_stmt_close')"
             );
-            return (int) $status['Com_stmt_prepare'] - (int) $status['Com_stmt_close'];
+            return (int) $status['Com_stmt_prepare'] - (int) $status['Com_stmt_reprepare'] - (int) $status['Com_stmt_close'];
         };
         $request = fn(): \DBmysqlIterator => $DB->request([
             'SELECT' => ['name'],
