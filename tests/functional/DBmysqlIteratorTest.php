@@ -1808,8 +1808,14 @@ class DBmysqlIteratorTest extends DbTestCase
     {
         global $DB;
 
-        $count_prepared_statements = static fn(): int => (int) $DB->getConnection()
-            ->fetchAssociative("SHOW GLOBAL STATUS LIKE 'Prepared_stmt_count'")['Value'];
+        // Statements opened by the current session (`Prepared_stmt_count` is server wide, and other processes
+        // may use the same server). The counting query itself is counted as open, which does not change the differences.
+        $count_prepared_statements = static function () use ($DB): int {
+            $status = $DB->getConnection()->fetchAllKeyValue(
+                "SHOW SESSION STATUS WHERE `Variable_name` IN ('Com_stmt_prepare', 'Com_stmt_close')"
+            );
+            return (int) $status['Com_stmt_prepare'] - (int) $status['Com_stmt_close'];
+        };
         $request = fn(): \DBmysqlIterator => $DB->request([
             'SELECT' => ['name'],
             'FROM'   => $this->getUsersFakeTable(),
