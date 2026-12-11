@@ -54,6 +54,11 @@ export class KnowbaseItemPage extends GlpiPage
     public readonly side_panel: Locator;
     public readonly side_panel_close_button: Locator;
     public readonly add_comment_button: Locator;
+    public readonly diagrams: Locator;
+    public readonly diagram_tab: Locator;
+    public readonly diagram_source_tab: Locator;
+    public readonly diagram_panel: Locator;
+    public readonly diagram_source_panel: Locator;
 
     public constructor(page: Page)
     {
@@ -62,6 +67,11 @@ export class KnowbaseItemPage extends GlpiPage
         this.side_panel = page.getByTestId('side-panel');
         this.side_panel_close_button = this.side_panel.getByTestId('side-panel-close');
         this.add_comment_button = this.getButton('Add comment');
+        this.diagrams = page.getByRole('figure', { name: 'Diagram' });
+        this.diagram_tab = page.getByRole('tab', { name: 'Diagram' });
+        this.diagram_source_tab = page.getByRole('tab', { name: 'Source' });
+        this.diagram_panel = page.getByRole('tabpanel', { name: 'Diagram' });
+        this.diagram_source_panel = page.getByRole('tabpanel', { name: 'Source' });
     }
 
     public get editor(): TipTapEditorHelper
@@ -562,6 +572,16 @@ export class KnowbaseItemPage extends GlpiPage
             tiptap.view.focus();
             tiptap.commands.setTextSelection({ from, to: from + needle.length });
         }, text);
+    }
+
+    public async doShowDiagram(): Promise<void>
+    {
+        await this.diagram_tab.click();
+    }
+
+    public async doShowDiagramSource(): Promise<void>
+    {
+        await this.diagram_source_tab.click();
     }
 
     /**

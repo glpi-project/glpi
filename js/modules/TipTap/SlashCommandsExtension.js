@@ -248,6 +248,8 @@ const SLASH_COMMANDS = [
     {
         title: __('Diagram'),
         icon: 'ti ti-chart-dots-3',
+        group: 'blocks',
+        node: 'mermaidBlock',
         command: (editor, range) => editor.chain().focus().deleteRange(range).insertMermaidBlock().run(),
     },
     {

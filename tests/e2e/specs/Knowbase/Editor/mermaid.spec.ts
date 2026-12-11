@@ -53,20 +53,20 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         });
 
         await kb.goto(id);
-        const diagrams = page.getByRole('figure', { name: 'Diagram' });
+        const diagrams = kb.diagrams;
         await expect(diagrams).toHaveCount(1);
         await expect(diagrams).toContainText('Start');
         await expect(page.getByText('flowchart TD')).toBeHidden();
 
         await kb.editor.enterEditMode();
         await expect(diagrams).toHaveCount(1);
-        await expect(page.getByRole('tab', { name: 'Diagram' })).toHaveAttribute('aria-selected', 'true');
+        await expect(kb.diagram_tab).toHaveAttribute('aria-selected', 'true');
 
-        await page.getByRole('tab', { name: 'Source' }).click();
-        await expect(page.getByRole('tabpanel', { name: 'Source' })).toContainText('flowchart TD');
+        await kb.doShowDiagramSource();
+        await expect(kb.diagram_source_panel).toContainText('flowchart TD');
 
         await kb.editor.save();
-        await expect(page.getByRole('tab', { name: 'Source' })).toBeHidden();
+        await expect(kb.diagram_source_tab).toBeHidden();
         await expect(diagrams).toHaveCount(1);
 
         await kb.goto(id);
@@ -91,7 +91,7 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         await kb.slashMenu.open();
         await kb.slashMenu.selectByClick('Diagram');
 
-        const source_tab = page.getByRole('tab', { name: 'Source' });
+        const source_tab = kb.diagram_source_tab;
         await expect(source_tab).toHaveAttribute('aria-selected', 'true');
 
         await kb.editor.pressKey('Enter');
@@ -100,8 +100,8 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         await kb.slashMenu.assertHidden();
 
         await source_tab.press('ArrowLeft');
-        await expect(page.getByRole('tab', { name: 'Diagram' })).toBeFocused();
-        await expect(page.getByRole('figure', { name: 'Diagram' })).toContainText('Done /u');
+        await expect(kb.diagram_tab).toBeFocused();
+        await expect(kb.diagrams).toContainText('Done /u');
     });
 
     test('Typing ```mermaid inserts a diagram, not a code block', async ({ page, profile, api }) => {
@@ -119,10 +119,10 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         await kb.editor.clearContent();
 
         await kb.editor.typeText('```mermaid ');
-        await expect(page.getByRole('tab', { name: 'Source' })).toHaveAttribute('aria-selected', 'true');
+        await expect(kb.diagram_source_tab).toHaveAttribute('aria-selected', 'true');
         await kb.editor.typeText('flowchart TD\n    A --> Typed');
-        await page.getByRole('tab', { name: 'Diagram' }).click();
-        await expect(page.getByRole('figure', { name: 'Diagram' })).toContainText('Typed');
+        await kb.doShowDiagram();
+        await expect(kb.diagrams).toContainText('Typed');
     });
 
     test('Diagram opens on its source after its insertion only', async ({ page, profile, api }) => {
@@ -141,10 +141,10 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
 
         await kb.slashMenu.open();
         await kb.slashMenu.selectByClick('Diagram');
-        await expect(page.getByRole('tab', { name: 'Source' })).toHaveAttribute('aria-selected', 'true');
+        await expect(kb.diagram_source_tab).toHaveAttribute('aria-selected', 'true');
 
-        const diagram_tab = page.getByRole('tab', { name: 'Diagram' });
-        const diagram = page.getByRole('figure', { name: 'Diagram' });
+        const diagram_tab = kb.diagram_tab;
+        const diagram = kb.diagrams;
         await diagram_tab.click();
         await diagram.click();
         await kb.editor.pressKey('Delete');
@@ -169,7 +169,7 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         });
 
         await kb.goto(id);
-        const diagrams = page.getByRole('figure', { name: 'Diagram' });
+        const diagrams = kb.diagrams;
         // The diagrams are drawn one after the other, which is slow on a loaded runner.
         await expect(diagrams.filter({ hasText: 'Four' })).toBeVisible({ timeout: 15000 });
         await expect(diagrams).toHaveCount(labels.length);
@@ -187,7 +187,7 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         });
 
         await kb.goto(id);
-        await expect(page.getByRole('figure', { name: 'Diagram' }).getByText('Finish')).toBeVisible();
+        await expect(kb.diagrams.getByText('Finish')).toBeVisible();
     });
 
     test('Invalid diagram shows the error in edit mode and its source in read mode', async ({ page, profile, api }) => {
@@ -202,16 +202,16 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
 
         await kb.goto(id);
         await expect(page.getByText('not a diagram')).toBeVisible();
-        await expect(page.getByRole('figure', { name: 'Diagram' })).toHaveCount(0);
+        await expect(kb.diagrams).toHaveCount(0);
         // Mermaid must not leave its own error drawing in the page.
         await expect(page.getByText('Syntax error in text')).toHaveCount(0);
 
         await kb.editor.enterEditMode();
-        await expect(page.getByRole('tabpanel', { name: 'Diagram' })).toContainText(/error|not a diagram/i);
+        await expect(kb.diagram_panel).toContainText(/error|not a diagram/i);
 
         await kb.editor.save();
         await expect(page.getByText('not a diagram', { exact: true })).toBeVisible();
-        await expect(page.getByRole('tabpanel', { name: 'Diagram' })).toBeHidden();
+        await expect(kb.diagram_panel).toBeHidden();
     });
 
     test('Only the flowchart, sequence and state diagram types are drawn', async ({ page, profile, api }) => {
@@ -229,7 +229,7 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         });
 
         await kb.goto(id);
-        const diagrams = page.getByRole('figure', { name: 'Diagram' });
+        const diagrams = kb.diagrams;
         // The diagrams are drawn one after the other, which is slow on a loaded runner.
         await expect(diagrams.filter({ hasText: 'Sequence label' })).toBeVisible({ timeout: 15000 });
         await expect(diagrams.filter({ hasText: 'StateLabel' })).toBeVisible();
@@ -249,7 +249,7 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
 
         await kb.goto(id);
         await kb.editor.enterEditMode();
-        await expect(page.getByRole('tabpanel', { name: 'Diagram' })).toContainText('Unsupported diagram type');
+        await expect(kb.diagram_panel).toContainText('Unsupported diagram type');
     });
 
     test('Backspace and Delete keep the text and the diagram source apart', async ({ page, profile, api }) => {
@@ -264,7 +264,7 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
 
         await kb.goto(id);
         await kb.editor.enterEditMode();
-        const diagram = page.getByRole('figure', { name: 'Diagram' });
+        const diagram = kb.diagrams;
         await expect(diagram).toContainText('Finish');
 
         await kb.doPlaceCaretInEditMode('After', 'start');
@@ -277,14 +277,14 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         await expect(page.getByText('Before', { exact: true })).toBeVisible();
         await expect(diagram).toContainText('Finish');
 
-        await page.getByRole('tab', { name: 'Source' }).click();
+        await kb.doShowDiagramSource();
         await kb.doPlaceCaretInEditMode('flowchart TD', 'start');
         await kb.editor.pressKey('Backspace');
         await expect(page.getByText('Before', { exact: true })).toBeVisible();
         await kb.doPlaceCaretInEditMode('B[Finish]', 'end');
         await kb.editor.pressKey('Delete');
         await expect(page.getByText('After', { exact: true })).toBeVisible();
-        await page.getByRole('tab', { name: 'Diagram' }).click();
+        await kb.doShowDiagram();
         await expect(diagram).toContainText('Finish');
 
         await kb.editor.save();
@@ -305,7 +305,7 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
 
         await kb.goto(id);
         await kb.editor.enterEditMode();
-        const source_tab = page.getByRole('tab', { name: 'Source' });
+        const source_tab = kb.diagram_source_tab;
         await source_tab.click();
         await kb.editor.pressKey('Delete');
         await expect(source_tab).toHaveCount(0);
@@ -333,7 +333,7 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         await kb.goto(id);
         await kb.waitForArticleReady();
 
-        await expect(page.getByRole('figure', { name: 'Diagram' })).toContainText('Start');
+        await expect(kb.diagrams).toContainText('Start');
         await expect(kb.getCommentHighlights()).toHaveCount(1);
         await expect(kb.getCommentHighlights()).toBeVisible();
 
@@ -402,7 +402,7 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         });
 
         await kb.goto(id);
-        const diagrams = page.getByRole('figure', { name: 'Diagram' });
+        const diagrams = kb.diagrams;
         await expect(diagrams).toHaveCount(1);
 
         const clipboard = await kb.doCopyContentInReadMode();
