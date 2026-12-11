@@ -121,7 +121,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
     protected static $showTitleInNavigationHeader = true;
 
-    private bool $suppress_assignment_notification = false;
+    private ?self $assignment_parent = null;
 
     public const MATRIX_FIELD         = '';
     public const URGENCY_MASK_FIELD   = '';
@@ -1996,8 +1996,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             }
         }
 
-        // The outer update owns the notification for this internal status change.
-        if ($this->suppress_assignment_notification) {
+        if (isset($this->assignment_parent->input['_disablenotif'])) {
             $input['_disablenotif'] = true;
         }
 
@@ -2621,6 +2620,21 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         }
 
         return $input;
+    }
+
+    protected function raiseUpdateNotification(string $event): void
+    {
+        // Assignment rules can produce a separate solved or closed event.
+        if (
+            $event === 'update'
+            && $this->assignment_parent !== null
+            && (count($this->assignment_parent->updates) || isset($this->assignment_parent->input['_forcenotif']))
+        ) {
+            return;
+        }
+
+        $this->getFromDB($this->fields['id']);
+        NotificationEvent::raiseEvent($event, $this, [], $this->input['_trigger'] ?? null);
     }
 
     public function post_updateItem($history = true)
@@ -9917,11 +9931,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         '_do_not_compute_takeintoaccount' => $this->isTakeIntoAccountComputationBlocked($this->input),
                         '_from_assignment'                => true,
                     ];
-                    // The current update already sends its own notification, or none was requested
                     $self = new static();
-                    $self->suppress_assignment_notification = count($this->updates) > 0
-                        || isset($this->input['_forcenotif'])
-                        || isset($this->input['_disablenotif']);
+                    $self->assignment_parent = $this;
                     $self->update($status_input);
                     $this->fields['status'] = $self->fields['status'];
                 }

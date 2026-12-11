@@ -401,10 +401,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
                 $mailtype = "closed";
             }
 
-            // Read again change to be sure that all data are up to date
-            $this->getFromDB($this->fields['id']);
-            $trigger = $this->input['_trigger'] ?? null;
-            NotificationEvent::raiseEvent($mailtype, $this, [], $trigger);
+            $this->raiseUpdateNotification($mailtype);
         }
 
         $this->handleSatisfactionSurveyOnUpdate();

@@ -1553,10 +1553,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
                 $mailtype = "rejectsolution";
             }
 
-            // Read again ticket to be sure that all data are up to date
-            $this->getFromDB($this->fields['id']);
-            $trigger = $this->input['_trigger'] ?? null;
-            NotificationEvent::raiseEvent($mailtype, $this, [], $trigger);
+            $this->raiseUpdateNotification($mailtype);
         }
 
         $this->handleSatisfactionSurveyOnUpdate();
