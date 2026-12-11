@@ -462,7 +462,7 @@ final class SearchOption implements ArrayAccess
             $target = $option['itemlink_type'] ?? null;
             if (
                 !is_string($target)
-                || $target === $itemtype
+                || ($target === $itemtype && (string) $option_id === '1') // name of the searched asset: already handled
                 || !is_subclass_of($target, Asset::class)
                 || ($option['field'] ?? null) !== $target::getNameField()
                 || !$target::isFieldHiddenForCurrentProfile('name')

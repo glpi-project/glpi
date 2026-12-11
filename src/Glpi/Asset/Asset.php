@@ -518,7 +518,11 @@ abstract class Asset extends CommonDBTM implements AssignableItemInterface, Stat
             $field_definition = $option['field_definition'] ?? null;
             $is_unmapped_core_option = !in_array((int) $option_id, $mapped_option_ids, true)
                 && (
-                    ($option['table'] ?? null) === static::getTable() && in_array($option['field'] ?? null, $hidden_keys, true)
+                    // Only the fields of the asset itself: an option joined on the same (shared) table displays another asset,
+                    // which is handled by SearchOption::restrictOptionsForProfile() depending on this other asset
+                    ($option['table'] ?? null) === static::getTable()
+                    && empty($option['joinparams'])
+                    && in_array($option['field'] ?? null, $hidden_keys, true)
                     || in_array($option['linkfield'] ?? null, $hidden_keys, true)
                 );
             $is_hidden_custom_field = $field_definition instanceof CustomFieldDefinition

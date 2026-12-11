@@ -1132,9 +1132,69 @@ class AssetHiddenFieldsTest extends DbTestCase
             'entities_id' => $this->getTestRootEntity(true),
         ], ['custom_parent']);
 
-        // The option displaying the name of the linked asset targets the same table as the searched asset, and the name
-        // is hidden: the option must not be available at all (neither displayable nor searchable).
-        $this->assertNull($this->getCustomFieldOptionId($classname, 'Parent'));
+        // The name of the targeted asset (same definition) is hidden: it must neither be usable as a search oracle...
+        $option_id = $this->getCustomFieldOptionId($classname, 'Parent');
+        $this->assertNotNull($option_id);
+        $search = static fn(string $value): array => SearchEngine::getData($classname, [
+            'criteria' => [['field' => $option_id, 'searchtype' => 'contains', 'value' => $value]],
+        ], [$option_id]);
+        $this->assertCount(0, $search('LEAKNAME-001')['data']['rows']);
+        // ... nor displayed (its ID is displayed instead)
+        $data = $search('#');
+        $this->assertCount(1, $data['data']['rows']);
+        $this->assertStringNotContainsString('LEAKNAME-001', json_encode($data['data']['rows']));
+    }
+
+    public function testHiddenNameOfSearchedAssetDoesNotRemoveDropdownToAssetWithVisibleName(): void
+    {
+        $this->login();
+        $profile_id = Session::getCurrentProfile()->getID();
+
+        // Target definition: everything is visible for the active profile
+        [, $target_classname, $target_asset] = $this->createHiddenFieldsAsset([$profile_id + 1000]);
+
+        // Searched definition: its own name is hidden, and it has a dropdown targeting the visible assets above
+        [$definition, $classname] = $this->createHiddenFieldsAsset([$profile_id]);
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $definition->getID(),
+            'system_name' => 'linked',
+            'label' => 'Linked',
+            'type' => DropdownType::class,
+            'itemtype' => $target_classname,
+            'field_options' => ['multiple' => false],
+        ], ['field_options']);
+        $this->updateItem(
+            AssetDefinition::class,
+            $definition->getID(),
+            [
+                'fields_display' => ['name', 'comment', 'serial', 'custom_linked'],
+                'field_options' => [
+                    'name' => ['hidden' => [$profile_id]],
+                    'comment' => ['hidden' => [$profile_id]],
+                    'serial' => ['hidden' => [$profile_id]],
+                ],
+            ],
+            ['fields_display', 'field_options']
+        );
+        $definition->getFromDB($definition->getID());
+        SearchOption::clearSearchOptionCache($classname);
+        $this->login();
+
+        $this->createItem($classname, [
+            'name' => 'LEAKNAME-002',
+            'custom_linked' => $target_asset->getID(),
+            'entities_id' => $this->getTestRootEntity(true),
+        ], ['custom_linked']);
+
+        // The name of the searched asset is hidden, but the name of the targeted asset is not: the option stays usable
+        $option_id = $this->getCustomFieldOptionId($classname, 'Linked');
+        $this->assertNotNull($option_id);
+        $data = SearchEngine::getData($classname, [
+            'criteria' => [['field' => $option_id, 'searchtype' => 'contains', 'value' => 'LEAKNAME-001']],
+        ], [$option_id]);
+        $this->assertCount(1, $data['data']['rows']);
+        // The hidden name of the searched asset itself is still not disclosed
+        $this->assertStringNotContainsString('LEAKNAME-002', json_encode($data['data']['rows']));
     }
 
     public function testLinkedAssetOfAnotherDefinitionDoesNotDiscloseItsHiddenName(): void
