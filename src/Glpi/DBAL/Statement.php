@@ -51,6 +51,19 @@ final class Statement
     private int $affected_rows = 0;
 
     /**
+     * Parameters bound by the last execution that defined them, and their types.
+     * They remain bound to the statement for next executions.
+     *
+     * @var array<int|string, mixed>|null
+     */
+    private ?array $params = null;
+
+    /**
+     * @var list<'i'|'d'|'s'>|null
+     */
+    private ?array $types = null;
+
+    /**
      * @internal Statements are created by {@link DBmysql::prepare()}.
      *
      * @param DBmysql $db Database instance that prepared the statement, and that executes it
@@ -110,6 +123,28 @@ final class Statement
     {
         $this->result = $result;
         $this->affected_rows = $affected_rows;
+    }
+
+    /**
+     * @internal
+     *
+     * @param array<int|string, mixed> $params
+     * @param list<'i'|'d'|'s'>|null   $types
+     */
+    public function setParameters(array $params, ?array $types): void
+    {
+        $this->params = $params;
+        $this->types = $types;
+    }
+
+    /**
+     * @internal
+     *
+     * @return array{array<int|string, mixed>|null, list<'i'|'d'|'s'>|null} Bound parameters and their types
+     */
+    public function getParameters(): array
+    {
+        return [$this->params, $this->types];
     }
 
     /**

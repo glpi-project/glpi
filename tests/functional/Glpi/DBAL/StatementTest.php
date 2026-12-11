@@ -62,4 +62,22 @@ class StatementTest extends GLPITestCase
             $stmt->getResult()?->fetchAssoc()
         );
     }
+
+    public function testResultReplayUsesParametersBoundByPreviousExecution(): void
+    {
+        global $DB;
+
+        $stmt = $DB->prepare('SELECT ? AS `value`');
+        $DB->executeStatement($stmt, ['foo']);
+
+        // Parameters remain bound for next executions.
+        $DB->executeStatement($stmt);
+        $result = $stmt->getResult();
+        $this->assertSame(['value' => 'foo'], $result?->fetchAssoc());
+
+        // Moving backward executes the query again (deprecated), with the same parameters.
+        $this->assertTrue($result->seek(0));
+        $this->hasPhpLogRecordThatContains('Moving backward in a query result is deprecated', LogLevel::INFO);
+        $this->assertSame(['value' => 'foo'], $result->fetchAssoc());
+    }
 }
