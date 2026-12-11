@@ -63,6 +63,7 @@ use NotificationTemplate;
 use NotificationTemplateTranslation;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
+use Profile;
 use Psr\Log\LogLevel;
 use QueuedNotification;
 use ReflectionClass;
@@ -1193,8 +1194,8 @@ HTML,
             $this->createItem(User::class, [
                 'name'          => $email,
                 '_useremails'   => [-1 => $email],
-                '_entities_id'  => getItemByTypeName('Entity', $seeprivate_entity, true),
-                '_profiles_id'  => getItemByTypeName('Profile', 'Super-Admin', true),
+                '_entities_id'  => getItemByTypeName(Entity::class, $seeprivate_entity, true),
+                '_profiles_id'  => getItemByTypeName(Profile::class, 'Super-Admin', true),
                 '_is_recursive' => 0,
             ]);
             return $email;
