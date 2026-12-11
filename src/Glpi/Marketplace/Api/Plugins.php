@@ -38,6 +38,7 @@ namespace Glpi\Marketplace\Api;
 use Glpi\Locale\LanguageRegistry;
 use Glpi\Toolbox\HttpClient;
 use GLPINetwork;
+use Safe\Exceptions\JsonException;
 use Session;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
@@ -103,7 +104,8 @@ class Plugins
             return false;
         }
 
-        $options['headers'] = array_merge_recursive(
+        // Given headers replace the default ones, a merge would turn a duplicated header into a list of values.
+        $options['headers'] = array_replace(
             [
                 'Accept'             => 'application/json',
                 'User-Agent'         => GLPINetwork::getGlpiUserAgent(),
@@ -158,7 +160,18 @@ class Plugins
             ], $options);
             $response = $this->request($endpoint, $request_options, $method);
 
-            if ($response === false || !is_array($current = json_decode($response->getContent(), true))) {
+            try {
+                $current = $response !== false ? json_decode($response->getContent(), true) : null;
+            } catch (ExceptionInterface|JsonException $e) {
+                global $PHPLOGGER;
+                $PHPLOGGER->error(
+                    "Plugins API error: {$e->getMessage()}",
+                    ['exception' => $e]
+                );
+                $current = null;
+            }
+
+            if (!is_array($current)) {
                 // retry on error or unexpected response
                 $attempt_no++;
                 continue;
@@ -172,6 +185,11 @@ class Plugins
             $i++;
             $attempt_no = 1;
         } while ($attempt_no <= self::MAX_REQUEST_ATTEMPTS);
+
+        if ($attempt_no > self::MAX_REQUEST_ATTEMPTS) {
+            // Retries exhausted before the last page, the collection is incomplete
+            $this->last_request_failed = true;
+        }
 
         return $collection;
     }
@@ -277,6 +295,65 @@ class Plugins
         });
 
         return $plugins_colct;
+    }
+
+    /**
+     * Return the highest stable and pre-release versions of each marketplace plugin that are compatible with the given GLPI version.
+     *
+     * @param string $glpi_version GLPI version announced to the marketplace, which only returns compatible versions
+     *
+     * @return array<string, array{stable: string, prerelease: string, prerelease_stability: string}>|null
+     *         Versions indexed by plugin key, empty strings when none, null when the list could not be fully retrieved
+     */
+    public function getHighestVersionsForGlpiVersion(string $glpi_version): ?array
+    {
+        global $GLPI_CACHE;
+
+        $cache_key = self::getCacheKey('marketplace_versions_for_glpi_' . $glpi_version);
+        $versions  = $GLPI_CACHE->get($cache_key);
+
+        if ($versions === null) {
+            $plugins = $this->getPaginatedCollection(
+                'plugins',
+                ['headers' => ['User-Agent' => GLPINetwork::getGlpiUserAgent($glpi_version)]]
+            );
+            if ($this->last_request_failed || $plugins === []) {
+                return null;
+            }
+
+            $versions = self::extractHighestVersions($plugins);
+            $GLPI_CACHE->set($cache_key, $versions, HOUR_TIMESTAMP);
+        }
+
+        return $versions;
+    }
+
+    /**
+     * @param array<int, array{key: string, versions?: array<int, array{num: string, stability?: string}>}> $plugins Plugins as returned by the marketplace API
+     *
+     * @return array<string, array{stable: string, prerelease: string, prerelease_stability: string}>
+     *         Highest stable and pre-release versions indexed by plugin key, empty strings when none
+     */
+    public static function extractHighestVersions(array $plugins): array
+    {
+        $highest = static function (array $versions): array {
+            usort($versions, fn($a, $b) => version_compare($b['num'], $a['num']));
+            return $versions[0] ?? ['num' => '', 'stability' => ''];
+        };
+        $is_stable = static fn(array $version): bool => ($version['stability'] ?? 'stable') === 'stable';
+
+        $versions = [];
+        foreach ($plugins as $plugin) {
+            $stable     = $highest(array_filter($plugin['versions'] ?? [], $is_stable));
+            $prerelease = $highest(array_filter($plugin['versions'] ?? [], fn($version) => !$is_stable($version)));
+            $versions[$plugin['key']] = [
+                'stable'               => $stable['num'],
+                'prerelease'           => $prerelease['num'],
+                'prerelease_stability' => $prerelease['stability'] ?? '',
+            ];
+        }
+
+        return $versions;
     }
 
 

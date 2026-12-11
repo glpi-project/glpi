@@ -127,6 +127,7 @@ class ConfigTest extends DbTestCase
             'Config$7'      => "Performance",
             'Config$8'      => "API",
             'Config$11'      => "Impact analysis",
+            'Config$13'     => "GLPI updates",
             'DisplayPreference$1' => "Search result display",
             'GLPINetwork$1' => "GLPI Network",
             'Glpi\Helpdesk\HelpdeskTranslation$1' => 'Helpdesk translations',

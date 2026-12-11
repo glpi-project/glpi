@@ -109,11 +109,13 @@ class GLPINetwork extends CommonGLPI
     /**
      * Get GLPI User Agent in expected format from GLPI Network services.
      *
+     * @param string|null $glpi_version GLPI version to announce, defaults to the current version
+     *
      * @return string
      */
-    public static function getGlpiUserAgent(): string
+    public static function getGlpiUserAgent(?string $glpi_version = null): string
     {
-        $version = VersionParser::getNormalizedVersion(GLPI_VERSION, false);
+        $version = VersionParser::getNormalizedVersion($glpi_version ?? GLPI_VERSION, false);
         $comments = sprintf('installation-mode:%s', GLPI_INSTALL_MODE);
         if (!empty(GLPI_USER_AGENT_EXTRA_COMMENTS)) {
             // append extra comments (remove '(' and ')' chars to not break UA string)

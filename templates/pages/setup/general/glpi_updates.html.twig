@@ -1,0 +1,100 @@
+{#
+ # ---------------------------------------------------------------------
+ #
+ # GLPI - Gestionnaire Libre de Parc Informatique
+ #
+ # http://glpi-project.org
+ #
+ # @copyright 2015-2026 Teclib' and contributors.
+ # @licence   https://www.gnu.org/licenses/gpl-3.0.html
+ #
+ # ---------------------------------------------------------------------
+ #
+ # LICENSE
+ #
+ # This file is part of GLPI.
+ #
+ # This program is free software: you can redistribute it and/or modify
+ # it under the terms of the GNU General Public License as published by
+ # the Free Software Foundation, either version 3 of the License, or
+ # (at your option) any later version.
+ #
+ # This program is distributed in the hope that it will be useful,
+ # but WITHOUT ANY WARRANTY; without even the implied warranty of
+ # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ # GNU General Public License for more details.
+ #
+ # You should have received a copy of the GNU General Public License
+ # along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #
+ # ---------------------------------------------------------------------
+ #}
+
+{% import 'components/form/fields_macros.html.twig' as fields %}
+
+{% set title = __('Plugins availability for GLPI %s')|format(target_majors|first) %}
+{% if target_majors|length > 1 %}
+    {% set title = __('Plugins availability for the next GLPI versions') %}
+{% endif %}
+
+{{ fields.largeTitle(title, 'ti ti-puzzle', true) }}
+
+{% if not is_registered %}
+    <div class="alert alert-info">
+        <div class="alert-icon">
+            <i class="ti ti-shield-check" aria-hidden="true"></i>
+        </div>
+        <div>
+            <h4 class="alert-heading">{{ __('A registration key is needed to check plugin availability on the marketplace.') }}</h4>
+            <a href="{{ 'Config'|itemtype_form_path }}?forcetab=GLPINetwork$1" class="btn btn-sm btn-outline-secondary">
+                {{ __('Register on %1$s!')|format(__('GLPI Network')) }}
+            </a>
+        </div>
+    </div>
+{% elseif not is_available %}
+    <div class="alert alert-warning">
+        {{ __('The marketplace is unavailable. Plugin availability cannot be checked.') }}
+    </div>
+{% elseif total_number == 0 %}
+    <div class="alert alert-info">
+        {{ __('No plugins found') }}
+    </div>
+{% else %}
+    {% set columns = {
+        name: __('Name'),
+        state: {label: __('Status'), filter_formatter: 'array'},
+    } %}
+    {% set formatters = {} %}
+    {% for major in target_majors %}
+        {% set columns = columns|merge({('status_' ~ major): {label: __('Availability for GLPI %s')|format(major), filter_formatter: 'array'}}) %}
+        {% set formatters = formatters|merge({('status_' ~ major): 'raw_html'}) %}
+    {% endfor %}
+    <p class="text-secondary">
+        {{ __('Versions of the plugins published on the marketplace for each GLPI version.') }}
+    </p>
+    {% for major in unknown_majors %}
+        <div class="alert alert-warning">
+            <div class="alert-icon">
+                <i class="ti ti-alert-triangle" aria-hidden="true"></i>
+            </div>
+            <div>
+                {{ __('GLPI %s is not released yet.')|format(major) }}
+            </div>
+        </div>
+    {% endfor %}
+    {{ include('components/datatable.html.twig', {
+        is_tab: true,
+        datatable_aria_label: title,
+        columns: columns,
+        formatters: formatters,
+        entries: entries,
+        total_number: total_number,
+        filtered_number: entries|length,
+        sort: sort,
+        order: order,
+        filters: filters,
+        additional_params: filters_query,
+        columns_values: columns_values,
+        items_id: 0,
+    }, with_context = false) }}
+{% endif %}
