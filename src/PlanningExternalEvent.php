@@ -211,8 +211,6 @@ class PlanningExternalEvent extends CommonDBTM implements CalDAVCompatibleItemIn
 
     public static function getUserItemsAsVCalendars($users_id)
     {
-        global $DB;
-
         return self::getItemsAsVCalendars([
             'OR' => [
                 self::getTableField('users_id')        => $users_id,
@@ -298,8 +296,6 @@ class PlanningExternalEvent extends CommonDBTM implements CalDAVCompatibleItemIn
 
     public static function getVisibilityCriteria(): array
     {
-        global $DB;
-
         if (Session::haveRight(Planning::$rightname, Planning::READALL)) {
             return [];
         }

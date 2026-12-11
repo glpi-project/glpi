@@ -2052,8 +2052,6 @@ final class DbUtils
      */
     public function getDateCriteria(string $field, string $begin, string $end): array
     {
-        global $DB;
-
         $date_pattern = '/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/'; // `YYYY-mm-dd` optionaly followed by ` HH:ii:ss`
 
         $criteria = [];

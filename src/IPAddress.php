@@ -1144,7 +1144,7 @@ class IPAddress extends CommonDBChild
      */
     private static function getCriteriaLinkedToNetwork(IPNetwork $network): array
     {
-        global $CFG_GLPI, $DB;
+        global $CFG_GLPI;
 
         $queries = [];
         $main_criteria = [
