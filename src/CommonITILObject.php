@@ -9168,6 +9168,9 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
     /**
      * Check submitted links before business rules add their own associated items.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
      */
     protected function filterSubmittedItems(array $input): array
     {
