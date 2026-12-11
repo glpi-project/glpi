@@ -38,6 +38,7 @@ namespace Glpi\Marketplace\Api;
 use Glpi\Locale\LanguageRegistry;
 use Glpi\Toolbox\HttpClient;
 use GLPINetwork;
+use Safe\Exceptions\JsonException;
 use Session;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
@@ -159,7 +160,18 @@ class Plugins
             ], $options);
             $response = $this->request($endpoint, $request_options, $method);
 
-            if ($response === false || !is_array($current = json_decode($response->getContent(), true))) {
+            try {
+                $current = $response !== false ? json_decode($response->getContent(), true) : null;
+            } catch (ExceptionInterface|JsonException $e) {
+                global $PHPLOGGER;
+                $PHPLOGGER->error(
+                    "Plugins API error: {$e->getMessage()}",
+                    ['exception' => $e]
+                );
+                $current = null;
+            }
+
+            if (!is_array($current)) {
                 // retry on error or unexpected response
                 $attempt_no++;
                 continue;
@@ -173,6 +185,11 @@ class Plugins
             $i++;
             $attempt_no = 1;
         } while ($attempt_no <= self::MAX_REQUEST_ATTEMPTS);
+
+        if ($attempt_no > self::MAX_REQUEST_ATTEMPTS) {
+            // Retries exhausted before the last page, the collection is incomplete
+            $this->last_request_failed = true;
+        }
 
         return $collection;
     }

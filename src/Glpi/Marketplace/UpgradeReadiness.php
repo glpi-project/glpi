@@ -35,6 +35,7 @@
 
 namespace Glpi\Marketplace;
 
+use Config;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Toolbox\VersionParser;
 use GLPINetwork;
@@ -47,9 +48,9 @@ use function Safe\preg_match;
  */
 final class UpgradeReadiness
 {
-    public const STATUS_PORTED     = 'ported';
+    public const STATUS_AVAILABLE     = 'available';
     public const STATUS_PRERELEASE = 'prerelease';
-    public const STATUS_NOT_PORTED = 'not_ported';
+    public const STATUS_NOT_AVAILABLE = 'not_available';
     public const STATUS_UNKNOWN    = 'unknown';
 
     /**
@@ -96,12 +97,12 @@ final class UpgradeReadiness
                 $versions = $highest_versions[(string) $plugin['directory']] ?? null;
                 return $plugin + match (true) {
                     $versions === null => ['status' => self::STATUS_UNKNOWN, 'compatible_version' => ''],
-                    $versions['stable'] !== '' => ['status' => self::STATUS_PORTED, 'compatible_version' => $versions['stable']],
+                    $versions['stable'] !== '' => ['status' => self::STATUS_AVAILABLE, 'compatible_version' => $versions['stable']],
                     $versions['prerelease'] !== '' => [
                         'status'             => self::STATUS_PRERELEASE,
                         'compatible_version' => sprintf('%s (%s)', $versions['prerelease'], $versions['prerelease_stability']),
                     ],
-                    default => ['status' => self::STATUS_NOT_PORTED, 'compatible_version' => ''],
+                    default => ['status' => self::STATUS_NOT_AVAILABLE, 'compatible_version' => ''],
                 };
             },
             $installed_plugins
@@ -134,7 +135,7 @@ final class UpgradeReadiness
             return true;
         });
 
-        $status_order = array_flip([self::STATUS_PORTED, self::STATUS_PRERELEASE, self::STATUS_NOT_PORTED, self::STATUS_UNKNOWN]);
+        $status_order = array_flip([self::STATUS_AVAILABLE, self::STATUS_PRERELEASE, self::STATUS_NOT_AVAILABLE, self::STATUS_UNKNOWN]);
         $compare = match (true) {
             $sort === 'state' => static fn(array $a, array $b): int => strcasecmp(Plugin::getState((int) $a['state']), Plugin::getState((int) $b['state'])),
             preg_match('/^status_\d+$/', $sort) === 1 => static fn(array $a, array $b): int => ($status_order[$a[$sort] ?? ''] ?? 0) <=> ($status_order[$b[$sort] ?? ''] ?? 0),
@@ -154,6 +155,10 @@ final class UpgradeReadiness
     {
         /** @var array<string, mixed> $CFG_GLPI */
         global $CFG_GLPI;
+
+        if (!Config::canUpdate()) {
+            return;
+        }
 
         $latest_version  = $CFG_GLPI['found_new_version'] ?? null;
         $target_versions = self::getTargetVersions(GLPI_VERSION, $latest_version);
@@ -193,9 +198,9 @@ final class UpgradeReadiness
         $filters     = is_array($_GET['filters'] ?? null) ? $_GET['filters'] : [];
 
         $badges = [
-            self::STATUS_PORTED     => ['label' => __('Available'), 'class' => 'bg-green-lt'],
+            self::STATUS_AVAILABLE     => ['label' => __('Available'), 'class' => 'bg-green-lt'],
             self::STATUS_PRERELEASE => ['label' => __('Pre-release available'), 'class' => 'bg-orange-lt'],
-            self::STATUS_NOT_PORTED => ['label' => __('Not available yet'), 'class' => 'bg-red-lt'],
+            self::STATUS_NOT_AVAILABLE => ['label' => __('Not available yet'), 'class' => 'bg-red-lt'],
             self::STATUS_UNKNOWN    => ['label' => __('Not in the marketplace'), 'class' => 'bg-secondary-lt'],
         ];
         $entries = array_map(
@@ -240,6 +245,7 @@ final class UpgradeReadiness
             'sort'           => $sort,
             'order'          => $order,
             'filters'        => $filters,
+            'filters_query'  => $filters !== [] ? http_build_query(['filters' => $filters]) : '',
             'columns_values' => $columns_values,
         ]);
     }

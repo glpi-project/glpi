@@ -32,7 +32,6 @@
  * ---------------------------------------------------------------------
  */
 
-
 namespace tests\units\Glpi\Marketplace;
 
 use Glpi\Marketplace\UpgradeReadiness;
@@ -77,23 +76,23 @@ class UpgradeReadinessTest extends GLPITestCase
     public function testComputeStatuses(): void
     {
         $installed = [
-            ['directory' => 'ported', 'name' => 'Ported', 'version' => '1.0.0'],
+            ['directory' => 'available', 'name' => 'Available', 'version' => '1.0.0'],
             ['directory' => 'beta', 'name' => 'Beta', 'version' => '1.5.0'],
-            ['directory' => 'notported', 'name' => 'Not ported', 'version' => '2.0.0'],
+            ['directory' => 'notavailable', 'name' => 'Not available', 'version' => '2.0.0'],
             ['directory' => 'inhouse', 'name' => 'In house', 'version' => '3.0.0'],
         ];
         $highest_versions = [
-            'ported'    => ['stable' => '1.1.0', 'prerelease' => '1.2.0-beta1', 'prerelease_stability' => 'beta'],
+            'available'    => ['stable' => '1.1.0', 'prerelease' => '1.2.0-beta1', 'prerelease_stability' => 'beta'],
             'beta'      => ['stable' => '', 'prerelease' => '2.0.0-rc1', 'prerelease_stability' => 'rc'],
-            'notported' => ['stable' => '', 'prerelease' => '', 'prerelease_stability' => ''],
+            'notavailable' => ['stable' => '', 'prerelease' => '', 'prerelease_stability' => ''],
             'other'     => ['stable' => '4.0.0', 'prerelease' => '', 'prerelease_stability' => ''],
         ];
 
         $this->assertSame(
             [
-                ['directory' => 'ported', 'name' => 'Ported', 'version' => '1.0.0', 'status' => UpgradeReadiness::STATUS_PORTED, 'compatible_version' => '1.1.0'],
+                ['directory' => 'available', 'name' => 'Available', 'version' => '1.0.0', 'status' => UpgradeReadiness::STATUS_AVAILABLE, 'compatible_version' => '1.1.0'],
                 ['directory' => 'beta', 'name' => 'Beta', 'version' => '1.5.0', 'status' => UpgradeReadiness::STATUS_PRERELEASE, 'compatible_version' => '2.0.0-rc1 (rc)'],
-                ['directory' => 'notported', 'name' => 'Not ported', 'version' => '2.0.0', 'status' => UpgradeReadiness::STATUS_NOT_PORTED, 'compatible_version' => ''],
+                ['directory' => 'notavailable', 'name' => 'Not available', 'version' => '2.0.0', 'status' => UpgradeReadiness::STATUS_NOT_AVAILABLE, 'compatible_version' => ''],
                 ['directory' => 'inhouse', 'name' => 'In house', 'version' => '3.0.0', 'status' => UpgradeReadiness::STATUS_UNKNOWN, 'compatible_version' => ''],
             ],
             UpgradeReadiness::computeStatuses($installed, $highest_versions)
@@ -108,22 +107,22 @@ class UpgradeReadinessTest extends GLPITestCase
         yield 'status follows availability order' => [[], 'status_13', 'ASC', ['Gamma', 'Alpha', 'Zeta', 'beta']];
         yield 'name filter is case insensitive' => [['name' => 'ETA'], 'name', 'ASC', ['beta', 'Zeta']];
         yield 'status of another major' => [[], 'status_12', 'ASC', ['Alpha', 'beta', 'Gamma', 'Zeta']];
-        yield 'status filter' => [['status_13' => [UpgradeReadiness::STATUS_NOT_PORTED, UpgradeReadiness::STATUS_UNKNOWN]], 'name', 'ASC', ['beta', 'Zeta']];
+        yield 'status filter' => [['status_13' => [UpgradeReadiness::STATUS_NOT_AVAILABLE, UpgradeReadiness::STATUS_UNKNOWN]], 'name', 'ASC', ['beta', 'Zeta']];
         yield 'state filter with string values' => [['state' => [(string) \Plugin::NOTACTIVATED]], 'name', 'ASC', ['Gamma']];
         yield 'state sorted by label' => [[], 'state', 'ASC', ['Alpha', 'beta', 'Zeta', 'Gamma']];
-        yield 'combined filters' => [['name' => 'ta', 'status_13' => [UpgradeReadiness::STATUS_NOT_PORTED]], 'name', 'ASC', ['Zeta']];
+        yield 'combined filters' => [['name' => 'ta', 'status_13' => [UpgradeReadiness::STATUS_NOT_AVAILABLE]], 'name', 'ASC', ['Zeta']];
         yield 'non string name filter is ignored' => [['name' => ['ETA']], 'name', 'ASC', ['Alpha', 'beta', 'Gamma', 'Zeta']];
-        yield 'empty filters and active flag are ignored' => [['active' => '1', 'name' => '', 'status_13' => [], 'status' => ['ported']], 'name', 'ASC', ['Alpha', 'beta', 'Gamma', 'Zeta']];
+        yield 'empty filters and active flag are ignored' => [['active' => '1', 'name' => '', 'status_13' => [], 'status' => ['available']], 'name', 'ASC', ['Alpha', 'beta', 'Gamma', 'Zeta']];
     }
 
     #[DataProvider('filterAndSortProvider')]
     public function testFilterAndSort(array $filters, string $sort, string $order, array $expected_names): void
     {
         $plugins = [
-            ['name' => 'Zeta', 'state' => \Plugin::ACTIVATED, 'status_12' => UpgradeReadiness::STATUS_PORTED, 'status_13' => UpgradeReadiness::STATUS_NOT_PORTED],
-            ['name' => 'Alpha', 'state' => \Plugin::ACTIVATED, 'status_12' => UpgradeReadiness::STATUS_PORTED, 'status_13' => UpgradeReadiness::STATUS_PRERELEASE],
-            ['name' => 'Gamma', 'state' => \Plugin::NOTACTIVATED, 'status_12' => UpgradeReadiness::STATUS_PORTED, 'status_13' => UpgradeReadiness::STATUS_PORTED],
-            ['name' => 'beta', 'state' => \Plugin::ACTIVATED, 'status_12' => UpgradeReadiness::STATUS_PORTED, 'status_13' => UpgradeReadiness::STATUS_UNKNOWN],
+            ['name' => 'Zeta', 'state' => \Plugin::ACTIVATED, 'status_12' => UpgradeReadiness::STATUS_AVAILABLE, 'status_13' => UpgradeReadiness::STATUS_NOT_AVAILABLE],
+            ['name' => 'Alpha', 'state' => \Plugin::ACTIVATED, 'status_12' => UpgradeReadiness::STATUS_AVAILABLE, 'status_13' => UpgradeReadiness::STATUS_PRERELEASE],
+            ['name' => 'Gamma', 'state' => \Plugin::NOTACTIVATED, 'status_12' => UpgradeReadiness::STATUS_AVAILABLE, 'status_13' => UpgradeReadiness::STATUS_AVAILABLE],
+            ['name' => 'beta', 'state' => \Plugin::ACTIVATED, 'status_12' => UpgradeReadiness::STATUS_AVAILABLE, 'status_13' => UpgradeReadiness::STATUS_UNKNOWN],
         ];
 
         $this->assertSame(

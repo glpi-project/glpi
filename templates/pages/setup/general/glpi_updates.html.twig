@@ -45,7 +45,7 @@
             <i class="ti ti-shield-check" aria-hidden="true"></i>
         </div>
         <div>
-            <h4 class="alert-heading">{{ __('A registration key is needed to check the plugins availability on the marketplace.') }}</h4>
+            <h4 class="alert-heading">{{ __('A registration key is needed to check plugin availability on the marketplace.') }}</h4>
             <a href="{{ 'Config'|itemtype_form_path }}?forcetab=GLPINetwork$1" class="btn btn-sm btn-outline-secondary">
                 {{ __('Register on %1$s!')|format(__('GLPI Network')) }}
             </a>
@@ -53,11 +53,11 @@
     </div>
 {% elseif not is_available %}
     <div class="alert alert-warning">
-        {{ __('The marketplace is unavailable, the plugins availability cannot be checked.') }}
+        {{ __('The marketplace is unavailable. Plugin availability cannot be checked.') }}
     </div>
 {% elseif total_number == 0 %}
     <div class="alert alert-info">
-        {{ __('No plugin found.') }}
+        {{ __('No plugins found') }}
     </div>
 {% else %}
     {% set columns = {
@@ -78,7 +78,7 @@
                 <i class="ti ti-alert-triangle" aria-hidden="true"></i>
             </div>
             <div>
-                {{ __('No release of GLPI %s is known yet, its plugins are probably not published.')|format(major) }}
+                {{ __('GLPI %s is not released yet.')|format(major) }}
             </div>
         </div>
     {% endfor %}
@@ -93,6 +93,7 @@
         sort: sort,
         order: order,
         filters: filters,
+        additional_params: filters_query,
         columns_values: columns_values,
         items_id: 0,
     }, with_context = false) }}

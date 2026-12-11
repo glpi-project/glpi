@@ -32,11 +32,16 @@
  * ---------------------------------------------------------------------
  */
 
-
 namespace tests\units\Glpi\Marketplace\Api;
 
 use Glpi\Marketplace\Api\Plugins;
 use Glpi\Tests\GLPITestCase;
+use Glpi\Toolbox\HttpClient;
+use GLPINetwork;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Session;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 class PluginsTest extends GLPITestCase
 {
@@ -70,5 +75,53 @@ class PluginsTest extends GLPITestCase
             ],
             Plugins::extractHighestVersions($plugins)
         );
+    }
+
+    public static function paginatedResponsesProvider(): iterable
+    {
+        $page = '[{"key":"myplugin","versions":[{"num":"1.0.0","stability":"stable"}]}]';
+        $expected = ['myplugin' => ['stable' => '1.0.0', 'prerelease' => '', 'prerelease_stability' => '']];
+
+        yield 'complete collection' => [[$page, '[]'], $expected, null];
+        yield 'unexpected body after the first page' => [[$page, '0', '0', '0'], null, null];
+        yield 'invalid JSON after the first page' => [[$page, '{', '{', '{'], null, 'Plugins API error: Syntax error'];
+        yield 'HTTP error after the first page' => [[$page, ['body' => '', 'http_code' => 500], ['body' => '', 'http_code' => 500], ['body' => '', 'http_code' => 500]], null, 'Plugins API error: HTTP 500'];
+    }
+
+    /**
+     * @param array<int, string|array{body: string, http_code: int}> $responses
+     */
+    #[DataProvider('paginatedResponsesProvider')]
+    public function testGetHighestVersionsForGlpiVersion(array $responses, ?array $expected, ?string $logged_error): void
+    {
+        global $GLPI_CACHE;
+
+        // Fake a valid GLPI Network registration
+        $lang = preg_replace('/^([a-z]+)_.+$/', '$1', Session::getLanguage());
+        $GLPI_CACHE->set(sprintf('registration_%s_%s_informations', sha1(GLPINetwork::getRegistrationKey()), $lang), ['is_valid' => true]);
+
+        $mock_responses = array_map(
+            static fn(string|array $response): MockResponse => is_array($response)
+                ? new MockResponse($response['body'], ['http_code' => $response['http_code']])
+                : new MockResponse($response),
+            $responses
+        );
+        $http_client = new HttpClient(context: GLPINetwork::class);
+        $this->setPrivateProperty($http_client, 'client', new MockHttpClient($mock_responses, 'https://services.glpi-network.com/api/marketplace/'));
+        $api = new Plugins();
+        $this->setPrivateProperty($api, 'httpClient', $http_client);
+
+        $glpi_version = '99.0.0';
+        $this->assertSame($expected, $api->getHighestVersionsForGlpiVersion($glpi_version));
+        $this->assertSame(
+            $expected !== null,
+            $GLPI_CACHE->has('marketplace_versions_for_glpi_' . $glpi_version . '_' . GLPINetwork::getRegistrationKey())
+        );
+        if ($logged_error !== null) {
+            // One error per retry of the failing page
+            for ($i = 0; $i < 3; $i++) {
+                $this->hasPhpLogRecordThatContains($logged_error, 'error');
+            }
+        }
     }
 }
