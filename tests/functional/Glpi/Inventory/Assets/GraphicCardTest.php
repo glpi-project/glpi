@@ -75,6 +75,32 @@ class GraphicCardTest extends AbstractInventoryAsset
   <QUERY>INVENTORY</QUERY>
   </REQUEST>",
                 'expected'  => '{"chipset": "Intel(R) HD Graphics Family", "name": "Intel(R) HD Graphics 530", "resolution": "1920x1080", "designation": "Intel(R) HD Graphics 530", "is_dynamic": 1}',
+            ], [ //with controller manufacturer extraction
+                'xml' => "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
+<REQUEST>
+  <CONTENT>
+    <CONTROLLERS>
+      <CAPTION>GeminiLake [UHD Graphics 600]</CAPTION>
+      <MANUFACTURER>Intel Corporation</MANUFACTURER>
+      <NAME>GeminiLake [UHD Graphics 600]</NAME>
+      <PCISLOT>00:02.0</PCISLOT>
+      <PCISUBSYSTEMID>0000:0000</PCISUBSYSTEMID>
+      <PRODUCTID>3185</PRODUCTID>
+      <TYPE>Microsoft Basic Display Driver</TYPE>
+      <VENDORID>8086</VENDORID>
+    </CONTROLLERS>
+    <VIDEOS>
+      <CHIPSET>Intel(R) BXT Mobile/Desktop Gra</CHIPSET>
+      <NAME>Microsoft Basic Display Driver</NAME>
+      <RESOLUTION>1360x768</RESOLUTION>
+      <PCISLOT>00:02.0</PCISLOT>
+    </VIDEOS>
+    <VERSIONCLIENT>FusionInventory-Inventory_v2.4.1-2.fc28</VERSIONCLIENT>
+  </CONTENT>
+  <DEVICEID>glpixps.teclib.infra-2018-10-03-08-42-36</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+  </REQUEST>",
+                'expected'  => '{"chipset": "UHD Graphics 600", "name": "GeminiLake", "resolution": "1360x768", "pcislot": "00:02.0", "designation": "GeminiLake [UHD Graphics 600]", "is_dynamic": 1, "manufacturers_id": "Intel Corporation", "devicegraphiccardmodels_id": "GeminiLake [UHD Graphics 600]"}',
             ],
         ];
     }
@@ -91,6 +117,27 @@ class GraphicCardTest extends AbstractInventoryAsset
         $asset->setExtraData((array) $json->content);
         $result = $asset->prepare();
         $this->assertEquals(json_decode($expected), $result[0]);
+    }
+
+    public function testControllerMatchingPrefersPciSlotAndRejectsConflictingSlots(): void
+    {
+        $computer = getItemByTypeName('Computer', '_test_pc01');
+        $driver = 'Microsoft Basic Display Driver';
+        $asset = new GraphicCard($computer, [
+            (object) ['name' => $driver, 'pcislot' => '00:02.0'],
+            (object) ['name' => $driver, 'pcislot' => '00:03.0'],
+        ]);
+        $asset->setExtraData(['controllers' => [
+            (object) ['name' => 'Controller in a different slot', 'type' => $driver, 'pcislot' => '00:01.0'],
+            (object) ['name' => 'Controller without a slot', 'type' => $driver],
+            (object) ['name' => 'Controller in the matching slot', 'pcislot' => '0000:00:02.0'],
+        ]]);
+
+        $expected = ['Controller in the matching slot', 'Controller without a slot'];
+        $cards = $asset->prepare();
+        $this->assertSame($expected, array_column($cards, 'name'));
+        $this->assertSame($expected, array_column($cards, 'designation'));
+        $this->assertSame($expected, array_keys($asset->getIgnored('controllers')));
     }
 
     public function testHandle()

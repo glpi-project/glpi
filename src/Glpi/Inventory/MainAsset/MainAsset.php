@@ -53,6 +53,7 @@ use Glpi\Inventory\Asset\Firmware;
 use Glpi\Inventory\Asset\InventoryAsset;
 use Glpi\Inventory\Asset\InventoryNetworkPort;
 use Glpi\Inventory\Asset\NetworkCard;
+use Glpi\Inventory\Asset\Peripheral;
 use Glpi\Inventory\Conf;
 use Glpi\Inventory\Request;
 use NetworkEquipment;
@@ -1073,6 +1074,16 @@ abstract class MainAsset extends InventoryAsset
             unset($assets_list[Controller::class]);
         }
 
+        $peripherals = [];
+        $ignored_peripherals = [];
+
+        //ensure peripherals are done last, some components will
+        //ask to ignore their associated usbdevice
+        if (isset($assets_list[Peripheral::class])) {
+            $peripherals = $assets_list[Peripheral::class];
+            unset($assets_list[Peripheral::class]);
+        }
+
         foreach ($assets_list as $assets) {
             foreach ($assets as $asset) {
                 $asset->setEntityID($this->getEntityID());
@@ -1084,6 +1095,7 @@ abstract class MainAsset extends InventoryAsset
                     }
                 }
                 $asset->setExtraData([static::class => $mainasset]);
+                $ignored_peripherals = array_replace($ignored_peripherals, $asset->getIgnored('usbdevices'));
                 $asset->handleLinks();
                 $asset->handle();
                 $ignored_controllers = array_merge($ignored_controllers, $asset->getIgnored('controllers'));
@@ -1098,6 +1110,18 @@ abstract class MainAsset extends InventoryAsset
             $asset->setExtraData([static::class => $mainasset]);
             //do not handle ignored controllers
             $asset->setExtraData(['ignored' => $ignored_controllers]);
+            $asset->handleLinks();
+            $asset->handle();
+        }
+
+        //do peripherals
+        foreach ($peripherals as $asset) {
+            $asset->setEntityID($this->getEntityID());
+            $asset->setEntityRecursive($this->getEntityRecursive());
+            $asset->setExtraData($this->assets);
+            $asset->setExtraData([static::class => $mainasset]);
+            //do not handle ignored peripherals
+            $asset->setExtraData(['ignored' => $ignored_peripherals]);
             $asset->handleLinks();
             $asset->handle();
         }

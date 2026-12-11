@@ -39,12 +39,24 @@ use DeviceFirmware;
 use Glpi\Inventory\Conf;
 use Item_DeviceFirmware;
 use Item_Devices;
+use PCIVendor;
 use stdClass;
+use USBVendor;
 
+use function Safe\preg_match;
 use function Safe\strtotime;
 
 abstract class Device extends InventoryAsset
 {
+    protected static function normalizePciSlot(string $pci_slot): string
+    {
+        $pci_slot = strtolower(trim($pci_slot));
+        if (!preg_match('/^(?:[0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/D', $pci_slot)) {
+            return '';
+        }
+        return strlen($pci_slot) === 7 ? '0000:' . $pci_slot : $pci_slot;
+    }
+
     /**
      * Get existing entries from database
      *
@@ -220,6 +232,92 @@ abstract class Device extends InventoryAsset
                 }
             }
         }
+    }
+
+    /**
+     * Apply manufacturer and product name from a PCI controller to an asset value.
+     *
+     * Looks up vendor/product information in the PCI database using either a combined
+     * `pciid` field (colon-separated, e.g. "8086:1234") or separate `vendorid`/`productid`
+     * fields on the controller object, then sets `manufacturers_id` and `designation` on `$val`.
+     *
+     * @param stdClass $val        Asset value object to update
+     * @param stdClass $controller Controller object containing PCI identifiers
+     *
+     * @return bool True if any field was updated
+     */
+    protected function applyPciInfoFromController(stdClass $val, stdClass $controller): bool
+    {
+        [$vendorid, $productid] = self::getPciIds($controller);
+        if ($vendorid === '') {
+            return false;
+        }
+
+        $pcivendor = new PCIVendor();
+        $updated = false;
+
+        if ($pci_manufacturer = $pcivendor->getManufacturer($vendorid)) {
+            $val->manufacturers_id = $pci_manufacturer;
+            $updated = true;
+        }
+        if ($productid !== '' && ($pci_product = $pcivendor->getProductName($vendorid, $productid))) {
+            $val->designation = $pci_product;
+            $updated = true;
+        }
+
+        return $updated;
+    }
+
+    /**
+     * @return array{string, string} PCI vendor and product IDs
+     */
+    protected static function getPciIds(stdClass $device): array
+    {
+        if (isset($device->pciid)) {
+            [$vendorid, $productid] = array_pad(explode(':', strtolower((string) $device->pciid), 3), 2, '');
+            return [$vendorid, $productid];
+        }
+
+        return [
+            strtolower((string) ($device->vendorid ?? '')),
+            strtolower((string) ($device->productid ?? '')),
+        ];
+    }
+
+    /**
+     * Apply manufacturer and product name from a USB device to an asset value.
+     *
+     * Looks up vendor/product information in the USB database using separate
+     * `vendorid`/`productid` fields on the usb object, then sets
+     * `manufacturers_id` and `designation` on `$val`.
+     *
+     * @param stdClass $val Asset value object to update
+     * @param stdClass $usb USB device object containing identifiers
+     *
+     * @return bool True if any field was updated
+     */
+    protected function applyUsbInfoFromDevice(stdClass $val, stdClass $usb): bool
+    {
+        $vendorid = strtolower((string) ($usb->vendorid ?? ''));
+        if ($vendorid === '') {
+            return false;
+        }
+
+        $usbvendor = new USBVendor();
+        $updated = false;
+
+        if ($usb_manufacturer = $usbvendor->getManufacturer($vendorid)) {
+            $val->manufacturers_id = $usb_manufacturer;
+            $updated = true;
+        }
+
+        $productid = strtolower((string) ($usb->productid ?? ''));
+        if ($productid !== '' && ($usb_product = $usbvendor->getProductName($vendorid, $productid))) {
+            $val->designation = $usb_product;
+            $updated = true;
+        }
+
+        return $updated;
     }
 
     /**

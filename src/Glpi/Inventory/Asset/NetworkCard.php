@@ -38,7 +38,7 @@ namespace Glpi\Inventory\Asset;
 
 use Glpi\Inventory\Conf;
 use Item_DeviceNetworkCard;
-use PCIVendor;
+use stdClass;
 
 class NetworkCard extends Device
 {
@@ -46,8 +46,8 @@ class NetworkCard extends Device
 
     private Conf $conf;
 
-    protected array $extra_data = ['controllers' => null];
-    protected array $ignored = ['controllers' => null];
+    protected array $extra_data = ['controllers' => null, 'usbdevices' => null];
+    protected array $ignored = ['controllers' => null, 'usbdevices' => null];
     /** @var string[] */
     private array $cards_macs = [];
 
@@ -77,8 +77,8 @@ class NetworkCard extends Device
             'ifinerrors'  => 'ifinerrors',
             'ifouterrors' => 'ifouterrors',
         ];
-        $pcivendor = new PCIVendor();
 
+        /** @var stdClass $val */
         foreach ($this->data as $k => &$val) {
             if (
                 !property_exists($val, 'description')
@@ -115,17 +115,25 @@ class NetworkCard extends Device
                 }
             }
 
+            $matched_usb_name = null;
             if (isset($this->extra_data['controllers'])) {
                 $found_controller = false;
+                $controllers = $this->extra_data['controllers'];
+                [$adapter_vendor] = self::getPciIds($val);
                 // Search in controller if find NAME = CONTROLLER TYPE
-                foreach ($this->extra_data['controllers'] as $controller) {
+                foreach (is_array($controllers) ? $controllers : [$controllers] as $controller) {
                     if (
-                        property_exists($controller, 'type')
+                        $controller instanceof stdClass
+                        && property_exists($controller, 'type')
                         && ($val->description == $controller->type
                         || strtolower($val->description . " controller")
                               == strtolower($controller->type))
-                        && !isset($this->ignored['controllers'][$controller->name])
+                        && !isset($this->ignored['controllers'][$controller->name ?? ''])
                     ) {
+                        [$controller_vendor] = self::getPciIds($controller);
+                        if ($adapter_vendor !== '' && $controller_vendor !== '' && $adapter_vendor !== $controller_vendor) {
+                            continue;
+                        }
                         $found_controller = $controller;
                         if (property_exists($val, 'macaddr')) {
                             $found_controller->macaddr = $val->macaddr;
@@ -135,30 +143,11 @@ class NetworkCard extends Device
                 }
 
                 if ($found_controller) {
-                    if (property_exists($found_controller, 'pciid')) {
-                        $exploded = explode(":", $found_controller->pciids);
-
-                        //manufacturer
-                        if ($pci_manufacturer = $pcivendor->getManufacturer($exploded[0])) {
-                            $val->manufacturers_id = $pci_manufacturer;
+                    if ($this->applyPciInfoFromController($val, $found_controller)) {
+                        if (empty($val->designation)) {
+                            $val->designation = ($found_controller->name ?? '') ?: $val->description;
                         }
-
-                        //product name
-                        if ($pci_product = $pcivendor->getProductName($exploded[0], $exploded[1])) {
-                            $val->designation = $pci_product;
-                        }
-                    } elseif (property_exists($found_controller, 'vendorid')) {
-                        //manufacturer
-                        if ($pci_manufacturer = $pcivendor->getManufacturer($found_controller->vendorid)) {
-                            $val->manufacturers_id = $pci_manufacturer;
-                        }
-
-                        if (property_exists($found_controller, 'productid')) {
-                            //product name
-                            if ($pci_product = $pcivendor->getProductName($found_controller->vendorid, $found_controller->productid)) {
-                                $val->designation = $pci_product;
-                            }
-                        }
+                        $val->devicenetworkcardmodels_id = $val->designation;
                     }
 
                     if (property_exists($val, 'mac')) {
@@ -170,8 +159,13 @@ class NetworkCard extends Device
                         $this->ignored['controllers'][$val->name] = $val->name;
                     }
                 } else {
-                    unset($this->data[$k]);
+                    $matched_usb_name = $this->applyUsbNetworkCard($val);
+                    if ($matched_usb_name === null) {
+                        unset($this->data[$k]);
+                    }
                 }
+            } else {
+                $matched_usb_name = $this->applyUsbNetworkCard($val);
             }
 
             //network ports
@@ -286,14 +280,21 @@ class NetworkCard extends Device
                 $this->ports += $ports;
             }
 
-            //check for mac unicity among cards
+            if (!isset($this->data[$k])) {
+                continue;
+            }
+
+            // Check MAC uniqueness among imported network cards.
             if (property_exists($val, 'mac')) {
                 if (in_array($val->mac, $this->cards_macs)) {
                     unset($this->data[$k]);
                     continue;
-                } else {
-                    $this->cards_macs[] = $val->mac;
                 }
+                $this->cards_macs[] = $val->mac;
+            }
+
+            if ($matched_usb_name !== null) {
+                $this->ignored['usbdevices'][$matched_usb_name] = $matched_usb_name;
             }
         }
         return $this->data;
@@ -303,6 +304,39 @@ class NetworkCard extends Device
     {
         $this->conf = $conf;
         return $conf->component_networkcard == 1 && parent::checkConf($conf);
+    }
+
+    private function applyUsbNetworkCard(stdClass $val): ?string
+    {
+        if (!isset($this->extra_data['usbdevices'])) {
+            return null;
+        }
+
+        $usbdevices = is_array($this->extra_data['usbdevices'])
+            ? $this->extra_data['usbdevices']
+            : [$this->extra_data['usbdevices']];
+        foreach ($usbdevices as $usbdevice) {
+            /** @var stdClass $usbdevice */
+            if (
+                property_exists($usbdevice, 'name') && property_exists($val, 'model') && $val->model === $usbdevice->name
+                && property_exists($usbdevice, 'manufacturer') && property_exists($val, 'manufacturer') && $val->manufacturer === $usbdevice->manufacturer
+            ) {
+                $this->applyUsbInfoFromDevice($val, $usbdevice);
+                if (empty($val->designation)) {
+                    $val->designation = $usbdevice->name ?: $val->description;
+                }
+                $val->devicenetworkcardmodels_id = $val->designation;
+
+                if (property_exists($val, 'mac')) {
+                    $val->mac = strtolower($val->mac);
+                    $val->mac_default = $val->mac;
+                }
+
+                return (string) $usbdevice->name;
+            }
+        }
+
+        return null;
     }
 
     /**
