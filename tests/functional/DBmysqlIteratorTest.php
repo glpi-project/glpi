@@ -38,10 +38,13 @@ use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryParam;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\Result;
+use Glpi\DBAL\Statement;
 use Glpi\Exception\Database\StatementException;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\LogLevel;
 
 class DBmysqlIteratorTest extends DbTestCase
 {
@@ -59,12 +62,40 @@ class DBmysqlIteratorTest extends DbTestCase
 
         $this->expectExceptionObject(
             new \RuntimeException(
-                "MySQL prepare error: Table '{$DB->dbdefault}.fakeTable' doesn't exist (1146) in SQL query \"SELECT * FROM `fakeTable`\"."
+                "MySQL prepare error: Table '{$DB->dbdefault}.fakeTable' doesn't exist (1146) in SQL query \"SELECT * FROM `fakeTable`\".",
+                1146
             )
         );
         $DB->request(['FROM' => 'fakeTable']);
     }
 
+
+    public function testFetchFields(): void
+    {
+        global $DB;
+
+        $iterator = $DB->request(['SELECT' => ['id', 'name AS config_name'], 'FROM' => 'glpi_configs', 'LIMIT' => 1]);
+        $this->assertEquals(
+            [(object) ['name' => 'id', 'table' => ''], (object) ['name' => 'config_name', 'table' => '']],
+            $iterator->fetchFields()
+        );
+    }
+
+    public function testBuildWithoutDatabase(): void
+    {
+        global $DB;
+
+        $db = $DB;
+        $DB = null;
+        try {
+            $it = new \DBmysqlIterator(null);
+            $it->buildQuery(['FROM' => 'glpi_configs', 'WHERE' => ['context' => 'core'], 'LIMIT' => 5]);
+        } finally {
+            $DB = $db;
+        }
+        $this->assertSame('SELECT * FROM `glpi_configs` WHERE `context` = ? LIMIT 5', $it->getSql());
+        $this->assertSame(['core'], $it->getValues());
+    }
 
     public function testOnlyTable(): void
     {
@@ -1718,8 +1749,10 @@ class DBmysqlIteratorTest extends DbTestCase
         }
         $this->assertFalse($iterator->valid());
 
+        // Rewinding after iteration executes the query again (deprecated).
         $iterator->rewind();
         $this->assertTrue($iterator->valid());
+        $this->hasPhpLogRecordThatContains('Moving backward in a query result is deprecated', LogLevel::INFO);
     }
 
     public function testIteratorRewind()
@@ -1739,8 +1772,10 @@ class DBmysqlIteratorTest extends DbTestCase
         }
         $this->assertNull($iterator->key());
 
+        // Rewinding after iteration executes the query again (deprecated).
         $iterator->rewind();
         $this->assertEquals(0, $iterator->key());
+        $this->hasPhpLogRecordThatContains('Moving backward in a query result is deprecated', LogLevel::INFO);
     }
 
     public function testIteratorSeek()
@@ -1757,14 +1792,60 @@ class DBmysqlIteratorTest extends DbTestCase
         $iterator->seek(2);
         $this->assertEquals(['id' => 6, 'name' => 'acain'], $iterator->current());
 
+        // Moving backward executes the query again (deprecated).
         $iterator->seek(0);
         $this->assertEquals(['id' => 2, 'name' => 'jdoe'], $iterator->current());
+        $this->hasPhpLogRecordThatContains('Moving backward in a query result is deprecated', LogLevel::INFO);
 
         $iterator->seek(1);
         $this->assertEquals(['id' => 5, 'name' => 'psmith'], $iterator->current());
 
         $this->expectException(\OutOfBoundsException::class);
         $iterator->seek(3);
+    }
+
+    public function testReadIteratorsDoNotKeepPreparedStatementsOpen(): void
+    {
+        global $DB;
+
+        // Statements opened by the current session (`Prepared_stmt_count` is server wide, and other processes
+        // may use the same server). The counting query itself is counted as open, which does not change the differences.
+        // MySQL counts statements it prepares again internally (e.g. when a parameter type changes) as prepared ones.
+        $count_prepared_statements = static function () use ($DB): int {
+            $status = $DB->getConnection()->fetchAllKeyValue(
+                "SHOW SESSION STATUS WHERE `Variable_name` IN ('Com_stmt_prepare', 'Com_stmt_reprepare', 'Com_stmt_close')"
+            );
+            return (int) $status['Com_stmt_prepare'] - (int) $status['Com_stmt_reprepare'] - (int) $status['Com_stmt_close'];
+        };
+        $request = fn(): \DBmysqlIterator => $DB->request([
+            'SELECT' => ['name'],
+            'FROM'   => $this->getUsersFakeTable(),
+        ]);
+
+        $initial_count = $count_prepared_statements();
+
+        // Iterators that are fully read do not keep their statement open, even if they are kept.
+        $iterators = [];
+        for ($i = 0; $i < 3; $i++) {
+            $iterator = $request();
+            foreach ($iterator as $row) {
+                // Read every row.
+            }
+            $iterators[] = $iterator;
+        }
+        $this->assertSame($initial_count, $count_prepared_statements());
+
+        // Empty results do not keep their statement open.
+        $iterators[] = $DB->request(['FROM' => 'glpi_configs', 'WHERE' => ['id' => -1]]);
+        $this->assertSame($initial_count, $count_prepared_statements());
+
+        // An iterator that is not fully read keeps its statement open, until its last row is read.
+        $iterator = $request();
+        $this->assertSame($initial_count + 1, $count_prepared_statements());
+        foreach ($iterator as $row) {
+            // Read every row.
+        }
+        $this->assertSame($initial_count, $count_prepared_statements());
     }
 
     /**
@@ -1918,21 +1999,25 @@ class DBmysqlIteratorTest extends DbTestCase
     #[DataProvider('resultProvider')]
     public function testAutoUnsanitize(array $db_data, array $result): void
     {
-        //PHPUnit cannot mock native functions.
-        $mysqli_result = $this->createMock(\mysqli_result::class);
-        $mysqli_result->method('fetch_assoc')->willReturn($db_data);
-        $mysqli_result->method('data_seek')->willReturn(true);
-        $mysqli_stmt = $this->createMock(\mysqli_stmt::class);
-        $mysqli_stmt->method('execute')->willReturn(true);
-
         $db = $this->getMockBuilder(\DBMysql::class)
-            ->onlyMethods(['connect', 'doQuery', 'numrows', 'prepare', 'executeStatement', 'getStatementResult'])
+            ->onlyMethods(['connect', 'getConnection', 'prepare', 'executeStatement'])
             ->getMock();
-        $db->method('doQuery')->willReturn($mysqli_result);
-        $db->method('numrows')->willReturn(1);
-        $db->method('prepare')->willReturn($mysqli_stmt);
-        $db->method('executeStatement')->willReturnCallback(static function (): void {});
-        $db->method('getStatementResult')->willReturn($mysqli_result);
+        // Connection is only used to build the query
+        $db->method('getConnection')->willReturn($this->getDbConnection());
+        $db->method('prepare')->willReturnCallback(
+            fn(string $query) => new Statement($db, $this->createStub(\Doctrine\DBAL\Statement::class), $query)
+        );
+        $db->method('executeStatement')->willReturnCallback(
+            static function (Statement $stmt) use ($db_data): void {
+                $stmt->setExecutionState(
+                    new Result(
+                        [array_values($db_data)],
+                        array_map(static fn(string $name) => ['name' => $name, 'table' => 'glpi_mocks'], array_keys($db_data))
+                    ),
+                    1
+                );
+            }
+        );
 
         // Check result with active unsanitization
         $db->setMustUnsanitizeData(true);

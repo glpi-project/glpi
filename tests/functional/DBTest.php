@@ -34,14 +34,26 @@
 
 namespace tests\units;
 
+use Doctrine\DBAL\Configuration;
+use Doctrine\DBAL\Driver;
+use Doctrine\DBAL\Driver\AbstractException;
+use Doctrine\DBAL\Driver\Connection as DriverConnection;
+use Doctrine\DBAL\Driver\Middleware;
+use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
+use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
+use Doctrine\DBAL\Driver\Result as DriverResult;
+use Doctrine\DBAL\Driver\Statement as DriverStatement;
+use Doctrine\DBAL\DriverManager;
+use Glpi\DBAL\Doctrine\ConnectionParamsFactory;
 use Glpi\DBAL\Parts\Select;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryParam;
 use Glpi\DBAL\QuerySubQuery;
+use Glpi\DBAL\Result;
 use Glpi\Debug\Profile;
+use Glpi\Exception\Database\QueryException;
 use Glpi\Exception\Database\StatementException;
 use Glpi\Tests\GLPITestCase;
-use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
 
@@ -66,21 +78,16 @@ class DBTest extends GLPITestCase
             public $dbsslca = null;
             public $dbsslcapath = null;
             public $dbsslcacipher = null;
-
-            public function getConnectError(): ?string
-            {
-                return $this->dbh->connect_error;
-            }
         };
 
         if (!$instance->connected) {
             // SSL is not available (server without SSL support, Unix socket, ...):
             // the connection must fail rather than fall back to plaintext.
-            $this->assertNotEmpty($instance->getConnectError());
+            $this->assertNotEmpty($instance->error());
             return;
         }
 
-        $cipher = $instance->doQuery("SHOW SESSION STATUS LIKE 'Ssl_cipher'")->fetch_row()[1];
+        $cipher = $instance->doQuery("SHOW SESSION STATUS LIKE 'Ssl_cipher'")->fetchRow()[1];
         $this->assertNotEmpty($cipher, 'The connection is not encrypted.');
     }
 
@@ -581,7 +588,7 @@ class DBTest extends GLPITestCase
 
     /**
      * A BasePart that produces a result set (a SELECT) must make doQuery()
-     * return the corresponding mysqli_result, with its parameters bound.
+     * return the corresponding result, with its parameters bound.
      */
     public function testDoQueryWithBasePartReturningResult()
     {
@@ -592,8 +599,8 @@ class DBTest extends GLPITestCase
             ->setParams([42]);
 
         $result = $db->doQuery($select);
-        $this->assertInstanceOf(\mysqli_result::class, $result);
-        $this->assertSame('42', $result->fetch_assoc()['value']);
+        $this->assertInstanceOf(Result::class, $result);
+        $this->assertSame('42', $result->fetchAssoc()['value']);
     }
 
     public function testListTables()
@@ -1144,13 +1151,6 @@ SQL,
                 'expected' => null,
             ];
 
-            // Fetch failed => false.
-            yield [
-                'method'   => $method,
-                'row'      => false,
-                'expected' => false,
-            ];
-
             // Data produced by GLPI <= 10.0 XSS cleaning process.
             yield [
                 'method'   => $method,
@@ -1198,26 +1198,28 @@ SQL,
         }
     }
 
-    #[AllowMockObjectsWithoutExpectations]
     #[DataProvider('fetchResultProvider')]
-    public function testDecodeFetchResult(string $method, mixed $row, mixed $expected)
+    public function testDecodeFetchResult(string $method, ?array $row, ?array $expected)
     {
-        if ($method === 'fetchObject') {
-            $row = is_array($row) ? (object) $row : $row;
-            $expected = is_array($expected) ? (object) $expected : $expected;
-        }
-
-        $mysqli_result = $this->createMock(\mysqli_result::class);
-        $mysqli_method = strtolower(preg_replace('/[A-Z]/', '_$0', $method)); // e.g. fetchArray -> fetch_array
-        $mysqli_result->method($mysqli_method)->willReturn($row);
+        $build_result = static fn() => new Result(
+            $row === null ? [] : [array_values($row)],
+            array_map(static fn(string $name) => ['name' => $name, 'table' => 'glpi_mocks'], array_keys($row ?? []))
+        );
+        $format = static fn(?array $values) => match (true) {
+            $values === null          => null,
+            $method === 'fetchArray'  => array_values($values) + $values,
+            $method === 'fetchRow'    => array_values($values),
+            $method === 'fetchObject' => (object) $values,
+            default                   => $values,
+        };
 
         $instance = new \DB();
 
         $instance->setMustUnsanitizeData(true);
-        $this->assertEquals($expected, $instance->{$method}($mysqli_result));
+        $this->assertEquals($format($expected), $instance->{$method}($build_result()));
 
         $instance->setMustUnsanitizeData(false);
-        $this->assertEquals($row, $instance->{$method}($mysqli_result));
+        $this->assertEquals($format($row), $instance->{$method}($build_result()));
     }
 
     public static function dataDrop()
@@ -1269,5 +1271,175 @@ SQL,
         $this->expectException(StatementException::class);
         $this->expectExceptionMessage('Number of placeholders (1) in SQL statement does not match number of values (2).');
         $instance->executeStatement($stmt, [1, 2]);
+    }
+
+    public function testExecuteStatementIgnoresQuotedQuestionMarks(): void
+    {
+        $instance = new \DB();
+        $stmt = $instance->prepare(
+            "SELECT ? AS `a?`, 'x?y' AS `b`, 'it''s?' AS `c`, 'back\\'slash?' AS `d`, \"double?\" AS `e`, ? AS `f`"
+        );
+        $instance->executeStatement($stmt, ['first', 'last']);
+
+        $this->assertSame(
+            ['a?' => 'first', 'b' => 'x?y', 'c' => "it's?", 'd' => "back'slash?", 'e' => 'double?', 'f' => 'last'],
+            $stmt->getResult()?->fetchAssoc()
+        );
+    }
+
+    public function testCloseMarksConnectionAsClosed(): void
+    {
+        $instance = new \DB();
+        $this->assertTrue($instance->connected);
+
+        $this->assertTrue($instance->close());
+        $this->assertFalse($instance->connected);
+
+        // Error accessors must not reopen the connection.
+        $this->assertSame(0, $instance->errno());
+        $this->assertSame('', $instance->error());
+        $this->assertFalse($instance->close());
+    }
+
+    public static function failingQueryProvider(): iterable
+    {
+        yield 'prepare error' => [
+            static fn(\DBmysql $db) => $db->doQuery('SELECT * FROM `glpi_not_a_table`'),
+            1146,
+        ];
+        yield 'execution error' => [
+            static fn(\DBmysql $db) => $db->doQuery('SELECT 1 FROM DUAL WHERE 1 = (SELECT 1 UNION SELECT 2)'),
+            1242,
+        ];
+        yield 'execution error with parameters' => [
+            static fn(\DBmysql $db) => $db->insert('glpi_configs', ['id' => 1, 'context' => 'core', 'name' => 'test']),
+            1062,
+        ];
+        yield 'execution error with iterator' => [
+            static fn(\DBmysql $db) => $db->request([
+                'SELECT' => new QueryExpression('(SELECT 1 UNION SELECT 2)'),
+                'FROM'   => 'glpi_configs',
+            ]),
+            1242,
+        ];
+    }
+
+    #[DataProvider('failingQueryProvider')]
+    public function testErrorAccessorsReportLastQueryError(callable $query, int $errno): void
+    {
+        $instance = new \DB();
+
+        try {
+            $query($instance);
+            $this->fail('Query should have failed.');
+        } catch (QueryException|StatementException) {
+            // expected
+        }
+        $this->assertSame($errno, $instance->errno());
+        $this->assertNotSame('', $instance->error());
+
+        // A successful query resets the error.
+        $instance->doQuery('SELECT 1');
+        $this->assertSame(0, $instance->errno());
+        $this->assertSame('', $instance->error());
+    }
+
+    public function testSetTimezoneFailureIsReported(): void
+    {
+        // Simulates a server without timezone tables.
+        $failing_timezone = new class implements Middleware {
+            public function wrap(Driver $driver): Driver
+            {
+                return new class ($driver) extends AbstractDriverMiddleware {
+                    public function connect(array $params): DriverConnection
+                    {
+                        return new class (parent::connect($params)) extends AbstractConnectionMiddleware {
+                            public function exec(string $sql): int|string
+                            {
+                                if (str_starts_with($sql, 'SET SESSION time_zone')) {
+                                    throw new class ("Unknown or incorrect time zone: 'Europe/Paris'", 'HY000', 1298) extends AbstractException {};
+                                }
+                                return parent::exec($sql);
+                            }
+                        };
+                    }
+                };
+            }
+        };
+        $connection = DriverManager::getConnection(
+            ConnectionParamsFactory::fromConfigClass(\DB::class),
+            (new Configuration())->setMiddlewares([$failing_timezone])
+        );
+        $instance = new class (null, $connection) extends \DBmysql {
+            public $use_timezones = true;
+        };
+
+        $php_timezone = date_default_timezone_get();
+        try {
+            $instance->setTimezone('Europe/Paris');
+        } finally {
+            date_default_timezone_set($php_timezone);
+        }
+
+        // Connection remains usable, the failure is reported.
+        $this->assertSame(1, $instance->getConnection()->fetchOne('SELECT 1'));
+        $this->hasPhpLogRecordThatContains(
+            "Unable to set the database session timezone: Unknown or incorrect time zone: 'Europe/Paris'",
+            LogLevel::WARNING
+        );
+    }
+
+    public function testDoQueryUsesTextProtocolForStatementsThatCannotBePrepared(): void
+    {
+        // MariaDB prepares almost every statement, the error returned by MySQL for
+        // statements like `SHOW COUNT(*) WARNINGS` is simulated by a driver middleware.
+        $unpreparable = new class implements Middleware {
+            public function wrap(Driver $driver): Driver
+            {
+                return new class ($driver) extends AbstractDriverMiddleware {
+                    public function connect(array $params): DriverConnection
+                    {
+                        return new class (parent::connect($params)) extends AbstractConnectionMiddleware {
+                            public function prepare(string $sql): DriverStatement
+                            {
+                                $this->checkPreparable($sql);
+                                return parent::prepare($sql);
+                            }
+
+                            public function query(string $sql): DriverResult
+                            {
+                                // The `mysqli` driver prepares queries executed without parameters too.
+                                $this->checkPreparable($sql);
+                                return parent::query($sql);
+                            }
+
+                            private function checkPreparable(string $sql): void
+                            {
+                                if (str_starts_with($sql, 'SHOW')) {
+                                    throw new class ('This command is not supported in the prepared statement protocol yet', 'HY000', 1295) extends AbstractException {};
+                                }
+                            }
+                        };
+                    }
+                };
+            }
+        };
+        $connection = DriverManager::getConnection(
+            ConnectionParamsFactory::fromConfigClass(\DB::class),
+            (new Configuration())->setMiddlewares([$unpreparable])
+        );
+        $instance = new class (null, $connection) extends \DBmysql {};
+
+        $result = $instance->doQuery("SHOW VARIABLES LIKE 'version'");
+        $this->assertInstanceOf(Result::class, $result);
+        $this->assertSame(1, $result->numRows());
+        $this->assertSame(['Variable_name', 'Value'], array_column($result->getColumns(), 'name'));
+        $this->assertSame('version', $result->fetchAssoc()['Variable_name'] ?? null);
+
+        $this->assertTrue($instance->doQuery('SET @glpi_test = 1'));
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessageMatches('/^MySQL query error: .* \\(1064\\) in SQL query "SHOW NOTHING"\\.$/');
+        $instance->doQuery('SHOW NOTHING');
     }
 }
