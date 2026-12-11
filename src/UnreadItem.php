@@ -427,4 +427,28 @@ class UnreadItem extends CommonDBChild
 
         $DB->update(self::getTable(), ['is_read' => 1], ['id' => $ids]);
     }
+
+    /**
+     * Keys ("itemtype_id" as in the timeline) of the parent items not read yet by the current user
+     * @return string[]
+     */
+    public static function getUnreadKeysForParent(CommonDBTM $parent): array
+    {
+        global $DB;
+
+        $criteria = self::getVisibleCriteria();
+        $criteria['SELECT'] = [self::getTableField('itemtype'), self::getTableField('items_id')];
+        $criteria['WHERE'] += [
+            self::getTableField('itemtype_parent') => $parent::class,
+            self::getTableField('items_id_parent') => $parent->getID(),
+            self::getTableField('is_read')         => 0,
+        ];
+
+        $keys = [];
+        foreach ($DB->request($criteria) as $row) {
+            $keys[] = $row['itemtype'] . '_' . $row['items_id'];
+        }
+
+        return $keys;
+    }
 }
