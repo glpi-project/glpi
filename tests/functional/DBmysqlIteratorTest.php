@@ -1804,6 +1804,43 @@ class DBmysqlIteratorTest extends DbTestCase
         $iterator->seek(3);
     }
 
+    public function testReadIteratorsDoNotKeepPreparedStatementsOpen(): void
+    {
+        global $DB;
+
+        $count_prepared_statements = static fn(): int => (int) $DB->getConnection()
+            ->fetchAssociative("SHOW GLOBAL STATUS LIKE 'Prepared_stmt_count'")['Value'];
+        $request = fn(): \DBmysqlIterator => $DB->request([
+            'SELECT' => ['name'],
+            'FROM'   => $this->getUsersFakeTable(),
+        ]);
+
+        $initial_count = $count_prepared_statements();
+
+        // Iterators that are fully read do not keep their statement open, even if they are kept.
+        $iterators = [];
+        for ($i = 0; $i < 3; $i++) {
+            $iterator = $request();
+            foreach ($iterator as $row) {
+                // Read every row.
+            }
+            $iterators[] = $iterator;
+        }
+        $this->assertSame($initial_count, $count_prepared_statements());
+
+        // Empty results do not keep their statement open.
+        $iterators[] = $DB->request(['FROM' => 'glpi_configs', 'WHERE' => ['id' => -1]]);
+        $this->assertSame($initial_count, $count_prepared_statements());
+
+        // An iterator that is not fully read keeps its statement open, until its last row is read.
+        $iterator = $request();
+        $this->assertSame($initial_count + 1, $count_prepared_statements());
+        foreach ($iterator as $row) {
+            // Read every row.
+        }
+        $this->assertSame($initial_count, $count_prepared_statements());
+    }
+
     /**
      * Returns a fake users table that can be used to test iterator.
      *
