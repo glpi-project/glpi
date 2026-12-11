@@ -32,24 +32,24 @@
 
 {% macro misc_right(plugin) %}
     <span class="misc-right">
-        <span class="license">
-            {% if plugin['license'] is not empty %}
+        {% if plugin['license'] is not empty %}
+            <span class="license">
                 <i class="ti ti-license" aria-hidden="true"></i>
                 {{ plugin['license']|html_to_text }}
-            {% endif %}
-        </span>
-        <span class="authors">
-            {% if plugin['authors'] is not empty %}
+            </span>
+        {% endif %}
+        {% if plugin['authors'] is not empty %}
+            <span class="authors">
                 <i class="ti ti-users" aria-hidden="true"></i>
                 {{ plugin['authors']|join(', ')|html_to_text }}
-            {% endif %}
-        </span>
-        <span class="version">
-            {% if plugin['version'] is not empty %}
+            </span>
+        {% endif %}
+        {% if plugin['version'] is not empty %}
+            <span class="version">
                 <i class="ti ti-git-branch" aria-hidden="true"></i>
                 {{ plugin['version']|html_to_text }}
-            {% endif %}
-        </span>
+            </span>
+        {% endif %}
     </span>
 {% endmacro %}
 
