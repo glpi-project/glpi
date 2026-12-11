@@ -106,7 +106,7 @@ class APIRestTest extends TestCase
 
         // Empty log file
         $file_updated = file_put_contents($this->getLogFilePath(), "");
-        $this->assertNotSame(false, $file_updated);
+        $this->assertNotFalse($file_updated);
 
         $this->http_client = HttpClient::create();
         $this->base_uri    = trim(GLPI_URI, '/') . '/api.php/v1/';

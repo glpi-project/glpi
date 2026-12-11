@@ -846,7 +846,7 @@ class CustomFieldDefinitionTest extends DbTestCase
 
         $this->assertCount(1, $data['data']['rows']);
         $row = reset($data['data']['rows']);
-        $this->assertEquals(12.75, $row['raw']['ITEM_' . $asset_classname . '_' . $number_opt]);
+        $this->assertEqualsWithDelta(12.75, $row['raw']['ITEM_' . $asset_classname . '_' . $number_opt], PHP_FLOAT_EPSILON);
         $this->assertStringContainsString('12.75', $row[$asset_classname . '_' . $number_opt]['displayname']);
 
         // Search criteria on the decimal field itself

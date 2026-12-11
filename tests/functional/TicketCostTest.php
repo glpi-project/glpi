@@ -89,7 +89,7 @@ class TicketCostTest extends DbTestCase
     public function testAddCost()
     {
         $computer = $this->getNewComputer();
-        $this->assertSame(0., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(0., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
         $ticket = $this->getNewTicket();
         $this->getNewItemTicket(
             [
@@ -99,7 +99,7 @@ class TicketCostTest extends DbTestCase
             ]
         );
         $computer->getFromDB($computer->getID());
-        $this->assertSame(0., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(0., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
         $this->getNewTicketCost(
             [
                 'tickets_id' => $ticket->getID(),
@@ -107,7 +107,7 @@ class TicketCostTest extends DbTestCase
             ]
         );
         $computer->getFromDB($computer->getID());
-        $this->assertSame(10., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(10., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
         $this->getNewTicketCost(
             [
                 'tickets_id' => $ticket->getID(),
@@ -116,13 +116,13 @@ class TicketCostTest extends DbTestCase
             ]
         );
         $computer->getFromDB($computer->getID());
-        $this->assertSame(100., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(100., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
     }
 
     public function testRemoveCost()
     {
         $computer = $this->getNewComputer();
-        $this->assertSame(0., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(0., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
         $ticket = $this->getNewTicket();
         $this->getNewItemTicket(
             [
@@ -139,16 +139,16 @@ class TicketCostTest extends DbTestCase
             ]
         );
         $computer->getFromDB($computer->getID());
-        $this->assertSame(90., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(90., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
         $ticketcost->delete(['id' => $ticketcost->getID()], true);
         $computer->getFromDB($computer->getID());
-        $this->assertSame(0., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(0., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
     }
 
     public function testAddItem()
     {
         $computer = $this->getNewComputer();
-        $this->assertSame(0., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(0., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
         $ticket = $this->getNewTicket();
         $this->getNewTicketCost(
             [
@@ -172,13 +172,13 @@ class TicketCostTest extends DbTestCase
             ]
         );
         $computer->getFromDB($computer->getID());
-        $this->assertSame(1100., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(1100., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
     }
 
     public function testItemInMultipleTicket()
     {
         $computer = $this->getNewComputer();
-        $this->assertSame(0., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(0., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
 
         $ticket = $this->getNewTicket();
         $this->getNewItemTicket(
@@ -189,7 +189,7 @@ class TicketCostTest extends DbTestCase
             ]
         );
         $computer->getFromDB($computer->getID());
-        $this->assertSame(0., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(0., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
 
         $this->getNewTicketCost(
             [
@@ -198,7 +198,7 @@ class TicketCostTest extends DbTestCase
             ]
         );
         $computer->getFromDB($computer->getID());
-        $this->assertSame(10., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(10., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
 
         $ticket2 = $this->getNewTicket();
         $this->getNewItemTicket(
@@ -216,7 +216,7 @@ class TicketCostTest extends DbTestCase
             ]
         );
         $computer->getFromDB($computer->getID());
-        $this->assertSame(100., floatval($computer->fields['ticket_tco']));
+        $this->assertEqualsWithDelta(100., floatval($computer->fields['ticket_tco']), PHP_FLOAT_EPSILON);
     }
 
     public function testAddItemWithoutTcoField(): void

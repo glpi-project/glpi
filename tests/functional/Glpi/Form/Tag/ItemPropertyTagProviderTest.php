@@ -143,13 +143,13 @@ final class ItemPropertyTagProviderTest extends DbTestCase
 
         // Test a well known scalar property.
         $name_option_id = $this->getSearchOptionId($item_type, 'name');
-        $this->assertNotNull($this->findTagByValue($tags, "$question_id:$name_option_id"));
+        $this->assertInstanceOf(Tag::class, $this->findTagByValue($tags, "$question_id:$name_option_id"));
 
         // Check email tag for User itemtype
         if (is_a($item_type, User::class, true)) {
             $emails_tag = $this->findTagByValue($tags, $question_id . ':' . ItemPropertyTagProvider::USER_EMAILS_PSEUDO_ID);
 
-            $this->assertNotNull($emails_tag);
+            $this->assertInstanceOf(Tag::class, $emails_tag);
             $this->assertEquals(
                 sprintf('Answer: %s › %s', 'Q1', 'Email addresses'),
                 $emails_tag->label,
