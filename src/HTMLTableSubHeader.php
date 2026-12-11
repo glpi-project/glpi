@@ -44,10 +44,8 @@ class HTMLTableSubHeader extends HTMLTableHeader implements HTMLCompositeTableIn
     public int $numberOfSubHeaders;
 
     /**
-     * @param HTMLTableSuperHeader $header
      * @param string               $name
      * @param string               $content
-     * @param ?HTMLTableHeader     $father
      **/
     public function __construct(
         HTMLTableSuperHeader $header,

@@ -66,10 +66,7 @@ class Types
     }
 
     /**
-     * @param string $schema_name
      * @param array<string, mixed> $schema
-     * @param string $api_version
-     * @return ObjectType
      */
     private static function convertRESTSchemaToGraphQLSchema(string $schema_name, array $schema, string $api_version): ObjectType
     {
@@ -89,9 +86,6 @@ class Types
 
     /**
      * @param array<string, mixed> $property
-     * @param string|null $name
-     * @param string $prefix
-     * @param string $api_version
      * @return array{type: Type|ListOfType|ObjectType|callable}|null
      */
     private static function convertRESTPropertyToGraphQLType(array $property, ?string $name, string $prefix, string $api_version)

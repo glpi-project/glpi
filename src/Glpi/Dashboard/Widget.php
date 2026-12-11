@@ -92,8 +92,6 @@ class Widget
 
     /**
      * Get toolbox options for ECharts, with colors adapted to the widget palette.
-     * @param string $fg_color
-     * @param string $bg_color
      * @param bool   $csv_export Add a CSV export button, its onclick callback must be set on the client side
      * @return array<string, mixed>
      */
@@ -159,7 +157,6 @@ class Widget
 
     /**
      * Get legend options for ECharts: a single line, paginated when it doesn't fit in the card.
-     * @param string $fg_color
      * @return array<string, mixed>
      */
     private static function getEChartsLegendOptions(string $fg_color): array
@@ -579,7 +576,6 @@ HTML;
 
     /**
      * @param MultipleNumberWidgetParams $params
-     * @return string
      */
     public static function summaryNumber(array $params = []): string
     {
@@ -2121,7 +2117,6 @@ HTML;
 
     /**
      * @param ArticleListWidgetParams $params
-     * @return string
      * @throws PcreException
      */
     public static function articleList(array $params): string
@@ -2273,8 +2268,6 @@ JAVASCRIPT;
     }
 
     /**
-     * @param string $palette_name
-     * @param int $nb_series
      * @return string[] array of hex color strings
      */
     public static function getPalette(string $palette_name, int $nb_series = 0): array
@@ -2286,7 +2279,6 @@ JAVASCRIPT;
 
     /**
      * Get a non-gradient palette based on the number of series
-     * @param int $nb_series
      *
      * @return string[] array of hex color strings
      */

@@ -474,9 +474,6 @@ class Blacklist extends CommonDropdown
     }
 
     /**
-     * @param int $type
-     * @param string $value
-     *
      * @return string
      */
     public function process(int $type, string $value)

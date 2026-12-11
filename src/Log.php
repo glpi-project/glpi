@@ -1466,8 +1466,6 @@ class Log extends CommonDBTM
 
     /**
      * @param array $var
-     *
-     * @return void
      */
     public static function queue($var): void
     {

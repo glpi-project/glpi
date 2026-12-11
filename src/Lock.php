@@ -1179,8 +1179,6 @@ TWIG, $twig_params);
      * into `components/datatable.html.twig` of the locks table.
      *
      * @param string $name Input name, e.g. `Item_Disk[42]`
-     *
-     * @return string
      */
     private static function getUnlockCheckbox(string $name): string
     {
@@ -1370,10 +1368,8 @@ TWIG, $twig_params);
     }
 
     /**
-     * @param array $actions
      * @param class-string<CommonDBTM> $itemtype
      * @param bool $is_deleted
-     * @param ?CommonDBTM $checkitem
      * @return void
      */
     public static function getMassiveActionsForItemtype(
@@ -1401,8 +1397,6 @@ TWIG, $twig_params);
     }
 
     /**
-     * @param MassiveAction $ma
-     *
      * @return bool
      */
     public static function showMassiveActionsSubForm(MassiveAction $ma)
@@ -1458,10 +1452,6 @@ TWIG, $twig_params);
     }
 
     /**
-     * @param MassiveAction $ma
-     * @param CommonDBTM $baseitem
-     * @param array $ids
-     *
      * @return void
      */
     public static function processMassiveActionsForOneItemtype(

@@ -125,7 +125,6 @@ class ProfileRight extends CommonDBChild
 
     /**
      * @param int $profiles_id
-     * @param array $rights
      *
      * @return array
      */
@@ -271,7 +270,6 @@ class ProfileRight extends CommonDBChild
      * Update the rights of a profile
      *
      * @param int $profiles_id
-     * @param array $rights
      *
      * @return void
      */
@@ -396,9 +394,6 @@ class ProfileRight extends CommonDBChild
 
     /**
      * Update last rights update for given profile.
-     *
-     * @param int $profile_id
-     * @return void
      */
     private function updateProfileLastRightsUpdate(int $profile_id): void
     {
@@ -411,8 +406,6 @@ class ProfileRight extends CommonDBChild
     /**
      * @since 085
      *
-     * @param $field
-     * @param $values
      * @param $options   array
      **/
     public static function getSpecificValueToDisplay($field, $values, array $options = [])

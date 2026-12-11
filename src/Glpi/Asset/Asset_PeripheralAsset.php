@@ -74,11 +74,6 @@ final class Asset_PeripheralAsset extends CommonDBRelation
 
     /**
      * Count connections between an item and a peripheral.
-     *
-     * @param CommonDBTM $main_item
-     * @param CommonDBTM $peripheral_item
-     *
-     * @return bool
      */
     private static function isAlreadyConnected(CommonDBTM $main_item, CommonDBTM $peripheral_item): bool
     {
@@ -296,8 +291,6 @@ final class Asset_PeripheralAsset extends CommonDBRelation
      *
      * @param CommonDBTM $asset        CommonDBTM object
      * @param int        $withtemplate Template or basic item (default 0)
-     *
-     * @return void
      **/
     private static function showForAsset(CommonDBTM $asset, $withtemplate = 0): void
     {
@@ -433,13 +426,10 @@ final class Asset_PeripheralAsset extends CommonDBRelation
     }
 
     /**
-     *
      * Print the form for a peripheral
      *
      * @param CommonDBTM $peripheral         CommonDBTM object
      * @param int    $withtemplate Template or basic item (default 0)
-     *
-     * @return void
      **/
     private static function showForPeripheral(CommonDBTM $peripheral, $withtemplate = 0): void
     {
@@ -730,7 +720,6 @@ TWIG, $twig_params);
     }
 
     /**
-     * @param CommonDBTM $item
      * @param array      $entities
      *
      * @return bool
@@ -962,7 +951,6 @@ TWIG, $twig_params);
      *
      * @param CommonDBTM $asset Main asset.
      * @param string $itemtype  Itemtype of the peripherals to retrieve.
-     * @return iterable
      */
     private static function getPeripheralAssets(CommonDBTM $asset, string $itemtype): iterable
     {
@@ -1000,8 +988,6 @@ TWIG, $twig_params);
      *
      * @param CommonDBTM               $asset    Main asset.
      * @param class-string<CommonDBTM> $itemtype Itemtype of the peripherals to retrieve.
-     *
-     * @return DBmysqlIterator
      */
     private static function getUnavailablePeripherals(CommonDBTM $asset, string $itemtype): DBmysqlIterator
     {
@@ -1044,8 +1030,6 @@ TWIG, $twig_params);
      *
      * @param CommonDBTM               $peripheral Peripheral asset.
      * @param class-string<CommonDBTM> $itemtype   Itemtype of the main assets to retrieve.
-     *
-     * @return DBmysqlIterator
      */
     private static function getItemConnectionsForItemtype(CommonDBTM $peripheral, string $itemtype): DBmysqlIterator
     {

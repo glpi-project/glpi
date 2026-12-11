@@ -162,8 +162,6 @@ class Inventory
      *
      * @param mixed   $data   Inventory data, optional
      * @param int $format One of self::*_FORMAT
-     *
-     * @return bool
      */
     public function setData($data, $format = Request::JSON_MODE): bool
     {
@@ -235,7 +233,6 @@ class Inventory
     }
 
     /**
-     * @param string $query
      * @return $this
      */
     public function setRequestQuery(string $query): self
@@ -515,8 +512,6 @@ class Inventory
 
     /**
      * Get raw data
-     *
-     * @return object|null
      */
     public function getRawData(): ?object
     {
@@ -572,8 +567,6 @@ class Inventory
 
     /**
      * Check if errors has been thrown
-     *
-     * @return bool
      */
     public function inError(): bool
     {
@@ -1153,8 +1146,6 @@ class Inventory
 
     /**
      * Mark as discovery
-     *
-     * @param bool $disco
      *
      * @return $this
      */

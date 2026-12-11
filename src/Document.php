@@ -110,8 +110,6 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      * @since 0.85
      *
      * @param string|object $item An object or a string
-     *
-     * @return bool
      **/
     public static function canApplyOn($item): bool
     {
@@ -631,7 +629,6 @@ class Document extends CommonDBTM implements TreeBrowseInterface
     /**
      * Try to load the session from the API Token
      *
-     * @return void
      * @since 9.5
      */
     private static function loadAPISessionIfExist(): void
@@ -847,8 +844,6 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      *
      * @param string  $itemtype
      * @param int $items_id
-     *
-     * @return bool
      */
     private function canViewFileFromItem($itemtype, $items_id): bool
     {
@@ -1647,8 +1642,6 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      * @since 0.85
      *
      * @param string $string
-     *
-     * @return string
      **/
     public static function getImageTag($string): string
     {
@@ -1661,8 +1654,6 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      * @since 9.2.1
      *
      * @param string $file File name
-     *
-     * @return bool
      */
     public static function isImage($file): bool
     {
@@ -1699,12 +1690,6 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      * Get resized image path.
      *
      * @since 10.0.1
-     *
-     * @param string  $path
-     * @param int $width
-     * @param int $height
-     *
-     * @return string
      */
     public static function getResizedImagePath(string $path, int $width, int $height): string
     {
@@ -1823,8 +1808,6 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      *
      * @param int $entities_id    Entity of the document
      * @param string  $filename      Name of the searched file
-     *
-     * @return bool
      */
     public function getDuplicateOf(int $entities_id, string $filename): bool
     {
@@ -1843,8 +1826,6 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      * It checks if a file exists and is readable
      *
      * @param string $filename The name of the file to check.
-     *
-     * @return bool
      */
     public function checkAvailability(string $filename): bool
     {

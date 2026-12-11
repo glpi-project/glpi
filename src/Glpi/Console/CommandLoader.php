@@ -120,8 +120,6 @@ class CommandLoader implements CommandLoaderInterface
     /**
      * Indicates if plugin commands should be included.
      *
-     * @param bool $include_plugins
-     *
      * @return void
      */
     public function setIncludePlugins(bool $include_plugins)
@@ -287,8 +285,6 @@ class CommandLoader implements CommandLoaderInterface
 
     /**
      * Find all "tools" commands.
-     *
-     * @return void
      */
     private function findToolsCommands(): void
     {
@@ -364,8 +360,6 @@ class CommandLoader implements CommandLoaderInterface
     /**
      * Register a command on self.
      *
-     * @param Command $command
-     *
      * @return void
      */
     private function registerCommand(Command $command)
@@ -385,8 +379,6 @@ class CommandLoader implements CommandLoaderInterface
      * @param SplFileInfo $file      File to inspect
      * @param string      $basedir   Directory containing classes (eg GLPI_ROOT . '/inc')
      * @param array       $prefixes  Possible prefixes to add to classname (eg 'PluginExample', 'GlpiPlugin\Example')
-     *
-     * @return null|Command
      */
     private function getCommandFromFile(SplFileInfo $file, $basedir, array $prefixes = []): ?Command
     {

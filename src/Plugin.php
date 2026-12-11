@@ -645,7 +645,6 @@ class Plugin extends CommonDBTM
      * Load all lang files for a plugin
      *
      * @param string $plugin_key System name (Plugin directory)
-     * @return void
      */
     public static function loadAllLang(string $plugin_key): void
     {
@@ -658,9 +657,6 @@ class Plugin extends CommonDBTM
 
     /**
      * Return available langcode for a plugin
-     *
-     * @param string $plugin_key
-     * @return array
      */
     public static function getAvailableLanguages(string $plugin_key): array
     {
@@ -1969,10 +1965,6 @@ class Plugin extends CommonDBTM
 
     /**
      * Get plugin files version.
-     *
-     * @param string $key
-     *
-     * @return string|null
      */
     public static function getPluginFilesVersion(string $key): ?string
     {
@@ -1983,7 +1975,6 @@ class Plugin extends CommonDBTM
      * Returns plugin information from directory.
      *
      * @param string $directory
-     * @param bool $with_lang
      *
      * @return array
      */
@@ -2001,10 +1992,6 @@ class Plugin extends CommonDBTM
 
     /**
      * Returns plugin options.
-     *
-     * @param string $plugin_key
-     *
-     * @return array
      */
     public function getPluginOptions(string $plugin_key): array
     {
@@ -2032,8 +2019,6 @@ class Plugin extends CommonDBTM
     /**
      * Returns plugin option.
      *
-     * @param string $plugin_key
-     * @param string $option_key
      * @param mixed  $default_value
      *
      * @return array
@@ -2048,10 +2033,6 @@ class Plugin extends CommonDBTM
 
     /**
      * Load plugin setup file.
-     *
-     * @param string $plugin_key
-     *
-     * @return bool
      */
     private function loadPluginSetupFile(string $plugin_key): bool
     {
@@ -2142,8 +2123,6 @@ class Plugin extends CommonDBTM
 
     /**
      * Include the hook file for a plugin
-     *
-     * @param string $plugin_key
      *
      * @return void
      */
@@ -3296,10 +3275,6 @@ class Plugin extends CommonDBTM
 
     /**
      * Reset cache entries that may be indirectly altered by plugins.
-     *
-     * @param string $plugin_key
-     *
-     * @return bool
      */
     private function resetHookableCacheEntries(string $plugin_key): bool
     {

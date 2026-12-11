@@ -51,8 +51,6 @@ interface QueryElementInterface extends Stringable
     /**
      * SQL fragment.
      *
-     * @return string
-     *
      * @psalm-taint-escape sql
      */
     public function getValue(): string;

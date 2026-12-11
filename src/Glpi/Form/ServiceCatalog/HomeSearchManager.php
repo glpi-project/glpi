@@ -84,7 +84,6 @@ final class HomeSearchManager
 
     /**
      * @param LeafProviderInterface<covariant ServiceCatalogLeafInterface> $provider
-     * @return void
      */
     public function registerPluginProvider(
         LeafProviderInterface $provider

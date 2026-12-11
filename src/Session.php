@@ -981,8 +981,6 @@ class Session
      * A given language translation will be added to memory the first time
      * a translation is requested for this language (so note that the memory
      * usage is a bit delayed and won't be visible right after this method end).
-     *
-     * @return void
      */
     public static function loadAllCoreLocales(): void
     {
@@ -1023,8 +1021,6 @@ class Session
 
     /**
      * Return preffered language (from HTTP headers, fallback to default GLPI lang).
-     *
-     * @return string
      */
     public static function getPreferredLanguage(): string
     {
@@ -1096,8 +1092,6 @@ class Session
 
     /**
      * Detect inventory mode
-     *
-     * @return bool
      **/
     public static function isInventory(): bool
     {
@@ -1535,8 +1529,6 @@ class Session
      *
      * @param string  $module Module to check
      * @param int $right  Right to check
-     *
-     * @return bool
      **/
     public static function haveRight(string $module, int $right): bool
     {
@@ -1692,8 +1684,6 @@ class Session
      *
      * @param string  $msg          Message to delete
      * @param int $message_type Message type (INFO, WARNING, ERROR) (default INFO)
-     *
-     * @return void
      */
     public static function deleteMessageAfterRedirect(
         string $msg,
@@ -1779,10 +1769,7 @@ class Session
      *
      * @since 9.5.3
      *
-     * @param string $itemtype
      * @param array  $add_params more criteria to check validity of IDOR tokens
-     *
-     * @return string
      **/
     public static function getNewIDORToken(string $itemtype = "", array $add_params = []): string
     {
@@ -1815,8 +1802,6 @@ class Session
      * @since 9.5.3
      *
      * @param array $data $_POST data
-     *
-     * @return bool
      **/
     public static function validateIDOR(array $data = []): bool
     {
@@ -1966,8 +1951,6 @@ class Session
      *
      * @param int $user_id
      * @param-out bool $reauth_needed On true, it tells that soly a reauth is needed to perform action. On false, ignore it.
-     *
-     * @return bool
      */
     public static function canImpersonate($user_id, ?string &$message = null, null &$reauth_needed = null): bool
     {
@@ -2270,8 +2253,6 @@ class Session
      * Get recursive state of active entity selection.
      *
      * @since 9.5.5
-     *
-     * @return bool
      */
     public static function getIsActiveEntityRecursive(): bool
     {
@@ -2280,11 +2261,6 @@ class Session
 
     /**
      * Start session for a given user
-     *
-     * @param string    $token
-     * @param string    $token_type
-     * @param int|null  $entities_id
-     * @param bool|null $is_recursive
      *
      * @return User|false
      */
@@ -2318,8 +2294,6 @@ class Session
      *
      * @param int $entities_id  Entity to use
      * @param bool $is_recursive Whether to load entities recursively or not
-     *
-     * @return void
      */
     public static function loadEntity($entities_id, $is_recursive): void
     {
@@ -2398,8 +2372,6 @@ class Session
 
     /**
      * Helper function to get the date stored in $_SESSION['glpi_currenttime']
-     *
-     * @return null|string
      */
     public static function getCurrentDate(): ?string
     {
@@ -2424,8 +2396,6 @@ class Session
     /**
      * Reload the current profile from the database
      * Update the session variable accordingly
-     *
-     * @return void
      */
     public static function reloadCurrentProfile(): void
     {
@@ -2448,8 +2418,6 @@ class Session
 
     /**
      * Get a SessionInfo object with the current session information.
-     *
-     * @return ?SessionInfo
      */
     public static function getCurrentSessionInfo(): ?SessionInfo
     {
@@ -2515,8 +2483,6 @@ class Session
      * See native PHP 8.5 function locale_is_right_to_left
      *
      * @param string $locale
-     *
-     * @return bool
      */
     public static function isRTL($locale): bool
     {

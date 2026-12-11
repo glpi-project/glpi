@@ -53,9 +53,6 @@ final class CldrLanguage
 
     /**
      * Get the plural key corresponding to the given number.
-     *
-     * @param int $number
-     * @return string
      */
     final public function getPluralKey(int $number): string
     {

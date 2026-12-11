@@ -409,7 +409,6 @@ class Consumable extends CommonDBChild
      *
      * This is used when the alarm threshold is reached to know how many to order.
      * @param int $tID Consumable item ID
-     * @return int
      */
     public static function getStockTarget(int $tID): int
     {
@@ -432,7 +431,6 @@ class Consumable extends CommonDBChild
      * The lower threshold for the stock amount before an alarm is triggered
      *
      * @param int $tID Consumable item ID
-     * @return int
      */
     public static function getAlarmThreshold(int $tID): int
     {
@@ -556,8 +554,6 @@ class Consumable extends CommonDBChild
      * Display a consumable list for a given consumable item
      *
      * @param ConsumableItem $parent Parent consumable item
-     *
-     * @return void
      */
     public static function displayConsumableList(ConsumableItem $parent): void
     {
@@ -609,8 +605,6 @@ class Consumable extends CommonDBChild
     }
 
     /**
-     * @param User $user
-     *
      * @return void
      */
     public static function showForUser(User $user)
@@ -871,8 +865,6 @@ class Consumable extends CommonDBChild
     }
 
     /**
-     * @param ConsumableItem $item
-     *
      * @return int
      **/
     public static function countForConsumableItem(ConsumableItem $item)
@@ -881,8 +873,6 @@ class Consumable extends CommonDBChild
     }
 
     /**
-     * @param User $item
-     *
      * @return int
      **/
     public static function countForUser(User $item)

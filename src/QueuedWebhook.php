@@ -169,8 +169,6 @@ class QueuedWebhook extends CommonDBChild
      * Send webhook in queue
      *
      * @param int $ID Id
-     *
-     * @return bool
      */
     public static function sendById(int $ID): bool
     {
@@ -458,9 +456,6 @@ class QueuedWebhook extends CommonDBChild
 
     /**
      * @param int $value
-     * @param int|null $id
-     *
-     * @return string
      */
     public static function getStatusCodeBadge($value, ?int $id = null): string
     {

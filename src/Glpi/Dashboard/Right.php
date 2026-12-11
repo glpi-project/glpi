@@ -60,8 +60,6 @@ class Right extends CommonDBChild
     /**
      * Return rights for the provided dashboard
      *
-     * @param int $dashboards_id
-     *
      * @return DashboardRightFields[] the rights
      */
     public static function getForDashboard(int $dashboards_id = 0): array

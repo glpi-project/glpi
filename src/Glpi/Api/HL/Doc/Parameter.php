@@ -57,49 +57,31 @@ readonly class Parameter implements ArrayAccess
         protected bool $required = false
     ) {}
 
-    /**
-     * @return string
-     */
     public function getName(): string
     {
         return $this->name;
     }
 
-    /**
-     * @return string
-     */
     public function getDescription(): string
     {
         return $this->description;
     }
 
-    /**
-     * @return string
-     */
     public function getLocation(): string
     {
         return $this->location;
     }
 
-    /**
-     * @return Schema|SchemaReference
-     */
     public function getSchema(): Schema|SchemaReference
     {
         return $this->schema;
     }
 
-    /**
-     * @return string|null
-     */
     public function getExample(): ?string
     {
         return $this->example;
     }
 
-    /**
-     * @return mixed
-     */
     public function getDefaultValue(): mixed
     {
         if ($this->schema instanceof Schema) {
@@ -108,9 +90,6 @@ readonly class Parameter implements ArrayAccess
         return null;
     }
 
-    /**
-     * @return bool
-     */
     public function getRequired(): bool
     {
         return $this->required;

@@ -92,8 +92,6 @@ final class SessionTracker
 
     /**
      * Checks if the given login session UID corresponds to a known active session.
-     * @param string $login_session_uid
-     * @return bool
      */
     public static function isSessionValid(string $login_session_uid): bool
     {
@@ -135,7 +133,6 @@ final class SessionTracker
 
     /**
      * Record the new session to the database or update an existing one if the PHP session was just regenerated.
-     * @param Auth $auth
      * @return bool true on success, false on failure. If false is returned, the session should be destroyed and the authentication process should be aborted.
      * @internal
      */
@@ -209,7 +206,6 @@ final class SessionTracker
 
     /**
      * Updates the last activity timestamp of the current login session.
-     * @return void
      * @internal
      */
     public static function updateLastSessionActivity(): void
@@ -234,10 +230,7 @@ final class SessionTracker
 
     /**
      * Revokes a session by a login session UID. If the reason is 'admin', the current user must have admin rights or be the owner of the session to revoke it.
-     * @param string $login_session_uid
-     * @param string $reason
      * @phpstan-param self::REVOKE_REASON_* $reason
-     * @return void
      * @throws AccessDeniedHttpException
      */
     public static function revokeSession(string $login_session_uid, string $reason): void
@@ -447,7 +440,6 @@ final class SessionTracker
     /**
      * Revokes all sessions for a given user ID except the current one. If no user ID is provided, all sessions except the current one will be revoked.
      * @param int $users_id The user ID or 0 for all users
-     * @return void
      * @throws AccessDeniedHttpException
      */
     public static function revokeAllSessionsExceptCurrent(int $users_id = 0): void
@@ -481,7 +473,6 @@ final class SessionTracker
     /**
      * Revokes sessions that have been inactive for longer than the specified age.
      * @param int $max_age_seconds The maximum age of sessions in seconds.
-     * @return void
      */
     public static function revokeSessionsByAge(int $max_age_seconds): void
     {
@@ -502,7 +493,6 @@ final class SessionTracker
     }
 
     /**
-     * @param string $filter
      * @return array<string, mixed>
      */
     private function getIPAddressHavingCriteria(string $filter): array
@@ -540,7 +530,6 @@ final class SessionTracker
     }
 
     /**
-     * @param int $users_id
      * @param SessionFilterCriteria $filters
      * @return array<string, mixed>
      */
@@ -669,7 +658,6 @@ final class SessionTracker
     }
 
     /**
-     * @param int $users_id
      * @param SessionFilterCriteria $filters
      * @return array<string, mixed>
      */
@@ -921,8 +909,6 @@ final class SessionTracker
 
     /**
      * Get the HTML description of a user agent, including the browser icon if applicable.
-     * @param DeviceDetector $dd
-     * @param string $user_agent
      * @return string The description, or an empty string if the user agent could not be parsed
      */
     private function getUserAgentDetails(DeviceDetector $dd, string $user_agent): string
@@ -952,9 +938,7 @@ final class SessionTracker
     }
 
     /**
-     * @param int $users_id
      * @param SessionFilterCriteria $filters
-     * @return int
      */
     private function getSessionsCount(int $users_id = 0, array $filters = []): int
     {
@@ -970,8 +954,6 @@ final class SessionTracker
 
     /**
      * Shows the session list
-     * @param int $users_id
-     * @return void
      */
     public function showSessionList(int $users_id = 0): void
     {

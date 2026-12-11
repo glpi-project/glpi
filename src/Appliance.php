@@ -359,8 +359,6 @@ class Appliance extends CommonDBTM implements AssignableItemInterface, StateInte
 
 
     /**
-     * @param string $itemtype
-     *
      * @return array
      */
     public static function rawSearchOptionsToAdd(string $itemtype)
@@ -486,8 +484,6 @@ class Appliance extends CommonDBTM implements AssignableItemInterface, StateInte
      * Get item types that can be linked to an appliance
      *
      * @param bool $all Get all possible types or only allowed ones
-     *
-     * @return array
      */
     public static function getTypes($all = false): array
     {

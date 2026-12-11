@@ -186,7 +186,6 @@ final class Schemas
      * Resolve schemas using composition/polymorphism (anyOf, oneOf, allOf).
      * Also resolves discriminator mappings.
      * @param array<string, mixed> $schema The schema (or sub-schema when called recursively) to resolve
-     * @return void
      */
     private static function resolveCompositionAndDiscriminators(array &$schema): void
     {
@@ -221,7 +220,6 @@ final class Schemas
     }
 
     /**
-     * @param string $schema_name
      * @return array<string, mixed>|null The schema array if found, or null if not found
      */
     public function getSchema(string $schema_name): ?array

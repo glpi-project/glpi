@@ -120,7 +120,6 @@ class QueryFunction
      * @param string $func_name SQL function name
      * @param array<int|string, mixed> $func_args Function arguments
      * @param string|null $alias Unquoted alias
-     * @return QueryExpression
      */
     private static function getExpression(string $func_name, array $func_args, ?string $alias = null): QueryExpression
     {
@@ -135,7 +134,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression Expression to aggregate
      * @param bool $distinct Whether to add the DISTINCT keyword
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     private static function getAggregateExpression(string $func_name, QueryElementInterface|string $expression, bool $distinct, ?string $alias): QueryExpression
     {
@@ -151,7 +149,6 @@ class QueryFunction
      * @param QueryElementInterface|int|string $interval Interval. A bare string is a literal value, not an identifier.
      * @param string $interval_unit Interval unit. The SQL engine requires a literal here, so it cannot be parameterized.
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     private static function getDateIntervalExpression(
         string $func_name,
@@ -176,8 +173,6 @@ class QueryFunction
     }
 
     /**
-     *
-     * @param string $name
      * @param array<int|string, mixed> $arguments
      *
      * @return QueryExpression
@@ -207,7 +202,6 @@ class QueryFunction
      * @param QueryElementInterface|int|string $interval Interval to add. A bare string is a literal value, not an identifier.
      * @param string $interval_unit Interval unit
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function dateAdd(QueryElementInterface|string $date, QueryElementInterface|int|string $interval, string $interval_unit, ?string $alias = null): QueryExpression
     {
@@ -220,7 +214,6 @@ class QueryFunction
      * @param QueryElementInterface|int|string $interval Interval to subtract. A bare string is a literal value, not an identifier.
      * @param string $interval_unit Interval unit
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function dateSub(QueryElementInterface|string $date, QueryElementInterface|int|string $interval, string $interval_unit, ?string $alias = null): QueryExpression
     {
@@ -233,7 +226,6 @@ class QueryFunction
      * @param QueryElementInterface|string $true_expression Expression to return if condition is true
      * @param QueryElementInterface|string $false_expression Expression to return if condition is false
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function if(QueryElementInterface|string|array $condition, QueryElementInterface|string $true_expression, QueryElementInterface|string $false_expression, ?string $alias = null): QueryExpression
     {
@@ -249,7 +241,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression Expression to check
      * @param QueryElementInterface|string $value Value to return if expression is null
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function ifnull(QueryElementInterface|string $expression, QueryElementInterface|string $value, ?string $alias = null): QueryExpression
     {
@@ -263,7 +254,6 @@ class QueryFunction
      * @param bool $distinct Whether to add the DISTINCT keyword
      * @param QueryElementInterface|array<int, QueryElementInterface|string>|string|null $order_by Order by clause
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function groupConcat(QueryElementInterface|string $expression, ?string $separator = null, bool $distinct = false, QueryElementInterface|array|string|null $order_by = null, ?string $alias = null): QueryExpression
     {
@@ -293,7 +283,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression Expression to sum
      * @param bool $distinct Whether to add the DISTINCT keyword
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function sum(QueryElementInterface|string $expression, bool $distinct = false, ?string $alias = null): QueryExpression
     {
@@ -305,7 +294,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression Expression to count
      * @param bool $distinct Whether to add the DISTINCT keyword
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function count(QueryElementInterface|string $expression, bool $distinct = false, ?string $alias = null): QueryExpression
     {
@@ -317,7 +305,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression Expression to cast
      * @param string $type Type to cast to. The SQL engine requires a literal here, so it cannot be parameterized.
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function cast(QueryElementInterface|string $expression, string $type, ?string $alias = null): QueryExpression
     {
@@ -331,7 +318,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression Expression to convert
      * @param string $transcoding Transcoding to use. The SQL engine requires a literal here, so it cannot be parameterized.
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function convert(QueryElementInterface|string $expression, string $transcoding, ?string $alias = null): QueryExpression
     {
@@ -343,7 +329,6 @@ class QueryFunction
     /**
      * Build a NOW SQL function call
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function now(?string $alias = null): QueryExpression
     {
@@ -353,7 +338,6 @@ class QueryFunction
     /**
      * Build a CURDATE SQL function call
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function curdate(?string $alias = null): QueryExpression
     {
@@ -366,7 +350,6 @@ class QueryFunction
      * @param QueryElementInterface|string $search String to search
      * @param QueryElementInterface|string $replace String to replace
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function replace(QueryElementInterface|string $expression, QueryElementInterface|string $search, QueryElementInterface|string $replace, ?string $alias = null): QueryExpression
     {
@@ -378,7 +361,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression Expression to convert
      * @param QueryElementInterface|string|null $format Format to use
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function fromUnixtime(QueryElementInterface|string $expression, QueryElementInterface|string|null $format = null, ?string $alias = null): QueryExpression
     {
@@ -390,7 +372,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression Expression to format
      * @param string $format Format to use (Automatically quoted as a value)
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function dateFormat(QueryElementInterface|string $expression, string $format, ?string $alias = null): QueryExpression
     {
@@ -404,7 +385,6 @@ class QueryFunction
      * @param int $length Length to pad to
      * @param string $pad_string String to pad with (Automatically quoted as a value)
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function lpad(QueryElementInterface|string $expression, int $length, string $pad_string, ?string $alias = null): QueryExpression
     {
@@ -422,7 +402,6 @@ class QueryFunction
      * @param int $start Start position
      * @param int $length Length
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function substring(QueryElementInterface|string $expression, int $start, int $length, ?string $alias = null): QueryExpression
     {
@@ -438,7 +417,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression Expression to round
      * @param int $precision Precision to round to
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function round(QueryElementInterface|string $expression, int $precision = 0, ?string $alias = null): QueryExpression
     {
@@ -450,7 +428,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression Expression to check
      * @param QueryElementInterface|string $value Value to check against
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function nullif(QueryElementInterface|string $expression, QueryElementInterface|string $value, ?string $alias = null): QueryExpression
     {
@@ -463,7 +440,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression1 Expression to compare
      * @param QueryElementInterface|string $expression2 Expression to compare
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function timestampdiff(string $unit, QueryElementInterface|string $expression1, QueryElementInterface|string $expression2, ?string $alias = null): QueryExpression
     {
@@ -475,7 +451,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression1 Expression to compare
      * @param QueryElementInterface|string $expression2 Expression to compare
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function datediff(QueryElementInterface|string $expression1, QueryElementInterface|string $expression2, ?string $alias = null): QueryExpression
     {
@@ -487,7 +462,6 @@ class QueryFunction
      * @param QueryElementInterface|string $expression1 Expression to compare
      * @param QueryElementInterface|string $expression2 Expression to compare
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function timediff(QueryElementInterface|string $expression1, QueryElementInterface|string $expression2, ?string $alias = null): QueryExpression
     {
@@ -498,7 +472,6 @@ class QueryFunction
      * Build a UNIX_TIMSTAMP SQL function call
      * @param QueryElementInterface|string|null $expression Expression to convert. If null, the current timestamp will be used (NOW() implied at the DB level).
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function unixTimestamp(QueryElementInterface|string|null $expression = null, ?string $alias = null): QueryExpression
     {
@@ -510,7 +483,6 @@ class QueryFunction
      * @param QueryElementInterface|string $substring String to search for. Treated like a value if it's a string.
      * @param QueryElementInterface|string $expression Expression to search in
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function locate(QueryElementInterface|string $substring, QueryElementInterface|string $expression, ?string $alias = null): QueryExpression
     {
@@ -524,7 +496,6 @@ class QueryFunction
      * @param QueryElementInterface|string $separator Separator to use. String values are treated as identifiers; use a QueryValue for a literal.
      * @param array<int, mixed> $params Array of expressions to concatenate. String values will be treated as identifiers, null values will be ignored.
      * @param string|null $alias Function result alias (will be automatically quoted)
-     * @return QueryExpression
      */
     public static function concat_ws(QueryElementInterface|string $separator, array $params, ?string $alias = null): QueryExpression
     {
@@ -543,7 +514,6 @@ class QueryFunction
      * @param QueryElementInterface|string $candidate Value to search for. String values will be treated as field identifiers.
      * @param string $path JSON path expression (e.g., '$' for root, '$.fieldname' for nested).
      * @param string|null $alias Function result alias.
-     * @return QueryExpression
      *
      * @example
      * // Search for a scalar value

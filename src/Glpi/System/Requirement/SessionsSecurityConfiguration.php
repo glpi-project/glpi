@@ -109,9 +109,6 @@ class SessionsSecurityConfiguration extends AbstractRequirement
         return ini_get('session.cookie_httponly');
     }
 
-    /**
-     * @return string
-     */
     protected function getCookiesSamesite(): string
     {
         return ini_get('session.cookie_samesite');

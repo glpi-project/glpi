@@ -563,8 +563,6 @@ abstract class ITILTemplate extends CommonDropdown
      * Print preview for ITIL template
      *
      * @param ITILTemplate $tt object
-     *
-     * @return bool
      */
     public static function showCentralPreview(ITILTemplate $tt): bool
     {
@@ -897,8 +895,6 @@ abstract class ITILTemplate extends CommonDropdown
 
     /**
      * Count the number of ITIL Objects currently using the specified template
-     * @param int $templates_id
-     * @return int
      */
     public static function countAffectedItems(int $templates_id): int
     {

@@ -53,9 +53,6 @@ if (isset($_POST["language"]) && is_string($_POST["language"]) && LanguageRegist
 
 /**
  * Print a correct  HTML header for application
- *
- * @param string $etape
- * @return void
  */
 function header_html(string $etape): void
 {

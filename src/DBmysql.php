@@ -659,10 +659,6 @@ class DBmysql
 
     /**
      * Returns tables using "MyIsam" engine.
-     *
-     * @param bool $exclude_plugins
-     *
-     * @return DBmysqlIterator
      */
     public function getMyIsamTables(bool $exclude_plugins = false): DBmysqlIterator
     {
@@ -680,10 +676,6 @@ class DBmysql
 
     /**
      * Returns tables not using "utf8mb4_*" collation.
-     *
-     * @param bool $exclude_plugins
-     *
-     * @return DBmysqlIterator
      */
     public function getNonUtf8mb4Tables(bool $exclude_plugins = false): DBmysqlIterator
     {
@@ -731,10 +723,6 @@ class DBmysql
     /**
      * Returns tables not compatible with timezone usage, i.e. having "datetime" columns.
      *
-     * @param bool $exclude_plugins
-     *
-     * @return DBmysqlIterator
-     *
      * @since 10.0.0
      */
     public function getTzIncompatibleTables(bool $exclude_plugins = false): DBmysqlIterator
@@ -760,8 +748,6 @@ class DBmysql
 
     /**
      * Returns columns that uses signed integers for primary/foreign keys.
-     *
-     * @param bool $exclude_plugins
      *
      * @return DBmysqlIterator
      *
@@ -806,10 +792,6 @@ class DBmysql
      *
      * A join on `information_schema.tables` would make the server read the tables of
      * every database it hosts.
-     *
-     * @param bool $exclude_plugins
-     *
-     * @return QuerySubQuery
      */
     private function getGlpiTablesNamesSubQuery(bool $exclude_plugins): QuerySubQuery
     {
@@ -890,8 +872,6 @@ class DBmysql
     /**
      * Get field of a table
      *
-     * @param string  $table
-     * @param string  $field
      * @param bool $usecache
      *
      * @return array|null Field characteristics
@@ -974,8 +954,6 @@ class DBmysql
 
     /**
      * is a replica database?
-     *
-     * @return bool
      */
     public function isReplica(): bool
     {
@@ -1292,8 +1270,6 @@ class DBmysql
      * @param string $table  Table name
      * @param QuerySubQuery|array<string, mixed>  $params Array of field => value pairs or a QuerySubQuery for INSERT INTO ... SELECT
      * @phpstan-param array<string, mixed>|QuerySubQuery $params
-     *
-     * @return Insert
      */
     public function buildInsert(string $table, array|QuerySubQuery $params): Insert
     {
@@ -1363,7 +1339,6 @@ class DBmysql
      * @param array  $joins  JOINS criteria array
      *
      * @since 9.4.0 $joins parameter added
-     * @return Update
      */
     public function buildUpdate($table, $params, $clauses, array $joins = []): Update
     {
@@ -1613,8 +1588,6 @@ class DBmysql
      * @param string $name   Name to drop
      * @param string $type   Type to drop
      * @param bool   $exists Add IF EXISTS clause
-     *
-     * @return string
      */
     public function buildDrop(string $name, string $type, bool $exists = false): string
     {
@@ -1904,8 +1877,6 @@ class DBmysql
     /**
      * Get character used to quote names for current database engine
      *
-     * @return string
-     *
      * @since 9.5.0
      */
     public static function getQuoteNameChar(): string
@@ -1917,8 +1888,6 @@ class DBmysql
      * Is value quoted as database field/expression?
      *
      * @param string|QueryExpression $value Value to check
-     *
-     * @return bool
      *
      * @since 9.5.0
      */
@@ -1997,8 +1966,6 @@ class DBmysql
 
     /**
      * Fetch warnings from last query.
-     *
-     * @return array
      */
     private function fetchQueryWarnings(): array
     {
@@ -2034,8 +2001,6 @@ class DBmysql
 
     /**
      * Set charset to use for DB connection.
-     *
-     * @return void
      */
     public function setConnectionCharset(): void
     {
@@ -2060,8 +2025,6 @@ class DBmysql
      * @param mysqli_stmt $stmt   Statement to bind parameters to
      * @param array<int|string, mixed> $params Parameters to bind
      * @param list<'i'|'d'|'s'>|null $types  Types array (e.g. ['i', 's', 's', 'd']), or null for all types as string
-     *
-     * @return void
      */
     private function bindStatementParams(mysqli_stmt $stmt, array $params, string|array|null $types = null): void
     {
@@ -2133,8 +2096,6 @@ class DBmysql
      * @param mysqli_stmt $stmt Statement to execute
      * @param ?array<int|string, mixed> $params Parameters to bind
      * @param list<'i'|'d'|'s'>|null $types Types array (e.g. ['i', 's', 's', 'd']), or null for all types as string
-     *
-     * @return void
      */
     public function executeStatement(mysqli_stmt $stmt, ?array $params = null, ?array $types = null): void
     {
@@ -2224,8 +2185,6 @@ class DBmysql
      *
      * @param string $query  Query string with `?` placeholders
      * @param ?array<int|string, mixed> $params Parameters bound to the query
-     *
-     * @return string
      */
     public function interpolateParams(string $query, ?array $params): string
     {
@@ -2255,10 +2214,6 @@ class DBmysql
 
     /**
      * Check for deprecated table options during ALTER/CREATE TABLE queries.
-     *
-     * @param string $query
-     *
-     * @return void
      */
     private function checkForDeprecatedTableOptions(string $query): void
     {
@@ -2351,8 +2306,6 @@ class DBmysql
 
     /**
      * Return configuration boolean properties computed using current state of tables.
-     *
-     * @return array
      */
     public function getComputedConfigBooleanFlags(): array
     {
@@ -2428,8 +2381,6 @@ class DBmysql
      * Get global variables values as an associative array.
      *
      * @param array $variables List of variables to get
-     *
-     * @return array
      */
     final public function getGlobalVariables(array $variables): array
     {
@@ -2449,8 +2400,6 @@ class DBmysql
 
     /**
      * Get binary log status query, in regard of the MySQL/MariaDB version.
-     *
-     * @return string
      */
     public function getBinaryLogStatusQuery(): string
     {
@@ -2469,8 +2418,6 @@ class DBmysql
 
     /**
      * Get replica status query, in regard of the MySQL/MariaDB version.
-     *
-     * @return string
      */
     public function getReplicaStatusQuery(): string
     {

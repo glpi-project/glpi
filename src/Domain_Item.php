@@ -52,8 +52,6 @@ class Domain_Item extends CommonDBRelation
     }
 
     /**
-     * @param CommonDBTM $item
-     *
      * @return void
      */
     public static function cleanForItem(CommonDBTM $item)
@@ -112,8 +110,6 @@ class Domain_Item extends CommonDBRelation
     }
 
     /**
-     * @param Domain $item
-     *
      * @return int
      */
     public static function countForDomain(Domain $item)
@@ -382,9 +378,6 @@ TWIG, $twig_params);
 
     /**
      * Get links between the given item and domains.
-     *
-     * @param CommonDBTM $item
-     * @return DBmysqlIterator
      */
     public static function getForItem(CommonDBTM $item): DBmysqlIterator
     {

@@ -137,8 +137,6 @@ class Grid
      * load all existing dashboards from DB into a static property for caching data
      *
      * @param bool $force, if false, don't use cache
-     *
-     * @return bool
      */
     public static function loadAllDashboards(bool $force = false): bool
     {
@@ -213,8 +211,6 @@ HTML;
 
     /**
      * Do we have the right to view at least one dashboard int the current collection
-     *
-     * @return bool
      */
     public function canViewCurrent(): bool
     {
@@ -233,8 +229,6 @@ HTML;
      * This can be optionally restricted to a specific context.
      *
      * @param ?string $context
-     *
-     * @return bool
      */
     public static function canViewOneDashboard($context = null): bool
     {
@@ -257,8 +251,6 @@ HTML;
      *
      * @param string $key the dashboard to check
      * @param bool   $canViewAll Right to view all dashboards
-     *
-     * @return bool
      */
     public static function canViewSpecificicDashboard($key, $canViewAll = false): bool
     {
@@ -729,12 +721,6 @@ TWIG, $twig_params);
     /**
      * Check that the given user is currently assigned to the given profile on
      * the given entity (or one of its ancestors, if recursive access is required).
-     *
-     * @param int  $profiles_id
-     * @param int  $entities_id
-     * @param bool $is_recursive
-     *
-     * @return bool
      */
     private static function userHasProfileOnEntity(int $profiles_id, int $entities_id, bool $is_recursive): bool
     {
@@ -859,8 +845,6 @@ TWIG, $twig_params);
      * - profiles_id: id of the profile that was active when the dashboard was shared
      * - users_id: id of the user who shared the dashboard
      * - token: the token to check
-     *
-     * @return bool
      */
     public static function checkToken(array $params = []): bool
     {
@@ -1462,8 +1446,6 @@ HTML;
      * Get cache key for the "getAllDasboardCards" function data.
      * The data will contain some translated strings and thus must be kept in a
      * separate cache entry for each languages
-     *
-     * @return string
      */
     public static function getAllDashboardCardsCacheKey(?string $language = null): string
     {
@@ -2141,7 +2123,6 @@ HTML;
      * then on config
      * And Fallback on the first dashboard found
      *
-     * @param string $menu
      * @param bool $strict if true, do not provide a fallback
      *
      * @return string the dashboard key
@@ -2200,10 +2181,7 @@ HTML;
 
 
     /**
-     * @param string $name
      * @param array<string, mixed> $params
-     * @param bool $disabled_option
-     * @return string
      */
     public static function dropdownDashboard(string $name = "", array $params = [], bool $disabled_option = false): string
     {

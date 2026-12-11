@@ -229,8 +229,6 @@ class FieldUnicity extends CommonDropdown
     /**
      * Display a list of available fields for unicity checks
      *
-     * @param CommonDBTM $unicity
-     *
      * @return void
      **/
     public static function selectCriterias(CommonDBTM $unicity)
@@ -305,9 +303,6 @@ class FieldUnicity extends CommonDropdown
 
     /**
      * Get the search option matching a field of the item table, including foreign keys.
-     *
-     * @param CommonDBTM $item
-     * @param string     $field
      *
      * @return array<string, mixed>
      */
@@ -542,8 +537,6 @@ class FieldUnicity extends CommonDropdown
 
     /**
      * List doubles
-     *
-     * @param FieldUnicity $unicity
      *
      * @return void
      **/

@@ -298,7 +298,6 @@ class Entity extends CommonTreeDropdown implements
     /**
      * Verify the current user can create a child entity.
      * This method is used for example in the showSearchStatusArea.
-     * @return bool
      */
     private static function canCreateChild(): bool
     {
@@ -595,10 +594,6 @@ class Entity extends CommonTreeDropdown implements
 
     /**
      * Handle foreign key config fields splitting between "id" and "strategy" fields.
-     *
-     * @param array $input
-     *
-     * @return array
      */
     private function handleConfigStrategyFields(array $input): array
     {
@@ -623,10 +618,6 @@ class Entity extends CommonTreeDropdown implements
 
     /**
      * Handle satisfaction survey configuration on update.
-     *
-     * @param array $input
-     *
-     * @return array
      */
     private function handleSatisfactionSurveyConfigOnUpdate(array $input): array
     {
@@ -763,7 +754,6 @@ class Entity extends CommonTreeDropdown implements
     /**
      * This method is used to display an error message on the entities list page.
      *
-     * @return void
      * @used-by templates/components/search/controls.html.twig
      */
     public static function showSearchStatusArea(): void
@@ -2089,12 +2079,6 @@ class Entity extends CommonTreeDropdown implements
         return '<style>' . strip_tags($custom_css_code) . '</style>';
     }
 
-    /**
-     * @param string $field
-     * @param string $value
-     *
-     * @return int
-     */
     private static function getEntityIDByField(string $field, string $value): int
     {
         global $DB;
@@ -2506,7 +2490,6 @@ class Entity extends CommonTreeDropdown implements
      *
      * @param int|null $val if not set, ask for all values, else for 1 value (default NULL)
      *
-     * @return string|array
      * @phpstan-return ($val is null ? array<int|string, string> : string)
      **/
     public static function getAutoAssignMode(?int $val = null): string|array
@@ -2528,8 +2511,6 @@ class Entity extends CommonTreeDropdown implements
      * get value for display_users_initials
      *
      * @since 10.0.0
-     *
-     * @return array
      **/
     public static function getDisplayUsersInitialsValues(): array
     {
@@ -2544,8 +2525,6 @@ class Entity extends CommonTreeDropdown implements
      * get value for suppliers_as_private
      *
      * @since 9.5
-     *
-     * @return array
      **/
     public static function getSuppliersAsPrivateValues(): array
     {
@@ -2560,8 +2539,6 @@ class Entity extends CommonTreeDropdown implements
      * Get values for anonymize_support_agents
      *
      * @since 9.5
-     *
-     * @return array
      **/
     public static function getAnonymizeSupportAgentsValues(): array
     {
@@ -2694,7 +2671,6 @@ class Entity extends CommonTreeDropdown implements
     }
 
     /**
-     * @param array $options
      * @return int|string Returns the HTML code if the `display` option is false. Otherwise, the random number used for the dropdown is returned.
      */
     public static function dropdownAutoAssignMode(array $options): int|string
@@ -3111,12 +3087,7 @@ class Entity extends CommonTreeDropdown implements
      * @psalm-taint-specialize (to report each unsafe usage as a distinct error)
      * @psalm-taint-sink html $value (string will be added to HTML source)
      *
-     *
      * @param string $value
-     * @param bool $inline
-     * @param bool $display
-     *
-     * @return string
      */
     public static function inheritedValue($value = "", bool $inline = false, bool $display = true): string
     {
@@ -3143,7 +3114,6 @@ class Entity extends CommonTreeDropdown implements
      * Get the badge HTML for a field that can be inherited
      * @param string $field The field name
      * @param string|null $strategy_field The field name of the strategy
-     * @param mixed $default_value
      * @param mixed $inherit_parent_value The sentinel value stored in the field when it inherits from its parent.
      *                                    Use CONFIG_PARENT (-2) for numeric fields, or null for text/email/URL fields.
      * @return string|null The badge HTML or null if the field is not inherited
@@ -3211,8 +3181,6 @@ class Entity extends CommonTreeDropdown implements
     }
 
     /**
-     * @param ?int $entities_id
-     *
      * @return mixed
      */
     public static function getAnonymizeConfig(?int $entities_id = null)
@@ -3246,11 +3214,6 @@ class Entity extends CommonTreeDropdown implements
 
     /**
      * Return HTML code for entity badge showing its completename.
-     *
-     * @param string $entity_string
-     * @param string|null $title
-     *
-     * @return string
      */
     public static function badgeCompletename(string $entity_string = "", ?string $title = null): string
     {
@@ -3273,10 +3236,6 @@ class Entity extends CommonTreeDropdown implements
 
     /**
      * Return HTML code for entity badge showing its completename.
-     *
-     * @param int $entity_id
-     *
-     * @return string|null
      */
     public static function badgeCompletenameById(int $entity_id): ?string
     {
@@ -3295,10 +3254,6 @@ class Entity extends CommonTreeDropdown implements
 
     /**
      * Return HTML code for entity badge showing its completename with last entity as HTML link.
-     *
-     * @param object $entity
-     *
-     * @return string
      */
     public static function badgeCompletenameLink(object $entity): string
     {
@@ -3323,9 +3278,6 @@ class Entity extends CommonTreeDropdown implements
     /**
      * Return HTML code for entity badge showing its completename with last entity as HTML link.
      *
-     * @param int $entity_id
-     *
-     * @return string|null
      * @used-by templates/components/itilobject/fields_panel.html.twig
      */
     public static function badgeCompletenameLinkById(int $entity_id): ?string
@@ -3388,9 +3340,6 @@ class Entity extends CommonTreeDropdown implements
         ];
     }
 
-    /**
-     * @return array
-     */
     public static function getEntitySelectorTree(): array
     {
         Profiler::getInstance()->start('Generate entity tree');

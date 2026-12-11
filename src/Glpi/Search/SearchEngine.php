@@ -107,11 +107,6 @@ final class SearchEngine
      */
     private static bool $is_search_results_anchor_rendered = false;
 
-    /**
-     * @param int $output_type
-     * @param array $data
-     * @return AbstractSearchOutput
-     */
     public static function getOutputForLegacyKey(int $output_type, array $data = []): AbstractSearchOutput
     {
         switch ($output_type) {
@@ -208,8 +203,6 @@ final class SearchEngine
      * Returns parents itemtypes having subitems defined in given config key.
      * This list is filtered and is only valid in a "meta" search context.
      *
-     * @param string $config_key
-     *
      * @return string[]
      */
     private static function getMetaParentItemtypesForTypesConfig(string $config_key): array
@@ -247,11 +240,6 @@ final class SearchEngine
 
     /**
      * Check if an itemtype is a possible subitem of another itemtype in a "meta" search context.
-     *
-     * @param string $parent_itemtype
-     * @param string $child_itemtype
-     *
-     * @return bool
      */
     public static function isPossibleMetaSubitemOf(string $parent_itemtype, string $child_itemtype): bool
     {
@@ -546,8 +534,6 @@ final class SearchEngine
 
     /**
      * Reset save searches
-     *
-     * @return void
      **/
     public static function resetSaveSearch(): void
     {
@@ -579,10 +565,6 @@ final class SearchEngine
 
     /**
      * Get table name for item type
-     *
-     * @param string $itemtype
-     *
-     * @return string
      */
     public static function getOrigTableName(string $itemtype): string
     {
@@ -590,7 +572,6 @@ final class SearchEngine
     }
 
     /**
-     * @param array $params
      * @return class-string<SearchInputInterface>
      */
     private static function getSearchInputClass(array $params = []): string
@@ -600,7 +581,6 @@ final class SearchEngine
     }
 
     /**
-     * @param array $params
      * @return class-string<SearchProviderInterface>
      */
     private static function getSearchProviderClass(array $params = []): string
@@ -619,7 +599,6 @@ final class SearchEngine
      * @param class-string<CommonDBTM> $itemtype
      * @param array $params Array of options:
      *                       - (bool) init_session_data - default: false
-     * @return void
      */
     public static function show(string $itemtype, array $params = []): void
     {
@@ -700,7 +679,6 @@ final class SearchEngine
      * @param string $itemtype The itemtype being displayed
      * @param array $params The search parameters
      * @param array $forced_display Array of columns to display (default empty = empty use display pref and search criteria)
-     * @return void
      */
     public static function showOutput(string $itemtype, array $params, array $forced_display = []): void
     {

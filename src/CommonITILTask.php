@@ -75,8 +75,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
      * is already available (e.g. when building the ticket/change/problem timeline).
      *
      * @param CommonITILObject $parent Parent item
-     *
-     * @return void
      */
     final public function setParentItem(CommonITILObject $parent): void
     {
@@ -88,8 +86,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
      * help us to avoid reloading it for no reason.
      *
      * @phpstan-assert-if-true !null $this->item
-     *
-     * @return bool
      */
     protected function isParentAlreadyLoaded(): bool
     {
@@ -182,8 +178,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
 
     /**
      * Does current user have right to show the current task?
-     *
-     * @return bool
      **/
     public function canViewItem(): bool
     {
@@ -225,8 +219,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
 
     /**
      * Does current user have right to create the current task?
-     *
-     * @return bool
      **/
     public function canCreateItem(): bool
     {
@@ -249,8 +241,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
 
     /**
      * Does current user have right to update the current task?
-     *
-     * @return bool
      **/
     public function canUpdateItem(): bool
     {
@@ -283,8 +273,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
 
     /**
      * Does current user have right to change the state (todo/done) of the current task?
-     *
-     * @return bool
      **/
     public function canChangeState(): bool
     {
@@ -319,8 +307,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
 
     /**
      * Does current user have right to purge the current task?
-     *
-     * @return bool
      **/
     public function canPurgeItem(): bool
     {
@@ -403,8 +389,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
     /**
      * @since 0.84
      *
-     * @param $field
-     * @param $values
      * @param $options   array
      **/
     public static function getSpecificValueToDisplay($field, $values, array $options = [])
@@ -429,7 +413,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
     /**
      * @since 0.84
      *
-     * @param $field
      * @param $name            (default '')
      * @param $values          (default '')
      * @param $options   array
@@ -524,7 +507,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
      * @param array $input The input array, passed by reference.
      * @param int $timestart The start time of the task.
      * @param int $timeend The end time of the task.
-     * @return void
      */
     private function handleTaskDuration(array &$input, int $timestart, int $timeend): void
     {
@@ -2121,8 +2103,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
     /**
      * Returns items as VCalendar objects.
      *
-     * @param array $criteria
-     *
      * @return false|VCalendar[]
      */
     private static function getItemsAsVCalendars(array $criteria)
@@ -2240,8 +2220,6 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
 
     /**
      * Get the number of planned tasks for the parent item of this task
-     *
-     * @return int
      */
     public function countPlannedTasks(): int
     {

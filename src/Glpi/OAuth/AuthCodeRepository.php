@@ -70,8 +70,6 @@ class AuthCodeRepository implements AuthCodeRepositoryInterface
 
     /**
      * @param string $codeId
-     *
-     * @return void
      */
     public function revokeAuthCode($codeId): void
     {
@@ -82,10 +80,6 @@ class AuthCodeRepository implements AuthCodeRepositoryInterface
 
     /**
      * Revoke all authorization codes issued for the given client.
-     *
-     * @param string $clientIdentifier
-     *
-     * @return void
      */
     public function revokeByClient(string $clientIdentifier): void
     {
@@ -96,8 +90,6 @@ class AuthCodeRepository implements AuthCodeRepositoryInterface
 
     /**
      * @param string $codeId
-     *
-     * @return bool
      */
     public function isAuthCodeRevoked($codeId): bool
     {

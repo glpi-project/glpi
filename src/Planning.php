@@ -257,7 +257,6 @@ class Planning extends CommonGLPI
      * Get status icon
      *
      * @param int $status status ID
-     * @return string
      * @since 10.0.9
      */
     public static function getStatusIcon($status): string
@@ -275,7 +274,6 @@ class Planning extends CommonGLPI
      * Get status class
      *
      * @param int $status status ID
-     * @return string
      * @since 10.0.9
      */
     public static function getStatusClass($status): string
@@ -292,7 +290,6 @@ class Planning extends CommonGLPI
      * Get status color
      *
      * @param int $status status ID
-     * @return string
      * @since 10.0.9
      */
     public static function getStatusColor($status): string
@@ -783,7 +780,6 @@ JAVASCRIPT;
     }
 
     /**
-     * @param string $filter_key
      * @param PlanningFilterData $filter_data
      * @param array{show_delete?: bool, filter_color_index?: int} $options
      * @return ?PlanningFilterInfo
@@ -1429,8 +1425,6 @@ TWIG, $twig_params);
     }
 
     /**
-     * @param array $data
-     * @return void
      * @used-by templates/pages/assistance/planning/add_classic_event.html.twig
      */
     public static function showPlanningCheck(array $data): void
@@ -1540,8 +1534,6 @@ TWIG, $twig_params);
      * @since 9.5
      *
      * @param array $event the event to clone (with itemtype and items_id keys)
-     *
-     * @return bool
      */
     public static function deleteEvent(array $event = []): bool
     {
@@ -2004,9 +1996,6 @@ TWIG, $twig_params);
     /**
      * Return events fetched from user external calendars.
      *
-     * @param string $limit_begin
-     * @param string $limit_end
-     * @return array
      * @throws Exception
      */
     private static function getExternalCalendarRawEvents(string $limit_begin, string $limit_end): array
@@ -2565,8 +2554,6 @@ TWIG, ['msg' => __('Your planning')]);
 
     /**
      * Get CalDAV base calendar URL for given actor.
-     *
-     * @param CommonDBTM $item
      *
      * @return string|null
      */

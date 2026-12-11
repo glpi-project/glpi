@@ -153,7 +153,6 @@ final class PermissionDropdownController extends AbstractController
      *
      * @param class-string<CommonDBTM> $relation_class Visibility relation class
      * @param string                   $field          Target foreign key field
-     * @param int                      $knowbaseitems_id
      * @return list<int>
      */
     private function getUsedIds(

@@ -60,7 +60,6 @@ final class GraphQL
     public const MAX_QUERY_FIELD_DEPTH = 15;
 
     /**
-     * @param Request $request
      * @return array{result: ExecutionResult, context: stdClass}|array{}
      */
     public static function processRequest(Request $request): array

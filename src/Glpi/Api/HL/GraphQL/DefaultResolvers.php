@@ -77,7 +77,6 @@ class DefaultResolvers
     }
 
     /**
-     * @param string $name
      * @return array<string, mixed>|null
      */
     private function getSchemaForObjectName(string $name): ?array
@@ -86,8 +85,6 @@ class DefaultResolvers
     }
 
     /**
-     * @param string $field_name
-     * @param ResolveInfo $info
      * @return array{0: string, 1: array<string, mixed>|null} Tuple of schema name and schema array
      */
     private function getSchemaNameAndSchemaForField(string $field_name, ResolveInfo $info): array
@@ -122,10 +119,7 @@ class DefaultResolvers
     }
 
     /**
-     * @param mixed $source
      * @param array<string, mixed> $args
-     * @param stdClass $context
-     * @param ResolveInfo $info
      * @return array<string, mixed>|Deferred|null
      */
     public function resolveObjectField(mixed $source, array $args, stdClass $context, ResolveInfo $info): array|Deferred|null
@@ -205,10 +199,7 @@ class DefaultResolvers
     }
 
     /**
-     * @param mixed $source
      * @param array<string, mixed> $args
-     * @param stdClass $context
-     * @param ResolveInfo $info
      * @return array<int, mixed>|Deferred
      * @throws Error
      */
@@ -308,11 +299,7 @@ class DefaultResolvers
     }
 
     /**
-     * @param mixed $source
      * @param array<string, mixed> $args
-     * @param stdClass $context
-     * @param ResolveInfo $info
-     * @return mixed
      */
     public function resolveScalarField(mixed $source, array $args, stdClass $context, ResolveInfo $info): mixed
     {
@@ -346,8 +333,6 @@ class DefaultResolvers
      * Returns the requested field name for a given field and path.
      * This may be the real field name, or an alias.
      * @param string $field_name The real field name.
-     * @param ResolveInfo $info
-     * @return string
      */
     private function getRequestedFieldName(string $field_name, ResolveInfo $info): string
     {
@@ -373,7 +358,6 @@ class DefaultResolvers
      * Instead, an error will be added to the context for each field that the user does not have permission to view to inform the user of the issue.
      * @param array<string, mixed> $schema
      * @param string[] $requested_fields
-     * @param stdClass $context
      * @return string[]
      */
     private function getValidFieldSelection(array $schema, array $requested_fields, ResolveInfo $info, stdClass $context): array
@@ -405,7 +389,6 @@ class DefaultResolvers
      * @param array<string, mixed> $schema
      * @param string[] $field_selection
      * @param array<string, mixed> $request_params
-     * @param ResolveInfo $info
      * @return array<string, mixed>
      * @throws Error
      * @throws APIException
@@ -531,7 +514,6 @@ class DefaultResolvers
     /**
      * @param SearchContext &$context
      * @param string[] $properties
-     * @return void
      */
     private function resolveSchemaFromProperties(SearchContext $context, array $properties): void
     {
@@ -563,7 +545,6 @@ class DefaultResolvers
     /**
      * Returns true if the provided property is backed by its own resource instead of being derived from the parent schema.
      * @param array<string, mixed> $property_schema
-     * @return bool
      */
     private function isResourceBackedSchema(array $property_schema): bool
     {
@@ -572,7 +553,6 @@ class DefaultResolvers
 
     /**
      * @param array<string, mixed> $source
-     * @param string $field_name
      * @param array<string, mixed> $field_schema
      * @return array<string, mixed>
      */

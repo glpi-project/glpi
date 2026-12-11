@@ -108,8 +108,6 @@ final class Kernel extends BaseKernel
      *          dir.
      *          The goal is to replace all usages of this method by a way to get the request object directly from
      *          the dependency injection system.
-     *
-     * @return Request
      */
     public function getMainRequest(): Request
     {
@@ -281,9 +279,6 @@ final class Kernel extends BaseKernel
      * It permits to correctly handle errors that may be thrown during the response sending. This will mainly
      * occurs when handling the GLPI legacy scripts using a streamed response, but may also rarely occurs
      * in other contexts.
-     *
-     * @param Request $request
-     * @param Response $response
      */
     public function sendResponse(Request $request, Response $response): void
     {

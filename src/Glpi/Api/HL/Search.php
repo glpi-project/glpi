@@ -221,7 +221,6 @@ final class Search
      * Get the SQL SELECT criteria required to get the data for the specified property.
      * @param string $prop_name The property name
      * @param bool $distinct_groups Whether to use DISTINCT in GROUP_CONCAT
-     * @return QueryExpression|null
      */
     public function getSelectCriteriaForProperty(string $prop_name, bool $distinct_groups = false): ?QueryExpression
     {
@@ -425,7 +424,6 @@ final class Search
 
     /**
      * @param array<string, mixed> $criteria
-     * @return void
      */
     public function addJoinsCriteria(array &$criteria): void
     {
@@ -442,7 +440,6 @@ final class Search
 
     /**
      * @param array<string, mixed> $criteria
-     * @return void
      * @throws RSQLException
      */
     public function addRSQLCriteria(array &$criteria, ?callable $schema_resolver = null): void
@@ -507,7 +504,6 @@ final class Search
 
     /**
      * @param array<string, mixed> $criteria
-     * @return void
      */
     public function addVisibilityCriteria(array &$criteria): void
     {
@@ -619,7 +615,6 @@ final class Search
     /**
      * Check if the property's value comes from a one-to-many join, in which case a record may have multiple values for it.
      * @param string $prop_name The property name
-     * @return bool
      */
     private function isArrayJoinedProperty(string $prop_name): bool
     {
@@ -774,7 +769,6 @@ final class Search
     /**
      * @param array<string, mixed> $criteria
      * @param bool $include_cursor Whether to include the cursor criteria (if a cursor is used). The cursor criteria shouldn't be used when counting the total number of results.
-     * @return void
      */
     public function addPaginationCriteria(array &$criteria, bool $include_cursor = true): void
     {
@@ -834,7 +828,6 @@ final class Search
     /**
      * @param array<string, mixed> $criteria
      * @param bool $stable Whether to append the ID as the last sort to guarantee a stable sort. Required for cursor-based pagination.
-     * @return void
      * @throws APIException
      */
     public function addSortingCriteria(array &$criteria, bool $stable = false): void
@@ -859,7 +852,6 @@ final class Search
     /**
      * If the schema has a read right condition, add it to the criteria.
      * @param array $criteria The current criteria. Will be modified in-place.
-     * @return void
      * @throws RightConditionNotMetException If the read condition check returns false indicating we know the user cannot view any of the resources without needing to check the database.
      */
     public function addReadRestrictCriteria(array &$criteria): void
@@ -894,7 +886,6 @@ final class Search
     /**
      * Check if the criteria has a filter on joined data.
      * @param array $where The WHERE criteria
-     * @return bool
      */
     private function criteriaHasJoinFilter(array $where): bool
     {
@@ -916,8 +907,6 @@ final class Search
     }
 
     /**
-     * @param bool $count_only
-     * @return RecordSet|int
      * @phpstan-return ($count_only is true ? int : RecordSet)
      * @throws APIException
      * @throws RSQLException
@@ -1135,8 +1124,6 @@ final class Search
     /**
      * Fetch results for the given schema and request parameters.
      * Use {@link ResourceAccessor::getOneBySchema()} or {@link ResourceAccessor::searchBySchema()} instead of suing this directly.
-     * @param array $schema
-     * @param array $request_params
      * @return array The search results
      * @phpstan-return array{results: array, start: int, limit: int, cursor_used: bool, prev_cursor: string|null, next_cursor: string|null, adjacent_cursors: array<int|string, string>, total?: int}
      * @throws RSQLException|APIException

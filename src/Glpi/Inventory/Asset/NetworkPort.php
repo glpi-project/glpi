@@ -637,9 +637,6 @@ class NetworkPort extends InventoryAsset
     }
 
     /**
-     * @param stdClass $port
-     * @param int $netports_id
-     *
      * @return void
      */
     protected function portUpdated(stdClass $port, int $netports_id)
@@ -648,9 +645,6 @@ class NetworkPort extends InventoryAsset
     }
 
     /**
-     * @param stdClass $port
-     * @param int $netports_id
-     *
      * @return void
      */
     protected function portCreated(stdClass $port, int $netports_id)
@@ -659,9 +653,6 @@ class NetworkPort extends InventoryAsset
     }
 
     /**
-     * @param stdClass $port
-     * @param int $netports_id
-     *
      * @return void
      */
     protected function portChanged(stdClass $port, int $netports_id)
@@ -812,8 +803,6 @@ class NetworkPort extends InventoryAsset
      * Check if port connections are LLDP
      *
      * @param stdClass $port Port
-     *
-     * @return bool
      */
     protected function isLLDP($port): bool
     {
@@ -974,11 +963,6 @@ class NetworkPort extends InventoryAsset
 
     /**
      * Add wiring between network ports.
-     *
-     * @param int $netports_id_1
-     * @param int $netports_id_2
-     *
-     * @return bool
      */
     private function addPortsWiring(int $netports_id_1, int $netports_id_2): bool
     {

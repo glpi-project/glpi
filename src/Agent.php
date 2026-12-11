@@ -534,8 +534,6 @@ class Agent extends CommonDBTM
 
     /**
      * Get item linked to current agent
-     *
-     * @return CommonDBTM
      */
     public function getLinkedItem(): CommonDBTM
     {
@@ -660,8 +658,6 @@ class Agent extends CommonDBTM
      * Characters that would change the URL built from it (port, path, user info, query, fragment) are refused.
      *
      * @param string $name Name to check
-     *
-     * @return bool
      */
     private static function isValidHostname(string $name): bool
     {
@@ -702,8 +698,6 @@ class Agent extends CommonDBTM
      * Send agent an HTTP request
      *
      * @param string $endpoint Endpoint to reach
-     *
-     * @return ResponseInterface
      */
     public function requestAgent($endpoint): ResponseInterface
     {

@@ -41,8 +41,6 @@ interface ExtraVisibilityCriteria
      * @since 9.5
      *
      * @param bool $forceall force all joins (false by default)
-     *
-     * @return array
      */
     public static function getVisibilityCriteria(bool $forceall = false): array;
 }

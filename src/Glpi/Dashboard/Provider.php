@@ -4929,7 +4929,6 @@ class Provider
     }
 
     /**
-     * @param string $table
      * @param array<string, mixed> $apply_filters
      *
      * @return array<string, mixed>

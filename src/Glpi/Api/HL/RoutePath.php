@@ -106,7 +106,6 @@ final class RoutePath
 
     /**
      * @param class-string<AbstractController> $class
-     * @param string $method
      */
     public function __construct(string $class, string $method, string $path, array $methods, int $priority, int $security, ?string $compiled_path = null)
     {
@@ -198,7 +197,6 @@ final class RoutePath
 
     /**
      * Get the attributes from the provided path when matched against this route
-     * @param string $path
      * @return array<string, string>
      */
     public function getAttributesFromPath(string $path): array
@@ -220,8 +218,6 @@ final class RoutePath
 
     /**
      * @param string $path
-     *
-     * @return bool
      */
     public function isValidPath($path): bool
     {
@@ -284,9 +280,6 @@ final class RoutePath
         return $this->getRoute()->tags;
     }
 
-    /**
-     * @return string
-     */
     public function getController(): string
     {
         $this->hydrate();
@@ -302,9 +295,6 @@ final class RoutePath
         return $this->controller_instance;
     }
 
-    /**
-     * @return ReflectionMethod
-     */
     public function getMethod(): ReflectionMethod
     {
         $this->hydrate();
@@ -363,8 +353,6 @@ final class RoutePath
 
     /**
      * Returns true if the route is valid for the given API version
-     * @param string $api_version
-     * @return bool
      */
     public function matchesAPIVersion(string $api_version): bool
     {
@@ -408,7 +396,6 @@ final class RoutePath
      * Combine data from the class Route attribute (if present) with the method's own attribute
      *
      * Must be called during or after hydration only.
-     * @return void
      */
     private function mergeControllerRouteData(): void
     {
@@ -438,7 +425,6 @@ final class RoutePath
      * "Compile" the path by replacing placeholders with regex patterns from the requirements or default patterns
      *
      * Must be called during or after hydration only.
-     * @return void
      */
     private function compilePath(): void
     {
@@ -500,7 +486,6 @@ final class RoutePath
 
     /**
      * Get a minimal representation of this route path that can be cached, used for basic matching, and for recreating the full object
-     * @return array
      * @phpstan-return RoutePathCacheHint
      */
     public function getCachedRouteHint(): array

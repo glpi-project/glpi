@@ -252,9 +252,6 @@ class NetworkEquipment extends MainAsset
     }
 
     /**
-     * @param stdClass $port
-     * @param int $netports_id
-     *
      * @return void
      */
     protected function portCreated(stdClass $port, int $netports_id)
@@ -303,8 +300,6 @@ class NetworkEquipment extends MainAsset
      * Relies on level/dependencies of network_components
      *
      * @param int $parent_index Parent index for recursive calls
-     *
-     * @return bool
      */
     public function isStackedSwitch($parent_index = 0): bool
     {
@@ -373,8 +368,6 @@ class NetworkEquipment extends MainAsset
      * Get stack component name
      *
      * @param stdClass[] $components Network components
-     *
-     * @return string
      */
     public function getStackComponentName(array $components): string
     {
@@ -402,8 +395,6 @@ class NetworkEquipment extends MainAsset
     /**
      * Is device a wireless controller
      * Relies on level/dependencies of network_components
-     *
-     * @return bool
      */
     public function isWirelessController(): bool
     {
@@ -471,7 +462,6 @@ class NetworkEquipment extends MainAsset
      * Try to know if networkEquipement need to be updated from discovery
      * Only if IP has changed
      *
-     * @param CommonDBTM $item
      * @param stdClass   $val
      *
      * @return bool

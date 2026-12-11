@@ -78,8 +78,6 @@ abstract class AbstractController
 
     /**
      * Get the requested API version from the request
-     * @param Request $request
-     * @return string
      */
     protected function getAPIVersion(Request $request): string
     {
@@ -100,7 +98,6 @@ abstract class AbstractController
     /**
      * Get all known schemas for this controller for the requested API version
      * @param string $api_version The API version or null if all versions should be returned
-     * @return array
      * @phpstan-return array<string, array>
      */
     final public static function getKnownSchemas(string $api_version): array
@@ -126,7 +123,6 @@ abstract class AbstractController
      * Get a schema by name and API version
      * @param string $name The name of the schema
      * @param string $api_version The API version
-     * @return array
      */
     protected function getKnownSchema(string $name, string $api_version): array
     {
@@ -198,7 +194,6 @@ abstract class AbstractController
     }
 
     /**
-     * @return int
      * @throws RuntimeException if the user ID is not set in the current session
      */
     protected function getMyUserID(): int
@@ -233,12 +228,8 @@ abstract class AbstractController
     }
 
     /**
-     * @param string $status
      * @phpstan-param self::ERROR_* $status
-     * @param string $title
-     * @param string|array|null $detail
      * @param AdditionalErrorMessage[] $additionalMessages
-     * @return array
      * @phpstan-return ErrorResponseBody
      */
     public static function getErrorResponseBody(string $status, string $title, string|array|null $detail = null, array $additionalMessages = []): array
@@ -254,11 +245,6 @@ abstract class AbstractController
         return $body;
     }
 
-    /**
-     * @param int|false $new_id
-     * @param string $api_path
-     * @return Response
-     */
     public static function getCRUDCreateResponse(int|false $new_id, string $api_path): Response
     {
         if ($new_id === false) {
@@ -268,10 +254,6 @@ abstract class AbstractController
         return self::getItemLinkResponse($new_id, $api_path, 201);
     }
 
-    /**
-     * @param string $action
-     * @return Response
-     */
     public static function getCRUDErrorResponse(string $action): Response
     {
         // Get any messages from the session that would usually be shown after the redirect
@@ -301,9 +283,6 @@ abstract class AbstractController
         );
     }
 
-    /**
-     * @return Response
-     */
     public static function getNotFoundErrorResponse(): Response
     {
         return new JSONResponse(
@@ -315,7 +294,6 @@ abstract class AbstractController
     /**
      * @param array{missing?: array<string>, invalid?: InvalidParameterInfo[]} $errors
      * @param array<string, mixed> $headers
-     * @return Response
      */
     public static function getInvalidParametersErrorResponse(array $errors = [], array $headers = []): Response
     {
@@ -347,10 +325,6 @@ abstract class AbstractController
         );
     }
 
-    /**
-     * @param array|string|null $detail
-     * @return Response
-     */
     public static function getAccessDeniedErrorResponse(array|string|null $detail = null): Response
     {
         return new JSONResponse(
@@ -363,12 +337,6 @@ abstract class AbstractController
         );
     }
 
-    /**
-     * @param int $id
-     * @param string $api_path
-     * @param int $status
-     * @return Response
-     */
     public static function getItemLinkResponse(int $id, string $api_path, int $status = 200): Response
     {
         return new JSONResponse([
@@ -408,7 +376,6 @@ abstract class AbstractController
      * @param string $filepath The file path
      * @param string $filename The name of the file to be downloaded (used in the Content-Disposition header)
      * @param string|null $mime The mime type of the file if known. If null, the mime type will be determined based on the file content.
-     * @return Response
      * @internal This method is not intended to be overriden and should not be relied on too much. It should be replaced in GLPI 12 as part of a switch to Symfony requests/responses (if possible).
      */
     protected function downloadFile(Request $request, string $filepath, string $filename, ?string $mime = null): Response

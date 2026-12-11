@@ -186,10 +186,6 @@ class Plug extends CommonDBRelation
 
     /**
      * Print plugs linked to PDU
-     *
-     * @param CommonDBTM $item
-     *
-     * @return bool
      */
     public static function showItems(CommonDBTM $item): bool
     {

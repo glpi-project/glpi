@@ -47,11 +47,7 @@ use Session;
 class AccessTokenRepository implements AccessTokenRepositoryInterface
 {
     /**
-     * @param ClientEntityInterface $clientEntity
-     * @param array $scopes
      * @param ?string $userIdentifier
-     *
-     * @return AccessTokenEntityInterface
      */
     public function getNewToken(ClientEntityInterface $clientEntity, array $scopes, $userIdentifier = null): AccessTokenEntityInterface
     {
@@ -89,8 +85,6 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
 
     /**
      * @param string $tokenId
-     *
-     * @return void
      */
     public function revokeAccessToken($tokenId): void
     {
@@ -100,10 +94,6 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
 
     /**
      * Revoke all access tokens issued for the given client.
-     *
-     * @param string $clientIdentifier
-     *
-     * @return void
      */
     public function revokeByClient(string $clientIdentifier): void
     {
@@ -115,8 +105,6 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
     /**
      * Revoke access token by its UUID.
      * Useful in cases where the token may be revoked by the frontend where it is not desirable to expose the real access token.
-     * @param string $uuid
-     * @return void
      */
     public function revokeAccessTokenByUUID(string $uuid): void
     {
@@ -126,8 +114,6 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
 
     /**
      * Revoke access token by its UUID if it belongs to the current user.
-     * @param string $uuid
-     * @return void
      * @see AccessTokenRepository::revokeAccessTokenByUUID()
      */
     public function revokeMyAccessTokenByUUID(string $uuid): void
@@ -141,8 +127,6 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
 
     /**
      * Revoke all access tokens.
-     *
-     * @return void
      */
     public function revokeAll(): void
     {
@@ -152,10 +136,6 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
 
     /**
      * Revoke all access tokens for a specific user.
-     *
-     * @param int $users_id
-     *
-     * @return void
      */
     public function revokeAllForUser(int $users_id): void
     {
@@ -165,8 +145,6 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
 
     /**
      * @param string $tokenId
-     *
-     * @return bool
      */
     public function isAccessTokenRevoked($tokenId): bool
     {

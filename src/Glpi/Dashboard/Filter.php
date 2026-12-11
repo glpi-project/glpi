@@ -154,8 +154,6 @@ class Filter extends CommonDBChild
     /**
      * Return filters for the provided dashboard
      *
-     * @param int $dashboards_id
-     *
      * @return string the JSON representation of the filter data
      */
     public static function getForDashboard(int $dashboards_id = 0): string

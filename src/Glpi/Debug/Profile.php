@@ -96,7 +96,6 @@ final class Profile
     /**
      * Stops the collection of new debug data.
      * This does not clear any existing data or prevent the existing data from being saved.
-     * @return void
      */
     public function disable(): void
     {
@@ -105,7 +104,6 @@ final class Profile
 
     /**
      * Re-enables the collection of new debug data.
-     * @return void
      */
     public function enable(): void
     {
@@ -143,7 +141,6 @@ final class Profile
     }
 
     /**
-     * @param string $widget
      * @param mixed $data
      *
      * @return void
@@ -166,10 +163,6 @@ final class Profile
      * that encoding fail: the AJAX endpoint throws, and the toolbar bootstrap in the page
      * emits broken JavaScript. Since the client cannot recover from a failed encoding, binary
      * and oversized values are replaced here, before they are stored.
-     *
-     * @param mixed $value
-     *
-     * @return mixed
      */
     private function sanitizeBoundValue(mixed $value): mixed
     {
@@ -187,12 +180,7 @@ final class Profile
     }
 
     /**
-     * @param string $query
      * @param ?array<int|string, mixed> $params
-     * @param float $time
-     * @param int $rows
-     * @param string $errors
-     * @param string $warnings
      *
      * @return ?int Number of the registered query, null if the profile is disabled
      */
@@ -234,9 +222,6 @@ final class Profile
      * Add warnings to a SQL query that was registered using self::addSQLQueryData().
      *
      * @param int $num Number of the query, as returned by self::addSQLQueryData()
-     * @param string $warnings
-     *
-     * @return void
      */
     public function addSQLQueryWarnings(int $num, string $warnings): void
     {

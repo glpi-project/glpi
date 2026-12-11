@@ -414,8 +414,6 @@ class MassiveAction
 
     /**
      * Get current action name.
-     *
-     * @return string|null
      */
     public function getActionName(): ?string
     {
@@ -424,8 +422,6 @@ class MassiveAction
 
     /**
      * Get current action processor classname.
-     *
-     * @return string|null
      */
     public function getProcessor(): ?string
     {
@@ -569,8 +565,6 @@ class MassiveAction
 
     /**
      * Get 'add to transfer list' action when needed
-     *
-     * @param array $actions
      *
      * @return void
      */
@@ -830,8 +824,6 @@ class MassiveAction
 
 
     /**
-     * @param MassiveAction $ma
-     *
      * @return bool
      */
     public static function showMassiveActionsSubForm(MassiveAction $ma)
@@ -1350,10 +1342,6 @@ class MassiveAction
 
 
     /**
-     * @param MassiveAction $ma
-     * @param CommonDBTM $item
-     * @param array $ids
-     *
      * @return false|void
      */
     public static function processMassiveActionsForOneItemtype(
@@ -1940,7 +1928,6 @@ class MassiveAction
      * @param CommonDBTM $item         Item instance
      * @param string     $action       Action verb (deletes, restores, purges)
      * @param int[]      $ids          Array of item IDs processed
-     * @return void
      */
     private static function logMassiveActionEvent(CommonDBTM $item, string $action, array $ids): void
     {

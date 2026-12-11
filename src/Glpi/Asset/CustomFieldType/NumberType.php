@@ -95,8 +95,6 @@ TWIG, $twig_params);
 
     /**
      * Get the number of decimals of the field values, based on the `min` and `step` options.
-     *
-     * @return int
      */
     private function getDecimalsCount(float $min, float $step): int
     {

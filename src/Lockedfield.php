@@ -118,11 +118,6 @@ class Lockedfield extends CommonDBTM
 
     /**
      * Check if user can access main item entity
-     *
-     * @param string $itemtype
-     * @param int    $items_id
-     *
-     * @return bool
      */
     private function canAccessItemEntity(string $itemtype, int $items_id): bool
     {
@@ -287,7 +282,6 @@ class Lockedfield extends CommonDBTM
      *
      * @param string  $itemtype Item type
      * @param int $items_id Item ID
-     * @param bool $fields_only
      *
      * @return array
      */
@@ -440,8 +434,6 @@ class Lockedfield extends CommonDBTM
 
     /**
      * List of itemtypes/fields that can be locked globally
-     *
-     * @return array
      */
     public function getFieldsToLock(?string $specific_itemtype = null): array
     {

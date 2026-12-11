@@ -76,8 +76,6 @@ class DomainRecord extends CommonDBChild implements AssignableItemInterface
     }
 
     /**
-     * @param Domain $item
-     *
      * @return int
      */
     public static function countForDomain(Domain $item)
@@ -555,7 +553,6 @@ TWIG, $twig_params);
     }
 
     /**
-     * @param Domain $domain
      * @param string $name
      *
      * @return string

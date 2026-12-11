@@ -117,10 +117,7 @@ final class HttpClient
      * Requests an HTTP resource.
      *
      * @param Request::METHOD_* $method
-     * @param string $uri
      * @param array<string, mixed> $options Client options, see `HttpClientInterface::DEFAULT_OPTIONS`.
-     *
-     * @return ResponseInterface
      *
      * @throws RedirectionExceptionInterface    When a 3xx error response is received (after redirect limit is reached)
      * @throws ClientExceptionInterface         When a 4xx error response is received
@@ -149,10 +146,7 @@ final class HttpClient
     /**
      * Requests an HTTP resource with the GET method.
      *
-     * @param string $uri
      * @param array<string, mixed> $options Client options, see `HttpClientInterface::DEFAULT_OPTIONS`.
-     *
-     * @return ResponseInterface
      *
      * @throws RedirectionExceptionInterface    When a 3xx error response is received (after redirect limit is reached)
      * @throws ClientExceptionInterface         When a 4xx error response is received
@@ -167,10 +161,7 @@ final class HttpClient
     /**
      * Requests an HTTP resource with the POST method.
      *
-     * @param string $uri
      * @param array<string, mixed> $options Client options, see `HttpClientInterface::DEFAULT_OPTIONS`.
-     *
-     * @return ResponseInterface
      *
      * @throws RedirectionExceptionInterface    When a 3xx error response is received (after redirect limit is reached)
      * @throws ClientExceptionInterface         When a 4xx error response is received

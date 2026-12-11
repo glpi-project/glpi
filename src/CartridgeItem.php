@@ -533,8 +533,6 @@ class CartridgeItem extends CommonDBTM implements AssignableItemInterface
     /**
      * Print a select with compatible cartridge
      *
-     * @param Printer $printer
-     *
      * @return int|false the random id of the displayed dropdown, or false if there is no compatible cartridge
      * @used-by Cartridge::showForPrinter
      **/

@@ -387,8 +387,6 @@ class PurgeLogs extends CommonDBTM
      *
      * @param string             $field  Field to filter on (e.g. `linked_action`)
      * @param array<int, string> $values Field values, associated to their purge configuration suffix
-     *
-     * @return void
      */
     private static function purgeByField(string $field, array $values): void
     {

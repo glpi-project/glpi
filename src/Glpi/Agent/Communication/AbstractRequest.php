@@ -140,8 +140,6 @@ abstract class AbstractRequest
      *
      * @param int $mode Expected mode. One of *_MODE constants
      *
-     * @return void
-     *
      * @throw RuntimeException
      */
     protected function setMode(int $mode): void
@@ -165,10 +163,6 @@ abstract class AbstractRequest
 
     /**
      * Guess import mode
-     *
-     * @param mixed $contents
-     *
-     * @return void
      */
     private function guessMode(mixed $contents): void
     {
@@ -183,8 +177,6 @@ abstract class AbstractRequest
 
     /**
      * Display module name
-     *
-     * @param ?string $internalModule
      *
      * @return string readable method name
      */
@@ -207,8 +199,6 @@ abstract class AbstractRequest
 
     /**
      * Handle request headers
-     *
-     * @return void
      */
     public function handleHeaders(): void
     {
@@ -292,8 +282,6 @@ abstract class AbstractRequest
      * Handle agent request
      *
      * @param mixed $data Sent data
-     *
-     * @return bool
      */
     public function handleRequest(mixed $data): bool
     {
@@ -365,8 +353,6 @@ abstract class AbstractRequest
      *
      * @param string $action  Action (one of self::*_ACTION)
      * @param ?mixed $content Contents, optional
-     *
-     * @return bool
      */
     abstract protected function handleAction(string $action, mixed $content = null): bool;
 
@@ -383,8 +369,6 @@ abstract class AbstractRequest
      * Handle XML request
      *
      * @param string $data Sent XML
-     *
-     * @return bool
      */
     public function handleXMLRequest(string $data): bool
     {
@@ -428,8 +412,6 @@ abstract class AbstractRequest
      * Handle JSON request
      *
      * @param string $data Sent JSON
-     *
-     * @return bool
      */
     public function handleJSONRequest(string $data): bool
     {
@@ -466,8 +448,6 @@ abstract class AbstractRequest
      *
      * @param ?string $message Error message
      * @param int $code    HTTP response code
-     *
-     * @return void
      */
     public function addError(?string $message, int $code = 500): void
     {
@@ -499,8 +479,6 @@ abstract class AbstractRequest
      * Add elements to response
      *
      * @param array<string, mixed> $entries Array of key => values entries
-     *
-     * @return void
      */
     public function addToResponse(array $entries): void
     {
@@ -528,8 +506,6 @@ abstract class AbstractRequest
      * @param DOMElement        $parent  Parent element
      * @param ?mixed            $name    Element name to create
      * @param array<string, mixed>|string|null $content Element contents, if any
-     *
-     * @return void
      */
     private function addNode(DOMElement $parent, mixed $name, array|string|null $content): void
     {
@@ -582,8 +558,6 @@ abstract class AbstractRequest
 
     /**
      * Get content-type
-     *
-     * @return string
      */
     public function getContentType(): string
     {
@@ -613,8 +587,6 @@ abstract class AbstractRequest
 
     /**
      * Get response
-     *
-     * @return string
      */
     public function getResponse(): string
     {
@@ -669,8 +641,6 @@ abstract class AbstractRequest
      * Handle Content-Type header
      *
      * @param string $type Content type
-     *
-     * @return void
      */
     public function handleContentType(string $type): void
     {
@@ -714,8 +684,6 @@ abstract class AbstractRequest
 
     /**
      * Is current request in error?
-     *
-     * @return bool
      */
     public function inError(): bool
     {
@@ -749,8 +717,6 @@ abstract class AbstractRequest
 
     /**
      * Prepare HTTP headers
-     *
-     * @return void
      */
     private function prepareHeaders(): void
     {
@@ -789,8 +755,6 @@ abstract class AbstractRequest
 
     /**
      * Handle GLPI framework messages
-     *
-     * @return void
      */
     public function handleMessages(): void
     {
@@ -819,8 +783,6 @@ abstract class AbstractRequest
 
     /**
      * Is inventory local?
-     *
-     * @return bool
      */
     public function isLocal(): bool
     {

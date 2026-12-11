@@ -1778,7 +1778,6 @@ EOT,
 
     /**
      * @param class-string<CommonDBTM> $subtype
-     * @return string
      */
     public static function getFriendlyNameForSubtype(string $subtype): string
     {
@@ -2334,8 +2333,6 @@ EOT,
     }
 
     /**
-     * @param CommonITILObject $item
-     * @param string $api_version
      * @return TeamV2|TeamV3
      */
     private static function getCleanTeam(CommonITILObject $item, string $api_version): array

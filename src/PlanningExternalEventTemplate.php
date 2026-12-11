@@ -181,9 +181,6 @@ class PlanningExternalEventTemplate extends CommonDropdown
     }
 
     /**
-     * @param array $orig_input
-     * @param array $input
-     *
      * @return array
      */
     public function parseExtraInput(array $orig_input = [], array $input = [])

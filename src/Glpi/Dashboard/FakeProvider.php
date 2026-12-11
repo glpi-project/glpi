@@ -93,7 +93,6 @@ final class FakeProvider extends Provider
     }
 
     /**
-     * @param string|null $itemtype
      * @return int|array<string, int>|null
      * @phpstan-return ($itemtype is null ? array<string, int> : (int|null))
      */

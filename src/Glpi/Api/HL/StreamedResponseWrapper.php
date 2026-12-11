@@ -56,7 +56,6 @@ final class StreamedResponseWrapper extends Response
 
     /**
      * Get the underlying Symfony StreamedResponse with some of its data synced with the PSR-7 response.
-     * @return StreamedResponse
      */
     public function getSymfonyResponse(): StreamedResponse
     {

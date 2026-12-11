@@ -112,8 +112,6 @@ class ProjectTask extends CommonDBChild implements CalDAVCompatibleItemInterface
 
     /**
      * Is the current user have right to show the current task ?
-     *
-     * @return bool
      **/
     public function canViewItem(): bool
     {
@@ -147,8 +145,6 @@ class ProjectTask extends CommonDBChild implements CalDAVCompatibleItemInterface
 
     /**
      * Is the current user have right to edit the current task ?
-     *
-     * @return bool
      **/
     public function canUpdateItem(): bool
     {
@@ -166,7 +162,6 @@ class ProjectTask extends CommonDBChild implements CalDAVCompatibleItemInterface
     }
 
     /**
-     * @param bool $full
      * @return string
      */
     public static function getMyTasksURL(bool $full)
@@ -1872,7 +1867,6 @@ TWIG, $twig_params);
      *  Show the list of projecttasks for a user in the personal view or for a group in the group view
      *
      * @param string $itemtype The itemtype (User or Group)
-     * @return void
      * @used-by Central
      */
     public static function showListForCentral(string $itemtype): void
@@ -2354,8 +2348,6 @@ TWIG, $twig_params);
     /**
      * Recalculate the status of a project task based on the percent_done.
      * @since 11.0.0
-     * @param array $input
-     * @return int|false
      */
     public function recalculateStatus(array $input): int|false
     {
@@ -2405,8 +2397,6 @@ TWIG, $twig_params);
     /**
      * Returns items as VCalendar objects.
      *
-     * @param array $criteria
-     *
      * @return VCalendar[]
      */
     private static function getItemsAsVCalendars(array $criteria)
@@ -2443,7 +2433,6 @@ TWIG, $twig_params);
 
     /**
      * {@inheritdoc}
-     * @return VCalendar|null
      * @throws Exception If one or more of the datetimes are invalid
      */
     public function getAsVCalendar(): ?VCalendar

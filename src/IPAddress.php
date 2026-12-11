@@ -235,7 +235,6 @@ class IPAddress extends CommonDBChild
     }
 
     /**
-     * @param CommonGLPI $item
      * @param int $withtemplate
      *
      * @return void
@@ -349,8 +348,6 @@ class IPAddress extends CommonDBChild
     }
 
     /**
-     * @param CommonDBTM $item
-     *
      * @return int|void
      */
     public static function countForItem(CommonDBTM $item)
@@ -1088,9 +1085,6 @@ class IPAddress extends CommonDBChild
 
     /**
      * @param class-string<CommonDBTM> $itemtype
-     * @param HTMLTableBase $base
-     * @param ?HTMLTableSuperHeader $super
-     * @param ?HTMLTableHeader $father
      * @param $options      array
      *
      * @return void
@@ -1137,9 +1131,6 @@ class IPAddress extends CommonDBChild
 
     /**
      * Get the SQL criteria required to show a list of IP Addresses linked to the given IPNetwork
-     *
-     * @param IPNetwork $network
-     * @return array
      */
     private static function getCriteriaLinkedToNetwork(IPNetwork $network): array
     {
@@ -1298,11 +1289,6 @@ class IPAddress extends CommonDBChild
     }
 
     /**
-     * @param ?HTMLTableRow $row
-     * @param ?CommonDBTM $item
-     * @param ?HTMLTableCell $father
-     * @param array $options
-     *
      * @return void
      */
     public static function getHTMLTableCellsForItem(

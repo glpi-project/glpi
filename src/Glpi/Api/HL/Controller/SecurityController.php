@@ -229,11 +229,7 @@ EOT,
     }
 
     /**
-     * @param mixed $source
      * @param array<string, mixed> $args
-     * @param stdClass $context
-     * @param ResolveInfo $info
-     * @return mixed
      */
     public static function resolveUserAgentInfo(mixed $source, array $args, stdClass $context, ResolveInfo $info): mixed
     {
@@ -242,11 +238,7 @@ EOT,
     }
 
     /**
-     * @param mixed $source
      * @param array<string, mixed> $args
-     * @param stdClass $context
-     * @param ResolveInfo $info
-     * @return mixed
      */
     public static function resolveLoginSession(mixed $source, array $args, stdClass $context, ResolveInfo $info): mixed
     {

@@ -130,7 +130,6 @@ final class PermissionsRenderer implements RendererInterface
     /**
      * Build entries array for the permissions list
      *
-     * @param KnowbaseItem $item
      * @return list<PermissionEntry>
      */
     private function buildEntries(KnowbaseItem $item): array

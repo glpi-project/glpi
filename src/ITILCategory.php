@@ -442,7 +442,6 @@ class ITILCategory extends CommonTreeDropdown
     }
 
     /**
-     * @param ITILTemplate $tt
      * @param int $withtemplate (default 0)
      * @return false|void
      */

@@ -76,8 +76,6 @@ class QueryExpression implements QueryElementInterface, QueryAliasInterface
     /**
      * Query expression value
      *
-     * @return string
-     *
      * @psalm-taint-escape sql
      */
     public function getValue(): string

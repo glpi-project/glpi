@@ -114,15 +114,11 @@ abstract class MainAsset extends InventoryAsset
 
     /**
      * Get model foreign key field name
-     *
-     * @return string
      */
     abstract protected function getModelsFieldName(): string;
 
     /**
      * Get model foreign key field name
-     *
-     * @return string
      */
     abstract protected function getTypesFieldName(): string;
 
@@ -1107,8 +1103,6 @@ abstract class MainAsset extends InventoryAsset
      * Set prepared assets
      *
      * @param array<string, InventoryAsset[]> $assets Prepared assets list
-     *
-     * @return MainAsset
      */
     public function setAssets(array $assets): MainAsset
     {
@@ -1119,8 +1113,6 @@ abstract class MainAsset extends InventoryAsset
 
     /**
      * Get current item
-     *
-     * @return CommonDBTM
      */
     public function getItem(): CommonDBTM
     {
@@ -1149,8 +1141,6 @@ abstract class MainAsset extends InventoryAsset
 
     /**
      * Set partial inventory
-     *
-     * @return self
      */
     protected function setPartial(): self
     {
@@ -1160,8 +1150,6 @@ abstract class MainAsset extends InventoryAsset
 
     /**
      * Is inventory partial
-     *
-     * @return bool
      */
     public function isPartial(): bool
     {
@@ -1173,8 +1161,6 @@ abstract class MainAsset extends InventoryAsset
      * Is an access point
      *
      * @param stdClass $object
-     *
-     * @return bool
      */
     protected function isAccessPoint($object): bool
     {
@@ -1183,8 +1169,6 @@ abstract class MainAsset extends InventoryAsset
 
     /**
      * Mark as discovery
-     *
-     * @param bool $disco
      *
      * @return $this
      */

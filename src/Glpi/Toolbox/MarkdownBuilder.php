@@ -50,8 +50,6 @@ class MarkdownBuilder
 
     /**
      * Get the generated markdown content
-     *
-     * @return string
      */
     public function getMarkdown(): string
     {
@@ -157,8 +155,6 @@ class MarkdownBuilder
     /**
      * Add a table row
      *
-     * @param array $values
-     *
      * @return void
      */
     public function addTableRow(array $values)
@@ -168,8 +164,6 @@ class MarkdownBuilder
 
     /**
      * Add a table header
-     *
-     * @param array $headers
      *
      * @return void
      */
@@ -184,8 +178,6 @@ class MarkdownBuilder
      * Helper function to encapsulate single line code
      *
      * @param string $code
-     *
-     * @return string
      */
     public static function code($code): string
     {

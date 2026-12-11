@@ -546,12 +546,9 @@ abstract class Spreadsheet extends ExportSearchOutput
     /**
       * Format and set the value of a cell
       *
-      * @param Worksheet $worksheet
       * @param int $x_coordinate Column index
       * @param int $y_coordinate Row index
-      * @param mixed $value
       * @param array<string, mixed> $options
-      * @return void
       */
     protected function formatValue(
         Worksheet $worksheet,

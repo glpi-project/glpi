@@ -91,7 +91,6 @@ class Item_Process extends CommonDBChild
 
 
     /**
-     * @param CommonDBTM $item
      * @param int $withtemplate
      *
      * @return void

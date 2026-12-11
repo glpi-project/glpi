@@ -46,15 +46,11 @@ interface ExportToCsvInterface
 
     /**
      * Get header of the csv file
-     *
-     * @return array
      */
     public function getFileHeader(): array;
 
     /**
      * Get content of the csv file
-     *
-     * @return array
      */
     public function getFileContent(): array;
 }
