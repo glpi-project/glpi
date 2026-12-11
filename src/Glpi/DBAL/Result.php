@@ -45,6 +45,7 @@ use Toolbox;
  * Rows are read on demand from the database driver result, they are not copied into PHP memory,
  * so a large result set does not use more memory than the driver buffer and the current row.
  * The number of rows is known from the start, as the driver buffers the result set.
+ * The driver result, and the server side prepared statement it comes from, are released once every row has been read.
  *
  * Fetch methods move an internal cursor and return `null` once every row has been read,
  * like the `mysqli_result` methods they replace.
@@ -76,7 +77,13 @@ final class Result
     private array $names;
 
     /**
-     * Driver result, from which rows are read on demand (`null` for results built from an array of rows).
+     * Whether rows are read on demand from a driver result.
+     */
+    private bool $on_demand = false;
+
+    /**
+     * Driver result, from which rows are read on demand (`null` once every row has been read,
+     * and for results built from an array of rows).
      */
     private ?DoctrineResult $driver_result = null;
 
@@ -120,9 +127,11 @@ final class Result
         }
 
         $instance = new self([], $columns);
+        $instance->on_demand = true;
         $instance->driver_result = $result;
         $instance->num_rows = (int) $result->rowCount();
         $instance->execute_again = $execute_again;
+        $instance->releaseDriverResultIfRead();
 
         return $instance;
     }
@@ -170,7 +179,7 @@ final class Result
             return false;
         }
 
-        if ($this->driver_result === null || $position === $this->position) {
+        if (!$this->on_demand || $position === $this->position) {
             $this->position = $position;
             return true;
         }
@@ -183,10 +192,11 @@ final class Result
                 'Moving backward in a query result is deprecated, as it requires the query to be executed again. '
                 . 'Read the rows once and keep them, or execute the query again explicitly.'
             );
-            $this->driver_result->free();
+            $this->driver_result?->free();
             $this->driver_result = ($this->execute_again)();
             $this->num_rows = (int) $this->driver_result->rowCount();
             $this->position = 0;
+            $this->releaseDriverResultIfRead();
         }
 
         while ($this->position < $position && $this->fetchRow() !== null) {
@@ -203,11 +213,11 @@ final class Result
      */
     public function fetchRow(): ?array
     {
-        if ($this->driver_result === null) {
+        if (!$this->on_demand) {
             return $this->rows[$this->position++] ?? null;
         }
 
-        if ($this->position >= $this->num_rows) {
+        if ($this->driver_result === null || $this->position >= $this->num_rows) {
             return null;
         }
         $row = $this->driver_result->fetchNumeric();
@@ -215,7 +225,20 @@ final class Result
             return null;
         }
         $this->position++;
+        $this->releaseDriverResultIfRead();
         return $row;
+    }
+
+    /**
+     * Release the driver result once every row has been read, so that the server side prepared statement
+     * is closed without waiting for the result to be destroyed.
+     */
+    private function releaseDriverResultIfRead(): void
+    {
+        if ($this->driver_result !== null && $this->position >= $this->num_rows) {
+            $this->driver_result->free();
+            $this->driver_result = null;
+        }
     }
 
     /**

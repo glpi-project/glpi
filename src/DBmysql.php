@@ -2204,8 +2204,10 @@ class DBmysql
         $stmt->setExecutionState(
             $this->buildResult(
                 $res,
-                function () use ($handle, $query, $params, $types): DoctrineResult {
-                    // The statement may have been executed with other parameters in the meantime.
+                function () use ($query, $params, $types): DoctrineResult {
+                    // The query is prepared again, so that the result does not keep the statement (and the server
+                    // side prepared statement) open once its rows have been read.
+                    $handle = $this->connection->prepare($query);
                     if ($params !== null) {
                         $this->bindStatementParams($handle, $query, $params, $types);
                     }
