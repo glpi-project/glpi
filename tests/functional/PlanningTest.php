@@ -346,6 +346,121 @@ class PlanningTest extends DbTestCase
         $this->assertSame($rights, $_SESSION['glpiactiveprofile']);
     }
 
+    public function testToggleFilterForUsersOfAGroup()
+    {
+        $this->login();
+        \Planning::initSessionForCurrentUser();
+
+        $_SESSION['glpi_plannings']['plannings']['group_1_users'] = [
+            'display' => true,
+            'type'    => 'group_users',
+            'users'   => [
+                'user_2' => ['display' => true, 'type' => 'user', 'color' => '#FFEEC4'],
+                'user_3' => ['display' => true, 'type' => 'user', 'color' => '#D4EDFB'],
+            ],
+        ];
+        $group = &$_SESSION['glpi_plannings']['plannings']['group_1_users'];
+
+        // Hiding the group hides its users, not the group itself
+        \Planning::toggleFilter(['type' => 'group_users', 'name' => 'group_1_users', 'display' => 'false']);
+        $this->assertTrue($group['display']);
+        $this->assertFalse($group['users']['user_2']['display']);
+        $this->assertFalse($group['users']['user_3']['display']);
+
+        // A single user can be displayed again
+        \Planning::toggleFilter(['type' => 'user', 'name' => 'user_2', 'parent' => 'group_1_users', 'display' => 'true']);
+        $this->assertTrue($group['display']);
+        $this->assertTrue($group['users']['user_2']['display']);
+        $this->assertFalse($group['users']['user_3']['display']);
+
+        // A group saved as hidden by a previous version does not hide its users
+        $group['display'] = false;
+        \Planning::toggleFilter(['type' => 'user', 'name' => 'user_3', 'parent' => 'group_1_users', 'display' => 'true']);
+        $this->assertTrue($group['display']);
+        $this->assertTrue($group['users']['user_3']['display']);
+
+        // Displaying the group displays all its users
+        \Planning::toggleFilter(['type' => 'group_users', 'name' => 'group_1_users', 'display' => 'false']);
+        \Planning::toggleFilter(['type' => 'group_users', 'name' => 'group_1_users', 'display' => 'true']);
+        $this->assertTrue($group['users']['user_2']['display']);
+        $this->assertTrue($group['users']['user_3']['display']);
+    }
+
+    public function testUsersOfAGroupSavedAsHiddenAreStillDisplayed()
+    {
+        $this->login();
+        \Planning::initSessionForCurrentUser();
+
+        $event = new \PlanningExternalEvent();
+        $event->add([
+            'name' => __FUNCTION__,
+            'text' => __FUNCTION__,
+            'plan' => [
+                'begin' => '2020-01-01 01:00:00',
+                'end'   => '2020-01-01 02:00:00',
+            ],
+        ]);
+
+        // A group can have been saved as hidden by a previous version, only its users can be hidden now
+        $user_key = 'user_' . \Session::getLoginUserID();
+        $_SESSION['glpi_plannings']['plannings'] = [
+            'group_1_users' => [
+                'display' => false,
+                'type'    => 'group_users',
+                'users'   => [
+                    $user_key => ['display' => true, 'type' => 'user', 'color' => '#FFEEC4'],
+                ],
+            ],
+        ];
+        $params = [
+            'start'            => '2020-01-01 00:00:00',
+            'end'              => '2020-01-30 00:00:00',
+            'view_name'        => 'listFull',
+            'force_all_events' => true,
+        ];
+
+        $events = \Planning::constructEventsArray($params);
+        $this->assertCount(1, $events);
+        $this->assertEquals(__FUNCTION__, $events[0]['title']);
+
+        $visible_resources = array_column(
+            array_filter(\Planning::getTimelineResources(), static fn(array $resource) => $resource['is_visible']),
+            'id'
+        );
+        $this->assertContains('group_1_users', $visible_resources);
+        $this->assertContains('gu_' . $user_key, $visible_resources);
+
+        // The users are still hidden one by one
+        $_SESSION['glpi_plannings']['plannings']['group_1_users']['users'][$user_key]['display'] = false;
+        $this->assertCount(0, \Planning::constructEventsArray($params));
+    }
+
+    public function testGroupOfUsersFilterIsCheckedWhenAllItsUsersAreDisplayed()
+    {
+        $this->login();
+        \Planning::initSessionForCurrentUser();
+
+        $group_key = 'group_' . getItemByTypeName(\Group::class, '_test_group_1', true) . '_users';
+        $getGroupDisplay = static function (bool $saved_display, bool $user_1_display, bool $user_2_display) use ($group_key): bool {
+            $info = \Planning::getPlanningFilterInfo($group_key, [
+                'display' => $saved_display,
+                'type'    => 'group_users',
+                'users'   => [
+                    'user_2' => ['display' => $user_1_display, 'type' => 'user', 'color' => '#FFEEC4'],
+                    'user_3' => ['display' => $user_2_display, 'type' => 'user', 'color' => '#D4EDFB'],
+                ],
+            ]);
+            return $info['filter_data']['display'];
+        };
+
+        // The checkbox of the group only reflects its users, whatever was saved for the group itself
+        foreach ([true, false] as $saved_display) {
+            $this->assertTrue($getGroupDisplay($saved_display, true, true));
+            $this->assertFalse($getGroupDisplay($saved_display, true, false));
+            $this->assertFalse($getGroupDisplay($saved_display, false, false));
+        }
+    }
+
     public function testEditEventForm()
     {
         $this->login();

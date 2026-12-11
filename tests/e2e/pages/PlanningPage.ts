@@ -63,6 +63,63 @@ export class PlanningPage extends GlpiPage
         }
     }
 
+    public getCalendarCheckbox(name: string): Locator
+    {
+        return this.page.getByRole('checkbox', { name: name });
+    }
+
+    public getEvent(title: string): Locator
+    {
+        return this.page.getByText(title);
+    }
+
+    /**
+     * Add an "All users of a group" calendar to the planning of the current user.
+     *
+     * @returns The key of the calendar, to be given to `doDeleteCalendar()`.
+     */
+    public async doAddUsersOfGroupCalendar(groups_id: number): Promise<string>
+    {
+        const response = await this.page.request.post('/front/planning.form.php', {
+            form: {
+                action: 'send_add_group_users_form',
+                groups_id: groups_id,
+            },
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+        expect(response.ok()).toBe(true);
+
+        return `group_${groups_id}_users`;
+    }
+
+    public async doDeleteCalendar(key: string, type: string): Promise<void>
+    {
+        const response = await this.page.request.post('/ajax/planning.php', {
+            form: {
+                action: 'delete_filter',
+                filter: key,
+                type: type,
+            },
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+        expect(response.ok()).toBe(true);
+    }
+
+    /**
+     * Show the users of an "All users of a group" calendar.
+     */
+    public async doExpandUsersOfGroupCalendar(group_name: string): Promise<void>
+    {
+        await this.page.getByRole('listitem')
+            .filter({ has: this.getCalendarCheckbox(group_name) })
+            .getByTitle('Toggle filters')
+            .click();
+    }
+
     public async fillNewEventForm(input: {name: string, description: string, start_time: string, period: string}): Promise<void>
     {
         const dialog = this.page.getByRole('dialog', { name: 'Add an event' });
