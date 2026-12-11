@@ -226,6 +226,22 @@ class ResultTest extends GLPITestCase
         $this->assertSame([1, 'first'], $result->fetchRow());
     }
 
+    public function testDriverResultBackwardSeekToRemovedRow(): void
+    {
+        global $DB;
+
+        // Rows have been removed when the query is executed again.
+        $result = $this->getDriverResult(
+            static fn() => $DB->getConnection()->executeQuery(self::DRIVER_RESULT_QUERY . ' LIMIT 0')
+        );
+        $result->fetchRow();
+
+        $this->assertFalse($result->seek(0));
+        $this->hasPhpLogRecordThatContains('Moving backward in a query result is deprecated', LogLevel::INFO);
+        $this->assertSame(0, $result->numRows());
+        $this->assertNull($result->fetchRow());
+    }
+
     public function testDriverResultBackwardSeekWithoutExecutionCallback(): void
     {
         $result = $this->getDriverResult();
