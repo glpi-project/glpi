@@ -48,6 +48,7 @@ export class KnowbaseItemPage extends GlpiPage
     private _readModeCommentBubbleHelper: ReadModeCommentBubbleHelper | null = null;
 
     public readonly aside_resizer: Locator;
+    public readonly article: Locator;
     public readonly diagrams: Locator;
     public readonly diagram_tab: Locator;
     public readonly diagram_source_tab: Locator;
@@ -58,6 +59,7 @@ export class KnowbaseItemPage extends GlpiPage
     {
         super(page);
         this.aside_resizer = this.aside.getByRole('separator', { name: 'Resize articles list' });
+        this.article = page.getByRole('article');
         this.diagrams = page.getByRole('figure', { name: 'Diagram' });
         this.diagram_tab = page.getByRole('tab', { name: 'Diagram' });
         this.diagram_source_tab = page.getByRole('tab', { name: 'Source' });

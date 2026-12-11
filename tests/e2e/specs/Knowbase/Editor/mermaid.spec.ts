@@ -359,13 +359,12 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         await api.updateItem('KnowbaseItem', id, { answer: diagram('C') + unchanged });
 
         await kb.goto(id);
-        await kb.articleActionsMenu.click();
-        await kb.getButton('History').click();
-        await page.getByTestId('history-event').nth(1).click();
+        await kb.doOpenHistoryPanel();
+        await kb.getHistoryEvents().nth(1).click();
 
         const content = kb.editor.contentContainer;
         const diagrams = content.getByRole('figure', { name: 'Diagram' });
-        await expect(page.getByRole('article')).toHaveClass(/kb-article--diff-mode/);
+        await expect(kb.article).toHaveClass(/kb-article--diff-mode/);
         await expect(diagrams.filter({ hasText: 'Kept' })).toBeVisible();
         await expect(diagrams).toHaveCount(1);
         await expect(content.getByRole('deletion')).toHaveText('B');
