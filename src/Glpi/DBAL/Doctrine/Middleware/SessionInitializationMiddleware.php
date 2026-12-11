@@ -38,7 +38,7 @@ use Doctrine\DBAL\Driver;
 use Doctrine\DBAL\Driver\Middleware;
 
 /**
- * Initializes the database session the way GLPI expects it (collation, SQL mode).
+ * Initializes the database session the way GLPI expects it (collation, SQL mode, timezone).
  */
 final class SessionInitializationMiddleware implements Middleware
 {

@@ -35,6 +35,7 @@
 namespace Glpi\DBAL\Doctrine\Middleware;
 
 use Doctrine\DBAL\Driver\Connection;
+use Doctrine\DBAL\Driver\Exception as DriverException;
 use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
 use RuntimeException;
 use SensitiveParameter;
@@ -64,6 +65,20 @@ final class SessionInitializationDriver extends AbstractDriverMiddleware
 
         // Remove ONLY_FULL_GROUP_BY from SQL mode
         $connection->exec("SET SESSION sql_mode = (SELECT REPLACE(@@sql_mode, 'ONLY_FULL_GROUP_BY', ''))");
+
+        // The timezone is set on each connection, as Doctrine DBAL may close and reopen it (e.g. Symfony idle
+        // connections listener). PHP timezone is the one defined by `DBmysql::setTimezone()`.
+        if ($params['use_timezones'] ?? false) {
+            try {
+                $connection->exec(sprintf('SET SESSION time_zone = %s', $connection->quote(date_default_timezone_get())));
+            } catch (DriverException $e) {
+                // The connection remains usable with the server default timezone (e.g. timezone tables not loaded).
+                trigger_error(
+                    sprintf('Unable to set the database session timezone: %s', $e->getMessage()),
+                    E_USER_WARNING
+                );
+            }
+        }
 
         return $connection;
     }

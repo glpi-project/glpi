@@ -355,18 +355,8 @@ class DBmysql
             return;
         }
 
+        // Session timezone is set by `Glpi\DBAL\Doctrine\Middleware\SessionInitializationDriver`.
         $this->connected = true;
-
-        try {
-            $this->setTimezone(date_default_timezone_get());
-        } catch (DBALException $e) {
-            // The connection remains usable with the server default timezone, as it was the case before
-            // the move to Doctrine DBAL (the failure was silently ignored).
-            trigger_error(
-                sprintf('Unable to set the database session timezone: %s', self::getDriverError($e)[0]),
-                E_USER_WARNING
-            );
-        }
     }
 
     /**
