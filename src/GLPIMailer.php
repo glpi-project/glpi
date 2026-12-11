@@ -100,7 +100,9 @@ class GLPIMailer
         }
 
         $this->email = new Email();
-        if (!empty($CFG_GLPI['smtp_sender'])) {
+        // The sender is an SMTP setting, hidden when mail is sent through PHP: a value saved earlier
+        // must not become the envelope sender of PHP mails.
+        if ((int) $CFG_GLPI['smtp_mode'] !== MAIL_MAIL && !empty($CFG_GLPI['smtp_sender'])) {
             $this->email->sender($CFG_GLPI['smtp_sender']);
         }
     }
