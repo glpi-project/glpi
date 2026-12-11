@@ -2197,6 +2197,10 @@ class DBmysql
 
         if ($params !== null) {
             $this->bindStatementParams($handle, $query, $params, $types);
+            $stmt->setParameters($params, $types);
+        } else {
+            // Parameters bound by a previous execution remain bound to the statement.
+            [$params, $types] = $stmt->getParameters();
         }
         try {
             $res = $handle->executeQuery();
