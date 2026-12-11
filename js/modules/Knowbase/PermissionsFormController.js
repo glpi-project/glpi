@@ -54,6 +54,8 @@ export class GlpiKnowbasePermissionsFormController
      */
     #visibility;
 
+    #visibilityRequestId = 0;
+
     /**
      * @type {HTMLElement}
      */
@@ -126,8 +128,7 @@ export class GlpiKnowbasePermissionsFormController
             nobutton: 1,
         });
         const response = await post('Knowbase/PermissionDropdown', params);
-        const html = await response.text();
-        $(this.#visibility).html(html);
+        return response.text();
     }
 
     async #loadSubvisibility(type)
@@ -184,7 +185,7 @@ export class GlpiKnowbasePermissionsFormController
     {
         // Resetting the type dropdown triggers the change handler, which hides
         // the item/recursive/submit controls and clears the advanced options.
-        $(this.#dropdown).val('').trigger('change');
+        $(this.#dropdown).val('0').trigger('change');
     }
 
     #bindEvents()
@@ -194,10 +195,12 @@ export class GlpiKnowbasePermissionsFormController
         // Handle itemtype changes
         // Note: select2 events only work with jQuery handlers
         $(this.#dropdown).on('change', async (e) => {
+            const requestId = ++this.#visibilityRequestId;
+            const type = e.target.value;
             this.#resetAdvanced();
 
             // No type selected: hide item dropdown
-            if (e.target.value === '' || e.target.value === 0) {
+            if (type === '' || type === '0') {
                 this.#visibility.innerHTML = '';
                 this.#visibility.classList.add('d-none');
                 this.#visibilityRecursive.classList.add('d-none');
@@ -206,9 +209,12 @@ export class GlpiKnowbasePermissionsFormController
                 return;
             }
 
-            const type = e.target.value;
+            const html = await this.#loadVisibility(type);
+            if (requestId !== this.#visibilityRequestId) {
+                return;
+            }
 
-            await this.#loadVisibility(type);
+            $(this.#visibility).html(html);
             this.#visibility.classList.remove('d-none');
             this.#submitBtn.classList.remove('d-none');
 
