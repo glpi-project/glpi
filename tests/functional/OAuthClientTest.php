@@ -84,6 +84,96 @@ class OAuthClientTest extends DbTestCase
         }
     }
 
+    public static function publicClientGrantsProvider(): array
+    {
+        return [
+            [true, ['password', 'client_credentials', 'authorization_code'], true],
+            [false, ['authorization_code'], true],
+            [false, [], true],
+            [false, ['password'], false],
+            [false, ['client_credentials', 'authorization_code'], false],
+        ];
+    }
+
+    /**
+     * @param string[] $grants
+     */
+    #[DataProvider('publicClientGrantsProvider')]
+    public function testPublicClientGrants(bool $is_confidential, array $grants, bool $is_valid): void
+    {
+        $client = new \OAuthClient();
+        $add_result = $client->prepareInputForAdd([
+            'is_confidential' => (int) $is_confidential,
+            'grants' => $grants,
+        ]);
+        if (!$is_valid) {
+            $this->assertFalse($add_result);
+            $this->hasSessionMessages(ERROR, ['Public clients may only use the authorization code grant']);
+        } else {
+            $this->assertIsArray($add_result);
+        }
+
+        // Switching an existing client to public must also validate its stored grants
+        $client = $this->createItem(\OAuthClient::class, [
+            'name' => __FUNCTION__,
+            'grants' => $grants,
+        ], ['grants']);
+        $update_result = $client->prepareInputForUpdate([
+            'is_confidential' => (int) $is_confidential,
+        ]);
+        if (!$is_valid) {
+            $this->assertFalse($update_result);
+            $this->hasSessionMessages(ERROR, ['Public clients may only use the authorization code grant']);
+        } else {
+            $this->assertIsArray($update_result);
+        }
+    }
+
+    public static function publicClientGrantsInputProvider(): array
+    {
+        return [
+            ['', true],
+            ['[]', true],
+            ['["authorization_code"]', true],
+            ['{not json', false],
+            ['"authorization_code"', false],
+            ['123', false],
+            ['{"a":"authorization_code"}', false],
+            ['["password"]', false],
+            [[['authorization_code']], false],
+            [42, false],
+        ];
+    }
+
+    #[DataProvider('publicClientGrantsInputProvider')]
+    public function testPublicClientGrantsInput(mixed $grants, bool $is_valid): void
+    {
+        $client = new \OAuthClient();
+        $add_result = $client->prepareInputForAdd([
+            'is_confidential' => 0,
+            'grants' => $grants,
+        ]);
+        if (!$is_valid) {
+            $this->assertFalse($add_result);
+            $this->hasSessionMessages(ERROR, ['Public clients may only use the authorization code grant']);
+        } else {
+            $this->assertIsArray($add_result);
+        }
+    }
+
+    public function testUpdateToPublicClientWithMalformedGrants(): void
+    {
+        $client = $this->createItem(\OAuthClient::class, [
+            'name' => __FUNCTION__,
+            'grants' => ['authorization_code'],
+        ], ['grants']);
+        $this->assertFalse($client->prepareInputForUpdate([
+            'is_confidential' => 0,
+            'grants' => '{not json',
+        ]));
+        $this->hasSessionMessages(ERROR, ['Public clients may only use the authorization code grant']);
+    }
+
     public function testPurgeDeletesAssociatedTokens(): void
     {
         global $DB;
@@ -130,5 +220,40 @@ class OAuthClientTest extends DbTestCase
             'FROM'  => 'glpi_oauth_access_tokens',
             'WHERE' => ['identifier' => 'access_token_other_client'],
         ]));
+    }
+
+    public function testMalformedGrantsAreRejectedForConfidentialClients(): void
+    {
+        $client = new \OAuthClient();
+        $this->assertFalse($client->add(['name' => __FUNCTION__, 'grants' => '{not json']));
+        $this->hasSessionMessages(ERROR, ['Invalid grants']);
+    }
+
+    public function testChangingConfidentialityRevokesPendingAuthCodes(): void
+    {
+        global $DB;
+
+        $client = $this->createItem(\OAuthClient::class, [
+            'name'            => __FUNCTION__,
+            'is_confidential' => 1,
+            'grants'          => ['authorization_code'],
+        ], ['grants']);
+        $identifier = $client->fields['identifier'];
+
+        $insert_code = fn() => $DB->insert('glpi_oauth_auth_codes', [
+            'identifier'      => 'auth_code_' . uniqid(),
+            'client'          => $identifier,
+            'date_expiration' => date('Y-m-d H:i:s', time() + 600),
+        ]);
+        $count_codes = fn() => count($DB->request(['FROM' => 'glpi_oauth_auth_codes', 'WHERE' => ['client' => $identifier]]));
+
+        // Unrelated update keeps the codes
+        $this->assertTrue($insert_code());
+        $this->updateItem(\OAuthClient::class, $client->getID(), ['name' => 'Renamed'], ['grants']);
+        $this->assertSame(1, $count_codes());
+
+        // Changing the client type revokes them
+        $this->updateItem(\OAuthClient::class, $client->getID(), ['is_confidential' => 0], ['grants']);
+        $this->assertSame(0, $count_codes());
     }
 }
