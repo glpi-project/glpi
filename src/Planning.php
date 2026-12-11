@@ -581,8 +581,7 @@ JAVASCRIPT;
                 'full_view'    => false,
                 'fullcalendar_options' => [
                     'initialView' => 'listFull',
-                    'header'       => false,
-                    'height'       => 'auto',
+                    'height'      => 'auto',
                 ],
                 'now'          => date("Y-m-d H:i:s"),
                 'active_entity' => [
