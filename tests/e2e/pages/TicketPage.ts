@@ -116,8 +116,6 @@ export class TicketPage extends GlpiPage
      */
     public getUnreadIndicator(id: number): Locator
     {
-        return this.page.locator(
-            `[data-glpi-unread-indicator][data-glpi-unread-itemtype="Ticket"][data-glpi-unread-items-id="${id}"]`
-        );
+        return this.page.getByTestId(`unread-indicator-Ticket-${id}`);
     }
 }
