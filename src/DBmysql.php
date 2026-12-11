@@ -1876,7 +1876,16 @@ class DBmysql
         //setup timezone
         if ($this->use_timezones) {
             date_default_timezone_set($timezone);
-            $this->connection->executeStatement(sprintf("SET SESSION time_zone = %s", $this->quote($timezone)));
+            try {
+                $this->connection->executeStatement(sprintf("SET SESSION time_zone = %s", $this->quote($timezone)));
+            } catch (DBALException $e) {
+                // The connection remains usable with its current timezone (e.g. timezone tables not loaded),
+                // as it was the case before the move to Doctrine DBAL (the failure was silently ignored).
+                trigger_error(
+                    sprintf('Unable to set the database session timezone: %s', self::getDriverError($e)[0]),
+                    E_USER_WARNING
+                );
+            }
             $_SESSION['glpi_currenttime'] = date("Y-m-d H:i:s");
         }
         return $this;
