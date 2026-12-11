@@ -1344,6 +1344,51 @@ SQL,
         $this->assertSame('', $instance->error());
     }
 
+    public function testSetTimezoneFailureIsReported(): void
+    {
+        // Simulates a server without timezone tables.
+        $failing_timezone = new class implements Middleware {
+            public function wrap(Driver $driver): Driver
+            {
+                return new class ($driver) extends AbstractDriverMiddleware {
+                    public function connect(array $params): DriverConnection
+                    {
+                        return new class (parent::connect($params)) extends AbstractConnectionMiddleware {
+                            public function exec(string $sql): int|string
+                            {
+                                if (str_starts_with($sql, 'SET SESSION time_zone')) {
+                                    throw new class ("Unknown or incorrect time zone: 'Europe/Paris'", 'HY000', 1298) extends AbstractException {};
+                                }
+                                return parent::exec($sql);
+                            }
+                        };
+                    }
+                };
+            }
+        };
+        $connection = DriverManager::getConnection(
+            ConnectionParamsFactory::fromConfigClass(\DB::class),
+            (new Configuration())->setMiddlewares([$failing_timezone])
+        );
+        $instance = new class (null, $connection) extends \DBmysql {
+            public $use_timezones = true;
+        };
+
+        $php_timezone = date_default_timezone_get();
+        try {
+            $instance->setTimezone('Europe/Paris');
+        } finally {
+            date_default_timezone_set($php_timezone);
+        }
+
+        // Connection remains usable, the failure is reported.
+        $this->assertSame(1, $instance->getConnection()->fetchOne('SELECT 1'));
+        $this->hasPhpLogRecordThatContains(
+            "Unable to set the database session timezone: Unknown or incorrect time zone: 'Europe/Paris'",
+            LogLevel::WARNING
+        );
+    }
+
     public function testDoQueryUsesTextProtocolForStatementsThatCannotBePrepared(): void
     {
         // MariaDB prepares almost every statement, the error returned by MySQL for
