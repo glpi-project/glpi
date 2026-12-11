@@ -633,6 +633,15 @@ final class QuestionTypeItemTest extends DbTestCase
 
     public static function formatRawAnswerMultipleProvider(): iterable
     {
+        yield 'list entry with a singular ID' => [
+            fn(self $t) => [
+                'answer' => [[
+                    'itemtype' => Location::class,
+                    'items_id' => $t->createItem(Location::class, ['name' => 'Selected location'])->getID(),
+                ]],
+                'expected' => 'Selected location',
+            ],
+        ];
         yield 'multiple users' => [
             fn(self $t) => [
                 'answer'   => [

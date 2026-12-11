@@ -624,10 +624,7 @@ TWIG;
             return '';
         }
 
-        $items_ids = $answer['items_ids'] ?? null;
-        if (!is_array($items_ids)) {
-            $items_ids = [$items_ids];
-        }
+        $items_ids = (array) ($answer['items_ids'] ?? $answer['items_id'] ?? []);
 
         $formatted_items = [];
         foreach ($items_ids as $items_id) {
@@ -761,12 +758,12 @@ TWIG;
     }
 
     /**
-     * Collect selections from list answers in the shape used by item conditions.
+     * Collect selections from list answers in the same shape as the item dropdown.
      *
      * @param array<array-key, mixed> $answer
      * @return array<array-key, mixed>
      */
-    public static function normalizeAnswerForConditions(array $answer, ?string $itemtype): array
+    public static function normalizeItemAnswer(array $answer, ?string $itemtype): array
     {
         if (!array_is_list($answer)) {
             if (!isset($answer['items_ids']) && isset($answer['items_id'])) {
@@ -777,7 +774,7 @@ TWIG;
 
         $ids = [];
         foreach ($answer as $entry) {
-            if (!is_array($entry) || ($entry['itemtype'] ?? $itemtype) !== $itemtype) {
+            if (!is_array($entry) || ($entry['itemtype'] ?? null) !== $itemtype) {
                 return [];
             }
             array_push($ids, ...array_values((array) ($entry['items_ids'] ?? $entry['items_id'] ?? [])));
@@ -806,7 +803,7 @@ TWIG;
         }
 
         if (is_array($value)) {
-            $value = self::normalizeAnswerForConditions($value, $question_config->getItemtype());
+            $value = self::normalizeItemAnswer($value, $question_config->getItemtype());
         }
 
         // Get the default value config

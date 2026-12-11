@@ -82,7 +82,7 @@ final class ItemAsTextConditionHandler implements ConditionHandlerInterface
         if (!is_array($a)) {
             return false;
         }
-        $a = QuestionTypeItem::normalizeAnswerForConditions($a, $this->itemtype);
+        $a = QuestionTypeItem::normalizeItemAnswer($a, $this->itemtype);
         if (!isset($a['items_ids'])) {
             return false;
         }

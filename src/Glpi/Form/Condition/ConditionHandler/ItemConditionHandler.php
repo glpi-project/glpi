@@ -107,7 +107,7 @@ final class ItemConditionHandler implements ConditionHandlerInterface, Condition
             }
         }
         if (is_array($a)) {
-            $a = QuestionTypeItem::normalizeAnswerForConditions($a, $this->itemtype);
+            $a = QuestionTypeItem::normalizeItemAnswer($a, $this->itemtype);
         }
 
         // Itemtype must match before comparing ids
