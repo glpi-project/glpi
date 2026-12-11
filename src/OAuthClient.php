@@ -144,20 +144,10 @@ final class OAuthClient extends CommonDBTM
             );
             return false;
         }
+        $is_confidential = (bool) ($input['is_confidential'] ?? 1);
         $grants = $this->normalizeGrants($input['grants'] ?? []);
-        if ($grants === null) {
-            Session::addMessageAfterRedirect(
-                msg: __s('Invalid grants'),
-                message_type: ERROR
-            );
-            return false;
-        }
-        if (!$this->validateGrantsForClientType((bool) ($input['is_confidential'] ?? 1), $grants)) {
-            Session::addMessageAfterRedirect(
-                msg: __s('Public clients may only use the authorization code grant'),
-                message_type: ERROR
-            );
-            return false;
+        if ($grants === null || !$this->validateGrantsForClientType($is_confidential, $grants)) {
+            return $this->rejectGrants($is_confidential);
         }
         $key = new GLPIKey();
         $input['identifier'] = self::getNewIDOrSecret();
@@ -185,19 +175,8 @@ final class OAuthClient extends CommonDBTM
         }
         $is_confidential = (bool) ($input['is_confidential'] ?? $this->fields['is_confidential'] ?? 1);
         $grants = $this->normalizeGrants($input['grants'] ?? $this->fields['grants'] ?? []);
-        if ($grants === null) {
-            Session::addMessageAfterRedirect(
-                msg: __s('Invalid grants'),
-                message_type: ERROR
-            );
-            return false;
-        }
-        if (!$this->validateGrantsForClientType($is_confidential, $grants)) {
-            Session::addMessageAfterRedirect(
-                msg: __s('Public clients may only use the authorization code grant'),
-                message_type: ERROR
-            );
-            return false;
+        if ($grants === null || !$this->validateGrantsForClientType($is_confidential, $grants)) {
+            return $this->rejectGrants($is_confidential);
         }
         $key = new GLPIKey();
         if (isset($input['secret'])) {
@@ -212,6 +191,22 @@ final class OAuthClient extends CommonDBTM
         $input['redirect_uri'] = json_encode($input['redirect_uri'] ?? []);
 
         return $input;
+    }
+
+    /**
+     * Report invalid grants input.
+     * @param bool $is_confidential
+     * @return false
+     */
+    private function rejectGrants(bool $is_confidential): false
+    {
+        Session::addMessageAfterRedirect(
+            msg: $is_confidential
+                ? __s('Invalid grants')
+                : __s('Public clients may only use the authorization code grant'),
+            message_type: ERROR
+        );
+        return false;
     }
 
     /**
