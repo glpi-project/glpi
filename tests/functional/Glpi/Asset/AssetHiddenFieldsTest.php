@@ -1028,6 +1028,7 @@ class AssetHiddenFieldsTest extends DbTestCase
         }
 
         $get_linked_option_id = function (string $classname): int {
+            /** @var class-string<Asset> $classname */
             $option_id = $this->getCustomFieldOptionId($classname, 'Linked');
             $this->assertNotNull($option_id);
             return $option_id;
@@ -1061,6 +1062,7 @@ class AssetHiddenFieldsTest extends DbTestCase
      * definition linked to the given target asset.
      *
      * @param class-string<Asset> $target_classname
+     * @param int|int[] $linked_id
      *
      * @return class-string<Asset>
      */
@@ -1294,6 +1296,9 @@ class AssetHiddenFieldsTest extends DbTestCase
         $this->assertNotContains($empty_asset->getID(), $not_empty);
     }
 
+    /**
+     * @return iterable<string, array{bool}>
+     */
     public static function linkedMaskedNameSearchTypesProvider(): iterable
     {
         yield 'single value' => [false];
