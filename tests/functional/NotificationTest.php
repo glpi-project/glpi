@@ -909,6 +909,7 @@ HTML,
         $queued = $this->createItem(QueuedNotification::class, [
             'itemtype'         => $item::class,
             'items_id'         => $item->getID(),
+            'entities_id'      => $item->fields['entities_id'] ?? 0,
             'notificationtemplates_id' => $notificationtemplates_id,
             'event'            => 'update',
             'mode'             => 'mailing',
@@ -1063,33 +1064,30 @@ HTML,
 
     public static function privateDocumentOfTicketProvider(): iterable
     {
-        yield 'anonymous recipient' => [null, 'tech', false];
-        yield 'recipient without the right to see private documents' => ['post-only', 'tech', false];
-        yield 'recipient that is the author of the private link' => ['post-only', 'post-only', true];
-        yield 'recipient with the right to see private documents' => ['glpi', 'tech', true];
+        yield 'anonymous recipient' => [null, null, 'tech', false];
+        yield 'recipient without the right to see private documents' => ['post-only', null, 'tech', false];
+        yield 'recipient that is the author of the private link' => ['post-only', null, 'post-only', true];
+        // The ticket is in `_test_child_1`; rights are given non-recursively, so a check made
+        // against another entity (e.g. the root one) would not find them.
+        yield 'recipient with the right in the ticket entity' => [null, '_test_child_1', 'tech', true];
+        yield 'recipient with the right in another entity only' => [null, '_test_child_2', 'tech', false];
     }
 
     #[DataProvider('privateDocumentOfTicketProvider')]
     public function testInlineImageOfPrivateDocumentOfTicketIsEmbeddedOnlyIfRecipientCanSeeIt(
         ?string $recipient_login,
+        ?string $seeprivate_entity,
         string $author_login,
         bool $expected_embedded
     ): void {
         $this->login();
 
-        $recipient = 'recipient@glpi.com';
-        if ($recipient_login !== null) {
-            $recipient = $recipient_login . '-' . mt_rand() . '@glpi.com';
-            $this->createItem(UserEmail::class, [
-                'users_id' => getItemByTypeName(User::class, $recipient_login, true),
-                'email'    => $recipient,
-            ]);
-        }
+        $recipient = $this->createRecipient($recipient_login, $seeprivate_entity);
 
         $ticket = $this->createItem(Ticket::class, [
             'name'        => __FUNCTION__,
             'content'     => __FUNCTION__,
-            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            'entities_id' => getItemByTypeName('Entity', '_test_child_1', true),
         ]);
 
         $body_html = '';
@@ -1116,6 +1114,100 @@ HTML,
         } else {
             $this->assertStringContainsString('docid=' . $documents['private']->getID(), $html);
         }
+    }
+
+    public static function privateDocumentAttachmentProvider(): iterable
+    {
+        yield 'anonymous recipient' => [null, null, false];
+        yield 'recipient without the right to see private documents' => ['post-only', null, false];
+        yield 'recipient with the right in the ticket entity' => [null, '_test_child_1', true];
+    }
+
+    #[DataProvider('privateDocumentAttachmentProvider')]
+    public function testPrivateDocumentOfTicketIsAttachedOnlyIfRecipientCanSeeIt(
+        ?string $recipient_login,
+        ?string $seeprivate_entity,
+        bool $expected_attached
+    ): void {
+        global $CFG_GLPI;
+
+        $this->login();
+        $CFG_GLPI['attach_documents_to_notifications_for_anonymous'] = 1;
+
+        $recipient = $this->createRecipient($recipient_login, $seeprivate_entity);
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', '_test_child_1', true),
+        ]);
+        $documents = [];
+        foreach (['public' => 0, 'private' => 1] as $key => $is_private) {
+            $documents[$key] = $this->createTxtDocument();
+            $this->createItem(Document_Item::class, [
+                'documents_id' => $documents[$key]->getID(),
+                'itemtype'     => Ticket::class,
+                'items_id'     => $ticket->getID(),
+                'is_private'   => $is_private,
+                'users_id'     => getItemByTypeName(User::class, 'tech', true),
+            ]);
+        }
+
+        $queued = $this->createItem(QueuedNotification::class, [
+            'itemtype'         => Ticket::class,
+            'items_id'         => $ticket->getID(),
+            'entities_id'      => $ticket->fields['entities_id'],
+            'event'            => 'update',
+            'mode'             => 'mailing',
+            'name'             => __FUNCTION__,
+            'sender'           => 'sender@glpi.com',
+            'sendername'       => 'Sender',
+            'recipient'        => $recipient,
+            'recipientname'    => 'Recipient',
+            'body_text'        => 'text',
+            'attach_documents' => NotificationSetting::ATTACH_ALL_DOCUMENTS,
+        ]);
+
+        $filenames = array_map(
+            static fn(DataPart $attachment) => $attachment->getFilename(),
+            $this->sendAndGetAttachments([$queued->fields])
+        );
+
+        $expected = [$documents['public']->fields['filename']];
+        if ($expected_attached) {
+            $expected[] = $documents['private']->fields['filename'];
+        }
+        sort($expected);
+        sort($filenames);
+        $this->assertSame($expected, $filenames);
+    }
+
+    /**
+     * Return the email of a notification recipient: an anonymous one when no login nor entity is given,
+     * the given user one, or a new user holding the `Document_Item::SEEPRIVATE` right only in the given entity.
+     */
+    private function createRecipient(?string $login, ?string $seeprivate_entity): string
+    {
+        if ($seeprivate_entity !== null) {
+            $email = 'seeprivate-' . mt_rand() . '@glpi.com';
+            $this->createItem(User::class, [
+                'name'          => $email,
+                '_useremails'   => [-1 => $email],
+                '_entities_id'  => getItemByTypeName('Entity', $seeprivate_entity, true),
+                '_profiles_id'  => getItemByTypeName('Profile', 'Super-Admin', true),
+                '_is_recursive' => 0,
+            ]);
+            return $email;
+        }
+        if ($login !== null) {
+            $email = $login . '-' . mt_rand() . '@glpi.com';
+            $this->createItem(UserEmail::class, [
+                'users_id' => getItemByTypeName(User::class, $login, true),
+                'email'    => $email,
+            ]);
+            return $email;
+        }
+        return 'recipient@glpi.com';
     }
 
     private function createNotificationTemplateTranslation(): NotificationTemplateTranslation
