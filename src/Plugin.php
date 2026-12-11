@@ -185,6 +185,13 @@ class Plugin extends CommonDBTM
     private static $loaded_plugins = [];
 
     /**
+     * Errors thrown by the init function of the loaded plugins, indexed by plugin key.
+     *
+     * @var array<string, Throwable>
+     */
+    private static array $load_errors = [];
+
+    /**
      * Indicates whether the plugins execution is forced.
      */
     private static bool $force_plugins_execution = false;
@@ -345,6 +352,7 @@ class Plugin extends CommonDBTM
         self::$activated_plugins = [];
         self::$autoloaded_plugins = [];
         self::$loaded_plugins = [];
+        self::$load_errors = [];
 
         $plugins = $this->find(['state' => [self::ACTIVATED, self::TOBECONFIGURED]]);
 
@@ -465,10 +473,10 @@ class Plugin extends CommonDBTM
                 continue;
             }
 
-            if ((new self())->loadPluginSetupFile($plugin_key)) {
+            if ((new static())->loadPluginSetupFile($plugin_key)) {
                 $loaded = true;
                 if (!in_array($plugin_key, self::$loaded_plugins)) {
-                    (new self())->registerPluginAutoloader($plugin_key, $plugin_directory);
+                    (new static())->registerPluginAutoloader($plugin_key, $plugin_directory);
 
                     // Init plugin
                     self::$loaded_plugins[] = $plugin_key;
@@ -502,9 +510,14 @@ class Plugin extends CommonDBTM
                                 $plugin->getFromDBbyDir($plugin_key);
                                 $plugin->unactivate($plugin->getID());
                             }
-                            continue;
+
+                            // Recorded after the deactivation, which unloads the plugin and so forgets its error.
+                            // The hook file is still included below, as it holds the uninstall function.
+                            self::$load_errors[$plugin_key] = $e;
                         }
-                        self::loadLang($plugin_key);
+                        if (!isset(self::$load_errors[$plugin_key])) {
+                            self::loadLang($plugin_key);
+                        }
                     }
                 }
             }
@@ -535,12 +548,48 @@ class Plugin extends CommonDBTM
             unset(self::$loaded_plugins[$key]);
         }
 
+        unset(self::$load_errors[$plugin_key]);
+
         // reset menu
         if (isset($_SESSION['glpimenu'])) {
             unset($_SESSION['glpimenu']);
         }
 
         $this->resetHookableCacheEntries($plugin_key);
+    }
+
+    /**
+     * Get the error thrown by the init function of a plugin, if its loading failed.
+     *
+     * @param string $plugin_key System name (Plugin directory)
+     *
+     * @return Throwable|null
+     */
+    public static function getLoadError(string $plugin_key): ?Throwable
+    {
+        return self::$load_errors[$plugin_key] ?? null;
+    }
+
+    /**
+     * Report that the current plugin could not be loaded, instead of reporting its maintenance functions as missing.
+     *
+     * The error itself is only displayed in debug mode, it is always available in the PHP error log.
+     *
+     * @param Throwable $error
+     *
+     * @return void
+     */
+    private function addLoadErrorMessage(Throwable $error): void
+    {
+        $message = sprintf(
+            __('An error occurred while loading the plugin %1$s. See the PHP error log for more details.'),
+            $this->fields['name']
+        );
+        if (($_SESSION['glpi_use_mode'] ?? null) === Session::DEBUG_MODE) {
+            $message .= ' ' . $error->getMessage();
+        }
+
+        Session::addMessageAfterRedirect(htmlescape($message), true, ERROR);
     }
 
 
@@ -1246,6 +1295,13 @@ class Plugin extends CommonDBTM
                 return;
             }
 
+            $load_error = self::getLoadError($this->fields['directory']);
+            if ($load_error !== null) {
+                $this->addLoadErrorMessage($load_error);
+                $this->unload($this->fields['directory']);
+                return;
+            }
+
             $install_function = 'plugin_' . $this->fields['directory'] . '_install';
             if (function_exists($install_function)) {
                 $DB->disableTableCaching(); //prevents issues on table/fieldExists upgrading from old versions
@@ -1348,6 +1404,13 @@ class Plugin extends CommonDBTM
                     );
                     return false;
                 }
+            }
+
+            $load_error = self::getLoadError($this->fields['directory']);
+            if ($load_error !== null) {
+                $this->addLoadErrorMessage($load_error);
+                $this->unload($this->fields['directory']);
+                return false;
             }
 
             $function = 'plugin_' . $this->fields['directory'] . '_check_config';
