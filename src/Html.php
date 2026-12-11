@@ -4793,7 +4793,9 @@ JS;
                     const $formVarName = $selectVarName.closest('form');
                     if ($formVarName) {
                         $formVarName.addEventListener("submit", (evt) => {
-                            if ($selectVarName.options[$selectVarName.selectedIndex].text === '$jsEmptyLabel') {
+                            // No selected option when the select is empty (e.g. a multiple dropdown without value)
+                            const selected_option = $selectVarName.options[$selectVarName.selectedIndex];
+                            if (selected_option === undefined || selected_option.text === '$jsEmptyLabel') {
                                 $selectVarName.setCustomValidity('$errorMessage');
                                 $selectVarName.reportValidity();
 
