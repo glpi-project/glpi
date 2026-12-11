@@ -242,6 +242,25 @@ class ResultTest extends GLPITestCase
         $this->assertNull($result->fetchRow());
     }
 
+    public function testDriverResultBackwardSeekToRemovedRowOfNonEmptyResult(): void
+    {
+        global $DB;
+
+        // Some rows have been removed when the query is executed again.
+        $result = $this->getDriverResult(
+            static fn() => $DB->getConnection()->executeQuery(self::DRIVER_RESULT_QUERY . ' LIMIT 1')
+        );
+        while ($result->fetchRow() !== null) {
+            // Read every row.
+        }
+
+        $this->assertFalse($result->seek(2));
+        $this->hasPhpLogRecordThatContains('Moving backward in a query result is deprecated', LogLevel::INFO);
+        $this->assertSame(1, $result->numRows());
+        // The cursor does not point to another row.
+        $this->assertNull($result->fetchRow());
+    }
+
     public function testDriverResultBackwardSeekWithoutExecutionCallback(): void
     {
         $result = $this->getDriverResult();

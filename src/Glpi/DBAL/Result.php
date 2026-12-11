@@ -198,7 +198,10 @@ final class Result
             $this->position = 0;
             $this->releaseDriverResultIfRead();
             if ($position >= $this->num_rows) {
-                // Rows may have been deleted in the meantime.
+                // Rows may have been deleted in the meantime. The cursor is moved to the end,
+                // so that next fetches do not return another row.
+                $this->position = $this->num_rows;
+                $this->releaseDriverResultIfRead();
                 return false;
             }
         }
