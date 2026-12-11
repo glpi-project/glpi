@@ -134,6 +134,33 @@ class ITILValidationTemplateTest extends AbstractITILChildTemplateTest
         }
     }
 
+    public function testGroupUsersOfTheTemplateValidatorDropdown(): void
+    {
+        $this->login();
+        $group = $this->createItem(\Group::class, [
+            'name'        => 'Validators',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $users_id = getItemByTypeName(\User::class, 'glpi', true);
+        $this->createItem(\Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $users_id,
+        ]);
+
+        // The "Group user(s)" selector of the template form asks the base class, as it doesn't
+        // know the itemtype of the validation (see `ajax/dropdownValidator.php`)
+        $users = \CommonITILValidation::getGroupUserHaveRights([
+            'groups_id' => $group->getID(),
+            'right'     => 'validate_request',
+            'entity'    => 0,
+        ]);
+        $this->assertSame([$users_id], array_column($users, 'id'));
+
+        // Without a right, any validation right is accepted
+        $users = \CommonITILValidation::getGroupUserHaveRights(['groups_id' => $group->getID()]);
+        $this->assertSame([$users_id], array_column($users, 'id'));
+    }
+
     protected function getInstance(): AbstractITILChildTemplate
     {
         return new GlobalITILValidationTemplate();

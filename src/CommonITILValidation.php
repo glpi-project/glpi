@@ -1962,7 +1962,10 @@ HTML;
         $params = [
             'entity' => $_SESSION['glpiactive_entity'],
         ];
-        if (static::$itemtype == Ticket::class) {
+        if (static::class === self::class) {
+            // Impossible to know the itemtype the validation is for (probably from the approval template form)
+            $params['right']  = ['validate_request', 'validate_incident', 'validate'];
+        } elseif (static::$itemtype == Ticket::class) {
             $params['right']  = ['validate_request', 'validate_incident'];
         } else {
             $params['right']  = ['validate'];
