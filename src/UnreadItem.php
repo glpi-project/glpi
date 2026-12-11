@@ -400,13 +400,7 @@ class UnreadItem extends CommonDBChild
     {
         global $DB;
 
-        $criteria = self::getVisibleCriteria();
-        $criteria['SELECT'] = self::getTableField('id');
-        $criteria['WHERE'] += [
-            self::getTableField('itemtype_parent') => $parent::class,
-            self::getTableField('items_id_parent') => $parent->getID(),
-            self::getTableField('is_read')         => 0,
-        ];
+        $criteria = ['SELECT' => self::getTableField('id')] + self::getUnreadCriteriaForParent($parent);
 
         return array_map('intval', array_column(iterator_to_array($DB->request($criteria), false), 'id'));
     }
@@ -436,13 +430,9 @@ class UnreadItem extends CommonDBChild
     {
         global $DB;
 
-        $criteria = self::getVisibleCriteria();
-        $criteria['SELECT'] = [self::getTableField('itemtype'), self::getTableField('items_id')];
-        $criteria['WHERE'] += [
-            self::getTableField('itemtype_parent') => $parent::class,
-            self::getTableField('items_id_parent') => $parent->getID(),
-            self::getTableField('is_read')         => 0,
-        ];
+        $criteria = [
+            'SELECT' => [self::getTableField('itemtype'), self::getTableField('items_id')],
+        ] + self::getUnreadCriteriaForParent($parent);
 
         $keys = [];
         foreach ($DB->request($criteria) as $row) {
@@ -450,5 +440,22 @@ class UnreadItem extends CommonDBChild
         }
 
         return $keys;
+    }
+
+    /**
+     * Criteria returning the unread items of the parent that the current user is allowed to see.
+     *
+     * @return array<string, mixed>
+     */
+    private static function getUnreadCriteriaForParent(CommonDBTM $parent): array
+    {
+        $criteria = self::getVisibleCriteria();
+        $criteria['WHERE'] += [
+            self::getTableField('itemtype_parent') => $parent::class,
+            self::getTableField('items_id_parent') => $parent->getID(),
+            self::getTableField('is_read')         => 0,
+        ];
+
+        return $criteria;
     }
 }

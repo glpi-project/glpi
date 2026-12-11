@@ -53,6 +53,7 @@ use Group_User;
 use ITILFollowup;
 use ITILSolution;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Planning;
 use Problem;
 use ProblemTask;
 use Profile;
@@ -1067,6 +1068,46 @@ class UnreadItemTest extends DbTestCase
         $this->assertIsInt($answer);
         $this->assertSame('separator', $blocks[$answer - 1]);
         $this->assertSame(1, array_count_values($blocks)['separator'] ?? 0);
+    }
+
+    public function testTimelineShowsNewMessagesLineBeforeAnUnreadDocument(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $document_item = $this->createPrivateItem(Document_Item::class, $ticket, '0');
+        $this->clearUnreadItems($ticket);
+        $this->createMessage($this->getUserId('tech'), $ticket, Document_Item::class, $document_item->getID());
+
+        $this->login('tech', 'tech');
+        $_SESSION['glpitimeline_order'] = CommonITILObject::TIMELINE_ORDER_NATURAL;
+        $blocks = $this->getTimelineBlocks($ticket);
+
+        // The timeline entry of a document is identified by the document id, not by the link id
+        $document = array_search('Document_Item_' . $document_item->fields['documents_id'], $blocks, true);
+        $this->assertIsInt($document);
+        $this->assertSame('separator', $blocks[$document - 1]);
+    }
+
+    public function testNewMessagesLineIsHiddenWithItsEntryByTheTimelineFilters(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $task = $this->createTimelineItem(TicketTask::class, $ticket, ['state' => Planning::TODO]);
+        $this->clearUnreadItems($ticket);
+        $this->createMessage($this->getUserId('tech'), $ticket, TicketTask::class, $task->getID());
+
+        $this->login('tech', 'tech');
+        ob_start();
+        CommonGLPI::displayStandardTab($ticket, Ticket::class . '$main');
+        $html = (string) ob_get_clean();
+
+        // The filters and the TODO mode show and hide the entries by their ".timeline-item" classes
+        $line = (new Crawler($html))->filter('[data-testid="timeline-new-messages"]');
+        $this->assertCount(1, $line);
+        $classes = explode(' ', (string) $line->attr('class'));
+        $this->assertContains('timeline-item', $classes);
+        $this->assertContains('ITILTask', $classes);
+        $this->assertContains('todo', $classes);
     }
 
     public function testTimelineShowsNoNewMessagesLineWhenEverythingIsRead(): void

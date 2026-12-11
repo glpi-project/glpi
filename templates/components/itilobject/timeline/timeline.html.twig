@@ -60,14 +60,12 @@
     {% set unread_keys = call('UnreadItem::getUnreadKeysForParent', [item]) %}
     {% set first_unread_index = null %}
     {% for entry in timeline %}
-        {% set entry_anchor = entry['type'] ~ '_' ~ entry['item']['id'] %}
+        {# doc entries carry the doc id : the unread item is the link to the parent #}
+        {% set entry_anchor = entry['type'] ~ '_' ~ (entry['type'] == 'Document_Item' ? entry['item']['documents_item_id'] : entry['item']['id']) %}
         {% if entry_anchor in unread_keys and (entry['item_action'] ?? '') != 'validation-request' and (first_unread_index is null or is_timeline_reversed) %}
             {% set first_unread_index = loop.index0 %}
         {% endif %}
     {% endfor %}
-    {% set new_messages_separator %}
-        <div class="hr-text w-100 text-warning" data-testid="timeline-new-messages">{{ __('New messages') }}</div>
-    {% endset %}
 
     {% for entry in timeline %}
         {% set entry_i = entry['item'] %}
@@ -150,8 +148,13 @@
         {% endif %}
 
         {% set anchor = entry['type'] ~ '_' ~ entry_i['id'] %}
-        {% if loop.index0 is same as(first_unread_index) and not is_timeline_reversed %}
-            {{ new_messages_separator }}
+        {% if loop.index0 is same as(first_unread_index) %}
+            {% set new_messages_line %}
+                <div class="timeline-item hr-text w-100 text-warning {{ itiltype }} {{ state_class }}" data-testid="timeline-new-messages">{{ __('New messages') }}</div>
+            {% endset %}
+            {% if not is_timeline_reversed %}
+                {{ new_messages_line }}
+            {% endif %}
         {% endif %}
         <div id="{{ anchor }}" class="timeline-item mb-3 {{ is_private_class }} {{ itiltype }} {{ state_class }} {{ entry['class'] ?? '' }} {{ 'right' in item_position ? 'ms-auto' : '' }}"
              data-itemtype="{{ entry['type'] }}" data-items-id="{{ entry_i['id'] }}"
@@ -257,7 +260,7 @@
             {{ call_plugin_hook(constant('Glpi\\Plugin\\Hooks::POST_SHOW_ITEM'), {'item': entry_object, 'options': {'parent': item, 'rand': entry_rand}}) }}
         </div>
         {% if loop.index0 is same as(first_unread_index) and is_timeline_reversed %}
-            {{ new_messages_separator }}
+            {{ new_messages_line }}
         {% endif %}
     {% endfor %}
 
