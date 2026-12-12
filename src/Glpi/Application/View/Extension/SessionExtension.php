@@ -57,6 +57,7 @@ class SessionExtension extends AbstractExtension
             new TwigFunction('get_current_user', [$this, 'getCurrentUser']),
             new TwigFunction('has_access_to_entity', [Session::class, 'haveAccessToEntity']),
             new TwigFunction('has_access_to_user_entities', [$this, 'hasAccessToUserEntities']),
+            new TwigFunction('get_users_with_accessible_entities', [$this, 'getUsersWithAccessibleEntities']),
             new TwigFunction('has_profile_right', [Session::class, 'haveRight']),
             new TwigFunction('has_itemtype_right', [$this, 'hasItemtypeRight']),
             new TwigFunction('is_multi_entities_mode', [Session::class, 'isMultiEntitiesMode']),
@@ -153,6 +154,41 @@ class SessionExtension extends AbstractExtension
     public function hasAccessToUserEntities(int $users_id): bool
     {
         return Session::haveAccessToOneOfEntities(Profile_User::getUserEntities($users_id, false));
+    }
+
+    /**
+     * Get, among the given users, those for whom the current user has access to at least one of their entities.
+     * Gives the same result as `hasAccessToUserEntities()` for each user, using a single query.
+     *
+     * @param array $users_ids
+     *
+     * @return array<int, true> Accessible users IDs as keys
+     */
+    public function getUsersWithAccessibleEntities(array $users_ids): array
+    {
+        global $DB;
+
+        $users_ids = array_values(array_unique(array_map('intval', $users_ids)));
+        $active_entities = $_SESSION['glpiactiveentities'] ?? [];
+        if ($users_ids === [] || !is_array($active_entities) || $active_entities === []) {
+            return [];
+        }
+
+        $iterator = $DB->request([
+            'SELECT'   => ['users_id'],
+            'DISTINCT' => true,
+            'FROM'     => Profile_User::getTable(),
+            'WHERE'    => [
+                'users_id'    => $users_ids,
+                'entities_id' => array_values($active_entities),
+            ],
+        ]);
+
+        $accessible = [];
+        foreach ($iterator as $data) {
+            $accessible[(int) $data['users_id']] = true;
+        }
+        return $accessible;
     }
 
 
