@@ -36,10 +36,16 @@
 namespace tests\units\Glpi\Api\HL\Controller;
 
 use Glpi\Api\HL\Controller\CustomAssetController;
+use Glpi\Asset\AssetDefinition;
 use Glpi\Asset\AssetDefinitionManager;
+use Glpi\Asset\CustomFieldDefinition;
+use Glpi\Asset\CustomFieldType\StringType;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Profile;
+
+use function Safe\json_encode;
 
 class CustomAssetControllerTest extends HLAPITestCase
 {
@@ -93,6 +99,109 @@ class CustomAssetControllerTest extends HLAPITestCase
                     $this->checkSimpleContentExpect($content, $expected);
                 });
         });
+    }
+
+    public function testHiddenFieldsAreNotDisclosed(): void
+    {
+        $this->login();
+        $profile_id = getItemByTypeName(Profile::class, 'Super-Admin', true);
+
+        $definition = $this->initAssetDefinition();
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $definition->getID(),
+            'system_name' => 'secret',
+            'label' => 'Secret',
+            'type' => StringType::class,
+            'default_value' => '',
+            'field_options' => ['hidden' => [$profile_id]],
+        ]);
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $definition->getID(),
+            'system_name' => 'visible',
+            'label' => 'Visible',
+            'type' => StringType::class,
+            'default_value' => '',
+        ]);
+        $this->updateItem(
+            AssetDefinition::class,
+            $definition->getID(),
+            [
+                'fields_display' => ['name', 'comment'],
+                'field_options' => [
+                    'name' => ['hidden' => [$profile_id]],
+                    'comment' => ['hidden' => [$profile_id]],
+                ],
+            ],
+            ['fields_display', 'field_options']
+        );
+        $definition->getFromDB($definition->getID());
+        $asset = $this->createItem($definition->getAssetClassName(), [
+            'name' => 'LEAKNAME-001',
+            'comment' => 'LEAKCOMMENT-001',
+            'serial' => 'public-serial',
+            'custom_secret' => 'LEAKSECRET-VALUE',
+            'custom_visible' => 'public-value',
+            'entities_id' => $this->getTestRootEntity(true),
+        ], ['custom_secret', 'custom_visible']);
+        $system_name = $definition->fields['system_name'];
+
+        $check_asset = function (array $content) use ($asset): void {
+            $this->assertSame($asset->getID(), $content['id']);
+            $this->assertSame('public-serial', $content['serial']);
+            $this->assertSame('public-value', $content['custom_fields']['visible']);
+            $this->assertArrayNotHasKey('name', $content);
+            $this->assertArrayNotHasKey('comment', $content);
+            $this->assertArrayNotHasKey('secret', $content['custom_fields']);
+            $this->assertStringNotContainsString('LEAK', json_encode($content));
+        };
+
+        $this->api->call(
+            new Request('GET', '/Assets/Custom/' . $system_name . '/' . $asset->getID()),
+            function ($call) use ($check_asset) {
+                $call->response->isOK()->jsonContent($check_asset);
+            }
+        );
+        $this->api->call(
+            new Request('GET', '/Assets/Custom/' . $system_name),
+            function ($call) use ($check_asset) {
+                $call->response->isOK()->jsonContent(function ($content) use ($check_asset) {
+                    $this->assertCount(1, $content);
+                    $check_asset($content[0]);
+                });
+            }
+        );
+
+        // GraphQL uses the same schemas
+        $this->graphql->call('query { CustomAsset_' . $system_name . ' { id serial } }', function ($call) use ($asset, $system_name) {
+            $call->response->isOK()->data('CustomAsset_' . $system_name, function ($data) use ($asset) {
+                $this->assertSame($asset->getID(), $data[0]['id']);
+            });
+        });
+        // The hidden properties do not exist in the schema
+        foreach (['name', 'comment', 'custom_fields { secret }'] as $hidden_property) {
+            $this->graphql->call('query { CustomAsset_' . $system_name . ' { id ' . $hidden_property . ' } }', function ($call) {
+                $call->response->isCompletelyError();
+            });
+        }
+
+        // Hidden properties can not be used to filter the results: the filters are ignored, whatever the value
+        $get_ids = function (string $filter) use ($system_name): array {
+            $ids = [];
+            $request = new Request('GET', '/Assets/Custom/' . $system_name);
+            $request->setParameter('filter', [$filter]);
+            $this->api->call($request, function ($call) use (&$ids) {
+                $call->response->isOK()->jsonContent(function ($content) use (&$ids) {
+                    $ids = array_column($content, 'id');
+                });
+            });
+            return $ids;
+        };
+        $this->assertSame([$asset->getID()], $get_ids('serial==public-serial'));
+        $this->assertSame([], $get_ids('serial==not-the-serial'));
+        foreach (['name', 'comment', 'custom_fields.secret'] as $property) {
+            $this->assertSame([$asset->getID()], $get_ids($property . '==LEAKVALUE'), $property);
+            $this->assertSame([$asset->getID()], $get_ids($property . '==NOMATCH'), $property);
+        }
     }
 
     public function testCRUD(): void

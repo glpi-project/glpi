@@ -190,9 +190,14 @@ final class CustomAssetController extends AbstractController
                 ],
             ];
 
+            $hidden_fields = array_flip($asset_class::getHiddenFieldKeysForCurrentProfile());
+
             $custom_fields = $definition->getCustomFieldDefinitions();
             foreach ($custom_fields as $field) {
                 $field_name = $field->fields['system_name'];
+                if (isset($hidden_fields['custom_' . $field_name])) {
+                    continue;
+                }
                 $default_value = is_array($field->fields['default_value']) ? exportArrayToDB($field->fields['default_value']) : $field->fields['default_value'];
                 $custom_assets[$schema_name]['properties']['custom_fields']['properties'][$field_name] = [
                     'type' => Doc\Schema::TYPE_STRING,
@@ -333,6 +338,32 @@ final class CustomAssetController extends AbstractController
                     'name' => ['type' => Doc\Schema::TYPE_STRING],
                 ],
             ];
+
+            // Remove the properties that are hidden for the active profile
+            $core_properties = [
+                'name' => 'name',
+                'uuid' => 'uuid',
+                'comment' => 'comment',
+                'serial' => 'serial',
+                'otherserial' => 'otherserial',
+                'contact' => 'contact',
+                'contact_num' => 'contact_num',
+                'user' => 'users_id',
+                'group' => 'groups_id',
+                'user_tech' => 'users_id_tech',
+                'group_tech' => 'groups_id_tech',
+                'location' => 'locations_id',
+                'manufacturer' => 'manufacturers_id',
+                'state' => 'states_id',
+                'status' => 'states_id',
+                'type' => $asset_type_class::getForeignKeyField(),
+                'model' => $asset_model_class::getForeignKeyField(),
+            ];
+            foreach ($core_properties as $property => $field_key) {
+                if (isset($hidden_fields[$field_key])) {
+                    unset($custom_assets[$schema_name]['properties'][$property]);
+                }
+            }
         }
 
         return $custom_assets;
