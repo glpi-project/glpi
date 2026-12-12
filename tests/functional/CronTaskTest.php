@@ -576,6 +576,7 @@ class CronTaskTest extends DbTestCase
         ];
         $ids = [];
         $paths = [];
+        $start_id = null;
         foreach ($tasks as $name => $values) {
             $crontask = $this->createItem(CronTask::class, [
                 'itemtype'  => CronTask::class,
@@ -585,6 +586,15 @@ class CronTaskTest extends DbTestCase
             $token = bin2hex(random_bytes(16));
             $paths[] = $path = GLPI_LOCK_DIR . '/cron-' . $token . '.lock';
             $this->assertTrue(touch($path));
+            if ($name === 'failing') {
+                $start_id = $this->createItem(CronTaskLog::class, [
+                    'crontasks_id' => $crontask->getID(),
+                    'date' => date('Y-m-d H:i:s'),
+                    'state' => CronTaskLog::STATE_START,
+                    'content' => 'Run mode',
+                ])->getID();
+                file_put_contents($path, $start_id . "\n");
+            }
             $DB->update(CronTask::getTable(), [
                 'state'       => CronTask::STATE_RUNNING,
                 'run_token'   => $token,
@@ -603,10 +613,13 @@ class CronTaskTest extends DbTestCase
             $this->assertSame($values['expected_errors'], $crontask->fields['error_count'], $name);
             if ($values['expected_errors'] > $values['errors']) {
                 $this->assertGreaterThan(time(), strtotime($crontask->fields['next_run']));
-                $this->assertSame(1, countElementsInTable(CronTaskLog::getTable(), [
+                $failures = (new CronTaskLog())->find([
                     'crontasks_id' => $crontask->getID(),
                     'state' => CronTaskLog::STATE_ERROR,
-                ]));
+                ]);
+                $this->assertCount(1, $failures);
+                $failure = reset($failures);
+                $this->assertSame($name === 'failing' ? $start_id : $failure['id'], $failure['crontasklogs_id']);
             }
         }
         foreach ($paths as $path) {
@@ -618,8 +631,10 @@ class CronTaskTest extends DbTestCase
 
     public function testSchedulerRecoversTheWatcherBeforeSelectingTasks(): void
     {
-        global $DB;
+        global $CFG_GLPI, $DB;
 
+        $this->login();
+        $config = $CFG_GLPI;
         $watcher = new CronTask();
         $this->assertTrue($watcher->getFromDBByCrit(['itemtype' => CronTask::class, 'name' => 'watcher']));
         $token = bin2hex(random_bytes(16));
@@ -641,12 +656,35 @@ class CronTaskTest extends DbTestCase
             $this->assertFileDoesNotExist($path);
             $this->assertSame($token, $watcher->fields['pending_alert_token']);
 
-            // A later watcher pass must still process the alert for the recovered task.
+            $CFG_GLPI['use_notifications'] = 0;
             CronTask::cronWatcher(new CronTask());
+            $this->assertTrue($watcher->getFromDB($watcher->getID()));
+            $this->assertSame($token, $watcher->fields['pending_alert_token']);
+
+            $this->assertTrue($watcher->update([
+                'id' => $watcher->getID(),
+                'run_token' => $token,
+                'pending_alert_token' => null,
+            ]));
+            $this->assertTrue($watcher->getFromDB($watcher->getID()));
+            $this->assertNull($watcher->fields['run_token']);
+            $this->assertSame($token, $watcher->fields['pending_alert_token']);
+
+            $CFG_GLPI['use_notifications'] = 1;
+            $CFG_GLPI['notifications_mailing'] = 1;
+            $CFG_GLPI['admin_email'] = 'watcher@example.org';
+            CronTask::cronWatcher(new CronTask());
+            $this->assertGreaterThan(0, countElementsInTable(\QueuedNotification::getTable(), [
+                'itemtype' => CronTask::class,
+                'items_id' => $watcher->getID(),
+                'recipient' => 'watcher@example.org',
+                'event' => 'alert',
+            ]));
             $this->assertTrue($watcher->getFromDB($watcher->getID()));
             $this->assertNull($watcher->fields['pending_alert_token']);
             $this->assertSame(1, $watcher->fields['error_count']);
         } finally {
+            $CFG_GLPI = $config;
             if (is_file($path)) {
                 unlink($path);
             }

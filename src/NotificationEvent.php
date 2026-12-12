@@ -136,6 +136,7 @@ class NotificationEvent extends CommonDBTM
      * @param string          $event   the event raised for the itemtype
      * @param CommonGLPI      $item    the object which raised the event
      * @param array           $options array of options used
+     *                                 Set require_delivery to return true only if a recipient accepted the notification.
      * @param CommonDBTM|null $trigger item that raises the notification (in case notification was raised by a child item)
      * @param string          $label   used for debugEvent()
      * @param int|null        $notifications_id only send this notification, instead of all the notifications of the event
@@ -149,6 +150,7 @@ class NotificationEvent extends CommonDBTM
     {
         global $CFG_GLPI;
 
+        $processed = [];
         //If notifications are enabled in GLPI's configuration
         if ($CFG_GLPI["use_notifications"] && Notification_NotificationTemplate::hasActiveMode()) {
             $notificationtarget = NotificationTarget::getInstance($item, $event, $options);
@@ -166,7 +168,6 @@ class NotificationEvent extends CommonDBTM
                 $notificationtarget->getEntity()
             );
 
-            $processed = []; // targets list
             $grouped_items_option = $notificationtarget->getGroupedItemsOptionName();
             foreach ($notifications as $data) {
                 if ($notifications_id !== null && (int) $data['id'] !== $notifications_id) {
@@ -286,6 +287,6 @@ class NotificationEvent extends CommonDBTM
                 }
             }
         }
-        return true;
+        return empty($options['require_delivery']) || array_filter($processed) !== [];
     }
 }

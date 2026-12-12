@@ -45,9 +45,12 @@ use Safe\Exceptions\FilesystemException;
 use Safe\Exceptions\InfoException;
 
 use function Safe\fclose;
+use function Safe\fflush;
 use function Safe\filemtime;
 use function Safe\flock;
 use function Safe\fopen;
+use function Safe\fread;
+use function Safe\fwrite;
 use function Safe\glob;
 use function Safe\ini_get;
 use function Safe\pcntl_signal;
@@ -340,6 +343,12 @@ class CronTask extends CommonDBTM
                 'volume'          => 0,
                 'elapsed'         => 0,
             ]);
+            try {
+                fwrite($lock, $this->startlog . "\n");
+                fflush($lock);
+            } catch (FilesystemException $e) {
+                ErrorHandler::logCaughtException($e);
+            }
             return true;
         }
         fclose($lock);
@@ -1019,6 +1028,8 @@ class CronTask extends CommonDBTM
                 self::recoverStoppedRuns(watcher_only: true);
             } catch (Throwable $e) {
                 ErrorHandler::logCaughtException($e);
+                self::release_lock();
+                return false;
             }
             for ($i = 1; $i <= $max; $i++) {
                 $msgprefix = sprintf(
@@ -2027,7 +2038,10 @@ TWIG, ['msg' => __('Last run list')]);
             $task = new self();
             $task->getFromDBByCrit(['itemtype' => self::class, 'name' => 'watcher']);
             try {
-                if (NotificationEvent::raiseEvent("alert", $task, ['items' => $crontasks])) {
+                if (NotificationEvent::raiseEvent("alert", $task, [
+                    'items' => $crontasks,
+                    'require_delivery' => $pending_tokens !== [],
+                ])) {
                     if ($pending_tokens !== []) {
                         $DB->update(self::getTable(), ['pending_alert_token' => null], [
                             'pending_alert_token' => $pending_tokens,
@@ -2059,7 +2073,7 @@ TWIG, ['msg' => __('Last run list')]);
             $criteria['name'] = 'watcher';
         }
         $iterator = $DB->request([
-            'SELECT' => ['id', 'itemtype', 'name', 'error_count', 'run_token', 'lastrun'],
+            'SELECT' => ['id', 'itemtype', 'name', 'error_count', 'run_token'],
             'FROM'   => self::getTable(),
             'WHERE'  => $criteria,
         ]);
@@ -2070,7 +2084,8 @@ TWIG, ['msg' => __('Last run list')]);
                 continue;
             }
             $lock_path = self::getRunLockPath($data['run_token']);
-            if (!self::isReleasedRunFile($lock_path)) {
+            $run_log = self::readReleasedRunFile($lock_path);
+            if ($run_log === null) {
                 continue;
             }
             $error_count = $data['error_count'] + 1;
@@ -2089,28 +2104,30 @@ TWIG, ['msg' => __('Last run list')]);
                 ]);
                 $recovered = $DB->getAffectedRows() > 0;
                 if ($recovered) {
-                    $start = $DB->request([
-                        'SELECT' => ['id'],
-                        'FROM' => CronTaskLog::getTable(),
-                        'WHERE' => [
-                            'crontasks_id' => $data['id'],
-                            'state' => CronTaskLog::STATE_START,
-                            'date' => ['>=', $data['lastrun']],
-                        ],
-                        'ORDERBY' => ['id DESC'],
-                        'LIMIT' => 1,
-                    ])->current();
+                    $start_id = preg_match('/^[1-9][0-9]*\n$/D', $run_log) ? (int) $run_log : 0;
+                    if ($start_id && !countElementsInTable(CronTaskLog::getTable(), [
+                        'id' => $start_id,
+                        'crontasks_id' => $data['id'],
+                        'state' => CronTaskLog::STATE_START,
+                    ])) {
+                        $start_id = 0;
+                    }
                     // Register the history message for translation and store it in English.
                     __('Execution interrupted');
                     $DB->insert(CronTaskLog::getTable(), [
                         'crontasks_id' => $data['id'],
-                        'crontasklogs_id' => $start['id'] ?? 0,
+                        'crontasklogs_id' => $start_id,
                         'date' => Session::getCurrentTime(),
                         'state' => CronTaskLog::STATE_ERROR,
                         'elapsed' => 0,
                         'volume' => 0,
                         'content' => 'Execution interrupted',
                     ]);
+                    if (!$start_id) {
+                        // A worker may have stopped before publishing its start log.
+                        $failure_id = $DB->insertId();
+                        $DB->update(CronTaskLog::getTable(), ['crontasklogs_id' => $failure_id], ['id' => $failure_id]);
+                    }
                     Event::log(
                         $data['id'],
                         self::class,
@@ -2121,7 +2138,11 @@ TWIG, ['msg' => __('Last run list')]);
                 }
                 $DB->commit();
             } catch (Throwable $e) {
-                $DB->rollBack();
+                try {
+                    $DB->rollBack();
+                } catch (Throwable $rollback_error) {
+                    ErrorHandler::logCaughtException($rollback_error);
+                }
                 throw $e;
             }
             if ($recovered) {
@@ -2130,18 +2151,18 @@ TWIG, ['msg' => __('Last run list')]);
         }
     }
 
-    private static function isReleasedRunFile(string $path): bool
+    private static function readReleasedRunFile(string $path): ?string
     {
         try {
             $lock = @fopen($path, 'rb');
             try {
                 flock($lock, LOCK_SH | LOCK_NB);
-                return true;
+                return fread($lock, 32);
             } finally {
                 fclose($lock);
             }
         } catch (FilesystemException) {
-            return false;
+            return null;
         }
     }
 
@@ -2159,7 +2180,7 @@ TWIG, ['msg' => __('Last run list')]);
             } catch (FilesystemException) {
                 continue;
             }
-            if ($recent || !self::isReleasedRunFile($path)) {
+            if ($recent || self::readReleasedRunFile($path) === null) {
                 continue;
             }
             if (!$DB->request([
@@ -2315,8 +2336,15 @@ TWIG, ['msg' => __('Last run list')]);
         }
     }
 
+    public function prepareInputForAdd($input)
+    {
+        unset($input['run_token'], $input['pending_alert_token']);
+        return parent::prepareInputForAdd($input);
+    }
+
     public function prepareInputForUpdate($input)
     {
+        unset($input['run_token'], $input['pending_alert_token']);
         if (!isset($input['error_count']) && isset($input['state']) && (int) $this->fields['state'] !== self::STATE_WAITING && (int) $input['state'] === self::STATE_WAITING) {
             $input['error_count'] = 0;
         }
