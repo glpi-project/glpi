@@ -1023,11 +1023,21 @@ class CronTask extends CommonDBTM
         }
 
         if (self::get_lock()) {
-            // A watcher that died cannot be selected to recover its own run.
             try {
-                self::recoverStoppedRuns(watcher_only: true);
-                // A watcher stopped at the failure limit cannot deliver its own recovery alert.
+                // The scheduler can inspect its own workers' lock files even when the
+                // watcher runs on a host with a different lock directory.
                 $watcher = new self();
+                if ($watcher->getFromDBByCrit([
+                    'itemtype' => self::class,
+                    'name' => 'watcher',
+                    'state' => [self::STATE_WAITING, self::STATE_RUNNING],
+                ])) {
+                    self::recoverStoppedRuns(['OR' => [
+                        ['mode' => abs($mode)],
+                        ['id' => $watcher->getID()],
+                    ]]);
+                }
+                // A watcher stopped at the failure limit cannot deliver its own recovery alert.
                 if ($watcher->getFromDBByCrit([
                     'itemtype' => self::class,
                     'name' => 'watcher',
@@ -2077,23 +2087,26 @@ TWIG, ['msg' => __('Last run list')]);
         }
     }
 
-    private static function recoverStoppedRuns(bool $watcher_only = false): void
+    /** @return array<int|string, mixed> */
+    private static function getStaleRunCriteria(): array
     {
-        global $DB;
-
-        $criteria = [
+        return [
             'state' => self::STATE_RUNNING,
+            'NOT' => ['run_token' => null],
             new QueryExpression('UNIX_TIMESTAMP(lastrun) + 10 * frequency < UNIX_TIMESTAMP()'),
             'lastrun' => ['<', QueryFunction::dateSub(QueryFunction::now(), 1, 'HOUR')],
         ];
-        if ($watcher_only) {
-            $criteria['itemtype'] = self::class;
-            $criteria['name'] = 'watcher';
-        }
+    }
+
+    /** @param array<string, mixed> $scope Additional restrictions for scheduler recovery */
+    private static function recoverStoppedRuns(array $scope = []): void
+    {
+        global $DB;
+
         $iterator = $DB->request([
             'SELECT' => ['id', 'itemtype', 'name', 'error_count', 'run_token'],
             'FROM'   => self::getTable(),
-            'WHERE'  => $criteria,
+            'WHERE'  => self::getStaleRunCriteria() + $scope,
         ]);
         foreach ($iterator as $data) {
             // A missing lock file is ambiguous (e.g. a worker on another host).
@@ -2289,7 +2302,21 @@ TWIG, ['msg' => __('Last run list')]);
             'state' => self::STATE_WAITING,
         ]);
 
-        return $web_tasks_count > 0;
+        if ($web_tasks_count > 0) {
+            return true;
+        }
+
+        $watcher = new self();
+        if (!$watcher->getFromDBByCrit(['itemtype' => self::class, 'name' => 'watcher'])) {
+            return false;
+        }
+        if ($watcher->fields['state'] === self::STATE_ERROR) {
+            return $watcher->fields['mode'] === self::MODE_INTERNAL && $watcher->fields['pending_alert_token'] !== null;
+        }
+        if ($watcher->fields['state'] === self::STATE_DISABLE) {
+            return false;
+        }
+        return countElementsInTable(self::getTable(), self::getStaleRunCriteria() + ['mode' => self::MODE_INTERNAL]) > 0;
     }
 
     /**
