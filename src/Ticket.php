@@ -982,6 +982,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
 
     public function prepareInputForUpdate($input)
     {
+        $input = $this->filterSubmittedItems($input);
         $input = $this->transformActorsInput($input);
 
         // Get ticket : need for comparison

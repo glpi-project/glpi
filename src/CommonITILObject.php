@@ -2154,12 +2154,12 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             $input['_locations_code'] = $location->fields['code'];
         }
 
-        if (isset($input["document"]) && ($input["document"] > 0)) {
-            $doc = new Document();
-            if ($doc->getFromDB($input["document"])) {
+        if (isset($input["document"])) {
+            $doc = $this->getAttachableDocument($input["document"]);
+            if ($doc !== null) {
                 $docitem = new Document_Item();
                 if (
-                    $docitem->add(['documents_id' => $input["document"],
+                    $docitem->add(['documents_id' => $doc->getID(),
                         'itemtype'     => $this->getType(),
                         'items_id'     => $input["id"],
                     ])
@@ -3083,6 +3083,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     {
         global $CFG_GLPI;
 
+        $input = $this->filterSubmittedItems($input);
         $input = $this->handleInputDeprecations($input);
 
         if (!$this->checkFieldsConsistency($input)) {
@@ -3422,17 +3423,12 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             && count($this->input['_documents_id'])
         ) {
             $docitem = new Document_Item();
-            $document = new Document();
             foreach ($this->input['_documents_id'] as $docID) {
-                // only link a document the current user can already view.
-                if (
-                    !Session::isRightChecksDisabled()
-                    && !Session::isCron()
-                    && (!$document->getFromDB((int) $docID) || !$document->canViewFile())
-                ) {
+                $document = $this->getAttachableDocument($docID);
+                if ($document === null) {
                     continue;
                 }
-                $docitem->add(['documents_id' => $docID,
+                $docitem->add(['documents_id' => $document->getID(),
                     '_do_notif'    => false,
                     'itemtype'     => $this->getType(),
                     'items_id'     => $this->fields['id'],
@@ -9169,6 +9165,95 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 }
             }
         }
+    }
+
+    /**
+     * Check submitted links before business rules add their own associated items.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    protected function filterSubmittedItems(array $input): array
+    {
+        if (!is_array($input['items_id'] ?? null)) {
+            return $input;
+        }
+
+        $my_devices = null;
+        foreach ($input['items_id'] as $itemtype => $ids) {
+            unset($input['items_id'][$itemtype]);
+            foreach ((array) $ids as $key => $id) {
+                if (!is_int($id) && !is_string($id)) {
+                    continue;
+                }
+                $items_id = filter_var($id, FILTER_VALIDATE_INT);
+                if ($items_id !== false && $this->canLinkItem((string) $itemtype, $items_id, $my_devices)) {
+                    $input['items_id'][$itemtype][$key] = $items_id;
+                }
+            }
+        }
+        return $input;
+    }
+
+    /**
+     * Check that the current user can link the given item, like the item dropdowns of the forms only list the accessible items.
+     *
+     * @param string $itemtype
+     * @param int $items_id
+     * @param array<string, string>|null $my_devices Devices indexed by their dropdown value, shared across this operation.
+     *
+     * @return bool
+     */
+    private function canLinkItem(string $itemtype, int $items_id, ?array &$my_devices): bool
+    {
+        if (Session::getLoginUserID() === false || Session::isRightChecksDisabled()) {
+            // System action (cron, rule, inventory, ...)
+            return true;
+        }
+
+        $item = getItemForItemtype($itemtype);
+        if (!($item instanceof CommonDBTM) || !$item->getFromDB($items_id)) {
+            return false;
+        }
+
+        if ($item->can($items_id, READ)) {
+            return true;
+        }
+
+        $profile = $_SESSION['glpiactiveprofile'];
+        if (!in_array($itemtype, $profile['helpdesk_item_type'] ?? [], true)
+            || !Session::haveAccessToEntity($item->getEntityID(), $item->isRecursive())) {
+            return false;
+        }
+        $hardware = $profile['helpdesk_hardware'] ?? 0;
+        if (Session::getCurrentInterface() === 'helpdesk' && ($hardware & (2 ** self::HELPDESK_ALL_HARDWARE))) {
+            return true;
+        }
+        if ($hardware & (2 ** self::HELPDESK_MY_HARDWARE)) {
+            if ($my_devices === null) {
+                $my_devices = [];
+                foreach (CommonItilObject_Item::getMyDevices((int) Session::getLoginUserID(), Session::getActiveEntities()) as $devices) {
+                    $my_devices += $devices;
+                }
+            }
+            return isset($my_devices[$itemtype . '_' . $items_id]);
+        }
+        return false;
+    }
+
+    /**
+     * Resolve the submitted ID to the existing document the current user can attach.
+     */
+    private function getAttachableDocument(mixed $id): ?Document
+    {
+        if (!is_int($id) && !is_string($id)) {
+            return null;
+        }
+        $id = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false || !($document = Document::getById($id))) {
+            return null;
+        }
+        return Session::isRightChecksDisabled() || Session::isCron() || $document->canViewFile() ? $document : null;
     }
 
     /**
