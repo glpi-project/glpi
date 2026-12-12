@@ -589,8 +589,11 @@ class CronTaskTest extends DbTestCase
             if ($name === 'failing') {
                 $start_id = $this->createItem(CronTaskLog::class, [
                     'crontasks_id' => $crontask->getID(),
+                    'crontasklogs_id' => 0,
                     'date' => date('Y-m-d H:i:s'),
                     'state' => CronTaskLog::STATE_START,
+                    'elapsed' => 0,
+                    'volume' => 0,
                     'content' => 'Run mode',
                 ])->getID();
                 file_put_contents($path, $start_id . "\n");
@@ -673,6 +676,7 @@ class CronTaskTest extends DbTestCase
             $CFG_GLPI['use_notifications'] = 1;
             $CFG_GLPI['notifications_mailing'] = 1;
             $CFG_GLPI['admin_email'] = 'watcher@example.org';
+            \NotificationEventMailing::setMailer(new \GLPIMailer(new \Symfony\Component\Mailer\Transport\NullTransport()));
             CronTask::cronWatcher(new CronTask());
             $this->assertGreaterThan(0, countElementsInTable(\QueuedNotification::getTable(), [
                 'itemtype' => CronTask::class,
@@ -684,6 +688,7 @@ class CronTaskTest extends DbTestCase
             $this->assertNull($watcher->fields['pending_alert_token']);
             $this->assertSame(1, $watcher->fields['error_count']);
         } finally {
+            \NotificationEventMailing::setMailer(null);
             $CFG_GLPI = $config;
             if (is_file($path)) {
                 unlink($path);

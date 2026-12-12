@@ -287,6 +287,8 @@ class NotificationEvent extends CommonDBTM
                 }
             }
         }
+        // Each notification mode fills its recipient list through the reference in its options.
+        /** @var array<string, array<string, array<string, mixed>>> $processed */
         return empty($options['require_delivery']) || array_filter($processed) !== [];
     }
 }
