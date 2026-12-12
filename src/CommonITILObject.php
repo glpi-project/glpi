@@ -1944,6 +1944,9 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         $allowed_fields[] = '_users_id_assign';
                         $allowed_fields[] = '_groups_id_assign';
                         $allowed_fields[] = '_suppliers_id_assign';
+                        $allowed_fields[] = '_users_id_assign_deleted';
+                        $allowed_fields[] = '_groups_id_assign_deleted';
+                        $allowed_fields[] = '_suppliers_id_assign_deleted';
                     } elseif ($this->canAssignToMe()) {
                         // '_itil_assign' is restricted to self-assignment later; '_users_id_assign' is added without rights check
                         $allowed_fields[] = '_itil_assign';

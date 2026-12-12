@@ -6119,6 +6119,76 @@ HTML,
         $this->assertEquals(0, $ticket->countUsers(CommonITILActor::REQUESTER));
     }
 
+    public function testRemoveAssignWithoutUpdateRight()
+    {
+        $this->login();
+
+        $ticket = new Ticket();
+        $tickets_id = $ticket->add([
+            'name' => 'testRemoveAssignWithoutUpdateRight',
+            'content' => 'testRemoveAssignWithoutUpdateRight',
+            'entities_id' => $this->getTestRootEntity(true),
+            '_skip_auto_assign' => true,
+            '_actors' => [
+                'requester' => [
+                    [
+                        'itemtype'  => User::class,
+                        'items_id'  => getItemByTypeName(User::class, 'post-only', true),
+                        'use_notification' => 0,
+                        'alternative_email' => '',
+                    ],
+                ],
+                'assign' => [
+                    [
+                        'itemtype'  => User::class,
+                        'items_id'  => getItemByTypeName(User::class, 'tech', true),
+                        'use_notification' => 0,
+                        'alternative_email' => '',
+                    ],
+                    [
+                        'itemtype'  => Group::class,
+                        'items_id'  => getItemByTypeName(Group::class, '_test_group_1', true),
+                    ],
+                    [
+                        'itemtype'  => Supplier::class,
+                        'items_id'  => getItemByTypeName(Supplier::class, '_suplier01_name', true),
+                        'use_notification' => 0,
+                        'alternative_email' => '',
+                    ],
+                ],
+            ],
+        ]);
+        $this->assertGreaterThan(0, $tickets_id);
+
+        $ticket->loadActors();
+        $this->assertEquals(1, $ticket->countUsers(CommonITILActor::ASSIGN));
+        $this->assertEquals(1, $ticket->countGroups(CommonITILActor::ASSIGN));
+        $this->assertEquals(1, $ticket->countSuppliers(CommonITILActor::ASSIGN));
+
+        $this->changeTechRights(['ticket' => Ticket::ASSIGN | Ticket::READALL]);
+        $this->assertFalse($ticket->canUpdateItem());
+        $this->assertTrue((bool) $ticket->canAssign());
+        $this->assertTrue($ticket->update([
+            'id' => $tickets_id,
+            '_actors' => [
+                'assign' => [
+                    [
+                        'itemtype'  => User::class,
+                        'items_id'  => getItemByTypeName(User::class, 'glpi', true),
+                        'use_notification' => 0,
+                        'alternative_email' => '',
+                    ],
+                ],
+            ],
+        ]));
+        $ticket->loadActors();
+        // Verify new assignee was added and previous assignees were removed
+        $this->assertEquals(1, $ticket->countUsers(CommonITILActor::ASSIGN));
+        $this->assertTrue($ticket->isUser(CommonITILActor::ASSIGN, getItemByTypeName(User::class, 'glpi', true)));
+        $this->assertEquals(0, $ticket->countGroups(CommonITILActor::ASSIGN));
+        $this->assertEquals(0, $ticket->countSuppliers(CommonITILActor::ASSIGN));
+    }
+
     public function testAddAssignWithoutAssignRight()
     {
         $this->login();
