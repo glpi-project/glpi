@@ -2154,12 +2154,12 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             $input['_locations_code'] = $location->fields['code'];
         }
 
-        if (isset($input["document"]) && ($input["document"] > 0)) {
-            $doc = new Document();
-            if ($doc->getFromDB($input["document"]) && $this->canAttachDocument($doc)) {
+        if (isset($input["document"])) {
+            $doc = $this->getAttachableDocument($input["document"]);
+            if ($doc !== null) {
                 $docitem = new Document_Item();
                 if (
-                    $docitem->add(['documents_id' => $input["document"],
+                    $docitem->add(['documents_id' => $doc->getID(),
                         'itemtype'     => $this->getType(),
                         'items_id'     => $input["id"],
                     ])
@@ -3424,10 +3424,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         ) {
             $docitem = new Document_Item();
             foreach ($this->input['_documents_id'] as $docID) {
-                if (!($document = Document::getById((int) $docID)) || !$this->canAttachDocument($document)) {
+                $document = $this->getAttachableDocument($docID);
+                if ($document === null) {
                     continue;
                 }
-                $docitem->add(['documents_id' => $docID,
+                $docitem->add(['documents_id' => $document->getID(),
                     '_do_notif'    => false,
                     'itemtype'     => $this->getType(),
                     'items_id'     => $this->fields['id'],
@@ -9241,15 +9242,18 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     }
 
     /**
-     * Check that the current user can attach the given existing document.
-     *
-     * @param Document $document
-     *
-     * @return bool
+     * Resolve the submitted ID to the existing document the current user can attach.
      */
-    private function canAttachDocument(Document $document): bool
+    private function getAttachableDocument(mixed $id): ?Document
     {
-        return Session::isRightChecksDisabled() || Session::isCron() || $document->canViewFile();
+        if (!is_int($id) && !is_string($id)) {
+            return null;
+        }
+        $id = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false || !($document = Document::getById($id))) {
+            return null;
+        }
+        return Session::isRightChecksDisabled() || Session::isCron() || $document->canViewFile() ? $document : null;
     }
 
     /**

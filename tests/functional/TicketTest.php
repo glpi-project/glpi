@@ -12814,5 +12814,20 @@ HTML,
         $other_document = new \Document();
         $this->assertTrue($other_document->getFromDB($documents[$entity_2]));
         $this->assertFalse((bool) $other_document->canViewFile(['itemtype' => Ticket::class, 'items_id' => $ticket_id]));
+
+        $second_ticket = new Ticket();
+        $second_id = $second_ticket->add([
+            'name' => 'Document ID formats',
+            'content' => 'Content',
+            'entities_id' => $entity_1,
+            '_documents_id' => [$documents[$entity_1] . '.0'],
+        ]);
+        $this->assertGreaterThan(0, $second_id);
+        $links = ['itemtype' => Ticket::class, 'items_id' => $second_id];
+        $this->assertSame(0, countElementsInTable(\Document_Item::getTable(), $links));
+        $second_ticket->update(['id' => $second_id, 'document' => $documents[$entity_1] . '.0']);
+        $this->assertSame(0, countElementsInTable(\Document_Item::getTable(), $links));
+        $second_ticket->update(['id' => $second_id, 'document' => (string) $documents[$entity_1]]);
+        $this->assertSame(1, countElementsInTable(\Document_Item::getTable(), $links + ['documents_id' => $documents[$entity_1]]));
     }
 }
