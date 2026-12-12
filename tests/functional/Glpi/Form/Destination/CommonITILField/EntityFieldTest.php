@@ -178,6 +178,7 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
     {
         $form = $this->createAndGetFormWithMultipleEntityAndRequesterQuestions();
         $answers = $this->getAnswers();
+        $answers['answers']['Entity 2'] = [$answers['answers']['Entity 2']];
 
         $this->sendFormAndAssertTicketEntity(
             form: $form,
@@ -219,7 +220,7 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
             'name'        => 'Entity 1 child',
             'entities_id' => $answers['entities'][0]->getId(),
         ]);
-        $answers['answers']["Entity 1"]['items_ids'] = [$child->getId()];
+        $answers['answers']["Entity 1"] = [['itemtype' => Entity::class, 'items_id' => $child->getId()]];
 
         // Restrict the session to the first entity and its children, the
         // second one is not accessible

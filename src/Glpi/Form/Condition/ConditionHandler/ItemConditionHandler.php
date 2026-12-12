@@ -43,6 +43,7 @@ use Glpi\Form\Condition\ValueOperator;
 use Glpi\Form\Migration\ConditionHandlerDataConverterInterface;
 use Glpi\Form\Migration\FallbackToAnotherOperatorException;
 use Glpi\Form\Migration\UnresolvedConditionValueException;
+use Glpi\Form\QuestionType\QuestionTypeItem;
 use Override;
 
 use function Safe\json_decode;
@@ -97,11 +98,16 @@ final class ItemConditionHandler implements ConditionHandlerInterface, Condition
     ): bool {
         // During form rendering, applyValueOperator is called to compute questions visibility
         // Default value is used as value
-        if (!is_array($a) && json_validate($a)) {
+        if (is_string($a) && json_validate($a)) {
             $a = json_decode($a, true);
 
             // itemtype key is not provided in the default value, use the one from the question
-            $a['itemtype'] = $this->itemtype;
+            if (is_array($a) && !array_is_list($a)) {
+                $a['itemtype'] ??= $this->itemtype;
+            }
+        }
+        if (is_array($a)) {
+            $a = QuestionTypeItem::normalizeItemAnswer($a, $this->itemtype);
         }
 
         // Itemtype must match before comparing ids

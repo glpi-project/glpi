@@ -477,8 +477,13 @@ TWIG;
         $result = new ValidationResult(true);
 
         // The submitted value must be one of the items offered by the question dropdown:
-        if (!is_array($answer) || !$this->isSelectableAnswer($question, $answer)) {
+        $answers = is_array($answer) && array_is_list($answer) && $answer !== [] ? $answer : [$answer];
+        foreach ($answers as $entry) {
+            if (is_array($entry) && $this->isSelectableAnswer($question, $entry)) {
+                continue;
+            }
             $result->addError($question, __('Item not found'));
+            break;
         }
 
         return $result;
@@ -520,10 +525,12 @@ TWIG;
         if ($items_id === '') {
             return true;
         }
-        if (!is_numeric($items_id)) {
+        if (is_string($items_id) && ($items_id === '-1' || ctype_digit($items_id))) {
+            $items_id = (int) $items_id;
+        }
+        if (!is_int($items_id)) {
             return false;
         }
-        $items_id = (int) $items_id;
 
         // Empty choice of the dropdown; `0` is a real value for the root entity.
         if ($items_id === -1 || ($items_id === 0 && $itemtype !== Entity::class)) {
@@ -619,10 +626,7 @@ TWIG;
             return '';
         }
 
-        $items_ids = $answer['items_ids'] ?? null;
-        if (!is_array($items_ids)) {
-            $items_ids = [$items_ids];
-        }
+        $items_ids = (array) ($answer['items_ids'] ?? $answer['items_id'] ?? []);
 
         $formatted_items = [];
         foreach ($items_ids as $items_id) {
@@ -755,6 +759,31 @@ TWIG;
         }
     }
 
+    /**
+     * Collect selections from list answers in the same shape as the item dropdown.
+     *
+     * @param array<array-key, mixed> $answer
+     * @return array<array-key, mixed>
+     */
+    public static function normalizeItemAnswer(array $answer, ?string $itemtype): array
+    {
+        if (!array_is_list($answer)) {
+            if (!isset($answer['items_ids']) && isset($answer['items_id'])) {
+                $answer['items_ids'] = (array) $answer['items_id'];
+            }
+            return $answer;
+        }
+
+        $ids = [];
+        foreach ($answer as $entry) {
+            if (!is_array($entry) || ($entry['itemtype'] ?? null) !== $itemtype) {
+                return [];
+            }
+            array_push($ids, ...array_values((array) ($entry['items_ids'] ?? $entry['items_id'] ?? [])));
+        }
+        return ['itemtype' => $itemtype, 'items_ids' => $ids];
+    }
+
     #[Override]
     public function transformConditionValueForComparisons(mixed $value, ?JsonFieldInterface $question_config): string
     {
@@ -773,6 +802,13 @@ TWIG;
             throw new LogicException(
                 'Expected QuestionTypeItemExtraDataConfig, got ' . ($question_config !== null ? get_class($question_config) : self::class)
             );
+        }
+
+        if (is_array($value)) {
+            $value = self::normalizeItemAnswer($value, $question_config->getItemtype());
+            if ($value === []) {
+                return '';
+            }
         }
 
         // Get the default value config

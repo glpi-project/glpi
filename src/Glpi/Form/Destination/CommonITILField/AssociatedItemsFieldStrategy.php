@@ -216,23 +216,19 @@ enum AssociatedItemsFieldStrategy: string
      */
     private function getItemsFromRawAnswer(array $raw_answer): array
     {
-        // Item questions store the selected ids in items_ids (single value or list)
-        if (isset($raw_answer['items_ids'])) {
-            return array_map(
-                fn($items_id) => [
-                    'itemtype' => $raw_answer['itemtype'] ?? null,
-                    'items_id' => $items_id,
-                ],
-                array_values((array) $raw_answer['items_ids'])
-            );
+        $items = [];
+        foreach (array_is_list($raw_answer) ? $raw_answer : [$raw_answer] as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            if (!isset($entry['items_ids'])) {
+                $items[] = $entry;
+                continue;
+            }
+            foreach ((array) $entry['items_ids'] as $id) {
+                $items[] = ['itemtype' => $entry['itemtype'] ?? null, 'items_id' => $id];
+            }
         }
-
-        // $raw_answer must be a list of items
-        // We can have a single item, so we need to wrap it in a list
-        if (!array_is_list($raw_answer)) {
-            $raw_answer = [$raw_answer];
-        }
-
-        return $raw_answer;
+        return $items;
     }
 }
