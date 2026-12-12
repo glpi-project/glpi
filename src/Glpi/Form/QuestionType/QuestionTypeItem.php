@@ -804,6 +804,9 @@ TWIG;
 
         if (is_array($value)) {
             $value = self::normalizeItemAnswer($value, $question_config->getItemtype());
+            if ($value === []) {
+                return '';
+            }
         }
 
         // Get the default value config
