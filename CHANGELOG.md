@@ -18,6 +18,7 @@ The present file will list all changes made to the project; according to the
 #### Added
 
 #### Changes
+- High-level API filters that combine computed and joined fields now return matching records with their complete list of related items.
 
 #### Deprecated
 - `Html::printCleanArray()`. Use Symfony `dump()` or `dd()` functions instead.

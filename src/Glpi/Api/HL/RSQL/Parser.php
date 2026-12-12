@@ -313,6 +313,7 @@ final class Parser
 
         $flat_props = $this->search->getContext()->getFlattenedProperties();
         $invalid_filters = [];
+        $filters_joined_property = false;
 
         $property = null;
         $field = null;
@@ -369,6 +370,7 @@ final class Parser
                         };
                     }
                     $criteria_array = $operator($field, $value);
+                    $filters_joined_property = $filters_joined_property || $this->search->getContext()->isJoinedProperty($property);
                     $current_index = array_key_last($expression_stack);
                     assert($current_index !== null);
                     $append_expression($expression_stack[$current_index], $it->analyseCrit($criteria_array));
@@ -405,6 +407,6 @@ final class Parser
             $sql_string = '1';
         }
 
-        return new Result(new QueryExpression($sql_string), new QueryExpression('1'), $invalid_filters);
+        return new Result(new QueryExpression($sql_string), new QueryExpression('1'), $invalid_filters, $filters_joined_property);
     }
 }

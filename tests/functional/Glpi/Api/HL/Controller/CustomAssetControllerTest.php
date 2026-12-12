@@ -160,11 +160,19 @@ class CustomAssetControllerTest extends HLAPITestCase
         $this->login();
         $request = new Request('GET', '/Assets/Custom/Test01');
         $request->setParameter('filter', $filter);
-        $this->api->call($request, function ($call) use ($expected_count) {
+        $this->api->call($request, function ($call) use ($expected_count, $asset_id) {
             $call->response
                 ->isOK()
-                ->jsonContent(function ($content) use ($expected_count) {
+                ->jsonContent(function ($content) use ($expected_count, $asset_id) {
                     $this->assertCount($expected_count, $content);
+                    if ($expected_count > 0) {
+                        $assets = array_column($content, null, 'id');
+                        $this->assertArrayHasKey($asset_id, $assets);
+                        $this->assertEqualsCanonicalizing(
+                            ['_test_group_1', '_test_group_2'],
+                            array_column($assets[$asset_id]['group'], 'name')
+                        );
+                    }
                 });
         });
     }
