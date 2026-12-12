@@ -160,7 +160,7 @@ final class SearchContext
     }
 
     /**
-     * @return array{schema_name: string, itemtype: class-string<CommonDBTM>}[] Array of schema names/itemtypes this schema combines (for union searches).
+     * @return array{schema_name: string, itemtype: class-string<CommonDBTM>, x-rights-conditions?: array}[] Array of schema names/itemtypes this schema combines (for union searches).
      *     An example of this being used is for the Global Assets schema which allows searching across multiple asset schemas.
      */
     public function getSchemaSubtypes(): array
@@ -169,10 +169,19 @@ final class SearchContext
     }
 
     /**
+     * @param ?string $schema_name Schema name of a subtype in union search mode, or null for the top-level schema.
      * @return array|callable SQL criteria to restrict search results based on the user's rights or a callable that returns such criteria.
      */
-    public function getSchemaReadRestrictCriteria(): array|callable
+    public function getSchemaReadRestrictCriteria(?string $schema_name = null): array|callable
     {
+        if ($schema_name !== null) {
+            foreach ($this->getSchemaSubtypes() as $subtype_info) {
+                if ($subtype_info['schema_name'] === $schema_name) {
+                    return $subtype_info['x-rights-conditions']['read'] ?? [];
+                }
+            }
+            return [];
+        }
         return $this->schema['x-rights-conditions']['read'] ?? [];
     }
 
