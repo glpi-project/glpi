@@ -115,13 +115,7 @@ enum EntityFieldStrategy: string
             $items_ids = [$items_ids];
         }
 
-        foreach ($items_ids as $items_id) {
-            if (is_numeric($items_id) && $items_id > -1) {
-                return (int) $items_id;
-            }
-        }
-
-        return $this->getFormFillerEntityID();
+        return $this->getAccessibleEntityIDOrFormFillerEntityID($items_ids);
     }
 
     public function getEntityIDForLastValidAnswer(
@@ -134,7 +128,7 @@ enum EntityFieldStrategy: string
             fn($answer) => $answer->getRawAnswer()['itemtype'] === Entity::class
                 && array_filter(
                     (array) ($answer->getRawAnswer()['items_ids'] ?? []),
-                    fn($id) => is_numeric($id) && $id > -1
+                    fn($id) => is_numeric($id) && Session::haveAccessToEntity((int) $id)
                 ) !== []
         );
 
@@ -150,9 +144,21 @@ enum EntityFieldStrategy: string
             $items_ids = [$items_ids];
         }
 
-        foreach ($items_ids as $items_id) {
-            if (is_numeric($items_id) && $items_id > -1) {
-                return (int) $items_id;
+        return $this->getAccessibleEntityIDOrFormFillerEntityID($items_ids);
+    }
+
+    /**
+     * The entity ID comes from a user answer and must not be trusted: the form
+     * filler must have access to it, as the entity dropdown only offers
+     * accessible entities.
+     *
+     * @param int[] $entities_ids
+     */
+    private function getAccessibleEntityIDOrFormFillerEntityID(array $entities_ids): int
+    {
+        foreach ($entities_ids as $entity_id) {
+            if (is_numeric($entity_id) && Session::haveAccessToEntity($entity_id)) {
+                return (int) $entity_id;
             }
         }
 
@@ -192,11 +198,19 @@ enum EntityFieldStrategy: string
         if (count($it) === 0) {
             return null;
         }
-        $profile = $it->current();
+        $entities = array_map('intval', array_column(iterator_to_array($it), 'entities_id'));
 
         // If only one profile, use its entity
-        if (count($it) === 1) {
-            return $profile['entities_id'];
+        if (count($entities) === 1) {
+            return $entities[0];
+        }
+
+        // Prefer the requester's own configured default entity (Preferences >
+        // Default entity), if they are actually assigned to it. This mirrors
+        // the entity GLPI itself would activate for that user on login.
+        $default_entity = $requester->fields['entities_id'];
+        if ($default_entity !== null && in_array((int) $default_entity, $entities, true)) {
+            return (int) $default_entity;
         }
 
         $default_profiles = $DB->request([
@@ -239,6 +253,6 @@ enum EntityFieldStrategy: string
         }
 
         // Fallback to first profile
-        return $profile['entities_id'];
+        return $entities[0];
     }
 }

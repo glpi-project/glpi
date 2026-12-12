@@ -36,6 +36,8 @@ import { get, post } from "/js/modules/Ajax.js";
 import { DocumentLinkController } from "/js/modules/Knowbase/DocumentLinkController.js";
 import { LinkItemFormController } from "/js/modules/Knowbase/LinkItemFormController.js";
 import { GlpiKnowbaseArticleSidePanelController } from "/js/modules/Knowbase/ArticleSidePanelController.js";
+import { GlpiKnowbaseArticleOutline } from "/js/modules/Knowbase/ArticleOutline.js";
+import { GlpiKnowbaseTableOfContentsController } from "/js/modules/Knowbase/TableOfContentsController.js";
 import { GlpiKnowbaseServiceCatalogPanelController } from "/js/modules/Knowbase/ServiceCatalogPanelController.js";
 import { highlightComments } from "/js/modules/Knowbase/CommentHighlighter.js";
 import { ReadModeSelectionBubble } from "/js/modules/Knowbase/ReadModeSelectionBubble.js";
@@ -66,6 +68,12 @@ export class GlpiKnowbaseArticleController
      * @type {KnowbaseEditor|null}
      */
     #editor = null;
+
+    /** @type {GlpiKnowbaseArticleOutline|null} */
+    #outline = null;
+
+    /** @type {GlpiKnowbaseTableOfContentsController|null} */
+    #toc = null;
 
     /**
      * @type {string}
@@ -118,6 +126,9 @@ export class GlpiKnowbaseArticleController
 
     /** @type {Array<{id: string, text: string}>} */
     #resolved_anchors = [];
+
+    /** @type {string|null} */
+    #hovered_comment_id = null;
 
     #handleTitleKeydown = (e) => {
         if (e.key === 'Enter') {
@@ -177,12 +188,16 @@ export class GlpiKnowbaseArticleController
         }
         this.#initEventListeners();
         this.#initEditor();
+        if (mode !== "add") {
+            this.#initTableOfContents();
+        }
         this.#initDiffListeners();
         this.#initIllustrationPicker();
         this.#initRecursiveToggle();
         this.#initCommentAnchors();
 
-        if (mode === "edit") {
+        // The translation bar is only rendered for editors.
+        if (mode === "edit" && container.dataset.glpiKbCanEdit === 'true') {
             this.#default_language = container.dataset.glpiKbDefaultLanguage;
             this.#existing_translations = JSON.parse(
                 container.dataset.glpiKbExistingTranslations
@@ -271,6 +286,21 @@ export class GlpiKnowbaseArticleController
                 link.addEventListener('click', () => bootstrap.Tab.getOrCreateInstance(tab).show());
             }
         }
+    }
+
+    #initTableOfContents()
+    {
+        this.#outline = new GlpiKnowbaseArticleOutline(
+            this.#container.querySelector('#kb-tiptap-editor'),
+            this.#container.querySelector('[data-glpi-knowbase-article-content]'),
+            {
+                article_url: this.#container.dataset.glpiKbArticleUrl ?? null,
+                legacy_ids: JSON.parse(this.#container.dataset.glpiKbLegacyHeadingIds ?? '{}'),
+            },
+        );
+        this.#toc = new GlpiKnowbaseTableOfContentsController(this.#container, this.#outline);
+        // After #initEditor(): the article HTML is read before headings get ids and icons.
+        this.#outline.start();
     }
 
     #initDiffListeners()
@@ -526,6 +556,9 @@ export class GlpiKnowbaseArticleController
     }
 
     /**
+     * Mirror the favorite state in the aside; same visibility rule as the
+     * aside's own `#refreshFavoritesVisibility()`.
+     *
      * @param {boolean} is_favorited
      */
     #updateFavoritesAside(is_favorited)
@@ -573,7 +606,7 @@ export class GlpiKnowbaseArticleController
 
         const aside = document.querySelector('[data-main-page-aside="knowbaseitem"]');
         const entries = aside.querySelectorAll(
-            `[data-glpi-kb-article-id="${CSS.escape(String(this.#item_id))}"] [data-glpi-kb-article-title]`
+            `[data-glpi-kb-article-id="${CSS.escape(String(this.#item_id))}"] > .article-line [data-glpi-kb-article-title]`
         );
         for (const entry of entries) {
             entry.textContent = title;
@@ -592,7 +625,7 @@ export class GlpiKnowbaseArticleController
 
         const aside = document.querySelector('[data-main-page-aside="knowbaseitem"]');
         const containers = aside.querySelectorAll(
-            `[data-glpi-kb-article-id="${CSS.escape(String(this.#item_id))}"] [data-glpi-kb-article-illustration]`
+            `[data-glpi-kb-article-id="${CSS.escape(String(this.#item_id))}"] > .article-line [data-glpi-kb-article-illustration]`
         );
 
         // The illustration picker preview already holds a freshly rendered node
@@ -685,6 +718,15 @@ export class GlpiKnowbaseArticleController
 
         const response = await deleteArticle(id);
         const body = await response.json();
+
+        if (!response.ok) {
+            glpi_alert({
+                title: __('Delete article'),
+                message: body.message,
+            });
+            return;
+        }
+
         window.location.href = body.redirect;
     }
 
@@ -937,6 +979,7 @@ export class GlpiKnowbaseArticleController
                 this.#editor.setContent(this.#original_content);
                 this.#editor.setEditable(false);
                 this.#is_editing = false;
+                this.#toc?.setEditing(false);
                 this.#disableTitleEditing(true);
                 this.#getIllustrationPicker()?.restore();
                 this.#setIllustrationEditable(false);
@@ -1092,6 +1135,16 @@ export class GlpiKnowbaseArticleController
             e.preventDefault();
             this.#onHighlightClick(mark.dataset.commentId);
         });
+
+        // CSS :hover would reach only the fragment under the cursor.
+        content_el.addEventListener('mouseover', (e) => {
+            const mark = e.target.closest('.kb-comment-highlight');
+            this.#setHoveredComment(mark?.dataset.commentId ?? null);
+        });
+
+        content_el.addEventListener('mouseleave', () => {
+            this.#setHoveredComment(null);
+        });
     }
 
     /**
@@ -1136,6 +1189,8 @@ export class GlpiKnowbaseArticleController
             this.#resolved_anchors = content_el
                 ? highlightComments(content_el, this.#comment_anchors)
                 : [];
+            // Marks are rebuilt from scratch, losing the hovered tag.
+            this.#applyHoveredComment();
         }
 
         this.#syncAnchorQuotes();
@@ -1187,6 +1242,36 @@ export class GlpiKnowbaseArticleController
                 .querySelector(`.kb-comment-highlight[data-comment-id="${CSS.escape(comment_id)}"]`)
                 ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
+    }
+
+    /**
+     * @param {string|null} comment_id
+     */
+    #setHoveredComment(comment_id)
+    {
+        if (this.#hovered_comment_id === comment_id) {
+            return;
+        }
+
+        this.#hovered_comment_id = comment_id;
+        this.#applyHoveredComment();
+    }
+
+    #applyHoveredComment()
+    {
+        // Edit-mode decorations would wipe a hand-set class on the next redraw.
+        if (this.#editor) {
+            this.#editor.setCommentHighlightHover(this.#hovered_comment_id);
+            return;
+        }
+
+        const content_el = this.#container.querySelector('[data-glpi-kb-content]');
+        content_el?.querySelectorAll('.kb-comment-highlight').forEach((mark) => {
+            mark.classList.toggle(
+                'kb-comment-highlight--hovered',
+                mark.dataset.commentId === this.#hovered_comment_id
+            );
+        });
     }
 
     #initScheduleVisibilityDialog(modal)
@@ -1285,6 +1370,9 @@ export class GlpiKnowbaseArticleController
                     this.#syncAnchorQuotes();
                 },
             });
+            this.#outline?.watchEditor(this.#editor.getEditor());
+            // The pointer may already sit on a passage, edit mode being keyboard-reachable.
+            this.#applyHoveredComment();
         } else {
             this.#editor.setEditable(true);
         }
@@ -1292,6 +1380,7 @@ export class GlpiKnowbaseArticleController
         this.#enableTitleEditing();
         this.#setIllustrationEditable(true);
         this.#is_editing = true;
+        this.#toc?.setEditing(true);
 
         this.#editor.focus();
         if (edit_button) {
@@ -1414,6 +1503,7 @@ export class GlpiKnowbaseArticleController
             this.#disableTitleEditing();
             this.#setIllustrationEditable(false);
             this.#is_editing = false;
+            this.#toc?.setEditing(false);
 
             this.#base_content = this.#original_content;
             this.#base_title = this.#original_title;
@@ -1736,6 +1826,7 @@ export class GlpiKnowbaseArticleController
         this.#getIllustrationPicker()?.restore();
         this.#setIllustrationEditable(false);
         this.#is_editing = false;
+        this.#toc?.setEditing(false);
 
         // Restore main editor actions visibility
         const editor_actions = this.#container.querySelector('.kb-editor-actions');

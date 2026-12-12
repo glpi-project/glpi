@@ -34,16 +34,22 @@
 
 namespace tests\units\Glpi\Cache;
 
+use Glpi\Application\Environment;
 use Glpi\Cache\CacheManager;
 use Glpi\Cache\SimpleCache;
+use Glpi\Kernel\Kernel;
 use Glpi\Tests\GLPITestCase;
 use org\bovigo\vfs\vfsStream;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
 use Psr\SimpleCache\CacheInterface;
+use ReflectionObject;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use Symfony\Component\Cache\Adapter\MemcachedAdapter;
 use Symfony\Component\Cache\Adapter\RedisAdapter;
+
+use function Safe\scandir;
+use function Safe\touch;
 
 class CacheManagerTest extends GLPITestCase
 {
@@ -244,7 +250,7 @@ class CacheManagerTest extends GLPITestCase
             ],
         ];
 
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
     }
 
@@ -290,19 +296,19 @@ class CacheManagerTest extends GLPITestCase
         $this->expectExceptionMessage('Invalid or non configurable context: "notavalidcontext".');
         $instance->unsetConfiguration('notavalidcontext');
 
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
 
         // Unsetting core config only removes core entry in config file
         $this->assertTrue($instance->unsetConfiguration('core'));
         unset($expected_config['contexts']['core']);
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
 
         // Unsetting a plugin config only removes this plugin entry in config file
         $this->assertTrue($instance->unsetConfiguration('plugin:tester'));
         unset($expected_config['contexts']['plugin:tester']);
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
     }
 
@@ -514,7 +520,7 @@ class CacheManagerTest extends GLPITestCase
             'contexts' => [],
         ];
 
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
 
         // Defines an empty namespace, should be saved as null
@@ -525,7 +531,88 @@ class CacheManagerTest extends GLPITestCase
             'contexts' => [],
         ];
 
-        $this->assertTrue(file_exists($config_file));
+        $this->assertFileExists($config_file);
         $this->assertEquals($expected_config, include($config_file));
+    }
+
+    public function testResetAllCachesDoesNotWarmupSymfonyContainer(): void
+    {
+        /** @var Kernel $kernel */
+        global $kernel;
+
+        $container_reflection = new ReflectionObject($kernel->getContainer());
+
+        // The container loader file is located at the root of the build dir, it is named after the container class.
+        $container_loader_file = $kernel->getBuildDir() . '/' . $container_reflection->getShortName() . '.php';
+        $this->assertFileExists($container_loader_file);
+
+        // Ensure the container class file is older than the request, to not match the Symfony "fresh cache" case.
+        $container_class_file = $container_reflection->getFileName();
+        $this->assertIsString($container_class_file);
+        touch($container_class_file, $_SERVER['REQUEST_TIME'] - 1);
+
+        $this->assertTrue((new CacheManager())->resetAllCaches());
+
+        // The Symfony `cache:clear` command dispatches console events that are traced by the debug event dispatcher.
+        $this->hasPhpLogRecordThatContains('Notified event "{event}" to listener "{listener}".', LogLevel::DEBUG);
+
+        // The container must not be compiled in the current process, as plugins autoloaders may be registered.
+        // It will be compiled during the next kernel boot.
+        $this->assertFileDoesNotExist($container_loader_file);
+    }
+
+    public function testClearObsoleteCacheDirectories(): void
+    {
+        $current = Environment::get()->getCacheVersion();
+
+        vfsStream::setup(
+            'glpi',
+            null,
+            [
+                'config' => [],
+                'files'  => [
+                    '_cache' => [
+                        // Current version, for any environment: preserved
+                        $current . '-production'  => ['app' => ['container.php' => '']],
+                        $current . '-development' => [],
+                        // Other versions/revisions: removed
+                        '11.0.14-dev-00000000-production'              => ['app' => ['container.php' => '']],
+                        '11.0.14-dev-00000000-0123456789ab-production' => [],
+                        '12.0.0-rc1-1a2b3c4d-e2e_testing'              => [],
+                        // Not a cache directory: preserved
+                        'phpstan'                  => ['cache.php' => ''],
+                        '11.0.14-dev-00000000-foo' => [],
+                        '11.0.14-production'       => 'not a directory',
+                    ],
+                ],
+            ]
+        );
+
+        $instance = new CacheManager(
+            vfsStream::url('glpi/config'),
+            vfsStream::url('glpi/files/_cache/' . $current . '-production')
+        );
+
+        $root_dir = vfsStream::url('glpi/files/_cache');
+        $this->assertSame(
+            [
+                $root_dir . '/11.0.14-dev-00000000-0123456789ab-production' => true,
+                $root_dir . '/11.0.14-dev-00000000-production'              => true,
+                $root_dir . '/12.0.0-rc1-1a2b3c4d-e2e_testing'              => true,
+            ],
+            $instance->clearObsoleteCacheDirectories()
+        );
+
+        $remaining = \array_values(\array_diff(scandir($root_dir), ['.', '..']));
+        \sort($remaining);
+        $expected = [
+            $current . '-development',
+            $current . '-production',
+            '11.0.14-dev-00000000-foo',
+            '11.0.14-production',
+            'phpstan',
+        ];
+        \sort($expected);
+        $this->assertSame($expected, $remaining);
     }
 }

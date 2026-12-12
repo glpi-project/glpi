@@ -40,6 +40,16 @@ use Glpi\Asset\AssetDefinition;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\HasDocumentsCapacity;
 use Glpi\Asset\Capacity\HasInfocomCapacity;
+use Glpi\Asset\Capacity\IsInventoriableCapacity;
+use Glpi\Asset\CapacityConfig;
+use Glpi\Asset\CustomFieldDefinition;
+use Glpi\Asset\CustomFieldType\DropdownType;
+use Glpi\Dashboard\Grid;
+use Glpi\Dropdown\DropdownDefinition;
+use Glpi\Inventory\MainAsset\GenericAsset;
+use Glpi\Inventory\MainAsset\GenericNetworkAsset;
+use Glpi\Inventory\MainAsset\GenericPrinterAsset;
+use Glpi\Locale\LanguageRegistry;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Profile;
@@ -256,49 +266,6 @@ class AssetDefinitionTest extends DbTestCase
             'messages' => [],
         ];
 
-        // start at 32 to ignore control chars
-        // stop at 8096, no need to test the whole UTF-8 charset
-        for ($i = 32; $i < 8096; $i++) {
-            $char = mb_chr($i);
-            if ($char === false) {
-                continue;
-            }
-
-            $system_name = sprintf('TestAsset%s', $char);
-            if (
-                ($char >= "A" && $char <= "Z") // A -> Z
-                || ($char >= "a" && $char <= "z") // a -> z
-                || ($char >= "0" && $char <= "9") // 0 -> 9
-            ) {
-                yield [
-                    'input'    => [
-                        'system_name' => $system_name,
-                    ],
-                    'output'   => [
-                        'system_name'  => $system_name,
-                        'label'        => $system_name,
-                        'capacities'   => '[]',
-                        'profiles'     => '[]',
-                        'translations' => '[]',
-                        'fields_display' => '[]',
-                    ],
-                    'messages' => [],
-                ];
-            } else {
-                yield [
-                    'input'    => [
-                        'system_name' => $system_name,
-                    ],
-                    'output'   => false,
-                    'messages' => [
-                        ERROR => [
-                            'The following field has an incorrect value: &quot;System name&quot;.',
-                        ],
-                    ],
-                ];
-            }
-        }
-
         $reserved_names = [
             'Computer',
             'Monitor',
@@ -505,6 +472,81 @@ class AssetDefinitionTest extends DbTestCase
         }
     }
 
+    /**
+     * Validates the system name allowed characters.
+     *
+     * Cases are not provided by a data provider, as the setup/teardown cost of each test case
+     * is far more expensive than the `prepareInputForAdd()` call itself.
+     */
+    public function testPrepareInputForAddSystemNameCharacters(): void
+    {
+        $count = 0;
+        foreach (self::systemNameCharactersProvider() as ['input' => $input, 'output' => $output, 'messages' => $messages]) {
+            $count++;
+
+            $definition = new AssetDefinition();
+
+            $this->assertEquals(
+                $output,
+                $definition->prepareInputForAdd($input),
+                sprintf('Unexpected result for system name `%s`.', $input['system_name'])
+            );
+
+            foreach ($messages as $level => $level_messages) {
+                $this->hasSessionMessages($level, $level_messages);
+            }
+        }
+
+        // Make sure the provider was not silently emptied
+        $this->assertGreaterThan(0, $count);
+    }
+
+    private static function systemNameCharactersProvider(): iterable
+    {
+        // start at 32 to ignore control chars
+        // stop at 8096, no need to test the whole UTF-8 charset
+        for ($i = 32; $i < 8096; $i++) {
+            $char = mb_chr($i);
+            if ($char === false) {
+                continue;
+            }
+
+            $system_name = sprintf('TestAsset%s', $char);
+            if (
+                ($char >= "A" && $char <= "Z") // A -> Z
+                || ($char >= "a" && $char <= "z") // a -> z
+                || ($char >= "0" && $char <= "9") // 0 -> 9
+            ) {
+                yield [
+                    'input'    => [
+                        'system_name' => $system_name,
+                    ],
+                    'output'   => [
+                        'system_name'  => $system_name,
+                        'label'        => $system_name,
+                        'capacities'   => '[]',
+                        'profiles'     => '[]',
+                        'translations' => '[]',
+                        'fields_display' => '[]',
+                    ],
+                    'messages' => [],
+                ];
+            } else {
+                yield [
+                    'input'    => [
+                        'system_name' => $system_name,
+                    ],
+                    'output'   => false,
+                    'messages' => [
+                        ERROR => [
+                            'The following field has an incorrect value: &quot;System name&quot;.',
+                        ],
+                    ],
+                ];
+            }
+        }
+    }
+
     public function testUniqueSystemName(): void
     {
         $definition = new AssetDefinition();
@@ -588,6 +630,41 @@ class AssetDefinitionTest extends DbTestCase
                 getAllDataFromTable('glpi_displaypreferences', ['itemtype' => $classname])
             );
         }
+    }
+
+    public function testDashboardCardsCacheIsResetOnDefinitionChanges(): void
+    {
+        global $GLPI_CACHE;
+
+        $cache_keys = [];
+        foreach (array_keys(LanguageRegistry::all()) as $language) {
+            $cache_keys[] = Grid::getAllDashboardCardsCacheKey($language);
+        }
+        $fill_cache = static function () use ($GLPI_CACHE, $cache_keys) {
+            foreach ($cache_keys as $cache_key) {
+                $GLPI_CACHE->set($cache_key, ['card' => []]);
+            }
+        };
+        $assert_cache_is_empty = function () use ($GLPI_CACHE, $cache_keys) {
+            foreach ($cache_keys as $cache_key) {
+                $this->assertFalse($GLPI_CACHE->has($cache_key));
+            }
+        };
+
+        // Cache is reset on add
+        $fill_cache();
+        $definition = $this->initAssetDefinition('test');
+        $assert_cache_is_empty();
+
+        // Cache is reset on update
+        $fill_cache();
+        $this->updateItem(AssetDefinition::class, $definition->getID(), ['label' => 'Test label']);
+        $assert_cache_is_empty();
+
+        // Cache is reset on purge
+        $fill_cache();
+        $this->deleteItem(AssetDefinition::class, $definition->getID(), true);
+        $assert_cache_is_empty();
     }
 
     public function testUpdateRights()
@@ -889,5 +966,286 @@ class AssetDefinitionTest extends DbTestCase
                 static fn($v) => in_array($definition->getAssetClassName(), json_decode($v['helpdesk_item_type'] ?? '[]', true), true)
             )
         );
+    }
+
+    public function testRemoveProfileFromField(): void
+    {
+        $technician_id  = getItemByTypeName(Profile::class, 'Technician', true);
+        $super_admin_id = getItemByTypeName(Profile::class, 'Super-Admin', true);
+
+        $definition = $this->initAssetDefinition(
+            profiles: [
+                $technician_id  => READ,
+                $super_admin_id => ALLSTANDARDRIGHT,
+            ]
+        );
+
+        // Removing a profile that exists removes it from the field
+        $definition->removeProfileFromField($technician_id);
+        $definition->getFromDB($definition->getID());
+        $profiles = $this->callPrivateMethod($definition, 'getDecodedProfilesField');
+        $this->assertArrayNotHasKey($technician_id, $profiles);
+        $this->assertArrayHasKey($super_admin_id, $profiles);
+
+        // Removing a profile that is not in the field is a no-op
+        $definition->removeProfileFromField($technician_id);
+        $definition->getFromDB($definition->getID());
+        $profiles = $this->callPrivateMethod($definition, 'getDecodedProfilesField');
+        $this->assertArrayNotHasKey($technician_id, $profiles);
+        $this->assertArrayHasKey($super_admin_id, $profiles);
+    }
+
+    public static function inventoryFieldsProvider(): iterable
+    {
+        $inventory_fields = ['last_boot', 'sysdescr', 'snmpcredentials_id', 'ram', 'last_pages_counter'];
+
+        yield 'Not inventoriable' => [
+            'inventory_mainasset' => null,
+            'expected'            => [],
+            'inventory_fields'    => $inventory_fields,
+        ];
+        yield 'Generic asset' => [
+            'inventory_mainasset' => GenericAsset::class,
+            'expected'            => ['last_boot'],
+            'inventory_fields'    => $inventory_fields,
+        ];
+        yield 'Network equipment' => [
+            'inventory_mainasset' => GenericNetworkAsset::class,
+            'expected'            => ['sysdescr', 'snmpcredentials_id', 'ram'],
+            'inventory_fields'    => $inventory_fields,
+        ];
+        yield 'Printer' => [
+            'inventory_mainasset' => GenericPrinterAsset::class,
+            'expected'            => ['sysdescr', 'snmpcredentials_id', 'ram', 'last_pages_counter'],
+            'inventory_fields'    => $inventory_fields,
+        ];
+    }
+
+    #[DataProvider('inventoryFieldsProvider')]
+    public function testGetAllFieldsInventoryFields(?string $inventory_mainasset, array $expected, array $inventory_fields): void
+    {
+        $capacities = [];
+        if ($inventory_mainasset !== null) {
+            $capacities[] = new Capacity(
+                name: IsInventoriableCapacity::class,
+                config: new CapacityConfig(['inventory_mainasset' => $inventory_mainasset])
+            );
+        }
+        $definition = $this->initAssetDefinition(capacities: $capacities);
+
+        $fields = array_keys($definition->getAllFields());
+        $this->assertSame($expected, array_values(array_intersect($fields, $inventory_fields)));
+    }
+
+    public function testCustomFieldLinkedToInactiveCustomObjectIsNotAvailable(): void
+    {
+        $dropdown_definition = $this->initDropdownDefinition();
+        $linked_asset_definition = $this->initAssetDefinition();
+        $asset_definition = $this->initAssetDefinition();
+
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'linkeddropdown',
+            'label' => 'Linked dropdown',
+            'type' => DropdownType::class,
+            'itemtype' => $dropdown_definition->getDropdownClassName(),
+        ]);
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'linkedasset',
+            'label' => 'Linked asset',
+            'type' => DropdownType::class,
+            'itemtype' => $linked_asset_definition->getAssetClassName(),
+        ]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $fields = array_keys($definition->getAllFields());
+        $this->assertContains('custom_linkeddropdown', $fields);
+        $this->assertContains('custom_linkedasset', $fields);
+
+        // Deactivate the linked custom dropdown, the field linked to the active custom asset remains available
+        $this->updateItem(DropdownDefinition::class, $dropdown_definition->getID(), ['is_active' => 0]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $fields = array_keys($definition->getAllFields());
+        $this->assertNotContains('custom_linkeddropdown', $fields);
+        $this->assertContains('custom_linkedasset', $fields);
+
+        // Deactivate the linked custom asset
+        $this->updateItem(AssetDefinition::class, $linked_asset_definition->getID(), ['is_active' => 0]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $fields = array_keys($definition->getAllFields());
+        $this->assertNotContains('custom_linkeddropdown', $fields);
+        $this->assertNotContains('custom_linkedasset', $fields);
+        $this->assertCount(0, $definition->getCustomFieldDefinitions());
+    }
+
+    public function testFieldsDisplayOfFieldLinkedToInactiveCustomObjectIsKept(): void
+    {
+        $dropdown_definition = $this->initDropdownDefinition();
+        $asset_definition = $this->initAssetDefinition();
+
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'linkeddropdown',
+            'label' => 'Linked dropdown',
+            'type' => DropdownType::class,
+            'itemtype' => $dropdown_definition->getDropdownClassName(),
+        ]);
+
+        // Layout saved while the linked custom dropdown is active
+        $this->updateItem(
+            AssetDefinition::class,
+            $asset_definition->getID(),
+            [
+                'fields_display' => ['name', 'custom_linkeddropdown', 'serial'],
+                'field_options'  => ['custom_linkeddropdown' => ['full_width' => '1']],
+            ],
+            ['fields_display', 'field_options']
+        );
+
+        // Layout saved from the UI while the linked custom dropdown is inactive: the field is not submitted
+        $this->updateItem(DropdownDefinition::class, $dropdown_definition->getID(), ['is_active' => 0]);
+        $this->updateItem(
+            AssetDefinition::class,
+            $asset_definition->getID(),
+            [
+                'fields_display' => ['serial', 'name'],
+            ],
+            ['fields_display']
+        );
+
+        $this->updateItem(DropdownDefinition::class, $dropdown_definition->getID(), ['is_active' => 1]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $this->assertEquals(
+            [
+                ['key' => 'serial', 'order' => 0, 'field_options' => []],
+                ['key' => 'name', 'order' => 1, 'field_options' => []],
+                ['key' => 'custom_linkeddropdown', 'order' => 2, 'field_options' => ['full_width' => '1']],
+            ],
+            $definition->getDecodedFieldsField()
+        );
+        $this->assertContains('custom_linkeddropdown', $definition->getFieldOrder());
+    }
+
+    public function testFieldsDisplayOfFieldLinkedToInactiveCustomObjectIsKeptWithDefaultLayout(): void
+    {
+        $dropdown_definition = $this->initDropdownDefinition();
+        $asset_definition = $this->initAssetDefinition();
+
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'linkeddropdown',
+            'label' => 'Linked dropdown',
+            'type' => DropdownType::class,
+            'itemtype' => $dropdown_definition->getDropdownClassName(),
+        ]);
+
+        // Layout never customized, then saved from the UI while the linked custom dropdown is inactive
+        $this->updateItem(DropdownDefinition::class, $dropdown_definition->getID(), ['is_active' => 0]);
+        $this->updateItem(
+            AssetDefinition::class,
+            $asset_definition->getID(),
+            [
+                'fields_display' => ['name', 'serial'],
+            ],
+            ['fields_display']
+        );
+
+        $this->updateItem(DropdownDefinition::class, $dropdown_definition->getID(), ['is_active' => 1]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $this->assertSame(['name', 'serial', 'custom_linkeddropdown'], $definition->getFieldOrder());
+    }
+
+    public function testCustomFieldsLinkedToPurgedCustomObjectArePurged(): void
+    {
+        $dropdown_definition = $this->initDropdownDefinition();
+        $linked_asset_definition = $this->initAssetDefinition();
+        $asset_definition = $this->initAssetDefinition();
+
+        $linked_itemtypes = [
+            'linkeddropdown'  => $dropdown_definition->getDropdownClassName(),
+            'linkedasset'     => $linked_asset_definition->getAssetClassName(),
+            'linkedassetmodel' => $linked_asset_definition->getAssetModelClassName(),
+            'linkedassettype' => $linked_asset_definition->getAssetTypeClassName(),
+        ];
+        foreach ($linked_itemtypes as $system_name => $itemtype) {
+            $this->createItem(CustomFieldDefinition::class, [
+                'assets_assetdefinitions_id' => $asset_definition->getID(),
+                'system_name' => $system_name,
+                'type' => DropdownType::class,
+                'itemtype' => $itemtype,
+            ]);
+        }
+        $this->updateItem(
+            AssetDefinition::class,
+            $asset_definition->getID(),
+            ['fields_display' => ['name', 'custom_linkeddropdown', 'custom_linkedasset']],
+            ['fields_display']
+        );
+
+        // Purge the linked custom dropdown, only the field linked to it is purged
+        $this->assertTrue($dropdown_definition->delete(['id' => $dropdown_definition->getID()], true));
+        $this->assertSame(
+            ['linkedasset', 'linkedassetmodel', 'linkedassettype'],
+            array_column(
+                getAllDataFromTable(CustomFieldDefinition::getTable(), [
+                    'WHERE' => ['assets_assetdefinitions_id' => $asset_definition->getID()],
+                    'ORDER' => 'system_name',
+                ]),
+                'system_name'
+            )
+        );
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $this->assertSame(['name', 'custom_linkedasset'], array_column($definition->getDecodedFieldsField(), 'key'));
+
+        // Purge the linked custom asset, the fields linked to its asset, model and type classes are purged
+        $this->assertTrue($linked_asset_definition->delete(['id' => $linked_asset_definition->getID()], true));
+        $this->assertCount(
+            0,
+            getAllDataFromTable(CustomFieldDefinition::getTable(), ['assets_assetdefinitions_id' => $asset_definition->getID()])
+        );
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $this->assertSame(['name'], array_column($definition->getDecodedFieldsField(), 'key'));
+    }
+
+    public function testCustomFieldLinkedToMissingClassIsIgnored(): void
+    {
+        $asset_definition = $this->initAssetDefinition();
+
+        // Field linked to a custom dropdown that was purged before its fields were purged along with it
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'orphan',
+            'type' => DropdownType::class,
+            'itemtype' => 'Glpi\\CustomDropdown\\NonExistingDropdown',
+        ]);
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'valid',
+            'type' => DropdownType::class,
+            'itemtype' => Computer::class,
+        ]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $this->assertSame(
+            ['valid'],
+            array_map(static fn($field) => $field->fields['system_name'], $definition->getCustomFieldDefinitions())
+        );
+        $this->assertNotContains('custom_orphan', array_keys($definition->getAllFields()));
+
+        $search_options = getItemForItemtype($asset_definition->getAssetClassName())->rawSearchOptions();
+        $this->assertContains('Computer', array_column($search_options, 'itemtype'));
     }
 }

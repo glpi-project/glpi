@@ -43,9 +43,6 @@ class PDU_Rack extends CommonDBRelation
     public static ?string $items_id_1 = 'racks_id';
     public static ?string $itemtype_2 = PDU::class;
     public static ?string $items_id_2 = 'pdus_id';
-    public static int $checkItem_1_Rights = self::DONT_CHECK_ITEM_RIGHTS;
-    public static bool $mustBeAttached_1      = false;
-    public static bool $mustBeAttached_2      = false;
 
     public const SIDE_LEFT   = 1;
     public const SIDE_RIGHT  = 2;
@@ -495,7 +492,6 @@ class PDU_Rack extends CommonDBRelation
             'side_rack' => __('placed at rack side'),
         ], [
             'display_emptychoice' => true,
-            'on_change'           => 'showAddPduSubForm()',
             'rand'                => $rand,
         ]);
 
@@ -519,6 +515,7 @@ class PDU_Rack extends CommonDBRelation
             $('#pdu_add_sub_form$rand').html("");
          }
       }
+      $('#dropdown_sub_form{$rand}').on('change', showAddPduSubForm);
 JAVASCRIPT;
         echo Html::scriptBlock($js);
         echo "<div id='pdu_add_sub_form$rand'></div>";

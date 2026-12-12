@@ -118,7 +118,7 @@ $CFG_GLPI['document_types']               = [Budget::class, CartridgeItem::class
     ChangeTask::class, ProblemTask::class, TicketTask::class, Appliance::class,
     DatabaseInstance::class, Rack::class, ComputerModel::class, MonitorModel::class,
     NetworkEquipmentModel::class, PeripheralModel::class, PhoneModel::class, PrinterModel::class,
-    DeviceGenericModel::class,  Location::class,
+    DeviceGenericModel::class,  Location::class, Cable::class,
 ];
 
 $CFG_GLPI['consumables_types']            = [Group::class, User::class];
@@ -142,9 +142,10 @@ $CFG_GLPI['infocom_types']                = [Cartridge::class, CartridgeItem::cl
     DatabaseInstance::class, Cable::class,
 ];
 
-$CFG_GLPI['reservation_types']            = [Computer::class, Monitor::class, NetworkEquipment::class,
+$reservation_types = [Computer::class, Monitor::class, NetworkEquipment::class,
     Peripheral::class, Phone::class, Printer::class, Software::class, Rack::class,
 ];
+$CFG_GLPI['reservation_types']            = $reservation_types;
 
 $CFG_GLPI['assignable_types'] = [
     Appliance::class,
@@ -232,7 +233,7 @@ $CFG_GLPI['contract_types']               = [
     Peripheral::class, Phone::class, Printer::class, Project::class, Line::class,
     Software::class, SoftwareLicense::class, Certificate::class,
     DCRoom::class, Rack::class, Enclosure::class, Cluster::class, PDU::class, Appliance::class, Domain::class,
-    DatabaseInstance::class, PassiveDCEquipment::class,
+    DatabaseInstance::class, PassiveDCEquipment::class, Cable::class,
 ];
 
 $CFG_GLPI['device_types']                 = [DeviceMotherboard::class, DeviceFirmware::class, DeviceProcessor::class,
@@ -360,7 +361,7 @@ $CFG_GLPI['globalsearch_types']           = [Computer::class, Contact::class, Co
     Document::class,  Monitor::class,
     NetworkEquipment::class, Peripheral::class, Phone::class,
     Printer::class, Software::class, SoftwareLicense::class,
-    Ticket::class, Problem::class, Change::class,
+    Ticket::class, Problem::class, Change::class, Location::class,
     User::class, Group::class, Project::class, Supplier::class,
     Budget::class, Certificate::class, Line::class, Datacenter::class,
     DCRoom::class, Enclosure::class, PDU::class, Rack::class, Cluster::class, PassiveDCEquipment::class,
@@ -410,6 +411,7 @@ $CFG_GLPI['inventory_types'] = [
     Phone::class,
     Printer::class,
     NetworkEquipment::class,
+    PDU::class,
 ];
 
 $CFG_GLPI['inventory_lockable_objects'] = [Asset_PeripheralAsset::class,  Item_SoftwareLicense::class,
@@ -420,7 +422,7 @@ $CFG_GLPI['inventory_lockable_objects'] = [Asset_PeripheralAsset::class,  Item_S
     Item_DevicePowerSupply::class, Item_DeviceProcessor::class, Item_DeviceSensor::class, Item_DeviceSimcard::class, Item_DeviceSoundCard::class,
     DatabaseInstance::class, Item_RemoteManagement::class, Monitor::class, Domain_Item::class, Peripheral::class, Unmanaged::class, Database::class,
     Item_DeviceCamera::class, Item_DeviceCamera_ImageFormat::class, Item_DeviceCamera_ImageResolution::class,
-    Item_Environment::class, Item_Process::class,
+    Item_Environment::class, Item_Process::class, PDU::class, Plug::class,
 ];
 
 $CFG_GLPI['printer_types'] = ['Printer'];
@@ -472,6 +474,23 @@ $CFG_GLPI['agent_types'] = [Computer::class, Phone::class];
 $CFG_GLPI['line_types'] = $CFG_GLPI['itemdevicesimcard_types'];
 
 $CFG_GLPI['itil_types'] = [Ticket::class, Change::class, Problem::class];
+
+$CFG_GLPI['unread_types'] = [
+    ITILFollowup::class,
+    TicketTask::class,
+    ProblemTask::class,
+    ChangeTask::class,
+    Document_Item::class,
+    ITILSolution::class,
+    ChangeValidation::class,
+    TicketValidation::class,
+];
+
+$CFG_GLPI['unread_parent_types'] = [
+    Ticket::class,
+    Change::class,
+    Problem::class,
+];
 
 $reservations_libs = ['fullcalendar', 'reservations'];
 
@@ -529,7 +548,7 @@ $CFG_GLPI['javascript'] = [
 ];
 
 // push reservations libs to reservations itemtypes (they shoul in asset sector)
-foreach ($CFG_GLPI['reservation_types'] as $reservation_type) {
+foreach ($reservation_types as $reservation_type) {
     $CFG_GLPI['javascript']['assets'][strtolower($reservation_type)] = array_merge(
         $CFG_GLPI['javascript']['assets'][strtolower($reservation_type)] ?? [],
         $reservations_libs

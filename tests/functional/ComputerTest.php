@@ -812,7 +812,7 @@ class ComputerTest extends DbTestCase
                 'items_id'  => $cid,
             ],
         ]);
-        $this->assertSame(1, count($softwares));
+        $this->assertCount(1, $softwares);
     }
 
     public function testClearSavedInputAfterUpdate()

@@ -38,11 +38,13 @@ namespace Glpi\Form\QuestionType;
 use CartridgeItem;
 use Cluster;
 use CommonDBTM;
+use CommonDropdown;
 use CommonTreeDropdown;
 use ConsumableItem;
 use Datacenter;
 use DbUtils;
 use Dropdown;
+use DropdownTranslation;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\JsonFieldInterface;
 use Glpi\Form\Category;
@@ -224,7 +226,7 @@ class QuestionTypeItem extends AbstractQuestionType implements
         }
 
         /** @var ?QuestionTypeItemExtraDataConfig $config */
-        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'], true) ?? []);
+        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'] ?? '', true) ?? []);
         if ($config === null) {
             return null;
         }
@@ -394,36 +396,17 @@ class QuestionTypeItem extends AbstractQuestionType implements
     public function renderAdministrationOptionsTemplate(?Question $question): string
     {
         $template = <<<TWIG
-            {% set rand = random() %}
-
-            <div id="is_multiple_items_{{ rand }}" class="d-flex gap-2">
+            <div class="d-flex gap-2">
                 <label class="form-check form-switch mb-0">
                     <input type="hidden" name="is_multiple_items" value="0"
                     data-glpi-form-editor-specific-question-extra-data>
                     <input class="form-check-input" type="checkbox" name="is_multiple_items"
                         value="1" {{ is_multiple_items ? 'checked' : '' }}
-                        onchange="handleMultipleItemsCheckbox_{{ rand }}(this)"
+                        data-glpi-form-question-item-multiple-toggle
                         data-glpi-form-editor-specific-question-extra-data>
                     <span class="form-check-label">{{ is_multiple_items_label }}</span>
                 </label>
             </div>
-
-            <script>
-                function handleMultipleItemsCheckbox_{{ rand }}(input) {
-                    const is_checked = $(input).is(':checked');
-                    const selects = $(input).closest('section[data-glpi-form-editor-question]')
-                        .find('div .items-dropdown');
-
-                    {# Toggle all selects visibility #}
-                    selects.toggleClass('d-none');
-
-                    {# Disable hidden select #}
-                    selects.find('select').prop('disabled', (i, v) => !v);
-
-                    {# Handle hidden input for multiple items #}
-                    selects.find('input[type="hidden"]').prop('disabled', !is_checked);
-                }
-            </script>
 TWIG;
 
         $twig = TemplateRenderer::getInstance();
@@ -530,8 +513,20 @@ TWIG;
             }
 
             $name = $item instanceof CommonTreeDropdown
-            ? $item->fields['completename']
-            : ($item->fields['name'] ?? $item->getName());
+                ? $item->fields['completename']
+                : ($item->fields['name'] ?? $item->getName());
+
+            // The ticket content is frozen at submission time, so the value must be
+            // resolved in the requester language here. Conditions are deliberately
+            // left untranslated: they must compare against the source value.
+            if ($item instanceof CommonDropdown) {
+                $name = DropdownTranslation::getTranslatedValue(
+                    $item->getID(),
+                    $item::class,
+                    $item instanceof CommonTreeDropdown ? 'completename' : 'name',
+                    value: $name
+                );
+            }
 
             // Append additional fields to match what is displayed in renderEndUserTemplate.
             $extra_parts = [];
@@ -870,7 +865,7 @@ TWIG;
         }
 
         /** @var ?QuestionTypeItemDropdownExtraDataConfig $config */
-        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'], true) ?? []);
+        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'] ?? '', true) ?? []);
         if ($config === null) {
             return 0;
         }
@@ -891,7 +886,7 @@ TWIG;
         }
 
         /** @var ?QuestionTypeItemDropdownExtraDataConfig $config */
-        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'], true) ?? []);
+        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'] ?? '', true) ?? []);
         if ($config === null) {
             return 0;
         }
@@ -912,7 +907,7 @@ TWIG;
         }
 
         /** @var ?QuestionTypeItemExtraDataConfig $config */
-        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'], true) ?? []);
+        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'] ?? '', true) ?? []);
         if ($config === null) {
             return false;
         }

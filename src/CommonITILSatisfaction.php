@@ -36,6 +36,8 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
+use Glpi\Toolbox\URL;
 
 use function Safe\preg_replace;
 use function Safe\strtotime;
@@ -158,7 +160,7 @@ abstract class CommonITILSatisfaction extends CommonDBTM
         if ((int) $this->fields["type"] === self::TYPE_EXTERNAL) {
             $url = Entity::generateLinkSatisfaction($item);
             TemplateRenderer::getInstance()->display('/components/itilobject/itilsatisfaction.html.twig', [
-                'url' => $url,
+                'url' => URL::sanitizeURL($url),
             ]);
         } else { // for internal inquest => form
             $config_suffix = $item instanceof Ticket ? '' : ('_' . strtolower($item::class));
@@ -187,7 +189,7 @@ abstract class CommonITILSatisfaction extends CommonDBTM
     public function prepareInputForUpdate($input)
     {
         if (array_key_exists('satisfaction', $input) && $input['satisfaction'] >= 0) {
-            $input["date_answered"] = $_SESSION["glpi_currenttime"];
+            $input["date_answered"] = Session::getCurrentTime();
         }
 
         if (array_key_exists('satisfaction', $input) || array_key_exists('comment', $input)) {
@@ -481,7 +483,7 @@ abstract class CommonITILSatisfaction extends CommonDBTM
             'computation'        => QueryFunction::if(
                 condition: new QueryExpression("EXISTS (SELECT 1 FROM $subquery WHERE durations.entity_id = $parent_table.entities_id AND durations.inquest_duration > 0)"),
                 true_expression: QueryFunction::dateAdd(
-                    date: "$table.date_begin",
+                    date: new QueryIdentifier("$table.date_begin"),
                     interval: new QueryExpression("(SELECT durations.inquest_duration FROM $subquery WHERE durations.entity_id = $parent_table.entities_id)"),
                     interval_unit: 'DAY',
                 ),

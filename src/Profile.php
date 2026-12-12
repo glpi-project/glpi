@@ -37,7 +37,9 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\Asset\AssetDefinitionManager;
 use Glpi\Dashboard\Grid;
 use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
+use Glpi\Dropdown\DropdownDefinitionManager;
 use Glpi\Event;
 use Glpi\Features\Clonable;
 use Glpi\Form\Form;
@@ -362,6 +364,14 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
         // PROFILES and UNIQUE_PROFILE in RuleMailcollector
         Rule::cleanForItemCriteria($this, 'PROFILES');
         Rule::cleanForItemCriteria($this, 'UNIQUE_PROFILE');
+
+        $profile_id = $this->getID();
+        foreach (AssetDefinitionManager::getInstance()->getDefinitions() as $definition) {
+            $definition->removeProfileFromField($profile_id);
+        }
+        foreach (DropdownDefinitionManager::getInstance()->getDefinitions() as $definition) {
+            $definition->removeProfileFromField($profile_id);
+        }
     }
 
     public function getCloneRelations(): array
@@ -777,7 +787,7 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
             'FROM'   => 'glpi_profilerights',
             'COUNT'  => 'cpt',
             'WHERE'  => [
-                'glpi_profilerights.profiles_id' => new QueryExpression($DB::quoteName('glpi_profiles.id')),
+                'glpi_profilerights.profiles_id' => new QueryIdentifier('glpi_profiles.id'),
                 'OR'                             => $right_subqueries,
             ],
         ]);
@@ -996,6 +1006,7 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
                                 $fn_get_rights(Phone::class, 'central'),
                                 $fn_get_rights(Peripheral::class, 'central'),
                                 $fn_get_rights(Enclosure::class, 'central'),
+                                $fn_get_rights(Cable::class, 'central'),
                                 $fn_get_rights(NetworkName::class, 'central', [
                                     'label' => __('Internet'),
                                 ]),
@@ -1023,7 +1034,6 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
                                 $fn_get_rights(Domain::class, 'central'),
                                 $fn_get_rights(Appliance::class, 'central'),
                                 $fn_get_rights(DatabaseInstance::class, 'central'),
-                                $fn_get_rights(Cable::class, 'central'),
                             ],
                         ],
                         'admin' => [
@@ -3939,6 +3949,15 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
             count($profiles_ids) === 1 // Only one super admin
             && $profiles_ids[0] === $this->fields['id'] // Id match this account
         ;
+    }
+
+    public function canUpdateItem(): bool
+    {
+        // A user cannot alter a profile having more rights than their own,
+        // e.g. make it the default profile granted on user creation.
+        // A `config` UPDATE holder already controls the whole instance.
+        return Session::haveRight(Config::$rightname, UPDATE)
+            || self::currentUserHaveMoreRightThan([$this->getID()]);
     }
 
     public function canPurgeItem(): bool

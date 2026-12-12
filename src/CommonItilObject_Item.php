@@ -96,7 +96,7 @@ abstract class CommonItilObject_Item extends CommonDBRelation
         $obj = getItemForItemtype(static::$itemtype_1);
         $input  = [
             'id'            => $this->fields[static::$items_id_1],
-            'date_mod'      => $_SESSION["glpi_currenttime"],
+            'date_mod'      => Session::getCurrentTime(),
         ];
 
         if (!isset($this->input['_do_notif']) || $this->input['_do_notif']) {
@@ -116,7 +116,7 @@ abstract class CommonItilObject_Item extends CommonDBRelation
         $obj = getItemForItemtype(static::$itemtype_1);
         $input = [
             'id'            => $this->fields[static::$items_id_1],
-            'date_mod'      => $_SESSION["glpi_currenttime"],
+            'date_mod'      => Session::getCurrentTime(),
         ];
 
         if (!isset($this->input['_do_notif']) || $this->input['_do_notif']) {
@@ -154,6 +154,10 @@ abstract class CommonItilObject_Item extends CommonDBRelation
         /** @var CommonITILObject $itil */
         $itil = new static::$itemtype_1();
         $item = getItemForItemtype($input["itemtype"]);
+        if (!($item instanceof CommonDBTM)) {
+            // Unknown itemtype (e.g. relation from an uninstalled plugin)
+            return false;
+        }
 
         // Process rules based on linked item location if needed
         if (
@@ -306,7 +310,6 @@ abstract class CommonItilObject_Item extends CommonDBRelation
                         $itemtype,
                         $items_id,
                         [
-                            'rand'      => $rand,
                             'delete'    => $delete,
                             'visible'   => ($count <= 5),
                         ]
@@ -340,7 +343,6 @@ abstract class CommonItilObject_Item extends CommonDBRelation
     public static function showItemToAdd($object_id, $itemtype, $items_id, $options)
     {
         $params = [
-            'rand'      => mt_rand(),
             'delete'    => true,
             'visible'   => true,
             'kblink'    => true,
@@ -359,7 +361,9 @@ abstract class CommonItilObject_Item extends CommonDBRelation
                 $result .= htmlescape($item->getTypeName(1)) . " : " . $item->getLink(['comments' => true]);
                 $result .= Html::hidden("items_id[$itemtype][$items_id]", ['value' => $items_id]);
                 if ($params['delete']) {
-                    $result .= " <i class='ti ti-circle-x pointer' onclick=\"itemAction" . htmlescape($params['rand']) . "('delete', '" . htmlescape(jsescape($itemtype)) . "', '" . htmlescape(jsescape($items_id)) . "');\"></i>";
+                    $result .= " <i class='ti ti-circle-x pointer' data-glpi-itil-item-remove"
+                        . " data-itemtype='" . htmlescape($itemtype) . "'"
+                        . " data-items-id='" . htmlescape($items_id) . "'></i>";
                 }
                 if ($params['kblink']) {
                     $result .= ' ' . $item->getKBLinks();
@@ -486,7 +490,7 @@ TWIG, $twig_params);
                     'kb' => $item->getKBLinks(),
                     'showmassiveactions' => $canedit && !$is_closed,
                 ];
-                $name = htmlescape($data["name"]);
+                $name = htmlescape($data["name"] ?? '');
                 if (
                     $_SESSION["glpiis_ids_visible"]
                     || empty($data["name"])
@@ -756,7 +760,7 @@ TWIG, $twig_params);
         $number = count($iterator);
 
         $colspan = 12;
-        if (count($_SESSION["glpiactiveentities"]) > 1) {
+        if (count(Session::getActiveEntities()) > 1) {
             $colspan++;
         }
 
@@ -785,7 +789,12 @@ TWIG, $twig_params);
         if (count($linkeditems)) {
             foreach ($linkeditems as $ltype => $tab) {
                 foreach ($tab as $lID) {
-                    $restrict[] = ['AND' => ['itemtype' => $ltype, 'items_id' => $lID]];
+                    $restrict[] = [
+                        'AND' => [
+                            static::getTable() . '.' . static::$itemtype_2 => $ltype,
+                            static::getTable() . '.' . static::$items_id_2 => $lID,
+                        ],
+                    ];
                 }
             }
         }
@@ -1299,7 +1308,6 @@ TWIG, $twig_params);
      *                      (see Ajax::updateItemOnSelectEvent for information)
      *                      and may have moreparams)
      *    - used         : array / Already used items ID: not to display in dropdown (default empty)
-     *    - on_change    : string / value to transmit to "onChange"
      *    - display      : boolean / display or get string (default true)
      *    - width        : specific width needed
      *    - hide_if_no_elements  : boolean / hide dropdown if there is no elements (default false)
@@ -1398,7 +1406,7 @@ TWIG, $twig_params);
             'itemtype_name'   => 'item_itemtype',
             'itemtypes'       => $CFG_GLPI['ticket_types'],
             'checkright'      => true,
-            'entity_restrict' => $_SESSION['glpiactive_entity'],
+            'entity_restrict' => Session::getActiveEntity(),
         ];
         Dropdown::showSelectItemFromItemtypes($dropdown_params);
         switch ($ma->getAction()) {

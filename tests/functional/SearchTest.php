@@ -38,6 +38,7 @@ use Appliance;
 use Appliance_Item;
 use Change;
 use CommonDBTM;
+use CommonITILActor;
 use Computer;
 use DBConnection;
 use Document;
@@ -49,24 +50,34 @@ use Glpi\Asset\Capacity\HasDocumentsCapacity;
 use Glpi\DBAL\Operator;
 use Glpi\DBAL\Parts\Select;
 use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\Form\AnswersSet;
 use Glpi\Form\Destination\AnswersSet_FormDestinationItem;
 use Glpi\Form\Form;
 use Glpi\Search\Input\QueryBuilder;
+use Glpi\Search\Provider\SQLProvider;
+use Glpi\Search\SearchEngine;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\DbTestCase;
 use Group;
 use Group_Item;
 use Group_User;
+use ITILFollowup;
 use Location;
+use Peripheral;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Problem;
 use Psr\Log\LogLevel;
 use Session;
+use Software;
+use Supplier;
+use Supplier_Ticket;
 use Symfony\Component\DomCrawler\Crawler;
 use TaskCategory;
 use Ticket;
 use User;
 
+use function Safe\json_encode;
 use function Safe\ob_get_clean;
 use function Safe\ob_start;
 use function Safe\preg_match;
@@ -188,6 +199,201 @@ class SearchTest extends DbTestCase
             . '\)/im',
             $data['sql']['search']->getQuery()
         );
+    }
+
+    public function testMetaComputerSoftwareDuplicateFieldColumn()
+    {
+        $search_params = ['is_deleted'   => 0,
+            'start'        => 0,
+            'criteria'     => [0 => ['field'      => 'view',
+                'searchtype' => 'contains',
+                'value'      => '',
+            ],
+            ],
+            // two meta criteria targeting the same Software field (name)
+            'metacriteria' => [
+                0 => [
+                    'link'       => 'OR',
+                    'itemtype'   => Software::class,
+                    'field'      => 160,
+                    'searchtype' => 'contains',
+                    'value'      => 'firefox',
+                ],
+                1 => ['link'       => 'OR',
+                    'itemtype'   => Software::class,
+                    'field'      => 160,
+                    'searchtype' => 'contains',
+                    'value'      => 'chrome',
+                ],
+            ],
+        ];
+
+        $data = $this->doSearch(Computer::class, $search_params);
+
+        // the Software "name" field must only produce a single result column,
+        // even though it is targeted by two meta criteria
+        $cols = array_filter(
+            $data['data']['cols'],
+            static fn($col) => ($col['itemtype'] ?? null) === 'Software' && $col['id'] == 160
+        );
+        $this->assertCount(1, $cols);
+
+        // the corresponding SELECT alias must not be duplicated either
+        $this->assertSame(
+            1,
+            substr_count($data['sql']['search'], '`ITEM_Software_160`')
+        );
+    }
+
+    public function testMetaComputerSoftwareDuplicateFieldColumnNested()
+    {
+        $search_params = ['is_deleted'   => 0,
+            'start'        => 0,
+            'criteria'     => [
+                0 => [
+                    'field'      => 'view',
+                    'searchtype' => 'contains',
+                    'value'      => '',
+                ],
+                1 => [
+                    'link'       => 'OR',
+                    'meta'       => true,
+                    'itemtype'   => Software::class,
+                    'field'      => 160,
+                    'searchtype' => 'contains',
+                    'value'      => 'firefox',
+                ],
+                2 => [
+                    'link'       => 'OR',
+                    'criteria'   => [
+                        0 => [
+                            'link'       => 'OR',
+                            'meta'       => true,
+                            'itemtype'   => Software::class,
+                            'field'      => 160,
+                            'searchtype' => 'contains',
+                            'value'      => 'chrome',
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $data = $this->doSearch(Computer::class, $search_params);
+
+        $cols = array_filter(
+            $data['data']['cols'],
+            static fn($col) => ($col['itemtype'] ?? null) === 'Software' && $col['id'] == 160
+        );
+        $this->assertCount(1, $cols);
+
+        $this->assertSame(
+            1,
+            substr_count($data['sql']['search'], '`ITEM_Software_160`')
+        );
+    }
+
+    public function testNestedMetaCriteria(): void
+    {
+        $this->login();
+        $entity_id = $this->getTestRootEntity(only_id: true);
+
+        $supplier = $this->createItem(Supplier::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $entity_id,
+        ]);
+
+        // Followup on a ticket that has the supplier assigned
+        $ticket_with_supplier = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $entity_id,
+        ]);
+        $this->createItem(Supplier_Ticket::class, [
+            'tickets_id'   => $ticket_with_supplier->getID(),
+            'suppliers_id' => $supplier->getID(),
+            'type'         => CommonITILActor::ASSIGN,
+        ]);
+        $followup_with_supplier = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket_with_supplier->getID(),
+            'content'  => __FUNCTION__,
+        ]);
+
+        // Followup on a ticket that has no supplier assigned
+        $ticket_without_supplier = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $entity_id,
+        ]);
+        $followup_without_supplier = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket_without_supplier->getID(),
+            'content'  => __FUNCTION__,
+        ]);
+
+        // Meta criterion inside a nested group, as built by `FilterableTrait::itemMatchFilter()`
+        $search_followup = static fn(ITILFollowup $followup): array => SearchEngine::getData(ITILFollowup::class, [
+            'criteria' => [
+                [
+                    'link'     => 'AND',
+                    'criteria' => [
+                        [
+                            'link'       => 'AND',
+                            'itemtype'   => Ticket::class,
+                            'meta'       => true,
+                            'field'      => 6, // Assigned to a supplier
+                            'searchtype' => 'equals',
+                            'value'      => $supplier->getID(),
+                        ],
+                    ],
+                ],
+                [
+                    'link'       => 'AND',
+                    'field'      => 7, // ID
+                    'searchtype' => 'contains',
+                    'value'      => $followup->getID(),
+                ],
+            ],
+        ]);
+
+        // The meta criterion adds an aggregated column, so a GROUP BY is required
+        // to avoid a single row full of NULL values when nothing matches
+        $data = $search_followup($followup_without_supplier);
+        $this->assertStringContainsString('GROUP BY', $data['sql']['raw']['GROUPBY']);
+        $this->assertSame(0, $data['data']['totalcount']);
+
+        $data = $search_followup($followup_with_supplier);
+        $this->assertStringContainsString('GROUP BY', $data['sql']['raw']['GROUPBY']);
+        $this->assertSame(1, $data['data']['totalcount']);
+        $this->assertEquals($followup_with_supplier->getID(), $data['data']['rows'][0]['id']);
+    }
+
+    public function testMetaToviewNotLeakedAcrossIndependentCalls()
+    {
+        $opts = SearchOption::getOptionsForItemtype(Software::class);
+        foreach ($opts as $id => $opt) {
+            if (is_array($opt) && ($opt['field'] ?? null) === 'name') {
+                break;
+            }
+        }
+        $field_id = $id;
+        $data = ['itemtype' => Computer::class];
+        $SELECT = '';
+        $FROM = '';
+        $already_link_tables = [];
+        $criteria1 = [
+            ['meta' => true, 'itemtype' => Software::class, 'field' => $field_id, 'searchtype' => 'contains', 'value' => 'firefox'],
+        ];
+        $criteria2 = [
+            ['meta' => true, 'itemtype' => Software::class, 'field' => $field_id, 'searchtype' => 'contains', 'value' => 'chrome'],
+        ];
+        @\Search::constructAdditionalSqlForMetacriteria($criteria1, $SELECT, $FROM, $already_link_tables, $data);
+        $this->assertSame(1, substr_count($SELECT, "ITEM_Software_$field_id"));
+        // second, independent call reusing the same $data (as a plugin might): must not leak nor drop columns
+        $SELECT2 = '';
+        @\Search::constructAdditionalSqlForMetacriteria($criteria2, $SELECT2, $FROM, $already_link_tables, $data);
+        $this->assertSame(1, substr_count($SELECT2, "ITEM_Software_$field_id"));
     }
 
     public function testSoftwareLinkedToAnyComputer()
@@ -1606,6 +1812,21 @@ class SearchTest extends DbTestCase
         $this->assertEquals($bk_id, $_SESSION['glpi_loaded_savedsearch']);
         $this->assertArrayNotHasKey('reset', $_SESSION['glpisearch']['Ticket']);
 
+        // Simulate a page refresh where only the URL is taken into account, and not the “sort”/“order” criteria.
+        // The sort order of the saved search must still be restored from the session and not replaced by the default
+        // sort order for that item type
+        $search = \Search::manageParams('Ticket', [
+            'criteria' => [
+                [
+                    'field' => '5',
+                    'searchtype' => 'equals',
+                    'value' => $uid,
+                ],
+            ],
+        ], true, false);
+        $this->assertEquals([2], $search['sort']);
+        $this->assertEquals(['DESC'], $search['order']);
+
         // saved search criteria must survive a subsequent unrelated request (sort/pagination)
         \Search::manageParams('Ticket', ['sort' => 6, 'order' => 'ASC'], true, false);
         $this->assertEquals(
@@ -1842,6 +2063,25 @@ class SearchTest extends DbTestCase
                 . "ON (`glpi_users_users_id_validate_57751ba960bd8511d2ad8a01bd8487f4`.`id` = `glpi_validatorsubstitutes_f1e9cbef8429d6d41e308371824d1632`.`users_id`) "
                 . "LEFT JOIN `glpi_validatorsubstitutes` AS `glpi_validatorsubstitutes_c9b716cdcdcfe62bc267613fce4d1f48` "
                 . "ON (`glpi_validatorsubstitutes_f1e9cbef8429d6d41e308371824d1632`.`validatorsubstitutes_id` = `glpi_validatorsubstitutes_c9b716cdcdcfe62bc267613fce4d1f48`.`id`)",
+                'values' => [],
+            ],
+            ],
+
+            'identifier in condition' => [[
+                'itemtype'           => 'Project',
+                'table'              => \ProjectCost::getTable(),
+                'field'              => 'totalcost',
+                'linkfield'          => 'id',
+                'meta'               => false,
+                'meta_type'          => null,
+                'joinparams'         => [
+                    'jointype'          => 'child',
+                    'specific_itemtype' => 'ProjectCost',
+                    'condition'         => ['NEWTABLE.projects_id' => new QueryIdentifier('REFTABLE.id')],
+                ],
+                'sql' => "LEFT JOIN `glpi_projectcosts` AS `glpi_projectcosts_id_b38f47c1f4565c89cd093fce31833f33`
+                        ON (`glpi_projects`.`id` = `glpi_projectcosts_id_b38f47c1f4565c89cd093fce31833f33`.`projects_id`
+                        AND `glpi_projectcosts_id_b38f47c1f4565c89cd093fce31833f33`.`projects_id` = `glpi_projects`.`id`)",
                 'values' => [],
             ],
             ],
@@ -2087,7 +2327,7 @@ class SearchTest extends DbTestCase
         $this->assertTrue($DB->delete(Change::getTable(), [new QueryExpression('true')]));
 
         // Creates Changes with different requesters
-        $this->createItems('Change', [
+        $this->createItems(Change::class, [
             // Test set on requester
             [
                 'name' => 'testAddOrderByUser user 1 (R)',
@@ -2147,7 +2387,7 @@ class SearchTest extends DbTestCase
         ]);
 
         yield [
-            'itemtype' => 'Change',
+            'itemtype' => Change::class,
             'search_params' => [
                 'is_deleted' => 0,
                 'start' => 0,
@@ -2173,7 +2413,7 @@ class SearchTest extends DbTestCase
         ];
 
         yield [
-            'itemtype' => 'Change',
+            'itemtype' => Change::class,
             'search_params' => [
                 'is_deleted' => 0,
                 'start' => 0,
@@ -2199,7 +2439,7 @@ class SearchTest extends DbTestCase
         ];
 
         // Creates Peripheral with different users
-        $this->createItems('Peripheral', [
+        $this->createItems(Peripheral::class, [
             // Test set on user
             [
                 'name' => 'testAddOrderByUser user 1 (U)',
@@ -2218,7 +2458,7 @@ class SearchTest extends DbTestCase
         ]);
 
         yield [
-            'itemtype' => 'Peripheral',
+            'itemtype' => Peripheral::class,
             'search_params' => [
                 'is_deleted' => 0,
                 'start' => 0,
@@ -2241,7 +2481,7 @@ class SearchTest extends DbTestCase
         ];
 
         yield [
-            'itemtype' => 'Peripheral',
+            'itemtype' => Peripheral::class,
             'search_params' => [
                 'is_deleted' => 0,
                 'start' => 0,
@@ -2265,7 +2505,7 @@ class SearchTest extends DbTestCase
 
         // Creates Problems with different writers
         // Create by glpi user
-        $this->createItems('Problem', [
+        $this->createItems(Problem::class, [
             [
                 'name' => 'testAddOrderByUser by glpi',
                 'content' => '',
@@ -2274,7 +2514,7 @@ class SearchTest extends DbTestCase
 
         // Create by tech user
         $this->login('tech', 'tech');
-        $this->createItems('Problem', [
+        $this->createItems(Problem::class, [
             [
                 'name' => 'testAddOrderByUser by tech',
                 'content' => '',
@@ -2284,7 +2524,7 @@ class SearchTest extends DbTestCase
         $this->login('glpi', 'glpi');
 
         yield [
-            'itemtype' => 'Problem',
+            'itemtype' => Problem::class,
             'search_params' => [
                 'is_deleted' => 0,
                 'start' => 0,
@@ -2306,7 +2546,7 @@ class SearchTest extends DbTestCase
         ];
 
         yield [
-            'itemtype' => 'Problem',
+            'itemtype' => Problem::class,
             'search_params' => [
                 'is_deleted' => 0,
                 'start' => 0,
@@ -2329,7 +2569,7 @@ class SearchTest extends DbTestCase
 
         // Last edit by
         yield [
-            'itemtype' => 'Problem',
+            'itemtype' => Problem::class,
             'search_params' => [
                 'is_deleted' => 0,
                 'start' => 0,
@@ -2351,7 +2591,7 @@ class SearchTest extends DbTestCase
         ];
 
         yield [
-            'itemtype' => 'Problem',
+            'itemtype' => Problem::class,
             'search_params' => [
                 'is_deleted' => 0,
                 'start' => 0,
@@ -2475,9 +2715,9 @@ class SearchTest extends DbTestCase
 
         // update the right of tech profile
         // to have only the right of display their own tickets and tickets with incoming status
-        \ProfileRight::updateProfileRights(getItemByTypeName('Profile', "Technician", true), [
+        Session::callAsSystem(fn() => \ProfileRight::updateProfileRights(getItemByTypeName('Profile', "Technician", true), [
             Ticket::class => (Ticket::READMY + Ticket::READNEWTICKET),
-        ]);
+        ]));
 
         // reload current profile to take into account the new rights
         $this->login('tech', 'tech');
@@ -2505,7 +2745,7 @@ class SearchTest extends DbTestCase
         // reduce the right of tech profile
         // to have only the right of display their own problems (created, assign)
         \ProfileRight::updateProfileRights(getItemByTypeName('Profile', "Technician", true), [
-            'Problem' => (\Problem::READMY + READNOTE + UPDATENOTE),
+            'Problem' => (Problem::READMY + READNOTE + UPDATENOTE),
         ]);
 
         // add a group for tech user
@@ -2524,7 +2764,7 @@ class SearchTest extends DbTestCase
         );
 
         // create a problem and assign group with tech user
-        $problem = new \Problem();
+        $problem = new Problem();
         $this->assertGreaterThan(
             0,
             $problem->add([
@@ -3029,7 +3269,7 @@ class SearchTest extends DbTestCase
             Computer::getTable(),
             \Monitor::getTable(),
             \NetworkEquipment::getTable(),
-            \Peripheral::getTable(),
+            Peripheral::getTable(),
             \Phone::getTable(),
             \Printer::getTable(),
         ];
@@ -3143,9 +3383,9 @@ class SearchTest extends DbTestCase
                 $data = $this->doSearch($itemtype, $search_params, [$custom_id]);
 
                 $query = $data['sql']['search']->getQuery();
-                $this->assertSame(
+                $this->assertCount(
                     substr_count($query, '?'),
-                    count($data['sql']['search']->getParams()),
+                    $data['sql']['search']->getParams(),
                     "$itemtype: bound values count does not match placeholders count"
                 );
             } finally {
@@ -3381,7 +3621,7 @@ class SearchTest extends DbTestCase
             ]);
             $this->assertGreaterThan(0, $tickets_id);
             $actors = $ticket->getITILActors();
-            $this->assertEquals(\CommonITILActor::OBSERVER, $actors[$params['observer']][0]);
+            $this->assertEquals(CommonITILActor::OBSERVER, $actors[$params['observer']][0]);
         }
 
         return [
@@ -3761,13 +4001,23 @@ class SearchTest extends DbTestCase
             'expected_and_not'  => "false",
             'expected_values'    => [Computer::class, Computer::class],
         ];
+        // A date/time prefix is searched as a range
         yield [
             'itemtype'          => Computer::class,
             'search_option'     => 9, // last_inventory_update
             'value'             => '2023-06',
+            'expected_and'      => "(`glpi_computers`.`last_inventory_update` >= ?) AND (`glpi_computers`.`last_inventory_update` < ?)",
+            'expected_and_not'  => "((`glpi_computers`.`last_inventory_update` < ?) OR (`glpi_computers`.`last_inventory_update` >= ?) OR (`glpi_computers`.`last_inventory_update` IS NULL))",
+            'expected_values'    => [Computer::class, Computer::class, '2023-06-01 00:00:00', '2023-07-01 00:00:00'],
+        ];
+        // Any other value keeps the `LIKE` criterion
+        yield [
+            'itemtype'          => Computer::class,
+            'search_option'     => 9, // last_inventory_update
+            'value'             => '-06-',
             'expected_and'      => "(CONVERT(`glpi_computers`.`last_inventory_update` USING utf8mb4) LIKE ?)",
             'expected_and_not'  => "(CONVERT(`glpi_computers`.`last_inventory_update` USING utf8mb4) NOT LIKE ? OR CONVERT(`glpi_computers`.`last_inventory_update` USING utf8mb4) IS NULL)",
-            'expected_values'    => [Computer::class, Computer::class, '%2023-06%'],
+            'expected_values'    => [Computer::class, Computer::class, '%-06-%'],
         ];
 
         // datatype=datetime (usehaving=true)
@@ -3796,13 +4046,22 @@ class SearchTest extends DbTestCase
             'expected_and'      => "false",
             'expected_and_not'  => "false",
         ];
+        // Bounds are expressed as dates, as the column holds no time part
         yield [
             'itemtype'          => \Budget::class,
             'search_option'     => 5, // begin_date
             'value'             => '2023',
+            'expected_and'      => "(`glpi_budgets`.`begin_date` >= ?) AND (`glpi_budgets`.`begin_date` < ?)",
+            'expected_and_not'  => "((`glpi_budgets`.`begin_date` < ?) OR (`glpi_budgets`.`begin_date` >= ?) OR (`glpi_budgets`.`begin_date` IS NULL))",
+            'expected_values'    => ['2023-01-01', '2024-01-01'],
+        ];
+        yield [
+            'itemtype'          => \Budget::class,
+            'search_option'     => 5, // begin_date
+            'value'             => '-06-',
             'expected_and'      => "(CONVERT(`glpi_budgets`.`begin_date` USING utf8mb4) LIKE ?)",
             'expected_and_not'  => "(CONVERT(`glpi_budgets`.`begin_date` USING utf8mb4) NOT LIKE ? OR CONVERT(`glpi_budgets`.`begin_date` USING utf8mb4) IS NULL)",
-            'expected_values'    => ['%2023%'],
+            'expected_values'    => ['%-06-%'],
         ];
 
         // datatype=date_delay
@@ -3957,6 +4216,16 @@ class SearchTest extends DbTestCase
                 'expected_values'    => [Computer::class, Computer::class, ''],
             ];
 
+            // datatype=bool
+            yield [
+                'itemtype'          => \AuthLDAP::class,
+                'search_option'     => 30, // is_active
+                'value'             => $null_value,
+                'expected_and'      => "(((`glpi_authldaps`.`is_active` IS NULL)) OR (`glpi_authldaps`.`is_active` = ?))",
+                'expected_and_not'  => "(NOT ((((`glpi_authldaps`.`is_active` IS NULL)) OR (`glpi_authldaps`.`is_active` = ?)))",
+                'expected_values'    => [0],
+            ];
+
             // datatype=integer
             yield [
                 'itemtype'          => \AuthLDAP::class,
@@ -3964,13 +4233,8 @@ class SearchTest extends DbTestCase
                 'value'             => $null_value,
                 'expected_and'      => "(((`glpi_authldaps`.`port` IS NULL)) OR (`glpi_authldaps`.`port` = ?))",
                 'expected_and_not'  => "(NOT ((((`glpi_authldaps`.`port` IS NULL)) OR (`glpi_authldaps`.`port` = ?)))",
-                'expected_values'    => [''],
+                'expected_values'    => [0],
             ];
-            // log for both AND and AND NOT cases
-            /*if ($is_mariadb) {
-                $this->hasPhpLogRecordThatContains("Truncated incorrect DECIMAL value: ''", LogLevel::WARNING);
-                $this->hasPhpLogRecordThatContains("Truncated incorrect DECIMAL value: ''", LogLevel::WARNING);
-            }*/
 
             // datatype=number
             yield [
@@ -3979,13 +4243,8 @@ class SearchTest extends DbTestCase
                 'value'             => $null_value,
                 'expected_and'      => "(((`glpi_authldaps`.`timeout` IS NULL)) OR (`glpi_authldaps`.`timeout` = ?))",
                 'expected_and_not'  => "(NOT ((((`glpi_authldaps`.`timeout` IS NULL)) OR (`glpi_authldaps`.`timeout` = ?)))",
-                'expected_values'    => [''],
+                'expected_values'    => [0],
             ];
-            // log for both AND and AND NOT cases
-            /*if ($is_mariadb) {
-                $this->hasPhpLogRecordThatContains("Truncated incorrect DECIMAL value: ''", LogLevel::WARNING);
-                $this->hasPhpLogRecordThatContains("Truncated incorrect DECIMAL value: ''", LogLevel::WARNING);
-            }*/
 
             // datatype=number (usehaving=true)
             yield [
@@ -3994,7 +4253,7 @@ class SearchTest extends DbTestCase
                 'value'             => $null_value,
                 'expected_and'      => "(((`ITEM_Computer_115` IS NULL)) OR (`ITEM_Computer_115` = ?))",
                 'expected_and_not'  => "(NOT ((((`ITEM_Computer_115` IS NULL)) OR (`ITEM_Computer_115` = ?)))",
-                'expected_values'    => [Computer::class, Computer::class, Computer::class, ''],
+                'expected_values'    => [Computer::class, Computer::class, Computer::class, 0],
             ];
 
             // datatype=decimal
@@ -4004,11 +4263,8 @@ class SearchTest extends DbTestCase
                 'value'             => $null_value,
                 'expected_and'      => "(((`glpi_budgets`.`value` IS NULL)) OR (`glpi_budgets`.`value` = ?))",
                 'expected_and_not'  => "(NOT ((((`glpi_budgets`.`value` IS NULL)) OR (`glpi_budgets`.`value` = ?)))",
-                'expected_values'    => [''],
+                'expected_values'    => [0],
             ];
-            // log for both AND and AND NOT cases
-            /*$this->hasPhpLogRecordThatContains("Truncated incorrect DECIMAL value: ''", LogLevel::WARNING);
-            $this->hasPhpLogRecordThatContains("Truncated incorrect DECIMAL value: ''", LogLevel::WARNING);*/
 
             // datatype=decimal (usehaving=true)
             yield [
@@ -4017,7 +4273,7 @@ class SearchTest extends DbTestCase
                 'value'             => $null_value,
                 'expected_and'      => "(((`ITEM_Contract_11` IS NULL)) OR (`ITEM_Contract_11` = ?))",
                 'expected_and_not'  => "(NOT ((((`ITEM_Contract_11` IS NULL)) OR (`ITEM_Contract_11` = ?)))",
-                'expected_values'    => [''],
+                'expected_values'    => [0],
             ];
 
             // datatype=count (usehaving=true)
@@ -4027,13 +4283,8 @@ class SearchTest extends DbTestCase
                 'value'             => $null_value,
                 'expected_and'      => "(((`ITEM_Ticket_27` IS NULL)) OR (`ITEM_Ticket_27` = ?))",
                 'expected_and_not'  => "(NOT ((((`ITEM_Ticket_27` IS NULL)) OR (`ITEM_Ticket_27` = ?)))",
-                'expected_values'    => ['1', Ticket::class, ''],
+                'expected_values'    => ['1', Ticket::class, 0],
             ];
-            // log for both AND and AND NOT cases
-            /*if ($is_mariadb) {
-                $this->hasPhpLogRecordThatContains("Truncated incorrect DECIMAL value: ''", LogLevel::WARNING);
-                $this->hasPhpLogRecordThatContains("Truncated incorrect DECIMAL value: ''", LogLevel::WARNING);
-            }*/
 
             // datatype=mio (usehaving=true)
             yield [
@@ -4042,7 +4293,7 @@ class SearchTest extends DbTestCase
                 'value'             => $null_value,
                 'expected_and'      => "(((`ITEM_Computer_111` IS NULL)) OR (`ITEM_Computer_111` = ?))",
                 'expected_and_not'  => "(NOT ((((`ITEM_Computer_111` IS NULL)) OR (`ITEM_Computer_111` = ?)))",
-                'expected_values'    => [Computer::class, Computer::class, Computer::class, ''],
+                'expected_values'    => [Computer::class, Computer::class, Computer::class, 0],
             ];
 
             // datatype=progressbar (with computation)
@@ -4052,7 +4303,17 @@ class SearchTest extends DbTestCase
                 'value'             => $null_value,
                 'expected_and'      => "(LPAD(ROUND(100*`glpi_items_disks`.freesize/NULLIF(`glpi_items_disks`.`totalsize`, 0), 0), 3, '0') IS NULL OR LPAD(ROUND(100*`glpi_items_disks`.freesize/NULLIF(`glpi_items_disks`.`totalsize`, 0), 0), 3, '0') = ?)",
                 'expected_and_not'  => "(LPAD(ROUND(100*`glpi_items_disks`.freesize/NULLIF(`glpi_items_disks`.`totalsize`, 0), 0), 3, '0') IS NOT NULL AND LPAD(ROUND(100*`glpi_items_disks`.freesize/NULLIF(`glpi_items_disks`.`totalsize`, 0), 0), 3, '0') <> ?)",
-                'expected_values'    => [Computer::class, Computer::class, Computer::class, ''],
+                'expected_values'    => [Computer::class, Computer::class, Computer::class, 0],
+            ];
+
+            // datatype=progressbar
+            yield [
+                'itemtype'          => \ProjectTaskTemplate::class,
+                'search_option'     => 7, // percent_done
+                'value'             => $null_value,
+                'expected_and'      => "(((`glpi_projecttasktemplates`.`percent_done` IS NULL)) OR (`glpi_projecttasktemplates`.`percent_done` = ?))",
+                'expected_and_not'  => "(NOT ((((`glpi_projecttasktemplates`.`percent_done` IS NULL)) OR (`glpi_projecttasktemplates`.`percent_done` = ?)))",
+                'expected_values'    => [0],
             ];
 
             // datatype=timestamp
@@ -4062,13 +4323,8 @@ class SearchTest extends DbTestCase
                 'value'             => $null_value,
                 'expected_and'      => "(((`glpi_crontasks`.`frequency` IS NULL)) OR (`glpi_crontasks`.`frequency` = ?))",
                 'expected_and_not'  => "(NOT ((((`glpi_crontasks`.`frequency` IS NULL)) OR (`glpi_crontasks`.`frequency` = ?)))",
-                'expected_values'    => [''],
+                'expected_values'    => [0],
             ];
-            // log for both AND and AND NOT cases
-            /*if ($is_mariadb) {
-                $this->hasPhpLogRecordThatContains("Truncated incorrect DECIMAL value: ''", LogLevel::WARNING);
-                $this->hasPhpLogRecordThatContains("Truncated incorrect DECIMAL value: ''", LogLevel::WARNING);
-            }*/
 
             // datatype=timestamp (usehaving=true)
             yield [
@@ -4077,7 +4333,7 @@ class SearchTest extends DbTestCase
                 'value'             => $null_value,
                 'expected_and'      => "(((`ITEM_Ticket_49` IS NULL)) OR (`ITEM_Ticket_49` = ?))",
                 'expected_and_not'  => "(NOT ((((`ITEM_Ticket_49` IS NULL)) OR (`ITEM_Ticket_49` = ?)))",
-                'expected_values'    => ['1', ''],
+                'expected_values'    => ['1', 0],
             ];
 
             // datatype=datetime
@@ -4095,9 +4351,9 @@ class SearchTest extends DbTestCase
                 'itemtype'          => Ticket::class,
                 'search_option'     => 188, // next_escalation_level
                 'value'             => $null_value,
-                'expected_and'      => "(((`ITEM_Ticket_188` IS NULL)) OR (`ITEM_Ticket_188` = ?))",
-                'expected_and_not'  => "(NOT ((((`ITEM_Ticket_188` IS NULL)) OR (`ITEM_Ticket_188` = ?)))",
-                'expected_values'    => [0, 0, '1', ''],
+                'expected_and'      => "(`ITEM_Ticket_188` IS NULL)",
+                'expected_and_not'  => "(NOT (`ITEM_Ticket_188` IS NULL))",
+                'expected_values'    => [0, 0, '1'],
             ];
 
             // datatype=date
@@ -4764,6 +5020,52 @@ class SearchTest extends DbTestCase
         }
     }
 
+    public function testNullSearchOnCountMatchesZero(): void
+    {
+        $this->login();
+
+        $name = __FUNCTION__;
+        $without_followup = $this->createItem(Ticket::class, [
+            'name'        => $name,
+            'content'     => 'Ticket without followup',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $with_followup = $this->createItem(Ticket::class, [
+            'name'        => $name,
+            'content'     => 'Ticket with a followup',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $with_followup->getID(),
+            'content'  => 'A followup',
+        ]);
+
+        foreach (['AND' => $without_followup, 'AND NOT' => $with_followup] as $link => $expected) {
+            $data = $this->doSearch(Ticket::class, [
+                'criteria' => [
+                    [
+                        'field'      => 1, // name
+                        'searchtype' => 'contains',
+                        'value'      => '^' . $name . '$',
+                    ],
+                    [
+                        'link'       => $link,
+                        'field'      => 27, // number of followups
+                        'searchtype' => 'contains',
+                        'value'      => 'NULL',
+                    ],
+                ],
+            ]);
+
+            $this->assertSame(
+                [$expected->getID()],
+                array_column($data['data']['rows'], 'id'),
+                $link
+            );
+        }
+    }
+
     public function testContainsCriterion(): void
     {
         $provider = $this->containsCriterionProvider();
@@ -4827,6 +5129,251 @@ class SearchTest extends DbTestCase
                     echo $provider_information . "\n";
                     throw $e;
                 }
+            }
+        }
+    }
+
+    /**
+     * A `datetime` "is"/"is not" criterion is searched as a range, to use the column index.
+     */
+    public static function dateTimeEqualsCriterionProvider(): iterable
+    {
+        $ticket_date = '`glpi_tickets`.`date`';
+
+        // Bounds depend on the value precision. A trailing `:00` is stripped before parsing,
+        // so a value given with seconds is handled with a minute precision.
+        $precisions = [
+            '2024-07-28'          => ['2024-07-28 00:00:00', '2024-07-29 00:00:00'],
+            '2024-07-28 14'       => ['2024-07-28 14:00:00', '2024-07-28 15:00:00'],
+            '2024-07-28 14:30'    => ['2024-07-28 14:30:00', '2024-07-28 14:31:00'],
+            '2024-07-28 14:30:00' => ['2024-07-28 14:30:00', '2024-07-28 14:31:00'],
+            '2024-07-28 14:30:15' => ['2024-07-28 14:30:15', '2024-07-28 14:30:16'],
+            '2024-07'             => ['2024-07-01 00:00:00', '2024-08-01 00:00:00'],
+            '2024'                => ['2024-01-01 00:00:00', '2025-01-01 00:00:00'],
+        ];
+
+        foreach ($precisions as $value => [$lower_bound, $upper_bound]) {
+            $value = (string) $value; // PHP casts a numeric-only key to an int
+            yield [
+                'search_option'    => 15, // date
+                'searchtype'       => 'equals',
+                'value'            => $value,
+                'expected_and'     => "({$ticket_date} >= ?) AND ({$ticket_date} < ?)",
+                'expected_and_not' => "(({$ticket_date} < ?) OR ({$ticket_date} >= ?) OR ({$ticket_date} IS NULL))",
+                'expected_values'    => [$lower_bound, $upper_bound],
+            ];
+            // `notequals` is the negation of `equals`
+            yield [
+                'search_option'    => 15, // date
+                'searchtype'       => 'notequals',
+                'value'            => $value,
+                'expected_and'     => "(({$ticket_date} < ?) OR ({$ticket_date} >= ?) OR ({$ticket_date} IS NULL))",
+                'expected_and_not' => "({$ticket_date} >= ?) AND ({$ticket_date} < ?)",
+                'expected_values'    => [$lower_bound, $upper_bound],
+            ];
+        }
+
+        // An unparsable value falls back to the `LIKE` criterion
+        foreach (['2024-02-30', '2024-13-01'] as $value) {
+            yield [
+                'search_option'    => 15, // date
+                'searchtype'       => 'equals',
+                'value'            => $value,
+                'expected_and'     => "{$ticket_date} LIKE ?",
+                'expected_and_not' => "(((NOT ({$ticket_date} LIKE ?))) OR ({$ticket_date} IS NULL))",
+                'expected_values'    => ['%' . $value . '%'],
+            ];
+        }
+
+        yield [
+            'search_option'    => 15, // date
+            'searchtype'       => 'equals',
+            'value'            => 'NULL',
+            'expected_and'     => "AND ({$ticket_date} IS NULL) ORDER BY",
+            'expected_and_not' => "AND (NOT ({$ticket_date} IS NULL)) ORDER BY",
+            'expected_values'    => [],
+        ];
+    }
+
+    #[DataProvider('dateTimeEqualsCriterionProvider')]
+    public function testDateTimeEqualsCriterion(
+        int $search_option,
+        string $searchtype,
+        string $value,
+        string $expected_and,
+        string $expected_and_not,
+        array $expected_values
+    ): void {
+        $cases = [
+            'AND'     => $expected_and,
+            'AND NOT' => $expected_and_not,
+        ];
+
+        foreach ($cases as $link => $expected_where) {
+            $data = $this->doSearch(Ticket::class, [
+                'is_deleted' => 0,
+                'start'      => 0,
+                'criteria'   => [
+                    [
+                        'link'       => $link,
+                        'field'      => $search_option,
+                        'searchtype' => $searchtype,
+                        'value'      => $value,
+                    ],
+                ],
+            ]);
+
+            $this->assertArrayHasKey('sql', $data);
+            $this->assertArrayHasKey('search', $data['sql']);
+            $this->assertInstanceOf(Select::class, $data['sql']['search']);
+
+            $this->assertStringContainsString(
+                $expected_where,
+                $this->cleanSQL($data['sql']['search']->getQuery()),
+            );
+            foreach ($expected_values as $expected_value) {
+                $this->assertContains(
+                    $expected_value,
+                    $data['sql']['search']->getParams(),
+                );
+            }
+        }
+    }
+
+    /**
+     * The range boundaries must not be shifted by a DST transition of the server timezone,
+     * as the compared `datetime` column holds a naive value with no time offset.
+     */
+    public function testDateTimeEqualsCriterionOnDstTransition(): void
+    {
+        global $DB;
+
+        $original_tz = date_default_timezone_get();
+        // Hack to prevent the script tz from being changed by the DB access layer
+        $DB->use_timezones = true;
+        // Clocks jump from 02:00 to 03:00 in `Europe/Paris` on this date
+        date_default_timezone_set('Europe/Paris');
+
+        try {
+            $data = $this->doSearch(Ticket::class, [
+                'is_deleted' => 0,
+                'start'      => 0,
+                'criteria'   => [
+                    [
+                        'link'       => 'AND',
+                        'field'      => 15, // date
+                        'searchtype' => 'equals',
+                        'value'      => '2024-03-31 02',
+                    ],
+                ],
+            ]);
+        } finally {
+            date_default_timezone_set($original_tz);
+        }
+
+        $this->assertArrayHasKey('sql', $data);
+        $this->assertArrayHasKey('search', $data['sql']);
+        $this->assertInstanceOf(Select::class, $data['sql']['search']);
+
+        $this->assertStringContainsString(
+            '(`glpi_tickets`.`date` >= ?) AND (`glpi_tickets`.`date` < ?)',
+            $this->cleanSQL($data['sql']['search']->getQuery()),
+        );
+        $this->assertContains('2024-03-31 02:00:00', $data['sql']['search']->getParams());
+        $this->assertContains('2024-03-31 03:00:00', $data['sql']['search']->getParams());
+    }
+
+    /**
+     * A `contains` criterion on a date/time field is searched as a range, to use the column index.
+     */
+    public static function dateTimeContainsCriterionProvider(): iterable
+    {
+        $ticket_date = '`glpi_tickets`.`date`';
+
+        $precisions = [
+            '2024-07-28'          => ['2024-07-28 00:00:00', '2024-07-29 00:00:00'],
+            '2024-07-28 14'       => ['2024-07-28 14:00:00', '2024-07-28 15:00:00'],
+            '2024-07-28 14:30'    => ['2024-07-28 14:30:00', '2024-07-28 14:31:00'],
+            '2024-07-28 14:30:15' => ['2024-07-28 14:30:15', '2024-07-28 14:30:16'],
+            '2024-07'             => ['2024-07-01 00:00:00', '2024-08-01 00:00:00'],
+            '2024'                => ['2024-01-01 00:00:00', '2025-01-01 00:00:00'],
+            // a `DD-MM-YYYY` value is reformatted first
+            '28-07-2024'          => ['2024-07-28 00:00:00', '2024-07-29 00:00:00'],
+        ];
+
+        foreach ($precisions as $value => [$lower_bound, $upper_bound]) {
+            $value = (string) $value; // PHP casts a numeric-only key to an int
+            yield [
+                'searchtype'       => 'contains',
+                'value'            => $value,
+                'expected_and'     => "({$ticket_date} >= ?) AND ({$ticket_date} < ?)",
+                'expected_and_not' => "(({$ticket_date} < ?) OR ({$ticket_date} >= ?) OR ({$ticket_date} IS NULL))",
+                'expected_values'    => [$lower_bound, $upper_bound],
+            ];
+            // `notcontains` is the negation of `contains`
+            yield [
+                'searchtype'       => 'notcontains',
+                'value'            => $value,
+                'expected_and'     => "(({$ticket_date} < ?) OR ({$ticket_date} >= ?) OR ({$ticket_date} IS NULL))",
+                'expected_and_not' => "({$ticket_date} >= ?) AND ({$ticket_date} < ?)",
+                'expected_values'    => [$lower_bound, $upper_bound],
+            ];
+        }
+
+        // A value that is not a date/time prefix falls back to the `LIKE` criterion
+        $charset = DBConnection::getDefaultCharset();
+        $converted = "CONVERT({$ticket_date} USING {$charset})";
+        foreach (['-07-', '14:30', '2024-02-30', '2024-13-01', '0000'] as $value) {
+            yield [
+                'searchtype'       => 'contains',
+                'value'            => $value,
+                'expected_and'     => "({$converted} LIKE ?)",
+                'expected_and_not' => "({$converted} NOT LIKE ? OR {$converted} IS NULL)",
+                'expected_values'    => ['%' . $value . '%'],
+            ];
+        }
+    }
+
+    #[DataProvider('dateTimeContainsCriterionProvider')]
+    public function testDateTimeContainsCriterion(
+        string $searchtype,
+        string $value,
+        string $expected_and,
+        string $expected_and_not,
+        array $expected_values
+    ): void {
+        $cases = [
+            'AND'     => $expected_and,
+            'AND NOT' => $expected_and_not,
+        ];
+
+        foreach ($cases as $link => $expected_where) {
+            $data = $this->doSearch(Ticket::class, [
+                'is_deleted' => 0,
+                'start'      => 0,
+                'criteria'   => [
+                    [
+                        'link'       => $link,
+                        'field'      => 15, // date
+                        'searchtype' => $searchtype,
+                        'value'      => $value,
+                    ],
+                ],
+            ]);
+
+            $this->assertArrayHasKey('sql', $data);
+            $this->assertArrayHasKey('search', $data['sql']);
+            $this->assertInstanceOf(Select::class, $data['sql']['search']);
+
+            $this->assertStringContainsString(
+                $expected_where,
+                $this->cleanSQL($data['sql']['search']->getQuery()),
+            );
+            foreach ($expected_values as $expected_value) {
+                $this->assertContains(
+                    $expected_value,
+                    $data['sql']['search']->getParams(),
+                );
             }
         }
     }
@@ -5471,7 +6018,8 @@ class SearchTest extends DbTestCase
                     'value' => '',
                 ],
             ],
-            'order' => 1,
+            'sort' => [2], // id
+            'order' => ['ASC'],
         ];
 
         $data = $this->doSearch(Ticket::class, $search_params);
@@ -5878,7 +6426,7 @@ class SearchTest extends DbTestCase
         ];
     }
 
-    public static function provideCriteriaWithSubqueries(): iterable
+    private static function provideCriteriaWithSubqueries(): iterable
     {
         $category   = fn() => getItemByTypeName('ITILCategory', 'Test Criteria With Subqueries', true);
         $group_1    = fn() => getItemByTypeName('Group', 'Group 1', true);
@@ -6581,45 +7129,55 @@ class SearchTest extends DbTestCase
         ]);
     }
 
-    #[DataProvider('provideCriteriaWithSubqueries')]
-    public function testCriteriaWithSubqueries(
-        string $itemtype,
-        array $criteria,
-        array $expected
-    ): void {
-        // Init datas
+    public function testCriteriaWithSubqueries(): void
+    {
+        // Init datas once for all cases, as creating them is far more expensive than the searches
         $this->provideCriteriaWithSubqueries_Dataset();
 
-        // Process closure values
-        array_walk_recursive($criteria, function (&$value) {
-            if (is_callable($value)) {
-                $value = $value();
+        $case = 0;
+        foreach (self::provideCriteriaWithSubqueries() as ['itemtype' => $itemtype, 'criteria' => $criteria, 'expected' => $expected]) {
+            $case++;
+
+            // Process closure values
+            array_walk_recursive($criteria, function (&$value) {
+                if (is_callable($value)) {
+                    $value = $value();
+                }
+            });
+
+            // Run search
+            $data = \Search::getDatas($itemtype, [
+                'criteria' => $criteria,
+            ]);
+
+            // Parse results
+            $names = [];
+            foreach ($data['data']['rows'] as $row) {
+                // Some names may be force-grouped so the actual name is in the first part before the SHORTSEP
+                $n = $row['raw']["ITEM_{$itemtype}_1"];
+                $names[] = explode('$#$', $n)[0];
             }
-        });
 
-        // Run search
-        $data = \Search::getDatas($itemtype, [
-            'criteria' => $criteria,
-        ]);
+            // Sort both array for comparison
+            sort($names);
+            sort($expected);
 
-        // Parse results
-        $names = [];
-        foreach ($data['data']['rows'] as $row) {
-            // Some names may be force-grouped so the actual name is in the first part before the SHORTSEP
-            $n = $row['raw']["ITEM_{$itemtype}_1"];
-            $names[] = explode('$#$', $n)[0];
+            // Validate results
+            $this->assertEquals(
+                $expected,
+                $names,
+                sprintf(
+                    "Search query failed for case #%d (%s).\nCriteria: %s\nRaw SQL WHERE clause: %s",
+                    $case,
+                    $itemtype,
+                    json_encode($criteria, JSON_PRETTY_PRINT),
+                    $data['sql']['raw']['WHERE'] ?? 'N/A'
+                )
+            );
         }
 
-        // Sort both array for comparison
-        sort($names);
-        sort($expected);
-
-        // Validate results
-        $this->assertEquals(
-            $expected,
-            $names,
-            "Search query failed. Raw SQL WHERE clause: " . ($data['sql']['raw']['WHERE'] ?? 'N/A')
-        );
+        // Make sure the provider was not silently emptied
+        $this->assertGreaterThan(0, $case);
     }
 
     /**
@@ -7430,6 +7988,28 @@ class SearchTest extends DbTestCase
         $this->assertContains('86', $ids);
     }
 
+    public function testSoftwareLicenseNumberColumnKeepsOneRowPerLicense(): void
+    {
+        $this->login();
+        $entities_id = $this->getTestRootEntity(true);
+
+        $software = $this->createItem(Software::class, ['name' => __FUNCTION__, 'entities_id' => $entities_id]);
+        $this->createItems(\SoftwareLicense::class, [
+            ['name' => __FUNCTION__ . ' 1', 'entities_id' => $entities_id, 'softwares_id' => $software->getID(), 'number' => 2],
+            ['name' => __FUNCTION__ . ' 2', 'entities_id' => $entities_id, 'softwares_id' => $software->getID(), 'number' => 3],
+        ]);
+
+        $data = $this->doSearch(\SoftwareLicense::class, [
+            'criteria' => [['field' => 10, 'searchtype' => 'contains', 'value' => __FUNCTION__]],
+        ], [4]);
+
+        // "Number" (4) uses aggregate functions and must not collapse rows into a single one without ID
+        $this->assertSame(2, $data['data']['totalcount']);
+        foreach ($data['data']['rows'] as $row) {
+            $this->assertIsInt($row['id']);
+        }
+    }
+
     public function testTypeHasAssetUrlSearchOption(): void
     {
         global $CFG_GLPI;
@@ -7443,9 +8023,9 @@ class SearchTest extends DbTestCase
                     && isset($option['field']) && $option['field'] === 'asset_url';
             });
 
-            $this->assertEquals(
+            $this->assertCount(
                 1,
-                count($filtered_options),
+                $filtered_options,
                 "Itemtype $itemtype does not have the asset_url search option (id=290)"
             );
         }
@@ -7543,9 +8123,9 @@ class SearchTest extends DbTestCase
         $ref = \Search::getDatas(Computer::class, $base + ['start' => 0, 'list_limit' => 1000], [49]);
         $query = $ref['sql']['search']->getQuery();
         $this->assertStringContainsString('deferred_page', $query, 'deferred-join optimisation should be active');
-        $this->assertSame(
+        $this->assertCount(
             substr_count($query, '?'),
-            count($ref['sql']['search']->getParams()),
+            $ref['sql']['search']->getParams(),
             'placeholder/param count mismatch: ' . $query
         );
         $this->assertSame(5, $ref['data']['totalcount']);
@@ -7586,7 +8166,7 @@ class SearchTest extends DbTestCase
 
         // Sorting on a 1:N aggregate — Software option 72 "Number of installations": same reason,
         // deferral is skipped and the regular query is emitted.
-        $agg = \Search::prepareDatasForSearch(\Software::class, [
+        $agg = \Search::prepareDatasForSearch(Software::class, [
             'reset'    => 'reset',
             'sort'     => [72],
             'order'    => ['DESC'],
@@ -7709,9 +8289,9 @@ class SearchTest extends DbTestCase
         );
         // The filtered group join must be present (inside the inner subquery / minimal FROM).
         $this->assertStringContainsString('glpi_groups', $query);
-        $this->assertSame(
+        $this->assertCount(
             substr_count($query, '?'),
-            count($data['sql']['search']->getParams()),
+            $data['sql']['search']->getParams(),
             'placeholder/param count mismatch: ' . $query
         );
     }
@@ -7879,6 +8459,206 @@ class SearchTest extends DbTestCase
     }
 
     /**
+     * The deferred inner subquery must let the engine read the page through the sort index:
+     * the `id` tie-breaker follows the sort direction, and there is no GROUP BY when every join
+     * of the minimal FROM yields at most one row per item. A 1:N filter join keeps the GROUP BY.
+     */
+    public function testDeferredJoinInnerQueryUsesSortIndex()
+    {
+        $this->login();
+
+        $get_inner = function (array $params): string {
+            $data = \Search::prepareDatasForSearch(Computer::class, $params + ['reset' => 'reset'], [49]);
+            \Search::constructSQL($data);
+            $query = $data['sql']['search']->getQuery();
+            $this->assertSame(1, preg_match('/INNER JOIN \((.*)\) AS `deferred_page`/', $query, $matches), $query);
+            return $matches[1];
+        };
+
+        foreach (['ASC', 'DESC'] as $order) {
+            $inner = $get_inner([
+                'sort'     => [1], // name
+                'order'    => [$order],
+                'criteria' => [['field' => 'view', 'searchtype' => 'contains', 'value' => '']],
+            ]);
+            $this->assertStringContainsString(
+                "ORDER BY `glpi_computers`.`name` $order, `glpi_computers`.`id` $order LIMIT",
+                $inner
+            );
+            $this->assertStringContainsString('LEFT JOIN', $inner, '1:1 display joins are part of the minimal FROM');
+            $this->assertStringNotContainsString('GROUP BY', $inner);
+        }
+
+        // Option 49 ("Group in charge") is a 1:N join: filtering on it keeps it in the inner query.
+        $inner = $get_inner([
+            'sort'     => [1],
+            'order'    => ['DESC'],
+            'criteria' => [['field' => 49, 'searchtype' => 'contains', 'value' => 'whatever']],
+        ]);
+        $this->assertStringContainsString('GROUP BY `glpi_computers`.`id`', $inner);
+    }
+
+    /**
+     * Paging a descending sort over equal values must return every item exactly once, ordered
+     * by descending id within the ties.
+     */
+    public function testDeferredJoinPaginationWithTiesDescending()
+    {
+        $this->login();
+        $entity = (int) $_SESSION['glpiactive_entity'];
+
+        $token    = 'deferredties_' . mt_rand();
+        $computer = new Computer();
+        $created  = [];
+        for ($i = 0; $i < 5; $i++) {
+            $id = $computer->add(['name' => $token, 'entities_id' => $entity]);
+            $this->assertGreaterThan(0, $id);
+            $created[] = (int) $id;
+        }
+        rsort($created);
+
+        $base = [
+            'reset'    => 'reset',
+            'sort'     => [1], // name, equal for every computer
+            'order'    => ['DESC'],
+            'criteria' => [['field' => 1, 'searchtype' => 'contains', 'value' => $token]],
+        ];
+        $get_ids = static fn(array $d): array => array_values(
+            array_map('intval', array_column(array_column($d['data']['rows'], 'raw'), 'id'))
+        );
+
+        $ids = [];
+        foreach ([0, 2, 4] as $start) {
+            $page = \Search::getDatas(Computer::class, $base + ['start' => $start, 'list_limit' => 2], [49]);
+            $this->assertStringContainsString('deferred_page', $page['sql']['search']->getQuery());
+            $this->assertSame(5, $page['data']['totalcount']);
+            $ids = array_merge($ids, $get_ids($page));
+        }
+        $this->assertSame($created, $ids);
+    }
+
+    public function testDeferredJoinSortedOnLinkedTableColumn(): void
+    {
+        $this->login();
+        $entity_id = $this->getTestRootEntity(only_id: true);
+
+        // Computer name => location name
+        foreach ([1 => 'C', 2 => 'A', 3 => 'B'] as $i => $location_name) {
+            $location = $this->createItem(Location::class, [
+                'name'        => __FUNCTION__ . ' ' . $location_name,
+                'entities_id' => $entity_id,
+            ]);
+            $this->createItem(Computer::class, [
+                'name'         => __FUNCTION__ . ' ' . $i,
+                'entities_id'  => $entity_id,
+                'locations_id' => $location->getID(),
+            ]);
+        }
+
+        $name = __FUNCTION__;
+        $search = static fn(int $start, string $order): array => \Search::getDatas(
+            Computer::class,
+            [
+                'reset'      => 'reset',
+                'criteria'   => [['field' => 1, 'searchtype' => 'contains', 'value' => $name]],
+                'sort'       => [3], // location
+                'order'      => [$order],
+                'start'      => $start,
+                'list_limit' => 2,
+            ],
+            [49] // forcegroupby column: triggers the GROUP BY, hence the deferred join
+        );
+        $get_names = static fn(array $data): array => array_values(array_map(
+            static fn($row) => $row['Computer_1'][0]['name'],
+            $data['data']['rows']
+        ));
+
+        $data = $search(0, 'ASC');
+        $query = $data['sql']['search']->getQuery();
+        $this->assertSame(1, preg_match('/INNER JOIN \((.*)\) AS `deferred_page`/', $query, $matches), $query);
+        $this->assertStringContainsString('deferred_sorted', $matches[1]);
+        $this->assertStringNotContainsString('GROUP BY', $matches[1], 'only 1:1 joins in the inner query');
+        $this->assertSame(3, (int) $data['data']['totalcount']);
+        $this->assertSame([__FUNCTION__ . ' 2', __FUNCTION__ . ' 3'], $get_names($data));
+
+        $data = $search(2, 'ASC');
+        $this->assertSame(3, (int) $data['data']['totalcount']);
+        $this->assertSame([__FUNCTION__ . ' 1'], $get_names($data));
+
+        $data = $search(0, 'DESC');
+        $this->assertSame([__FUNCTION__ . ' 1', __FUNCTION__ . ' 3'], $get_names($data));
+    }
+
+    public static function deferredJoinSortedOnEachOptionProvider(): iterable
+    {
+        yield [Ticket::class];
+        yield [Computer::class];
+        yield [Software::class];
+    }
+
+    /**
+     * Every sortable option, in both directions, must return the matching item, whether the
+     * deferred join applies or not.
+     */
+    #[DataProvider('deferredJoinSortedOnEachOptionProvider')]
+    public function testDeferredJoinSortedOnEachOption(string $itemtype): void
+    {
+        $this->login();
+
+        $this->createItem($itemtype, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ] + ($itemtype === Ticket::class ? ['content' => __FUNCTION__] : []));
+
+        $deferred_count = 0;
+        foreach (SearchOption::getOptionsForItemtype($itemtype) as $id => $option) {
+            if (!is_int($id) || !is_array($option) || ($option['nosort'] ?? false)) {
+                continue;
+            }
+            foreach (['ASC', 'DESC'] as $order) {
+                $data = $this->doSearch(
+                    $itemtype,
+                    [
+                        'criteria' => [['field' => 1, 'searchtype' => 'contains', 'value' => __FUNCTION__]],
+                        'sort'     => [$id],
+                        'order'    => [$order],
+                    ],
+                    $itemtype === Ticket::class ? [] : [49]
+                );
+                $this->assertSame(1, (int) $data['data']['totalcount'], "Sort on option $id $order");
+                $this->assertCount(1, $data['data']['rows'], "Sort on option $id $order");
+                if (str_contains($data['sql']['search']->getQuery(), 'deferred_sorted')) {
+                    $deferred_count++;
+                }
+            }
+        }
+        $this->assertGreaterThan(0, $deferred_count);
+    }
+
+    /**
+     * The status of the linked problems (Ticket option 202) must be empty when the ticket has no
+     * linked problem.
+     */
+    public function testLinkedStatusWithoutLinkedItem(): void
+    {
+        $this->login();
+
+        $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+
+        $data = $this->doSearch(
+            Ticket::class,
+            ['criteria' => [['field' => 1, 'searchtype' => 'contains', 'value' => __FUNCTION__]]],
+            [202]
+        );
+        $this->assertSame(1, (int) $data['data']['totalcount']);
+        $this->assertSame('', $data['data']['rows'][0]['Ticket_202']['displayname']);
+    }
+
+    /**
      * Requesting a page past the last one under an active SQL LIMIT (stale bookmark / edited URL
      * / API) must not error: it falls back to the first page, matching the pre-optimization
      * behaviour where the full result was fetched and the start clamped.
@@ -7908,6 +8688,39 @@ class SearchTest extends DbTestCase
         $this->assertSame(1, $data['data']['totalcount']);
         $ids = array_values(array_map('intval', array_column(array_column($data['data']['rows'], 'raw'), 'id')));
         $this->assertSame([$id], $ids);
+    }
+
+    public function testOrCriteriaDoNotBypassEntityRestriction(): void
+    {
+        $this->login();
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Pending ticket in another entity',
+            'content'     => '',
+            'entities_id' => getItemByTypeName('Entity', '_test_child_2', true),
+        ]);
+        $this->updateItem(Ticket::class, $ticket->getID(), ['status' => \CommonITILObject::WAITING]);
+
+        $this->setEntity('_test_child_1', false);
+
+        $data = $this->doSearch(Ticket::class, [
+            'criteria' => [
+                [
+                    'field'      => 12,
+                    'searchtype' => 'equals',
+                    'value'      => 'process',
+                ],
+                [
+                    'link'       => 'OR',
+                    'field'      => 12,
+                    'searchtype' => 'equals',
+                    'value'      => \CommonITILObject::WAITING,
+                ],
+            ],
+        ]);
+
+        $this->assertNotContains($ticket->getID(), array_column($data['data']['rows'], 'id'));
+        $this->assertSame(0, $data['data']['totalcount']);
     }
 }
 

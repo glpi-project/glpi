@@ -36,6 +36,7 @@ namespace tests\units;
 
 use Glpi\Asset\AssetDefinition;
 use Glpi\DBAL\QueryExpression;
+use Glpi\Dropdown\DropdownDefinition;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -252,9 +253,9 @@ class ProfileTest extends DbTestCase
         foreach ($rights_iterator as $right) {
             $rights[$right['profiles_id']][$right['name']] = $right['rights'];
         }
-        $this->assertEquals(
+        $this->assertCount(
             count($rights[3]),
-            count($rights[$clone_profiles_id])
+            $rights[$clone_profiles_id]
         );
 
         foreach ($rights[3] as $right => $value) {
@@ -265,6 +266,50 @@ class ProfileTest extends DbTestCase
         $definition_rights = importArrayFromDB($definition->fields['profiles']);
         $this->assertEquals(15, $definition_rights[$profile->fields['id']]);
         $this->assertEquals(15, $definition_rights[$clone_profiles_id]);
+    }
+
+    public function testCloneDropsRightsNotHeldByCurrentUser(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $this->restrictActiveProfileRights(['profile' => READ | UPDATE | CREATE, 'user' => READ | CREATE]);
+        $super_admin = getItemByTypeName(\Profile::class, 'Super-Admin');
+        assert(\ProfileRight::getProfileRights($super_admin->getID(), ['config'])['config'] !== 0, 'Super-Admin must hold `config` rights, which the delegated profile manager does not have.');
+
+        // --- act ---
+        $clone_id = $super_admin->clone(['name' => __FUNCTION__]);
+
+        // --- assert ---
+        $this->hasSessionMessages(ERROR, ['You cannot grant rights that you do not have.']);
+        $rights = \ProfileRight::getProfileRights($clone_id, ['config', 'user']);
+        $this->assertSame(0, $rights['config']);
+        $this->assertSame(READ | CREATE, $rights['user']);
+    }
+
+    public function testCannotUpdateProfileHavingMoreRights(): void
+    {
+        // --- arrange ---
+        $this->login();
+        // No `profile` CREATE: its holders are considered above all profiles.
+        $this->restrictActiveProfileRights(['profile' => READ | UPDATE, 'user' => READ | CREATE]);
+        $super_admin = getItemByTypeName(\Profile::class, 'Super-Admin');
+        $self_service = getItemByTypeName(\Profile::class, 'Self-Service');
+
+        // --- act + assert ---
+        $this->assertFalse($super_admin->canUpdateItem());
+        $this->assertTrue($self_service->canUpdateItem());
+    }
+
+    /**
+     * Turn the active profile into a delegated profile manager: only the given rights, nothing else (no `config`).
+     *
+     * @param array<string, int> $rights
+     */
+    private function restrictActiveProfileRights(array $rights): void
+    {
+        foreach (array_keys(\ProfileRight::getAllPossibleRights()) as $name) {
+            $_SESSION['glpiactiveprofile'][$name] = $rights[$name] ?? 0;
+        }
     }
 
     /**
@@ -428,6 +473,82 @@ class ProfileTest extends DbTestCase
                 ));
             }
         }
+    }
+
+    public function testCleanDefinitionsOnPurge(): void
+    {
+        $profile = $this->createItem(\Profile::class, ['name' => 'Profile to purge']);
+        $profile_id = $profile->getID();
+
+        $asset_definition = $this->initAssetDefinition(
+            profiles: [$profile_id => READ]
+        );
+        $dropdown_definition = $this->initDropdownDefinition(
+            profiles: [$profile_id => READ]
+        );
+
+        // Also create an inactive definition to ensure it is cleaned up as well.
+        $inactive_asset_definition = $this->initAssetDefinition(
+            profiles: [$profile_id => READ]
+        );
+        $this->updateItem(
+            AssetDefinition::class,
+            $inactive_asset_definition->getID(),
+            ['is_active' => false]
+        );
+        $inactive_asset_definition->getFromDB($inactive_asset_definition->getID());
+
+        // Also create an inactive dropdown definition to ensure it is cleaned up as well.
+        $inactive_dropdown_definition = $this->initDropdownDefinition(
+            profiles: [$profile_id => READ]
+        );
+        $this->updateItem(
+            DropdownDefinition::class,
+            $inactive_dropdown_definition->getID(),
+            ['is_active' => false]
+        );
+        $inactive_dropdown_definition->getFromDB($inactive_dropdown_definition->getID());
+
+        $this->assertArrayHasKey(
+            $profile_id,
+            $this->callPrivateMethod($asset_definition, 'getDecodedProfilesField')
+        );
+        $this->assertArrayHasKey(
+            $profile_id,
+            $this->callPrivateMethod($dropdown_definition, 'getDecodedProfilesField')
+        );
+        $this->assertArrayHasKey(
+            $profile_id,
+            $this->callPrivateMethod($inactive_asset_definition, 'getDecodedProfilesField')
+        );
+        $this->assertArrayHasKey(
+            $profile_id,
+            $this->callPrivateMethod($inactive_dropdown_definition, 'getDecodedProfilesField')
+        );
+
+        $this->deleteItem(\Profile::class, $profile_id);
+
+        $asset_definition->getFromDB($asset_definition->getID());
+        $dropdown_definition->getFromDB($dropdown_definition->getID());
+        $inactive_asset_definition->getFromDB($inactive_asset_definition->getID());
+        $inactive_dropdown_definition->getFromDB($inactive_dropdown_definition->getID());
+
+        $this->assertArrayNotHasKey(
+            $profile_id,
+            $this->callPrivateMethod($asset_definition, 'getDecodedProfilesField')
+        );
+        $this->assertArrayNotHasKey(
+            $profile_id,
+            $this->callPrivateMethod($dropdown_definition, 'getDecodedProfilesField')
+        );
+        $this->assertArrayNotHasKey(
+            $profile_id,
+            $this->callPrivateMethod($inactive_asset_definition, 'getDecodedProfilesField')
+        );
+        $this->assertArrayNotHasKey(
+            $profile_id,
+            $this->callPrivateMethod($inactive_dropdown_definition, 'getDecodedProfilesField')
+        );
     }
 
     public function testRightsForForm()

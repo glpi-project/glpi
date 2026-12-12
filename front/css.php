@@ -55,6 +55,9 @@ if (isset($_GET['file']) && isset($_GET['is_custom_theme']) && $_GET['is_custom_
     if (!$theme) {
         trigger_error(sprintf('Unable to find theme `%s`.', $_GET['file']), E_USER_WARNING);
         $theme = ThemeManager::getInstance()->getTheme(ThemeManager::DEFAULT_THEME);
+        if ($theme === null) {
+            throw new RuntimeException(sprintf('Unable to find default theme `%s`.', ThemeManager::DEFAULT_THEME));
+        }
     }
 
     $_GET['file'] = $theme->getPath();

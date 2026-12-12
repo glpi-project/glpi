@@ -44,6 +44,7 @@ use Glpi\Inventory\Inventory;
 use Glpi\Marketplace\Controller;
 use Glpi\RichText\UserMention;
 use Glpi\Socket;
+use Glpi\System\HousekeepingCron;
 
 use function Safe\ini_get;
 use function Safe\json_encode;
@@ -94,11 +95,8 @@ $empty_data_builder = new class {
         // API need to be enabled to ease e2e testing
         $env = Environment::get();
         $add_playwright_data = $env->shouldAddExtraPlaywrightDataDuringInstallation();
-        $add_cypress_data = $env->shouldAddExtraCypressDataDuringInstallation();
-
-        $add_e2e_data = $env->shouldAddExtraE2EDataDuringInstallation();
-        $enable_api = $add_e2e_data ? "1" : "0";
-        $enable_api_login_credentials = $add_e2e_data ? "1" : "0";
+        $enable_api = $add_playwright_data ? "1" : "0";
+        $enable_api_login_credentials = $add_playwright_data ? "1" : "0";
 
         $tables['glpi_apiclients'] = [
             [
@@ -200,6 +198,7 @@ $empty_data_builder = new class {
             'cas_uri' => '',
             'cas_logout' => '',
             'cas_version' => 'CAS_VERSION_2_0',
+            'cas_certificate_filepath' => '',
             'existing_auth_server_field_clean_domain' => '0',
             'planning_begin' => '08:00:00',
             'planning_end' => '20:00:00',
@@ -347,7 +346,6 @@ $empty_data_builder = new class {
             'use_notifications' => '0',
             'notifications_ajax' => '0',
             'notifications_ajax_check_interval' => '5',
-            'notifications_ajax_sound' => null,
             'notifications_ajax_icon_url' => '/pics/glpi.png',
             'notifications_ajax_expiration_delay' => '7',
             'dbversion' => 'FILLED AT INSTALL',
@@ -423,6 +421,7 @@ $empty_data_builder = new class {
             'must_unsanitize_db_data' => 0,
             'login_history_retention_days' => 90,
             'root_knowbaseitems_id' => self::KB_ROOT_ARTICLE,
+            'refuse_password_login_for_2fa_users' => 1,
         ];
 
         $tables['glpi_configs'] = [];
@@ -626,7 +625,7 @@ $empty_data_builder = new class {
             ], [
                 'id' => 18,
                 'itemtype' => Ticket::class,
-                'name' => 'createinquest',
+                'name' => 'createinquestticket',
                 'frequency' => DAY_TIMESTAMP,
                 'param' => null,
                 'state' => CronTask::STATE_WAITING,
@@ -830,7 +829,7 @@ $empty_data_builder = new class {
             ], [
                 'id' => 35,
                 'itemtype' => 'Document',
-                'name' => 'cleanorphans',
+                'name' => 'cleanorphansdocument',
                 'frequency' => DAY_TIMESTAMP,
                 'param' => null,
                 'state' => CronTask::STATE_DISABLE,
@@ -902,7 +901,7 @@ $empty_data_builder = new class {
             ], [
                 'id' => 41,
                 'itemtype' => Inventory::class,
-                'name' => 'cleanorphans',
+                'name' => 'cleanorphansinventory',
                 'frequency' => DAY_TIMESTAMP,
                 'param' => null,
                 'state' => CronTask::STATE_WAITING,
@@ -938,7 +937,7 @@ $empty_data_builder = new class {
             ], [
                 'id' => 44,
                 'itemtype' => 'Change',
-                'name' => 'createinquest',
+                'name' => 'createinquestchange',
                 'frequency' => DAY_TIMESTAMP,
                 'param' => null,
                 'state' => CronTask::STATE_WAITING,
@@ -1021,6 +1020,18 @@ $empty_data_builder = new class {
                 'hourmax' => 24,
             ], [
                 'id' => 51,
+                'itemtype' => HousekeepingCron::class,
+                'name' => HousekeepingCron::TASK_NAME,
+                'frequency' => HOUR_TIMESTAMP,
+                'param' => HousekeepingCron::DEFAULT_MAX_ROWS,
+                'state' => CronTask::STATE_DISABLE,
+                'mode' => CronTask::MODE_EXTERNAL,
+                'lastrun' => null,
+                'logs_lifetime' => 30,
+                'hourmin' => 0,
+                'hourmax' => 6,
+            ], [
+                'id' => 52,
                 'itemtype' => 'ProjectTask',
                 'name' => 'projecttasksreminder',
                 'frequency' => HOUR_TIMESTAMP,
@@ -1032,9 +1043,21 @@ $empty_data_builder = new class {
                 'hourmin' => 0,
                 'hourmax' => 24,
             ], [
-                'id' => 52,
+                'id' => 53,
                 'itemtype' => DataAndPrivacyConfig::class,
                 'name' => 'purgesessionhistory',
+                'frequency' => DAY_TIMESTAMP,
+                'param' => null,
+                'state' => CronTask::STATE_WAITING,
+                'mode' => CronTask::MODE_EXTERNAL,
+                'lastrun' => null,
+                'logs_lifetime' => 30,
+                'hourmin' => 0,
+                'hourmax' => 24,
+            ], [
+                'id' => 54,
+                'itemtype' => UnreadItem::class,
+                'name' => 'cleanolditems',
                 'frequency' => DAY_TIMESTAMP,
                 'param' => null,
                 'state' => CronTask::STATE_WAITING,
@@ -2152,370 +2175,311 @@ $empty_data_builder = new class {
 
         $tables['glpi_documenttypes'] = [
             [
-                'id' => 1,
                 'name' => 'JPEG',
                 'ext' => 'jpg',
                 'icon' => 'jpg-dist.png',
+                'mime' => 'image/jpeg',
+                'is_uploadable' => 1,
             ], [
-                'id' => 2,
                 'name' => 'PNG',
                 'ext' => 'png',
                 'icon' => 'png-dist.png',
+                'mime' => 'image/png',
+                'is_uploadable' => 1,
             ], [
-                'id' => 3,
                 'name' => 'GIF',
                 'ext' => 'gif',
                 'icon' => 'gif-dist.png',
+                'mime' => 'image/gif',
+                'is_uploadable' => 1,
             ], [
-                'id' => '4',
                 'name' => 'BMP',
                 'ext' => 'bmp',
                 'icon' => 'bmp-dist.png',
+                'mime' => 'image/bmp',
+                'is_uploadable' => 1,
             ], [
-                'id' => '5',
                 'name' => 'Photoshop',
                 'ext' => 'psd',
                 'icon' => 'psd-dist.png',
+                'mime' => 'image/vnd.adobe.photoshop',
+                'is_uploadable' => 1,
             ], [
-                'id' => '6',
                 'name' => 'TIFF',
                 'ext' => 'tif',
                 'icon' => 'tif-dist.png',
+                'mime' => 'image/tiff',
+                'is_uploadable' => 1,
             ], [
-                'id' => '7',
                 'name' => 'AIFF',
                 'ext' => 'aiff',
                 'icon' => 'aiff-dist.png',
+                'mime' => 'audio/aiff',
+                'is_uploadable' => 1,
             ], [
-                'id' => '8',
-                'name' => 'Windows Media',
-                'ext' => 'asf',
-                'icon' => 'asf-dist.png',
-            ], [
-                'id' => '9',
                 'name' => 'Windows Media',
                 'ext' => 'avi',
                 'icon' => 'avi-dist.png',
+                'mime' => 'video/x-msvideo',
+                'is_uploadable' => 1,
             ], [
-                'id' => '44',
-                'name' => 'C source',
-                'ext' => 'c',
-                'icon' => 'c-dist.png',
-            ], [
-                'id' => '27',
-                'name' => 'RealAudio',
-                'ext' => 'rm',
-                'icon' => 'rm-dist.png',
-            ], [
-                'id' => '16',
                 'name' => 'Midi',
                 'ext' => 'mid',
                 'icon' => 'mid-dist.png',
+                'mime' => 'audio/midi',
+                'is_uploadable' => 1,
             ], [
-                'id' => '17',
                 'name' => 'QuickTime',
                 'ext' => 'mov',
                 'icon' => 'mov-dist.png',
+                'mime' => 'video/quicktime',
+                'is_uploadable' => 1,
             ], [
-                'id' => '18',
                 'name' => 'MP3',
                 'ext' => 'mp3',
                 'icon' => 'mp3-dist.png',
+                'mime' => 'audio/mpeg',
+                'is_uploadable' => 1,
             ], [
-                'id' => '19',
                 'name' => 'MPEG',
                 'ext' => 'mpg',
                 'icon' => 'mpg-dist.png',
+                'mime' => 'video/mpeg',
+                'is_uploadable' => 1,
             ], [
-                'id' => '20',
                 'name' => 'Ogg Vorbis',
                 'ext' => 'ogg',
                 'icon' => 'ogg-dist.png',
+                'mime' => 'audio/ogg',
+                'is_uploadable' => 1,
             ], [
-                'id' => '24',
                 'name' => 'QuickTime',
                 'ext' => 'qt',
                 'icon' => 'qt-dist.png',
+                'mime' => 'video/quicktime',
+                'is_uploadable' => 1,
             ], [
-                'id' => '10',
                 'name' => 'BZip',
                 'ext' => 'bz2',
                 'icon' => 'bz2-dist.png',
+                'mime' => 'application/x-bzip2',
+                'is_uploadable' => 0,
             ], [
-                'id' => '25',
-                'name' => 'RealAudio',
-                'ext' => 'ra',
-                'icon' => 'ra-dist.png',
-            ], [
-                'id' => '26',
-                'name' => 'RealAudio',
-                'ext' => 'ram',
-                'icon' => 'ram-dist.png',
-            ], [
-                'id' => '11',
                 'name' => 'Word',
                 'ext' => 'doc',
                 'icon' => 'doc-dist.png',
+                'mime' => 'application/msword',
+                'is_uploadable' => 1,
             ], [
-                'id' => '12',
-                'name' => 'DjVu',
-                'ext' => 'djvu',
-                'icon' => '',
-            ], [
-                'id' => '42',
-                'name' => 'MNG',
-                'ext' => 'mng',
-                'icon' => '',
-            ], [
-                'id' => '13',
-                'name' => 'PostScript',
-                'ext' => 'eps',
-                'icon' => 'ps-dist.png',
-            ], [
-                'id' => '14',
                 'name' => 'GZ',
                 'ext' => 'gz',
                 'icon' => 'gz-dist.png',
+                'mime' => 'application/gzip',
+                'is_uploadable' => 0,
             ], [
-                'id' => '37',
                 'name' => 'WAV',
                 'ext' => 'wav',
                 'icon' => 'wav-dist.png',
+                'mime' => 'audio/wav',
+                'is_uploadable' => 1,
             ], [
-                'id' => '15',
-                'name' => 'HTML',
-                'ext' => 'html',
-                'icon' => 'html-dist.png',
-            ], [
-                'id' => '34',
-                'name' => 'Flash',
-                'ext' => 'swf',
-                'icon' => 'swf-dist.png',
-            ], [
-                'id' => '21',
                 'name' => 'PDF',
                 'ext' => 'pdf',
                 'icon' => 'pdf-dist.png',
+                'mime' => 'application/pdf',
+                'is_uploadable' => 1,
             ], [
-                'id' => '22',
                 'name' => 'PowerPoint',
                 'ext' => 'ppt',
                 'icon' => 'ppt-dist.png',
+                'mime' => 'application/vnd.ms-powerpoint',
+                'is_uploadable' => 1,
             ], [
-                'id' => '23',
-                'name' => 'PostScript',
-                'ext' => 'ps',
-                'icon' => 'ps-dist.png',
-            ], [
-                'id' => '40',
                 'name' => 'Windows Media',
                 'ext' => 'wmv',
                 'icon' => 'wmv-dist.png',
+                'mime' => 'video/x-ms-wmv',
+                'is_uploadable' => 1,
             ], [
-                'id' => '28',
-                'name' => 'RTF',
-                'ext' => 'rtf',
-                'icon' => 'rtf-dist.png',
-            ], [
-                'id' => '29',
-                'name' => 'StarOffice',
-                'ext' => 'sdd',
-                'icon' => 'sdd-dist.png',
-            ], [
-                'id' => '30',
-                'name' => 'StarOffice',
-                'ext' => 'sdw',
-                'icon' => 'sdw-dist.png',
-            ], [
-                'id' => '31',
-                'name' => 'Stuffit',
-                'ext' => 'sit',
-                'icon' => 'sit-dist.png',
-            ], [
-                'id' => '43',
                 'name' => 'Adobe Illustrator',
                 'ext' => 'ai',
                 'icon' => 'ai-dist.png',
+                'mime' => 'application/postscript',
+                'is_uploadable' => 1,
             ], [
-                'id' => '32',
-                'name' => 'OpenOffice Impress',
-                'ext' => 'sxi',
-                'icon' => 'sxi-dist.png',
-            ], [
-                'id' => '33',
-                'name' => 'OpenOffice',
-                'ext' => 'sxw',
-                'icon' => 'sxw-dist.png',
-            ], [
-                'id' => '46',
-                'name' => 'DVI',
-                'ext' => 'dvi',
-                'icon' => 'dvi-dist.png',
-            ], [
-                'id' => '35',
                 'name' => 'TGZ',
                 'ext' => 'tgz',
                 'icon' => 'tgz-dist.png',
+                'mime' => 'application/x-compressed-tar',
+                'is_uploadable' => 0,
             ], [
-                'id' => '36',
-                'name' => 'texte',
+                'name' => 'text',
                 'ext' => 'txt',
                 'icon' => 'txt-dist.png',
+                'mime' => 'text/plain',
+                'is_uploadable' => 1,
             ], [
-                'id' => '49',
-                'name' => 'RedHat/Mandrake/SuSE',
-                'ext' => 'rpm',
-                'icon' => 'rpm-dist.png',
-            ], [
-                'id' => '38',
                 'name' => 'Excel',
                 'ext' => 'xls',
                 'icon' => 'xls-dist.png',
+                'mime' => 'application/vnd.ms-excel',
+                'is_uploadable' => 1,
             ], [
-                'id' => '39',
                 'name' => 'XML',
                 'ext' => 'xml',
                 'icon' => 'xml-dist.png',
+                'mime' => 'application/xml',
+                'is_uploadable' => 1,
             ], [
-                'id' => '41',
                 'name' => 'Zip',
                 'ext' => 'zip',
                 'icon' => 'zip-dist.png',
+                'mime' => 'application/zip',
+                'is_uploadable' => 0,
             ], [
-                'id' => '45',
-                'name' => 'Debian',
-                'ext' => 'deb',
-                'icon' => 'deb-dist.png',
-            ], [
-                'id' => '47',
-                'name' => 'C header',
-                'ext' => 'h',
-                'icon' => 'h-dist.png',
-            ], [
-                'id' => '48',
-                'name' => 'Pascal',
-                'ext' => 'pas',
-                'icon' => 'pas-dist.png',
-            ], [
-                'id' => '50',
                 'name' => 'OpenOffice Calc',
                 'ext' => 'sxc',
                 'icon' => 'sxc-dist.png',
+                'mime' => 'application/vnd.sun.xml.calc',
+                'is_uploadable' => 1,
             ], [
-                'id' => '51',
                 'name' => 'LaTeX',
                 'ext' => 'tex',
                 'icon' => 'tex-dist.png',
+                'mime' => 'text/x-tex',
+                'is_uploadable' => 1,
             ], [
-                'id' => '52',
                 'name' => 'GIMP multi-layer',
                 'ext' => 'xcf',
                 'icon' => 'xcf-dist.png',
+                'mime' => 'image/x-xcf',
+                'is_uploadable' => 1,
             ], [
-                'id' => '53',
                 'name' => 'JPEG',
                 'ext' => 'jpeg',
                 'icon' => 'jpg-dist.png',
+                'mime' => 'image/jpeg',
+                'is_uploadable' => 1,
             ], [
-                'id' => '54',
                 'name' => 'Oasis Open Office Writer',
                 'ext' => 'odt',
                 'icon' => 'odt-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.text',
+                'is_uploadable' => 1,
             ], [
-                'id' => '55',
                 'name' => 'Oasis Open Office Calc',
                 'ext' => 'ods',
                 'icon' => 'ods-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.spreadsheet',
+                'is_uploadable' => 1,
             ], [
-                'id' => '56',
                 'name' => 'Oasis Open Office Impress',
                 'ext' => 'odp',
                 'icon' => 'odp-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.presentation',
+                'is_uploadable' => 1,
             ], [
-                'id' => '57',
                 'name' => 'Oasis Open Office Impress Template',
                 'ext' => 'otp',
                 'icon' => 'odp-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.presentation-template',
+                'is_uploadable' => 1,
             ], [
-                'id' => '58',
                 'name' => 'Oasis Open Office Writer Template',
                 'ext' => 'ott',
                 'icon' => 'odt-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.text-template',
+                'is_uploadable' => 1,
             ], [
-                'id' => '59',
                 'name' => 'Oasis Open Office Calc Template',
                 'ext' => 'ots',
                 'icon' => 'ods-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.spreadsheet-template',
+                'is_uploadable' => 1,
             ], [
-                'id' => '60',
                 'name' => 'Oasis Open Office Math',
                 'ext' => 'odf',
                 'icon' => 'odf-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.formula',
+                'is_uploadable' => 1,
             ], [
-                'id' => '61',
                 'name' => 'Oasis Open Office Draw',
                 'ext' => 'odg',
                 'icon' => 'odg-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.graphics',
+                'is_uploadable' => 1,
             ], [
-                'id' => '62',
                 'name' => 'Oasis Open Office Draw Template',
                 'ext' => 'otg',
                 'icon' => 'odg-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.graphics-template',
+                'is_uploadable' => 1,
             ], [
-                'id' => '63',
                 'name' => 'Oasis Open Office Base',
                 'ext' => 'odb',
                 'icon' => 'odb-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.database',
+                'is_uploadable' => 1,
             ], [
-                'id' => '64',
                 'name' => 'Oasis Open Office HTML',
                 'ext' => 'oth',
                 'icon' => 'oth-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.text-web',
+                'is_uploadable' => 1,
             ], [
-                'id' => '65',
                 'name' => 'Oasis Open Office Writer Master',
                 'ext' => 'odm',
                 'icon' => 'odm-dist.png',
+                'mime' => 'application/vnd.oasis.opendocument.text-master',
+                'is_uploadable' => 1,
             ], [
-                'id' => '66',
                 'name' => 'Oasis Open Office Chart',
                 'ext' => 'odc',
                 'icon' => '',
+                'mime' => 'application/vnd.oasis.opendocument.chart',
+                'is_uploadable' => 1,
             ], [
-                'id' => '67',
                 'name' => 'Oasis Open Office Image',
                 'ext' => 'odi',
                 'icon' => '',
+                'mime' => 'application/vnd.oasis.opendocument.image',
+                'is_uploadable' => 1,
             ], [
-                'id' => '68',
                 'name' => 'Word XML',
                 'ext' => 'docx',
                 'icon' => 'doc-dist.png',
+                'mime' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'is_uploadable' => 1,
             ], [
-                'id' => '69',
                 'name' => 'Excel XML',
                 'ext' => 'xlsx',
                 'icon' => 'xls-dist.png',
+                'mime' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'is_uploadable' => 1,
             ], [
-                'id' => '70',
                 'name' => 'PowerPoint XML',
                 'ext' => 'pptx',
                 'icon' => 'ppt-dist.png',
+                'mime' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                'is_uploadable' => 1,
             ], [
-                'id' => '71',
                 'name' => 'Comma-Separated Values',
                 'ext' => 'csv',
                 'icon' => 'csv-dist.png',
+                'mime' => 'text/csv',
+                'is_uploadable' => 1,
             ], [
-                'id' => '72',
                 'name' => 'Scalable Vector Graphics',
                 'ext' => 'svg',
                 'icon' => 'svg-dist.png',
+                'mime' => 'image/svg+xml',
+                'is_uploadable' => 1,
             ], [
-                'id' => '73',
                 'name' => 'WebP',
                 'ext' => 'webp',
                 'icon' => 'webp-dist.png',
+                'mime' => 'image/webp',
+                'is_uploadable' => 1,
             ],
         ];
 
@@ -2606,6 +2570,12 @@ $empty_data_builder = new class {
                 'enable_helpdesk_service_catalog' => 1,
                 'expand_service_catalog' => 0,
                 'service_catalog_default_sort_strategy' => 'popularity',
+                'unread_items_mode' => 1,
+                'unread_items_actor_types' => json_encode([
+                    CommonITILActor::REQUESTER,
+                    CommonITILActor::ASSIGN,
+                    CommonITILActor::OBSERVER,
+                ]),
             ],
         ];
 
@@ -6591,7 +6561,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             ], [
                 'profiles_id' => self::PROFILE_SUPERVISOR,
                 'name' => 'cable_management',
-                'rights' => READ | UPDATE | CREATE | DELETE | PURGE,
+                'rights' => READ | UPDATE | CREATE | DELETE | PURGE | READNOTE | UPDATENOTE,
             ], [
                 'profiles_id' => self::PROFILE_ADMIN,
                 'name' => 'statistic',
@@ -7489,7 +7459,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             ], [
                 'profiles_id' => self::PROFILE_SUPER_ADMIN,
                 'name' => 'cable_management',
-                'rights' => READ | UPDATE | CREATE | DELETE | PURGE,
+                'rights' => READ | UPDATE | CREATE | DELETE | PURGE | READNOTE | UPDATENOTE,
             ], [
                 'profiles_id' => self::PROFILE_TECHNICIAN,
                 'name' => 'statistic',
@@ -7772,7 +7742,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             ], [
                 'profiles_id' => self::PROFILE_ADMIN,
                 'name' => 'cable_management',
-                'rights' => READ | UPDATE | CREATE | DELETE | PURGE,
+                'rights' => READ | UPDATE | CREATE | DELETE | PURGE | READNOTE | UPDATENOTE,
             ], [
                 'profiles_id' => self::PROFILE_SUPERVISOR,
                 'name' => 'statistic',
@@ -7976,7 +7946,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             ], [
                 'profiles_id' => self::PROFILE_READ_ONLY,
                 'name' => 'cable_management',
-                'rights' => READ,
+                'rights' => READ | READNOTE,
             ], [
                 'profiles_id' => self::PROFILE_READ_ONLY,
                 'name' => 'networking',
@@ -9378,22 +9348,13 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
         $tables['glpi_ssovariables'] = [
             [
                 'id' => 1,
-                'name' => 'HTTP_AUTH_USER',
-            ], [
-                'id' => 2,
                 'name' => 'REMOTE_USER',
             ], [
-                'id' => 3,
-                'name' => 'PHP_AUTH_USER',
-            ], [
-                'id' => 4,
+                'id' => 2,
                 'name' => 'USERNAME',
             ], [
-                'id' => 5,
+                'id' => 3,
                 'name' => 'REDIRECT_REMOTE_USER',
-            ], [
-                'id' => 6,
-                'name' => 'HTTP_REMOTE_USER',
             ],
         ];
 
@@ -9493,7 +9454,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
                 'id' => self::USER_GLPI,
                 'name' => 'glpi',
                 'realname' => null,
-                'password' => password_hash('glpi', PASSWORD_DEFAULT),
+                'password' => Auth::getPasswordHash('glpi'),
                 'language' => null,
                 'list_limit' => '20',
                 'authtype' => '1',
@@ -9503,7 +9464,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
                 'id' => self::USER_POST_ONLY,
                 'name' => 'post-only',
                 'realname' => null,
-                'password' => password_hash('postonly', PASSWORD_DEFAULT),
+                'password' => Auth::getPasswordHash('postonly'),
                 'language' => 'en_GB',
                 'list_limit' => '20',
                 'authtype' => '1',
@@ -9513,7 +9474,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
                 'id' => self::USER_TECH,
                 'name' => 'tech',
                 'realname' => null,
-                'password' => password_hash('tech', PASSWORD_DEFAULT),
+                'password' => Auth::getPasswordHash('tech'),
                 'language' => 'en_GB',
                 'list_limit' => '20',
                 'authtype' => '1',
@@ -9523,7 +9484,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
                 'id' => self::USER_NORMAL,
                 'name' => 'normal',
                 'realname' => null,
-                'password' => password_hash('normal', PASSWORD_DEFAULT),
+                'password' => Auth::getPasswordHash('normal'),
                 'language' => 'en_GB',
                 'list_limit' => '20',
                 'authtype' => '1',
@@ -9587,142 +9548,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
         $root_entity = array_filter($tables['glpi_entities'], static fn($e) => $e['id'] === 0);
         $root_entity = current($root_entity);
 
-        if ($add_cypress_data) {
-            // Main E2E test entity
-            $e2e_entity = array_replace($root_entity, [
-                'id' => 1,
-                'name' => 'E2ETestEntity',
-                'entities_id' => 0,
-                'completename' => __('Root entity') . ' > E2ETestEntity',
-                'level' => 2,
-            ]);
-            $tables['glpi_entities'][] = $e2e_entity;
-
-            // Sub entity 1
-            $e2e_subentity1 = array_replace($root_entity, [
-                'id' => 2,
-                'name' => 'E2ETestSubEntity1',
-                'entities_id' => 1,
-                'completename' => __('Root entity') . ' > E2ETestEntity > E2ETestSubEntity1',
-                'level' => 3,
-            ]);
-            $tables['glpi_entities'][] = $e2e_subentity1;
-
-            // Sub entity 2
-            $e2e_subentity2 = array_replace($root_entity, [
-                'id' => 3,
-                'name' => 'E2ETestSubEntity2',
-                'entities_id' => 1,
-                'completename' => __('Root entity') . ' > E2ETestEntity > E2ETestSubEntity2',
-                'level' => 3,
-            ]);
-            $tables['glpi_entities'][] = $e2e_subentity2;
-
-            // New e2e super-admin user (login: e2e_tests, password: glpi)
-            $default_glpi_user = array_filter($tables['glpi_users'], static fn($u) => $u['id'] === self::USER_GLPI);
-            $e2e_user = array_shift($default_glpi_user);
-            $e2e_user = array_replace($e2e_user, [
-                'id' => 7,
-                'name' => 'e2e_tests',
-                'realname' => 'E2E Tests',
-                'profiles_id' => self::PROFILE_SUPER_ADMIN,
-            ]);
-            $tables['glpi_users'][] = $e2e_user;
-
-            // Assign e2e user all default profiles on the e2e entity
-            $tables['glpi_profiles_users'][] = [
-                'id' => 6,
-                'users_id' => 7,
-                'profiles_id' => self::PROFILE_SUPER_ADMIN,
-                'entities_id' => 1,
-                'is_recursive' => 1,
-                'is_dynamic' => 0,
-            ];
-            $tables['glpi_profiles_users'][] = [
-                'id' => 7,
-                'users_id' => 7,
-                'profiles_id' => self::PROFILE_SELF_SERVICE,
-                'entities_id' => 1,
-                'is_recursive' => 1,
-                'is_dynamic' => 0,
-            ];
-            $tables['glpi_profiles_users'][] = [
-                'id' => 8,
-                'users_id' => 7,
-                'profiles_id' => self::PROFILE_OBSERVER,
-                'entities_id' => 1,
-                'is_recursive' => 1,
-                'is_dynamic' => 0,
-            ];
-            $tables['glpi_profiles_users'][] = [
-                'id' => 9,
-                'users_id' => 7,
-                'profiles_id' => self::PROFILE_ADMIN,
-                'entities_id' => 1,
-                'is_recursive' => 1,
-                'is_dynamic' => 0,
-            ];
-            $tables['glpi_profiles_users'][] = [
-                'id' => 10,
-                'users_id' => 7,
-                'profiles_id' => self::PROFILE_HOTLINER,
-                'entities_id' => 1,
-                'is_recursive' => 1,
-                'is_dynamic' => 0,
-            ];
-            $tables['glpi_profiles_users'][] = [
-                'id' => 11,
-                'users_id' => 7,
-                'profiles_id' => self::PROFILE_TECHNICIAN,
-                'entities_id' => 1,
-                'is_recursive' => 1,
-                'is_dynamic' => 0,
-            ];
-            $tables['glpi_profiles_users'][] = [
-                'id' => 12,
-                'users_id' => 7,
-                'profiles_id' => self::PROFILE_READ_ONLY,
-                'entities_id' => 1,
-                'is_recursive' => 1,
-                'is_dynamic' => 0,
-            ];
-
-            $tables['glpi_oauthclients'][] = [
-                'name' => 'Test E2E OAuth Client',
-                'redirect_uri' => json_encode(["/api.php/oauth2/redirection"]),
-                'grants' => json_encode(['authorization_code', 'password']),
-                'scopes' => json_encode(['api', 'user', 'graphql', 'status', 'email']),
-                'is_active' => 1,
-                'is_confidential' => 1,
-                'identifier' => '9246d35072ff62193330003a8106d947fafe5ac036d11a51ebc7ca11b9bc135e',
-                'secret' => (new GLPIKey())->encrypt('d2c4f3b8a0e1f7b5c6a9d1e4f3b8a0e1f7b5c6a9d1e4f3b8a0e1f7b5c6a9d1'),
-            ];
-
-            $tables['glpi_authldaps'][] = [
-                'name'            => '_e2e_ldap',
-                'host'            => 'openldap',
-                'basedn'          => 'dc=glpi,dc=org',
-                'rootdn'          => 'cn=Manager,dc=glpi,dc=org',
-                'port'            => '3890',
-                'condition'       => '(objectclass=inetOrgPerson)',
-                'login_field'     => 'uid',
-                'rootdn_passwd'   => (new GLPIKey())->encrypt('insecure'),
-                'is_default'      => 1,
-                'is_active'       => 0,
-                'use_tls'         => 0,
-                'email1_field'    => 'mail',
-                'realname_field'  => 'cn',
-                'firstname_field' => 'sn',
-                'phone_field'     => 'telephonenumber',
-                'comment_field'   => 'description',
-                'title_field'     => 'title',
-                'category_field'  => 'businesscategory',
-                'language_field'  => 'preferredlanguage',
-                'group_search_type'  => AuthLDAP::GROUP_SEARCH_GROUP,
-                'group_condition' => '(objectclass=groupOfNames)',
-                'group_member_field' => 'member',
-            ];
-        } elseif ($add_playwright_data) {
+        if ($add_playwright_data) {
             // Main E2E test entity
             $e2e_parent_entity_id = max(
                 array_column($tables['glpi_entities'], 'id')
@@ -9742,10 +9568,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             $users_to_create = [
                 [
                     'login'       => 'e2e_api_account',
-                    'password'    => password_hash(
-                        'e2e_api_account',
-                        PASSWORD_DEFAULT,
-                    ),
+                    'password'    => Auth::getPasswordHash('e2e_api_account'),
                     'realname'    => 'E2E API account',
                     'entities_id' => 0,
                 ],
@@ -9764,10 +9587,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
 
                 $users_to_create[] = [
                     'login'       => "e2e_worker_account_$padded_i",
-                    'password'    => password_hash(
-                        "e2e_worker_account_$padded_i",
-                        PASSWORD_DEFAULT,
-                    ),
+                    'password'    => Auth::getPasswordHash("e2e_worker_account_$padded_i"),
                     'realname'    => "E2E worker account $padded_i",
                     'entities_id' => $entity_id,
                 ];
@@ -9849,6 +9669,32 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
                     ];
                 }
             }
+
+            // LDAP server of the CI, see `.github/actions/docker-compose-services.yml`.
+            $tables['glpi_authldaps'][] = [
+                'name'            => '_e2e_ldap',
+                'host'            => 'openldap',
+                'basedn'          => 'dc=glpi,dc=org',
+                'rootdn'          => 'cn=Manager,dc=glpi,dc=org',
+                'port'            => '3890',
+                'condition'       => '(objectclass=inetOrgPerson)',
+                'login_field'     => 'uid',
+                'rootdn_passwd'   => (new GLPIKey())->encrypt('insecure'),
+                'is_default'      => 1,
+                'is_active'       => 0,
+                'use_tls'         => 0,
+                'email1_field'    => 'mail',
+                'realname_field'  => 'cn',
+                'firstname_field' => 'sn',
+                'phone_field'     => 'telephonenumber',
+                'comment_field'   => 'description',
+                'title_field'     => 'title',
+                'category_field'  => 'businesscategory',
+                'language_field'  => 'preferredlanguage',
+                'group_search_type'  => AuthLDAP::GROUP_SEARCH_GROUP,
+                'group_condition' => '(objectclass=groupOfNames)',
+                'group_member_field' => 'member',
+            ];
         }
 
         // initial validation steps

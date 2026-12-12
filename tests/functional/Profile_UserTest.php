@@ -60,21 +60,19 @@ class Profile_UserTest extends DbTestCase
         $super_admin = getItemByTypeName('Profile', 'Super-Admin');
         $this->assertTrue($super_admin->isLastSuperAdminProfile());
 
-        // Default: 4 super admin account authorizations
+        // Default: 3 super admin account authorizations
         $authorizations = (new Profile_User())->find([
             'profiles_id' => $super_admin->fields['id'],
         ]);
-        $this->assertCount(4, $authorizations);
+        $this->assertCount(3, $authorizations);
         $glpi_users_id = getItemByTypeName('User', 'glpi', true);
         $tu_users_id = getItemByTypeName('User', TU_USER, true);
         $jsmith_users_id = getItemByTypeName('User', 'jsmith123', true);
-        $e2e_tests_users_id = getItemByTypeName('User', 'e2e_tests', true);
 
         $auth_array = array_column($authorizations, 'users_id');
         $this->assertContains($glpi_users_id, $auth_array);
         $this->assertContains($tu_users_id, $auth_array);
         $this->assertContains($jsmith_users_id, $auth_array);
-        $this->assertContains($e2e_tests_users_id, $auth_array);
 
         $authorizations_by_user_id = [];
         foreach ($authorizations as $authorization) {
@@ -87,13 +85,198 @@ class Profile_UserTest extends DbTestCase
         $this->assertTrue((new Profile_User())->delete(['id' => $authorizations_by_user_id[$tu_users_id]], 1));
         $this->assertTrue(Profile_User::getById($authorizations_by_user_id[$jsmith_users_id])->canPurgeItem());
         $this->assertTrue((new Profile_User())->delete(['id' => $authorizations_by_user_id[$jsmith_users_id]], 1));
-        $this->assertTrue(Profile_User::getById($authorizations_by_user_id[$e2e_tests_users_id])->canPurgeItem());
-        $this->assertTrue((new Profile_User())->delete(['id' => $authorizations_by_user_id[$e2e_tests_users_id]], 1));
 
         // Last user, can't be purged
         $this->assertFalse(Profile_User::getById($authorizations_by_user_id[$glpi_users_id])->canPurgeItem());
         // Can still be purged by calling delete, maybe it should not be possible ?
         $this->assertTrue((new Profile_User())->delete(['id' => $authorizations_by_user_id[$glpi_users_id]], 1));
+    }
+
+    public function testCannotPurgeAuthorizationWithMoreRights(): void
+    {
+        $this->login('tech', 'tech');
+
+        // Super-Admin authorization: more rights than the current user
+        $super_admin_auth = new Profile_User();
+        $this->assertTrue($super_admin_auth->getFromDBByCrit([
+            'users_id'    => getItemByTypeName('User', 'jsmith123', true),
+            'profiles_id' => getItemByTypeName('Profile', 'Super-Admin', true),
+        ]));
+        $this->assertFalse($super_admin_auth->canPurgeItem());
+
+        // Self-Service authorization: less rights than the current user
+        $self_service_auth = new Profile_User();
+        $this->assertTrue($self_service_auth->getFromDBByCrit([
+            'users_id'    => getItemByTypeName('User', 'post-only', true),
+            'profiles_id' => getItemByTypeName('Profile', 'Self-Service', true),
+        ]));
+        $this->assertTrue($self_service_auth->canPurgeItem());
+    }
+
+    public function testCannotPurgeAuthorizationOutsideAccessibleEntity(): void
+    {
+        $root_entity      = getItemByTypeName(\Entity::class, '_test_root_entity');
+        $child_entity     = getItemByTypeName(\Entity::class, '_test_child_1');
+        $post_only_id     = getItemByTypeName('User', 'post-only', true);
+        $self_service_id  = getItemByTypeName('Profile', 'Self-Service', true);
+
+        // Create the authorizations as a super-admin, so fixture setup isn't
+        // itself affected by the entity/rights restrictions under test.
+        $this->login('glpi', 'glpi');
+        $outside_entity_auth = $this->createItem(Profile_User::class, [
+            'users_id'     => $post_only_id,
+            'profiles_id'  => $self_service_id,
+            'entities_id'  => $root_entity->getID(),
+            'is_recursive' => 0,
+        ]);
+        $inside_entity_auth = $this->createItem(Profile_User::class, [
+            'users_id'     => $post_only_id,
+            'profiles_id'  => $self_service_id,
+            'entities_id'  => $child_entity->getID(),
+            'is_recursive' => 0,
+        ]);
+
+        // tech must not be able to purge an authorization in another entity.
+        $this->login('tech', 'tech');
+        $this->setEntity($child_entity->getID(), false);
+
+        $this->assertFalse($outside_entity_auth->canPurgeItem());
+        $this->assertTrue($inside_entity_auth->canPurgeItem());
+    }
+
+    public function testCannotUpdateAuthorizationOutsideAccessibleScope(): void
+    {
+        $root_entity     = getItemByTypeName(\Entity::class, '_test_root_entity');
+        $child_entity    = getItemByTypeName(\Entity::class, '_test_child_1');
+        $post_only_id    = getItemByTypeName('User', 'post-only', true);
+        $self_service_id = getItemByTypeName('Profile', 'Self-Service', true);
+        $technician_id   = getItemByTypeName('Profile', 'Technician', true);
+
+        // Delegated admin: non-recursive authorization on the child entity only.
+        $this->login('glpi', 'glpi');
+        $this->createItem(User::class, [
+            'name'          => 'delegated_admin',
+            'password'      => 'delegated_admin',
+            'password2'     => 'delegated_admin',
+            '_profiles_id'  => $technician_id,
+            '_entities_id'  => $child_entity->getID(),
+            '_is_recursive' => 0,
+        ], ['password', 'password2']);
+        $auth = $this->createItem(Profile_User::class, [
+            'users_id'     => $post_only_id,
+            'profiles_id'  => $self_service_id,
+            'entities_id'  => $child_entity->getID(),
+            'is_recursive' => 0,
+        ]);
+
+        $this->login('delegated_admin', 'delegated_admin');
+        $this->setEntity($child_entity->getID(), false);
+
+        // Entity out of scope
+        $this->assertFalse($auth->update([
+            'id'          => $auth->getID(),
+            'entities_id' => $root_entity->getID(),
+        ]));
+        $this->assertTrue($auth->getFromDB($auth->getID()));
+        $this->assertSame($child_entity->getID(), (int) $auth->fields['entities_id']);
+
+        // Recursion without recursive access
+        $this->assertFalse($auth->update([
+            'id'           => $auth->getID(),
+            'is_recursive' => 1,
+        ]));
+        $this->assertTrue($auth->getFromDB($auth->getID()));
+        $this->assertSame(0, (int) $auth->fields['is_recursive']);
+
+        // Allowed for a super-admin
+        $this->login('glpi', 'glpi');
+        $this->assertTrue($auth->update([
+            'id'           => $auth->getID(),
+            'is_recursive' => 1,
+        ]));
+        $this->assertTrue($auth->update([
+            'id'          => $auth->getID(),
+            'entities_id' => $root_entity->getID(),
+        ]));
+    }
+
+    public function testCanUpdateAuthorizationInsideAccessibleScope(): void
+    {
+        global $DB;
+
+        $root_entity     = getItemByTypeName(\Entity::class, '_test_root_entity');
+        $child_entity    = getItemByTypeName(\Entity::class, '_test_child_1');
+        $post_only_id    = getItemByTypeName('User', 'post-only', true);
+        $self_service_id = getItemByTypeName('Profile', 'Self-Service', true);
+        $technician_id   = getItemByTypeName('Profile', 'Technician', true);
+
+        // Recursive on root, no user DELETE/PURGE right: not needed for a scope change.
+        $DB->update('glpi_profilerights', ['rights' => READ | CREATE | UPDATE], [
+            'profiles_id' => $technician_id,
+            'name'        => 'user',
+        ]);
+        $this->login('glpi', 'glpi');
+        $this->createItem(User::class, [
+            'name'          => 'delegated_admin',
+            'password'      => 'delegated_admin',
+            'password2'     => 'delegated_admin',
+            '_profiles_id'  => $technician_id,
+            '_entities_id'  => $root_entity->getID(),
+            '_is_recursive' => 1,
+        ], ['password', 'password2']);
+        $auth = $this->createItem(Profile_User::class, [
+            'users_id'     => $post_only_id,
+            'profiles_id'  => $self_service_id,
+            'entities_id'  => $child_entity->getID(),
+            'is_recursive' => 0,
+        ]);
+
+        $this->login('delegated_admin', 'delegated_admin');
+        $this->setEntity($root_entity->getID(), true);
+
+        $this->assertTrue($auth->update([
+            'id'           => $auth->getID(),
+            'is_recursive' => 1,
+        ]));
+        $this->assertTrue($auth->update([
+            'id'          => $auth->getID(),
+            'entities_id' => $root_entity->getID(),
+        ]));
+        $this->assertTrue($auth->getFromDB($auth->getID()));
+        $this->assertSame($root_entity->getID(), (int) $auth->fields['entities_id']);
+        $this->assertSame(1, (int) $auth->fields['is_recursive']);
+    }
+
+    public function testCanUpdateScopeOfLastSuperAdminAuthorization(): void
+    {
+        $this->login('glpi', 'glpi');
+        $super_admin_id = getItemByTypeName('Profile', 'Super-Admin', true);
+
+        // Leave glpi's as the last super-admin authorization.
+        foreach (['jsmith123', TU_USER] as $name) {
+            $other = new Profile_User();
+            $this->assertTrue($other->getFromDBByCrit([
+                'users_id'    => getItemByTypeName('User', $name, true),
+                'profiles_id' => $super_admin_id,
+            ]));
+            $this->assertTrue($other->delete(['id' => $other->getID()], 1));
+        }
+        $auth = new Profile_User();
+        $this->assertTrue($auth->getFromDBByCrit([
+            'users_id'    => getItemByTypeName('User', 'glpi', true),
+            'profiles_id' => $super_admin_id,
+        ]));
+        $this->assertFalse($auth->canPurgeItem());
+
+        $is_recursive = (int) $auth->fields['is_recursive'];
+        $this->assertTrue($auth->update([
+            'id'           => $auth->getID(),
+            'is_recursive' => $is_recursive ? 0 : 1,
+        ]));
+        $this->assertTrue($auth->update([
+            'id'           => $auth->getID(),
+            'is_recursive' => $is_recursive,
+        ]));
     }
 
     public function testLogOperationOnAddAndDelete(): void
@@ -426,20 +609,20 @@ class Profile_UserTest extends DbTestCase
         $_SESSION['glpishow_count_on_tabs'] = 1;
         $profile = getItemByTypeName(Profile::class, 'Self-Service');
         $profile_user = new Profile_User();
-        $this->assertStringContainsString('<span class="badge glpi-badge" data-testid="tab-count-badge">2</span>', $profile_user->getTabNameForItem($profile));
+        $this->assertStringContainsString('<span class="badge glpi-badge" data-testid="tab-count-badge">1</span>', $profile_user->getTabNameForItem($profile));
         $this->createItem(User::class, [
             'name' => __FUNCTION__ . '_deleted',
             '_profiles_id' => $profile->getId(),
             '_entities_id' => $this->getTestRootEntity(true),
             'is_deleted' => 1,
         ]);
-        $this->assertStringContainsString('<span class="badge glpi-badge" data-testid="tab-count-badge">2</span>', $profile_user->getTabNameForItem($profile));
+        $this->assertStringContainsString('<span class="badge glpi-badge" data-testid="tab-count-badge">1</span>', $profile_user->getTabNameForItem($profile));
         $this->createItem(User::class, [
             'name' => __FUNCTION__ . '_not_deleted',
             '_profiles_id' => $profile->getId(),
             '_entities_id' => $this->getTestRootEntity(true),
         ]);
-        $this->assertStringContainsString('<span class="badge glpi-badge" data-testid="tab-count-badge">3</span>', $profile_user->getTabNameForItem($profile));
+        $this->assertStringContainsString('<span class="badge glpi-badge" data-testid="tab-count-badge">2</span>', $profile_user->getTabNameForItem($profile));
 
     }
 

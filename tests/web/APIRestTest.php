@@ -340,7 +340,7 @@ class APIRestTest extends TestCase
             $this->assertArrayHasKey('links', $item);
             $this->assertArrayHasKey('_logs', $item);
             $this->assertArrayNotHasKey('password', $item);
-            $this->assertFalse(is_numeric($item['entities_id'])); // for expand_dropdowns
+            $this->assertIsNotNumeric($item['entities_id']); // for expand_dropdowns
         }
     }
 
@@ -487,6 +487,29 @@ class APIRestTest extends TestCase
         $this->checkEmptyContentRange($data, $data['headers']);
     }
 
+    public function testSearchWithTableAdditionalField()
+    {
+        // Search option 62 of tickets (satisfaction) has `TABLE.entities_id` as additional field.
+        // No warning should be logged on the server, see `tearDown()`.
+        $data = $this->query(
+            'search',
+            [
+                'itemtype' => 'Ticket',
+                'headers'  => ['Session-Token' => $this->session_token],
+                'query'    => [
+                    'forcedisplay' => [62],
+                ],
+            ]
+        );
+
+        $this->assertIsArray($data);
+        $this->assertArrayHasKey('data', $data);
+        $this->assertNotEmpty($data['data']);
+        foreach ($data['data'] as $row) {
+            $this->assertArrayHasKey(62, $row);
+        }
+    }
+
     public function testSearchAllAssets()
     {
         // Test that searching AllAssets (itemtype without database table) doesn't crash
@@ -609,7 +632,7 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('message', $data);
 
         $computers_id = $data['id'];
-        $this->assertTrue(is_numeric($computers_id));
+        $this->assertIsNumeric($computers_id);
         $this->assertGreaterThanOrEqual(0, (int) $computers_id);
 
         $computer = new Computer();
@@ -732,8 +755,8 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('id', $second_computer);
         $this->assertArrayHasKey('message', $second_computer);
 
-        $this->assertTrue(is_numeric($first_computer['id']));
-        $this->assertTrue(is_numeric($second_computer['id']));
+        $this->assertIsNumeric($first_computer['id']);
+        $this->assertIsNumeric($second_computer['id']);
 
         $this->assertGreaterThanOrEqual(0, (int) $first_computer['id']);
         $this->assertGreaterThanOrEqual(0, (int) $second_computer['id']);
@@ -773,7 +796,7 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('links', $data);
         $this->assertArrayHasKey('_logs', $data);
         $this->assertArrayNotHasKey('password', $data);
-        $this->assertFalse(is_numeric($data['entities_id'])); // for expand_dropdowns
+        $this->assertIsNotNumeric($data['entities_id']); // for expand_dropdowns
 
         // Get user's entity
         $eid = getItemByTypeName('Entity', '_test_root_entity', true);
@@ -906,7 +929,7 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('is_active', $data[0]);
         $this->assertArrayHasKey('entities_id', $data[0]);
         $this->assertArrayNotHasKey('password', $data[0]);
-        $this->assertFalse(is_numeric($data[0]['entities_id'])); // for expand_dropdowns
+        $this->assertIsNotNumeric($data[0]['entities_id']); // for expand_dropdowns
 
         // test retrieve partial users
         $data = $this->query(
@@ -933,7 +956,7 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('is_active', $data[0]);
         $this->assertArrayHasKey('entities_id', $data[0]);
         $this->assertArrayNotHasKey('password', $data[0]);
-        $this->assertFalse(is_numeric($data[0]['entities_id'])); // for expand_dropdowns
+        $this->assertIsNotNumeric($data[0]['entities_id']); // for expand_dropdowns
 
         // test retrieve 1 user with a text filter
         $data = $this->query(
@@ -1198,6 +1221,152 @@ class APIRestTest extends TestCase
         }
     }
 
+    public function testUpdateOwnPasswordRequiresCurrentPassword()
+    {
+        $user = getItemByTypeName('User', TU_USER);
+        $users_id = $user->getID();
+
+        try {
+            // Be sure to be on the right entity
+            $this->query(
+                'changeActiveEntities',
+                ['verb'    => 'POST',
+                    'headers' => ['Session-Token' => $this->session_token],
+                    'json'    => [
+                        'entities_id'   => 'all',
+                        'is_recursive'  => true,
+                    ],
+                ],
+                200
+            );
+
+            // Missing current password: refused
+            $data = $this->query(
+                'updateItems',
+                [
+                    'itemtype' => 'User',
+                    'verb'     => 'PUT',
+                    'headers'  => ['Session-Token' => $this->session_token],
+                    'json'     => [
+                        'input' => [
+                            'id'        => $users_id,
+                            'password'  => 'a new password',
+                            'password2' => 'a new password',
+                        ],
+                    ],
+                ],
+                400,
+                'ERROR_GLPI_UPDATE'
+            );
+            $this->assertSame('You must input your current password.', $data[1]);
+            $this->assertTrue($user->getFromDB($users_id));
+            $this->assertTrue(Auth::checkPassword(TU_PASS, $user->fields['password']));
+
+            // Invalid current password: refused
+            $data = $this->query(
+                'updateItems',
+                [
+                    'itemtype' => 'User',
+                    'verb'     => 'PUT',
+                    'headers'  => ['Session-Token' => $this->session_token],
+                    'json'     => [
+                        'input' => [
+                            'id'               => $users_id,
+                            'current_password' => 'not the current password',
+                            'password'         => 'a new password',
+                            'password2'        => 'a new password',
+                        ],
+                    ],
+                ],
+                400,
+                'ERROR_GLPI_UPDATE'
+            );
+            $this->assertSame('The current password does not match.', $data[1]);
+            $this->assertTrue($user->getFromDB($users_id));
+            $this->assertTrue(Auth::checkPassword(TU_PASS, $user->fields['password']));
+
+            // Valid current password: accepted
+            $this->query(
+                'updateItems',
+                [
+                    'itemtype' => 'User',
+                    'verb'     => 'PUT',
+                    'headers'  => ['Session-Token' => $this->session_token],
+                    'json'     => [
+                        'input' => [
+                            'id'               => $users_id,
+                            'current_password' => TU_PASS,
+                            'password'         => 'a new password',
+                            'password2'        => 'a new password',
+                        ],
+                    ],
+                ]
+            );
+            $this->assertTrue($user->getFromDB($users_id));
+            $this->assertTrue(Auth::checkPassword('a new password', $user->fields['password']));
+        } finally {
+            // Restore the initial password in the DB (this test is not transactional)
+            global $DB;
+            $updateSuccess = $DB->update(
+                User::getTable(),
+                ['password' => Auth::getPasswordHash(TU_PASS)],
+                ['id'       => $users_id]
+            );
+            $this->assertNotFalse($updateSuccess, 'password restore failed');
+        }
+    }
+
+    public function testUpdateOtherUserPasswordWithoutCurrentPassword()
+    {
+        // An administrator must still be able to update the password of
+        // another user without having to supply any current password.
+        $data = $this->query(
+            'createItems',
+            [
+                'verb'     => 'POST',
+                'itemtype' => 'User',
+                'headers'  => ['Session-Token' => $this->session_token],
+                'json'     => [
+                    'input' => [
+                        'name'      => \bin2hex(\random_bytes(12)),
+                        'password'  => 'initial password',
+                        'password2' => 'initial password',
+                    ],
+                ],
+            ],
+            201
+        );
+
+        $this->assertIsArray($data);
+        $this->assertArrayHasKey('id', $data);
+        $other_users_id = $data['id'];
+
+        $user = new User();
+        $this->assertTrue((bool) $user->getFromDB($other_users_id));
+
+        try {
+            $this->query(
+                'updateItems',
+                [
+                    'itemtype' => 'User',
+                    'verb'     => 'PUT',
+                    'headers'  => ['Session-Token' => $this->session_token],
+                    'json'     => [
+                        'input' => [
+                            'id'        => $other_users_id,
+                            'password'  => 'a new password',
+                            'password2' => 'a new password',
+                        ],
+                    ],
+                ]
+            );
+            $this->assertTrue($user->getFromDB($other_users_id));
+            $this->assertTrue(Auth::checkPassword('a new password', $user->fields['password']));
+        } finally {
+            // Clean up (this test is not transactional)
+            $this->assertTrue($user->delete(['id' => $other_users_id], true));
+        }
+    }
 
     public function testDeleteItem()
     {
@@ -1327,7 +1496,7 @@ class APIRestTest extends TestCase
         $this->assertTrue((bool) $computer->getFromDB($new_id));
 
         //Add SQL injection spotted!
-        $this->assertFalse($computer->fields['otherserial'] != 'Not hacked');
+        $this->assertEquals('Not hacked', $computer->fields['otherserial']);
 
         $this->query(
             'updateItems',
@@ -1346,7 +1515,7 @@ class APIRestTest extends TestCase
 
         $this->assertTrue((bool) $computer->getFromDB($new_id));
         //Update SQL injection spotted!
-        $this->assertFalse($computer->fields['otherserial'] === 'injected');
+        $this->assertNotSame('injected', $computer->fields['otherserial']);
 
         $computer = new Computer();
         $computer->delete(['id' => $new_id], true);
@@ -2026,6 +2195,68 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('session_token', $data);
     }
 
+    public function testInitSessionCredentialsFailIf2FALoginRefused()
+    {
+        Config::setConfigurationValues(
+            'core',
+            [
+                'enable_api_login_credentials' => true,
+                '2fa_enforced' => true,
+                'refuse_password_login_for_2fa_users' => true,
+            ]
+        );
+
+        try {
+            $this->query(
+                'initSession',
+                ['query' => ['login' => TU_USER, 'password' => TU_PASS]],
+                401,
+                'ERROR_GLPI_LOGIN'
+            );
+        } finally {
+            Config::setConfigurationValues(
+                'core',
+                [
+                    'enable_api_login_credentials' => false,
+                    '2fa_enforced' => false,
+                    'refuse_password_login_for_2fa_users' => true,
+                ]
+            );
+        }
+    }
+
+    public function testInitSessionCredentialsSuccessIf2FALoginNotRefused()
+    {
+        Config::setConfigurationValues(
+            'core',
+            [
+                'enable_api_login_credentials' => true,
+                '2fa_enforced' => true,
+                'refuse_password_login_for_2fa_users' => false,
+            ]
+        );
+
+        try {
+            $data = $this->query(
+                'initSession',
+                ['query' => ['login' => TU_USER, 'password' => TU_PASS]],
+                200,
+            );
+
+            $this->assertIsArray($data);
+            $this->assertArrayHasKey('session_token', $data);
+        } finally {
+            Config::setConfigurationValues(
+                'core',
+                [
+                    'enable_api_login_credentials' => false,
+                    '2fa_enforced' => false,
+                    'refuse_password_login_for_2fa_users' => true,
+                ]
+            );
+        }
+    }
+
 
     public function testBadEndpoint()
     {
@@ -2139,7 +2370,7 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('id', $data);
         $this->assertArrayHasKey('message', $data);
         $documents_id = $data['id'];
-        $this->assertTrue(is_numeric($documents_id));
+        $this->assertIsNumeric($documents_id);
         $this->assertGreaterThan(0, (int) $documents_id);
 
         $document = new \Document();
@@ -2361,7 +2592,7 @@ class APIRestTest extends TestCase
         $this->assertNotEmpty($pic);
 
         // Check pic was moved correctly into _picture folder
-        $this->assertTrue(file_exists(GLPI_PICTURE_DIR . "/$pic"));
+        $this->assertFileExists(GLPI_PICTURE_DIR . "/$pic");
         $file_content = file_get_contents(GLPI_PICTURE_DIR . "/$pic");
         $this->assertNotEmpty($file_content);
 
@@ -3491,8 +3722,6 @@ class APIRestTest extends TestCase
     /**
      * Test different input types for PUT/PATCH requests to ensure the fix for
      * "Attempt to assign property 'id' on array" error works correctly
-     *
-     * @covers API::updateItems
      */
     public function testUpdateItemsWithDifferentInputTypes()
     {

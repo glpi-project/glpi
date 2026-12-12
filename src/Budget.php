@@ -36,8 +36,10 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 use Glpi\Features\Clonable;
 
 /**
@@ -306,7 +308,7 @@ class Budget extends CommonDropdown
             $item_table = $itemtype::getTable();
             $criteria = [
                 'SELECT'       => [
-                    new QueryExpression($DB::quoteValue($itemtype), '_itemtype'),
+                    new QueryExpression(new QueryValue($itemtype), '_itemtype'),
                     "$item_table.id",
                     "$item_table.entities_id",
 
@@ -335,7 +337,6 @@ class Budget extends CommonDropdown
             /** @var CommonDBTM $item */
             $item = getItemForItemtype($itemtype);
 
-            $criteria['SELECT'][] = $item->maybeDeleted() ? "$item_table.is_deleted" : new QueryExpression('0', 'is_deleted');
             $criteria['SELECT'][] = $item->isField('serial') ? "$item_table.serial" : new QueryExpression('NULL', 'serial');
             $criteria['SELECT'][] = $item->isField('otherserial') ? "$item_table.otherserial" : new QueryExpression('NULL', 'otherserial');
             if ($item instanceof Item_Devices) {
@@ -344,6 +345,7 @@ class Budget extends CommonDropdown
                 $criteria['SELECT'][] = new QueryExpression('NULL', 'devices_id');
             }
             $criteria['SELECT'][] = 'glpi_infocoms.value';
+            $criteria['SELECT'][] = $item->maybeDeleted() ? "$item_table.is_deleted" : new QueryExpression('0', 'is_deleted');
             if ($item->maybeTemplate()) {
                 $criteria['WHERE'][$item_table . '.is_template'] = 0;
             }
@@ -357,7 +359,7 @@ class Budget extends CommonDropdown
             $item = getItemForItemtype($itemtype);
             $criteria = [
                 'SELECT' => [
-                    new QueryExpression($DB::quoteValue($itemtype), '_itemtype'),
+                    new QueryExpression(new QueryValue($itemtype), '_itemtype'),
                     $item_table => ['id', 'entities_id'],
                     new QueryExpression('NULL', 'serial'),
                     new QueryExpression('NULL', 'otherserial'),
@@ -396,7 +398,7 @@ class Budget extends CommonDropdown
                                       + " . $DB::quoteName("$cost_table.cost_material")),
                     alias: 'value'
                 ),
-                default => QueryFunction::sum(expression: "{$cost_table}.cost", alias: 'value'),
+                default => QueryFunction::sum(expression: new QueryIdentifier("{$cost_table}.cost"), alias: 'value'),
             };
             $criteria['SELECT'][] = $item->maybeDeleted() ? "$item_table.is_deleted" : '0 AS is_deleted';
 
@@ -488,7 +490,7 @@ class Budget extends CommonDropdown
 
             $criteria = [
                 'SELECT' => [
-                    QueryFunction::count("{$item_table}.id", true, 'cpt'),
+                    QueryFunction::count(new QueryIdentifier("{$item_table}.id"), true, 'cpt'),
                 ],
                 'FROM' => $cost_table,
                 'INNER JOIN' => [
@@ -702,7 +704,7 @@ class Budget extends CommonDropdown
         $entries = [];
         $itemtype_totals = [];
         $grand_total = 0;
-        $active_entities = $_SESSION['glpiactiveentities'];
+        $active_entities = Session::getActiveEntities();
 
         foreach ($iterator as $data) {
             $itemtype = $data['_itemtype'];

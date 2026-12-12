@@ -88,9 +88,11 @@ abstract class CommonDBVisible extends CommonDBTM
             count($this->groups)
             && isset($_SESSION["glpigroups"]) && count($_SESSION["glpigroups"])
         ) {
+            // A user member of a sub-group must also see items made visible to a parent group
+            $user_groups = Group::getGroupsAncestorsIds($_SESSION["glpigroups"]);
             foreach ($this->groups as $data) {
                 foreach ($data as $group) {
-                    if (in_array($group['groups_id'], $_SESSION["glpigroups"])) {
+                    if (in_array($group['groups_id'], $user_groups)) {
                         // All the group
                         if ($group['no_entity_restriction']) {
                             return true;
@@ -107,7 +109,7 @@ abstract class CommonDBVisible extends CommonDBTM
         // Entities
         if (
             count($this->entities)
-            && isset($_SESSION["glpiactiveentities"]) && count($_SESSION["glpiactiveentities"])
+            && isset($_SESSION["glpiactiveentities"]) && count(Session::getActiveEntities())
         ) {
             foreach ($this->entities as $data) {
                 foreach ($data as $entity) {

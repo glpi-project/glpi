@@ -59,9 +59,9 @@ trait AssignableItem
             return false;
         }
 
-        $is_assigned = $this->fields['users_id_tech'] === $_SESSION['glpiID']
+        $is_assigned = $this->fields['users_id_tech'] === Session::getLoginUserID()
             || count(array_intersect($this->fields['groups_id_tech'] ?? [], $_SESSION['glpigroups'] ?? [])) > 0;
-        $is_owned = $this->fields['users_id'] === $_SESSION['glpiID']
+        $is_owned = $this->fields['users_id'] === Session::getLoginUserID()
             || count(array_intersect($this->fields['groups_id'] ?? [], $_SESSION['glpigroups'] ?? [])) > 0;
 
         if (!Session::haveRight(static::$rightname, READ)) {
@@ -86,9 +86,9 @@ trait AssignableItem
             return false;
         }
 
-        $is_assigned = $this->fields['users_id_tech'] === $_SESSION['glpiID']
+        $is_assigned = $this->fields['users_id_tech'] === Session::getLoginUserID()
             || count(array_intersect($this->fields['groups_id_tech'] ?? [], $_SESSION['glpigroups'] ?? [])) > 0;
-        $is_owned = $this->fields['users_id'] === $_SESSION['glpiID']
+        $is_owned = $this->fields['users_id'] === Session::getLoginUserID()
             || count(array_intersect($this->fields['groups_id'] ?? [], $_SESSION['glpigroups'] ?? [])) > 0;
 
         if (!Session::haveRight(static::$rightname, UPDATE)) {
@@ -143,7 +143,7 @@ trait AssignableItem
         $or = [];
         if (Session::haveRight(static::$rightname, READ_ASSIGNED)) {
             $or[] = [
-                $item_table . '.users_id_tech' => $_SESSION['glpiID'],
+                $item_table . '.users_id_tech' => Session::getLoginUserID(),
             ];
             if (count($_SESSION['glpigroups']) > 0) {
                 $or[] = [
@@ -160,7 +160,7 @@ trait AssignableItem
             }
         }
         if (Session::haveRight(static::$rightname, READ_OWNED)) {
-            $or += self::getOwnAssetsCriteria($item_table, $relation_table);
+            $or = array_merge($or, self::getOwnAssetsCriteria($item_table, $relation_table));
         }
 
         return ['OR' => $or];
@@ -207,7 +207,7 @@ trait AssignableItem
         string $item_table,
         string $relation_table,
     ): array {
-        $or = [$item_table . '.users_id' => $_SESSION['glpiID']];
+        $or = [$item_table . '.users_id' => Session::getLoginUserID()];
         if (count($_SESSION['glpigroups']) > 0) {
             $or[] = [
                 $item_table . '.id' => new QuerySubQuery([

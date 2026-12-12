@@ -133,6 +133,8 @@ class DbTestCase extends GLPITestCase
         $auth = new Auth();
         $auth->user = getItemByTypeName(User::class, $user_name);
         $auth->auth_succeded = true;
+        // Simulate a login with the method configured on the account
+        $auth->setAuthType((int) $auth->user->fields['authtype']);
         Session::init($auth);
 
         return $auth;
@@ -334,6 +336,28 @@ class DbTestCase extends GLPITestCase
     }
 
     /**
+     * Create a Document with a known filename/mime but no uploaded file. Document input no longer
+     * accepts these fields (GLPI sets them from the uploaded file), so they are written directly.
+     *
+     * @param array $input
+     *
+     * @return Document
+     */
+    protected function createDocumentWithFilename(array $input): Document
+    {
+        global $DB;
+
+        $forced   = array_intersect_key($input, ['filename' => true, 'mime' => true]);
+        $document = $this->createItem(Document::class, array_diff_key($input, $forced));
+        if ($forced !== []) {
+            $this->assertTrue($DB->update(Document::getTable(), $forced, ['id' => $document->getID()]));
+            $this->assertTrue($document->getFromDB($document->getID()));
+        }
+
+        return $document;
+    }
+
+    /**
      * Delete an item of the given class
      *
      * @param string $itemtype
@@ -530,7 +554,7 @@ class DbTestCase extends GLPITestCase
         );
 
         $this->assertEqualsCanonicalizing(
-            $capacities,
+            array_values($capacities),
             array_values($this->callPrivateMethod($definition, 'getDecodedCapacitiesField'))
         );
         $this->assertEqualsCanonicalizing(
@@ -694,7 +718,7 @@ class DbTestCase extends GLPITestCase
      */
     protected function assertArraysEqualRecursive($expected, $actual): void
     {
-        $this->assertEquals(count($expected), count($actual), 'Arrays must have the same number of elements');
+        $this->assertCount(count($expected), $actual, 'Arrays must have the same number of elements');
 
         foreach ($expected as $expectedItem) {
             $found = false;
@@ -740,9 +764,10 @@ class DbTestCase extends GLPITestCase
             'profiles_id' => getItemByTypeName(Profile::class, $profile, true),
             'name' => $right,
         ]);
-        $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
+        // Fixture setup: bypass the "cannot grant rights you do not have" check of the logged-in user.
+        Session::callAsSystem(fn() => $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
             'rights' => $profile_right->fields['rights'] | $value,
-        ]);
+        ]));
     }
 
     protected function removeRightFromProfile(
@@ -755,9 +780,10 @@ class DbTestCase extends GLPITestCase
             'profiles_id' => getItemByTypeName(Profile::class, $profile, true),
             'name' => $right,
         ]);
-        $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
+        // Fixture setup: bypass the "cannot grant rights you do not have" check of the logged-in user.
+        Session::callAsSystem(fn() => $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
             'rights' => $profile_right->fields['rights'] & ~$value,
-        ]);
+        ]));
     }
 
     protected function addDocumentToItem(

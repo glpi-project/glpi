@@ -36,7 +36,9 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\Toolbox\HttpClient;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 
@@ -141,7 +143,7 @@ class QueuedWebhook extends CommonDBChild
         global $DB;
 
         if (!isset($input['create_time']) || empty($input['create_time'])) {
-            $input['create_time'] = $_SESSION["glpi_currenttime"];
+            $input['create_time'] = Session::getCurrentTime();
         }
         if (!isset($input['send_time']) || empty($input['send_time'])) {
             $toadd = 0;
@@ -151,11 +153,11 @@ class QueuedWebhook extends CommonDBChild
             if ($toadd > 0) {
                 $input['send_time'] = date(
                     "Y-m-d H:i:s",
-                    strtotime($_SESSION["glpi_currenttime"])
+                    strtotime(Session::getCurrentTime())
                     + $toadd * MINUTE_TIMESTAMP
                 );
             } else {
-                $input['send_time'] = $_SESSION["glpi_currenttime"];
+                $input['send_time'] = Session::getCurrentTime();
             }
         }
         $input['sent_try'] = 0;
@@ -250,10 +252,12 @@ class QueuedWebhook extends CommonDBChild
         if ($process_request) {
             $request_url   = (string) $queued_webhook->fields['url'];
             $request_error = null;
+            /** @var Request::METHOD_* $method */
+            $method = strtoupper($queued_webhook->fields['http_method']);
 
             try {
                 $response = $client->request(
-                    $queued_webhook->fields['http_method'],
+                    $method,
                     $request_url,
                     [
                         'headers' => $headers,
@@ -279,7 +283,7 @@ class QueuedWebhook extends CommonDBChild
         $input = [
             'id' => $ID,
             'sent_try' => $queued_webhook->fields['sent_try'] + 1,
-            'sent_time' => $_SESSION["glpi_currenttime"],
+            'sent_time' => Session::getCurrentTime(),
         ];
         if ($response !== null) {
             $input['last_status_code'] = $response->getStatusCode();
@@ -652,7 +656,7 @@ JS);
                 $queued_table,
                 [
                     'OR' => [
-                        new QueryExpression(QueryFunction::unixTimestamp('send_time') . ' < ' . $DB::quoteValue($send_time)),
+                        new QueryExpression(QueryFunction::unixTimestamp(new QueryIdentifier('send_time')) . ' < ' . $DB::quoteValue($send_time)),
                         new QueryExpression($DB::quoteName($queued_table . '.sent_try') . ' >= ' . $DB::quoteName($webhook_table . '.sent_try')),
                     ],
                 ],

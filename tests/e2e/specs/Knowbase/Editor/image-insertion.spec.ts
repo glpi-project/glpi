@@ -72,6 +72,73 @@ test.describe('Knowledge Base Editor - Image Insertion', () => {
             await expect(img).toHaveAttribute('src', imageUrl);
         });
 
+        // Regression: the Enter that commits an IME candidate read as a confirmation.
+        test('An IME commit in the description does not close the dialog', async ({ page, profile, api }) => {
+            await profile.set(Profiles.SuperAdmin);
+            const kb = new KnowbaseItemPage(page);
+
+            const id = await api.createItem('KnowbaseItem', {
+                name: 'Image dialog IME commit',
+                entities_id: getWorkerEntityId(),
+                answer: '<p>Content</p>',
+            });
+
+            await kb.goto(id);
+            await kb.editor.enterEditMode();
+            await kb.editor.clearContent();
+
+            await kb.slashMenu.open();
+            await kb.slashMenu.selectByClick('Image');
+
+            const dialog = kb.imageDialog;
+            await expect(dialog).toBeVisible();
+            await dialog.getByLabel('Source').fill('/pics/glpi.png');
+
+            const description = dialog.getByLabel('Alternative description');
+            await description.focus();
+
+            const cdp = await page.context().newCDPSession(page);
+            await cdp.send('Input.imeSetComposition', { text: 'ろご', selectionStart: 2, selectionEnd: 2 });
+            await cdp.send('Input.dispatchKeyEvent', {
+                type: 'keyDown',
+                key: 'Enter',
+                code: 'Enter',
+                windowsVirtualKeyCode: 13,
+                nativeVirtualKeyCode: 13,
+            });
+
+            await description.fill('Logo');
+            await dialog.getByRole('button', { name: 'Save' }).click();
+            await expect(dialog).toBeHidden();
+
+            await expect(kb.editor.contentContainer.getByRole('img')).toHaveAttribute('alt', 'Logo');
+        });
+
+        test('Saving without a source reports it', async ({ page, profile, api }) => {
+            await profile.set(Profiles.SuperAdmin);
+            const kb = new KnowbaseItemPage(page);
+
+            const id = await api.createItem('KnowbaseItem', {
+                name: 'Image dialog empty source',
+                entities_id: getWorkerEntityId(),
+                answer: '<p>Content</p>',
+            });
+
+            await kb.goto(id);
+            await kb.editor.enterEditMode();
+            await kb.editor.clearContent();
+
+            await kb.slashMenu.open();
+            await kb.slashMenu.selectByClick('Image');
+
+            const dialog = kb.imageDialog;
+            await dialog.getByRole('button', { name: 'Save' }).click();
+
+            await expect(dialog).toBeVisible();
+            await expect(dialog.getByRole('alert').filter({ hasText: 'An image source is required.' })).toBeVisible();
+            await expect(dialog.getByLabel('Source')).toHaveAttribute('aria-invalid', 'true');
+        });
+
         test('Dialog closes on Cancel', async ({ page, profile, api }) => {
             await profile.set(Profiles.SuperAdmin);
             const kb = new KnowbaseItemPage(page);
@@ -168,23 +235,7 @@ test.describe('Knowledge Base Editor - Image Insertion', () => {
                 response => response.url().includes('/UploadInlineImage') && response.request().method() === 'POST'
             );
 
-            // eslint-disable-next-line playwright/no-raw-locators
-            await kb.editor.contentContainer.locator('.ProseMirror').evaluate((element, base64) => {
-                const binary = atob(base64);
-                const bytes = new Uint8Array(binary.length);
-                for (let i = 0; i < binary.length; i++) {
-                    bytes[i] = binary.charCodeAt(i);
-                }
-                const blob = new Blob([bytes], { type: 'image/png' });
-                const file = new File([blob], 'paste.png', { type: 'image/png' });
-                const dataTransfer = new DataTransfer();
-                dataTransfer.items.add(file);
-                element.dispatchEvent(new ClipboardEvent('paste', {
-                    bubbles: true,
-                    cancelable: true,
-                    clipboardData: dataTransfer,
-                }));
-            }, TEST_IMAGE_BASE64);
+            await kb.editor.doPastePngFile(TEST_IMAGE_BASE64);
 
             const response = await uploadResponse;
             expect(response.status()).toBe(200);

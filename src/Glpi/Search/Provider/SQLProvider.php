@@ -41,6 +41,7 @@ use Calendar;
 use Cartridge;
 use Change;
 use ChangeSatisfaction;
+use ChangeValidation;
 use CommonDBTM;
 use CommonITILObject;
 use CommonITILTask;
@@ -48,6 +49,9 @@ use CommonITILValidation;
 use Config;
 use Consumable;
 use CronTask;
+use DateInterval;
+use DateTimeImmutable;
+use DateTimeZone;
 use DBConnection;
 use DBmysqlIterator;
 use Document;
@@ -65,6 +69,7 @@ use Glpi\DBAL\Parts\Select;
 use Glpi\DBAL\Parts\Where;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Debug\Profiler;
 use Glpi\Features\AssignableItemInterface;
@@ -275,7 +280,7 @@ final class SQLProvider implements SearchProviderInterface
 
         $tocompute      = "$table$addtable.$field";
         $tocomputeid    = "$table$addtable.id";
-        $tocomputetrans = QueryFunction::ifnull("{$table}{$addtable}_trans_{$field}.value", new QueryExpression($DB::quoteValue(Search::NULLVALUE)));
+        $tocomputetrans = QueryFunction::ifnull(new QueryIdentifier("{$table}{$addtable}_trans_{$field}.value"), new QueryExpression($DB::quoteValue(Search::NULLVALUE)));
 
         $ADDITONALFIELDS = [];
         if (
@@ -294,11 +299,11 @@ final class SQLProvider implements SearchProviderInterface
                         expression: QueryFunction::groupConcat(
                             expression: QueryFunction::concat([
                                 QueryFunction::ifnull(
-                                    expression: $additionalfield_field,
+                                    expression: new QueryIdentifier($additionalfield_field),
                                     value: new QueryExpression($DB::quoteValue(Search::NULLVALUE))
                                 ),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                $tocomputeid,
+                                new QueryIdentifier($tocomputeid),
                             ]),
                             separator: Search::LONGSEP,
                             distinct: true,
@@ -332,9 +337,9 @@ final class SQLProvider implements SearchProviderInterface
                             $ticket_user_table = $before_join['table'] . "_" . Search::computeComplexJoinID($before_join['joinparams']) . $addmeta;
                             $addaltemail = QueryFunction::groupConcat(
                                 expression: QueryFunction::concat([
-                                    "{$ticket_user_table}.users_id",
+                                    new QueryIdentifier("{$ticket_user_table}.users_id"),
                                     new QueryExpression($DB::quoteValue(' ')),
-                                    "{$ticket_user_table}.alternative_email",
+                                    new QueryIdentifier("{$ticket_user_table}.alternative_email"),
                                 ]),
                                 separator: Search::LONGSEP,
                                 distinct: true,
@@ -343,7 +348,7 @@ final class SQLProvider implements SearchProviderInterface
                         }
                         $SELECT = [
                             QueryFunction::groupConcat(
-                                expression: "{$table}{$addtable}.id",
+                                expression: new QueryIdentifier("{$table}{$addtable}.id"),
                                 separator: Search::LONGSEP,
                                 distinct: true,
                                 alias: $NAME
@@ -368,12 +373,12 @@ final class SQLProvider implements SearchProviderInterface
                 $_table_add_table = $table . ($meta ? $addtable2 : $addtable);
                 $SELECT = [
                     QueryFunction::floor(
-                        expression: new QueryExpression(QueryFunction::sum("{$_table_add_table}.{$field}") . ' * '
-                            . QueryFunction::count("{$_table_add_table}.id", true) . ' / '
-                            . QueryFunction::count("{$_table_add_table}.id")),
+                        expression: new QueryExpression(QueryFunction::sum(new QueryIdentifier("{$_table_add_table}.{$field}")) . ' * '
+                            . QueryFunction::count(new QueryIdentifier("{$_table_add_table}.id"), true) . ' / '
+                            . QueryFunction::count(new QueryIdentifier("{$_table_add_table}.id"))),
                         alias: $NAME
                     ),
-                    QueryFunction::min("{$_table_add_table}.{$field}", "{$NAME}_min"),
+                    QueryFunction::min(new QueryIdentifier("{$_table_add_table}.{$field}"), "{$NAME}_min"),
                 ];
                 return array_merge($SELECT, $ADDITONALFIELDS);
 
@@ -386,13 +391,13 @@ final class SQLProvider implements SearchProviderInterface
                     $SELECT = [
                         QueryFunction::groupConcat(
                             expression: QueryFunction::concat([
-                                "{$table}{$addtable}.{$field}",
+                                new QueryIdentifier("{$table}{$addtable}.{$field}"),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                "glpi_profiles_users{$addtable2}.entities_id",
+                                new QueryIdentifier("glpi_profiles_users{$addtable2}.entities_id"),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                "glpi_profiles_users{$addtable2}.is_recursive",
+                                new QueryIdentifier("glpi_profiles_users{$addtable2}.is_recursive"),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                "glpi_profiles_users{$addtable2}.is_dynamic",
+                                new QueryIdentifier("glpi_profiles_users{$addtable2}.is_dynamic"),
                             ]),
                             separator: Search::LONGSEP,
                             distinct: true,
@@ -412,13 +417,13 @@ final class SQLProvider implements SearchProviderInterface
                     $SELECT = [
                         QueryFunction::groupConcat(
                             expression: QueryFunction::concat([
-                                "{$table}{$addtable}.completename",
+                                new QueryIdentifier("{$table}{$addtable}.completename"),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                "glpi_profiles_users{$addtable2}.profiles_id",
+                                new QueryIdentifier("glpi_profiles_users{$addtable2}.profiles_id"),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                "glpi_profiles_users{$addtable2}.is_recursive",
+                                new QueryIdentifier("glpi_profiles_users{$addtable2}.is_recursive"),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                "glpi_profiles_users{$addtable2}.is_dynamic",
+                                new QueryIdentifier("glpi_profiles_users{$addtable2}.is_dynamic"),
                             ]),
                             separator: Search::LONGSEP,
                             distinct: true,
@@ -434,11 +439,11 @@ final class SQLProvider implements SearchProviderInterface
                     $SELECT = [
                         QueryFunction::groupConcat(
                             expression: QueryFunction::concat([
-                                "glpi_softwares.name",
+                                new QueryIdentifier("glpi_softwares.name"),
                                 new QueryExpression($DB::quoteValue(" - ")),
-                                "{$table}{$addtable2}.{$field}",
+                                new QueryIdentifier("{$table}{$addtable2}.{$field}"),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                "{$table}{$addtable2}.id",
+                                new QueryIdentifier("{$table}{$addtable2}.id"),
                             ]),
                             separator: Search::LONGSEP,
                             distinct: true,
@@ -455,11 +460,11 @@ final class SQLProvider implements SearchProviderInterface
                 $SELECT = [
                     QueryFunction::groupConcat(
                         expression: QueryFunction::concat([
-                            "{$_table}.name",
+                            new QueryIdentifier("{$_table}.name"),
                             new QueryExpression($DB::quoteValue(" - ")),
-                            "{$_table_add_table}.{$field}",
+                            new QueryIdentifier("{$_table_add_table}.{$field}"),
                             new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                            "{$_table_add_table}.id",
+                            new QueryIdentifier("{$_table_add_table}.id"),
                         ]),
                         separator: Search::LONGSEP,
                         distinct: true,
@@ -473,13 +478,13 @@ final class SQLProvider implements SearchProviderInterface
                     $SELECT = [
                         QueryFunction::groupConcat(
                             expression: QueryFunction::concat([
-                                "glpi_softwares.name",
+                                new QueryIdentifier("glpi_softwares.name"),
                                 new QueryExpression($DB::quoteValue(" - ")),
-                                "glpi_softwareversions{$addtable}.name",
+                                new QueryIdentifier("glpi_softwareversions{$addtable}.name"),
                                 new QueryExpression($DB::quoteValue(" - ")),
-                                "{$table}{$addtable2}.{$field}",
+                                new QueryIdentifier("{$table}{$addtable2}.{$field}"),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                "{$table}{$addtable2}.id",
+                                new QueryIdentifier("{$table}{$addtable2}.id"),
                             ]),
                             separator: Search::LONGSEP,
                             distinct: true,
@@ -491,11 +496,11 @@ final class SQLProvider implements SearchProviderInterface
                     $SELECT = [
                         QueryFunction::groupConcat(
                             expression: QueryFunction::concat([
-                                "glpi_softwareversions.name",
+                                new QueryIdentifier("glpi_softwareversions.name"),
                                 new QueryExpression($DB::quoteValue(" - ")),
-                                "{$table}{$addtable}.{$field}",
+                                new QueryIdentifier("{$table}{$addtable}.{$field}"),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                "{$table}{$addtable}.id",
+                                new QueryIdentifier("{$table}{$addtable}.id"),
                             ]),
                             separator: Search::LONGSEP,
                             distinct: true,
@@ -530,9 +535,9 @@ final class SQLProvider implements SearchProviderInterface
                     $SELECT = [
                         QueryFunction::groupConcat(
                             expression: QueryFunction::concat([
-                                QueryFunction::ifnull($tocompute, new QueryExpression($DB::quoteValue(Search::NULLVALUE))),
+                                QueryFunction::ifnull(new QueryIdentifier($tocompute), new QueryExpression($DB::quoteValue(Search::NULLVALUE))),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                $tocomputeid,
+                                new QueryIdentifier($tocomputeid),
                             ]),
                             separator: Search::LONGSEP,
                             distinct: true,
@@ -580,7 +585,7 @@ final class SQLProvider implements SearchProviderInterface
                     }
                     return array_merge([
                         QueryFunction::count(
-                            expression: "$table$addtable.$field",
+                            expression: new QueryIdentifier("$table$addtable.$field"),
                             distinct: true,
                             alias: $NAME
                         ),
@@ -597,7 +602,7 @@ final class SQLProvider implements SearchProviderInterface
                         return array_merge([
                             QueryFunction::groupConcat(
                                 expression: QueryFunction::dateAdd(
-                                    date: "{$table}{$addtable}.{$opt['datafields'][1]}",
+                                    date: new QueryIdentifier("{$table}{$addtable}.{$opt['datafields'][1]}"),
                                     interval: new QueryExpression($DB::quoteName("{$table}{$addtable}.{$opt['datafields'][2]}") . $add_minus),
                                     interval_unit: $interval
                                 ),
@@ -609,7 +614,7 @@ final class SQLProvider implements SearchProviderInterface
                     }
                     return array_merge([
                         QueryFunction::dateAdd(
-                            date: "{$table}{$addtable}.{$opt['datafields'][1]}",
+                            date: new QueryIdentifier("{$table}{$addtable}.{$opt['datafields'][1]}"),
                             interval: new QueryExpression($DB::quoteName("{$table}{$addtable}.{$opt['datafields'][2]}") . $add_minus),
                             interval_unit: $interval,
                             alias: $NAME
@@ -624,7 +629,7 @@ final class SQLProvider implements SearchProviderInterface
                                 expression: QueryFunction::concat([
                                     QueryFunction::ifnull($tocomputetrans, new QueryExpression($DB::quoteValue(Search::NULLVALUE))),
                                     new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                    $tocomputeid,
+                                    new QueryIdentifier($tocomputeid),
                                 ]),
                                 separator: Search::LONGSEP,
                                 distinct: true,
@@ -637,7 +642,7 @@ final class SQLProvider implements SearchProviderInterface
                                 expression: QueryFunction::concat([
                                     $tocompute,
                                     new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                                    "{$table}{$addtable}.id",
+                                    new QueryIdentifier("{$table}{$addtable}.id"),
                                 ])->setParams($tocompute->getParams()),
                                 separator: Search::LONGSEP,
                                 distinct: true,
@@ -674,7 +679,7 @@ final class SQLProvider implements SearchProviderInterface
                     expression: QueryFunction::concat([
                         QueryFunction::ifnull($tocomputetrans, new QueryExpression($DB::quoteValue(Search::NULLVALUE))),
                         new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                        $tocomputeid,
+                        new QueryIdentifier($tocomputeid),
                     ]),
                     separator: $DB::quoteValue(Search::LONGSEP),
                     distinct: true,
@@ -687,7 +692,7 @@ final class SQLProvider implements SearchProviderInterface
                     expression: QueryFunction::concat([
                         QueryFunction::ifnull($tocompute, new QueryExpression($DB::quoteValue(Search::NULLVALUE))),
                         new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
-                        $tocomputeid,
+                        new QueryIdentifier($tocomputeid),
                     ]),
                     separator: Search::LONGSEP,
                     distinct: true,
@@ -980,6 +985,13 @@ final class SQLProvider implements SearchProviderInterface
                     } else {
                         $criteria['OR'][] = new QueryExpression('false');
                     }
+
+                    if (
+                        $itemtype === Change::class
+                        && Session::haveRightsOr(ChangeValidation::$rightname, ChangeValidation::getValidateRights())
+                    ) {
+                        $criteria['OR'][] = ChangeValidation::getTargetCriteriaForUser((int) Session::getLoginUserID());
+                    }
                 }
                 break;
 
@@ -1092,6 +1104,15 @@ final class SQLProvider implements SearchProviderInterface
 
             case KnowbaseItem::class:
                 $criteria = KnowbaseItem::getVisibilityCriteria(false)['WHERE'];
+                // Hide articles outside their visibility period, except to KB admins and to their author
+                if (!Session::haveRight(KnowbaseItem::$rightname, KnowbaseItem::KNOWBASEADMIN)) {
+                    $date_criteria = KnowbaseItem::getVisibilityDateCriteria();
+                    // No author exemption when anonymous: `false` would match articles of purged users (users_id = 0)
+                    $users_id = Session::getLoginUserID();
+                    $criteria[] = $users_id === false
+                        ? $date_criteria
+                        : ['OR' => [['glpi_knowbaseitems.users_id' => $users_id], $date_criteria]];
+                }
                 break;
 
             case Form::class:
@@ -1201,21 +1222,20 @@ final class SQLProvider implements SearchProviderInterface
         $is_fkey_composite_on_self = getTableNameForForeignKeyField($opt["linkfield"]) === $table
             && $opt["linkfield"] !== getForeignKeyFieldForTable($table);
         $orig_table = SearchEngine::getOrigTableName($itemtype);
+        $complexjoin = isset($opt['joinparams']) ? Search::computeComplexJoinID($opt['joinparams']) : '';
         if (
-            ($table !== 'asset_types')
-            && ($is_fkey_composite_on_self || $table !== $orig_table)
+            (
+                (($table !== 'asset_types') && ($is_fkey_composite_on_self || $table !== $orig_table))
+                || !empty($complexjoin)
+            )
             && ($opt["linkfield"] !== getForeignKeyFieldForTable($table))
         ) {
             $addtable = "_" . $opt["linkfield"];
             $table   .= $addtable;
         }
 
-        if (isset($opt['joinparams'])) {
-            $complexjoin = Search::computeComplexJoinID($opt['joinparams']);
-
-            if (!empty($complexjoin)) {
-                $table .= "_" . $complexjoin;
-            }
+        if (!empty($complexjoin)) {
+            $table .= "_" . $complexjoin;
         }
 
         $addmeta = "";
@@ -1431,7 +1451,7 @@ final class SQLProvider implements SearchProviderInterface
             if ($SEARCH === []) {
                 return;
             }
-            if (is_a($value, QueryExpression::class)) {
+            if ($value instanceof QueryExpression) {
                 $values = $value->getParams();
                 $search_str = '';
                 $iterator = new DBmysqlIterator(null);
@@ -1457,15 +1477,15 @@ final class SQLProvider implements SearchProviderInterface
                 if ($val === 'myself') {
                     switch ($searchtype) {
                         case 'equals':
-                            $SEARCH = ['=', $_SESSION['glpiID']];
+                            $SEARCH = ['=', Session::getLoginUserID()];
                             break;
 
                         case 'notequals':
                             if ($use_subquery_on_id_search) {
                                 // Potential negation will be handled by the subquery operator
-                                $SEARCH = ['=', $_SESSION['glpiID']];
+                                $SEARCH = ['=', Session::getLoginUserID()];
                             } else {
-                                $SEARCH = ['<>', $_SESSION['glpiID']];
+                                $SEARCH = ['<>', Session::getLoginUserID()];
                             }
                             break;
                     }
@@ -1898,11 +1918,20 @@ final class SQLProvider implements SearchProviderInterface
                         // Specific search for datetime
                         if (in_array($searchtype, ['equals', 'notequals'])) {
                             $val = preg_replace("/:00$/", '', $val);
-                            $val = '^' . $val;
                             if ($searchtype === 'notequals') {
                                 $nott = !$nott;
                             }
-                            return self::getTextCriteria($table . '.' . $field, $val, $nott, Operator::NONE);
+
+                            // Search the range matching the value precision (e.g. the whole day for
+                            // `2024-07-28`), as a `LIKE` pattern would not use the column index.
+                            $boundaries = isset($opt["computation"])
+                                ? null // not supported on computed fields
+                                : self::getDateTimeRangeBoundaries((string) $val);
+                            if ($boundaries !== null) {
+                                return self::getDateTimeRangeCriteria("$table.$field", $boundaries, $nott);
+                            }
+
+                            return self::getTextCriteria($table . '.' . $field, $val, $nott, Operator::NONE, null);
                         }
                     }
                     if ($searchtype === 'lessthan') {
@@ -1919,7 +1948,7 @@ final class SQLProvider implements SearchProviderInterface
                         // FIXME Maybe address the existing fixme instead of bypassing it when the field is computed (uses a function)
                         // FIXME `CONVERT` operation should not be necessary if we only allow legitimate date/time chars
                         $default_charset = DBConnection::getDefaultCharset();
-                        $date_computation = QueryFunction::convert($date_computation, $default_charset);
+                        $date_computation = QueryFunction::convert(new QueryIdentifier($date_computation), $default_charset);
                     }
                     $search_unit = $opt['searchunit'] ?? 'MONTH';
                     if ($opt["datatype"] === "date_delay") {
@@ -1929,7 +1958,7 @@ final class SQLProvider implements SearchProviderInterface
                             $add_minus = '-' . $DB::quoteName($table . '.' . $opt["datafields"][3]);
                         }
                         $date_computation = QueryFunction::dateAdd(
-                            date: "$table." . $opt["datafields"][1],
+                            date: new QueryIdentifier("$table." . $opt["datafields"][1]),
                             interval: new QueryExpression($DB::quoteName("$table." . $opt["datafields"][2]) . $add_minus),
                             interval_unit: $delay_unit
                         );
@@ -1994,6 +2023,25 @@ final class SQLProvider implements SearchProviderInterface
                     // ELSE standard search
                     // Date format modification if needed
                     $val = preg_replace('@(\d{1,2})(-|/)(\d{1,2})(-|/)(\d{4})@', '\5-\3-\1', $val);
+
+                    // The column string representation has a fixed width, so a partial date can only
+                    // be found at its beginning. It can therefore be searched as a range, which,
+                    // unlike the `LIKE` pattern used below, is able to use the column index.
+                    if (
+                        in_array($searchtype, ['contains', 'notcontains'], true)
+                        && in_array($opt["datatype"], ['date', 'datetime'], true)
+                        && !isset($opt["computation"])
+                        && preg_match('/\$$/', (string) $val) !== 1 // a trailing `$` is not a prefix search
+                    ) {
+                        $boundaries = self::getDateTimeRangeBoundaries(
+                            preg_replace('/^\^/', '', (string) $val),
+                            $opt["datatype"] === 'datetime'
+                        );
+                        if ($boundaries !== null) {
+                            return self::getDateTimeRangeCriteria("$table.$field", $boundaries, $nott);
+                        }
+                    }
+
                     if ($date_computation) {
                         return self::getTextCriteria($date_computation, $val, $nott, Operator::NONE);
                     }
@@ -2192,7 +2240,7 @@ final class SQLProvider implements SearchProviderInterface
 
                         if (is_array($value)) {
                             $new_criteria[$new_key] = $replace_placeholders($value);
-                        } elseif (is_a($value, QueryExpression::class)) {
+                        } elseif ($value instanceof QueryExpression) {
                             $value_string = $value->getValue();
                             $new_value = strtr($value_string, $placeholders);
                             $new_criteria[$new_key] = new QueryExpression($new_value, values: $value->getParams());
@@ -2378,7 +2426,15 @@ final class SQLProvider implements SearchProviderInterface
             }
         }
 
-        return [self::getTextCriteria($tocompute, $val, $nott, Operator::NONE)];
+        return [
+            self::getTextCriteria(
+                $tocompute,
+                $val,
+                $nott,
+                Operator::NONE,
+                self::getEmptyValue($searchopt[$ID]['datatype'] ?? null)
+            ),
+        ];
     }
 
     /**
@@ -2685,6 +2741,22 @@ final class SQLProvider implements SearchProviderInterface
                                 $searchopt[8]['joinparams']['beforejoin']['joinparams']
                             ));
                         }
+                    }
+
+                    if (
+                        $itemtype === Change::class
+                        && Session::haveRightsOr(ChangeValidation::$rightname, ChangeValidation::getValidateRights())
+                    ) {
+                        $out = array_merge_recursive($out, self::getLeftJoinCriteria(
+                            $itemtype,
+                            $ref_table,
+                            $already_link_tables,
+                            "glpi_changevalidations",
+                            "changevalidations_id",
+                            false,
+                            '',
+                            $searchopt[58]['joinparams']['beforejoin']['joinparams']
+                        ));
                     }
                 }
                 break;
@@ -3006,7 +3078,7 @@ final class SQLProvider implements SearchProviderInterface
                 $add_link = 'AND';
                 if (is_array($additional_criteria)) {
                     $first_criteria = reset($additional_criteria) ?? '';
-                    if (is_string($first_criteria) || is_a($first_criteria, QueryExpression::class)) {
+                    if (is_string($first_criteria) || $first_criteria instanceof QueryExpression) {
                         $first_criteria = trim($first_criteria);
                         // If the first criteria starts with AND or OR, use it as a link operator
                         if (preg_match('/^(AND|OR)\s+/', $first_criteria, $matches)) {
@@ -3041,10 +3113,12 @@ final class SQLProvider implements SearchProviderInterface
                     $replaced_key = (string) $new_key !== (string) $key;
                     if (is_array($value)) {
                         $new_criteria[$new_key] = $replace_placeholders($value);
-                    } elseif (is_a($value, QueryExpression::class)) {
+                    } elseif ($value instanceof QueryExpression) {
                         $value_string = $value->getValue();
                         $new_value = strtr($value_string, $placeholders);
                         $new_criteria[$new_key] = new QueryExpression($new_value, values: $value->getParams());
+                    } elseif ($value instanceof QueryIdentifier) {
+                        $new_criteria[$new_key] = new QueryExpression(strtr($value->getValue(), $placeholders));
                     } elseif ($value !== null) {
                         $new_criteria[$new_key] = strtr($value, $placeholders);
                     } else {
@@ -4096,7 +4170,7 @@ final class SQLProvider implements SearchProviderInterface
                         [
                             'AND' => [
                                 "$alias.items_id" => new QueryExpression($DB::quoteName("$table.id")),
-                                "$alias.language" => $_SESSION['glpilanguage'],
+                                "$alias.language" => Session::getLanguage(),
                                 "$alias.field"    => $field,
                             ],
                         ],
@@ -4276,7 +4350,15 @@ final class SQLProvider implements SearchProviderInterface
             }
         }
 
-        return [self::getTextCriteria($NAME, $val, $NOT, Operator::NONE)];
+        return [
+            self::getTextCriteria(
+                $NAME,
+                $val,
+                $NOT,
+                Operator::NONE,
+                self::getEmptyValue($searchopt[$ID]['datatype'] ?? null)
+            ),
+        ];
     }
 
 
@@ -4330,19 +4412,18 @@ final class SQLProvider implements SearchProviderInterface
             $is_fkey_composite_on_self = getTableNameForForeignKeyField($searchopt[$ID]["linkfield"]) == $table
                 && $searchopt[$ID]["linkfield"] != getForeignKeyFieldForTable($table);
             $orig_table = SearchEngine::getOrigTableName($itemtype);
+            $complexjoin = isset($searchopt[$ID]['joinparams'])
+                ? self::computeComplexJoinID($searchopt[$ID]['joinparams'])
+                : '';
             if (
-                ($is_fkey_composite_on_self || $table != $orig_table)
+                (($is_fkey_composite_on_self || $table != $orig_table) || !empty($complexjoin))
                 && ($searchopt[$ID]["linkfield"] != getForeignKeyFieldForTable($table))
             ) {
                 $addtable .= "_" . $searchopt[$ID]["linkfield"];
             }
 
-            if (isset($searchopt[$ID]['joinparams'])) {
-                $complexjoin = self::computeComplexJoinID($searchopt[$ID]['joinparams']);
-
-                if (!empty($complexjoin)) {
-                    $addtable .= "_" . $complexjoin;
-                }
+            if (!empty($complexjoin)) {
+                $addtable .= "_" . $complexjoin;
             }
 
             if (isset($CFG_GLPI["union_search_type"][$itemtype])) {
@@ -4456,7 +4537,7 @@ final class SQLProvider implements SearchProviderInterface
                         );
                     }
                     $criterion = QueryFunction::dateAdd(
-                        date: "{$table}{$addtable}.{$searchopt[$ID]['datafields'][1]}",
+                        date: new QueryIdentifier("{$table}{$addtable}.{$searchopt[$ID]['datafields'][1]}"),
                         interval: new QueryExpression($DB::quoteName("{$table}{$addtable}.{$searchopt[$ID]['datafields'][2]}") . " $add_minus"),
                         interval_unit: $interval,
                     ) . " $order";
@@ -4559,6 +4640,8 @@ final class SQLProvider implements SearchProviderInterface
      * Inner-subquery ORDER BY: bare main-table column per sort field + trailing `id` for stable
      * paging. The outer ORDER BY can't be reused (it uses the `ITEM_x` SELECT aliases, absent
      * here); canUseDeferredJoin() guarantees each sort field is a plain column, so this is valid.
+     * The `id` follows the direction of the last sort field: a mixed `col DESC, id ASC` prevents
+     * the engine from reading the page through the `col` index and makes it sort every row.
      *
      * @param array<int|string, mixed> $sort_fields
      * @param array<int|string, mixed> $searchopt
@@ -4576,14 +4659,54 @@ final class SQLProvider implements SearchProviderInterface
             $order      = (($sort_field['order'] ?? 'ASC') === 'ASC') ? 'ASC' : 'DESC';
             $criteria[] = $DB::quoteName("{$itemtable}.{$searchopt[$ID]['field']}") . ' ' . $order;
         }
-        $criteria[] = $DB::quoteName("{$itemtable}.id") . ' ASC';
+        $criteria[] = $DB::quoteName("{$itemtable}.id") . ' ' . self::getTieBreakerOrder($sort_fields);
 
         return ' ORDER BY ' . implode(', ', $criteria);
     }
 
     /**
-     * Inner subquery resolving the page of main-table IDs alone (no display 1:N joins), grouped
-     * by id with ORDER BY + LIMIT. getParams() order: minimal-FROM, then WHERE.
+     * Direction of the `id` tie-breaker: the direction of the last sort field.
+     *
+     * @param array<int|string, mixed> $sort_fields
+     */
+    private static function getTieBreakerOrder(array $sort_fields): string
+    {
+        $last = end($sort_fields);
+        return (is_array($last) && ($last['order'] ?? 'ASC') !== 'ASC') ? 'DESC' : 'ASC';
+    }
+
+    /**
+     * Whether every join of the given FROM clause yields at most one row per item, i.e. is a
+     * plain `LEFT JOIN` from a main-table column to the `id` of the joined table. Anything else
+     * (default join, 1:N join, extra join condition) is considered as possibly multiplying rows.
+     */
+    private static function hasOnlyOneToOneJoins(string $itemtable, string $from): bool
+    {
+        $from_main = trim(self::buildFrom($itemtable));
+        $joins     = trim($from);
+        if (!str_starts_with($joins, $from_main)) {
+            return false;
+        }
+        $joins = ltrim(substr($joins, strlen($from_main)));
+
+        while ($joins !== '') {
+            if (
+                !preg_match('/^LEFT JOIN `(\w+)`(?: AS `(\w+)`)? ON \(`(\w+)`\.`\w+` = `(\w+)`\.`id`\)\s*/', $joins, $matches)
+                || $matches[3] !== $itemtable
+                || $matches[4] !== ($matches[2] !== '' ? $matches[2] : $matches[1])
+            ) {
+                return false;
+            }
+            $joins = substr($joins, strlen($matches[0]));
+        }
+        return true;
+    }
+
+    /**
+     * Inner subquery resolving the page of main-table IDs alone (no display 1:N joins), with
+     * ORDER BY + LIMIT. It is grouped by id only when a join may multiply rows: MySQL does not
+     * optimise the GROUP BY away and then sorts every matching row instead of reading the sort
+     * index. getParams() order: minimal-FROM, then WHERE.
      *
      * @param array{query: string, params: array<int, mixed>} $minimal_from
      * @param array<int, mixed>                                $WHERE_VALUES
@@ -4599,7 +4722,7 @@ final class SQLProvider implements SearchProviderInterface
         $query = 'SELECT `' . $itemtable . '`.`id`'
             . $minimal_from['query']
             . $WHERE
-            . ' GROUP BY `' . $itemtable . '`.`id`'
+            . (self::hasOnlyOneToOneJoins($itemtable, $minimal_from['query']) ? '' : ' GROUP BY `' . $itemtable . '`.`id`')
             . $inner_order
             . $LIMIT;
 
@@ -4630,9 +4753,96 @@ final class SQLProvider implements SearchProviderInterface
     }
 
     /**
+     * Whether the search option is a column of a table linked by a foreign key of the main table
+     * (standard join on the linked table id): such a join yields at most one row per item.
+     *
+     * @param class-string<CommonDBTM>  $itemtype
+     * @param array<string, mixed>      $opt
+     */
+    private static function isLinkedTableSortOption(string $itemtype, array $opt, string $itemtable): bool
+    {
+        return isset($opt['table'], $opt['field'])
+            && $opt['table'] !== $itemtable
+            && !empty($opt['linkfield'])
+            && !Search::isVirtualField($opt['linkfield'])
+            && empty($opt['forcegroupby'])
+            && empty($opt['usehaving'])
+            && empty($opt['nosort'])
+            && !isset($opt['computation'])
+            && empty($opt['nosql'])
+            && !isset($opt['joinparams']['beforejoin'])
+            && ($opt['joinparams']['jointype'] ?? 'standard') === 'standard'
+            // Plugins may define their own joins and order expressions
+            && isPluginItemType($itemtype) === false
+            && !str_starts_with($opt['table'], 'glpi_plugin_');
+    }
+
+    /**
+     * Inner subquery of the deferred join when sorting on columns of linked tables: the sort
+     * columns are selected (the outer ORDER BY relies on their `ITEM_x` aliases), then only the
+     * ids are kept. Null when it cannot be built safely.
+     *
+     * @param class-string<CommonDBTM>                         $itemtype
+     * @param array{query: string, params: array<int, mixed>} $minimal_from
+     * @param array<int, mixed>                                $where_values
+     * @param array<int|string, mixed>                         $sort_fields
+     */
+    private static function buildDeferredInnerQueryWithSortColumns(
+        string $itemtype,
+        string $itemtable,
+        array $minimal_from,
+        string $where,
+        array $where_values,
+        array $sort_fields,
+        string $order,
+        string $limit
+    ): ?Select {
+        // A derived table cannot contain duplicated column names, whereas some search options
+        // select the same aliased column twice.
+        $columns = ['id' => '`' . $itemtable . '`.`id` AS `id`'];
+        foreach ($sort_fields as $sort_field) {
+            $criteria = self::getSelectCriteria($itemtype, (int) $sort_field['searchopt_id']);
+            if (!is_array($criteria)) {
+                return null;
+            }
+            foreach ($criteria as $criterion) {
+                if ($criterion instanceof QueryExpression) {
+                    if ($criterion->getParams() !== []) {
+                        return null;
+                    }
+                    $criterion = $criterion->getValue();
+                }
+                $expression = (string) $criterion;
+                if (!preg_match('/\sAS\s+`?([^`\s]+)`?$/i', $expression, $matches)) {
+                    return null;
+                }
+                $columns[$matches[1]] ??= $expression;
+            }
+        }
+        // Every table referenced by the sort must be joined in the minimal FROM.
+        if (!self::minimalFromCoversWhere($minimal_from['query'], implode(' ', $columns) . $order)) {
+            return null;
+        }
+
+        $query = 'SELECT `id` FROM ('
+            . 'SELECT ' . implode(', ', $columns)
+            . $minimal_from['query']
+            . $where
+            . (self::hasOnlyOneToOneJoins($itemtable, $minimal_from['query']) ? '' : ' GROUP BY `' . $itemtable . '`.`id`')
+            . $order . ', `' . $itemtable . '`.`id` ' . self::getTieBreakerOrder($sort_fields)
+            . $limit
+            . ') AS `deferred_sorted`';
+
+        return (new Select())
+            ->setQuery($query)
+            ->setParams(array_merge($minimal_from['params'], $where_values));
+    }
+
+    /**
      * Whether deferred-join pagination is safe: grouped, limited, ordered, non-union search with
      * no meta/`view`/`all` criterion, no HAVING, and every sort field a plain main-table column
-     * (so the page can be resolved and ordered from the main table alone). HAVING / 1:N-aggregate
+     * or a column of a table linked by a foreign key of the main table (so the page can be
+     * resolved and ordered from the minimal FROM alone). HAVING / 1:N-aggregate
      * sorts are excluded on purpose — the aggregate must be computed over the whole relation
      * anyway, so deferral buys little. Otherwise the normal query is emitted.
      *
@@ -4678,6 +4888,11 @@ final class SQLProvider implements SearchProviderInterface
                 return false;
             }
             $opt = $searchopt[$ID];
+            // Columns of a table linked by a foreign key of the main table are joined in the
+            // minimal FROM (1:1 join), so the inner subquery can sort on them too.
+            if (self::isLinkedTableSortOption($data['itemtype'], $opt, $itemtable)) {
+                continue;
+            }
             // Only plain main-table columns are orderable in the inner subquery.
             if (
                 $opt['table'] !== $itemtable
@@ -4954,10 +5169,10 @@ final class SQLProvider implements SearchProviderInterface
         // If there are search items
         if (count($data['search']['criteria'])) {
             $main_where = self::constructCriteriaSQL($data['search']['criteria'], $data, $searchopt);
-            if ($WHERE !== '' && $main_where->getQuery() !== '') {
-                $WHERE .= ' AND ';
+            if ($main_where->getQuery() !== '') {
+                // Group the criteria so that their OR links do not bypass the restrictions above
+                $WHERE .= ($WHERE !== '' ? ' AND ' : '') . '(' . $main_where->getQuery() . ')';
             }
-            $WHERE  .= $main_where->getQuery();
             $WHERE_VALUES = array_merge($WHERE_VALUES, $main_where->getParams());
             $main_having = self::constructCriteriaSQL($data['search']['criteria'], $data, $searchopt, true);
             $HAVING = $main_having->getQuery();
@@ -5009,11 +5224,9 @@ final class SQLProvider implements SearchProviderInterface
         //// 7 - Manage GROUP BY
         $GROUPBY = "";
         // Meta Search / Search All / Count tickets
-        $criteria_with_meta = array_filter($data['search']['criteria'], fn($criterion) => isset($criterion['meta'])
-            && $criterion['meta']);
         if (
             (count($data['search']['metacriteria']))
-            || count($criteria_with_meta)
+            || !empty($data['meta_toview'])
             || !empty($HAVING)
             || $data['search']['all_search']
         ) {
@@ -5338,6 +5551,7 @@ final class SQLProvider implements SearchProviderInterface
                     if (
                         empty($ORDER) // No sort clause is defined
                         && $data['search']['start'] == 0 // First page of results
+                        && !$data['search']['export_all'] // Full export needs every row
                     ) {
                         $tmpquery .= " LIMIT " . (int) $data['search']['list_limit'];
                     }
@@ -5421,25 +5635,46 @@ final class SQLProvider implements SearchProviderInterface
                 );
             }
 
+            $inner = null;
             if ($can_defer && $minimal_from !== null) {
+                $sorts_on_linked_table = false;
+                foreach ($sort_fields as $sort_field) {
+                    if (self::isLinkedTableSortOption($data['itemtype'], $searchopt[$sort_field['searchopt_id']], $itemtable)) {
+                        $sorts_on_linked_table = true;
+                        break;
+                    }
+                }
                 // Two-phase: inner subquery picks the page of ids (no display 1:N joins), outer
                 // query attaches the display joins to just those ids.
-                $inner = self::buildDeferredInnerQuery(
-                    $itemtable,
-                    $minimal_from,
-                    $WHERE,
-                    $WHERE_VALUES,
-                    self::buildInnerOrderBy($itemtable, $sort_fields, $searchopt),
-                    $LIMIT
-                );
+                $inner = $sorts_on_linked_table
+                    ? self::buildDeferredInnerQueryWithSortColumns(
+                        $data['itemtype'],
+                        $itemtable,
+                        $minimal_from,
+                        $WHERE,
+                        $WHERE_VALUES,
+                        $sort_fields,
+                        $ORDER,
+                        $LIMIT
+                    )
+                    : self::buildDeferredInnerQuery(
+                        $itemtable,
+                        $minimal_from,
+                        $WHERE,
+                        $WHERE_VALUES,
+                        self::buildInnerOrderBy($itemtable, $sort_fields, $searchopt),
+                        $LIMIT
+                    );
+            }
 
+            if ($inner !== null) {
                 $QUERY = $SELECT
                     . " FROM `" . $itemtable . "`"
                     . " INNER JOIN (" . $inner->getQuery() . ") AS `deferred_page`"
                     . " ON `" . $itemtable . "`.`id` = `deferred_page`.`id` "
                     . $FROM_JOINS
                     . $GROUPBY
-                    . $ORDER;
+                    . $ORDER . ', `' . $itemtable . '`.`id` ' . self::getTieBreakerOrder($sort_fields);
                 // Param order matches the `?` order: outer SELECT, inner subquery (its WHERE
                 // included), then outer display joins — inner WHERE BEFORE the joins here.
                 $QUERY_VALUES = array_merge($SELECT_VALUES, $inner->getParams(), $FROM_JOINS_VALUES);
@@ -5761,10 +5996,15 @@ final class SQLProvider implements SearchProviderInterface
         &$SELECT = "",
         &$FROM = "",
         &$already_link_tables = [],
-        &$data = []
+        &$data = [],
+        bool $is_recursive_call = false
     ) {
         Toolbox::deprecated('Use getAdditionalSqlForMetacriteria instead', true, '12.0');
-        $data['meta_toview'] = [];
+
+        if (!$is_recursive_call) {
+            $data['meta_toview'] = [];
+        }
+
         foreach ($criteria as $criterion) {
             // manage sub criteria
             if (isset($criterion['criteria'])) {
@@ -5773,7 +6013,8 @@ final class SQLProvider implements SearchProviderInterface
                     $SELECT,
                     $FROM,
                     $already_link_tables,
-                    $data
+                    $data,
+                    true
                 );
                 continue;
             }
@@ -5790,6 +6031,15 @@ final class SQLProvider implements SearchProviderInterface
             }
 
             $m_itemtype = $criterion['itemtype'];
+
+            // If a column for this itemtype's field is already loaded, we go directly to the next iteration.
+            if (
+                isset($data["meta_toview"][$m_itemtype])
+                && in_array($criterion['field'], $data["meta_toview"][$m_itemtype])
+            ) {
+                continue;
+            }
+
             $metaopt = SearchOption::getOptionsForItemtype($m_itemtype);
             $sopt    = $metaopt[$criterion['field']];
 
@@ -5810,7 +6060,7 @@ final class SQLProvider implements SearchProviderInterface
                 $sopt["joinparams"]
             );
             $FROM .= $ljoin->getQuery();
-            $data['sql']['values'] = array_merge($data['sql']['values'], $ljoin->getParams());
+            $data['sql']['values'] = array_merge($data['sql']['values'] ?? [], $ljoin->getParams());
 
             $ref_table = $m_itemtype::getTable() . self::getMetaTableUniqueSuffix($m_itemtype::getTable(), $m_itemtype);
             $ljoin = Search::addLeftJoin(
@@ -5826,7 +6076,7 @@ final class SQLProvider implements SearchProviderInterface
                 $sopt['use_join_subquery'] ?? false
             );
             $FROM .= $ljoin->getQuery() . ' ';
-            $data['sql']['values'] = array_merge($data['sql']['values'], $ljoin->getParams());
+            $data['sql']['values'] = array_merge($data['sql']['values'] ?? [], $ljoin->getParams());
         }
     }
 
@@ -5835,14 +6085,16 @@ final class SQLProvider implements SearchProviderInterface
      **
      * @param  array<int|string, mixed> $criteria             list of search criterion
      * @param  array<int, string>       &$already_link_tables
-     * @param  array<int|string, mixed> &$data
+     * @param  array<int|string, mixed> $data
+     * @param  array                    &$already_added_fields
      *
      * @return array{SELECT: Select[], FROM: LeftJoin[], meta_toview: array<class-string<CommonDBTM>, string[]>}
      */
     public static function getAdditionalSqlForMetacriteria(
         array $criteria = [],
         array &$already_link_tables = [],
-        array $data = []
+        array $data = [],
+        array &$already_added_fields = []
     ): array {
         $result = [
             'SELECT' => [],
@@ -5856,8 +6108,10 @@ final class SQLProvider implements SearchProviderInterface
                 $sub_result = self::getAdditionalSqlForMetacriteria(
                     $criterion['criteria'],
                     $already_link_tables,
-                    $data
+                    $data,
+                    $already_added_fields
                 );
+
                 $result['SELECT'] = array_merge($result['SELECT'], $sub_result['SELECT']);
                 $result['FROM'] = array_merge($result['FROM'], $sub_result['FROM']);
                 $result['meta_toview'] = array_merge($result['meta_toview'], $sub_result['meta_toview']);
@@ -5877,6 +6131,15 @@ final class SQLProvider implements SearchProviderInterface
             }
 
             $m_itemtype = $criterion['itemtype'];
+
+            // If a column for this itemtype's field is already loaded, we go directly to the next iteration.
+            if (
+                isset($already_added_fields[$m_itemtype])
+                && in_array($criterion['field'], $already_added_fields[$m_itemtype], true)
+            ) {
+                continue;
+            }
+
             $metaopt = SearchOption::getOptionsForItemtype($m_itemtype);
             $sopt    = $metaopt[$criterion['field']];
 
@@ -5912,6 +6175,11 @@ final class SQLProvider implements SearchProviderInterface
                 $sopt['use_join_subquery'] ?? false
             );
             $result['FROM'][] = $ljoin;
+
+            if (!\array_key_exists($m_itemtype, $already_added_fields)) {
+                $already_added_fields[$m_itemtype] = [];
+            }
+            $already_added_fields[$m_itemtype][] = (int) $criterion['field'];
         }
 
         return $result;
@@ -5933,7 +6201,7 @@ final class SQLProvider implements SearchProviderInterface
         $DBread->execution_time = true;
         $stmt = $DBread->prepare($data['sql']['search']->getQuery());
         $DBread->executeStatement($stmt, $data['sql']['search']->getParams());
-        $result = $stmt->get_result();
+        $result = $DBread->getStatementResult($stmt);
 
         if ($result) {
             $data['data']['execution_time'] = $DBread->execution_time;
@@ -5957,7 +6225,7 @@ final class SQLProvider implements SearchProviderInterface
                 foreach ($data['sql']['count'] as $sqlcount) {
                     $stmt = $DBread->prepare($sqlcount->getQuery());
                     $DBread->executeStatement($stmt, $sqlcount->getParams());
-                    if ($sqlcount_result = $stmt->get_result()) {
+                    if ($sqlcount_result = $DBread->getStatementResult($stmt)) {
                         $data['data']['totalcount'] += $DBread->result($sqlcount_result, 0, 0);
                     }
                 }
@@ -5979,7 +6247,7 @@ final class SQLProvider implements SearchProviderInterface
                     self::constructSQL($data);
                     $stmt = $DBread->prepare($data['sql']['search']->getQuery());
                     $DBread->executeStatement($stmt, $data['sql']['search']->getParams());
-                    if ($rebuilt_result = $stmt->get_result()) {
+                    if ($rebuilt_result = $DBread->getStatementResult($stmt)) {
                         $result = $rebuilt_result;
                     }
                 }
@@ -6252,17 +6520,40 @@ final class SQLProvider implements SearchProviderInterface
     }
 
     /**
+     * Get the value matching an empty field of given datatype, in addition to `NULL`.
+     *
+     * Only text columns can store an empty string; comparing other columns to `''` produces SQL warnings.
+     * Numeric columns were matching `0`, as the server casts `''` to `0`: this is kept explicitly.
+     * Date columns have no empty value.
+     */
+    private static function getEmptyValue(?string $datatype): string|int|null
+    {
+        return match ($datatype) {
+            'bool', 'integer', 'number', 'decimal', 'count', 'mio', 'percentage', 'timestamp', 'progressbar' => 0,
+            'date', 'datetime', 'date_delay' => null,
+            default => '',
+        };
+    }
+
+    /**
      * Create SQL search condition
      *
      * @param string|QueryExpression $field Name (should **NOT** be ` protected)
      * @param string|int|null        $val   Value to search
      * @param bool                   $not   Is a negative search ? (false by default)
      * @param Operator               $link  With previous criteria (default 'AND')
+     * @param string|int|null        $empty_value Value also matched by a `NULL` search, `null` to only match `NULL`,
+     *                                            see self::getEmptyValue().
      *
      * @return array<string|int, mixed>
      */
-    public static function getTextCriteria(string|QueryExpression $field, string|int|null $val, bool $not = false, Operator $link = Operator::AND): array
-    {
+    public static function getTextCriteria(
+        string|QueryExpression $field,
+        string|int|null $val,
+        bool $not = false,
+        Operator $link = Operator::AND,
+        string|int|null $empty_value = ''
+    ): array {
         if (!is_string($field)) {
             //This case seems often not realistic; but let's keep for backward compatibility
             // Collect the values bound to the placeholders produced by makeTextCriteria(),
@@ -6273,11 +6564,14 @@ final class SQLProvider implements SearchProviderInterface
             if ($search_val != null) {
                 // makeTextSearch() produces a `LIKE ?` placeholder
                 $values[] = $search_val;
-            } elseif (strtolower((string) ($val ?? 'null')) === 'null') {
+            } elseif ($empty_value !== null && strtolower((string) ($val ?? 'null')) === 'null') {
                 // makeTextCriteria() produces an `= ?`/`<> ?` placeholder for the NULL case
-                $values[] = '';
+                $values[] = $empty_value;
             }
-            $qexpr = new QueryExpression(self::makeTextCriteria($field, $val, $not, $link->value), values: $values);
+            $qexpr = new QueryExpression(
+                self::makeTextCriteria($field, $val, $not, $link->value, $empty_value !== null),
+                values: $values
+            );
             return [$qexpr];
         }
         $field = str_replace('`', '', $field);
@@ -6288,11 +6582,11 @@ final class SQLProvider implements SearchProviderInterface
             $criteria = [$field => ['LIKE', $search_val]];
         }
 
-        if (strtolower((string) ($val ?? 'null')) == 'null') {
+        if ($empty_value !== null && strtolower((string) ($val ?? 'null')) == 'null') {
             $criteria = [
                 'OR' => [
                     [$criteria],
-                    [$field => ''],
+                    [$field => $empty_value],
                 ],
             ];
         }
@@ -6327,31 +6621,17 @@ final class SQLProvider implements SearchProviderInterface
      * @param string|int|null $val    Value to search
      * @param bool $not    Is a negative search ? (false by default)
      * @param string  $link   With previous criteria (default 'AND')
+     * @param bool    $match_empty_value Whether a `NULL` search also matches the empty value,
+     *                                   bound to the added placeholder, see self::getTextCriteria().
      *
      * @return string Search SQL string
      **/
-    public static function makeTextCriteria($field, $val, $not = false, $link = 'AND')
+    public static function makeTextCriteria($field, $val, $not = false, $link = 'AND', bool $match_empty_value = true)
     {
 
         $sql = $field . self::makeTextSearch($val, $not);
 
-        if (strtolower((string) ($val ?? 'null')) == "null") {
-            // FIXME
-            // `OR field = ''` condition is not supposed to be relevant, and can sometimes result in SQL performances issues/warnings/errors,
-            // when following datatype are used:
-            //  - integer
-            //  - number
-            //  - decimal
-            //  - count
-            //  - mio
-            //  - percentage
-            //  - timestamp
-            //  - datetime
-            //  - date_delay
-            //
-            // Removing this condition requires, at least, to use the `int`/`float`/`double`/`timestamp`/`date` types in DB,
-            // to ensure that the `''` value will not be stored in DB.
-
+        if ($match_empty_value && strtolower((string) ($val ?? 'null')) == "null") {
             if ($not) {
                 $sql .= " AND $field <> ?";
             } else {
@@ -6366,6 +6646,92 @@ final class SQLProvider implements SearchProviderInterface
             $sql = "($sql OR $field IS NULL)";
         }
         return " $link ($sql)";
+    }
+
+    /**
+     * Compute the range matching a partial date/time value, e.g. the whole day for `2024-07-28`.
+     *
+     * @param string $val       Partial date/time value, from `YYYY` to `YYYY-MM-DD HH:mm:ss`
+     * @param bool   $with_time Whether the compared column holds a time part
+     *
+     * @return array{0: string, 1: string}|null Lower (included) and upper (excluded) bounds,
+     *                                          or `null` if the value cannot be interpreted.
+     */
+    private static function getDateTimeRangeBoundaries(string $val, bool $with_time = true): ?array
+    {
+        $precisions = [
+            '/^\d{4}$/'                               => ['Y',           'P1Y',  false],
+            '/^\d{4}-\d{2}$/'                         => ['Y-m',         'P1M',  false],
+            '/^\d{4}-\d{2}-\d{2}$/'                   => ['Y-m-d',       'P1D',  false],
+            '/^\d{4}-\d{2}-\d{2} \d{2}$/'             => ['Y-m-d H',     'PT1H', true],
+            '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/'       => ['Y-m-d H:i',   'PT1M', true],
+            '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/' => ['Y-m-d H:i:s', 'PT1S', true],
+        ];
+
+        $val = trim($val);
+
+        foreach ($precisions as $pattern => [$format, $interval, $has_time]) {
+            if (preg_match($pattern, $val) !== 1) {
+                continue;
+            }
+
+            if ($has_time && !$with_time) {
+                // A column without time part cannot match such a value.
+                return null;
+            }
+
+            if (str_starts_with($val, '0000')) {
+                // The legacy `0000-00-00` value would be out of the computed range.
+                return null;
+            }
+
+            // `!` resets unspecified fields to their "zero" value; force UTC as the value has no time offset.
+            $lower_bound = DateTimeImmutable::createFromFormat('!' . $format, $val, new DateTimeZone('UTC'));
+            $errors      = DateTimeImmutable::getLastErrors();
+            if ($lower_bound === false || ($errors !== false && ($errors['warning_count'] + $errors['error_count']) > 0)) {
+                // Out of range value, e.g. `2024-02-30`
+                return null;
+            }
+
+            $output_format = $with_time ? 'Y-m-d H:i:s' : 'Y-m-d';
+
+            return [
+                $lower_bound->format($output_format),
+                $lower_bound->add(new DateInterval($interval))->format($output_format),
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Build a criterion matching the given date/time range.
+     *
+     * @param string                      $column     Column to compare, as `table.field`
+     * @param array{0: string, 1: string} $boundaries Lower (included) and upper (excluded) bounds
+     * @param bool                        $nott       Is a negative search?
+     *
+     * @return array<int|string, mixed>
+     */
+    private static function getDateTimeRangeCriteria(string $column, array $boundaries, bool $nott): array
+    {
+        [$lower_bound, $upper_bound] = $boundaries;
+
+        if ($nott) {
+            // `NULL` values are part of a negative search results
+            return [
+                'OR' => [
+                    [$column => ['<', $lower_bound]],
+                    [$column => ['>=', $upper_bound]],
+                    [$column => null],
+                ],
+            ];
+        }
+
+        return [
+            [$column => ['>=', $lower_bound]],
+            [$column => ['<', $upper_bound]],
+        ];
     }
 
     /**
@@ -7002,7 +7368,7 @@ final class SQLProvider implements SearchProviderInterface
                             ));
                             $currenttime = $sla->getActiveTimeBetween(
                                 $item->fields['date'],
-                                date('Y-m-d H:i:s')
+                                Session::getCurrentTime()
                             );
                             $totaltime   = $sla->getActiveTimeBetween(
                                 $item->fields['date'],
@@ -7020,14 +7386,14 @@ final class SQLProvider implements SearchProviderInterface
                             if ($calendars_id > 0 && $calendar->getFromDB($calendars_id)) { // Ticket entity have calendar
                                 $currenttime = $calendar->getActiveTimeBetween(
                                     $item->fields['date'],
-                                    date('Y-m-d H:i:s')
+                                    Session::getCurrentTime()
                                 );
                                 $totaltime   = $calendar->getActiveTimeBetween(
                                     $item->fields['date'],
                                     $data[$ID][0]['name']
                                 );
                             } else { // No calendar
-                                $currenttime = strtotime(date('Y-m-d H:i:s'))
+                                $currenttime = strtotime(Session::getCurrentTime())
                                     - strtotime($item->fields['date']);
                                 $totaltime   = strtotime($data[$ID][0]['name'])
                                     - strtotime($item->fields['date']);
@@ -7106,7 +7472,7 @@ final class SQLProvider implements SearchProviderInterface
                                     && $status != CommonITILObject::WAITING
                                     && (
                                         $solve_date > $value
-                                        || ($solve_date == null && $value < $_SESSION['glpi_currenttime'])
+                                        || ($solve_date == null && $value < Session::getCurrentTime())
                                     );
                                 break;
                             case "glpi_tickets.time_to_own":
@@ -7123,7 +7489,7 @@ final class SQLProvider implements SearchProviderInterface
                                     && $status != CommonITILObject::WAITING
                                     && (
                                         $tia_date > $value
-                                        || ($tia_date == null && $value < $_SESSION['glpi_currenttime'])
+                                        || ($tia_date == null && $value < Session::getCurrentTime())
                                     );
                         }
                         if ($is_late) {
@@ -7183,7 +7549,7 @@ final class SQLProvider implements SearchProviderInterface
                             ($ticket_status == Ticket::SOLVED)
                             || ($ticket_status == Ticket::CLOSED)
                         ) {
-                            $out .= $ola_name . ' : ' . htmlescape(Html::convDateTime($due_time)) . '</br>';
+                            $out .= htmlescape($ola_name) . ' : ' . htmlescape(Html::convDateTime($due_time)) . '</br>';
                             continue;
                         }
 
@@ -7191,7 +7557,7 @@ final class SQLProvider implements SearchProviderInterface
                         // - ola completed (end_time is set)
                         // - search option without progress bar
                         if ($ola_end_time || in_array($orig_id, [180, 185])) {
-                            $out .= $ola_name . ' : ' . htmlescape(Html::convDateTime($due_time)) . '</br>';
+                            $out .= htmlescape($ola_name) . ' : ' . htmlescape(Html::convDateTime($due_time)) . '</br>';
                             continue;
                         }
 
@@ -7291,18 +7657,27 @@ final class SQLProvider implements SearchProviderInterface
                     return \htmlescape($tmp->getDescription($data[$ID][0]['name']));
 
                 case 'glpi_changes.status':
+                    if ($data[$ID][0]['name'] === null) {
+                        return '';
+                    }
                     $status = Change::getStatus($data[$ID][0]['name']);
                     return "<span class='text-nowrap'>"
                         . Change::getStatusIcon($data[$ID][0]['name'], false) . "&nbsp;" . \htmlescape($status)
                         . "</span>";
 
                 case 'glpi_problems.status':
+                    if ($data[$ID][0]['name'] === null) {
+                        return '';
+                    }
                     $status = Problem::getStatus($data[$ID][0]['name']);
                     return "<span class='text-nowrap'>"
                         . Problem::getStatusIcon($data[$ID][0]['name'], false) . "&nbsp;" . \htmlescape($status)
                         . "</span>";
 
                 case 'glpi_tickets.status':
+                    if ($data[$ID][0]['name'] === null) {
+                        return '';
+                    }
                     $status = Ticket::getStatus($data[$ID][0]['name']);
                     return "<span class='text-nowrap'>"
                         . Ticket::getStatusIcon($data[$ID][0]['name'], false) . "&nbsp;" . \htmlescape($status)
@@ -7586,12 +7961,12 @@ final class SQLProvider implements SearchProviderInterface
                         && !empty($data[$ID][0]['name'])
                     ) {
                         $date = $data[$ID][0]['name'];
-                        $before = Entity::getUsedConfig('send_certificates_alert_before_delay', $_SESSION['glpiactive_entity']);
-                        $color = ($date < $_SESSION['glpi_currenttime']) ? '#cf9b9b' : null;
+                        $before = Entity::getUsedConfig('send_certificates_alert_before_delay', Session::getActiveEntity());
+                        $color = ($date < Session::getCurrentTime()) ? '#cf9b9b' : null;
                         if ($before) {
-                            $before = date('Y-m-d', strtotime($_SESSION['glpi_currenttime'] . "+$before days"));
+                            $before = date('Y-m-d', strtotime(Session::getCurrentTime() . "+$before days"));
                             $color = match (true) {
-                                $date < $_SESSION['glpi_currenttime'] => '#d63939',
+                                $date < Session::getCurrentTime() => '#d63939',
                                 $date < $before => '#de5d06',
                                 $date >= $before => '#a1cf66',
                                 default => null
@@ -7607,7 +7982,7 @@ final class SQLProvider implements SearchProviderInterface
                     break;
                 case "glpi_domains.date_expiration":
                     if (!empty($data[$ID][0]['name'])
-                        && ($data[$ID][0]['name'] < $_SESSION['glpi_currenttime'])
+                        && ($data[$ID][0]['name'] < Session::getCurrentTime())
                     ) {
                         return "<div class='badge_block' style='border-color: #cf9b9b'>
                         <span style='background: #cf9b9b'></span>&nbsp;" . \htmlescape(Html::convDate($data[$ID][0]['name'])) . "
@@ -7857,7 +8232,7 @@ final class SQLProvider implements SearchProviderInterface
                                 $out .= $separate;
                             }
                             $count_display++;
-                            $out .= $so['toadd'][$data[$ID][$k]['name']] ?? Dropdown::getValueWithUnit($data[$ID][$k]['name'], $unit);
+                            $out .= $so['toadd'][$data[$ID][$k]['name']] ?? Dropdown::getValueWithUnit($data[$ID][$k]['name'], $unit, $so['decimals'] ?? 0);
                         }
                     }
                     $out = "<span class='text-nowrap'>" . \htmlescape($out) . "</span>";

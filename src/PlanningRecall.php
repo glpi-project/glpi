@@ -34,8 +34,9 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
-use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 
 use function Safe\strtotime;
 
@@ -225,6 +226,7 @@ class PlanningRecall extends CommonDBChild
                     $item->getFromDB($data['items_id']);
                     if (
                         $item->getFromDB($data['items_id'])
+                        && $item->can($data['items_id'], READ)
                         && !empty($item->fields[$data['field']])
                     ) {
                         $data['when'] = date(
@@ -262,8 +264,8 @@ class PlanningRecall extends CommonDBChild
             'glpi_planningrecalls',
             [
                 'when'   => QueryFunction::dateSub(
-                    date: new QueryExpression($DB::quoteValue($begin)),
-                    interval: new QueryExpression($DB::quoteName('before_time')),
+                    date: new QueryValue($begin),
+                    interval: new QueryIdentifier('before_time'),
                     interval_unit: 'SECOND'
                 ),
             ],

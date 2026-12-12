@@ -39,8 +39,9 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\Asset\CustomFieldType\DropdownType;
 use Glpi\Asset\CustomFieldType\RawType;
 use Glpi\Asset\CustomFieldType\TypeInterface;
-use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 use Glpi\Locale\LanguageRegistry;
 use InvalidArgumentException;
 use RuntimeException;
@@ -122,8 +123,8 @@ final class CustomFieldDefinition extends CommonDBChild
 
         $DB->update('glpi_assets_assets', [
             'custom_fields' => QueryFunction::jsonRemove([
-                'custom_fields',
-                new QueryExpression($DB::quoteValue('$."' . $this->fields['id'] . '"')),
+                new QueryIdentifier('custom_fields'),
+                new QueryValue('$."' . $this->fields['id'] . '"'),
             ]),
         ], [
             'assets_assetdefinitions_id' => $this->fields['assets_assetdefinitions_id'],

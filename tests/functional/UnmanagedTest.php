@@ -128,7 +128,7 @@ Compiled Fri 26-Mar-10 09:14 by prod_rel_team</DESCRIPTION>
         $this->assertFalse($inventory->inError());
         $this->assertSame([], $inventory->getErrors());
 
-        $this->assertSame(1, count($networkEquipment->find(['NOT' => ['name' => ['LIKE', '_test_%']]])));
+        $this->assertCount(1, $networkEquipment->find(['NOT' => ['name' => ['LIKE', '_test_%']]]));
 
         //inventory computer
         $comp_xml_source = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
@@ -193,9 +193,9 @@ Compiled Fri 26-Mar-10 09:14 by prod_rel_team</DESCRIPTION>
 
         $networkports = $networkPort->find(['mac' => 'cc:f9:54:a1:03:35']);
 
-        $this->assertSame(
+        $this->assertCount(
             1,
-            count($networkports),
+            $networkports,
             "The MAC address cc:f9:54:a1:03:35 must be tied to only one port"
         );
 

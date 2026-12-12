@@ -37,6 +37,7 @@
  * @since 9.5
  */
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
 
 use function Safe\json_encode;
@@ -77,7 +78,14 @@ if (!$template->getFromDB($itilfollowuptemplates_id)) {
 // Load parent item
 $parent = new $parents_itemtype();
 if (!$parent->getFromDB($parents_id)) {
-    throw new BadRequestHttpException("Unable to load parent item: $parents_itemtype $parents_id");
+    throw new BadRequestHttpException(sprintf(
+        "Unable to load parent item: %s %d",
+        $parent::class,
+        $parents_id,
+    ));
+}
+if (!$parent->can($parents_id, READ)) {
+    throw new AccessDeniedHttpException();
 }
 
 // Render template content using twig

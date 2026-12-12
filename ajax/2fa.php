@@ -39,6 +39,11 @@ use function Safe\json_encode;
 
 if (isset($_POST['regenerate_backup_codes'])) {
     $totp = new TOTPManager();
-    $codes = $totp->regenerateBackupCodes(Session::getLoginUserID());
+    $users_id = Session::getLoginUserID();
+    if (!is_int($users_id)) {
+        // Can't happen here
+        throw new LogicException();
+    }
+    $codes = $totp->regenerateBackupCodes($users_id);
     echo json_encode($codes);
 }

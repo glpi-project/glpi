@@ -133,6 +133,12 @@ class NotificationEventMailing extends NotificationEventAbstract
         $transport = Transport::fromDsn(GLPIMailer::buildDsn(true));
 
         foreach ($data as $row) {
+            if ((bool) $row['is_body_encrypted']) {
+                $glpi_key = new GLPIKey();
+                $row['body_text'] = $glpi_key->decrypt($row['body_text']);
+                $row['body_html'] = $glpi_key->decrypt($row['body_html']);
+            }
+
             //make sure mailer is reset on each mail
             $mmail = self::$mailer ?? new GLPIMailer($transport);
             $mail = $mmail->getEmail();
@@ -288,8 +294,10 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 continue;
                             }
                             $image_path = GLPI_DOC_DIR . "/" . $doc->fields['filepath'];
-                            $mail->embedFromPath($image_path, $doc->fields['filename']);
-                            $inline_docs[$document_id] = $doc->fields['filename'];
+                            // Prefix with document ID, as several documents may share the same filename
+                            $cid = $document_id . '-' . $doc->fields['filename'];
+                            $mail->embedFromPath($image_path, $cid);
+                            $inline_docs[$document_id] = $cid;
                         } else {
                             if (
                                 $current->fields['attach_documents'] !== NotificationSetting::ATTACH_NO_DOCUMENT
@@ -302,16 +310,19 @@ class NotificationEventMailing extends NotificationEventAbstract
                     }
 
                     // manage inline images (and not added as documents in object)
+                    // The str_contains() check avoids running the regex on the
+                    // whole body when there is no inline document reference.
                     $matches = [];
                     if (
-                        preg_match_all(
+                        str_contains($current->fields['body_html'], 'document.send.php')
+                        && preg_match_all(
                             "/<img[^>]*src=(\"|')[^\"']*document\.send\.php\?docid(?:=|&#61;)([0-9]+)[^\"']*(\"|')[^<]*>/",
                             $current->fields['body_html'],
                             $matches
                         )
                     ) {
                         foreach ($matches[2] as $pos => $docID) {
-                            if (in_array($docID, $inline_docs)) {
+                            if (isset($inline_docs[$docID])) {
                                 // Already in mapping
                                 continue;
                             }
@@ -387,14 +398,15 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 }
                             }
 
-                            $mail->embedFromPath($image_path, $doc->fields['filename']);
-                            $inline_docs[$docID] = $doc->fields['filename'];
+                            $cid = $docID . '-' . $doc->fields['filename'];
+                            $mail->embedFromPath($image_path, $cid);
+                            $inline_docs[$docID] = $cid;
                         }
                     }
 
                     // replace img[src] by cid:tag in html content
                     // replace a[href] by absolute URL
-                    foreach ($inline_docs as $docID => $filename) {
+                    foreach ($inline_docs as $docID => $cid) {
                         $current->fields['body_html'] = preg_replace(
                             [
                                 '/src=["\'][^"\']*document\.send\.php\?docid(?:=|&#61;)' . $docID . '(&[^"\']+)?["\']/',
@@ -404,7 +416,7 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 // 'cid' must be identical as second arg used in `embedFromPath` method
                                 // Symfony/Mime will then replace it by an auto-generated value
                                 // see Symfony\Mime\Email::prepareParts()
-                                'src="cid:' . $filename . '" style="max-width: 100%; height: auto;"',
+                                'src="cid:' . $cid . '" style="max-width: 100%; height: auto;"',
                                 'href="' . htmlescape($CFG_GLPI['url_base'] . '/front/document.send.php?docid=' . $docID) . '$1"',
                             ],
                             $current->fields['body_html']
@@ -437,6 +449,7 @@ class NotificationEventMailing extends NotificationEventAbstract
                 }
             } catch (Throwable $e) {
                 self::handleFailedSend($current, $e->getMessage());
+                continue;
             }
 
             if (!$mmail->send()) {
@@ -456,7 +469,7 @@ class NotificationEventMailing extends NotificationEventAbstract
                 );
                 $processed[] = $current->getID();
                 $current->update(['id'        => $current->fields['id'],
-                    'sent_time' => $_SESSION['glpi_currenttime'],
+                    'sent_time' => Session::getCurrentTime(),
                 ]);
                 $current->delete(['id'        => $current->fields['id']]);
             }

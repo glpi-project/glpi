@@ -39,6 +39,7 @@ use Glpi\Event;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ValidatorSubstitute;
 
 class AdministrationControllerTest extends HLAPITestCase
 {
@@ -56,7 +57,7 @@ class AdministrationControllerTest extends HLAPITestCase
                 ->jsonContent(function ($content) {
                     $this->assertNotEmpty($content);
                     foreach ($content as $v) {
-                        $this->assertTrue(is_array($v));
+                        $this->assertIsArray($v);
                         $this->assertCount(4, array_intersect(array_keys($v), ['id', 'username', 'realname', 'firstname']));
                         // Should never have "name" field as it should be mapped to "username"
                         // Should never pass the password fields to the client
@@ -381,6 +382,83 @@ class AdministrationControllerTest extends HLAPITestCase
                 'realname'   => 'User2',
                 'middlename' => 'Middle2',
             ]);
+    }
+
+    public function testUpdateOwnPasswordRequiresCurrentPassword()
+    {
+        $tu_id = getItemByTypeName('User', TU_USER, true);
+        $this->login();
+
+        $check_password = static function (string $password) use ($tu_id): bool {
+            $user = new \User();
+            $user->getFromDB($tu_id);
+            return \Auth::checkPassword($password, $user->fields['password']);
+        };
+
+        // Missing current password: refused
+        $request = new Request('PATCH', '/Administration/User/' . $tu_id);
+        $request->setParameter('password', 'a new password');
+        $request->setParameter('password2', 'a new password');
+        $this->api->call($request, function ($call) {
+            /** @var \HLAPICallAsserter $call */
+            $call->response
+                ->isNotOK()
+                ->jsonContent(function ($content) {
+                    $this->assertStringContainsString('You must input your current password.', json_encode($content));
+                });
+        });
+        $this->assertTrue($check_password(TU_PASS));
+
+        // Invalid current password: refused
+        $request = new Request('PATCH', '/Administration/User/' . $tu_id);
+        $request->setParameter('current_password', 'not the current password');
+        $request->setParameter('password', 'a new password');
+        $request->setParameter('password2', 'a new password');
+        $this->api->call($request, function ($call) {
+            /** @var \HLAPICallAsserter $call */
+            $call->response
+                ->isNotOK()
+                ->jsonContent(function ($content) {
+                    $this->assertStringContainsString('The current password does not match.', json_encode($content));
+                });
+        });
+        $this->assertTrue($check_password(TU_PASS));
+
+        // Valid current password: accepted
+        $request = new Request('PATCH', '/Administration/User/' . $tu_id);
+        $request->setParameter('current_password', TU_PASS);
+        $request->setParameter('password', 'a new password');
+        $request->setParameter('password2', 'a new password');
+        $this->api->call($request, function ($call) {
+            /** @var \HLAPICallAsserter $call */
+            $call->response->isOK();
+        });
+        $this->assertTrue($check_password('a new password'));
+    }
+
+    public function testUpdateOtherUserPasswordWithoutCurrentPassword()
+    {
+        // An administrator must still be able to update the password of
+        // another user without having to supply any current password.
+        $this->loginWeb();
+        $other_user = $this->createItem('User', [
+            'name'      => 'testuser_password_update',
+            'password'  => 'initial password',
+            'password2' => 'initial password',
+        ], ['password', 'password2']);
+
+        $this->login();
+        $request = new Request('PATCH', '/Administration/User/' . $other_user->getID());
+        $request->setParameter('password', 'a new password');
+        $request->setParameter('password2', 'a new password');
+        $this->api->call($request, function ($call) {
+            /** @var \HLAPICallAsserter $call */
+            $call->response->isOK();
+        });
+
+        $user = new \User();
+        $user->getFromDB($other_user->getID());
+        $this->assertTrue(\Auth::checkPassword('a new password', $user->fields['password']));
     }
 
     public function testCreateUpdateDeleteGroup()
@@ -755,5 +833,109 @@ class AdministrationControllerTest extends HLAPITestCase
             create_params: $create_params,
             extra_options: ['skip_update_test' => $itemtype === 'ApprovalSubstitute']
         );
+    }
+
+    public function testCannotViewLastSyncWithoutPermission(): void
+    {
+        // Technician profile can read users but doesn't have Read auth permission
+        $this->login('tech', 'tech');
+
+        $this->graphql->call('query { User { id username date_sync } }', function ($call) {
+            $call->response
+                ->isPartialError()
+                ->hasFieldAccessDenied('User.date_sync');
+        });
+        $this->api->call(new Request('GET', '/Administration/User/' . getItemByTypeName('User', 'tech', true)), function ($call) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) {
+                    $this->assertArrayHasKey('id', $content);
+                    $this->assertArrayHasKey('username', $content);
+                    $this->assertArrayNotHasKey('date_sync', $content);
+                });
+        });
+    }
+
+    public function testCannotViewGroupMFAWithoutPermission(): void
+    {
+        // Technician profile can read groups but doesn't have Read auth permission
+        $this->login('tech', 'tech');
+
+        $this->graphql->call('query { Group { mfa_enforced } }', function ($call) {
+            $call->response
+                ->isPartialError()
+                ->hasFieldAccessDenied('Group.mfa_enforced');
+        });
+
+        $this->api->call(new Request('GET', '/Administration/Group/' . getItemByTypeName('Group', '_test_group_1', true)), function ($call) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) {
+                    $this->assertArrayHasKey('id', $content);
+                    $this->assertArrayHasKey('name', $content);
+                    $this->assertArrayNotHasKey('mfa_enforced', $content);
+                });
+        });
+    }
+
+    public function testCannotViewEntityNotificationFieldsWithoutPermission(): void
+    {
+        $to_check = [
+            'admin_email', 'admin_email_name', 'from_email', 'from_email_name', 'noreply_email', 'noreply_email_name',
+            'replyto_email', 'replyto_email_name', 'notification_subject_tag', 'mailing_signature',
+        ];
+        // Tech has permission to read entities but is missing the READ permission for notifications, so they shouldn't see notification fields on entities
+        $this->login('tech', 'tech');
+
+        $this->graphql->call('query { Entity { id name ' . implode(' ', $to_check) . ' } }', function ($call) use ($to_check) {
+            $call->response
+                ->isPartialError();
+            foreach ($to_check as $field) {
+                $call->response->hasFieldAccessDenied('Entity.' . $field);
+            }
+        });
+
+        $this->api->call(new Request('GET', '/Administration/Entity/' . getItemByTypeName('Entity', '_test_root_entity', true)), function ($call) use ($to_check) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) use ($to_check) {
+                    $this->assertArrayHasKey('id', $content);
+                    $this->assertArrayHasKey('name', $content);
+                    foreach ($to_check as $field) {
+                        $this->assertArrayNotHasKey($field, $content);
+                    }
+                });
+        });
+    }
+
+    public function testCanSeeOnlyOwnApprovalSubstitute(): void
+    {
+        $postonly_users_id = getItemByTypeName('User', 'post-only', true);
+        $tech_users_id = getItemByTypeName('User', 'tech', true);
+        $this->createItem(ValidatorSubstitute::class, [
+            'users_id' => $postonly_users_id,
+            'users_id_substitute' => $tech_users_id,
+        ]);
+        $this->createItem(ValidatorSubstitute::class, [
+            'users_id' => $tech_users_id,
+            'users_id_substitute' => $postonly_users_id,
+        ]);
+        $this->login('post-only', 'postonly');
+        $this->graphql->call('query { ApprovalSubstitute { id substitute { id } } }', function ($call) use ($tech_users_id) {
+            $call->response
+                ->data('ApprovalSubstitute', function ($data) use ($tech_users_id) {
+                    $this->assertCount(1, $data);
+                    $this->assertEquals($tech_users_id, $data[0]['substitute']['id']);
+                });
+        });
+
+        $this->login('tech', 'tech');
+        $this->graphql->call('query { ApprovalSubstitute { substitute { id } } }', function ($call) use ($postonly_users_id) {
+            $call->response
+                ->data('ApprovalSubstitute', function ($data) use ($postonly_users_id) {
+                    $this->assertCount(1, $data);
+                    $this->assertEquals($postonly_users_id, $data[0]['substitute']['id']);
+                });
+        });
     }
 }

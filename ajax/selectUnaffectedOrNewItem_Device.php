@@ -38,8 +38,9 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
-use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 use Glpi\Exception\Http\BadRequestHttpException;
 
 global $DB;
@@ -68,8 +69,8 @@ if (
     if (count($specificities)) {
         $keys = array_keys($specificities);
         $name_field = QueryFunction::concat_ws(
-            separator: new QueryExpression($DB::quoteValue(' - ')),
-            params: array_map(static fn($k) => QueryFunction::ifnull($k, new QueryExpression($DB::quoteValue(''))), $keys),
+            separator: new QueryValue(' - '),
+            params: array_map(static fn($k) => QueryFunction::ifnull(new QueryIdentifier($k), new QueryValue('')), $keys),
             alias: 'name'
         );
         $label_pattern = implode(' - ', array_map(

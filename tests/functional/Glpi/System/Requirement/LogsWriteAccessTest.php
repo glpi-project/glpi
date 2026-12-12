@@ -59,7 +59,7 @@ class LogsWriteAccessTest extends GLPITestCase
         $dir = vfsStream::url('root/logs');
         $instance = new LogsWriteAccess($dir);
         $this->assertTrue($instance->isValidated());
-        $this->assertTrue(is_dir($dir));
+        $this->assertDirectoryExists($dir);
     }
 
     public function testCheckOnNonCreatableDir()

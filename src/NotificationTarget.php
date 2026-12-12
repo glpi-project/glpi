@@ -164,7 +164,7 @@ class NotificationTarget extends CommonDBChild
     public function __construct($entity = null, $event = '', $object = null, $options = [])
     {
         if ($entity === null) {
-            $this->entity = ($_SESSION['glpiactive_entity'] ?? 0);
+            $this->entity = (Session::getActiveEntity());
         } else {
             $this->entity = $entity;
         }
@@ -568,6 +568,13 @@ class NotificationTarget extends CommonDBChild
                 'notifications_id' => $input['notifications_id'],
             ]
         );
+        // An empty multiple dropdown is submitted as an empty string
+        foreach (['_targets', '_exclusions'] as $field) {
+            if (isset($input[$field]) && !is_array($input[$field])) {
+                $input[$field] = [];
+            }
+        }
+
         $actives = [];
         if (count($targets)) {
             foreach ($targets as $data) {
@@ -670,9 +677,9 @@ class NotificationTarget extends CommonDBChild
                 || ($user->isDeleted())
                 || (!$user->isActive())
                 || (!is_null($user->fields['begin_date'])
-                  && ($user->fields['begin_date'] > $_SESSION["glpi_currenttime"]))
+                  && ($user->fields['begin_date'] > Session::getCurrentTime()))
                 || (!is_null($user->fields['end_date'])
-                  && ($user->fields['end_date'] < $_SESSION["glpi_currenttime"]))
+                  && ($user->fields['end_date'] < Session::getCurrentTime()))
             ) {
                 // unknown, deleted or disabled user
                 return;
@@ -873,7 +880,14 @@ class NotificationTarget extends CommonDBChild
                     continue;
                 }
 
-                if ($target->fields['groups_id'] > 0) {
+                if (!array_key_exists('groups_id', $target->fields)) {
+                    continue;
+                }
+                if (is_array($target->fields['groups_id'])) {
+                    foreach (array_filter($target->fields['groups_id'], static fn($g) => $g > 0) as $group_id) {
+                        $this->addForGroup(0, $group_id);
+                    }
+                } elseif ($target->fields['groups_id'] > 0) {
                     $this->addForGroup(0, $target->fields['groups_id']);
                 }
             }
@@ -895,7 +909,14 @@ class NotificationTarget extends CommonDBChild
                     continue;
                 }
 
-                if ($target->fields['groups_id'] > 0) {
+                if (!array_key_exists('groups_id', $target->fields)) {
+                    continue;
+                }
+                if (is_array($target->fields['groups_id'])) {
+                    foreach (array_filter($target->fields['groups_id'], static fn($g) => $g > 0) as $group_id) {
+                        $this->addForGroup(1, $group_id);
+                    }
+                } elseif ($target->fields['groups_id'] > 0) {
                     $this->addForGroup(1, $target->fields['groups_id']);
                 }
             }
@@ -917,7 +938,14 @@ class NotificationTarget extends CommonDBChild
                     continue;
                 }
 
-                if ($target->fields['groups_id'] > 0) {
+                if (!array_key_exists('groups_id', $target->fields)) {
+                    continue;
+                }
+                if (is_array($target->fields['groups_id'])) {
+                    foreach (array_filter($target->fields['groups_id'], static fn($g) => $g > 0) as $group_id) {
+                        $this->addForGroup(2, $group_id);
+                    }
+                } elseif ($target->fields['groups_id'] > 0) {
                     $this->addForGroup(2, $target->fields['groups_id']);
                 }
             }
@@ -959,7 +987,7 @@ class NotificationTarget extends CommonDBChild
         global $DB;
 
         // members/managers of the group allowed on object entity
-        // filter group with 'is_assign' (attribute can be unset after notification)
+        // filter group with 'is_notify'
         $criteria = $this->getDistinctUserCriteria() + $this->getProfileJoinCriteria();
         $criteria['FROM'] = Group_User::getTable();
         $criteria['INNER JOIN'] = array_merge(
@@ -1295,11 +1323,18 @@ class NotificationTarget extends CommonDBChild
     {
         if ($this->target_object !== []) {
             foreach ($this->target_object as $val) {
-                if (!$this->obj instanceof CommonDBTM) {
+                if (!$val instanceof CommonDBTM) {
                     continue;
                 }
 
-                if (isset($val->fields['groups_id_tech']) && $val->fields['groups_id_tech'] > 0) {
+                if (!array_key_exists('groups_id_tech', $val->fields)) {
+                    continue;
+                }
+                if (is_array($val->fields['groups_id_tech'])) {
+                    foreach (array_filter($val->fields['groups_id_tech'], static fn($g) => $g > 0) as $group_id) {
+                        $this->addForGroup(0, $group_id);
+                    }
+                } elseif ($val->fields['groups_id_tech'] > 0) {
                     $this->addForGroup(0, $val->fields['groups_id_tech']);
                 }
             }
@@ -1484,6 +1519,18 @@ class NotificationTarget extends CommonDBChild
      * @return void
      **/
     public function addDataForTemplate($event, $options = []) {}
+
+    /**
+     * Name of the option that contains the items grouped in a single notification,
+     * indexed by their ID (e.g. alerts raised by an automatic action).
+     * The notification filter is then applied to each of these items.
+     *
+     * @return string|null
+     */
+    public function getGroupedItemsOptionName(): ?string
+    {
+        return null;
+    }
 
     /**
      * @return array

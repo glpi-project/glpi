@@ -84,7 +84,11 @@ class Profile_User extends CommonDBRelation
              && Profile::currentUserHaveMoreRightThan([$this->fields['profiles_id']
                                                                => $this->fields['profiles_id'],
              ])
-             && Session::haveAccessToEntity($this->fields['entities_id']);
+             && Session::haveAccessToEntity($this->fields['entities_id'])
+             && (
+                 empty($this->fields['is_recursive'])
+                 || Session::haveRecursiveAccessToEntity($this->fields['entities_id'])
+             );
     }
 
     public function canPurgeItem(): bool
@@ -94,7 +98,8 @@ class Profile_User extends CommonDBRelation
             return false;
         }
 
-        return true;
+        return Profile::currentUserHaveMoreRightThan([$this->fields['profiles_id']])
+            && Session::haveAccessToEntity($this->fields['entities_id']);
     }
 
     public function prepareInputForAdd($input)
@@ -113,6 +118,38 @@ class Profile_User extends CommonDBRelation
         }
 
         return parent::prepareInputForAdd($input);
+    }
+
+    public function prepareInputForUpdate($input)
+    {
+        if (!is_array($input)) {
+            return false;
+        }
+
+        // A scope change grants a new authorization: check it as a creation.
+        // No purge check, the authorization is not removed.
+        $scope_changed = false;
+        foreach (['entities_id', 'is_recursive'] as $field) {
+            if (array_key_exists($field, $input) && $input[$field] != $this->fields[$field]) {
+                $scope_changed = true;
+                break;
+            }
+        }
+        if ($scope_changed) {
+            $new_input = array_merge($this->fields, $input);
+            unset($new_input['id']);
+            $new_item = new self();
+            if (!$new_item->can(-1, CREATE, $new_input)) {
+                Session::addMessageAfterRedirect(
+                    __s("You don't have permission to perform this action."),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
+        }
+
+        return parent::prepareInputForUpdate($input);
     }
 
     /**
@@ -1133,7 +1170,7 @@ TWIG, $avatar_params) . $username;
             && ($peer_number == 2)
         ) {
             echo "<br><br>" . htmlescape(sprintf(__('%1$s: %2$s'), Entity::getTypeName(1), ''));
-            Entity::dropdown(['entity' => $_SESSION['glpiactiveentities']]);
+            Entity::dropdown(['entity' => Session::getActiveEntities()]);
             echo "<br><br>" . htmlescape(sprintf(__('%1$s: %2$s'), __('Recursive'), ''));
             Html::showCheckbox(['name' => 'is_recursive']);
         }

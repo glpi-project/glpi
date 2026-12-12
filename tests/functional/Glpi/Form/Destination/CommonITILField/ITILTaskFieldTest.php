@@ -115,14 +115,14 @@ final class ITILTaskFieldTest extends DbTestCase
         $ticket = current($created_items);
 
         // Check TicketTask
-        $this->assertEquals(
+        $this->assertCount(
             countElementsInTable(
                 TicketTask::getTable(),
                 [
                     'tickets_id' => $ticket->getID(),
                 ]
             ),
-            count($expected_itiltasks)
+            $expected_itiltasks
         );
 
         $tickettask  = new TicketTask();

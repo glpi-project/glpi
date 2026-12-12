@@ -99,7 +99,7 @@ abstract class CommonITILSatisfactionTest extends DbTestCase
     public function testGetIndexName()
     {
         $index_name = $this->getTestedClass()::getIndexName();
-        $this->assertTrue(is_string($index_name));
+        $this->assertIsString($index_name);
         $this->assertNotEmpty($index_name);
     }
 

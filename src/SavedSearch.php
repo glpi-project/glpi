@@ -78,6 +78,27 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         return ['tools', self::class];
     }
 
+    /**
+     * `is_private` no longer grants any right in `CommonDBTM::can()`, but a user must keep full
+     * access to their own private searches, whatever their `bookmark_public` right.
+     */
+    public function can($ID, int $right, ?array &$input = null, null &$reauth_needed = null): bool
+    {
+        if (parent::can($ID, $right, $input, $reauth_needed)) {
+            return true;
+        }
+
+        $loaded = static::isNewID($ID) || (!$this->isNewItem() && $this->fields['id'] == $ID);
+        $users_id = Session::getLoginUserID();
+
+        return !$reauth_needed
+            && in_array($right, [READ, UPDATE, DELETE, PURGE, CREATE], true)
+            && $loaded
+            && (bool) ($this->fields['is_private'] ?? false)
+            && $users_id !== false
+            && (int) ($this->fields['users_id'] ?? 0) === (int) $users_id;
+    }
+
     public function canUpdateItem(): bool
     {
         return Session::haveRight(self::$rightname, UPDATE)
@@ -125,8 +146,8 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
                 break;
 
             case 'change_entity':
-                Entity::dropdown(['entity' => $_SESSION['glpiactiveentities'],
-                    'value'  => $_SESSION['glpiactive_entity'],
+                Entity::dropdown(['entity' => Session::getActiveEntities(),
+                    'value'  => Session::getActiveEntity(),
                     'name'   => 'entities_id',
                 ]);
                 echo '<br/>';
@@ -278,6 +299,15 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         return true;
     }
 
+    public static function getMenuContent()
+    {
+        // canView() is always true, so the menu entry must rely on the profile right.
+        if (!Session::haveRight(self::$rightname, READ)) {
+            return [];
+        }
+        return parent::getMenuContent();
+    }
+
     public function canViewItem(): bool
     {
         if ($this->fields['is_private'] == 1) {
@@ -357,7 +387,7 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
             'massiveaction' => false,
             'joinparams'    => [
                 'jointype'  => 'child',
-                'condition' => ['NEWTABLE.users_id' => Session::getLoginUserID()],
+                'condition' => ['NEWTABLE.users_id' => (int) Session::getLoginUserID()],
             ],
             'datatype'      => 'specific',
             'searchtype'    => [
@@ -475,16 +505,22 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
 
     public function showForm($ID, array $options = [])
     {
-        if ($this->fields === [] && $ID > 0) {
+        if ($ID > 0) {
             $this->getFromDB($ID);
         }
         // If this form is used to edit a saved search from the search screen
         $is_ajax = $options['ajax'] ?? false;
-        if ($is_ajax && $this->getID() > 0) {
-            // Allow an extra option to save as a new search instead of editing the current one
-            $options['addbuttons'] = ["add" => __("Save as a new search")];
-            // Do not allow delete from this modal
-            $options['candel'] = false;
+        if ($is_ajax) {
+            if ($this->isNewItem()) {
+                // FIXME: Cannot rely on `canCreate()` for simplified interface,
+                // the `canCreate()` method should probably fixed to handle this.
+                $options['canedit'] = $this->canCreateItem();
+            } else {
+                // Allow an extra option to save as a new search instead of editing the current one
+                $options['addbuttons'] = ["add" => __("Save as a new search")];
+                // Do not allow delete from this modal
+                $options['candel'] = false;
+            }
         }
 
         TemplateRenderer::getInstance()->display('pages/tools/savedsearch/form.html.twig', [
@@ -1171,9 +1207,11 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         $notif->getFromDBByCrit(['event' => 'alert_' . $this->getID()]);
 
         if ($notif->isNewItem()) {
-            $notif->check(-1, CREATE);
+            $notif->checkGlobal(CREATE);
             $notif->add(['name'            => SavedSearch::getTypeName(1) . ' ' . $this->getName(),
-                'entities_id'     => $_SESSION["glpidefault_entity"],
+                // Fall back to the saved search entity when there is no default
+                // entity, so the insertion does not fail on the NOT NULL column.
+                'entities_id'     => $_SESSION["glpidefault_entity"] ?? $this->fields['entities_id'],
                 'itemtype'        => SavedSearch_Alert::class,
                 'event'           => 'alert_' . $this->getID(),
                 'is_active'       => 0,

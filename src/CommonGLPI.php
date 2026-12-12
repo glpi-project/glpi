@@ -234,6 +234,7 @@ class CommonGLPI implements CommonGLPIInterface
      * @param ?array<string,mixed> $input         array of input data (used for adding item)
      * @param null                 $reauth_needed param is used as a return value (modified by reference) to know if reauth is needed
      *
+     * @param-out ($input is null ? null : array<string, mixed>) $input
      * @param-out bool $reauth_needed On true, it tells that soly a reauth is needed to perform action. On false, ignore it.
      *
      */
@@ -444,7 +445,7 @@ class CommonGLPI implements CommonGLPIInterface
         switch ($itemtype) {
             default:
                 if (
-                    !is_integer($itemtype)
+                    !is_int($itemtype)
                     && ($obj = getItemForItemtype($itemtype))
                 ) {
                     $titles = $obj->getTabNameForItem($this, $withtemplate);
@@ -533,10 +534,10 @@ class CommonGLPI implements CommonGLPIInterface
                     && $item->canCreate()
                 ) {
                     if ($item->maybeTemplate()) {
-                        $menu['links']['add'] = '/front/setup.templates.php?' . 'itemtype=' . $type
+                        $menu['links']['add'] = '/front/setup.templates.php?' . 'itemtype=' . rawurlencode($type)
                                           . '&add=1';
                         if (!in_array('template', $forbidden)) {
-                            $menu['links']['template'] = '/front/setup.templates.php?' . 'itemtype=' . $type
+                            $menu['links']['template'] = '/front/setup.templates.php?' . 'itemtype=' . rawurlencode($type)
                                                 . '&add=0';
                         }
                     } else {
@@ -886,7 +887,7 @@ class CommonGLPI implements CommonGLPIInterface
         global $CFG_GLPI;
 
         if (!empty($_GET['withtemplate'])) {
-            return $CFG_GLPI["root_doc"] . "/front/setup.templates.php?add=0&itemtype=" . static::class;
+            return $CFG_GLPI["root_doc"] . "/front/setup.templates.php?add=0&itemtype=" . rawurlencode(static::class);
         }
 
         if (
@@ -1487,14 +1488,14 @@ class CommonGLPI implements CommonGLPIInterface
             $kbitem = new KnowbaseItem();
             $kbitem->getFromDB(reset($found_kbitem)['id']);
             $ret .= "<div class='faqadd_block'>";
-            $ret .= "<label for='display_faq_chkbox$rand'>";
-            $ret .= "<i class='ti ti-zoom-question cursor-pointer'></i>";
+            $ret .= "<label for='display_faq_chkbox$rand' title='" . htmlescape(KnowbaseItem::getTypeName(1)) . "'>";
+            $ret .= "<i class='ti ti-zoom-question cursor-pointer' aria-hidden='true'></i>";
             $ret .= "</label>";
             $ret .= "<input type='checkbox' class='display_faq_chkbox' id='display_faq_chkbox$rand'>";
             $ret .= "<div class='faqadd_entries' style='position:relative;'>";
             if (count($found_kbitem) == 1) {
                 $ret .= "<div class='faqadd_block_content' id='faqadd_block_content$rand'>";
-                $ret .= $kbitem->showFull(['display' => false]);
+                $ret .= $kbitem->showFull(['display' => false, 'embedded' => true]);
                 $ret .= "</div>"; // .faqadd_block_content
             } else {
                 $ret .= Html::scriptBlock("
@@ -1520,7 +1521,7 @@ class CommonGLPI implements CommonGLPIInterface
                     'on_change' => "getKnowbaseItemAnswer$rand()",
                 ]);
                 $ret .= "<div class='faqadd_block_content' id='faqadd_block_content$rand'>";
-                $ret .= $kbitem->showFull(['display' => false]);
+                $ret .= $kbitem->showFull(['display' => false, 'embedded' => true]);
                 $ret .= "</div>"; // .faqadd_block_content
             }
             $ret .= "</div>"; // .faqadd_entries

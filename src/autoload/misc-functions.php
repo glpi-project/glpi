@@ -70,7 +70,7 @@ function isAPI()
  *
  * @param string $classname Class name to analyze
  *
- * @return bool|array False or an array containing plugin name and class name
+ * @return false|array False or an array containing plugin name and class name
  */
 function isPluginItemType($classname)
 {

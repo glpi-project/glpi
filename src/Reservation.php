@@ -33,6 +33,7 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Application\View\ScriptType;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Event;
 use Glpi\RichText\RichText;
@@ -192,16 +193,25 @@ class Reservation extends CommonDBChild
                 false,
                 ERROR
             );
+            return;
         }
 
         $dates_to_add = [];
         $dates_to_add[$input['resa']["begin"]] = $input['resa']["end"];
         if (!empty($input['periodicity']['type'])) {
-            $dates_to_add += self::computePeriodicities(
+            $periodicities = self::computePeriodicities(
                 $input['resa']["begin"],
                 $input['resa']["end"],
                 $input['periodicity']
             );
+            if ($periodicities === [] && !empty($input['periodicity']['end'])) {
+                Session::addMessageAfterRedirect(
+                    __s('No repetition matches the repetition settings'),
+                    false,
+                    WARNING
+                );
+            }
+            $dates_to_add += $periodicities;
         }
         ksort($dates_to_add);
 
@@ -339,7 +349,7 @@ class Reservation extends CommonDBChild
 
         // When modify a reservation do not itself take into account
         $where = [];
-        if (isset($this->fields["id"])) {
+        if ((int) ($this->fields['id'] ?? 0) > 0) {
             $where['id'] = ['<>', $this->fields['id']];
         }
 
@@ -581,18 +591,16 @@ class Reservation extends CommonDBChild
         }
 
         $can_reserve_js = $can_reserve ? "true" : "false";
-        $now = jsescape($_SESSION["glpi_currenttime"]);
+        $now = jsescape(Session::getCurrentTime());
         $default_date = jsescape($default_date);
-        echo <<<HTML
-            <script type="module">
-                window.Vue.createApp(window.Vue.components['Reservations/ReservationScheduler'].component, {
-                    id: $ID,
-                    can_reserve: $can_reserve_js,
-                    now: '$now',
-                    default_date: '$default_date',
-                }).mount('#reservations_planning_$rand');
-            </script>
-HTML;
+        echo Html::scriptBlock(<<<JAVASCRIPT
+            window.Vue.createApp(window.Vue.components['Reservations/ReservationScheduler'].component, {
+                id: $ID,
+                can_reserve: $can_reserve_js,
+                now: '$now',
+                default_date: '$default_date',
+            }).mount('#reservations_planning_$rand');
+        JAVASCRIPT, ScriptType::Module);
     }
 
     public static function getEvents(array $params): array
@@ -752,7 +760,7 @@ HTML;
     public static function updateEvent(array $event): bool
     {
         $reservation = new static();
-        if (!$reservation->getFromDB((int) $event['id'])) {
+        if (!$reservation->getFromDB((int) $event['id']) || !$reservation->can((int) $event['id'], UPDATE)) {
             return false;
         }
 
@@ -868,6 +876,27 @@ HTML;
             'canedit'           => $canedit,
         ]);
         return true;
+    }
+
+    /**
+     * Default repetition end date, late enough for computePeriodicities() to return at least one occurrence.
+     *
+     * @param string $begin Planning start
+     * @param string $type  Periodicity type (day, week or month)
+     *
+     * @return string Y-m-d date, empty for an unknown type
+     */
+    public static function getDefaultPeriodicityEnd(string $begin, string $type): string
+    {
+        $modifier = match ($type) {
+            'day'   => '+1 day',
+            'week'  => '+1 week',
+            // Subtype is unknown here; "same day of week" can land up to 7 days after +1 month
+            'month' => '+1 month +1 week',
+            default => null,
+        };
+
+        return $modifier !== null ? date('Y-m-d', strtotime($begin . ' ' . $modifier)) : '';
     }
 
     /**
@@ -1018,7 +1047,8 @@ HTML;
         $ID     = $ri->getID();
 
         echo "<br>";
-        echo "<h1>" . __s('Reservations for this item') . "</h1>";
+        // Level 2: the page already carries the item h1. The h1 class keeps the rendering unchanged.
+        echo "<h2 class='h1'>" . __s('Reservations for this item') . "</h2>";
         echo "<div id='reservations_planning_$rand' class='reservations-planning tabbed'></div>";
 
         $default_date = date('Y-m-d');
@@ -1035,18 +1065,16 @@ HTML;
             Session::haveRight(Reservation::$rightname, ReservationItem::RESERVEANITEM)
             && count(self::getReservableItemtypes()) > 0
         ) ? "true" : "false";
-        $now = jsescape($_SESSION["glpi_currenttime"]);
-        echo <<<HTML
-            <script type="module">
-                window.Vue.createApp(window.Vue.components['Reservations/ReservationScheduler'].component, {
-                    id: $ID,
-                    can_reserve: $can_reserve_js,
-                    now: '$now',
-                    default_date: '$default_date',
-                    current_view: 'listFull',
-                }).mount('#reservations_planning_$rand');
-            </script>
-HTML;
+        $now = jsescape(Session::getCurrentTime());
+        echo Html::scriptBlock(<<<JAVASCRIPT
+            window.Vue.createApp(window.Vue.components['Reservations/ReservationScheduler'].component, {
+                id: $ID,
+                can_reserve: $can_reserve_js,
+                now: '$now',
+                default_date: '$default_date',
+                current_view: 'listFull',
+            }).mount('#reservations_planning_$rand');
+        JAVASCRIPT, ScriptType::Module);
         echo "</div>";
     }
 
@@ -1059,7 +1087,7 @@ HTML;
     {
         global $DB;
 
-        $now = $_SESSION["glpi_currenttime"];
+        $now = Session::getCurrentTime();
 
         $common_criteria = [
             'SELECT'    => [
@@ -1335,11 +1363,17 @@ HTML;
                         // Treat as OK
                         $ma->itemDone($item::class, $id, MassiveAction::ACTION_OK);
                     } else {
-                        $result = $reservation_item->add([
+                        $input = [
                             'itemtype' => $item::class,
                             'items_id' => $id,
                             'is_active' => 1,
-                        ]);
+                        ];
+                        if (!$reservation_item->can(-1, CREATE, $input)) {
+                            $ma->itemDone($item::class, $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
+                        $result = $reservation_item->add($input);
                         $ma->itemDone($item::class, $id, $result ? MassiveAction::ACTION_OK : MassiveAction::ACTION_KO);
                     }
                 }
@@ -1347,6 +1381,11 @@ HTML;
             case 'disable':
                 foreach ($ids as $id) {
                     if ($reservation_item->getFromDBbyItem($item::class, $id)) {
+                        if (!$reservation_item->can($reservation_item->getID(), DELETE)) {
+                            $ma->itemDone($item::class, $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
                         $result = $reservation_item->delete(['id' => $reservation_item->getID()]);
                         $ma->itemDone($item::class, $id, $result ? MassiveAction::ACTION_OK : MassiveAction::ACTION_KO);
                     } else {
@@ -1357,6 +1396,11 @@ HTML;
             case 'available':
                 foreach ($ids as $id) {
                     if ($reservation_item->getFromDBbyItem($item::class, $id)) {
+                        if (!$reservation_item->can($reservation_item->getID(), UPDATE)) {
+                            $ma->itemDone($item::class, $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
                         $result = $reservation_item->update([
                             'id' => $reservation_item->getID(),
                             'is_active' => 1,
@@ -1370,6 +1414,11 @@ HTML;
             case 'unavailable':
                 foreach ($ids as $id) {
                     if ($reservation_item->getFromDBbyItem($item::class, $id)) {
+                        if (!$reservation_item->can($reservation_item->getID(), UPDATE)) {
+                            $ma->itemDone($item::class, $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
                         $result = $reservation_item->update([
                             'id' => $reservation_item->getID(),
                             'is_active' => 0,

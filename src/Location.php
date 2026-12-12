@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 use Glpi\Features\Clonable;
 use Glpi\Socket;
 
@@ -487,6 +488,11 @@ class Location extends CommonTreeDropdown
         $itemtypes = (!isset($filters['type']) || in_array('', $filters['type'], true)) ? array_keys($location_types) : $filters['type'];
         foreach ($itemtypes as $itemtype) {
             $item = getItemForItemtype($itemtype);
+
+            if (!($item instanceof CommonDBTM)) {
+                continue;
+            }
+
             if (!$item->maybeLocated()) {
                 continue;
             }
@@ -494,7 +500,7 @@ class Location extends CommonTreeDropdown
             $itemtype_criteria = [
                 'SELECT' => [
                     "$table.id",
-                    new QueryExpression($DB::quoteValue($itemtype), 'type'),
+                    new QueryExpression(new QueryValue($itemtype), 'type'),
                 ],
                 'FROM'   => $table,
                 'WHERE'  => [
@@ -506,7 +512,7 @@ class Location extends CommonTreeDropdown
             }
 
             if ($item->isEntityAssign()) {
-                $itemtype_criteria['WHERE'] + getEntitiesRestrictCriteria($table, 'entities_id');
+                $itemtype_criteria['WHERE'] += getEntitiesRestrictCriteria($table, 'entities_id', '', $item->mayBeRecursive());
             }
 
             $queries[] = $itemtype_criteria;
@@ -529,19 +535,26 @@ class Location extends CommonTreeDropdown
         $entity_name_cache = [];
         foreach ($iterator as $data) {
             $item = getItemForItemtype($data['type']);
-            $item->getFromDB($data['id']);
+
+            if (!($item instanceof CommonDBTM)) {
+                continue;
+            }
+
+            $can_read = $item->can($data['id'], READ);
+
             if (!isset($entity_name_cache[$item->getEntityID()])) {
                 $entity_name_cache[$item->getEntityID()] = Dropdown::getDropdownName(
                     "glpi_entities",
                     $item->getEntityID()
                 );
             }
+
             $entries[] = [
                 'type'         => $item::getTypeName(1),
                 'entity'       => $entity_name_cache[$item->getEntityID()],
                 'name'         => $item->getLink(),
-                'serial'       => $item->fields["serial"] ?? "-",
-                'otherserial' => $item->fields["otherserial"] ?? "-",
+                'serial'       => $can_read ? ($item->fields["serial"] ?? "-") : '',
+                'otherserial'  => $can_read ? ($item->fields["otherserial"] ?? "-") : '',
             ];
         }
 

@@ -35,16 +35,21 @@
 
 namespace Glpi\Dashboard;
 
+use CommonDBTM;
 use Config;
 use Dropdown;
+use Entity;
 use Glpi\Application\Environment;
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Dashboard\Filters\TicketStatusFilter;
 use Glpi\Debug\Profiler;
 use Glpi\Error\ErrorHandler;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Plugin\Hooks;
 use Html;
 use Item_Devices;
+use Location;
+use Manufacturer;
 use Plugin;
 use Profile;
 use Ramsey\Uuid\Uuid;
@@ -52,14 +57,30 @@ use ReflectionClass;
 use Reminder;
 use Session;
 use ShareDashboardDropdown;
+use State;
 use Telemetry;
 use Throwable;
 use Ticket;
 use Toolbox;
 
+use function Safe\ini_get;
+use function Safe\json_decode;
 use function Safe\json_encode;
 use function Safe\preg_replace;
 
+/**
+ * @phpstan-import-type ItemtypeRights from CommonDBTM
+ * @phpstan-import-type DashboardFields from Dashboard
+ * @phpstan-import-type DashboardItemFieldsDecoded from Item
+ * @phpstan-type DashboardGridParams array{
+ *     dashboard?: string,
+ *     entities_id?: int,
+ *     is_recursive?: int,
+ *     profiles_id?: int,
+ *     users_id?: int,
+ *     token?: string,
+ * }
+ */
 class Grid
 {
     protected int $cell_margin     = 3;
@@ -67,10 +88,17 @@ class Grid
     protected int $grid_rows       = 24;
     protected string $current         = "";
     protected Dashboard $dashboard;
+    /** @var string[] */
     protected array $items           = [];
     protected string $context            = '';
+    /** @var array<string, array<string, array<string, mixed>>> Card catalog already built by this instance, by cache key. */
+    private array $all_cards = [];
+
+    /** Number of parallel requests that load the cards of a dashboard: two of the six HTTP/1.1 connections stay free for the page. */
+    private const CARDS_BATCHES = 4;
 
     public static bool $embed              = false;
+    /** @var array<string, DashboardFields>  */
     public static array $all_dashboards     = [];
 
     public function __construct(string $dashboard_key = "central", int $grid_cols = 26, int $grid_rows = 24, string $context = 'core')
@@ -148,7 +176,20 @@ class Grid
             ];
         }
 
-        foreach (self::$all_dashboards[$this->current]['items'] as $specs) {
+        // Autopositioned items must come last: gridstack would otherwise place them on slots
+        // claimed afterwards by positioned items, and may loop infinitely while pushing them away.
+        $items = self::$all_dashboards[$this->current]['items'];
+        // x, y, width, height
+        $position = static fn(array $specs) => [
+            (int) ($specs['x'] ?? -1),
+            (int) ($specs['y'] ?? -1),
+            (int) ($specs['width'] ?? 2),
+            (int) ($specs['height'] ?? 2),
+        ];
+        $is_in_grid = fn(array $specs) => $this->isInGrid(...$position($specs));
+        usort($items, static fn(array $a, array $b) => $is_in_grid($b) <=> $is_in_grid($a));
+
+        foreach ($items as $specs) {
             $card_id      = $specs['card_id'] ?? $specs['gridstack_id'] ?? $specs['id'];
             $gridstack_id = $specs['gridstack_id']   ?? $specs['id'];
             $card_options = ($specs['card_options'] ?? []) + [
@@ -163,11 +204,8 @@ HTML;
             $this->addGridItem(
                 $card_html,
                 $gridstack_id,
-                $specs['x'] ?? -1,
-                $specs['y'] ?? -1,
-                $specs['width'] ?? 2,
-                $specs['height'] ?? 2,
-                $card_options
+                ...$position($specs),
+                data_option: $card_options
             );
         }
     }
@@ -299,7 +337,8 @@ HTML;
         $save_label       = _sx('button', "Save");
         $reset_label      = __s("Reset dashboard to default");
 
-        $gridstack_items = $this->getGridItemsHtml(!$mini);
+        // Same items as the `get_dashboard_items` action: the script loads their content without fetching them again.
+        $gridstack_items = $this->getGridItemsHtml();
 
         $dropdown_dashboards = "";
         if ($nb_dashboards) {
@@ -436,7 +475,7 @@ HTML;
                                         <i class="ti ti-presentation-off" aria-hidden="true"></i>
                                         <span>{{ messages['disable_demo_msg'] }}</span>
                                     </button>
-                                    <script>
+                                    <script nonce="{{ csp_nonce() }}">
                                         $('button.disable-dashboard-demo').on('click', function() {
                                             $.post(CFG_GLPI.root_doc + '/ajax/dashboard.php', {
                                                 action: 'disable_placeholders'
@@ -453,10 +492,64 @@ HTML;
 TWIG, $params);
         }
 
+        // The displayed dashboard is not `$this->dashboard` when the last one viewed on this page was restored.
+        $saved_filters = self::$embed || !$can_view_current
+            ? null
+            : json_decode(Filter::getForDashboard((int) (self::$all_dashboards[$this->current]['id'] ?? 0)), true);
+
+        // A debug session keeps one request per card, each with its own profile.
+        $batches = self::$embed || !GLPI_AJAX_DASHBOARD || $_SESSION['glpi_use_mode'] === Session::DEBUG_MODE
+            ? 0
+            : self::CARDS_BATCHES;
+
+        // Requests the page sends for its cards as soon as the grid is parsed, before its scripts are loaded.
+        $early_cards_script = '';
+        if ($batches > 0) {
+            $early_cards_config = json_encode([
+                'rand'      => $rand,
+                'dashboard' => $this->current,
+                'filters'   => $saved_filters,
+                'batches'   => $batches,
+                'url'       => Html::getPrefixedUrl('/Dashboard/Cards'),
+            ], JSON_HEX_TAG | JSON_HEX_AMP);
+            $early_cards_script = Html::scriptBlock("(() => {\n    const config = {$early_cards_config};\n" . <<<'JAVASCRIPT'
+    const filters = config.filters === null || Array.isArray(config.filters) ? {} : config.filters;
+    const cards   = [...document.querySelectorAll('#grid-stack-' + config.rand + ' .grid-stack-item:not(.lock-bottom)')].map((item) => {
+        const args = JSON.parse(item.dataset.cardOptions || '{}');
+        args.gridstack_id  = item.getAttribute('gs-id');
+        args.apply_filters = filters;
+        return {gridstack_id: args.gridstack_id, card_id: args.card_id || args.gridstack_id, args: args};
+    });
+    if (cards.length === 0) {
+        return;
+    }
+
+    // Same groups as `GLPIDashboard.splitCardsInBatches()`: number widgets first, dealt in turn.
+    const is_number = (card) => ['bigNumber', 'summaryNumbers', 'multipleNumber'].includes(card.args.widgettype);
+    const sorted    = [...cards.filter(is_number), ...cards.filter((card) => !is_number(card))];
+    const batches   = Array.from({length: Math.min(config.batches, sorted.length)}, () => []);
+    sorted.forEach((card, i) => batches[i % batches.length].push(card));
+
+    // `GLPIDashboard.getCardsAjax()` reads the responses, once its module is loaded.
+    window.glpi_dashboard_early_cards ??= {};
+    window.glpi_dashboard_early_cards[config.rand] = batches.map((batch) => {
+        const response = fetch(config.url, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+            body: JSON.stringify({dashboard: config.dashboard, cards: batch}),
+        });
+        // A failure is handled by the reader of the response.
+        response.catch(() => {});
+        return {dashboard: config.dashboard, ids: batch.map((card) => card.gridstack_id), response: response};
+    });
+})();
+JAVASCRIPT);
+        }
+
         $ajax_cards = GLPI_AJAX_DASHBOARD;
-        $cache_key  = sha1($_SESSION['glpiactiveentities_string'] ?? "");
 
         $twig_params = [
+            'early_cards_script' => $early_cards_script,
             'mini' => $mini,
             'embed_class' => $embed_class,
             'mini_class' => $mini_class,
@@ -471,18 +564,19 @@ TWIG, $params);
             'js_params' => [
                 'mini'          => $mini,
                 'current'       => $this->current,
+                'filters'       => $saved_filters,
                 'cols'          => $this->grid_cols,
                 'rows'          => $this->grid_rows,
                 'cell_margin'   => $this->cell_margin,
                 'rand'          => $rand,
                 'ajax_cards'    => $ajax_cards,
+                'batches'       => $batches,
                 'all_cards'     => $cards,
                 'all_widgets'   => $all_widgets,
                 'context'       => $this->context,
-                'cache_key'     => $cache_key,
                 'embed'         => self::$embed,
                 'token'         => $token,
-                'entities_id'   => $_SESSION['glpiactive_entity'],
+                'entities_id'   => Session::getActiveEntity(),
                 'is_recursive'  => $_SESSION['glpiactive_entity_recursive'] ? 1 : 0,
                 'profiles_id'   => self::$embed ? ($_SESSION['glpiactiveprofile']['id'] ?? 0) : 0,
                 'users_id'      => self::$embed ? ($_SESSION['glpiID'] ?? 0) : 0,
@@ -507,11 +601,12 @@ TWIG, $params);
                     {{ gridstack_items|raw }}
                 </div>
             </div>
+            {{ early_cards_script|raw }}
             {% if mini %}
                     </div>
                 </div>
             {% endif %}
-            <script type="module">
+            <script nonce="{{ csp_nonce() }}" type="module">
                 import('/js/modules/Dashboard/Dashboard.js').then((m) => {
                     new m.GLPIDashboard({{ js_params|json_encode|raw }});
                 });
@@ -541,7 +636,7 @@ TWIG, $twig_params);
      * rights) plus that user's groups, scoped to the shared entity. This way, the
      * embedded dashboard only ever shows what the sharer could see.
      *
-     * @param array $params contains those keys:
+     * @param DashboardGridParams&array{entities_id: int} $params contains those keys:
      * - entities_id: entity to init in session
      * - is_recursive: do we need to display sub entities
      * - profiles_id: id of the profile that was active when the dashboard was shared
@@ -549,12 +644,12 @@ TWIG, $twig_params);
      *
      * @return void
      */
-    public function initEmbedSession(array $params = [])
+    public function initEmbedSession(array $params)
     {
         global $CFG_GLPI;
 
         $entities_id  = (int) $params['entities_id'];
-        $is_recursive = (bool) $params['is_recursive'];
+        $is_recursive = (bool) ($params['is_recursive'] ?? false);
         $profiles_id  = (int) ($params['profiles_id'] ?? 0);
         $users_id     = (int) ($params['users_id'] ?? 0);
 
@@ -665,7 +760,7 @@ TWIG, $twig_params);
      * This checks token validity to avoid displaying dashboard to invalid users
      * and initialize related session variables.
      *
-     * @param array $params contains those keys:
+     * @param DashboardGridParams $params contains those keys:
      * - dashboard: the dashboard system name
      * - entities_id: entity to init in session
      * - is_recursive: do we need to display sub entities
@@ -691,6 +786,18 @@ TWIG, $twig_params);
             throw new AccessDeniedHttpException();
         }
 
+        if (
+            session_status() === PHP_SESSION_ACTIVE
+            || filter_var(ini_get('session.use_cookies'), FILTER_VALIDATE_BOOLEAN)
+        ) {
+            // The embed session must be built in the isolated context of a stateless request
+            // (see `SessionManager::isResourceStateless()`), never on top of the session
+            // of the current visitor, as it would replace their identity and rights.
+            // Session cookies are disabled for stateless requests, so a cookie-enabled
+            // context means that `Session::start()` could resume the visitor session.
+            throw new AccessDeniedHttpException();
+        }
+
         self::$embed = true;
         $this->initEmbedSession($params);
     }
@@ -700,7 +807,7 @@ TWIG, $twig_params);
      * Show an embedded dashboard.
      * We must check token validity to avoid displaying dashboard to invalid users
      *
-     * @param array $params must contain "token" key
+     * @param DashboardGridParams $params must contain "token" key
      *
      * @return void (display)
      */
@@ -745,7 +852,7 @@ TWIG, $twig_params);
      * Check token variables (compare it to `dashboard`, `entities_id`, `is_recursive`,
      * `profiles_id` and `users_id` parameters)
      *
-     * @param array $params contains theses keys:
+     * @param DashboardGridParams $params contains theses keys:
      * - dashboard: the dashboard system name
      * - entities_id: entity to init in session
      * - is_recursive: do we need to display sub entities
@@ -776,6 +883,12 @@ TWIG, $twig_params);
         );
         if (hash_equals($token, (string) $params['token'])) {
             return true;
+        }
+
+        // The legacy token binds no identity: honor it only when the request carries no
+        // users_id/profiles_id, else its holder could impersonate any user (e.g. Super-Admin).
+        if ((int) $params['users_id'] !== 0 || (int) $params['profiles_id'] !== 0) {
+            return false;
         }
 
         $legacy_token = self::getLegacyToken(
@@ -823,6 +936,17 @@ HTML;
 
 
     /**
+     * Check if an item with the given position and size fits in the grid
+     */
+    private function isInGrid(int $x, int $y, int $width, int $height): bool
+    {
+        return $x >= 0 && $y >= 0
+            && $x + $width <= $this->grid_cols
+            && $y + $height <= $this->grid_rows;
+    }
+
+
+    /**
      * Add a new grid item
      *
      * @param string $html content of the card
@@ -831,7 +955,7 @@ HTML;
      * @param int $y position in the grid
      * @param int $width size in the grid
      * @param int $height size in the grid
-     * @param array $data_option aditional options passed to the widget, contains at least thses keys:
+     * @param array{color?: string, ...} $data_option aditional options passed to the widget, contains at least thses keys:
      *                             - string 'color'
      * @return void
      */
@@ -846,9 +970,10 @@ HTML;
     ) {
 
         // let grid-stack to autoposition item
+        // (also when the stored position does not fit in the grid, as gridstack may loop infinitely on it)
         $autoposition = 'gs-auto-position="true"';
         $coordinates  = '';
-        if ($x >= 0 && $y >= 0) {
+        if ($this->isInGrid($x, $y, $width, $height)) {
             $autoposition = "";
             $coordinates  = "gs-x='$x' gs-y='$y'";
         }
@@ -918,7 +1043,7 @@ HTML;
     /**
      * Display mini configuration form to add or edit a widget
      *
-     * @param array $params with these keys:
+     * @param DashboardItemFieldsDecoded&array{action: 'display_add_widget'|'display_edit_widget'} $params with these keys:
      * - int    'gridstack_id': unique identifier of the card
      * - int    'x': position in the grid
      * - int    'y: position in the grid
@@ -932,7 +1057,7 @@ HTML;
      *
      * @return void
      */
-    public function displayWidgetForm(array $params = [])
+    public function displayWidgetForm(array $params)
     {
         $gridstack_id = $params['gridstack_id'] ?? "";
         $old_id       = $gridstack_id;
@@ -995,7 +1120,7 @@ HTML;
     /**
      * Display mini form to add filter to the current dashboard
      *
-     * @param array $params default values for
+     * @param array{used: list<string>}|array{} $params default values for
      * - 'used' already used filters
      *
      * @return void
@@ -1042,7 +1167,7 @@ HTML;
     {
         global $CFG_GLPI;
 
-        $entities_id  = $_SESSION['glpiactive_entity'];
+        $entities_id  = Session::getActiveEntity();
         $is_recursive = $_SESSION['glpiactive_entity_recursive'];
         // Bind the link to the current user's active profile, so the embedded
         // dashboard later restores that exact profile's rights and groups
@@ -1134,21 +1259,20 @@ HTML;
      * Return the html for the given card_id
      *
      * @param string $card_id identifier return by @see self::getAllDasboardCards
-     * @param array $card_options contains these keys:
+     * @param array{args: array{gridstack_id: string, force?: bool, embed?: bool}, force?: bool}|array{} $card_options contains these keys:
      * - array 'args':
-     *    - string 'gridstack_id' unique identifier of the card in the grid, used to return html by cache
-     *    - bool 'force' if true, cache will be bypassed
+     *    - string 'gridstack_id' unique identifier of the card in the grid
      *    - bool 'embed' is the dashboard emebeded or not
      *
      * @return string html of the card
      */
     public function getCardHtml(string $card_id = "", array $card_options = []): string
     {
-        global $GLPI_CACHE;
+        if (\is_array($card_options['args'] ?? null)) {
+            $card_options['args'] = Item::cleanCardOptions($card_options['args']);
+        }
 
         $start = microtime(true);
-
-        $force = ($card_options['args']['force'] ?? $card_options['force'] ?? false);
 
         // retrieve card
         $notfound_html = "<div class='empty-card card-warning '>
@@ -1170,22 +1294,6 @@ HTML;
             }
             $card = $cards[$card_id];
 
-            $use_cache = !$force
-                && Environment::get()->shouldForceExtraBrowserCache()
-                && (!isset($card['cache']) || $card['cache'] == true);
-            $cache_age = 40;
-
-            if ($use_cache) {
-                // remove headers automatically added by session start
-                header_remove('Pragma');
-                header_remove('Cache-Control');
-                header_remove('Expires');
-
-                // add cache headers
-                header('Cache-Control: public, max-age=' . $cache_age . ', must-revalidate');
-                header('Expires: ' . gmdate('D, d M Y H:i:s \G\M\T', time() + $cache_age));
-            }
-
             $html = "";
 
             // call provider to retrieve data
@@ -1200,6 +1308,7 @@ HTML;
                 Profiler::getInstance()->start($card['provider'] . ' (Provider function)');
                 $provider_func = explode('::', $card['provider']);
                 if (($CFG_GLPI['is_demo_dashboards'] ?? 0) && $provider_func[0] === Provider::class) {
+                    /** @var callable-string&non-falsy-string $fake_provider_func */
                     $fake_provider_func = FakeProvider::class . '::' . $provider_func[1];
                     $widget_args = call_user_func_array($fake_provider_func, array_values($provider_args));
                 } else {
@@ -1248,6 +1357,12 @@ HTML;
             if ($html === '') {
                 return $notfound_html;
             }
+        } catch (AccessDeniedHttpException $e) {
+            // Rights denial is not an application error, do not log it
+            $html = "<div class='empty-card card-warning '>
+         <i class='ti ti-lock' aria-hidden='true'></i>"
+         . \htmlescape($e->getMessageToDisplay() ?? __("You don't have permission to perform this action.")) . "
+      </div>";
         } catch (Throwable $e) {
             $html = $render_error_html;
             // Log the error message without exiting
@@ -1268,7 +1383,7 @@ HTML;
 
     /**
      * Return Html for a provided set of filters
-     * @param array $filters
+     * @param array<string, string|array<mixed, mixed>> $filters
      *
      * @return string the html
      */
@@ -1288,7 +1403,7 @@ HTML;
      * Return Html for a provided filter name
      *
      * @param string $filter_id the system name of a filter (ex dates)
-     * @param string|array $filter_values init the input with these values,
+     * @param string|array<mixed, mixed> $filter_values init the input with these values,
      *                     will be a string if empty values
      *
      * @return string the html
@@ -1309,7 +1424,7 @@ HTML;
      * Return all itemtypes possible for constructing cards.
      * User in @see self::getAllDasboardCards
      *
-     * @return array [itemtype1, itemtype2]
+     * @return array<string, string[]> [itemtype1, itemtype2]
      */
     protected function getMenuItemtypes(): array
     {
@@ -1368,14 +1483,21 @@ HTML;
      *
      * @param bool $force Force rebuild the catalog of cards
      *
-     * @return array
+     * @return array<string, array{widgettype: list<string>, group: string, itemtype: class-string<CommonDBTM>, label: string, provider: callable-string, filters?: string[]}>
      */
     public function getAllDasboardCards($force = false): array
     {
         global $CFG_GLPI, $GLPI_CACHE;
 
+        $cache_key = self::getAllDashboardCardsCacheKey();
+        if (!$force && isset($this->all_cards[$cache_key])) {
+            // The plugins hook is costly: a request that renders several cards must not run it for each of them.
+            // @phpstan-ignore-next-line return.type
+            return $this->all_cards[$cache_key];
+        }
+
         Profiler::getInstance()->start(__METHOD__);
-        $cards = $GLPI_CACHE->get(self::getAllDashboardCardsCacheKey());
+        $cards = $GLPI_CACHE->get($cache_key);
 
         if ($cards === null || $force) {
             $cards = [];
@@ -1438,12 +1560,27 @@ HTML;
             // add multiple width for Assets itemtypes grouped by their foreign keys
             $assets = array_merge($CFG_GLPI['asset_types'], ['Software']);
             foreach ($assets as $itemtype) {
-                $fk_itemtypes = [
-                    'State',
-                    'Entity',
-                    'Manufacturer',
-                    'Location',
-                ];
+                $item = getItemForItemtype($itemtype);
+                if ($item === false) {
+                    continue;
+                }
+                $fk_itemtypes = [];
+
+                if ($item->isField(State::getForeignKeyField())) {
+                    $fk_itemtypes[] = State::class;
+                }
+
+                if ($item->isField(Entity::getForeignKeyField())) {
+                    $fk_itemtypes[] = Entity::class;
+                }
+
+                if ($item->isField(Manufacturer::getForeignKeyField())) {
+                    $fk_itemtypes[] = Manufacturer::class;
+                }
+
+                if ($item->isField(Location::getForeignKeyField())) {
+                    $fk_itemtypes[] = Location::class;
+                }
 
                 if (class_exists($itemtype . 'Type')) {
                     $fk_itemtypes[] = $itemtype . 'Type';
@@ -1461,7 +1598,7 @@ HTML;
 
                     $cards["count_" . $itemtype . "_" . $fk_itemtype] = [
                         'widgettype' => ['summaryNumbers', 'multipleNumber', 'pie', 'donut', 'halfpie', 'halfdonut', 'bar', 'hbar'],
-                        'itemtype'   => "\\Computer",
+                        'itemtype'   => $itemtype,
                         'group'      => _n('Asset', 'Assets', Session::getPluralNumber()),
                         'label'      => $label,
                         'provider'   => "Glpi\\Dashboard\\Provider::multipleNumber" . $itemtype . "By" . $fk_itemtype,
@@ -1494,7 +1631,6 @@ HTML;
                             'validation_check_user' => true,
                         ],
                     ],
-                    'cache'      => false,
                     'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
                 ];
 
@@ -1542,6 +1678,27 @@ HTML;
                 'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
             ];
 
+            // The month granularity is covered by the "ticket_status" card
+            foreach (
+                [
+                    'day'  => __("Tickets status by day"),
+                    'week' => __("Tickets status by week"),
+                    'year' => __("Tickets status by year"),
+                ] as $period => $label
+            ) {
+                $cards["report_ticket_lifetime_$period"] = [
+                    'widgettype' => ['lines', 'areas', 'bars', 'stackedbars'],
+                    'itemtype'   => "\\Ticket",
+                    'group'      => __('Assistance'),
+                    'label'      => $label,
+                    'provider'   => "Glpi\\Dashboard\\Provider::ticketsLifetime",
+                    'args'       => [
+                        'period' => $period,
+                    ],
+                    'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+                ];
+            }
+
             $cards["ticket_by_category_and_entity"] = [
                 'widgettype' => ['hBars', 'stackedHBars'],
                 'itemtype'   => "\\Ticket",
@@ -1551,12 +1708,73 @@ HTML;
                 'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
             ];
 
+            foreach (
+                [
+                    'day'   => __("SLA compliance of solved tickets by day"),
+                    'week'  => __("SLA compliance of solved tickets by week"),
+                    'month' => __("SLA compliance of solved tickets by month"),
+                    'year'  => __("SLA compliance of solved tickets by year"),
+                ] as $period => $label
+            ) {
+                $cards["report_ticket_by_sla_evolution_$period"] = [
+                    'widgettype' => ['lines', 'areas', 'bars', 'stackedbars'],
+                    'itemtype'   => "\\Ticket",
+                    'group'      => __('Assistance'),
+                    'label'      => $label,
+                    'provider'   => "Glpi\\Dashboard\\Provider::ticketsBySlaEvolution",
+                    'args'       => [
+                        'period' => $period,
+                    ],
+                    'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+                ];
+            }
+
+            foreach (
+                [
+                    'open'  => __("Number of opened tickets by category and type"),
+                    'close' => __("Number of closed tickets by category and type"),
+                ] as $case => $label
+            ) {
+                $cards["ticket_by_category_and_type_$case"] = [
+                    'widgettype' => ['hBars', 'stackedHBars'],
+                    'itemtype'   => "\\Ticket",
+                    'group'      => __('Assistance'),
+                    'label'      => $label,
+                    'provider'   => "Glpi\\Dashboard\\Provider::ticketsByCategoryAndType",
+                    'args'       => [
+                        'case' => $case,
+                    ],
+                    'filters'    => array_values(array_diff(
+                        Filter::getAppliableFilters(Ticket::getTable()),
+                        [TicketStatusFilter::getId()]
+                    )),
+                ];
+            }
+
+            $cards["opened_ticket_by_category_and_status"] = [
+                'widgettype' => ['hBars', 'stackedHBars'],
+                'itemtype'   => "\\Ticket",
+                'group'      => __('Assistance'),
+                'label'      => __("Number of opened tickets by category and status"),
+                'provider'   => "Glpi\\Dashboard\\Provider::openedTicketsByCategoryAndStatus",
+                'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+            ];
+
             $cards["ticket_times"] = [
                 'widgettype' => ['lines', 'areas', 'bars', 'stackedbars'],
                 'itemtype'   => "\\Ticket",
                 'group'      => __('Assistance'),
                 'label'      => __("Tickets times (in hours)"),
                 'provider'   => "Glpi\\Dashboard\\Provider::averageTicketTimes",
+                'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+            ];
+
+            $cards["report_ticket_by_assigned_group_changes"] = [
+                'widgettype' => ['bar', 'hbar', 'pie', 'donut', 'halfpie', 'halfdonut', 'summaryNumbers', 'multipleNumber'],
+                'itemtype'   => "\\Ticket",
+                'group'      => __('Assistance'),
+                'label'      => __("Number of tickets by number of assigned group changes"),
+                'provider'   => "Glpi\\Dashboard\\Provider::ticketsByAssignedGroupChanges",
                 'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
             ];
 
@@ -1585,6 +1803,24 @@ HTML;
                 'group'      => __('Assistance'),
                 'label'      => __("Number of tickets by SLA status and technician group"),
                 'provider'   => "Glpi\\Dashboard\\Provider::nbTicketsByAgreementStatusAndTechnicianGroup",
+                'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+            ];
+
+            $cards["report_ticket_by_sla"] = [
+                'widgettype' => ['stackedbars', 'bars', 'stackedHBars', 'hBars'],
+                'itemtype'   => "\\Ticket",
+                'group'      => __('Assistance'),
+                'label'      => __("Number of solved tickets by SLA"),
+                'provider'   => "Glpi\\Dashboard\\Provider::ticketsBySla",
+                'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+            ];
+
+            $cards["report_ticket_by_sla_and_category"] = [
+                'widgettype' => ['stackedHBars', 'hBars', 'stackedbars', 'bars'],
+                'itemtype'   => "\\Ticket",
+                'group'      => __('Assistance'),
+                'label'      => __("Number of solved tickets with SLA by category"),
+                'provider'   => "Glpi\\Dashboard\\Provider::ticketsBySlaAndCategory",
                 'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
             ];
 
@@ -1638,6 +1874,33 @@ HTML;
                 'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
             ];
 
+            $cards["report_ticket_opened_and_closed"] = [
+                'widgettype' => ['pie', 'donut', 'halfpie', 'halfdonut', 'summaryNumbers', 'multipleNumber', 'bar', 'hbar'],
+                'itemtype'   => "\\Ticket",
+                'group'      => __('Assistance'),
+                'label'      => __("Number of not solved and solved tickets"),
+                'provider'   => "Glpi\\Dashboard\\Provider::ticketsOpenedAndClosed",
+                'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+            ];
+
+            $cards["report_ticket_by_assigned_group_and_statuses"] = [
+                'widgettype' => ['stackedHBars', 'hBars'],
+                'itemtype'   => "\\Ticket",
+                'group'      => __('Assistance'),
+                'label'      => __("Number of tickets by assigned group and status"),
+                'provider'   => "Glpi\\Dashboard\\Provider::ticketsByAssignedGroupAndStatuses",
+                'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+            ];
+
+            $cards["report_computers_by_agent_version"] = [
+                'widgettype' => ['pie', 'donut', 'halfpie', 'halfdonut', 'summaryNumbers', 'multipleNumber', 'bar', 'hbar'],
+                'itemtype'   => "\\Computer",
+                'group'      => _n('Asset', 'Assets', Session::getPluralNumber()),
+                'label'      => __("Number of computers by agent version"),
+                'provider'   => "Glpi\\Dashboard\\Provider::computersByAgentVersion",
+                'filters'    => Filter::getAppliableFilters(\Computer::getTable()),
+            ];
+
             $cards["report_computers_by_os"] = [
                 'widgettype' => ['pie', 'donut', 'halfpie', 'halfdonut', 'summaryNumbers', 'multipleNumber', 'bar', 'hbar'],
                 'itemtype'   => "\\Computer",
@@ -1647,12 +1910,44 @@ HTML;
                 'filters'    => Filter::getAppliableFilters(\Computer::getTable()),
             ];
 
+            foreach (
+                [
+                    'windows_version' => ['windows', 'version', __("Number of Windows computers by version")],
+                    'linux_version'   => ['linux', 'version', __("Number of Linux computers by version")],
+                    'linux_name'      => ['linux', 'name', __("Number of Linux computers by distribution")],
+                    'macos_version'   => ['macos', 'version', __("Number of macOS computers by version")],
+                    'macos_major'     => ['macos', 'major', __("Number of macOS computers by major version")],
+                ] as $key => [$family, $group_by, $label]
+            ) {
+                $cards["report_computers_by_os_$key"] = [
+                    'widgettype' => ['hbar', 'bar', 'pie', 'donut', 'halfpie', 'halfdonut', 'summaryNumbers', 'multipleNumber'],
+                    'itemtype'   => "\\Computer",
+                    'group'      => _n('Asset', 'Assets', Session::getPluralNumber()),
+                    'label'      => $label,
+                    'provider'   => "Glpi\\Dashboard\\Provider::computersByOperatingSystemVersion",
+                    'args'       => [
+                        'family'   => $family,
+                        'group_by' => $group_by,
+                    ],
+                    'filters'    => Filter::getAppliableFilters(\Computer::getTable()),
+                ];
+            }
+
             $cards["report_computers_by_age"] = [
                 'widgettype' => ['pie', 'donut', 'halfpie', 'halfdonut', 'summaryNumbers', 'multipleNumber', 'bar', 'hbar'],
                 'itemtype'   => "\\Computer",
                 'group'      => _n('Asset', 'Assets', Session::getPluralNumber()),
                 'label'      => __("Number of computers by age"),
                 'provider'   => "Glpi\\Dashboard\\Provider::computersByAge",
+                'filters'    => Filter::getAppliableFilters(\Computer::getTable()),
+            ];
+
+            $cards["report_computers_by_monitors_number"] = [
+                'widgettype' => ['bar', 'hbar', 'pie', 'donut', 'halfpie', 'halfdonut', 'summaryNumbers', 'multipleNumber'],
+                'itemtype'   => "\\Computer",
+                'group'      => _n('Asset', 'Assets', Session::getPluralNumber()),
+                'label'      => __("Number of computers by number of monitors"),
+                'provider'   => "Glpi\\Dashboard\\Provider::computersByMonitorsNumber",
                 'filters'    => Filter::getAppliableFilters(\Computer::getTable()),
             ];
 
@@ -1664,6 +1959,84 @@ HTML;
                 'provider'   => "Glpi\\Dashboard\\Provider::ticketsByGroupAndStatus",
                 'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
             ];
+
+            $cards["report_ticket_by_category_tree"] = [
+                'widgettype' => ['sunburst'],
+                'itemtype'   => "\\Ticket",
+                'group'      => __('Assistance'),
+                'label'      => __("Number of tickets by category and sub-category"),
+                'provider'   => "Glpi\\Dashboard\\Provider::ticketsByCategoryTree",
+                'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+            ];
+
+            $cards["report_ticket_by_requester_group_and_status"] = [
+                'widgettype' => ['hBars', 'stackedHBars'],
+                'itemtype'   => "\\Ticket",
+                'group'      => __('Assistance'),
+                'label'      => __("Number of opened and solved tickets by requester group"),
+                'provider'   => "Glpi\\Dashboard\\Provider::ticketsByRequesterGroupAndStatus",
+                'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+            ];
+
+            $cards["report_ticket_by_requester_location"] = [
+                'widgettype' => ['summaryNumbers', 'pie', 'donut', 'halfpie', 'halfdonut', 'multipleNumber', 'bar', 'hbar'],
+                'itemtype'   => "\\Ticket",
+                'group'      => __('Assistance'),
+                'label'      => __("Number of tickets by requester location"),
+                'provider'   => "Glpi\\Dashboard\\Provider::ticketsByRequesterLocation",
+                'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+            ];
+
+            $cards["report_ticket_by_status_and_technician"] = [
+                'widgettype' => ['stackedHBars', 'hBars', 'stackedbars', 'bars'],
+                'itemtype'   => "\\Ticket",
+                'group'      => __('Assistance'),
+                'label'      => __("Number of tickets by status and technician"),
+                'provider'   => "Glpi\\Dashboard\\Provider::ticketsByStatusAndTechnician",
+                'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+            ];
+
+            foreach (
+                [
+                    'day'   => __("Tickets backlog by day"),
+                    'week'  => __("Tickets backlog by week"),
+                    'month' => __("Tickets backlog by month"),
+                    'year'  => __("Tickets backlog by year"),
+                ] as $period => $label
+            ) {
+                $cards["report_ticket_backlog_$period"] = [
+                    'widgettype' => ['lines', 'areas', 'bars'],
+                    'itemtype'   => "\\Ticket",
+                    'group'      => __('Assistance'),
+                    'label'      => $label,
+                    'provider'   => "Glpi\\Dashboard\\Provider::ticketsBacklog",
+                    'args'       => [
+                        'period' => $period,
+                    ],
+                    'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+                ];
+            }
+
+            foreach (
+                [
+                    'day'   => __("Tasks duration compared to solve delay by day"),
+                    'week'  => __("Tasks duration compared to solve delay by week"),
+                    'month' => __("Tasks duration compared to solve delay by month"),
+                    'year'  => __("Tasks duration compared to solve delay by year"),
+                ] as $period => $label
+            ) {
+                $cards["report_ticket_actiontime_vs_solvedelay_$period"] = [
+                    'widgettype' => ['lines', 'areas', 'bars'],
+                    'itemtype'   => "\\Ticket",
+                    'group'      => __('Assistance'),
+                    'label'      => $label,
+                    'provider'   => "Glpi\\Dashboard\\Provider::ticketsActionTimeVsSolveDelay",
+                    'args'       => [
+                        'period' => $period,
+                    ],
+                    'filters'    => Filter::getAppliableFilters(Ticket::getTable()),
+                ];
+            }
 
             $cards["RemindersList"] = [
                 'widgettype' => ["articleList"],
@@ -1684,7 +2057,7 @@ HTML;
 
             if (!Environment::get()->shouldExpectResourcesToChange()) {
                 // Do not cache dashboard cards on `development` envs
-                $GLPI_CACHE->set(self::getAllDashboardCardsCacheKey(), $cards);
+                $GLPI_CACHE->set($cache_key, $cards);
             }
         }
 
@@ -1694,6 +2067,8 @@ HTML;
         }
         Profiler::getInstance()->stop(__METHOD__);
 
+        $this->all_cards[$cache_key] = $cards;
+
         return $cards;
     }
 
@@ -1701,7 +2076,7 @@ HTML;
     /**
      * @param string $interface
      *
-     * @return array
+     * @return ItemtypeRights
      */
     public function getRights($interface = 'central')
     {
@@ -1824,6 +2199,12 @@ HTML;
     }
 
 
+    /**
+     * @param string $name
+     * @param array<string, mixed> $params
+     * @param bool $disabled_option
+     * @return string
+     */
     public static function dropdownDashboard(string $name = "", array $params = [], bool $disabled_option = false): string
     {
         $to_show = Dashboard::getAll(false, true, $params['context'] ?? 'core');
@@ -1840,6 +2221,6 @@ HTML;
             $options_dashboards = ['disabled' => __('Disabled')] + $options_dashboards;
         }
 
-        return Dropdown::showFromArray($name, $options_dashboards, $params);
+        return (string) Dropdown::showFromArray($name, $options_dashboards, $params);
     }
 }

@@ -63,7 +63,11 @@
                                 <input type="hidden" name="id" value="{{ item.getID() }}" />
                             {% endif %}
                             {% if (item.isNewItem() or internal_auth) and not is_preference_form %}
-                                {{ fields.textField('name', item.fields['name'], __('Login')) }}
+                                {{ fields.textField('name', item.fields['name'], __('Login'), {
+                                    additional_attributes: {
+                                        autocomplete: 'off'
+                                    }
+                                }) }}
                             {% else %}
                                 {% set login_field %}
                                     <span class="fw-bold">{{ item.fields['name'] }}</span>
@@ -92,13 +96,16 @@
                             {% endif %}
 
                             {{ fields.textField('realname', item.fields['realname'], __('Surname'), {
-                                readonly: external_auth,
+                                readonly: identity_readonly_fields.realname,
+                                additional_attributes: is_preference_form ? {autocomplete: 'family-name'} : {},
                             }) }}
                             {{ fields.textField('firstname', item.fields['firstname'], __('First name'), {
-                                readonly: external_auth,
+                                readonly: identity_readonly_fields.firstname,
+                                additional_attributes: is_preference_form ? {autocomplete: 'given-name'} : {},
                             }) }}
                             {{ fields.textField('middlename', item.fields['middlename'], __('Middle name / Patronymic'), {
-                                readonly: external_auth,
+                                readonly: identity_readonly_fields.middlename,
+                                additional_attributes: is_preference_form ? {autocomplete: 'additional-name'} : {},
                             }) }}
 
                             {% if use_timezones %}
@@ -109,6 +116,13 @@
                             {% elseif has_profile_right('config', constant('READ')) %}
                                 {% set tz_not_config = __('Timezone usage has not been activated.') ~ ' ' ~ __('Run the "%1$s" command to activate it.')|format('php bin/console database:enable_timezones') %}
                                 {{ fields.htmlField('', tz_not_config|e, __('Timezone'), field_options) }}
+                            {% endif %}
+
+                            {% if item.isNewItem() and not is_preference_form %}
+                                {{ fields.dropdownArrayField('language', '', call('Dropdown::getLanguages'), __('Language'), field_options|merge({
+                                    display_emptychoice: true,
+                                    emptylabel: __('Use server configuration'),
+                                })) }}
                             {% endif %}
 
                             {% if not is_preference_form %}
@@ -257,10 +271,16 @@
                                 {{ call('UserEmail::showAddEmailButton', [item]) }}
                             {% endset %}
                             {{ fields.htmlField('_useremails', emails_field, _n('Email', 'Emails', get_plural_number())) }}
-                            {{ fields.textField('phone', item.fields['phone'], 'Phone'|itemtype_name(1)) }}
-                            {{ fields.textField('mobile', item.fields['mobile'], __('Mobile phone')) }}
+                            {{ fields.textField('phone', item.fields['phone'], 'Phone'|itemtype_name(1), {
+                                additional_attributes: is_preference_form ? {autocomplete: 'tel'} : {},
+                            }) }}
+                            {{ fields.textField('mobile', item.fields['mobile'], __('Mobile phone'), {
+                                additional_attributes: is_preference_form ? {autocomplete: 'mobile tel'} : {},
+                            }) }}
                             {% if not simple_form %}
-                                {{ fields.textField('phone2', item.fields['phone2'], __('Phone 2')) }}
+                                {{ fields.textField('phone2', item.fields['phone2'], __('Phone 2'), {
+                                    additional_attributes: is_preference_form ? {autocomplete: 'tel'} : {},
+                                }) }}
                             {% endif %}
                             </div>
 
@@ -287,7 +307,7 @@
                                             {{ modals.modal(__('Change password'), include('pages/admin/user/change_other_password.html.twig', {full_width: true}), {
                                                 id: 'modal_password_' ~ rand_field,
                                             }) }}
-                                            <script>
+                                            <script nonce="{{ csp_nonce() }}">
                                                 $('#modal_password_{{ rand_field }} input').on('keypress', function(e) {
                                                     // Prevent enter key in password fields in modal from submitting form
                                                     if (e.originalEvent.key === 'Enter') {
@@ -308,7 +328,7 @@
                                             <div class="text-warning d-none" data-password-change-pending>
                                                 {{ __('Password change pending') }}
                                             </div>
-                                            <script>
+                                            <script nonce="{{ csp_nonce() }}">
                                                 $('#modal_password_{{ rand_field }}').on('hide.bs.modal', () => {
                                                     $('[data-password-change-pending]').toggleClass('d-none', $('#modal_password_{{ rand_field }} input[name=password]').val() === '');
                                                 });

@@ -37,6 +37,7 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\ContentTemplates\Parameters\CommonITILObjectParameters;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
 use Glpi\Event;
@@ -375,7 +376,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $actortypestring = self::getActorFieldNameType($actortype);
 
         if ($this->isNewItem()) {
-            $entities_id = $params['entities_id'] ?? $_SESSION['glpiactive_entity'];
+            $entities_id = $params['entities_id'] ?? Session::getActiveEntity();
             $default_use_notif = Entity::getUsedConfig('is_notif_enable_default', $entities_id, '', 1);
 
             // load default user from preference only at the first load of new ticket form
@@ -613,6 +614,34 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     }
 
     /**
+     * Resolve the entity to use for a new item created from an asset (via the
+     * "_add_fromitem"/"itemtype"/"items_id" form options), provided the
+     * current user has access to that entity.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return int|null The asset entity, or null if it cannot be determined or is not accessible.
+     */
+    protected function getEntitiesIdFromAddFromItemOptions(array $options): ?int
+    {
+        if (
+            !isset($options['_add_fromitem'], $options['itemtype'])
+            || !is_a($options['itemtype'], CommonDBTM::class, true)
+        ) {
+            return null;
+        }
+
+        $item = new $options['itemtype']();
+        $item->getFromDB($options['items_id'][$options['itemtype']][0]);
+
+        if (!Session::haveAccessToEntity($item->fields['entities_id'])) {
+            return null;
+        }
+
+        return $item->fields['entities_id'];
+    }
+
+    /**
      * @param $ID
      * @param $options   array
      **/
@@ -620,6 +649,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     {
         if (!static::canView()) {
             return false;
+        }
+
+        $entities_id = $this->getEntitiesIdFromAddFromItemOptions($options);
+        if ($entities_id !== null) {
+            $options['entities_id'] = $entities_id;
         }
 
         $this->restoreInputAndDefaults($ID, $options);
@@ -643,7 +677,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         }
 
         $type = null;
-        if (is_a($this, Ticket::class)) {
+        if ($this instanceof Ticket) {
             $type = ($ID ? $this->fields['type'] : $options['type']);
         }
         // Load template if available
@@ -915,7 +949,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             }
         }
 
-        $entities = $_SESSION['glpiactiveentities'] ?? [];
+        $entities = Session::getActiveEntities();
         foreach ($requesters as $users_id) {
             $user_entities = Profile_User::getUserEntities($users_id, true, true);
             $entities = array_intersect($user_entities, $entities);
@@ -1567,7 +1601,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         return countElementsInTable(
             [$itemtable, $linktable],
             [
-                "$linktable.$itemfk"    => new QueryExpression(DBmysql::quoteName("$itemtable.id")),
+                "$linktable.$itemfk"    => new QueryIdentifier("$itemtable.id"),
                 "$linktable.$field"     => $id,
                 "$linktable.type"       => $role,
                 "$itemtable.is_deleted" => 0,
@@ -1762,7 +1796,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         'NOT' => [$this->getTable() . '.solvedate' => null],
                         new QueryExpression(
                             QueryFunction::dateAdd(
-                                date: static::getTable() . '.solvedate',
+                                date: new QueryIdentifier(static::getTable() . '.solvedate'),
                                 interval: $days,
                                 interval_unit: 'DAY'
                             ) . ' > ' . QueryFunction::now()
@@ -1858,12 +1892,23 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     $allowed_fields[] = 'global_validation';
                     $allowed_fields[] = '_validationsteps_id';
                 }
-                // Manage assign and steal right
-                if (static::class === Ticket::class && Session::haveRightsOr(static::$rightname, [Ticket::ASSIGN, Ticket::STEAL])) {
-                    $allowed_fields[] = '_itil_assign';
-                    $allowed_fields[] = '_users_id_assign';
-                    $allowed_fields[] = '_groups_id_assign';
-                    $allowed_fields[] = '_suppliers_id_assign';
+                // Manage assign, steal and own rights
+                if (static::class === Ticket::class) {
+                    if ($this->canAssign()) {
+                        $allowed_fields[] = '_itil_assign';
+                        $allowed_fields[] = '_users_id_assign';
+                        $allowed_fields[] = '_groups_id_assign';
+                        $allowed_fields[] = '_suppliers_id_assign';
+                    } elseif ($this->canAssignToMe()) {
+                        // '_itil_assign' is restricted to self-assignment later; '_users_id_assign' is added without rights check
+                        $allowed_fields[] = '_itil_assign';
+                        if (
+                            is_numeric($input['_users_id_assign'] ?? null)
+                            && (int) $input['_users_id_assign'] === Session::getLoginUserID()
+                        ) {
+                            $allowed_fields[] = '_users_id_assign';
+                        }
+                    }
                 }
 
                 // Can only update initial fields if no followup or task already added
@@ -1904,15 +1949,6 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             }
         }
 
-        // If category, entity, or type fields are not updated, the template is not changed.
-        if (
-            (empty($input['itilcategories_id']) || $this->fields['itilcategories_id'] == $input['itilcategories_id'])
-            && (empty($input['entities_id']) || $this->fields['entities_id'] == $input['entities_id'])
-            && (empty($input['type']) || $this->fields['type'] == $input['type'])
-        ) {
-            return $input;
-        }
-
         [SLM::TTO => $input['_olas_id_tto'], SLM::TTR => $input['_olas_id_ttr']] = OLA::splitIdsByType($input['_olas_id'] ?? []);
 
         // First get ticket template associated: entity and type/category
@@ -1923,9 +1959,19 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             return $input;
         }
 
-        $tpl_class = static::getTemplateClass();
-        $input[$tpl_class::getForeignKeyField()] = $tt->getID();
-        $input[static::getTemplateFormFieldName()] = $tt->getID();
+        // If category, entity, or type fields are updated, the template used by the
+        // item may have changed
+        $update_template = !(
+            (empty($input['itilcategories_id']) || $this->fields['itilcategories_id'] == $input['itilcategories_id'])
+            && (empty($input['entities_id']) || $this->fields['entities_id'] == $input['entities_id'])
+            && (empty($input['type']) || $this->fields['type'] == $input['type'])
+        );
+
+        if ($update_template) {
+            $tpl_class = static::getTemplateClass();
+            $input[$tpl_class::getForeignKeyField()] = $tt->getID();
+            $input[static::getTemplateFormFieldName()] = $tt->getID();
+        }
 
         if (count($tt->mandatory)) {
             $mandatory_missing = [];
@@ -2076,7 +2122,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
                 if ($docitem->add($docitem_input)) {
                     // Force date_mod of tracking
-                    $input["date_mod"]     = $_SESSION["glpi_currenttime"];
+                    $input["date_mod"]     = Session::getCurrentTime();
                     $input['_doc_added'][] = $doc->fields["name"];
                 }
             }
@@ -2273,6 +2319,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                             $useractors = $this->getActorObjectForItem(User::class);
                             if (
                                 isset($input['_auto_update'])
+                                // Assign right does not require the right to update the item
+                                || $this->canAssign()
+                                // Self-assignment ("Associate myself") does not require the right to update the item
+                                || (
+                                    $this->canAssignToMe()
+                                    && (int) ($input['_itil_assign']['users_id'] ?? 0) === Session::getLoginUserID()
+                                )
                                 || $useractors->can(-1, CREATE, $input['_itil_assign'])
                             ) {
                                 $useractors->add($input['_itil_assign']);
@@ -2301,6 +2354,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
                             if (
                                 isset($input['_auto_update'])
+                                || $this->canAssign()
                                 || $groupactors->can(-1, CREATE, $input['_itil_assign'])
                             ) {
                                 $groupactors->add($input['_itil_assign']);
@@ -2330,6 +2384,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                             $supplieractors = $this->getActorObjectForItem(Supplier::class);
                             if (
                                 isset($input['_auto_update'])
+                                || $this->canAssign()
                                 || $supplieractors->can(-1, CREATE, $input['_itil_assign'])
                             ) {
                                 $supplieractors->add($input['_itil_assign']);
@@ -2394,9 +2449,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             (
                 isset($this->input["status"])
                 && $this->input["status"] != self::WAITING
+                && !in_array($this->input["status"], $solvedclosed)
             ) || (
                 isset($input["status"])
                 && $input["status"] != self::WAITING
+                && !in_array($input["status"], $solvedclosed)
             )
         ) {
             PendingReason_Item::deleteForItem($this);
@@ -2531,7 +2588,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             ) {
                 $this->updates[]              = "solvedate";
                 $this->oldvalues['solvedate'] = $this->fields["solvedate"];
-                $this->fields["solvedate"]    = $_SESSION["glpi_currenttime"];
+                $this->fields["solvedate"]    = Session::getCurrentTime();
                 // If invalid date : set open date
                 if ($this->fields["solvedate"] < $this->fields["date"]) {
                     $this->fields["solvedate"] = $this->fields["date"];
@@ -2545,7 +2602,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             ) {
                 $this->updates[]              = "closedate";
                 $this->oldvalues['closedate'] = $this->fields["closedate"];
-                $this->fields["closedate"]    = $_SESSION["glpi_currenttime"];
+                $this->fields["closedate"]    = Session::getCurrentTime();
                 // If invalid date : set open date
                 if ($this->fields["closedate"] < $this->fields["date"]) {
                     $this->fields["closedate"] = $this->fields["date"];
@@ -2677,10 +2734,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             ) {
                 $delay_time = $calendar->getActiveTimeBetween(
                     $this->fields['begin_waiting_date'],
-                    $_SESSION["glpi_currenttime"]
+                    Session::getCurrentTime()
                 );
             } else { // Not calendar defined
-                $delay_time = strtotime($_SESSION["glpi_currenttime"])
+                $delay_time = strtotime(Session::getCurrentTime())
                            - strtotime($this->fields['begin_waiting_date']);
             }
 
@@ -2693,7 +2750,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     $sla->setTicketCalendar($calendars_id);
                     $delay_time_sla  = $sla->getActiveTimeBetween(
                         $this->fields['begin_waiting_date'],
-                        $_SESSION["glpi_currenttime"]
+                        Session::getCurrentTime()
                     );
                     $this->updates[] = "sla_waiting_duration";
                     $this->fields["sla_waiting_duration"] += $delay_time_sla;
@@ -2753,15 +2810,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
               || in_array($this->fields["status"], static::getSolvedStatusArray()))
         ) {
             $this->updates[]                    = "begin_waiting_date";
-            $this->fields["begin_waiting_date"] = $_SESSION["glpi_currenttime"];
+            $this->fields["begin_waiting_date"] = Session::getCurrentTime();
 
             // Specific for tickets
             if ($this instanceof Ticket) { // TODO: rewrite with polymorphism...
                 if (isset($this->fields['slas_id_ttr']) && ($this->fields['slas_id_ttr'] > 0)) {
                     SLA::deleteLevelsToDo($this);
                 }
-
-                OLA::deleteLevelsToDo($this);
             }
         }
 
@@ -3110,7 +3165,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         }
 
         if (!isset($input["date"]) || empty($input["date"]) || $input["date"] == 'NULL') {
-            $input["date"] = $_SESSION["glpi_currenttime"];
+            $input["date"] = Session::getCurrentTime();
         }
 
         if (in_array($input["status"], static::getSolvedStatusArray())) {
@@ -3159,7 +3214,16 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             && count($this->input['_documents_id'])
         ) {
             $docitem = new Document_Item();
+            $document = new Document();
             foreach ($this->input['_documents_id'] as $docID) {
+                // only link a document the current user can already view.
+                if (
+                    !Session::isRightChecksDisabled()
+                    && !Session::isCron()
+                    && (!$document->getFromDB((int) $docID) || !$document->canViewFile())
+                ) {
+                    continue;
+                }
                 $docitem->add(['documents_id' => $docID,
                     '_do_notif'    => false,
                     'itemtype'     => static::class,
@@ -4676,7 +4740,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             'SELECT' => 'id',
             'FROM'   => ITILSolution::getTable(),
             'WHERE'  => [
-                ITILSolution::getTable() . '.items_id' => new QueryExpression($DB::quoteName('REFTABLE.id')),
+                ITILSolution::getTable() . '.items_id' => new QueryIdentifier('REFTABLE.id'),
                 ITILSolution::getTable() . '.itemtype' => static::class,
             ],
             'ORDER'  => ITILSolution::getTable() . '.id DESC',
@@ -4712,7 +4776,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             'joinparams'         => [
                 'jointype'           => 'itemtype_item',
             ],
-            'computation'        => QueryFunction::max('TABLE.date_creation'),
+            'computation'        => QueryFunction::max(new QueryIdentifier('TABLE.date_creation')),
             'nometa'             => true, // cannot GROUP_CONCAT a MAX
         ];
 
@@ -5118,7 +5182,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                             [
                                 'AND' => [
                                     'NOT' => ["$table.takeintoaccountdate" => null],
-                                    "$table.takeintoaccountdate" => ['>', new QueryExpression($DB::quoteName("{$table}.{$type}"))],
+                                    "$table.takeintoaccountdate" => ['>', new QueryIdentifier("{$table}.{$type}")],
                                 ],
                             ],
                             [
@@ -5127,8 +5191,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                                     "$table.takeintoaccount_delay_stat" => ['>',
                                         QueryFunction::timestampdiff(
                                             unit: 'SECOND',
-                                            expression1: "$table.date",
-                                            expression2: "{$table}.{$type}"
+                                            expression1: new QueryIdentifier("$table.date"),
+                                            expression2: new QueryIdentifier("{$table}.{$type}")
                                         ),
                                     ],
                                 ],
@@ -5151,7 +5215,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         'NOT' => ["{$table}.{$type}" => null],
                         "$table.status" => ['<>', self::WAITING],
                         'OR' => [
-                            "$table.solvedate" => ['>', new QueryExpression($DB::quoteName("$table.$type"))],
+                            "$table.solvedate" => ['>', new QueryIdentifier("$table.$type")],
                             'AND' => [
                                 "$table.solvedate" => null,
                                 "$table.$type" => ['<', QueryFunction::now()],
@@ -5425,7 +5489,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
         if ($this->getFromDB($ID)) {
             // Force date mod and lastupdater
-            $update = ['date_mod' => $_SESSION['glpi_currenttime']];
+            $update = ['date_mod' => Session::getCurrentTime()];
 
             // set last updater if interactive user
             if (!Session::isCron()) {
@@ -5654,25 +5718,18 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
      */
     public function showStatsDates()
     {
-        echo "<table class='tab_cadre_fixe'>";
-        echo "<tr><th colspan='2'>" . _sn('Date', 'Dates', Session::getPluralNumber()) . "</th></tr>";
+        $is_solved = !$this->isNotSolved();
+        $is_closed = in_array($this->fields['status'], static::getClosedStatusArray());
 
-        echo "<tr class='tab_bg_2'><td>" . __s('Opening date') . "</td>";
-        echo "<td>" . htmlescape(Html::convDateTime($this->fields['date'])) . "</td></tr>";
-
-        echo "<tr class='tab_bg_2'><td>" . __s('Time to resolve') . "</td>";
-        echo "<td>" . htmlescape(Html::convDateTime($this->fields['time_to_resolve'])) . "</td></tr>";
-
-        if (!$this->isNotSolved()) {
-            echo "<tr class='tab_bg_2'><td>" . __s('Resolution date') . "</td>";
-            echo "<td>" . htmlescape(Html::convDateTime($this->fields['solvedate'])) . "</td></tr>";
-        }
-
-        if (in_array($this->fields['status'], static::getClosedStatusArray())) {
-            echo "<tr class='tab_bg_2'><td>" . __s('Closing date') . "</td>";
-            echo "<td>" . htmlescape(Html::convDateTime($this->fields['closedate'])) . "</td></tr>";
-        }
-        echo "</table>";
+        // Row presence depends on the status; its value may be empty.
+        TemplateRenderer::getInstance()->display('components/itilobject/stats_dates.html.twig', [
+            'opening_date'    => Html::convDateTime($this->fields['date']),
+            'time_to_resolve' => Html::convDateTime($this->fields['time_to_resolve']),
+            'is_solved'       => $is_solved,
+            'solve_date'      => $is_solved ? Html::convDateTime($this->fields['solvedate']) : null,
+            'is_closed'       => $is_closed,
+            'close_date'      => $is_closed ? Html::convDateTime($this->fields['closedate']) : null,
+        ]);
     }
 
     /**
@@ -5680,51 +5737,27 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
      */
     public function showStatsTimes()
     {
-        echo "<div class='dates_timelines'>";
-        echo "<table class='tab_cadre_fixe'>";
-        echo "<tr><th colspan='2'>" . _sn('Time', 'Times', Session::getPluralNumber()) . "</th></tr>";
+        $has_takeintoaccount = isset($this->fields['takeintoaccount_delay_stat']);
+        $is_solved           = !$this->isNotSolved();
+        $is_closed           = in_array($this->fields['status'], static::getClosedStatusArray());
 
-        if (isset($this->fields['takeintoaccount_delay_stat'])) {
-            echo "<tr class='tab_bg_2'><td>" . __s('Take into account') . "</td><td>";
-            if ($this->fields['takeintoaccount_delay_stat'] > 0) {
-                echo htmlescape(Html::timestampToString($this->fields['takeintoaccount_delay_stat'], false, false));
-            } else {
-                echo '&nbsp;';
-            }
-            echo "</td></tr>";
-        }
-
-        if (!$this->isNotSolved()) {
-            echo "<tr class='tab_bg_2'><td>" . __s('Resolution') . "</td><td>";
-
-            if ($this->fields['solve_delay_stat'] > 0) {
-                echo htmlescape(Html::timestampToString($this->fields['solve_delay_stat'], false, false));
-            } else {
-                echo '&nbsp;';
-            }
-            echo "</td></tr>";
-        }
-
-        if (in_array($this->fields['status'], static::getClosedStatusArray())) {
-            echo "<tr class='tab_bg_2'><td>" . __s('Closure') . "</td><td>";
-            if ($this->fields['close_delay_stat'] > 0) {
-                echo htmlescape(Html::timestampToString($this->fields['close_delay_stat'], true, false));
-            } else {
-                echo '&nbsp;';
-            }
-            echo "</td></tr>";
-        }
-
-        echo "<tr class='tab_bg_2'><td>" . __s('Pending') . "</td><td>";
-        if ($this->fields['waiting_duration'] > 0) {
-            echo htmlescape(Html::timestampToString($this->fields['waiting_duration'], false, false));
-        } else {
-            echo '&nbsp;';
-        }
-        echo "</td></tr>";
-
-        echo "</table>";
-        echo "</div>";
+        TemplateRenderer::getInstance()->display('components/itilobject/stats_times.html.twig', [
+            'has_takeintoaccount' => $has_takeintoaccount,
+            'takeintoaccount'     => $has_takeintoaccount && $this->fields['takeintoaccount_delay_stat'] > 0
+                ? Html::timestampToString($this->fields['takeintoaccount_delay_stat'], false, false)
+                : null,
+            'is_solved'           => $is_solved,
+            'resolution'          => $is_solved
+                ? Html::timestampToString($this->fields['solve_delay_stat'], false, false)
+                : null,
+            'is_closed'           => $is_closed,
+            'closure'             => $is_closed
+                ? Html::timestampToString($this->fields['close_delay_stat'], true, false)
+                : null,
+            'pending'             => $this->fields['waiting_duration'] > 0
+                ? Html::timestampToString($this->fields['waiting_duration'], false, false)
+                : null,
+        ]);
     }
 
 
@@ -6687,7 +6720,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             echo $output::showItem($fifth_col, $item_num, $p['row_num'], $align . " width=90");
 
             // sixth column
-            if (count($_SESSION["glpiactiveentities"]) > 1) {
+            if (count(Session::getActiveEntities()) > 1) {
                 $sixth_col = htmlescape(Dropdown::getDropdownName('glpi_entities', $item->fields['entities_id']));
                 echo $output::showItem(
                     $sixth_col,
@@ -6885,7 +6918,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
                 $solvedelay_column = "";
                 // Show only for solved tickets
-                if ($item->fields['solve_delay_stat'] > 0) {
+                if (!empty($item->fields['solvedate'])) {
                     $solvedelay_column = htmlescape(Html::timestampToString($item->fields['solve_delay_stat']));
                 }
                 echo $output::showItem($solvedelay_column, $item_num, $p['row_num'], $align_desc . " width='150'");
@@ -6935,7 +6968,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $items[_n('Date', 'Dates', 1)]               = "date";
         $items[__('Last update')]        = "date_mod";
 
-        if (count($_SESSION["glpiactiveentities"]) > 1) {
+        if (count(Session::getActiveEntities()) > 1) {
             $items[Entity::getTypeName(Session::getPluralNumber())] = "glpi_entities.completename";
         }
 
@@ -6982,7 +7015,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             'date'    => _n('Date', 'Dates', 1),
             'date_mod' => __('Last update'),
         ];
-        if (count($_SESSION["glpiactiveentities"]) > 1) {
+        if (count(Session::getActiveEntities()) > 1) {
             $columns['entity'] = Entity::getTypeName(1);
         }
         $columns['priority'] = __('Priority');
@@ -7112,7 +7145,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             };
             $entry['date_mod'] = $item->fields["date_mod"];
 
-            if (count($_SESSION["glpiactiveentities"]) > 1) {
+            if (count(Session::getActiveEntities()) > 1) {
                 if (!isset($entity_cache[$item->fields['entities_id']])) {
                     $entity_cache[$item->fields['entities_id']] = Dropdown::getDropdownName(
                         table: 'glpi_entities',
@@ -7688,15 +7721,19 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
             foreach ($tasks as $tasks_id => $task_row) {
                 // Safer to use a clean object to load our data
+                /** @var CommonITILTask $tltask */
                 $tltask = getItemForItemtype($taskClass);
                 if (($tltask === false)) {
                     continue;
                 }
+
+                $tltask->setParentItem($this);
                 $tltask->fields = $task_row;
                 $tltask->post_getFromDB();
 
                 if (!$params['check_view_rights'] || $tltask->can($tltask->getID(), READ)) {
                     $task_row['can_edit'] = $tltask->can($tltask->getID(), UPDATE);
+                    $task_row['can_change_state'] = $tltask->canChangeState();
                     $task_row['can_promote']
                         = Session::getCurrentInterface() === 'central'
                         && $this instanceof Ticket
@@ -7772,11 +7809,14 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 // Safer to use a clean object to load our data
                 /** @var CommonITILValidation $validation */
                 $validation = getItemForItemtype($validation_class);
+                $validation->setParentItem($this);
                 $validation->fields = $validation_row;
                 $validation->post_getFromDB();
 
-                $canedit = $validation_obj->can($validations_id, UPDATE);
-                $cananswer = $validation_obj->canAnswer()
+                // Use $validation (already loaded with this row's data) instead of $validation_obj,
+                // so that can() does not reload it from the DB.
+                $canedit = $validation->can($validations_id, UPDATE);
+                $cananswer = $validation->canAnswer()
                     && $validation_row['status'] == CommonITILValidation::WAITING
                     && !$this->isSolved(true);
                 $user = new User();
@@ -8557,7 +8597,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             ],
             'ORDERBY'            => "$table.date_mod DESC",
         ];
-        if (count($_SESSION["glpiactiveentities"]) > 1) {
+        if (count(Session::getActiveEntities()) > 1) {
             $criteria['LEFT JOIN']['glpi_entities'] = [
                 'ON' => [
                     'glpi_entities'   => 'id',
@@ -8783,10 +8823,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                             'users_id' => $user_id,
                             'users_id_tech' => $user_id,
                         ];
+
+                        if (Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATEGROUPS) && !empty($_SESSION["glpigroups"])) {
+                            $private_task_crit['groups_id_tech'] = $_SESSION["glpigroups"];
+                        }
                     }
-                }
-                if (Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATEGROUPS) && !empty($_SESSION["glpigroups"])) {
-                    $private_task_crit['groups_id_tech'] = $_SESSION["glpigroups"];
                 }
                 if (!empty($private_task_crit)) {
                     $tasks_crit[] = ['OR' => $private_task_crit];
@@ -9187,19 +9228,22 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         }
                         break;
 
+                        // send approval request to the supervisor of each requester user (User::users_id_supervisor),
+                        // not to requester group managers (see 'requester_supervisor')
                     case 'requester_responsible':
-                        if (isset($input['_users_id_requester'])) {
-                            $requesters = is_array($input['_users_id_requester'])
-                                ? $input['_users_id_requester']
-                                : [$input['_users_id_requester']];
-                            foreach ($requesters as $users_id) {
-                                $user = new User();
-                                if ($user->getFromDB($users_id)) {
-                                    $validations_to_send[] = [
-                                        'itemtype_target' => User::class,
-                                        'items_id_target' => $user->fields['users_id_supervisor'],
-                                    ];
-                                }
+                        // requesters set by input/rule + already set ones (not in input on update)
+                        $requesters = (array) ($input['_users_id_requester'] ?? []);
+                        foreach ($this->getUsers(CommonITILActor::REQUESTER) as $d) {
+                            $requesters[] = $d['users_id'];
+                        }
+                        foreach (array_unique($requesters) as $users_id) {
+                            $user = new User();
+                            // skip requesters without supervisor; a supervisor shared by several requesters is deduplicated below
+                            if ($user->getFromDB($users_id) && $user->fields['users_id_supervisor'] > 0) {
+                                $validations_to_send[] = [
+                                    'itemtype_target' => User::class,
+                                    'items_id_target' => $user->fields['users_id_supervisor'],
+                                ];
                             }
                         }
                         break;
@@ -9378,9 +9422,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             '_do_not_compute_takeintoaccount' => $this->isTakeIntoAccountComputationBlocked($this->input),
             '_from_object'                    => true,
         ];
-        if ($disable_notifications) {
-            $common_actor_input['_disablenotif'] = true;
-        }
+        // Notifications for added actors are raised once removed actors are deleted
+        $common_actor_input['_disablenotif'] = true;
 
         $actor_itemtypes = [
             User::class,
@@ -9393,6 +9436,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             'observer',
         ];
 
+        $added_events = [];
         foreach ($actor_types as $actor_type) {
             $actor_type_value = constant(CommonITILActor::class . '::' . strtoupper($actor_type));
 
@@ -9531,7 +9575,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         } else {
                             $actor_id = $actor;
                         }
-                        if (!is_numeric($actor_id)) {
+                        if (!is_numeric($actor_id) && $actor_id !== 'requester_manager') {
                             trigger_error(
                                 sprintf(
                                     'Invalid value "%s" found for additional actor in "%s".',
@@ -9664,10 +9708,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             // Add new actors
             foreach ($added as $actor) {
                 $actor_obj = $this->getActorObjectForItem($actor['itemtype']);
-                $actor_obj->add($common_actor_input + $actor + [
+                $actor_added = $actor_obj->add($common_actor_input + $actor + [
                     $actor_obj->getItilObjectForeignKey() => $this->fields['id'],
                     $actor_obj->getActorForeignKey()      => $actor['items_id'],
                 ]);
+                if ($actor_added) {
+                    $added_events[$actor_type . '_' . strtolower($actor['itemtype'])] = true;
+                }
                 if (
                     $actor['type'] === CommonITILActor::ASSIGN
                     && (
@@ -9698,6 +9745,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
         // We just updated actors, clear any cached data
         $this->clearLazyLoadedActors();
+
+        $item = new static();
+        if (!$disable_notifications && $added_events !== [] && $item->getFromDB($this->getID())) {
+            foreach (array_keys($added_events) as $event) {
+                NotificationEvent::raiseEvent($event, $item);
+            }
+        }
     }
 
 
@@ -10289,7 +10343,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                                 'AND' => [
                                     $trans_table . '.itemtype' => ITILCategory::class,
                                     $trans_table . '.field' => 'name',
-                                    $trans_table . '.language' => $_SESSION['glpilanguage'],
+                                    $trans_table . '.language' => Session::getLanguage(),
                                 ],
                             ],
                         ],
@@ -10347,7 +10401,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 ],
                 'users_id'  => [
                     'type'         => 'hidden',
-                    'value'        => $_SESSION['glpiID'],
+                    'value'        => Session::getLoginUserID(),
                 ],
             ],
             'team_itemtypes'  => static::getTeamItemtypes(),
@@ -10528,10 +10582,15 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
             $select = [];
             if ($itemtype === User::class) {
-                $select = [$link_class::getTable() . '.' . $itemtype::getForeignKeyField(), 'type', 'name', 'realname', 'firstname'];
+                $select = [
+                    $link_class::getTable() . '.' . $itemtype::getForeignKeyField(),
+                    $link_class::getTable() . '.id AS linkid',
+                    'type', 'name', 'realname', 'firstname'];
             } else {
                 $select = [
-                    $link_class::getTable() . '.' . $itemtype::getForeignKeyField(), 'type', 'name',
+                    $link_class::getTable() . '.' . $itemtype::getForeignKeyField(),
+                    $link_class::getTable() . '.id AS linkid',
+                    'type', 'name',
                     new QueryExpression('NULL as realname'),
                     new QueryExpression('NULL as firstname'),
                 ];
@@ -10553,6 +10612,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             foreach ($it as $data) {
                 $items_id = $data[$itemtype::getForeignKeyField()];
                 $member = [
+                    'linkid'       => $data['linkid'],
                     'itemtype'     => $itemtype,
                     'items_id'     => $items_id,
                     'role'         => $data['type'],
@@ -10817,6 +10877,12 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             $input["content"] = str_replace("\r\n", "\n", $input['content']);
         }
 
+        // Keep category in sync on update, so rules relying only on other
+        // changed fields (e.g. validation acceptance) still see it
+        if (!$this->isNewItem() && !isset($input['itilcategories_id'])) {
+            $input['itilcategories_id'] = $this->fields['itilcategories_id'];
+        }
+
         // Set itil category code
         $cat_id = $input['itilcategories_id'] ?? 0;
         if ($cat_id) {
@@ -10842,18 +10908,6 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         if (!$this->isNewItem() && !isset($input['entities_id'])) {
             $input['entities_id'] = $this->fields['entities_id'];
         }
-    }
-
-    /**
-     * @param string $name
-     * @return array{description: string, parameter?: string}
-     */
-    public static function cronInfo($name)
-    {
-        return match ($name) {
-            'createinquest' => ['description' => __('Generation of satisfaction surveys')],
-            default => [],
-        };
     }
 
     /**
@@ -10933,14 +10987,14 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     "$table.closedate"            => ['>', $max_closedate],
                     new QueryExpression(
                         QueryFunction::dateAdd(
-                            date: "$table.closedate",
+                            date: new QueryIdentifier("$table.closedate"),
                             interval: $delay,
                             interval_unit: 'DAY'
                         ) . ' <= ' . QueryFunction::now()
                     ),
                     new QueryExpression(
                         QueryFunction::dateAdd(
-                            date: "glpi_entities.max_closedate$config_suffix",
+                            date: new QueryIdentifier("glpi_entities.max_closedate$config_suffix"),
                             interval: $duration,
                             interval_unit: 'DAY'
                         ) . ' <= ' . QueryFunction::now()
@@ -10958,7 +11012,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     if (
                         $inquest->add([
                             $fk             => $itil_item['id'],
-                            'date_begin'    => $_SESSION["glpi_currenttime"],
+                            'date_begin'    => Session::getCurrentTime(),
                             'entities_id'   => $itil_item['entities_id'],
                             'type'          => $type,
                         ])
@@ -11084,7 +11138,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             $satisfaction->add(
                 [
                     $fkey           => $this->fields['id'],
-                    'date_begin'    => $_SESSION["glpi_currenttime"],
+                    'date_begin'    => Session::getCurrentTime(),
                     'entities_id'   => $this->fields['entities_id'],
                     'type'          => $type,
                     'max_closedate' => $max_closedate,

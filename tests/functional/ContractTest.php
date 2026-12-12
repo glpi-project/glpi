@@ -232,6 +232,34 @@ class ContractTest extends DbTestCase
         $this->assertCount(1, $relation_items, 'Original Contract_User not found!');
     }
 
+    public function testPurgeDeletesRelations()
+    {
+        $this->login();
+
+        $contract = $this->createItem(\Contract::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $ticket = $this->createItem(\Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $ticket_link = $this->createItem(\Ticket_Contract::class, [
+            'tickets_id'   => $ticket->getID(),
+            'contracts_id' => $contract->getID(),
+        ]);
+        $user_link = $this->createItem(\Contract_User::class, [
+            'users_id'     => getItemByTypeName(\User::class, 'glpi', true),
+            'contracts_id' => $contract->getID(),
+        ]);
+
+        $this->assertTrue($contract->delete(['id' => $contract->getID()], true));
+
+        $this->assertFalse(\Ticket_Contract::getById($ticket_link->getID()));
+        $this->assertFalse(\Contract_User::getById($user_link->getID()));
+    }
+
     public static function warrantyExpirProvider(): array
     {
         return [

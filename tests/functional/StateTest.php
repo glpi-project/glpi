@@ -36,12 +36,14 @@ namespace tests\units;
 
 use CommonDBTM;
 use Computer;
+use Dropdown;
 use DropdownVisibility;
 use Glpi\Features\StateInterface;
 use Glpi\Tests\DbTestCase;
 use Phone;
 use Printer;
 use ReflectionClass;
+use Session;
 
 class StateTest extends DbTestCase
 {
@@ -90,6 +92,38 @@ class StateTest extends DbTestCase
             $state = new \State();
             $this->assertSame($expected, $state->isUnique($input));
         }
+    }
+
+    public function testUnicityPerEntity(): void
+    {
+        $this->login();
+
+        $root_entity_id = getItemByTypeName('Entity', '_test_root_entity', true);
+        $entity_a_id = $this->createItem('Entity', ['name' => 'child A', 'entities_id' => $root_entity_id])->getID();
+        $entity_b_id = $this->createItem('Entity', ['name' => 'child B', 'entities_id' => $root_entity_id])->getID();
+
+        // Same name in two different entities is allowed
+        $this->createItem(\State::class, ['name' => 'Test', 'entities_id' => $entity_a_id]);
+        $state_b_id = $this->createItem(\State::class, ['name' => 'Test', 'entities_id' => $entity_b_id])->getID();
+
+        // Same name in the same entity is refused with a message
+        $input = ['name' => 'Test', 'entities_id' => $entity_b_id, 'states_id' => 0];
+        $state = new \State();
+        $state->check(-1, CREATE, $input); // as done by DropdownFormController
+        $this->assertFalse($state->add($input));
+        $this->hasSessionMessages(ERROR, ['Status of items must be unique!']);
+
+        // Renaming to a name used in another entity is allowed
+        $other_b = $this->createItem(\State::class, ['name' => 'Other B', 'entities_id' => $entity_b_id]);
+        $other_a = $this->createItem(\State::class, ['name' => 'Other A', 'entities_id' => $entity_a_id]);
+        $this->updateItem(\State::class, $other_a->getID(), ['name' => 'Other B']);
+
+        // Renaming to a name used in the same entity is refused with a message
+        $this->assertFalse($other_b->update(['id' => $other_b->getID(), 'name' => 'Test']));
+        $this->hasSessionMessages(ERROR, ['Status of items must be unique per level!']);
+
+        // Updating an item without changing its unicity fields is allowed
+        $this->updateItem(\State::class, $state_b_id, ['comment' => 'foo']);
     }
 
     public function testVisibility(): void
@@ -328,7 +362,7 @@ class StateTest extends DbTestCase
         $this->assertSame(3, $data['data']['totalcount']);
         foreach ($data['data']['rows'] as $row) {
             $raw = $row['raw'];
-            $this->assertTrue(array_key_exists('ITEM_AllAssets_31', $raw));
+            $this->assertArrayHasKey('ITEM_AllAssets_31', $raw);
         }
     }
 
@@ -350,5 +384,54 @@ class StateTest extends DbTestCase
             ['itemtype' => \State::getType(), 'items_id' => $state->getID(), 'visible_itemtype' => $custom_asset->getAssetClassName()],
         ));
 
+    }
+
+    public function testDropdownGetDropdownValueCombinesMultipleVisibilityCriteriaWithOr(): void
+    {
+        // getDropdownValue() used to collapse a list of per-itemtype OR'd conditions
+        // (see Glpi\Inventory\Conf::showConfigForm()) into just the last one via array_merge().
+        $this->login();
+
+        $entities_id = $this->getTestRootEntity(true);
+
+        $state_computer_only = $this->createItem(\State::class, [
+            'name' => __FUNCTION__ . ' computer only',
+            'entities_id' => $entities_id,
+            'is_visible_computer' => 1,
+            'is_visible_phone' => 0,
+        ]);
+        $state_phone_only = $this->createItem(\State::class, [
+            'name' => __FUNCTION__ . ' phone only',
+            'entities_id' => $entities_id,
+            'is_visible_computer' => 0,
+            'is_visible_phone' => 1,
+        ]);
+        $state_neither = $this->createItem(\State::class, [
+            'name' => __FUNCTION__ . ' neither',
+            'entities_id' => $entities_id,
+            'is_visible_computer' => 0,
+            'is_visible_phone' => 0,
+        ]);
+
+        // Mirrors the exact pattern used in Glpi\Inventory\Conf::showConfigForm().
+        $condition = [
+            (new Computer())->getStateVisibilityCriteria(),
+            (new Phone())->getStateVisibilityCriteria(),
+        ];
+        $condition_key = Dropdown::addNewCondition($condition);
+
+        $results = Dropdown::getDropdownValue([
+            'itemtype'            => \State::getType(),
+            'display_emptychoice' => 0,
+            'condition'           => $condition_key,
+            '_idor_token'         => Session::getNewIDORToken(\State::getType(), ['condition' => $condition_key]),
+        ], false)['results'];
+
+        // Results are grouped by entity (single optgroup here, since all test states
+        // belong to the same entity).
+        $names = array_column($results[0]['children'] ?? [], 'text');
+        $this->assertContains($state_computer_only->fields['name'], $names);
+        $this->assertContains($state_phone_only->fields['name'], $names);
+        $this->assertNotContains($state_neither->fields['name'], $names);
     }
 }

@@ -34,10 +34,12 @@
 
 namespace tests\units;
 
+use Calendar;
 use CommonITILActor;
 use Contract;
 use Entity;
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Cache\SimpleCache;
 use Glpi\Controller\ServiceCatalog\IndexController;
 use Glpi\DBAL\QueryExpression;
 use Glpi\Form\Category;
@@ -48,11 +50,13 @@ use Glpi\Helpdesk\HomePageTabs;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
 use ITILSolution;
+use Migration;
 use NotificationTarget;
 use NotificationTargetTicket;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Profile_User;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Ticket;
@@ -181,6 +185,38 @@ class EntityTest extends DbTestCase
         //once logged, we have rights
         $this->login();
         $this->assertEquals($input, $entity->prepareInputForUpdate($input));
+    }
+
+    public function testPrepareInputForUpdateSanitizesEmptyDefaultSatisfactionRate(): void
+    {
+        $this->login();
+
+        $entity = new Entity();
+        $input = [
+            'id' => 1,
+            'inquest_default_rate' => '',
+            'inquest_default_rate_change' => '',
+        ];
+
+        $result = $entity->prepareInputForUpdate($input);
+        $this->assertSame(0, $result['inquest_default_rate']);
+        $this->assertSame(0, $result['inquest_default_rate_change']);
+    }
+
+    public function testPrepareInputForUpdateSanitizesEmptyMandatoryComment(): void
+    {
+        $this->login();
+
+        $entity = new Entity();
+        $input = [
+            'id' => 1,
+            'inquest_mandatory_comment' => '',
+            'inquest_mandatory_comment_change' => '',
+        ];
+
+        $result = $entity->prepareInputForUpdate($input);
+        $this->assertSame(0, $result['inquest_mandatory_comment']);
+        $this->assertSame(0, $result['inquest_mandatory_comment_change']);
     }
 
     /**
@@ -704,6 +740,80 @@ class EntityTest extends DbTestCase
         $this->assertTrue($entity->update(['id' => $grandchild_id] + $grandchild_values));
 
         $this->assertEquals($expected_result, call_user_func_array([Entity::class, 'getUsedConfig'], $params));
+    }
+
+    public function testGetUsedConfigDoesNotWriteCacheOnHit(): void
+    {
+        global $GLPI_CACHE;
+
+        $entities_id = getItemByTypeName('Entity', '_test_child_1', true);
+
+        $original_cache = $GLPI_CACHE;
+        $GLPI_CACHE = new class (new ArrayAdapter()) extends SimpleCache {
+            public int $set_multiple_calls = 0;
+
+            public function setMultiple($values, $ttl = null): bool
+            {
+                $this->set_multiple_calls++;
+                return parent::setMultiple($values, $ttl);
+            }
+        };
+
+        try {
+            $first_value = Entity::getUsedConfig('2fa_enforcement_strategy', $entities_id, '', 0);
+            $this->assertSame(1, $GLPI_CACHE->set_multiple_calls);
+
+            $this->assertSame($first_value, Entity::getUsedConfig('2fa_enforcement_strategy', $entities_id, '', 0));
+            $this->assertSame(1, $GLPI_CACHE->set_multiple_calls);
+        } finally {
+            $GLPI_CACHE = $original_cache;
+        }
+    }
+
+    public function testGetUsedConfigAfterEntityMove(): void
+    {
+        $this->login();
+
+        $root_id = getItemByTypeName('Entity', '_test_root_entity', true);
+        $calendar_a = $this->createItem(Calendar::class, ['name' => __FUNCTION__ . ' A']);
+        $calendar_b = $this->createItem(Calendar::class, ['name' => __FUNCTION__ . ' B']);
+
+        $parent_a = $this->createItem(Entity::class, [
+            'name'               => __FUNCTION__ . ' A',
+            'entities_id'        => $root_id,
+            'autoclose_delay' => 10,
+            'calendars_id'    => $calendar_a->getID(),
+        ]);
+        $parent_b = $this->createItem(Entity::class, [
+            'name'               => __FUNCTION__ . ' B',
+            'entities_id'        => $root_id,
+            'autoclose_delay' => 20,
+            'calendars_id'    => $calendar_b->getID(),
+        ]);
+        $moved = $this->createItem(Entity::class, [
+            'name'            => __FUNCTION__ . ' moved',
+            'entities_id'     => $parent_a->getID(),
+            'autoclose_delay' => Entity::CONFIG_PARENT,
+            'calendars_id'    => Entity::CONFIG_PARENT,
+        ], ['calendars_id']);
+        $child = $this->createItem(Entity::class, [
+            'name'            => __FUNCTION__ . ' child',
+            'entities_id'     => $moved->getID(),
+            'autoclose_delay' => Entity::CONFIG_PARENT,
+            'calendars_id'    => Entity::CONFIG_PARENT,
+        ], ['calendars_id']);
+
+        foreach ([$moved->getID(), $child->getID()] as $entities_id) {
+            $this->assertSame(10, Entity::getUsedConfig('autoclose_delay', $entities_id, '', Entity::CONFIG_NEVER));
+            $this->assertSame($calendar_a->getID(), Entity::getUsedConfig('calendars_strategy', $entities_id, 'calendars_id', 0));
+        }
+
+        $this->updateItem(Entity::class, $moved->getID(), ['entities_id' => $parent_b->getID()]);
+
+        foreach ([$moved->getID(), $child->getID()] as $entities_id) {
+            $this->assertSame(20, Entity::getUsedConfig('autoclose_delay', $entities_id, '', Entity::CONFIG_NEVER));
+            $this->assertSame($calendar_b->getID(), Entity::getUsedConfig('calendars_strategy', $entities_id, 'calendars_id', 0));
+        }
     }
 
     public static function getInheritedValueBadgeProvider(): iterable
@@ -1261,7 +1371,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(0, count($links));
+        $this->assertCount(0, $links);
 
         // Test 2: Use specific contract
         $res = $entity->update([
@@ -1280,7 +1390,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(1, count($links));
+        $this->assertCount(1, $links);
         $link = $links->current();
         $this->assertEquals($contracts_id_1, $link['id']);
 
@@ -1295,7 +1405,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(1, count($links));
+        $this->assertCount(1, $links);
         $link = $links->current();
         $this->assertEquals($contracts_id_2, $link['id']);
 
@@ -1316,7 +1426,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id_2));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(0, count($links));
+        $this->assertCount(0, $links);
 
         // Case 2: sub entity, expect contract 2
         $tickets_id = $ticket->add([
@@ -1328,7 +1438,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(1, count($links));
+        $this->assertCount(1, $links);
         $link = $links->current();
         $this->assertEquals($contracts_id_2, $link['id']);
 
@@ -1343,7 +1453,7 @@ class EntityTest extends DbTestCase
         $this->assertTrue($ticket->getFromDB($tickets_id));
 
         $links = $ticket_contract::getListForItem($ticket);
-        $this->assertEquals(1, count($links));
+        $this->assertCount(1, $links);
         $link = $links->current();
         $this->assertEquals($contracts_id_1, $link['id']);
     }
@@ -1438,9 +1548,6 @@ class EntityTest extends DbTestCase
 
     public static function entityTreeProvider(): iterable
     {
-        $e2e_test_root = getItemByTypeName('Entity', 'E2ETestEntity', true);
-        $e2e_test_child1 = getItemByTypeName('Entity', 'E2ETestSubEntity1', true);
-        $e2e_test_child2 = getItemByTypeName('Entity', 'E2ETestSubEntity2', true);
         $entity_test_root    = getItemByTypeName('Entity', '_test_root_entity');
         $entity_test_child_1 = getItemByTypeName('Entity', '_test_child_1');
         $entity_test_child_2 = getItemByTypeName('Entity', '_test_child_2');
@@ -1452,19 +1559,6 @@ class EntityTest extends DbTestCase
                 0 => [
                     'name' => 'Root entity',
                     'tree' => [
-                        $e2e_test_root => [
-                            'name' => 'E2ETestEntity',
-                            'tree' => [
-                                $e2e_test_child1 => [
-                                    'name' => 'E2ETestSubEntity1',
-                                    'tree' => [],
-                                ],
-                                $e2e_test_child2 => [
-                                    'name' => 'E2ETestSubEntity2',
-                                    'tree' => [],
-                                ],
-                            ],
-                        ],
                         $entity_test_root->getID() => [
                             'name' => $entity_test_root->fields['name'],
                             'tree' => [
@@ -2334,5 +2428,311 @@ class EntityTest extends DbTestCase
         foreach ($not_contains as $unexpected) {
             $this->assertStringNotContainsString($unexpected, $result);
         }
+    }
+
+    public function testUnreadItemsActorTypesAreSavedAsJson(): void
+    {
+        $this->login();
+
+        $entity = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__,
+            'entities_id'              => $this->getTestRootEntity(true),
+            'unread_items_mode'        => Entity::UNREAD_ITEMS_PER_USER,
+            'unread_items_actor_types' => [(string) CommonITILActor::REQUESTER, (string) CommonITILActor::OBSERVER],
+        ], ['unread_items_actor_types']);
+        $this->assertSame('[1,3]', $entity->fields['unread_items_actor_types']);
+
+        // A multiple select without any selected option sends an empty string
+        $this->updateItem(Entity::class, $entity->getID(), ['unread_items_actor_types' => ''], ['unread_items_actor_types']);
+        $this->assertTrue($entity->getFromDB($entity->getID()));
+        $this->assertSame('[]', $entity->fields['unread_items_actor_types']);
+    }
+
+    public function testUnreadItemsConfigInheritance(): void
+    {
+        $this->login();
+
+        $parent = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__ . ' parent',
+            'entities_id'              => $this->getTestRootEntity(true),
+            'unread_items_mode'        => Entity::UNREAD_ITEMS_PER_USER,
+            'unread_items_actor_types' => [CommonITILActor::REQUESTER, CommonITILActor::ASSIGN],
+        ], ['unread_items_actor_types']);
+        $child = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' child',
+            'entities_id'       => $parent->getID(),
+            'unread_items_mode' => Entity::CONFIG_PARENT,
+        ]);
+
+        // Actor types are read on the entity that defines the mode
+        $this->assertSame(Entity::UNREAD_ITEMS_PER_USER, Entity::getUsedConfig('unread_items_mode', $child->getID()));
+        $this->assertSame(
+            [CommonITILActor::REQUESTER, CommonITILActor::ASSIGN],
+            importArrayFromDB(Entity::getUsedConfig('unread_items_mode', $child->getID(), 'unread_items_actor_types'))
+        );
+
+        $this->updateItem(Entity::class, $child->getID(), ['unread_items_mode' => Entity::UNREAD_ITEMS_GLOBAL]);
+        $this->assertSame(Entity::UNREAD_ITEMS_GLOBAL, Entity::getUsedConfig('unread_items_mode', $child->getID()));
+    }
+
+    public function testUnreadItemsFormFields(): void
+    {
+        $this->login();
+
+        $parent = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' parent',
+            'entities_id'       => $this->getTestRootEntity(true),
+            'unread_items_mode' => Entity::UNREAD_ITEMS_GLOBAL,
+        ]);
+        $child = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__ . ' child',
+            'entities_id'              => $parent->getID(),
+            'unread_items_mode'        => Entity::CONFIG_PARENT,
+            'unread_items_actor_types' => [CommonITILActor::OBSERVER],
+        ], ['unread_items_actor_types']);
+
+        ob_start();
+        Entity::showHelpdeskOptions($child);
+        $crawler = new Crawler(ob_get_clean());
+
+        $mode_options = $crawler->filter('select[name="unread_items_mode"] option');
+        $this->assertSame(
+            [(string) Entity::CONFIG_PARENT, '0', '1', '2'],
+            $mode_options->each(static fn(Crawler $option) => $option->attr('value'))
+        );
+        $this->assertSame(
+            (string) Entity::CONFIG_PARENT,
+            $crawler->filter('select[name="unread_items_mode"] option[selected]')->attr('value')
+        );
+        // Inherited value badge displayed next to the field
+        $this->assertSame(
+            'Global',
+            trim($crawler->filter('select[name="unread_items_mode"]')->ancestors()->first()->filter('.badge')->text())
+        );
+
+        $actor_select = $crawler->filter('select[name="unread_items_actor_types[]"]');
+        $this->assertSame(
+            ['1', '2', '3'],
+            $actor_select->filter('option')->each(static fn(Crawler $option) => $option->attr('value'))
+        );
+        $this->assertSame(
+            ['3'],
+            $actor_select->filter('option[selected]')->each(static fn(Crawler $option) => $option->attr('value'))
+        );
+    }
+
+    public function testUnreadItemsInvalidValuesAreIgnored(): void
+    {
+        $this->login();
+
+        $entity = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__,
+            'entities_id'       => $this->getTestRootEntity(true),
+            'unread_items_mode' => Entity::UNREAD_ITEMS_PER_USER,
+        ]);
+
+        // Unknown and non numeric actor types are dropped, duplicates are removed
+        $this->updateItem(Entity::class, $entity->getID(), [
+            'unread_items_actor_types' => ['2', '99', 'abc', '0', '2', '1.5'],
+        ], ['unread_items_actor_types']);
+        $this->assertTrue($entity->getFromDB($entity->getID()));
+        $this->assertSame('[2]', $entity->fields['unread_items_actor_types']);
+
+        // Unknown or non numeric modes are ignored
+        foreach (['7', 'abc', '', '1.5'] as $invalid_mode) {
+            $this->updateItem(Entity::class, $entity->getID(), ['unread_items_mode' => $invalid_mode], ['unread_items_mode']);
+            $this->assertTrue($entity->getFromDB($entity->getID()));
+            $this->assertSame(Entity::UNREAD_ITEMS_PER_USER, $entity->fields['unread_items_mode']);
+        }
+
+        // The root entity cannot inherit
+        $root = new Entity();
+        $this->assertTrue($root->update(['id' => 0, 'unread_items_mode' => Entity::CONFIG_PARENT]));
+        $this->assertTrue($root->getFromDB(0));
+        $this->assertNotSame(Entity::CONFIG_PARENT, $root->fields['unread_items_mode']);
+    }
+
+    public function testUnreadItemsRootFormHasNoInheritance(): void
+    {
+        $this->login();
+        $this->setEntity('Root entity', true);
+
+        $root = new Entity();
+        $this->assertTrue($root->getFromDB(0));
+
+        ob_start();
+        Entity::showHelpdeskOptions($root);
+        $crawler = new Crawler(ob_get_clean());
+
+        $this->assertSame(
+            ['0', '1', '2'],
+            $crawler->filter('select[name="unread_items_mode"] option')->each(static fn(Crawler $option) => $option->attr('value'))
+        );
+    }
+
+    public static function unreadItemsActorTypesInheritedBadgeProvider(): iterable
+    {
+        yield 'parent per user' => [
+            'parent_mode'     => Entity::UNREAD_ITEMS_PER_USER,
+            'parent_actors'   => [CommonITILActor::ASSIGN, CommonITILActor::REQUESTER],
+            'child_mode'      => Entity::CONFIG_PARENT,
+            'expected_badge'  => 'Actors to notify: Requester, Technician',
+        ];
+        yield 'parent per user without actors' => [
+            'parent_mode'     => Entity::UNREAD_ITEMS_PER_USER,
+            'parent_actors'   => [],
+            'child_mode'      => Entity::CONFIG_PARENT,
+            'expected_badge'  => 'Actors to notify: None',
+        ];
+        yield 'parent global' => [
+            'parent_mode'     => Entity::UNREAD_ITEMS_GLOBAL,
+            'parent_actors'   => [CommonITILActor::ASSIGN],
+            'child_mode'      => Entity::CONFIG_PARENT,
+            'expected_badge'  => null,
+        ];
+        yield 'child not inheriting' => [
+            'parent_mode'     => Entity::UNREAD_ITEMS_PER_USER,
+            'parent_actors'   => [CommonITILActor::ASSIGN],
+            'child_mode'      => Entity::UNREAD_ITEMS_PER_USER,
+            'expected_badge'  => null,
+        ];
+    }
+
+    /**
+     * @param int[] $parent_actors
+     */
+    #[DataProvider('unreadItemsActorTypesInheritedBadgeProvider')]
+    public function testUnreadItemsActorTypesInheritedBadge(
+        int $parent_mode,
+        array $parent_actors,
+        int $child_mode,
+        ?string $expected_badge
+    ): void {
+        $this->login();
+
+        $parent = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__ . ' parent',
+            'entities_id'              => $this->getTestRootEntity(true),
+            'unread_items_mode'        => $parent_mode,
+            'unread_items_actor_types' => $parent_actors,
+        ], ['unread_items_actor_types']);
+        $child = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' child',
+            'entities_id'       => $parent->getID(),
+            'unread_items_mode' => $child_mode,
+        ]);
+
+        $badge = $child->getUnreadItemsActorTypesInheritedBadge();
+        $this->assertSame(
+            $expected_badge,
+            $badge === null ? null : trim((new Crawler($badge))->filter('.badge')->text())
+        );
+    }
+
+    public function testUnreadItemsActorTypesNeverSaved(): void
+    {
+        $this->login();
+
+        // Per user mode without any actor type field submitted: the column stays NULL
+        $parent = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' parent',
+            'entities_id'       => $this->getTestRootEntity(true),
+            'unread_items_mode' => Entity::UNREAD_ITEMS_PER_USER,
+        ]);
+        $this->assertNull($parent->fields['unread_items_actor_types']);
+        $child = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' child',
+            'entities_id'       => $parent->getID(),
+            'unread_items_mode' => Entity::CONFIG_PARENT,
+        ]);
+
+        $this->assertSame([], Entity::getUsedUnreadItemsActorTypes($child->getID()));
+        $badge = $child->getUnreadItemsActorTypesInheritedBadge();
+        $this->assertNotNull($badge);
+        $this->assertSame('Actors to notify: None', trim((new Crawler($badge))->filter('.badge')->text()));
+    }
+
+    public function testUnreadItemsActorTypesFollowParentModeChange(): void
+    {
+        $this->login();
+
+        $grandparent = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__ . ' grandparent',
+            'entities_id'              => $this->getTestRootEntity(true),
+            'unread_items_mode'        => Entity::UNREAD_ITEMS_PER_USER,
+            'unread_items_actor_types' => [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER],
+        ], ['unread_items_actor_types']);
+        $parent = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__ . ' parent',
+            'entities_id'              => $grandparent->getID(),
+            'unread_items_mode'        => Entity::UNREAD_ITEMS_PER_USER,
+            'unread_items_actor_types' => [CommonITILActor::ASSIGN],
+        ], ['unread_items_actor_types']);
+        $child = $this->createItem(Entity::class, [
+            'name'              => __FUNCTION__ . ' child',
+            'entities_id'       => $parent->getID(),
+            'unread_items_mode' => Entity::CONFIG_PARENT,
+        ]);
+
+        // Fill the cache
+        $this->assertSame([CommonITILActor::ASSIGN], Entity::getUsedUnreadItemsActorTypes($child->getID()));
+
+        // The parent now inherits: the child must get the grandparent actor types.
+        // The mode is read first, as the inherited badge does.
+        $this->updateItem(Entity::class, $parent->getID(), ['unread_items_mode' => Entity::CONFIG_PARENT]);
+        $this->assertSame(Entity::UNREAD_ITEMS_PER_USER, Entity::getUsedConfig('unread_items_mode', $child->getID()));
+        $this->assertSame(
+            [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER],
+            Entity::getUsedUnreadItemsActorTypes($child->getID())
+        );
+    }
+
+    public function testUnreadItemsActorTypesAreCloned(): void
+    {
+        $this->login();
+
+        $entity = $this->createItem(Entity::class, [
+            'name'                     => __FUNCTION__,
+            'entities_id'              => $this->getTestRootEntity(true),
+            'unread_items_mode'        => Entity::UNREAD_ITEMS_PER_USER,
+            'unread_items_actor_types' => [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER],
+        ], ['unread_items_actor_types']);
+
+        $clone_id = $entity->clone();
+        $this->assertGreaterThan(0, $clone_id);
+
+        $clone = new Entity();
+        $this->assertTrue($clone->getFromDB($clone_id));
+        $this->assertSame(Entity::UNREAD_ITEMS_PER_USER, $clone->fields['unread_items_mode']);
+        $this->assertSame('[1,3]', $clone->fields['unread_items_actor_types']);
+    }
+
+    public function testUnreadItemsMigrationFixesInheritingRoot(): void
+    {
+        global $DB;
+
+        // Root left inheriting by an interrupted update: the migration must fix it when run again
+        $this->assertTrue($DB->update(Entity::getTable(), ['unread_items_mode' => Entity::CONFIG_PARENT, 'unread_items_actor_types' => null], ['id' => 0]));
+        $this->runUnreadItemsMigration();
+        $root = new Entity();
+        $this->assertTrue($root->getFromDB(0));
+        $this->assertSame(Entity::UNREAD_ITEMS_DISABLED, $root->fields['unread_items_mode']);
+        $this->assertSame('[1,2,3]', $root->fields['unread_items_actor_types']);
+
+        // A value chosen by an administrator is kept
+        $this->assertTrue($DB->update(Entity::getTable(), ['unread_items_mode' => Entity::UNREAD_ITEMS_GLOBAL, 'unread_items_actor_types' => '[2]'], ['id' => 0]));
+        $this->runUnreadItemsMigration();
+        $this->assertTrue($root->getFromDB(0));
+        $this->assertSame(Entity::UNREAD_ITEMS_GLOBAL, $root->fields['unread_items_mode']);
+        $this->assertSame('[2]', $root->fields['unread_items_actor_types']);
+    }
+
+    private function runUnreadItemsMigration(): void
+    {
+        global $DB;
+
+        $migration = new Migration(GLPI_VERSION);
+        require GLPI_ROOT . '/install/migrations/update_12.0.x_to_13.0.0/entities_unread_items.php';
+        $migration->executeMigration();
     }
 }

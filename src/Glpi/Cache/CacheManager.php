@@ -36,6 +36,7 @@
 namespace Glpi\Cache;
 
 use DirectoryIterator;
+use Glpi\Application\Environment;
 use Glpi\Kernel\Kernel;
 use InvalidArgumentException;
 use Psr\Cache\CacheItemPoolInterface;
@@ -49,6 +50,8 @@ use Symfony\Component\Cache\Adapter\RedisAdapter;
 use Symfony\Component\Cache\CacheItem;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
+use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Filesystem;
 use Toolbox;
 
 use function Safe\glob;
@@ -237,10 +240,8 @@ class CacheManager
 
         $raw_config = $this->getRawConfig();
 
-        $namespace_prefix = $raw_config['namespace_prefix'] ?? '';
-        if (!empty($namespace_prefix)) {
-            $namespace_prefix .= '-';
-        }
+        $namespace_prefix = $raw_config['namespace_prefix'] ?? null;
+        $namespace_prefix = is_string($namespace_prefix) && $namespace_prefix !== '' ? $namespace_prefix . '-' : '';
 
         if ($context === self::CONTEXT_TRANSLATIONS) {
             // 'translations' context is not supposed to be configured
@@ -256,7 +257,10 @@ class CacheManager
             $dsn       = $context_config['dsn'];
             $options   = $context_config['options'] ?? [];
             $scheme    = $this->extractScheme($dsn);
-            $namespace = $this->normalizeNamespace($namespace_prefix . $context);
+            // Unlike the filesystem adapters, that are stored in a directory specific to the source code
+            // version (see `Kernel::getCacheRootDir()`), the external storages are shared by all versions.
+            // The version is therefore added to the namespace, to not use obsolete data after an update.
+            $namespace = $this->normalizeNamespace($namespace_prefix . Environment::get()->getCacheVersion() . '-' . $context);
 
             switch ($scheme) {
                 case self::SCHEME_MEMCACHED:
@@ -327,6 +331,52 @@ class CacheManager
         $success = $this->resetCompiledTemplates() && $success;
 
         return $success;
+    }
+
+    /**
+     * Remove the cache directories of other GLPI versions.
+     *
+     * A new cache directory is used for each GLPI version (and for each revision on a git checkout),
+     * see `Kernel::getCacheRootDir()`. The previous ones are never used again.
+     *
+     * @return array<string, bool> Path of each obsolete directory, associated to the removal result.
+     */
+    public function clearObsoleteCacheDirectories(): array
+    {
+        $root_dir = \dirname($this->cache_dir);
+        $current_version = Environment::get()->getCacheVersion();
+
+        // Cache directories are named `{cache version}-{environment}`.
+        // Other directories (e.g. caches of dev tools) must be preserved.
+        $environments = \implode('|', \array_map(
+            static fn(Environment $env) => \preg_quote($env->value, '/'),
+            Environment::cases()
+        ));
+        $pattern = '/^(?<version>\d+\.\d+\.\d+.*)-(?:' . $environments . ')$/';
+
+        $results = [];
+        $filesystem = new Filesystem();
+        foreach (new DirectoryIterator($root_dir) as $item) {
+            if (
+                $item->isDot()
+                || !$item->isDir()
+                || preg_match($pattern, $item->getFilename(), $matches) !== 1
+                || ($matches['version'] ?? null) === $current_version
+            ) {
+                continue;
+            }
+
+            $path = $item->getPathname();
+            try {
+                $filesystem->remove($path);
+                $results[$path] = true;
+            } catch (IOException $e) {
+                $results[$path] = false;
+            }
+        }
+        \ksort($results);
+
+        return $results;
     }
 
     /**
@@ -610,13 +660,14 @@ PHP;
 
         // Execute the `cache:clear` command provided by Symfony itself, not our own `cache:clear` command.
         // This command will clear the Symfony cache gracefully.
+        //
+        // The warmup is disabled on purpose: plugins autoloaders are registered in the current process, and the
+        // FrameworkBundle enables some features depending on the classes availability (e.g. translator, validator, ...).
+        // Warming up the cache here would compile classes provided by plugins dependencies into the container,
+        // resulting in fatal errors once the plugin is deactivated.
+        // The container will be compiled during the next kernel boot, before the plugins initialization.
         $app = new Application($kernel);
         $app->setAutoExit(false);
-        // Skip optional cache warmers (e.g. Twig templates, more than 400 to cache so cause memory exception - default 128M).
-        // Templates are compiled lazily on first render.
-        $app->run(
-            new ArrayInput(['command' => 'cache:clear', '--no-optional-warmers' => true]),
-            new NullOutput()
-        );
+        $app->run(new ArrayInput(['command' => 'cache:clear', '--no-warmup' => true]), new NullOutput());
     }
 }

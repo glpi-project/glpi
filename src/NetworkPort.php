@@ -331,7 +331,10 @@ class NetworkPort extends CommonDBChild
     public function post_clone($source, $history)
     {
         $instantiation = $source->getInstantiation();
-        if ($instantiation !== false) {
+        // `getInstantiation()` also returns an empty instance when the source port has no
+        // instantiation row; there is nothing to clone in that case, and its blank fields
+        // would not fit the instantiation table columns.
+        if ($instantiation !== false && !$instantiation->isNewItem()) {
             $instantiation->fields[$instantiation->getIndexName()] = $this->getID();
             $instantiation->clone([], $history);
         }
@@ -490,7 +493,7 @@ class NetworkPort extends CommonDBChild
     {
         $unicity_input = [
             'networkports_id' => $this->fields['id'],
-            'date'            => date('Y-m-d', strtotime($_SESSION['glpi_currenttime'])),
+            'date'            => date('Y-m-d', strtotime(Session::getCurrentTime())),
         ];
         $input = array_merge(
             [
@@ -958,6 +961,12 @@ class NetworkPort extends CommonDBChild
                         case 6:
                             $output .= htmlescape(Dropdown::getYesNo($port['is_deleted']));
                             break;
+                        case 9:
+                            $socket = new Socket();
+                            if ($socket->getFromDBByCrit(['networkports_id' => $port['id']])) {
+                                $output .= $socket->getLink();
+                            }
+                            break;
                         case 1:
                             if ($agg === true) {
                                 $td_class = 'aggregated';
@@ -1083,7 +1092,7 @@ class NetworkPort extends CommonDBChild
                                 );
                             } else {
                                 foreach ($vlans as $row) {
-                                    $output .= $row['name'];
+                                    $output .= htmlescape($row['name']);
                                     if (!empty($row['tag'])) {
                                         $output .= ' [' . htmlescape($row['tag']) . ']';
                                     }
@@ -1376,7 +1385,7 @@ class NetworkPort extends CommonDBChild
             $lastItem             = $recursiveItems[count($recursiveItems) - 1];
             $options['entities_id'] = $lastItem->fields['entities_id'];
         } else {
-            $options['entities_id'] = $_SESSION['glpiactive_entity'];
+            $options['entities_id'] = Session::getActiveEntity();
         }
 
         TemplateRenderer::getInstance()->display('pages/assets/networkport/form.html.twig', [
@@ -1584,15 +1593,17 @@ class NetworkPort extends CommonDBChild
             'massiveaction'      => false,
         ];
 
-        if ($this->isField('sockets_id')) {
-            $tab[] = [
-                'id'                 => '9',
-                'table'              => 'glpi_sockets',
-                'field'              => 'name',
-                'name'               => Socket::getTypeName(1),
-                'datatype'           => 'dropdown',
-            ];
-        }
+        $tab[] = [
+            'id'                 => '9',
+            'table'              => 'glpi_sockets',
+            'field'              => 'name',
+            'name'               => Socket::getTypeName(1),
+            'datatype'           => 'dropdown',
+            'joinparams'         => [
+                'jointype'  => 'child',
+                'linkfield' => 'networkports_id',
+            ],
+        ];
 
         $tab[] = [
             'id'                 => '16',

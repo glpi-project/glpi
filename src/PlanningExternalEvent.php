@@ -36,8 +36,8 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\CalDAV\Contracts\CalDAVCompatibleItemInterface;
 use Glpi\CalDAV\Traits\VobjectConverterTrait;
-use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\DBAL\QueryValue;
 use Glpi\Features\PlanningEvent;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Component\VTodo;
@@ -166,7 +166,7 @@ class PlanningExternalEvent extends CommonDBTM implements CalDAVCompatibleItemIn
         if ($is_ajax && $is_rrule) {
             $options['candel'] = false;
             $options['addbuttons'] = [];
-            if ($this->can(-1, CREATE)) {
+            if (self::canCreate()) {
                 $options['addbuttons']['save_instance'] = [
                     'text'  => __("Detach instance"),
                     'icon'  => 'ti ti-unlink',
@@ -211,14 +211,12 @@ class PlanningExternalEvent extends CommonDBTM implements CalDAVCompatibleItemIn
 
     public static function getUserItemsAsVCalendars($users_id)
     {
-        global $DB;
-
         return self::getItemsAsVCalendars([
             'OR' => [
                 self::getTableField('users_id')        => $users_id,
                 QueryFunction::jsonContains(
                     self::getTableField('users_id_guests'),
-                    new QueryExpression($DB::quoteValue((int) $users_id)),
+                    new QueryValue((int) $users_id),
                     '$'
                 ),
             ],
@@ -298,18 +296,16 @@ class PlanningExternalEvent extends CommonDBTM implements CalDAVCompatibleItemIn
 
     public static function getVisibilityCriteria(): array
     {
-        global $DB;
-
         if (Session::haveRight(Planning::$rightname, Planning::READALL)) {
             return [];
         }
 
         $condition = [
             'OR' => [
-                self::getTableField('users_id') => $_SESSION['glpiID'],
+                self::getTableField('users_id') => Session::getLoginUserID(),
                 QueryFunction::jsonContains(
                     self::getTableField('users_id_guests'),
-                    new QueryExpression($DB::quoteValue((int) $_SESSION['glpiID'])),
+                    new QueryValue((int) Session::getLoginUserID()),
                     '$'
                 ),
             ],

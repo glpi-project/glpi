@@ -42,6 +42,7 @@ use CommonDBTM;
 use CommonDropdown;
 use Computer;
 use Dropdown;
+use Glpi\Asset\Asset;
 use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Inventory\Conf;
 use Glpi\Inventory\MainAsset\MainAsset;
@@ -226,11 +227,12 @@ abstract class InventoryAsset
             }
 
             // Set autoupdate system for all assets contained in this field and linked to the current item.
+            // Main asset is excluded: its own autoupdate system comes from the inventory, not from its database value.
             // Extract the asset class name (e.g., "Monitor" from "Glpi\Inventory\Asset\Monitor")
             $asset_itemtype_ns = explode('\\', get_class($this));
             $asset_itemtype = end($asset_itemtype_ns);
 
-            if ($temp_item = getItemForItemtype($asset_itemtype)) {
+            if (!($this instanceof MainAsset) && $temp_item = getItemForItemtype($asset_itemtype)) {
                 if ($temp_item->isField('autoupdatesystems_id') && isset($this->item->fields['autoupdatesystems_id'])) {
                     if ($this->item->fields['autoupdatesystems_id'] == 0) {
                         $value->autoupdatesystems_id = 0;
@@ -280,10 +282,15 @@ abstract class InventoryAsset
                         }
                         $this->known_links[$known_key] = $new_id;
                     } elseif (preg_match('/^.+models_id/', $key)) {
+                        // Resolve concrete Model class for generic assets
+                        $model_itemtype = $key === 'assets_assetmodels_id' && $this->item instanceof Asset
+                            ? $this->item->getDefinition()->getAssetModelClassName()
+                            : getItemtypeForForeignKeyField($key);
+
                         // models that need manufacturer relation for dictionary import
                         // see CommonDCModelDropdown::$additional_fields_for_dictionnary
                         $new_id = Dropdown::importExternal(
-                            getItemtypeForForeignKeyField($key),
+                            $model_itemtype,
                             $value->$key ?? '',
                             $entities_id,
                             ['manufacturer' => $manufacturer_name]
@@ -299,6 +306,11 @@ abstract class InventoryAsset
                         }
                         $this->known_links[$known_key] = $new_id;
                     } elseif ($key !== 'entities_id' && $key !== 'states_id' && isForeignKeyField($key) && is_a($itemtype = getItemtypeForForeignKeyField($key), CommonDropdown::class, true)) {
+                        if ($key === 'assets_assettypes_id' && $this->item instanceof Asset) {
+                            // Resolve concrete Type class for generic assets
+                            $itemtype = $this->item->getDefinition()->getAssetTypeClassName();
+                        }
+
                         $foreignkey_itemtype[$key] = $itemtype;
 
                         $new_id = Dropdown::importExternal(
