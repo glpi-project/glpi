@@ -3618,6 +3618,40 @@ class SearchTest extends DbTestCase
         $this->assertStringContainsString(' - user_list_entities_profile', $html);
     }
 
+    public function testUserListEntitiesColumnKeepsProfileNamesWithSeparators(): void
+    {
+        $this->login();
+
+        // A profile name containing the separators used to aggregate the search data
+        $profile_name = 'user_list_profile' . \Search::SHORTSEP . 'Tier2' . \Search::LONGSEP . 'Night';
+        $profile = $this->createItem(\Profile::class, ['name' => $profile_name]);
+        $user = $this->createItem(User::class, ['name' => 'user_list_profile_separators']);
+        // Two authorizations, so that the column aggregates several values
+        foreach (['_test_root_entity', '_test_child_1'] as $entity_name) {
+            $this->createItem(\Profile_User::class, [
+                'users_id'    => $user->getID(),
+                'profiles_id' => $profile->getID(),
+                'entities_id' => getItemByTypeName(Entity::class, $entity_name, true),
+            ]);
+        }
+
+        ob_start();
+        \Search::showList(User::class, [
+            'display_type' => \Search::HTML_OUTPUT,
+            'as_map'       => 0,
+            'criteria'     => [
+                [
+                    'field'      => 1,
+                    'searchtype' => 'contains',
+                    'value'      => '^user_list_profile_separators$',
+                ],
+            ],
+        ], [80]);
+        $html = ob_get_clean();
+
+        $this->assertSame(2, substr_count($html, ' - ' . htmlescape($profile_name)));
+    }
+
     public function testUserListMassiveActionsDoNotCheckEachUserEntities(): void
     {
         global $DB;
