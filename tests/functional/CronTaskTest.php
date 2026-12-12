@@ -739,6 +739,7 @@ class CronTaskTest extends DbTestCase
                 $this->assertFalse(CronTask::mustRunWebTasks());
                 $DB->update(CronTask::getTable(), ['mode' => CronTask::MODE_INTERNAL], ['id' => $other->getID()]);
                 $this->assertTrue(CronTask::mustRunWebTasks());
+                \NotificationEventMailing::setMailer(new \GLPIMailer(new NullTransport()));
                 CronTask::launch(CronTask::MODE_INTERNAL, 0);
                 $this->assertTrue($other->getFromDB($other->getID()));
                 $this->assertNull($other->fields['pending_alert_token']);
