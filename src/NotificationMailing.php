@@ -33,6 +33,7 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Error\ErrorHandler;
 use Symfony\Component\Mime\Address;
 
 /**
@@ -217,7 +218,12 @@ class NotificationMailing implements NotificationInterface
             $itemtype = (string) $queue->fields['itemtype'];
             $event    = (string) $queue->fields['event'];
             if (NotificationTarget::shouldNotificationBeSentImmediately($itemtype, $event)) {
-                NotificationEventMailing::send([$queue->fields]);
+                try {
+                    NotificationEventMailing::send([$queue->fields]);
+                } catch (Throwable $e) {
+                    // The queue already owns this message and will retry delivery.
+                    ErrorHandler::logCaughtException($e);
+                }
             }
         }
 

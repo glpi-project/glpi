@@ -1026,6 +1026,16 @@ class CronTask extends CommonDBTM
             // A watcher that died cannot be selected to recover its own run.
             try {
                 self::recoverStoppedRuns(watcher_only: true);
+                // A watcher stopped at the failure limit cannot deliver its own recovery alert.
+                $watcher = new self();
+                if ($watcher->getFromDBByCrit([
+                    'itemtype' => self::class,
+                    'name' => 'watcher',
+                    'state' => self::STATE_ERROR,
+                    'NOT' => ['pending_alert_token' => null],
+                ])) {
+                    self::sendWatcherAlert($watcher, [$watcher->getID() => $watcher->fields]);
+                }
             } catch (Throwable $e) {
                 ErrorHandler::logCaughtException($e);
                 self::release_lock();
@@ -2025,38 +2035,43 @@ TWIG, ['msg' => __('Last run list')]);
         foreach (self::getZombieCronTasks() as $data) {
             $crontasks[$data['id']] = $data;
         }
-        $pending_tokens = [];
         foreach ($DB->request([
             'FROM' => self::getTable(),
             'WHERE' => ['NOT' => ['pending_alert_token' => null]],
         ]) as $data) {
             $crontasks[$data['id']] = $data;
-            $pending_tokens[] = $data['pending_alert_token'];
         }
 
         if (count($crontasks)) {
             $task = new self();
             $task->getFromDBByCrit(['itemtype' => self::class, 'name' => 'watcher']);
-            try {
-                if (NotificationEvent::raiseEvent("alert", $task, [
-                    'items' => $crontasks,
-                    'require_delivery' => $pending_tokens !== [],
-                ])) {
-                    if ($pending_tokens !== []) {
-                        $DB->update(self::getTable(), ['pending_alert_token' => null], [
-                            'pending_alert_token' => $pending_tokens,
-                        ]);
-                    }
-                    $task->addVolume(1);
-                }
-            } catch (Throwable $e) {
-                // Alert delivery can be retried independently of the recovery task.
-                ErrorHandler::logCaughtException($e);
-            }
+            self::sendWatcherAlert($task, $crontasks);
         }
 
         self::removeAbandonedRunFiles();
         return 1;
+    }
+
+    private static function sendWatcherAlert(self $watcher, array $crontasks): void
+    {
+        global $DB;
+
+        $pending_tokens = array_filter(array_column($crontasks, 'pending_alert_token'));
+        try {
+            if (NotificationEvent::raiseEvent('alert', $watcher, [
+                'items' => $crontasks,
+                'require_delivery' => $pending_tokens !== [],
+            ])) {
+                if ($pending_tokens !== []) {
+                    $DB->update(self::getTable(), ['pending_alert_token' => null], [
+                        'pending_alert_token' => array_values($pending_tokens),
+                    ]);
+                }
+                $watcher->addVolume(1);
+            }
+        } catch (Throwable $e) {
+            ErrorHandler::logCaughtException($e);
+        }
     }
 
     private static function recoverStoppedRuns(bool $watcher_only = false): void

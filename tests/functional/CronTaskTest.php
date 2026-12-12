@@ -40,6 +40,7 @@ use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Search;
@@ -633,7 +634,9 @@ class CronTaskTest extends DbTestCase
         }
     }
 
-    public function testSchedulerRecoversTheWatcherBeforeSelectingTasks(): void
+    #[TestWith([0, CronTask::STATE_WAITING])]
+    #[TestWith([CronTask::MAX_ERROR_COUNT - 1, CronTask::STATE_ERROR])]
+    public function testSchedulerRecoversTheWatcherBeforeSelectingTasks(int $previous_errors, int $expected_state): void
     {
         global $CFG_GLPI, $DB;
 
@@ -645,22 +648,22 @@ class CronTaskTest extends DbTestCase
         $path = GLPI_LOCK_DIR . '/cron-' . $token . '.lock';
         $this->assertTrue(touch($path));
         try {
+            $CFG_GLPI['use_notifications'] = 0;
             $DB->update(CronTask::getTable(), [
                 'state' => CronTask::STATE_RUNNING,
                 'run_token' => $token,
-                'error_count' => 0,
+                'error_count' => $previous_errors,
                 'frequency' => MINUTE_TIMESTAMP,
                 'lastrun' => QueryFunction::dateSub(QueryFunction::now(), 2, 'HOUR'),
             ], ['id' => $watcher->getID()]);
 
             CronTask::launch(CronTask::MODE_INTERNAL, 0);
             $this->assertTrue($watcher->getFromDB($watcher->getID()));
-            $this->assertSame(CronTask::STATE_WAITING, $watcher->fields['state']);
+            $this->assertSame($expected_state, $watcher->fields['state']);
             $this->assertNull($watcher->fields['run_token']);
             $this->assertFileDoesNotExist($path);
             $this->assertSame($token, $watcher->fields['pending_alert_token']);
 
-            $CFG_GLPI['use_notifications'] = 0;
             CronTask::cronWatcher(new CronTask());
             $this->assertTrue($watcher->getFromDB($watcher->getID()));
             $this->assertSame($token, $watcher->fields['pending_alert_token']);
@@ -677,9 +680,21 @@ class CronTaskTest extends DbTestCase
             $CFG_GLPI['use_notifications'] = 1;
             $CFG_GLPI['notifications_mailing'] = 1;
             $CFG_GLPI['admin_email'] = 'watcher@example.org';
-            \NotificationEventMailing::setMailer(new \GLPIMailer(new NullTransport()));
-            CronTask::cronWatcher(new CronTask());
-            $this->assertGreaterThan(0, countElementsInTable(\QueuedNotification::getTable(), [
+            \NotificationEventMailing::setMailer(new class (new NullTransport()) extends \GLPIMailer {
+                public function send()
+                {
+                    throw new \RuntimeException('Immediate delivery unavailable');
+                }
+            });
+            for ($pass = 0; $pass < 2; $pass++) {
+                if ($expected_state === CronTask::STATE_ERROR) {
+                    CronTask::launch(CronTask::MODE_INTERNAL, 0);
+                } else {
+                    CronTask::cronWatcher(new CronTask());
+                }
+            }
+            $this->hasPhpLogRecordThatContains('Immediate delivery unavailable', 'error');
+            $this->assertSame(1, countElementsInTable(\QueuedNotification::getTable(), [
                 'itemtype' => CronTask::class,
                 'items_id' => $watcher->getID(),
                 'recipient' => 'watcher@example.org',
@@ -687,7 +702,8 @@ class CronTaskTest extends DbTestCase
             ]));
             $this->assertTrue($watcher->getFromDB($watcher->getID()));
             $this->assertNull($watcher->fields['pending_alert_token']);
-            $this->assertSame(1, $watcher->fields['error_count']);
+            $this->assertSame($previous_errors + 1, $watcher->fields['error_count']);
+            $this->assertSame($expected_state, $watcher->fields['state']);
         } finally {
             \NotificationEventMailing::setMailer(null);
             $CFG_GLPI = $config;
