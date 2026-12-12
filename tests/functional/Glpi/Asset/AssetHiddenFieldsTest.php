@@ -38,18 +38,23 @@ use Dropdown;
 use Glpi\Api\HL\Controller\CustomAssetController;
 use Glpi\Asset\Asset;
 use Glpi\Asset\AssetDefinition;
+use Glpi\Asset\AssetDefinitionManager;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\HasHistoryCapacity;
 use Glpi\Asset\CustomFieldDefinition;
 use Glpi\Asset\CustomFieldType\DropdownType;
 use Glpi\Asset\CustomFieldType\StringType;
+use Glpi\Search\Output\HTMLSearchOutput;
 use Glpi\Search\SearchEngine;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Session;
 
+use function Safe\json_decode;
 use function Safe\json_encode;
+use function Safe\ob_get_clean;
+use function Safe\ob_start;
 
 /**
  * Fields that are "hidden for these profiles" must not be disclosed by any path, not only by the form.
@@ -396,6 +401,61 @@ class AssetHiddenFieldsTest extends DbTestCase
         $fields['custom_fields'] = '{invalid json';
         $hidden_classname::unsetUndisclosedFields($fields);
         $this->assertArrayNotHasKey('custom_fields', $fields);
+    }
+
+    public function testUndisclosedFieldsHideFieldLinkedToInactiveDefinition(): void
+    {
+        $this->login();
+        $profile_id = Session::getCurrentProfile()->getID();
+
+        $target_definition = $this->initAssetDefinition();
+        $target_classname = $target_definition->getAssetClassName();
+        $target = $this->createItem($target_classname, [
+            'name' => 'target asset',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $field_ids = [];
+        $assets = [];
+        foreach (['hidden' => [$profile_id], 'visible' => [$profile_id + 1000]] as $key => $hidden_for_profiles) {
+            $definition = $this->initAssetDefinition();
+            $field = $this->createItem(CustomFieldDefinition::class, [
+                'assets_assetdefinitions_id' => $definition->getID(),
+                'system_name' => 'linked',
+                'label' => 'Linked',
+                'type' => DropdownType::class,
+                'itemtype' => $target_classname,
+                'field_options' => ['hidden' => $hidden_for_profiles],
+            ]);
+            $this->login();
+            $field_ids[$key] = (string) $field->getID();
+            $assets[$key] = $this->createItem($definition->getAssetClassName(), [
+                'name' => 'linking asset',
+                'custom_linked' => $target->getID(),
+                'entities_id' => $this->getTestRootEntity(true),
+            ], ['custom_linked']);
+        }
+
+        // The target definition is deactivated: the stored value of the field is kept
+        $this->updateItem(AssetDefinition::class, $target_definition->getID(), ['is_active' => 0]);
+        // Reload the definitions, as done on a new request
+        AssetDefinitionManager::unsetInstance();
+        AssetDefinitionManager::getInstance()->bootDefinitions();
+
+        foreach ($assets as $key => $asset) {
+            $this->assertTrue($asset->getFromDB($asset->getID()));
+            $stored_values = json_decode($asset->fields['custom_fields'], true);
+            $this->assertArrayHasKey($field_ids[$key], $stored_values);
+
+            $fields = $asset->fields;
+            $asset::unsetUndisclosedFields($fields);
+            $values = json_decode($fields['custom_fields'], true);
+            if ($key === 'hidden') {
+                $this->assertArrayNotHasKey($field_ids[$key], $values);
+            } else {
+                $this->assertSame($stored_values[$field_ids[$key]], $values[$field_ids[$key]]);
+            }
+        }
     }
 
     public function testHighLevelApiSchemaDoesNotContainHiddenFields(): void
@@ -990,6 +1050,106 @@ class AssetHiddenFieldsTest extends DbTestCase
         $this->assertSame(0, $search($hidden_classname, 'LEAKNAME'));
     }
 
+    public function testMapSearchWithHiddenLocation(): void
+    {
+        $this->login();
+        $profile_id = Session::getCurrentProfile()->getID();
+
+        $location = $this->createItem(\Location::class, [
+            'name' => 'LEAKLOCATION',
+            'latitude' => '48.8566',
+            'longitude' => '2.3522',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $classnames = [];
+        foreach (['hidden' => [$profile_id], 'visible' => [$profile_id + 1000]] as $key => $hidden_for_profiles) {
+            $definition = $this->initAssetDefinition();
+            $this->updateItem(
+                AssetDefinition::class,
+                $definition->getID(),
+                [
+                    'fields_display' => ['name', 'locations_id'],
+                    'field_options' => ['locations_id' => ['hidden' => $hidden_for_profiles]],
+                ],
+                ['fields_display', 'field_options']
+            );
+            $this->login();
+            $classname = $definition->getAssetClassName();
+            $this->createItem($classname, [
+                'name' => 'map asset',
+                'locations_id' => $location->getID(),
+                'entities_id' => $this->getTestRootEntity(true),
+            ]);
+            $classnames[$key] = $classname;
+        }
+
+        $has_map_control = static function (string $classname): bool {
+            $data = SearchEngine::getData($classname, ['criteria' => [], 'as_map' => 0, 'reset' => 'reset']);
+            ob_start();
+            (new HTMLSearchOutput())->displayData($data);
+            return str_contains(ob_get_clean(), 'id="show_as_map"');
+        };
+
+        // Control: the map is available when the location is visible
+        $this->assertTrue($has_map_control($classnames['visible']));
+        $data = SearchEngine::getData($classnames['visible'], ['criteria' => [], 'as_map' => 1, 'reset' => 'reset']);
+        $this->assertSame(1, $data['data']['totalcount']);
+        $this->assertSame(1, $data['search']['as_map']);
+        $this->assertStringContainsString('LEAKLOCATION', json_encode($data['data']['rows']));
+
+        // The location is hidden: the map is not available, and a crafted map request is handled as a list
+        $this->assertFalse($has_map_control($classnames['hidden']));
+        $data = SearchEngine::getData($classnames['hidden'], ['criteria' => [], 'as_map' => 1, 'reset' => 'reset']);
+        $this->assertSame(1, $data['data']['totalcount']);
+        $this->assertSame(0, $data['search']['as_map']);
+        $this->assertStringNotContainsString('LEAKLOCATION', json_encode($data['data']['rows']));
+    }
+
+    public function testGroupedMetaCriterionOnHiddenFieldIsRemoved(): void
+    {
+        $this->login();
+        $profile_id = Session::getCurrentProfile()->getID();
+
+        [, $hidden_classname, $hidden_asset] = $this->createHiddenFieldsAsset([$profile_id]);
+        $ticket = $this->createItem(\Ticket::class, [
+            'name' => 'grouped meta search',
+            'content' => 'grouped meta search',
+            'entities_id' => $this->getTestRootEntity(true),
+        ], ['content']);
+        $this->createItem(\Item_Ticket::class, [
+            'tickets_id' => $ticket->getID(),
+            'itemtype' => $hidden_classname,
+            'items_id' => $hidden_asset->getID(),
+        ]);
+
+        // Serial number (5) of the linked asset is hidden for the profile, inside a group (e.g. from a saved search)
+        $hidden_criterion = ['link' => 'AND', 'itemtype' => $hidden_classname, 'meta' => true, 'field' => 5, 'searchtype' => 'contains', 'value' => 'LEAKSERIAL'];
+        $data = SearchEngine::getData(\Ticket::class, [
+            'criteria' => [
+                [
+                    'link' => 'AND',
+                    'criteria' => [
+                        $hidden_criterion,
+                        ['link' => 'AND', 'field' => 1, 'searchtype' => 'contains', 'value' => 'grouped meta search'],
+                    ],
+                ],
+                // Group that only contains the invalid criterion
+                ['link' => 'AND', 'criteria' => [$hidden_criterion]],
+            ],
+            'reset' => 'reset',
+        ], [2]);
+
+        // The invalid criterion is removed, as it is at top level, and the valid sibling is kept
+        $this->hasSessionMessages(WARNING, ['Some search criteria were removed because they are invalid']);
+        $this->assertSame(1, $data['data']['totalcount']);
+        $this->assertCount(1, $data['search']['criteria']);
+        $this->assertSame(
+            [['link' => 'AND', 'field' => 1, 'searchtype' => 'contains', 'value' => 'grouped meta search']],
+            array_values($data['search']['criteria'][0]['criteria'])
+        );
+    }
+
     public function testLinkedAssetNameIsNotDisclosedByAnotherAssetSearch(): void
     {
         $this->login();
@@ -1316,6 +1476,18 @@ class AssetHiddenFieldsTest extends DbTestCase
         $option_id = $this->getCustomFieldOptionId($linking_classname, 'Linked');
         $this->assertNotNull($option_id);
 
+        // Second source asset, linked to another target asset
+        $linking_asset_id = getItemByTypeName($linking_classname, 'linking asset', true);
+        $other_target = $this->createItem($hidden_classname, [
+            'name' => 'LEAKNAME-OTHER',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $other_linking_asset = $this->createItem($linking_classname, [
+            'name' => 'other linking asset',
+            'custom_linked' => $multiple ? [$other_target->getID()] : $other_target->getID(),
+            'entities_id' => $this->getTestRootEntity(true),
+        ], ['custom_linked']);
+
         $search = static fn(array $criterion, ?array $sort = null): array => SearchEngine::getData($linking_classname, [
             'criteria' => [$criterion],
             'reset' => 'reset',
@@ -1323,11 +1495,9 @@ class AssetHiddenFieldsTest extends DbTestCase
 
         // None of them may fail, nor disclose the hidden name
         $cases = [
-            'contains the ID label' => [['field' => $option_id, 'searchtype' => 'contains', 'value' => '#'], 1],
-            'does not contain the name' => [['link' => 'AND NOT', 'field' => $option_id, 'searchtype' => 'contains', 'value' => 'LEAKNAME'], 1],
+            'contains the ID label' => [['field' => $option_id, 'searchtype' => 'contains', 'value' => '#'], 2],
+            'does not contain the name' => [['link' => 'AND NOT', 'field' => $option_id, 'searchtype' => 'contains', 'value' => 'LEAKNAME'], 2],
             'does not contain the ID label' => [['link' => 'AND NOT', 'field' => $option_id, 'searchtype' => 'contains', 'value' => '#'], null],
-            'equals the asset' => [['field' => $option_id, 'searchtype' => 'equals', 'value' => $hidden_asset->getID()], null],
-            'not equals the asset' => [['field' => $option_id, 'searchtype' => 'notequals', 'value' => $hidden_asset->getID()], null],
             'equals the name' => [['field' => $option_id, 'searchtype' => 'equals', 'value' => 'LEAKNAME-001'], 0],
         ];
         foreach ($cases as $label => [$criterion, $expected_count]) {
@@ -1336,6 +1506,17 @@ class AssetHiddenFieldsTest extends DbTestCase
             if ($expected_count !== null) {
                 $this->assertCount($expected_count, $data['data']['rows'], $label);
             }
+        }
+
+        // The ID equality is applied on the linked asset: only the matching source asset is found (or excluded)
+        $id_cases = [
+            'equals the asset' => ['equals', [$linking_asset_id]],
+            'not equals the asset' => ['notequals', [$other_linking_asset->getID()]],
+        ];
+        foreach ($id_cases as $label => [$searchtype, $expected_ids]) {
+            $data = $search(['field' => $option_id, 'searchtype' => $searchtype, 'value' => $hidden_asset->getID()]);
+            $this->assertStringNotContainsString('LEAKNAME', json_encode($data['data']['rows']), $label);
+            $this->assertSame($expected_ids, array_map(static fn($row) => (int) $row['id'], $data['data']['rows']), $label);
         }
 
         // Sorting on the masked column must not fail either

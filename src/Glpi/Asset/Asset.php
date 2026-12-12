@@ -431,7 +431,8 @@ abstract class Asset extends CommonDBTM implements AssignableItemInterface, Stat
             }
         }
 
-        foreach ($definition->getCustomFieldDefinitions() as $custom_field) {
+        // Fields linked to an inactive custom asset or dropdown are included, as their values are still stored
+        foreach ($definition->getCustomFieldDefinitions(true) as $custom_field) {
             if ($custom_field->getFieldType()->getOptionValues()['hidden'] ?? false) {
                 $hidden_keys[] = 'custom_' . $custom_field->fields['system_name'];
             }
@@ -569,7 +570,7 @@ abstract class Asset extends CommonDBTM implements AssignableItemInterface, Stat
 
         if (array_key_exists('custom_fields', $fields)) {
             $hidden_ids = [];
-            foreach (static::getDefinition()->getCustomFieldDefinitions() as $custom_field) {
+            foreach (static::getDefinition()->getCustomFieldDefinitions(true) as $custom_field) {
                 if (in_array('custom_' . $custom_field->fields['system_name'], $hidden_keys, true)) {
                     $hidden_ids[] = (string) $custom_field->getID();
                 }
