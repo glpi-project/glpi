@@ -213,6 +213,32 @@ JAVASCRIPT;
         echo Html::scriptBlock($JS);
     }
 
+    /**
+     * Build a criterion that restricts the given field to its values in the results of a prepared search.
+     *
+     * @param array<string, mixed> $data  Search data, as built by `Search::prepareDatasForSearch()` and `Search::constructSQL()`
+     * @param string               $field Field, qualified with its table, to restrict
+     * @param string               $alias Alias of the derived table holding the search results
+     */
+    private static function getSearchResultsCriterion(array $data, string $field, string $alias): QueryExpression
+    {
+        // Replace all the SELECT fields of the search query with just the given field
+        $sql = preg_replace(
+            '/^' . preg_quote($data['sql']['raw']['SELECT'], '/') . '/',
+            'SELECT DISTINCT ' . $field,
+            $data['sql']['search']->getQuery(),
+            1
+        );
+        // Remove GROUP BY and ORDER BY clauses
+        $sql = str_replace([$data['sql']['raw']['GROUPBY'], $data['sql']['raw']['ORDER']], '', $sql);
+
+        // The search query placeholders are kept, so its parameters must be kept too
+        return new QueryExpression(
+            $field . ' IN ( SELECT * FROM (' . $sql . ') AS ' . $alias . ' )',
+            values: $data['sql']['search']->getParams()
+        );
+    }
+
     /** @see TreeBrowseInterface::getTreeCategoryList() */
     public static function getTreeCategoryList(string $itemtype, array $params): array
     {
@@ -224,16 +250,7 @@ JAVASCRIPT;
 
         $data = Search::prepareDatasForSearch($itemtype, $params);
         Search::constructSQL($data);
-        // This query is used to get the IDs of all results matching the search criteria
-        $sql = $data['sql']['search']->getQuery();
-        // We can remove all the SELECT fields and replace it with just the ID field
-        $raw_select = $data['sql']['raw']['SELECT'];
-        $replacement_select = 'SELECT DISTINCT ' . $itemtype::getTableField('id');
-        $sql_id = preg_replace('/^' . preg_quote($raw_select, '/') . '/', $replacement_select, $sql, 1);
-        // Remove GROUP BY and ORDER BY clauses
-        $sql_id = str_replace([$data['sql']['raw']['GROUPBY'], $data['sql']['raw']['ORDER']], '', $sql_id);
-
-        $id_criteria = new QueryExpression($itemtype::getTableField('id') . ' IN ( SELECT * FROM (' . $sql_id . ') AS id_criteria )', values: $data['sql']['search']->getParams());
+        $id_criteria = self::getSearchResultsCriterion($data, $itemtype::getTableField('id'), 'id_criteria');
 
         $cat_table = $cat_item::getTable();
         $cat_fk    = $cat_item::getForeignKeyField();
@@ -243,14 +260,7 @@ JAVASCRIPT;
             $cat_criteria = [new QueryExpression('true')];
             // If there is a category filter, apply this filter to the tree too
             if (preg_match("/$cat_table/", $data['sql']['raw']['WHERE'])) {
-                // This query is used to get the IDs of all results matching the search criteria
-                // We can remove all the SELECT fields and replace it with just the ID field
-                $replacement_select = "SELECT DISTINCT " . $cat_join::getTableField($cat_fk);
-                $sql_cat = preg_replace('/^' . preg_quote($raw_select, '/') . '/', $replacement_select, $sql, 1);
-                // Remove GROUP BY and ORDER BY clauses
-                $sql_cat = str_replace([$data['sql']['raw']['GROUPBY'], $data['sql']['raw']['ORDER']], '', $sql_cat);
-
-                $cat_criteria = new QueryExpression($cat_join::getTableField($cat_fk) . ' IN ( SELECT * FROM (' . $sql_cat . ') AS cat_criteria )');
+                $cat_criteria = self::getSearchResultsCriterion($data, $cat_join::getTableField($cat_fk), 'cat_criteria');
             }
 
             $join = [
