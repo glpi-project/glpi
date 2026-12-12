@@ -60,6 +60,7 @@ use ITILReminder;
 use ITILSolution;
 use Laminas\Mail\Storage\Message as MailMessage;
 use MailCollector;
+use Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Profile;
 use Profile_User;
@@ -12699,6 +12700,120 @@ HTML,
         );
         foreach ($techs as $user) {
             $this->assertCount(1, array_keys($recipients, $user->fields['name'] . '@several.test'));
+        }
+    }
+
+    public static function assignmentNotificationProvider(): iterable
+    {
+        yield 'assignment' => ['assignment'];
+        yield 'assignment with category change' => ['with_category'];
+        yield 'assignment without update rights' => ['assign_only'];
+        yield 'assignment solved by a rule' => ['solved_by_rule'];
+        yield 'assignment with attachment' => ['attachment'];
+        yield 'assignment with attachment and notifications disabled' => ['silent_attachment'];
+    }
+
+    #[DataProvider('assignmentNotificationProvider')]
+    public function testAssignmentStatusChangeDoesNotDuplicateUpdateNotification(string $scenario): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['use_notifications'] = 1;
+        $CFG_GLPI['notifications_mailing'] = 1;
+
+        $this->login();
+        $this->updateItem(Notification::class, getItemByTypeName(Notification::class, 'Update Ticket', true), ['is_active' => 1]);
+
+        $requester = getItemByTypeName(User::class, 'normal');
+        $this->createItem(UserEmail::class, [
+            'users_id'   => $requester->getID(),
+            'is_default' => 1,
+            'email'      => 'requester@assignment.test',
+        ]);
+        $category = $this->createItem(ITILCategory::class, ['name' => 'Assignment notification category']);
+
+        $count_notifications = static fn(Ticket $ticket, string $event): int => countElementsInTable(\QueuedNotification::getTable(), [
+            'itemtype'  => Ticket::class,
+            'items_id'  => $ticket->getID(),
+            'event'     => $event,
+            'recipient' => 'requester@assignment.test',
+        ]);
+
+        $technician = getItemByTypeName(User::class, 'tech', true);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Assignment notification',
+            'content'     => 'Assignment notification',
+            'entities_id' => 0,
+            '_actors'     => [
+                'requester' => [
+                    ['itemtype' => User::class, 'items_id' => $requester->getID(), 'use_notification' => 1],
+                ],
+            ],
+        ]);
+        $this->assertEquals(CommonITILObject::INCOMING, $ticket->fields['status']);
+
+        $assignment = [
+            '_actors' => [
+                'requester' => [
+                    ['itemtype' => User::class, 'items_id' => $requester->getID(), 'use_notification' => 1],
+                ],
+                'assign' => [
+                    ['itemtype' => User::class, 'items_id' => $technician, 'use_notification' => 1],
+                ],
+            ],
+        ];
+        $expected_status = CommonITILObject::ASSIGNED;
+        if (in_array($scenario, ['attachment', 'silent_attachment'], true)) {
+            $prefix = uniqid('', true);
+            $filename = $prefix . 'foo.txt';
+            $this->assertTrue(copy(FIXTURE_DIR . '/uploads/foo.txt', GLPI_TMP_DIR . '/' . $filename));
+            $assignment['content'] = 'Assignment with an attachment';
+            $assignment['_filename'] = [$filename];
+            $assignment['_prefix_filename'] = [$prefix];
+            if ($scenario === 'silent_attachment') {
+                $assignment['_disablenotif'] = true;
+            }
+        } elseif ($scenario === 'solved_by_rule') {
+            $this->updateItem(Entity::class, 0, ['autoclose_delay' => 5]);
+            $this->updateItem(Notification::class, getItemByTypeName(Notification::class, 'Resolve ticket', true), ['is_active' => 1]);
+            $rule = $this->createItem(Rule::class, [
+                'name'         => 'Solve on assignment',
+                'sub_type'     => \RuleTicket::class,
+                'condition'    => \RuleTicket::ONUPDATE,
+                'entities_id'  => 0,
+                'is_recursive' => 1,
+                'is_active'    => 1,
+                'match'        => 'AND',
+            ]);
+            $this->createItem(\RuleCriteria::class, [
+                'rules_id'  => $rule->getID(),
+                'criteria'  => 'status',
+                'condition' => Rule::PATTERN_IS,
+                'pattern'   => CommonITILObject::ASSIGNED,
+            ]);
+            $this->createItem(\RuleAction::class, [
+                'rules_id'    => $rule->getID(),
+                'action_type' => 'assign',
+                'field'       => 'status',
+                'value'       => CommonITILObject::SOLVED,
+            ]);
+            $assignment['status'] = CommonITILObject::INCOMING;
+            $assignment['itilcategories_id'] = $category->getID();
+            $expected_status = CommonITILObject::SOLVED;
+        } elseif ($scenario === 'with_category') {
+            $assignment['itilcategories_id'] = $category->getID();
+        } elseif ($scenario === 'assign_only') {
+            $this->changeTechRights(['ticket' => Ticket::ASSIGN | Ticket::READALL]);
+            $this->assertFalse((bool) Session::haveRight('ticket', UPDATE));
+            $this->assertNotEquals(Session::getLoginUserID(), $ticket->fields['users_id_lastupdater']);
+            $assignment = ['_users_id_assign' => $technician];
+        }
+        $this->assertTrue($ticket->update(['id' => $ticket->getID()] + $assignment));
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertEquals($expected_status, $ticket->fields['status']);
+        $this->assertEquals($scenario === 'silent_attachment' ? 0 : 1, $count_notifications($ticket, 'update'));
+        if ($scenario === 'solved_by_rule') {
+            $this->assertEquals(1, $count_notifications($ticket, 'solved'));
         }
     }
 }

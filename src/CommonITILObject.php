@@ -121,6 +121,9 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
     protected static $showTitleInNavigationHeader = true;
 
+    private ?self $assignment_parent = null;
+    protected bool $notification_deferred_for_files = false;
+
     public const MATRIX_FIELD         = '';
     public const URGENCY_MASK_FIELD   = '';
     public const IMPACT_MASK_FIELD    = '';
@@ -1994,6 +1997,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             }
         }
 
+        if (isset($this->assignment_parent->input['_disablenotif']) && !$this->assignment_parent->notification_deferred_for_files) {
+            $input['_disablenotif'] = true;
+        }
+
         // First get ticket template associated: entity and type/category
         $tt = $this->getITILTemplateFromInput($input);
 
@@ -2614,6 +2621,22 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         }
 
         return $input;
+    }
+
+    protected function raiseUpdateNotification(string $event): void
+    {
+        // Assignment rules can produce a separate solved or closed event.
+        if (
+            $event === 'update'
+            && $this->assignment_parent !== null
+            && !isset($this->assignment_parent->input['_disablenotif'])
+            && (count($this->assignment_parent->updates) || isset($this->assignment_parent->input['_forcenotif']))
+        ) {
+            return;
+        }
+
+        $this->getFromDB($this->fields['id']);
+        NotificationEvent::raiseEvent($event, $this, [], $this->input['_trigger'] ?? null);
     }
 
     public function post_updateItem($history = true)
@@ -9904,15 +9927,15 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     && in_array(self::ASSIGNED, array_keys(static::getAllStatusArray()))
                     && !$this->isStatusComputationBlocked($this->input)
                 ) {
+                    $status_input = [
+                        'id'                              => $this->getID(),
+                        'status'                          => self::ASSIGNED,
+                        '_do_not_compute_takeintoaccount' => $this->isTakeIntoAccountComputationBlocked($this->input),
+                        '_from_assignment'                => true,
+                    ];
                     $self = new static();
-                    $self->update(
-                        [
-                            'id'                              => $this->getID(),
-                            'status'                          => self::ASSIGNED,
-                            '_do_not_compute_takeintoaccount' => $this->isTakeIntoAccountComputationBlocked($this->input),
-                            '_from_assignment'                => true,
-                        ]
-                    );
+                    $self->assignment_parent = $this;
+                    $self->update($status_input);
                     $this->fields['status'] = $self->fields['status'];
                 }
             }
