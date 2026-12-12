@@ -44,6 +44,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Search;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\Mailer\Transport\NullTransport;
 use User;
 
 /* Test for inc/crontask.class.php */
@@ -676,7 +677,7 @@ class CronTaskTest extends DbTestCase
             $CFG_GLPI['use_notifications'] = 1;
             $CFG_GLPI['notifications_mailing'] = 1;
             $CFG_GLPI['admin_email'] = 'watcher@example.org';
-            \NotificationEventMailing::setMailer(new \GLPIMailer(new \Symfony\Component\Mailer\Transport\NullTransport()));
+            \NotificationEventMailing::setMailer(new \GLPIMailer(new NullTransport()));
             CronTask::cronWatcher(new CronTask());
             $this->assertGreaterThan(0, countElementsInTable(\QueuedNotification::getTable(), [
                 'itemtype' => CronTask::class,
