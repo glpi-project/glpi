@@ -48,17 +48,39 @@ use Psr\Log\LogLevel;
 use Toolbox;
 
 use function Safe\file_put_contents;
+use function Safe\glob;
+use function Safe\mkdir;
 use function Safe\mktime;
 use function Safe\ob_get_clean;
 use function Safe\ob_start;
 use function Safe\preg_replace;
-use function Safe\realpath;
+use function Safe\rmdir;
 use function Safe\touch;
 use function Safe\unlink;
 
 class HtmlTest extends DbTestCase
 {
     use CspTesterTrait;
+
+    /**
+     * Temporary directories created in the `public` directory, removed after each test.
+     *
+     * @var string[]
+     */
+    private array $public_tmp_dirs = [];
+
+    public function tearDown(): void
+    {
+        foreach ($this->public_tmp_dirs as $dir) {
+            foreach (glob($dir . '/*') as $file) {
+                unlink($file);
+            }
+            rmdir($dir);
+        }
+        $this->public_tmp_dirs = [];
+
+        parent::tearDown();
+    }
 
     public function testConvDate()
     {
@@ -429,7 +451,11 @@ class HtmlTest extends DbTestCase
             'other.css',
             'other-min.css',
         ];
-        $dir = str_replace(realpath(GLPI_ROOT), '', realpath(GLPI_TMP_DIR));
+        // Files must be located in the `public` directory, as it is the one served by the web server
+        $dir = '/' . uniqid('htmltest_', true);
+        $fs_dir = GLPI_ROOT . '/public' . $dir;
+        mkdir($fs_dir);
+        $this->public_tmp_dirs[] = $fs_dir;
         $version_key = FrontEnd::getVersionCacheKey(GLPI_VERSION);
         $base_expected = '<link rel="stylesheet" type="text/css" href="'
          . $CFG_GLPI['root_doc'] . $dir . '/%url?v=' . $version_key . '" %attrs>';
@@ -437,7 +463,7 @@ class HtmlTest extends DbTestCase
 
         //create test files
         foreach ($fake_files as $fake_file) {
-            touch(GLPI_TMP_DIR . '/' . $fake_file);
+            touch($fs_dir . '/' . $fake_file);
         }
 
         //expect minified file
@@ -464,6 +490,15 @@ class HtmlTest extends DbTestCase
             $base_expected
         );
         $this->assertSame($expected, Html::css($dir . '/file.css'));
+
+        //activate debug mode, only the minified file exists: expect minified file
+        touch($fs_dir . '/minonly.min.css');
+        $expected = str_replace(
+            ['%url', '%attrs'],
+            ['minonly.min.css', $base_attrs],
+            $base_expected
+        );
+        $this->assertSame($expected, Html::css($dir . '/minonly.css'));
         $_SESSION['glpi_use_mode'] = \Session::NORMAL_MODE;
 
         //expect original file
@@ -522,11 +557,6 @@ class HtmlTest extends DbTestCase
             $base_expected
         );
         $this->assertSame($expected, Html::css($dir . '/file.css', ['attribute' => 'one']));
-
-        //remove test files
-        foreach ($fake_files as $fake_file) {
-            unlink(GLPI_TMP_DIR . '/' . $fake_file);
-        }
     }
 
     public function testScript()
@@ -540,7 +570,11 @@ class HtmlTest extends DbTestCase
             'other.js',
             'other-min.js',
         ];
-        $dir = str_replace(realpath(GLPI_ROOT), '', realpath(GLPI_TMP_DIR));
+        // Files must be located in the `public` directory, as it is the one served by the web server
+        $dir = '/' . uniqid('htmltest_', true);
+        $fs_dir = GLPI_ROOT . '/public' . $dir;
+        mkdir($fs_dir);
+        $this->public_tmp_dirs[] = $fs_dir;
         $version_key = FrontEnd::getVersionCacheKey(GLPI_VERSION);
         $base_expected = '<script type="text/javascript" src="'
          . $CFG_GLPI['root_doc'] . $dir . '/%url?v=' . $version_key . '"'
@@ -548,7 +582,7 @@ class HtmlTest extends DbTestCase
 
         //create test files
         foreach ($fake_files as $fake_file) {
-            touch(GLPI_TMP_DIR . '/' . $fake_file);
+            touch($fs_dir . '/' . $fake_file);
         }
 
         //expect minified file
@@ -575,6 +609,15 @@ class HtmlTest extends DbTestCase
             $base_expected
         );
         $this->assertSame($expected, Html::script($dir . '/file.js'));
+
+        //activate debug mode, only the minified file exists: expect minified file
+        touch($fs_dir . '/minonly.min.js');
+        $expected = str_replace(
+            '%url',
+            'minonly.min.js',
+            $base_expected
+        );
+        $this->assertSame($expected, Html::script($dir . '/minonly.js'));
         $_SESSION['glpi_use_mode'] = \Session::NORMAL_MODE;
 
         //expect original file
@@ -609,11 +652,25 @@ class HtmlTest extends DbTestCase
             $base_expected
         );
         $this->assertSame($expected, Html::script($dir . '/file.js', ['version' => $fake_version]));
+    }
 
-        //remove test files
-        foreach ($fake_files as $fake_file) {
-            unlink(GLPI_TMP_DIR . '/' . $fake_file);
-        }
+    public static function pluginScriptProvider(): iterable
+    {
+        yield ['/plugins/tester/js/plugin_scripts_1.js', '/plugins/tester/js/plugin_scripts_1.min.js'];
+        yield ['/marketplace/tester/js/plugin_scripts_1.js', '/marketplace/tester/js/plugin_scripts_1.min.js'];
+        yield ['/plugins/tester/js/plugin_scripts_2.js', '/plugins/tester/js/plugin_scripts_2.js'];
+        yield ['/plugins/unknown/js/plugin_scripts_1.js', '/plugins/unknown/js/plugin_scripts_1.js'];
+    }
+
+    #[DataProvider('pluginScriptProvider')]
+    public function testScriptFromPlugin(string $path, string $expected_path): void
+    {
+        global $CFG_GLPI;
+
+        $this->assertStringContainsString(
+            'src="' . $CFG_GLPI['root_doc'] . $expected_path . '?v=',
+            Html::script($path)
+        );
     }
 
     public static function scriptBlockProvider(): iterable
