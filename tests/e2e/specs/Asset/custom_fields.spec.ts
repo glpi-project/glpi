@@ -32,6 +32,7 @@
 
 import { test, expect } from '../../fixtures/glpi_fixture';
 import { AssetDefinitionPage } from '../../pages/AssetDefinitionPage';
+import { AssetPage } from '../../pages/AssetPage';
 import { Profiles } from '../../utils/Profiles';
 
 const ALLSTANDARDRIGHT = 31;
@@ -156,4 +157,37 @@ test('Edit core fields', async ({ page, profile, api }) => {
     const readonly_values = asset_page.getDropdownByLabel('Readonly for these profiles', editor);
     await expect(readonly_values).toContainText('Super-Admin');
     await expect(readonly_values).toContainText('Technician');
+});
+
+test('Mandatory multiple dropdown field without value', async ({ page, profile, api }) => {
+    await profile.set(Profiles.SuperAdmin);
+
+    const system_name = AssetDefinitionPage.generateAssetName();
+    const definition_id = await api.createItem('Glpi\\Asset\\AssetDefinition', {
+        system_name: system_name,
+        is_active: true,
+        profiles: { [Profiles.SuperAdmin]: ALLSTANDARDRIGHT },
+    });
+    await api.createItem('Glpi\\Asset\\CustomFieldDefinition', {
+        assets_assetdefinitions_id: definition_id,
+        system_name: 'mandatorymultidropdown',
+        label: 'Mandatory multiple dropdown',
+        type: 'Glpi\\Asset\\CustomFieldType\\DropdownType',
+        itemtype: 'Monitor',
+        field_options: { multiple: 1, required: 1 },
+    });
+
+    const page_errors: string[] = [];
+    page.on('pageerror', (error) => page_errors.push(error.message));
+
+    const asset_page = new AssetPage(page);
+    await asset_page.gotoCreationForm(system_name);
+    const field = asset_page.getFieldByLabel('Mandatory multiple dropdown');
+    await expect(field).toBeAttached();
+    await asset_page.doSubmitWithoutNativeValidation();
+
+    // The empty select has no option: the submit must be blocked with the mandatory message, without JS error
+    await expect.poll(() => asset_page.getValidationMessage(field)).toBe('This field is mandatory');
+    expect(page_errors).toEqual([]);
+    await expect(page).not.toHaveURL(/[?&]id=/);
 });
