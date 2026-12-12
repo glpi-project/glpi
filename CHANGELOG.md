@@ -8,6 +8,7 @@ The present file will list all changes made to the project; according to the
 ### Added
 
 ### Changed
+- LDAP field templates with empty attributes discard incomplete values. Location templates keep complete parent locations when a child attribute is empty.
 
 ### Deprecated
 

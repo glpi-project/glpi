@@ -2691,7 +2691,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
             $import_fields = [];
             foreach ($fields as $k => $e) {
                 $val = AuthLDAP::getFieldValue(
-                    [$e => self::getLdapFieldValue($e, $v)],
+                    [$e => self::getLdapFieldValue($e, $v, $k === 'locations_id')],
                     $e
                 );
                 if (empty($val)) {
@@ -6535,16 +6535,45 @@ HTML;
      *
      * @return string
      */
-    private static function getLdapFieldValue($map, array $res)
+    private static function getLdapFieldValue($map, array $res, bool $is_location = false)
     {
+
+        $has_placeholder = false;
+        $has_value       = false;
 
         $ret = preg_replace_callback(
             '/%{(.*)}/U',
-            fn($matches) => $res[0][$matches[1]][0] ?? '',
+            function ($matches) use ($res, &$has_placeholder, &$has_value) {
+                $has_placeholder = true;
+                $value = $res[0][$matches[1]][0] ?? '';
+                if ($value !== '') {
+                    $has_value = true;
+                }
+                return $value;
+            },
             $map
         );
 
-        return $ret == $map ? ($res[0][$map][0] ?? '') : $ret;
+        if (!$has_placeholder) {
+            return $res[0][$map][0] ?? '';
+        }
+        if ($has_value) {
+            return $ret;
+        }
+        if ($is_location) {
+            // Keep complete parent locations before the first unresolved component.
+            $parents = [];
+            foreach (explode('>', $map) as $component) {
+                if (str_contains($component, '%{')) {
+                    break;
+                }
+                if (trim($component) !== '') {
+                    $parents[] = trim($component);
+                }
+            }
+            return implode(' > ', $parents);
+        }
+        return '';
     }
 
     /**
