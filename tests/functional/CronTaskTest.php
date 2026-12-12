@@ -37,6 +37,7 @@ namespace tests\units;
 use CronTask;
 use CronTaskLog;
 use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QueryFunction;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RecursiveDirectoryIterator;
@@ -525,6 +526,174 @@ class CronTaskTest extends DbTestCase
         $html = ob_get_clean();
         unset($_GET['crontasklogs_id']);
         $this->assertStringContainsString('Detail logged during the run', $html);
+    }
+
+    public function testOldRunCannotCompleteItsReplacement(): void
+    {
+        global $DB;
+
+        $old = $this->createItem(CronTask::class, [
+            'itemtype' => CronTask::class,
+            'name' => 'test_replaced_run',
+            'frequency' => MINUTE_TIMESTAMP,
+        ]);
+        $this->assertTrue($old->start());
+        $DB->update(CronTask::getTable(), [
+            'lastrun' => QueryFunction::dateSub(QueryFunction::now(), 2, 'HOUR'),
+        ], ['id' => $old->getID()]);
+        CronTask::cronWatcher(new CronTask());
+
+        $replacement = new CronTask();
+        $this->assertTrue($replacement->getFromDB($old->getID()));
+        $this->assertSame(CronTask::STATE_RUNNING, $replacement->fields['state']);
+        $this->assertFalse($replacement->start());
+
+        // An administrator can still manually unlock the old run.
+        $DB->update(CronTask::getTable(), [
+            'state' => CronTask::STATE_WAITING,
+        ], ['id' => $old->getID()]);
+        $this->assertTrue($replacement->start());
+        $this->assertFalse($old->end(1));
+        $current = CronTask::getById($old->getID());
+        $this->assertSame(CronTask::STATE_RUNNING, $current->fields['state']);
+        $this->assertSame(0, $current->fields['error_count']);
+        $this->assertTrue($replacement->end(1));
+    }
+
+    public function testWatcherUnlocksDeadTasks(): void
+    {
+        global $DB;
+
+        $tasks = [
+            // Running for 2 hours with a 1 minute frequency, considered as dead
+            'dead'    => ['frequency' => MINUTE_TIMESTAMP, 'minutes' => 120, 'errors' => 0, 'state' => CronTask::STATE_WAITING, 'expected_errors' => 1],
+            // Dead again after previous errors, stopped in error state
+            'failing' => ['frequency' => MINUTE_TIMESTAMP, 'minutes' => 120, 'errors' => CronTask::MAX_ERROR_COUNT - 1, 'state' => CronTask::STATE_ERROR, 'expected_errors' => CronTask::MAX_ERROR_COUNT],
+            // Running for 30 minutes, may still be running
+            'recent'  => ['frequency' => MINUTE_TIMESTAMP, 'minutes' => 30, 'errors' => 0, 'state' => CronTask::STATE_RUNNING, 'expected_errors' => 0],
+            // Running for 2 hours with a 1 day frequency, may still be running
+            'daily'   => ['frequency' => DAY_TIMESTAMP, 'minutes' => 120, 'errors' => 0, 'state' => CronTask::STATE_RUNNING, 'expected_errors' => 0],
+        ];
+        $ids = [];
+        $paths = [];
+        $start_id = null;
+        foreach ($tasks as $name => $values) {
+            $crontask = $this->createItem(CronTask::class, [
+                'itemtype'  => CronTask::class,
+                'name'      => 'test_watcher_' . $name,
+                'frequency' => $values['frequency'],
+            ]);
+            $token = bin2hex(random_bytes(16));
+            $paths[] = $path = GLPI_LOCK_DIR . '/cron-' . $token . '.lock';
+            $this->assertTrue(touch($path));
+            if ($name === 'failing') {
+                $start_id = $this->createItem(CronTaskLog::class, [
+                    'crontasks_id' => $crontask->getID(),
+                    'crontasklogs_id' => 0,
+                    'date' => date('Y-m-d H:i:s'),
+                    'state' => CronTaskLog::STATE_START,
+                    'elapsed' => 0,
+                    'volume' => 0,
+                    'content' => 'Run mode',
+                ])->getID();
+                file_put_contents($path, $start_id . "\n");
+            }
+            $DB->update(CronTask::getTable(), [
+                'state'       => CronTask::STATE_RUNNING,
+                'run_token'   => $token,
+                'error_count' => $values['errors'],
+                'lastrun'     => QueryFunction::dateSub(QueryFunction::now(), $values['minutes'], 'MINUTE'),
+            ], ['id' => $crontask->getID()]);
+            $ids[$name] = $crontask->getID();
+        }
+
+        CronTask::cronWatcher(new CronTask());
+
+        foreach ($tasks as $name => $values) {
+            $crontask = new CronTask();
+            $this->assertTrue($crontask->getFromDB($ids[$name]));
+            $this->assertSame($values['state'], $crontask->fields['state'], $name);
+            $this->assertSame($values['expected_errors'], $crontask->fields['error_count'], $name);
+            if ($values['expected_errors'] > $values['errors']) {
+                $this->assertGreaterThan(time(), strtotime($crontask->fields['next_run']));
+                $failures = (new CronTaskLog())->find([
+                    'crontasks_id' => $crontask->getID(),
+                    'state' => CronTaskLog::STATE_ERROR,
+                ]);
+                $this->assertCount(1, $failures);
+                $failure = reset($failures);
+                $this->assertSame($name === 'failing' ? $start_id : $failure['id'], $failure['crontasklogs_id']);
+            }
+        }
+        foreach ($paths as $path) {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function testSchedulerRecoversTheWatcherBeforeSelectingTasks(): void
+    {
+        global $CFG_GLPI, $DB;
+
+        $this->login();
+        $config = $CFG_GLPI;
+        $watcher = new CronTask();
+        $this->assertTrue($watcher->getFromDBByCrit(['itemtype' => CronTask::class, 'name' => 'watcher']));
+        $token = bin2hex(random_bytes(16));
+        $path = GLPI_LOCK_DIR . '/cron-' . $token . '.lock';
+        $this->assertTrue(touch($path));
+        try {
+            $DB->update(CronTask::getTable(), [
+                'state' => CronTask::STATE_RUNNING,
+                'run_token' => $token,
+                'error_count' => 0,
+                'frequency' => MINUTE_TIMESTAMP,
+                'lastrun' => QueryFunction::dateSub(QueryFunction::now(), 2, 'HOUR'),
+            ], ['id' => $watcher->getID()]);
+
+            CronTask::launch(CronTask::MODE_INTERNAL, 0);
+            $this->assertTrue($watcher->getFromDB($watcher->getID()));
+            $this->assertSame(CronTask::STATE_WAITING, $watcher->fields['state']);
+            $this->assertNull($watcher->fields['run_token']);
+            $this->assertFileDoesNotExist($path);
+            $this->assertSame($token, $watcher->fields['pending_alert_token']);
+
+            $CFG_GLPI['use_notifications'] = 0;
+            CronTask::cronWatcher(new CronTask());
+            $this->assertTrue($watcher->getFromDB($watcher->getID()));
+            $this->assertSame($token, $watcher->fields['pending_alert_token']);
+
+            $this->assertTrue($watcher->update([
+                'id' => $watcher->getID(),
+                'run_token' => $token,
+                'pending_alert_token' => null,
+            ]));
+            $this->assertTrue($watcher->getFromDB($watcher->getID()));
+            $this->assertNull($watcher->fields['run_token']);
+            $this->assertSame($token, $watcher->fields['pending_alert_token']);
+
+            $CFG_GLPI['use_notifications'] = 1;
+            $CFG_GLPI['notifications_mailing'] = 1;
+            $CFG_GLPI['admin_email'] = 'watcher@example.org';
+            \NotificationEventMailing::setMailer(new \GLPIMailer(new \Symfony\Component\Mailer\Transport\NullTransport()));
+            CronTask::cronWatcher(new CronTask());
+            $this->assertGreaterThan(0, countElementsInTable(\QueuedNotification::getTable(), [
+                'itemtype' => CronTask::class,
+                'items_id' => $watcher->getID(),
+                'recipient' => 'watcher@example.org',
+                'event' => 'alert',
+            ]));
+            $this->assertTrue($watcher->getFromDB($watcher->getID()));
+            $this->assertNull($watcher->fields['pending_alert_token']);
+            $this->assertSame(1, $watcher->fields['error_count']);
+        } finally {
+            \NotificationEventMailing::setMailer(null);
+            $CFG_GLPI = $config;
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
     }
 
     public static function stateSearchCriterionProvider(): iterable

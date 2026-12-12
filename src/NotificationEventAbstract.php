@@ -118,7 +118,10 @@ abstract class NotificationEventAbstract implements NotificationEventInterface
                                     $send_data['itemtype_trigger']          = $trigger !== null ? $trigger::class : $itemtype;
                                     $send_data['items_id_trigger']          = $trigger !== null ? $trigger->getID() : $items_id;
 
-                                    Notification::send($send_data);
+                                    $sent = Notification::send($send_data);
+                                    if (($options['require_delivery'] ?? false) && !$sent) {
+                                        continue;
+                                    }
                                 } else {
                                     // This is only used in the debug tab of some forms
                                     $notificationtarget->getFromDB($target['id']);
