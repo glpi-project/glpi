@@ -3618,6 +3618,87 @@ class SearchTest extends DbTestCase
         $this->assertStringContainsString(' - user_list_entities_profile', $html);
     }
 
+    public function testUserListMassiveActionsDoNotCheckEachUserEntities(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $root_entity_id  = $this->getTestRootEntity(true);
+        $child_entity_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+
+        $users_count = 30;
+        $users_ids = [];
+        for ($i = 0; $i < $users_count; $i++) {
+            // Half of the users have an authorization in the child entity.
+            // The other half only have a recursive authorization in its parent entity: they are listed
+            // from the child entity, but their entities are not accessible from it.
+            $user = $this->createItem(User::class, [
+                'name'          => 'user_list_n1_restricted_' . $i,
+                '_entities_id'  => $i % 2 === 0 ? $child_entity_id : $root_entity_id,
+                '_is_recursive' => $i % 2 === 0 ? 0 : 1,
+            ]);
+            $users_ids[] = $user->getID();
+        }
+
+        // Restrict the session to a sub-entity, so that the user cannot view all entities
+        $this->setEntity('_test_child_1', false);
+        $this->assertFalse(Session::canViewAllEntities());
+
+        // Expected massive action checkboxes, as computed by the per-user check
+        $session_extension = new \Glpi\Application\View\Extension\SessionExtension();
+        $expected_checkboxes = [];
+        foreach ($users_ids as $users_id) {
+            $expected_checkboxes[$users_id] = $session_extension->hasAccessToUserEntities($users_id);
+        }
+        $this->assertContains(true, $expected_checkboxes);
+        $this->assertContains(false, $expected_checkboxes);
+
+        $show_list = function (int $list_limit): string {
+            ob_start();
+            \Search::showList(User::class, [
+                'display_type' => \Search::HTML_OUTPUT,
+                'as_map'       => 0,
+                'list_limit'   => $list_limit,
+                'criteria'     => [
+                    [
+                        'field'      => 1,
+                        'searchtype' => 'contains',
+                        'value'      => '^user_list_n1_restricted_',
+                    ],
+                ],
+            ]);
+            return ob_get_clean();
+        };
+        $count_selects = function () use ($DB): int {
+            $result = $DB->doQuery("SHOW SESSION STATUS LIKE 'Com_select'");
+            $this->assertInstanceOf(\mysqli_result::class, $result);
+            $row = $result->fetch_assoc();
+            $this->assertIsArray($row);
+            return (int) $row['Value'];
+        };
+
+        // Warm up the caches that do not depend on the displayed users
+        $show_list(1);
+
+        $selects_before = $count_selects();
+        $html = $show_list($users_count);
+        $selects = $count_selects() - $selects_before;
+
+        // The number of queries must not depend on the number of displayed users
+        $this->assertLessThan($users_count, $selects);
+
+        // The massive action checkboxes are unchanged
+        foreach ($users_ids as $i => $users_id) {
+            $this->assertStringContainsString('>user_list_n1_restricted_' . $i . '</span>', $html);
+            if ($expected_checkboxes[$users_id]) {
+                $this->assertStringContainsString('name="item[User][' . $users_id . ']"', $html);
+            } else {
+                $this->assertStringNotContainsString('name="item[User][' . $users_id . ']"', $html);
+            }
+        }
+    }
+
     protected function testMyselfSearchCriteriaProvider(): array
     {
         $TU_USER_users_id = getItemByTypeName('User', TU_USER, true);

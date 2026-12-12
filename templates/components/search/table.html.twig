@@ -35,6 +35,10 @@
 {% set massive_action_form_id = massive_action_form_id ?? "" %}
 {% set is_trashbin = data['search']['is_deleted'] %}
 {% set user_can_view_all_entities = itemtype == 'User' and showmassiveactions and can_view_all_entities() %}
+{% if itemtype == 'User' and showmassiveactions and not user_can_view_all_entities %}
+   {# check the access to the displayed users entities once for the whole page #}
+   {% set accessible_users = get_users_with_accessible_entities(data['data']['rows']|default([])|column('id')) %}
+{% endif %}
 
 <div class="table-responsive-lg">
    <table
@@ -129,7 +133,7 @@
                      <div>
                         {# disable massiveaction checkbox for some specific cases #}
                         {% if itemtype == 'Entity' and not has_access_to_entity(row['id']) %}
-                        {% elseif itemtype == 'User' and not user_can_view_all_entities and not has_access_to_user_entities(row['id']) %}
+                        {% elseif itemtype == 'User' and not user_can_view_all_entities and accessible_users[row['id']] is not defined %}
                         {% elseif item is instanceof('CommonDBTM') and item.maybeRecursive() and not has_access_to_entity(row['entities_id'])  %}
                         {% else %}
                            {% set row_itemtype = row['TYPE'] ?? itemtype %}
