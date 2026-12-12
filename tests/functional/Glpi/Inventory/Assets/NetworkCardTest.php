@@ -976,4 +976,60 @@ class NetworkCardTest extends AbstractInventoryAsset
         // but the connection is down
         $this->assertEquals('2', $network_port->fields['ifstatus']);
     }
+
+    public function testInventoryUpdateWithUppercaseMac()
+    {
+        $item_net = new \Item_DeviceNetworkCard();
+
+        // No controller matches the network cards: MAC addresses are kept as sent by the agent
+        $xml_source = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
+<REQUEST>
+  <CONTENT>
+    <NETWORKS>
+      <DESCRIPTION>Intel(R) Ethernet Connection I219-LM</DESCRIPTION>
+      <IPADDRESS>10.16.9.64</IPADDRESS>
+      <IPMASK>255.255.240.0</IPMASK>
+      <IPSUBNET>10.16.0.0</IPSUBNET>
+      <MACADDR>18:DB:F2:29:99:35</MACADDR>
+      <SPEED>1000</SPEED>
+      <STATUS>Up</STATUS>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <NETWORKS>
+      <DESCRIPTION>Intel(R) Wi-Fi 6 AX201 160MHz</DESCRIPTION>
+      <MACADDR>A4:C3:F0:85:AC:2E</MACADDR>
+      <STATUS>Down</STATUS>
+      <TYPE>wifi</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <HARDWARE>
+      <NAME>pc-uppercase-mac</NAME>
+    </HARDWARE>
+    <BIOS>
+      <SSN>uppercase-mac-ssn</SSN>
+    </BIOS>
+    <VERSIONCLIENT>GLPI-Agent_v1.21</VERSIONCLIENT>
+  </CONTENT>
+  <DEVICEID>pc-uppercase-mac-2026-12-11-10-00-00</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>";
+
+        $computer = $this->doInventory($xml_source, true)->getItem();
+
+        $criteria = ['itemtype' => \Computer::class, 'items_id' => $computer->getID()];
+        $cards = $item_net->find($criteria, ['id']);
+        $this->assertCount(2, $cards);
+        $this->assertSame(
+            ['18:db:f2:29:99:35', 'a4:c3:f0:85:ac:2e'],
+            array_column($cards, 'mac')
+        );
+
+        // Same inventory again: existing network cards items must be kept, not removed and re-added
+        $this->doInventory($xml_source, true);
+
+        $this->assertSame(
+            array_keys($cards),
+            array_keys($item_net->find($criteria, ['id']))
+        );
+    }
 }
