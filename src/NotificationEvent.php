@@ -287,8 +287,15 @@ class NotificationEvent extends CommonDBTM
                 }
             }
         }
-        // Each notification mode fills its recipient list through the reference in its options.
-        /** @var array<string, array<string, array<string, mixed>>> $processed */
-        return empty($options['require_delivery']) || array_filter($processed) !== [];
+        return empty($options['require_delivery']) || self::hasNotifiedRecipients($processed);
+    }
+
+    /**
+     * @param array<string, array<string, array<string, mixed>>> $recipients_by_mode
+     *        Each mode populates its list through the reference passed to its raise method.
+     */
+    private static function hasNotifiedRecipients(array $recipients_by_mode): bool
+    {
+        return array_filter($recipients_by_mode) !== [];
     }
 }
