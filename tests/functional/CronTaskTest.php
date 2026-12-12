@@ -629,6 +629,7 @@ class CronTaskTest extends DbTestCase
             $DB->update(CronTask::getTable(), [
                 'state' => CronTask::STATE_RUNNING,
                 'run_token' => $token,
+                'error_count' => 0,
                 'frequency' => MINUTE_TIMESTAMP,
                 'lastrun' => QueryFunction::dateSub(QueryFunction::now(), 2, 'HOUR'),
             ], ['id' => $watcher->getID()]);
@@ -638,6 +639,13 @@ class CronTaskTest extends DbTestCase
             $this->assertSame(CronTask::STATE_WAITING, $watcher->fields['state']);
             $this->assertNull($watcher->fields['run_token']);
             $this->assertFileDoesNotExist($path);
+            $this->assertSame($token, $watcher->fields['pending_alert_token']);
+
+            // A later watcher pass must still process the alert for the recovered task.
+            CronTask::cronWatcher(new CronTask());
+            $this->assertTrue($watcher->getFromDB($watcher->getID()));
+            $this->assertNull($watcher->fields['pending_alert_token']);
+            $this->assertSame(1, $watcher->fields['error_count']);
         } finally {
             if (is_file($path)) {
                 unlink($path);

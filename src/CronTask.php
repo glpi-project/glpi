@@ -2007,21 +2007,32 @@ TWIG, ['msg' => __('Last run list')]);
      **/
     public static function cronWatcher(self $task): int
     {
-        // CronTasks running for more than 1 hour or 2 frequency
-        $iterator = self::getZombieCrontasks();
-        $crontasks = [];
-        foreach ($iterator as $data) {
-            $crontasks[$data['id']] = $data;
-        }
+        global $DB;
 
         self::recoverStoppedRuns();
-        self::removeAbandonedRunFiles();
+        $crontasks = [];
+        foreach (self::getZombieCronTasks() as $data) {
+            $crontasks[$data['id']] = $data;
+        }
+        $pending_tokens = [];
+        foreach ($DB->request([
+            'FROM' => self::getTable(),
+            'WHERE' => ['NOT' => ['pending_alert_token' => null]],
+        ]) as $data) {
+            $crontasks[$data['id']] = $data;
+            $pending_tokens[] = $data['pending_alert_token'];
+        }
 
         if (count($crontasks)) {
             $task = new self();
             $task->getFromDBByCrit(['itemtype' => self::class, 'name' => 'watcher']);
             try {
                 if (NotificationEvent::raiseEvent("alert", $task, ['items' => $crontasks])) {
+                    if ($pending_tokens !== []) {
+                        $DB->update(self::getTable(), ['pending_alert_token' => null], [
+                            'pending_alert_token' => $pending_tokens,
+                        ]);
+                    }
                     $task->addVolume(1);
                 }
             } catch (Throwable $e) {
@@ -2030,6 +2041,7 @@ TWIG, ['msg' => __('Last run list')]);
             }
         }
 
+        self::removeAbandonedRunFiles();
         return 1;
     }
 
@@ -2069,6 +2081,7 @@ TWIG, ['msg' => __('Last run list')]);
                     'error_count' => $error_count,
                     'next_run'    => self::getRetryDateTime($error_count)->format('Y-m-d H:i:s'),
                     'run_token'   => null,
+                    'pending_alert_token' => $data['run_token'],
                 ], [
                     'id'        => $data['id'],
                     'state'     => self::STATE_RUNNING,
@@ -2087,6 +2100,8 @@ TWIG, ['msg' => __('Last run list')]);
                         'ORDERBY' => ['id DESC'],
                         'LIMIT' => 1,
                     ])->current();
+                    // Register the history message for translation and store it in English.
+                    __('Execution interrupted');
                     $DB->insert(CronTaskLog::getTable(), [
                         'crontasks_id' => $data['id'],
                         'crontasklogs_id' => $start['id'] ?? 0,

@@ -1647,6 +1647,7 @@ CREATE TABLE `glpi_crontasks` (
   `error_count` int NOT NULL DEFAULT '0',
   `next_run` timestamp NULL DEFAULT NULL,
   `run_token` varchar(32) DEFAULT NULL,
+  `pending_alert_token` varchar(32) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `unicity` (`itemtype`,`name`),
   KEY `name` (`name`),

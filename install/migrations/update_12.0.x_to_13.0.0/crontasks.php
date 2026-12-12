@@ -37,3 +37,4 @@
  */
 
 $migration->addField('glpi_crontasks', 'run_token', 'varchar(32) DEFAULT NULL', ['after' => 'next_run']);
+$migration->addField('glpi_crontasks', 'pending_alert_token', 'varchar(32) DEFAULT NULL', ['after' => 'run_token']);
