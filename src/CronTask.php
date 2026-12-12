@@ -1037,14 +1037,13 @@ class CronTask extends CommonDBTM
                         ['id' => $watcher->getID()],
                     ]]);
                 }
-                // A watcher stopped at the failure limit cannot deliver its own recovery alert.
+                // A stopped watcher cannot deliver the pending alerts for any task.
                 if ($watcher->getFromDBByCrit([
                     'itemtype' => self::class,
                     'name' => 'watcher',
                     'state' => self::STATE_ERROR,
-                    'NOT' => ['pending_alert_token' => null],
                 ])) {
-                    self::sendWatcherAlert($watcher, [$watcher->getID() => $watcher->fields]);
+                    self::sendWatcherAlert($watcher);
                 }
             } catch (Throwable $e) {
                 ErrorHandler::logCaughtException($e);
@@ -2038,23 +2037,13 @@ TWIG, ['msg' => __('Last run list')]);
      **/
     public static function cronWatcher(self $task): int
     {
-        global $DB;
-
         self::recoverStoppedRuns();
         $crontasks = [];
         foreach (self::getZombieCronTasks() as $data) {
             $crontasks[$data['id']] = $data;
         }
-        foreach ($DB->request([
-            'FROM' => self::getTable(),
-            'WHERE' => ['NOT' => ['pending_alert_token' => null]],
-        ]) as $data) {
-            $crontasks[$data['id']] = $data;
-        }
-
-        if (count($crontasks)) {
-            $task = new self();
-            $task->getFromDBByCrit(['itemtype' => self::class, 'name' => 'watcher']);
+        $task = new self();
+        if ($task->getFromDBByCrit(['itemtype' => self::class, 'name' => 'watcher'])) {
             self::sendWatcherAlert($task, $crontasks);
         }
 
@@ -2065,9 +2054,19 @@ TWIG, ['msg' => __('Last run list')]);
     /**
      * @param array<int|string, array<string, mixed>> $crontasks Task rows indexed by their IDs
      */
-    private static function sendWatcherAlert(self $watcher, array $crontasks): void
+    private static function sendWatcherAlert(self $watcher, array $crontasks = []): void
     {
         global $DB;
+
+        foreach ($DB->request([
+            'FROM' => self::getTable(),
+            'WHERE' => ['NOT' => ['pending_alert_token' => null]],
+        ]) as $data) {
+            $crontasks[$data['id']] = $data;
+        }
+        if ($crontasks === []) {
+            return;
+        }
 
         $pending_tokens = array_filter(array_column($crontasks, 'pending_alert_token'));
         try {
@@ -2311,7 +2310,11 @@ TWIG, ['msg' => __('Last run list')]);
             return false;
         }
         if ($watcher->fields['state'] === self::STATE_ERROR) {
-            return $watcher->fields['mode'] === self::MODE_INTERNAL && $watcher->fields['pending_alert_token'] !== null;
+            $pending = ['NOT' => ['pending_alert_token' => null]];
+            if ($watcher->fields['mode'] !== self::MODE_INTERNAL) {
+                $pending['mode'] = self::MODE_INTERNAL;
+            }
+            return countElementsInTable(self::getTable(), $pending) > 0;
         }
         if ($watcher->fields['state'] === self::STATE_DISABLE) {
             return false;

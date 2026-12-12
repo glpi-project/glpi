@@ -686,6 +686,17 @@ class CronTaskTest extends DbTestCase
             $this->assertNull($watcher->fields['run_token']);
             $this->assertSame($token, $watcher->fields['pending_alert_token']);
 
+            $other = $this->createItem(CronTask::class, [
+                'itemtype' => CronTask::class,
+                'name' => 'second_stopped_task',
+                'frequency' => MINUTE_TIMESTAMP,
+            ]);
+            $DB->update(CronTask::getTable(), [
+                'state' => CronTask::STATE_ERROR,
+                'mode' => CronTask::MODE_EXTERNAL,
+                'pending_alert_token' => bin2hex(random_bytes(16)),
+            ], ['id' => $other->getID()]);
+
             $CFG_GLPI['use_notifications'] = 1;
             $CFG_GLPI['notifications_mailing'] = 1;
             $CFG_GLPI['admin_email'] = 'watcher@example.org';
@@ -703,17 +714,36 @@ class CronTaskTest extends DbTestCase
                 }
             }
             $this->hasPhpLogRecordThatContains('Immediate delivery unavailable', 'error');
-            $this->assertSame(1, countElementsInTable(\QueuedNotification::getTable(), [
+            $queued_alerts = (new \QueuedNotification())->find([
                 'itemtype' => CronTask::class,
                 'items_id' => $watcher->getID(),
                 'recipient' => 'watcher@example.org',
                 'event' => 'alert',
-            ]));
+            ]);
+            $this->assertCount(1, $queued_alerts);
+            $this->assertStringContainsString('second_stopped_task', reset($queued_alerts)['body_text']);
+            $this->assertTrue($other->getFromDB($other->getID()));
+            $this->assertNull($other->fields['pending_alert_token']);
             $this->assertTrue($watcher->getFromDB($watcher->getID()));
             $this->assertNull($watcher->fields['pending_alert_token']);
             $this->assertSame($previous_errors + 1, $watcher->fields['error_count']);
             $this->assertSame($expected_state, $watcher->fields['state']);
             $this->assertSame($expected_state === CronTask::STATE_WAITING, CronTask::mustRunWebTasks());
+            if ($expected_state === CronTask::STATE_ERROR) {
+                // A task can still have a pending alert after the watcher's token was cleared.
+                $DB->update(CronTask::getTable(), [
+                    'pending_alert_token' => bin2hex(random_bytes(16)),
+                ], ['id' => $other->getID()]);
+                $this->assertTrue(CronTask::mustRunWebTasks());
+                $DB->update(CronTask::getTable(), ['mode' => CronTask::MODE_EXTERNAL], ['id' => $watcher->getID()]);
+                $this->assertFalse(CronTask::mustRunWebTasks());
+                $DB->update(CronTask::getTable(), ['mode' => CronTask::MODE_INTERNAL], ['id' => $other->getID()]);
+                $this->assertTrue(CronTask::mustRunWebTasks());
+                CronTask::launch(CronTask::MODE_INTERNAL, 0);
+                $this->assertTrue($other->getFromDB($other->getID()));
+                $this->assertNull($other->fields['pending_alert_token']);
+                $this->assertFalse(CronTask::mustRunWebTasks());
+            }
         } finally {
             \NotificationEventMailing::setMailer(null);
             $CFG_GLPI = $config;
