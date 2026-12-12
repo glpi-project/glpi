@@ -164,11 +164,14 @@ class Types
                     'type' => static fn() => self::load($full_schema_name, $api_version),
                 ];
             }
+            // Inline objects have no REST schema, so register them to be resolvable by name via the schema's type loader.
+            $inline_type_name = "_{$prefix}_{$name}";
+            self::$types[$inline_type_name] ??= new ObjectType([
+                'name' => $inline_type_name,
+                'fields' => $fields,
+            ]);
             return [
-                'type' => new ObjectType([
-                    'name' => "_{$prefix}_{$name}",
-                    'fields' => $fields,
-                ]),
+                'type' => self::$types[$inline_type_name],
             ];
         }
         return null;

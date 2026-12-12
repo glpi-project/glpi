@@ -518,7 +518,7 @@ class GraphQLControllerTest extends HLAPITestCase
         $this->assertGreaterThan(0, $tickets_id = $ticket->add([
             'name' => __FUNCTION__,
             'content' => __FUNCTION__,
-            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            'entities_id' => $this->getTestRootEntity(true),
             'status' => \CommonITILObject::INCOMING,
         ]));
 
