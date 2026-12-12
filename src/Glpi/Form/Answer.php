@@ -60,6 +60,16 @@ final readonly class Answer implements JsonSerializable
             if (is_string($itemtype)) {
                 $normalized = QuestionTypeItem::normalizeItemAnswer($raw_answer, $itemtype);
                 if ($normalized !== []) {
+                    // All destinations must receive the same integer that item validation checked.
+                    // Previously stored numeric strings may also use decimal or exponent notation.
+                    $normalize_id = static fn(mixed $id): int|string => is_numeric($id) ? (int) $id : '';
+                    foreach (['items_id', 'items_ids'] as $key) {
+                        if (isset($normalized[$key])) {
+                            $normalized[$key] = is_array($normalized[$key])
+                                ? array_map($normalize_id, $normalized[$key])
+                                : $normalize_id($normalized[$key]);
+                        }
+                    }
                     $raw_answer = $normalized;
                 }
             }

@@ -38,6 +38,7 @@ use Computer;
 use Contact;
 use DropdownTranslation;
 use Entity;
+use Glpi\Form\Answer;
 use Glpi\Form\AnswersHandler\AnswersHandler;
 use Glpi\Form\Form;
 use Glpi\Form\Question;
@@ -372,12 +373,15 @@ final class QuestionTypeItemTest extends DbTestCase
         ]));
         $this->login('restricted_user', 'Restricted-Pass-123!');
 
-        $is_valid = fn(string $itemtype, int $items_id): bool => AnswersHandler::getInstance()->validateAnswers($form, [
+        $is_valid = fn(string $itemtype, int|string $items_id): bool => AnswersHandler::getInstance()->validateAnswers($form, [
             $this->getQuestionId($form, 'Asset') => ['itemtype' => $itemtype, 'items_ids' => [$items_id]],
         ])->isValid();
 
         // The items of the accessible entities can be selected
         $this->assertTrue($is_valid(Computer::class, $computer_1->getID()));
+        $this->assertTrue($is_valid(Computer::class, (string) $computer_1->getID()));
+        $this->assertFalse($is_valid(Computer::class, $computer_1->getID() . '.0'));
+        $this->assertFalse($is_valid(Computer::class, $computer_1->getID() . 'e0'));
 
         // The items of the other entities cannot, nor the items of another itemtype than the one of the question
         $this->assertFalse($is_valid(Computer::class, $computer_2->getID()));
@@ -391,6 +395,26 @@ final class QuestionTypeItemTest extends DbTestCase
         $this->assertFalse($is_valid_list([['itemtype' => Computer::class, 'items_ids' => [$computer_2->getID()]]]));
         $this->assertFalse($is_valid_list([['itemtype' => Ticket::class, 'items_ids' => [$ticket_2->getID()]]]));
         $this->assertFalse($is_valid_list(['not an answer']));
+    }
+
+    public function testStoredItemAnswerKeepsTheIntegerSelectedAtValidation(): void
+    {
+        $record = [
+            'question_id' => 1,
+            'question_label' => 'Selected item',
+            'raw_question_type' => QuestionTypeItem::class,
+        ];
+        foreach ([
+            ['itemtype' => Computer::class, 'items_id' => '42.0'],
+            ['itemtype' => Computer::class, 'items_ids' => ['42']],
+            [['itemtype' => Computer::class, 'items_id' => '4.2e1']],
+        ] as $raw_answer) {
+            $answer = Answer::fromDecodedJsonData($record + ['raw_answer' => $raw_answer])->getRawAnswer();
+            $this->assertSame([42], $answer['items_ids']);
+            if (isset($answer['items_id'])) {
+                $this->assertSame(42, $answer['items_id']);
+            }
+        }
     }
 
     #[DataProvider('itemAnswerInTicketProvider')]

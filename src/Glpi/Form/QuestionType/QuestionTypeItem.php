@@ -525,10 +525,12 @@ TWIG;
         if ($items_id === '') {
             return true;
         }
-        if (!is_numeric($items_id)) {
+        if (is_string($items_id) && ($items_id === '-1' || ctype_digit($items_id))) {
+            $items_id = (int) $items_id;
+        }
+        if (!is_int($items_id)) {
             return false;
         }
-        $items_id = (int) $items_id;
 
         // Empty choice of the dropdown; `0` is a real value for the root entity.
         if ($items_id === -1 || ($items_id === 0 && $itemtype !== Entity::class)) {
