@@ -35,6 +35,7 @@
 
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
+use Glpi\Search\SearchEngine;
 
 use function Safe\json_encode;
 
@@ -64,7 +65,7 @@ if (
     }
     $params   = $_POST['params'];
 
-    $data = Search::prepareDatasForSearch($itemtype, $params);
+    $data = SearchEngine::prepareDataForSearch($itemtype, $params);
     Search::constructSQL($data);
     Search::constructData($data);
 
