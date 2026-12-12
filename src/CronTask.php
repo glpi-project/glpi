@@ -2052,6 +2052,9 @@ TWIG, ['msg' => __('Last run list')]);
         return 1;
     }
 
+    /**
+     * @param array<int|string, array<string, mixed>> $crontasks Task rows indexed by their IDs
+     */
     private static function sendWatcherAlert(self $watcher, array $crontasks): void
     {
         global $DB;
