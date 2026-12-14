@@ -683,9 +683,12 @@ TWIG, $twig_params);
                     </button>
 
                     {% set reset_btn %}
-                        <a class="btn btn-danger w-100" role="button" href="{{ rule_class|itemtype_search_path }}?reinit=true&amp;subtype={{ rule_class|url_encode }}">
-                            {{ reset_label }}
-                        </a>
+                        <form action="{{ rule_class|itemtype_search_path }}" method="post" class="d-inline">
+                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}"/>
+                            <input type="hidden" name="subtype" value="{{ rule_class }}" />
+                            <input type="hidden" name="reinit" value="1" />
+                            <button type="submit" class="btn btn-danger w-100">{{ reset_label }}</button>
+                        </form>
                     {% endset %}
 
                     {{ include('components/danger_modal.html.twig', {
