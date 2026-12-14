@@ -347,4 +347,64 @@ abstract class CommonDBVisible extends CommonDBTM
         ];
         return $params;
     }
+
+    /**
+     * Get the visibility relation class for the given target itemtype.
+     *
+     * @return class-string<CommonDBRelation>|null
+     */
+    public static function getVisibilityTargetClass(string $type): ?string
+    {
+        $class = match ($type) {
+            User::class    => static::class . '_User',
+            Group::class   => 'Group_' . static::class,
+            Entity::class  => 'Entity_' . static::class,
+            Profile::class => static::class === KnowbaseItem::class
+                ? (static::class . '_Profile')
+                : ('Profile_' . static::class),
+            default => null,
+        };
+
+        if ($class === null || !is_a($class, CommonDBRelation::class, true)) {
+            return null;
+        }
+
+        return $class;
+    }
+
+    /**
+     * Validate and normalize input for adding a visibility target.
+     *
+     * @param array<string, mixed> $input
+     * @param string|null $type Target itemtype (defaults to $input['_type']).
+     * @return array<string, mixed>|null The normalized input, or null for an invalid selection.
+     */
+    public static function prepareVisibilityTargetInput(array $input, ?string $type = null): ?array
+    {
+        $type ??= is_string($input['_type'] ?? null) ? $input['_type'] : null;
+        $entities_id = $input['entities_id'] ?? null;
+        $valid = match ($type) {
+            User::class    => (int) ($input['users_id'] ?? 0) > 0,
+            Group::class   => (int) ($input['groups_id'] ?? 0) > 0,
+            Profile::class => (int) ($input['profiles_id'] ?? 0) > 0,
+            Entity::class  => is_numeric($entities_id) && (int) $entities_id >= 0,
+            default        => false,
+        };
+
+        if (!$valid) {
+            return null;
+        }
+
+        if (
+            in_array($type, [Group::class, Profile::class], true)
+            && is_numeric($entities_id)
+            && (int) $entities_id === -1
+        ) {
+            // "No restriction" value selected
+            $input['entities_id'] = 'NULL';
+            $input['no_entity_restriction'] = 1;
+        }
+
+        return $input;
+    }
 }

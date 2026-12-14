@@ -40,7 +40,6 @@ require_once(__DIR__ . '/_check_webserver_config.php');
  */
 
 use Glpi\Event;
-use Glpi\Features\VisibilityTargetSelection;
 
 if (!isset($_GET["id"])) {
     $_GET["id"] = "";
@@ -89,25 +88,23 @@ if (isset($_POST["add"])) {
     );
     Html::back();
 } elseif (isset($_POST["addvisibility"])) {
-    $target_class = match ($_POST['_type'] ?? null) {
-        User::class => RSSFeed_User::class,
-        Group::class => Group_RSSFeed::class,
-        Profile::class => Profile_RSSFeed::class,
-        Entity::class => Entity_RSSFeed::class,
-        default => null,
-    };
+    $type = is_string($_POST['_type'] ?? null) ? $_POST['_type'] : '';
+    $target_class = RSSFeed::getVisibilityTargetClass($type);
     if (empty($_POST["rssfeeds_id"]) || $target_class === null) {
         Html::back();
     }
 
-    $input = (new VisibilityTargetSelection())->prepareInput($_POST);
+    $input = RSSFeed::prepareVisibilityTargetInput($_POST);
     if ($input === null) {
         $rssfeed->check($_POST["rssfeeds_id"], UPDATE);
         Session::addMessageAfterRedirect(__s('Please select an item to add'), false, ERROR);
         Html::back();
     }
 
-    $item = new $target_class();
+    $item = getItemForItemtype($target_class);
+    if (!$item instanceof CommonDBRelation) {
+        Html::back();
+    }
     $item->check(-1, CREATE, $input);
     if ($input !== null && $item->add($input)) {
         Event::log(

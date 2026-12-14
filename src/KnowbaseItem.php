@@ -529,56 +529,27 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             $this->updateInDB(['answer']);
         }
 
-        if (isset($this->input["_visibility"]['_type']) && !empty($this->input["_visibility"]["_type"])) {
-            $this->input["_visibility"]['knowbaseitems_id'] = $this->getID();
-            $item                                           = null;
-            if (isset($this->input["_visibility"]['entities_id']) && $this->input["_visibility"]['entities_id'] == -1) {
-                // "No restriction" value selected
-                $this->input["_visibility"]['entities_id'] = null;
-                $this->input["_visibility"]['no_entity_restriction'] = 1;
-            }
-            switch ($this->input["_visibility"]['_type']) {
-                case 'User':
-                    if (
-                        isset($this->input["_visibility"]['users_id'])
-                        && $this->input["_visibility"]['users_id']
-                    ) {
-                        $item = new KnowbaseItem_User();
-                    }
-                    break;
-
-                case 'Group':
-                    if (
-                        isset($this->input["_visibility"]['groups_id'])
-                        && $this->input["_visibility"]['groups_id']
-                    ) {
-                        $item = new Group_KnowbaseItem();
-                    }
-                    break;
-
-                case 'Profile':
-                    if (
-                        isset($this->input["_visibility"]['profiles_id'])
-                        && $this->input["_visibility"]['profiles_id']
-                    ) {
-                        $item = new KnowbaseItem_Profile();
-                    }
-                    break;
-
-                case 'Entity':
-                    $item = new Entity_KnowbaseItem();
-                    break;
-            }
-            if (!is_null($item)) {
-                $item->add($this->input["_visibility"]);
-                Event::log(
-                    $this->getID(),
-                    "knowbaseitem",
-                    4,
-                    "tools",
-                    //TRANS: %s is the user login
-                    sprintf(__('%s adds a target'), $_SESSION["glpiname"])
-                );
+        if (isset($this->input['_visibility']) && is_array($this->input['_visibility'])) {
+            $type = is_string($this->input['_visibility']['_type'] ?? null)
+                ? $this->input['_visibility']['_type']
+                : '';
+            $target_class = self::getVisibilityTargetClass($type);
+            $visibility_input = $target_class !== null
+                ? self::prepareVisibilityTargetInput($this->input['_visibility'], $type)
+                : null;
+            if ($target_class !== null && $visibility_input !== null) {
+                $visibility_input['knowbaseitems_id'] = $this->getID();
+                $item = getItemForItemtype($target_class);
+                if ($item instanceof CommonDBRelation && $item->add($visibility_input)) {
+                    Event::log(
+                        $this->getID(),
+                        "knowbaseitem",
+                        4,
+                        "tools",
+                        //TRANS: %s is the user login
+                        sprintf(__('%s adds a target'), $_SESSION["glpiname"])
+                    );
+                }
             }
         }
 
