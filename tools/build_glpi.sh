@@ -55,18 +55,6 @@ $WORKING_DIR/bin/console dependencies install --composer-options="--ignore-platf
 echo "Compiling locale files..."
 $WORKING_DIR/bin/console tools:locales:compile
 
-echo "Stripping locales sources..."
-# Translations are read from the compiled `.mo` files, but the header of the `.po` files is still
-# read at runtime to extract the `Language` and `Plural-Forms` metadata
-# (see `front/locale.php` and `Glpi\Api\HL\Controller\CoreController::getTranslations()`).
-# The `.po` files are therefore truncated to their header rather than being removed.
-for po_file in $WORKING_DIR/locales/*.po
-do
-    awk '{ if (in_header && /^[[:space:]]*$/) { exit }; print; if (/^msgid ""[[:space:]]*$/) { in_header = 1 } }' \
-        "$po_file" > "$po_file.stripped"
-    mv "$po_file.stripped" "$po_file"
-done
-
 echo "Moving JS files into the /public directory..."
 for file in $(find $WORKING_DIR/js -type f ! -path "$WORKING_DIR/js/src/*")
 do
@@ -107,6 +95,20 @@ done
 
 echo "Compiling SCSS..."
 $WORKING_DIR/bin/console build:compile_scss
+
+echo "Stripping locales sources..."
+# Translations are read from the compiled `.mo` files, but the header of the `.po` files is still
+# read at runtime to extract the `Language` and `Plural-Forms` metadata
+# (see `front/locale.php` and `Glpi\Api\HL\Controller\CoreController::getTranslations()`).
+# The `.po` files are therefore truncated to their header rather than being removed.
+#
+# Keep this step after the SCSS compilation command execution to prevent a `Application locales have to be compiled.` error.
+for po_file in $WORKING_DIR/locales/*.po
+do
+    awk '{ if (in_header && /^[[:space:]]*$/) { exit }; print; if (/^msgid ""[[:space:]]*$/) { in_header = 1 } }' \
+        "$po_file" > "$po_file.stripped"
+    mv "$po_file.stripped" "$po_file"
+done
 
 echo "Removing dev files and directories..."
 # Remove PHP dev dependencies that are not anymore used
