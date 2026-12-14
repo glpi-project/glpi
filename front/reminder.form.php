@@ -88,51 +88,33 @@ if (isset($_POST["add"])) {
     );
     Html::back();
 } elseif (isset($_POST["addvisibility"])) {
-    if (
-        isset($_POST["_type"]) && !empty($_POST["_type"])
-        && isset($_POST["reminders_id"]) && $_POST["reminders_id"]
-    ) {
-        if (array_key_exists('entities_id', $_POST) && $_POST['entities_id'] == -1) {
-            // "No restriction" value selected
-            $_POST['entities_id'] = 'NULL';
-            $_POST['no_entity_restriction'] = 1;
-        }
-        $item = null;
-        switch ($_POST["_type"]) {
-            case 'User':
-                if (isset($_POST['users_id']) && $_POST['users_id']) {
-                    $item = new Reminder_User();
-                }
-                break;
+    $type = is_string($_POST['_type'] ?? null) ? $_POST['_type'] : '';
+    $target_class = Reminder::getVisibilityTargetClass($type);
+    if (empty($_POST["reminders_id"]) || $target_class === null) {
+        Html::back();
+    }
 
-            case 'Group':
-                if (isset($_POST['groups_id']) && $_POST['groups_id']) {
-                    $item = new Group_Reminder();
-                }
-                break;
+    $input = Reminder::prepareVisibilityTargetInput($_POST);
+    if ($input === null) {
+        $remind->check($_POST["reminders_id"], UPDATE);
+        Session::addMessageAfterRedirect(__s('Please select an item to add'), false, ERROR);
+        Html::back();
+    }
 
-            case 'Profile':
-                if (isset($_POST['profiles_id']) && $_POST['profiles_id']) {
-                    $item = new Profile_Reminder();
-                }
-                break;
-
-            case 'Entity':
-                $item = new Entity_Reminder();
-                break;
-        }
-        if (!is_null($item)) {
-            $item->check(-1, CREATE, $_POST);
-            $item->add($_POST);
-            Event::log(
-                $_POST["reminders_id"],
-                "reminder",
-                4,
-                "tools",
-                //TRANS: %s is the user login
-                sprintf(__('%s adds a target'), $_SESSION["glpiname"])
-            );
-        }
+    $item = getItemForItemtype($target_class);
+    if (!$item instanceof CommonDBRelation) {
+        Html::back();
+    }
+    $item->check(-1, CREATE, $input);
+    if ($input !== null && $item->add($input)) {
+        Event::log(
+            $input["reminders_id"],
+            "reminder",
+            4,
+            "tools",
+            //TRANS: %s is the user login
+            sprintf(__('%s adds a target'), $_SESSION["glpiname"])
+        );
     }
     Html::back();
 } else {
