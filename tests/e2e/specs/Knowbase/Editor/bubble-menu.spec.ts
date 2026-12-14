@@ -977,6 +977,31 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.editor.cancel();
         });
 
+        test('Escape on the toolbar closes an open color grid only', async ({ page, profile, api }) => {
+            await profile.set(Profiles.SuperAdmin);
+            const kb = new KnowbaseItemPage(page);
+
+            const id = await api.createItem('KnowbaseItem', {
+                name: 'Test escape color grid from toolbar',
+                entities_id: getWorkerEntityId(),
+                answer: '<p>Text to color</p>',
+            });
+
+            await kb.goto(id);
+            await kb.editor.enterEditMode();
+            await kb.bubbleMenu.selectAllContent();
+            await kb.bubbleMenu.getButton('Bold').focus();
+            // Opened with the mouse: focus stays on the toolbar.
+            await kb.bubbleMenu.openPalette('Text color');
+
+            await page.keyboard.press('Escape');
+            await expect(kb.bubbleMenu.getPalette('Text color')).toBeHidden();
+            await kb.bubbleMenu.assertVisible();
+            await expect(kb.bubbleMenu.getButton('Bold')).toBeFocused();
+
+            await kb.editor.cancel();
+        });
+
         test('Only one color grid is open at a time', async ({ page, profile, api }) => {
             await profile.set(Profiles.SuperAdmin);
             const kb = new KnowbaseItemPage(page);
@@ -1071,7 +1096,12 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.editor.enterEditMode();
             await kb.bubbleMenu.selectAllContent();
             const dialog = await kb.bubbleMenu.openCustomColorDialog('Background color');
-            await dialog.getByLabel('Color', { exact: true }).fill('#123456');
+            const picker = dialog.getByLabel('Color', { exact: true });
+            // Enter opens the browser's chooser rather than saving the dialog.
+            await expect(picker).toBeFocused();
+            await page.keyboard.press('Enter');
+            await expect(dialog).toBeVisible();
+            await picker.fill('#123456');
             await dialog.getByRole('button', { name: 'Cancel' }).click();
             await expect(dialog).toBeHidden();
 

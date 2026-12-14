@@ -554,6 +554,8 @@ class KnowbaseEditor {
         } else if (event.key === 'Escape') {
             // No stopPropagation(): let page-level Escape handlers still see this.
             event.preventDefault();
+            // A grid opened with the mouse closes first, keeping the toolbar and the selection.
+            if (this.#closeColorPalettes()) return;
             this.#closeBubbleMenu();
         }
     }
