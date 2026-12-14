@@ -3250,11 +3250,19 @@ final class SQLProvider implements SearchProviderInterface
                     case "custom_condition_only":
                         $specific_leftjoin_criteria = ['LEFT JOIN' => []];
                         if (isset($joinparams['json_table'])) {
-                            // Expand a JSON array of IDs into rows, available through the `JSONTABLE` placeholder
-                            $specific_leftjoin_criteria['LEFT JOIN'][] = new QueryExpression(sprintf(
-                                ' LEFT JOIN JSON_TABLE(%s, %s COLUMNS (%s INT PATH %s)) AS %s ON (1)',
+                            // Expand a JSON array of IDs into rows, available through the `JSONTABLE` placeholder.
+                            // A scalar value (e.g. stored before the field accepted multiple values) is handled
+                            // as a single item array, as `[*]` does not match scalar values.
+                            $json_value = sprintf(
+                                'JSON_EXTRACT(%s, %s)',
                                 $DB::quoteName($rt . '.' . $joinparams['json_table']['field']),
-                                $DB::quoteValue($joinparams['json_table']['path']),
+                                $DB::quoteValue($joinparams['json_table']['path'])
+                            );
+                            $specific_leftjoin_criteria['LEFT JOIN'][] = new QueryExpression(sprintf(
+                                ' LEFT JOIN JSON_TABLE(IF(JSON_TYPE(%1$s) = %2$s, %1$s, JSON_ARRAY(%1$s)), %3$s COLUMNS (%4$s INT PATH %5$s)) AS %6$s ON (1)',
+                                $json_value,
+                                $DB::quoteValue('ARRAY'),
+                                $DB::quoteValue('$[*]'),
                                 $DB::quoteName('id'),
                                 $DB::quoteValue('$'),
                                 $DB::quoteName($json_table_alias)

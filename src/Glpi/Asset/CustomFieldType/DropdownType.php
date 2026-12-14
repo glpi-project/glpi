@@ -157,7 +157,7 @@ TWIG, $twig_params);
             // A `JSON_CONTAINS()` condition cannot use any index and requires to compare every pair of items.
             $opt['joinparams']['json_table'] = [
                 'field' => 'custom_fields',
-                'path'  => '$."' . $this->custom_field->fields['id'] . '"[*]',
+                'path'  => '$."' . $this->custom_field->fields['id'] . '"',
             ];
             $opt['joinparams']['condition'] = [
                 new QueryExpression(

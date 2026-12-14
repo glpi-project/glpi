@@ -1108,11 +1108,13 @@ class CustomFieldDefinitionTest extends DbTestCase
      */
     public function testSearchEqualsOnMultipleDropdownFieldOnCustomAsset(): void
     {
+        global $DB;
+
         $linked_itemtype  = 'Glpi\\CustomAsset\\Test02Asset';
         $asset_definition = $this->initAssetDefinition();
         $asset_classname  = $asset_definition->getAssetClassName();
 
-        $this->createItem(CustomFieldDefinition::class, [
+        $field = $this->createItem(CustomFieldDefinition::class, [
             'assets_assetdefinitions_id' => $asset_definition->getID(),
             'system_name' => 'multilinkedasset',
             'label' => 'Multiple linked assets',
@@ -1154,6 +1156,17 @@ class CustomFieldDefinitionTest extends DbTestCase
             'entities_id' => $this->getTestRootEntity(true),
             'name' => 'Without value',
         ]);
+        // A value stored before the field accepted multiple values is a scalar, not an array.
+        // The field definition update does not migrate it, so the value is written directly in DB.
+        $scalar_asset = $this->createItem($asset_classname, [
+            'entities_id' => $this->getTestRootEntity(true),
+            'name' => 'With A as scalar',
+        ]);
+        $DB->update(
+            $asset_classname::getTable(),
+            ['custom_fields' => json_encode([$field->getID() => $linked_a])],
+            ['id' => $scalar_asset->getID()]
+        );
 
         $search = function (string $searchtype, int $value) use ($asset_classname, $multiple_dropdown_opt): array {
             $data = SearchEngine::getData($asset_classname, [
@@ -1174,11 +1187,11 @@ class CustomFieldDefinitionTest extends DbTestCase
             return $names;
         };
 
-        $this->assertEquals(['With A and B'], $search('equals', $linked_a));
+        $this->assertEquals(['With A and B', 'With A as scalar'], $search('equals', $linked_a));
         $this->assertEquals(['With A and B', 'With B and C'], $search('equals', $linked_b));
         $this->assertEquals(['With B and C'], $search('equals', $linked_c));
         $this->assertEquals(['With B and C', 'Without value'], $search('notequals', $linked_a));
-        $this->assertEquals(['Without value'], $search('notequals', $linked_b));
+        $this->assertEquals(['With A as scalar', 'Without value'], $search('notequals', $linked_b));
     }
 
     /**
