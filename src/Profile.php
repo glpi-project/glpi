@@ -472,6 +472,12 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
             $ss_rights = array_keys($ss_rights);
 
             $input["_ticket"] = [];
+            $current_rights = (int) $this->fields['ticket'];
+            for ($bit = 1; $bit <= $current_rights; $bit <<= 1) {
+                if ($current_rights & $bit) {
+                    $input["_ticket"][$bit] = 0;
+                }
+            }
             foreach ($ss_rights as $right) {
                 $input["_ticket"][$right] = ($this->fields['ticket'] & $right) ? 1 : 0;
             }
@@ -526,17 +532,22 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
         $this->profileRight = [];
         foreach (array_keys(ProfileRight::getAllPossibleRights()) as $right) {
             if (isset($input['_' . $right])) {
-                if (!is_array($input['_' . $right])) {
-                    $input['_' . $right] = ['1' => $input['_' . $right]];
-                }
-                $newvalue = 0;
-                foreach ($input['_' . $right] as $value => $valid) {
-                    if ($valid) {
-                        if (($underscore_pos = strpos($value, '_')) !== false) {
-                            $value = substr($value, 0, $underscore_pos);
+                if (is_array($input['_' . $right])) {
+                    // A form only owns the bits it displays: the same right can be split across several tabs.
+                    $posted_bits = 0;
+                    $checked_bits = 0;
+                    foreach ($input['_' . $right] as $value => $valid) {
+                        if (($underscore_pos = strpos((string) $value, '_')) !== false) {
+                            $value = substr((string) $value, 0, $underscore_pos);
                         }
-                        $newvalue += $value;
+                        $posted_bits |= (int) $value;
+                        if ($valid) {
+                            $checked_bits |= (int) $value;
+                        }
                     }
+                    $newvalue = ((int) ($this->fields[$right] ?? 0) & ~$posted_bits) | $checked_bits;
+                } else {
+                    $newvalue = $input['_' . $right] ? 1 : 0;
                 }
                 // Update rights only if changed
                 if (!isset($this->fields[$right]) || ($this->fields[$right] !== $newvalue)) {

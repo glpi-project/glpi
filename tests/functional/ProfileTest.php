@@ -381,6 +381,36 @@ class ProfileTest extends DbTestCase
         ]);
     }
 
+    public function testDocumentRightsSharedBetweenTabsArePreserved(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $profile = $this->createItem(\Profile::class, ['name' => __FUNCTION__, 'interface' => 'central']);
+
+        // --- act ---
+        // "Management" tab: Documents row, no "See private ones" column.
+        $this->updateItem(\Profile::class, $profile->getID(), [
+            '_document' => [READ . '_0' => 1, UPDATE . '_0' => 1, CREATE . '_0' => 0, PURGE . '_0' => 0],
+        ], ['_document']);
+        // "Assistance" tab: Document items row, only the "See private ones" column.
+        $this->updateItem(\Profile::class, $profile->getID(), [
+            '_document' => [\Document_Item::SEEPRIVATE . '_0' => 1],
+        ], ['_document']);
+
+        // --- assert ---
+        $rights = \ProfileRight::getProfileRights($profile->getID(), ['document']);
+        $this->assertSame(READ | UPDATE | \Document_Item::SEEPRIVATE, $rights['document']);
+
+        // --- act ---
+        $this->updateItem(\Profile::class, $profile->getID(), [
+            '_document' => [READ . '_0' => 1, UPDATE . '_0' => 0, CREATE . '_0' => 1, PURGE . '_0' => 0],
+        ], ['_document']);
+
+        // --- assert ---
+        $rights = \ProfileRight::getProfileRights($profile->getID(), ['document']);
+        $this->assertSame(READ | CREATE | \Document_Item::SEEPRIVATE, $rights['document']);
+    }
+
     /**
      * Test that core profile rights have a search option in the Profile class to ensure that changes are recorded in the profile's history.
      */
