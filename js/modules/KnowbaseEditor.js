@@ -44,17 +44,16 @@ import { CommentHighlight, getRefreshedCommentAnchors, getResolvedCommentAnchors
 import { buildPmTextIndex, pmPositionToOffset } from '/js/modules/TipTap/CommentPosition.js';
 import { extractAnchor } from '/js/modules/Knowbase/CommentAnchor.js';
 import { showLinkDialog } from '/js/modules/TipTap/LinkDialog.js';
-import { ColorPalette, addCustomColor, getColorName, getCustomColors, normalizeColor } from '/js/modules/TipTap/ColorPalette.js';
+import { ColorPalette, getColorName, normalizeColor } from '/js/modules/TipTap/ColorPalette.js';
 import { showColorDialog } from '/js/modules/TipTap/ColorDialog.js';
 
 // Used to hide the bubble menu explicitly when focus leaves it or the editor.
 const BUBBLE_MENU_PLUGIN_KEY = 'kb-editor-bubble-menu';
 
 // Bubble menu color buttons, keyed by the `textStyle` attribute they set.
-// `history`: TinyMCE's id for the custom color history of the same button.
 const COLOR_COMMANDS = {
-    color: { set: 'setColor', unset: 'unsetColor', history: 'forecolor' },
-    backgroundColor: { set: 'setBackgroundColor', unset: 'unsetBackgroundColor', history: 'hilitecolor' },
+    color: { set: 'setColor', unset: 'unsetColor' },
+    backgroundColor: { set: 'setBackgroundColor', unset: 'unsetBackgroundColor' },
 };
 
 // TinyMCE's `color_default_foreground` / `color_default_background`: what the buttons apply before any pick.
@@ -183,6 +182,14 @@ class KnowbaseEditor {
                 options: {
                     placement: 'top',
                     offset: 8,
+                    // The resolved side (after `flip`) isn't passed here: compare with the selection,
+                    // so color grids open away from the text, like the toolbar itself.
+                    onUpdate: () => {
+                        const menu = this.#bubbleMenuElement;
+                        if (!menu || !this.#editor || this.#editor.isDestroyed) return;
+                        const selection_top = this.#editor.view.coordsAtPos(this.#editor.state.selection.from).top;
+                        menu.dataset.placement = menu.getBoundingClientRect().top < selection_top ? 'top' : 'bottom';
+                    },
                 },
             }),
             TableKit.configure({
@@ -588,7 +595,7 @@ class KnowbaseEditor {
                 palette.close();
             } else {
                 this.#closeColorPalettes();
-                palette.open(button, viaKeyboard);
+                palette.open(button, viaKeyboard, this.#bubbleMenuElement?.dataset.placement === 'top');
             }
         } else if (this.#editor.chain()[command]) {
             this.#editor.chain()[command]().run();
@@ -637,6 +644,8 @@ class KnowbaseEditor {
     #updateBubbleMenuState() {
         if (!this.#editor || !this.#bubbleMenuElement) return;
 
+        // Shared by the 4 color buttons: a `can()` dry run per button on every keystroke adds up.
+        let can_color;
         const buttons = this.#bubbleMenuElement.querySelectorAll('.bubble-menu-btn');
         buttons.forEach((btn) => {
             const command = btn.dataset.command;
@@ -672,7 +681,8 @@ class KnowbaseEditor {
             } else if (special === 'comment') {
                 this.#updateCommentButtonAvailability(btn);
             } else if (special === 'color' || special === 'colorMenu') {
-                btn.disabled = !this.#editor.can().setMark('textStyle');
+                can_color ??= this.#editor.can().setMark('textStyle');
+                btn.disabled = !can_color;
             }
 
             btn.classList.toggle('is-active', isActive);
@@ -711,14 +721,10 @@ class KnowbaseEditor {
                 palette.close();
             },
             customLabel: __('Custom color'),
-            getRecent: () => getCustomColors(COLOR_COMMANDS[kind].history),
             onCustom: () => {
                 palette.close();
                 const current = normalizeColor(this.#editor?.getAttributes('textStyle')[kind]) ?? DEFAULT_COLOR;
-                showColorDialog(this.#editor, current, (color) => {
-                    addCustomColor(COLOR_COMMANDS[kind].history, color);
-                    this.#applyColor(kind, color);
-                });
+                showColorDialog(this.#editor, current, (color) => this.#applyColor(kind, color));
             },
         });
         return palette;

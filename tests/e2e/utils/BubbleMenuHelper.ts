@@ -50,6 +50,8 @@ export type BubbleMenuCommand =
     | 'Remove link'
     | 'Comment';
 
+export type ColorPaletteName = 'Text color' | 'Background color';
+
 export class BubbleMenuHelper {
     private readonly page: Page;
     private readonly editorHelper: TipTapEditorHelper;
@@ -115,6 +117,45 @@ export class BubbleMenuHelper {
     async assertButtonHidden(command: BubbleMenuCommand): Promise<void> {
         await this.assertVisible();
         await expect(this.getButton(command)).toBeHidden();
+    }
+
+    /** Main part of the color split button: its name includes the color it applies ("Text color Red"). */
+    getColorButton(name: ColorPaletteName): Locator {
+        return this.getMenu().getByRole('button', { name: new RegExp(`^${name} (?!menu$)`) });
+    }
+
+    getPalette(name: ColorPaletteName): Locator {
+        return this.getMenu().getByRole('group', { name, exact: true });
+    }
+
+    getSwatch(name: ColorPaletteName, color_name: string): Locator {
+        return this.getPalette(name).getByRole('button', { name: color_name, exact: true });
+    }
+
+    getSelectedSwatch(name: ColorPaletteName): Locator {
+        return this.getPalette(name).getByRole('button', { pressed: true });
+    }
+
+    getCustomColorDialog(): Locator {
+        return this.page.getByRole('dialog', { name: 'Custom color' });
+    }
+
+    async openPalette(name: ColorPaletteName): Promise<void> {
+        await this.clickButton(`${name} menu`);
+        await expect(this.getPalette(name)).toBeVisible();
+    }
+
+    async pickColor(name: ColorPaletteName, color_name: string): Promise<void> {
+        await this.openPalette(name);
+        await this.getSwatch(name, color_name).click();
+        await expect(this.getPalette(name)).toBeHidden();
+    }
+
+    async openCustomColorDialog(name: ColorPaletteName): Promise<Locator> {
+        await this.pickColor(name, 'Custom color');
+        const dialog = this.getCustomColorDialog();
+        await expect(dialog).toBeVisible();
+        return dialog;
     }
 
     async setLink(url: string, open_in_new_tab = false): Promise<void> {
