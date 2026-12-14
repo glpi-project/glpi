@@ -2068,8 +2068,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 return false;
             }
 
-            // Followup or task triggering this update (an object, so never from a form)
-            if (($input['_trigger'] ?? null) instanceof CommonDBTM) {
+            // Followup or task triggering this update (an object, so never from a form).
+            // Not a private one: the notifications of this update would attach its documents
+            // for recipients who cannot see it.
+            if (
+                ($input['_trigger'] ?? null) instanceof CommonDBTM
+                && empty($input['_trigger']->fields['is_private'])
+            ) {
                 $ret['_trigger'] = $input['_trigger'];
             }
 

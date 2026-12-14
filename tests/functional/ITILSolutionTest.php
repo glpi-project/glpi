@@ -855,6 +855,27 @@ HTML,
         $this->assertSolutionAnswer($solution, \CommonITILValidation::REFUSED, 0);
     }
 
+    public function testPrivateTriggerIsNotKeptByARestrictedUpdate()
+    {
+        [$ticket, $solution] = $this->createSolvedTicket();
+
+        // Written for the requester, e.g. by a rule or a plugin, without reopening the ticket
+        $private = $this->addFollowup($ticket, [
+            'content'    => 'A private answer',
+            'is_private' => 1,
+            'users_id'   => getItemByTypeName('User', 'post-only', true),
+            '_no_reopen' => 1,
+        ]);
+
+        // Its documents would be attached to the notifications of the update for recipients who cannot see it
+        $this->login('post-only', 'postonly');
+        $this->updateItem(Ticket::class, $ticket->getID(), [
+            'status'   => Ticket::ASSIGNED,
+            '_trigger' => $private,
+        ]);
+        $this->assertSolutionAnswer($solution, \CommonITILValidation::REFUSED, 0);
+    }
+
     public function testTriggerAloneDoesNotUpdateTheItem()
     {
         $this->login();
@@ -877,10 +898,14 @@ HTML,
     private function renderForm(\CommonITILObject $item): Crawler
     {
         ob_start();
-        $item->showForm($item->getID());
+        try {
+            $item->showForm($item->getID());
+        } finally {
+            $html = ob_get_clean();
+        }
         // The doctype makes the crawler use an HTML5 parser on every PHP version: the libxml parser,
         // used otherwise before PHP 8.4, closes the forms on the scripts of the rich text editor
-        return new Crawler('<!DOCTYPE html>' . ob_get_clean());
+        return new Crawler('<!DOCTYPE html>' . $html);
     }
 
     public function testApprovalFormIsDisplayedForAnAcceptedSolution()
