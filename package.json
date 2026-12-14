@@ -140,7 +140,6 @@
         "webpack-dev-server": "^5.2.5"
     },
     "overrides": {
-        "minimatch": "^11.0.13",
         "monaco-editor": {
             "dompurify": "^3.4.17"
         },
