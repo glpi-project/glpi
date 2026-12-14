@@ -996,6 +996,35 @@ class DbUtilsTest extends DbTestCase
         unset($GLOBALS['GLPI_IS_COMMAND_LINE']);
     }
 
+    public function testGetEntitiesRestrictCriteriaWithRightChecksDisabled(): void
+    {
+        $this->login();
+        $this->setEntity('_test_child_2', false);
+        $child2 = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $it = new \DBmysqlIterator(null);
+        $get_sql = static function (array $where) use ($it): string {
+            $it->execute(['FROM' => 'glpi_computers', 'WHERE' => $where]);
+            return $it->getSql();
+        };
+
+        // Session entities apply outside a system call
+        $this->assertSame(
+            "SELECT * FROM `glpi_computers` WHERE (`glpi_computers`.`entities_id` IN ('$child2'))",
+            $get_sql(getEntitiesRestrictCriteria('glpi_computers'))
+        );
+
+        // No restriction on session entities in a system call, an explicit entity is still applied
+        $this->assertSame(
+            'SELECT * FROM `glpi_computers` WHERE (true)',
+            \Session::callAsSystem(static fn() => $get_sql(getEntitiesRestrictCriteria('glpi_computers')))
+        );
+        $this->assertSame(
+            "SELECT * FROM `glpi_computers` WHERE (`glpi_computers`.`entities_id` = '$child2')",
+            \Session::callAsSystem(static fn() => $get_sql(getEntitiesRestrictCriteria('glpi_computers', '', $child2)))
+        );
+    }
+
     /**
      * Run getAncestorsOf tests
      *
