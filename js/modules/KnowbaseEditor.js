@@ -52,12 +52,9 @@ const BUBBLE_MENU_PLUGIN_KEY = 'kb-editor-bubble-menu';
 
 // Bubble menu color buttons, keyed by the `textStyle` attribute they set.
 const COLOR_COMMANDS = {
-    color: { set: 'setColor', unset: 'unsetColor' },
-    backgroundColor: { set: 'setBackgroundColor', unset: 'unsetBackgroundColor' },
+    color: { set: 'setColor', unset: 'unsetColor', default: '#000000' },
+    backgroundColor: { set: 'setBackgroundColor', unset: 'unsetBackgroundColor', default: '#FBEEB8' },
 };
-
-// TinyMCE's `color_default_foreground` / `color_default_background`: what the buttons apply before any pick.
-const DEFAULT_COLOR = '#000000';
 
 const SHORTCUT_MAC_SYMBOLS = { Control: '⌘', Alt: '⌥', Shift: '⇧' };
 const SHORTCUT_OTHER_LABELS = { Control: 'Ctrl', Alt: 'Alt', Shift: 'Shift' };
@@ -454,7 +451,7 @@ class KnowbaseEditor {
                 button.appendChild(indicator);
                 this.#colorControls.set(btn.command, {
                     palette: this.#createColorPalette(btn.command, btn.title),
-                    last: DEFAULT_COLOR,
+                    last: COLOR_COMMANDS[btn.command].default,
                     label: btn.colorLabel,
                 });
             } else if (btn.special === 'colorMenu') {
@@ -725,7 +722,7 @@ class KnowbaseEditor {
             customLabel: __('Custom color'),
             onCustom: () => {
                 palette.close();
-                const current = normalizeColor(this.#editor?.getAttributes('textStyle')[kind]) ?? DEFAULT_COLOR;
+                const current = normalizeColor(this.#editor?.getAttributes('textStyle')[kind]) ?? COLOR_COMMANDS[kind].default;
                 showColorDialog(this.#editor, current, (color) => this.#applyColor(kind, color));
             },
         });

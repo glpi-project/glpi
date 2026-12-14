@@ -897,10 +897,11 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.editor.enterEditMode();
 
             await kb.selectTextInEditMode('First words');
-            await expect(kb.bubbleMenu.getColorButton('Background color')).toHaveAccessibleName('Background color Black');
-            await kb.bubbleMenu.pickColor('Background color', 'Light Yellow');
-            await kb.bubbleMenu.pickColor('Text color', 'Red');
+            // Not black like the text color's default, which would hide the (black) text.
             await expect(kb.bubbleMenu.getColorButton('Background color')).toHaveAccessibleName('Background color Light Yellow');
+            await kb.bubbleMenu.pickColor('Background color', 'Light Blue');
+            await kb.bubbleMenu.pickColor('Text color', 'Red');
+            await expect(kb.bubbleMenu.getColorButton('Background color')).toHaveAccessibleName('Background color Light Blue');
 
             await kb.selectTextInEditMode('Second words');
             await kb.bubbleMenu.getColorButton('Background color').click();
@@ -908,9 +909,9 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
 
             await page.reload();
             const first = kb.getArticleText('First words');
-            await expect(first).toHaveCSS('background-color', 'rgb(251, 238, 184)');
+            await expect(first).toHaveCSS('background-color', 'rgb(194, 224, 244)');
             await expect(first).toHaveCSS('color', 'rgb(224, 62, 45)');
-            await expect(kb.getArticleText('Second words')).toHaveCSS('background-color', 'rgb(251, 238, 184)');
+            await expect(kb.getArticleText('Second words')).toHaveCSS('background-color', 'rgb(194, 224, 244)');
         });
 
         test('Removing the background color keeps the text color', async ({ page, profile, api }) => {
@@ -1095,6 +1096,7 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.editor.enterEditMode();
             await kb.bubbleMenu.selectAllContent();
             const dialog = await kb.bubbleMenu.openCustomColorDialog('Background color');
+            await expect(kb.bubbleMenu.getCustomColorPicker()).toHaveValue('#fbeeb8');
             // Enter opens the browser's chooser rather than saving the dialog.
             await expect(kb.bubbleMenu.getCustomColorPicker()).toBeFocused();
             await page.keyboard.press('Enter');
