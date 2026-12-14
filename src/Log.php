@@ -34,6 +34,7 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Asset\Asset;
 use Glpi\DBAL\QueryParam;
 use Glpi\RichText\RichText;
 use Glpi\Search\SearchOption;
@@ -108,12 +109,12 @@ class Log extends CommonDBTM
             $_SESSION['glpishow_count_on_tabs']
             && ($item instanceof CommonDBTM)
         ) {
-            $nb = countElementsInTable(
-                'glpi_logs',
-                ['itemtype' => $item->getType(),
-                    'items_id' => $item->getID(),
-                ]
-            );
+            $criteria = ['itemtype' => $item->getType(), 'items_id' => $item->getID()];
+            if (($hidden_fields_filters = self::getHiddenFieldsSqlFilters($item)) !== []) {
+                // The changes of the fields that are hidden for the active profile must not be counted
+                $criteria[] = $hidden_fields_filters;
+            }
+            $nb = countElementsInTable('glpi_logs', $criteria);
         }
         return self::createTabEntry(self::getTypeName(1), $nb, $item::getType());
     }
@@ -146,7 +147,8 @@ class Log extends CommonDBTM
         }
         // needed to have  $SEARCHOPTION
         [$real_type, $real_id] = $item->getLogTypeID();
-        $searchopt = SearchOption::getOptionsForItemtype($real_type);
+        // Changes of the fields that are hidden for the active profile must be logged too
+        $searchopt = SearchOption::getOptionsForItemtype($real_type, true, !is_a($real_type, Asset::class, true));
         $result = 0;
 
         foreach ($oldvalues as $key => $oldval) {
@@ -350,9 +352,18 @@ class Log extends CommonDBTM
         $is_filtered = count($filters) > 0;
         $sql_filters = self::convertFiltersValuesToSqlCriteria($filters);
 
+        // Changes of the fields that are hidden for the active profile are not displayed
+        $hidden_fields_filters = self::getHiddenFieldsSqlFilters($item);
+
         // Total Number of events
-        $total_number    = countElementsInTable("glpi_logs", ['items_id' => $items_id, 'itemtype' => $itemtype ]);
-        $filtered_number = countElementsInTable("glpi_logs", ['items_id' => $items_id, 'itemtype' => $itemtype ] + $sql_filters);
+        $total_criteria    = ['items_id' => $items_id, 'itemtype' => $itemtype];
+        $filtered_criteria = $total_criteria + $sql_filters;
+        if ($hidden_fields_filters !== []) {
+            $total_criteria[]    = $hidden_fields_filters;
+            $filtered_criteria[] = $hidden_fields_filters;
+        }
+        $total_number    = countElementsInTable("glpi_logs", $total_criteria);
+        $filtered_number = countElementsInTable("glpi_logs", $filtered_criteria);
 
         TemplateRenderer::getInstance()->display('components/logs.html.twig', [
             'total_number'      => $total_number,
@@ -382,6 +393,42 @@ class Log extends CommonDBTM
             ]),
         ]);
         ;
+    }
+
+    /**
+     * Get the SQL criteria used to exclude the changes of the fields that are hidden for the active profile.
+     *
+     * @return array<string, mixed>
+     */
+    private static function getHiddenFieldsSqlFilters(CommonDBTM $item): array
+    {
+        if (!$item instanceof Asset) {
+            return [];
+        }
+
+        $filters = [];
+
+        // Only real search options (the lists of options may contain headers)
+        $hidden_option_ids = array_values(array_filter(array_map('intval', $item::getHiddenSearchOptionIdsForCurrentProfile())));
+        if ($hidden_option_ids !== []) {
+            $filters[] = ['NOT' => ['linked_action' => 0, 'id_search_option' => $hidden_option_ids]];
+        }
+
+        // The groups are stored as relations (`Group_Item`): their changes are logged as "add/delete a link with an item"
+        // entries without search option, and the entry does not tell whether it comes from `groups_id` or `groups_id_tech`.
+        // As soon as one of these two fields is hidden, the changes of the groups are not displayed.
+        if (array_intersect(['groups_id', 'groups_id_tech'], $item::getHiddenFieldKeysForCurrentProfile()) !== []) {
+            $filters[] = ['NOT' => [
+                'linked_action' => [self::HISTORY_ADD_RELATION, self::HISTORY_DEL_RELATION],
+                'itemtype_link' => Group::class,
+            ]];
+        }
+
+        return match (count($filters)) {
+            0       => [],
+            1       => $filters[0],
+            default => ['AND' => $filters],
+        };
     }
 
     /**
@@ -418,6 +465,9 @@ class Log extends CommonDBTM
             ] + $sqlfilters,
             'ORDER'  => 'id DESC',
         ];
+        if (($hidden_fields_filters = self::getHiddenFieldsSqlFilters($item)) !== []) {
+            $query['WHERE'][] = $hidden_fields_filters;
+        }
 
         if ($limit) {
             $query['START'] = (int) $start;
@@ -963,14 +1013,17 @@ class Log extends CommonDBTM
         $itemtype = $item->getType();
         $items_id = $item->getField('id');
 
+        $where = ['items_id' => $items_id, 'itemtype' => $itemtype];
+        if (($hidden_fields_filters = self::getHiddenFieldsSqlFilters($item)) !== []) {
+            // The changes of the fields that are hidden for the active profile must not be listed
+            $where[] = $hidden_fields_filters;
+        }
+
         $iterator = $DB->request([
             'SELECT'          => 'user_name',
             'DISTINCT'        => true,
             'FROM'            => self::getTable(),
-            'WHERE'  => [
-                'items_id'  => $items_id,
-                'itemtype'  => $itemtype,
-            ],
+            'WHERE'  => $where,
             'ORDER'  => 'id DESC',
         ]);
 
@@ -1006,13 +1059,16 @@ class Log extends CommonDBTM
 
         $affected_fields = ['linked_action', 'itemtype_link', 'id_search_option'];
 
+        $where = ['items_id' => $items_id, 'itemtype' => $itemtype];
+        if (($hidden_fields_filters = self::getHiddenFieldsSqlFilters($item)) !== []) {
+            // The changes of the fields that are hidden for the active profile must not be listed
+            $where[] = $hidden_fields_filters;
+        }
+
         $iterator = $DB->request([
             'SELECT'  => $affected_fields,
             'FROM'    => self::getTable(),
-            'WHERE'   => [
-                'items_id'  => $items_id,
-                'itemtype'  => $itemtype,
-            ],
+            'WHERE'   => $where,
             'GROUPBY' => $affected_fields,
             'ORDER'   => 'id DESC',
         ]);
@@ -1178,14 +1234,17 @@ class Log extends CommonDBTM
         $itemtype = $item->getType();
         $items_id = $item->getField('id');
 
+        $where = ['items_id' => $items_id, 'itemtype' => $itemtype];
+        if (($hidden_fields_filters = self::getHiddenFieldsSqlFilters($item)) !== []) {
+            // The changes of the fields that are hidden for the active profile must not be listed
+            $where[] = $hidden_fields_filters;
+        }
+
         $iterator = $DB->request([
             'SELECT'          => 'linked_action',
             'DISTINCT'        => true,
             'FROM'            => self::getTable(),
-            'WHERE'  => [
-                'items_id'  => $items_id,
-                'itemtype'  => $itemtype,
-            ],
+            'WHERE'  => $where,
             'ORDER'           => 'id DESC',
         ]);
 

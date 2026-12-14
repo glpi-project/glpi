@@ -48,6 +48,11 @@ if (!isset($_POST['itemtype']) || !isset($_POST['params'])) {
     $params   = $_POST['params'];
 
     $data = Search::prepareDatasForSearch($itemtype, $params);
+    if ((int) ($params['as_map'] ?? 0) === 1 && (int) ($data['search']['as_map'] ?? 0) !== 1) {
+        // The map is not available for this itemtype (e.g. the location is hidden for the active profile)
+        echo json_encode(['points' => []]);
+        return;
+    }
     Search::constructSQL($data);
     Search::constructData($data);
 
