@@ -38,6 +38,7 @@ use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
 use Psr\Log\LogLevel;
+use Symfony\Component\DomCrawler\Crawler;
 use Ticket;
 
 class CommonITILObjectTimelineItemActionsTest extends DbTestCase
@@ -148,11 +149,13 @@ class CommonITILObjectTimelineItemActionsTest extends DbTestCase
         $PLUGIN_HOOKS[Hooks::TIMELINE_ITEM_ACTIONS]['tester'] = fn() => [
             ['icon' => 'ti ti-x'],
             ['label' => 'Bad display', 'display' => 'footer'],
+            ['label' => 'Bad attributes container', 'attributes' => 'data-x="1"'],
             [
                 'label'      => 'Bad attributes',
                 'attributes' => [
                     'onclick" onmouseover="alert(1)' => 'x',
                     'class'                           => 'other',
+                    "class\n"                         => 'other',
                     'data-list'                       => ['a', 'b'],
                     'data-valid'                      => 'kept',
                 ],
@@ -166,11 +169,14 @@ class CommonITILObjectTimelineItemActionsTest extends DbTestCase
         $this->assertSame('Bad attributes', $actions['menu'][0]['label']);
         $this->assertSame(['data-valid' => 'kept'], $actions['menu'][0]['attributes']);
 
-        // No label, then bad display
-        $this->hasPhpLogRecordThatContains('a label and a "button" or "menu" display are expected', LogLevel::WARNING);
-        $this->hasPhpLogRecordThatContains('a label and a "button" or "menu" display are expected', LogLevel::WARNING);
+        // No label, then bad display, then attributes that are not an array
+        $expected = 'a label, a "button" or "menu" display and an array of attributes are expected';
+        $this->hasPhpLogRecordThatContains($expected, LogLevel::WARNING);
+        $this->hasPhpLogRecordThatContains($expected, LogLevel::WARNING);
+        $this->hasPhpLogRecordThatContains($expected, LogLevel::WARNING);
         $this->hasPhpLogRecordThatContains('Invalid attribute "onclick" onmouseover="alert(1)"', LogLevel::WARNING);
         $this->hasPhpLogRecordThatContains('Invalid attribute "class"', LogLevel::WARNING);
+        $this->hasPhpLogRecordThatContains("Invalid attribute \"class\n\"", LogLevel::WARNING);
         $this->hasPhpLogRecordThatContains('Invalid attribute "data-list"', LogLevel::WARNING);
     }
 
@@ -206,6 +212,16 @@ class CommonITILObjectTimelineItemActionsTest extends DbTestCase
                 ],
             ],
             [
+                'label'      => 'Open a modal',
+                'icon'       => 'ti ti-window',
+                'display'    => 'button',
+                'attributes' => [
+                    'data-testid'    => 'modal-' . $params['entry']['type'],
+                    'data-bs-toggle' => 'modal',
+                    'data-bs-target' => '#tester-modal',
+                ],
+            ],
+            [
                 'label'      => 'Menu action of ' . $params['entry']['type'],
                 'icon'       => 'ti ti-star',
                 'attributes' => ['data-testid' => 'menu-' . $params['entry']['type']],
@@ -223,7 +239,12 @@ class CommonITILObjectTimelineItemActionsTest extends DbTestCase
         $this->assertStringContainsString('data-testid="menu-ITILFollowup"', $html);
         $this->assertStringContainsString('data-testid="menu-Ticket"', $html);
         $this->assertStringContainsString('Menu action of ITILFollowup', $html);
-        $this->assertStringContainsString('style="--timeline-plugin-buttons: 1"', $html);
+        $this->assertStringContainsString('style="--timeline-plugin-buttons: 2"', $html);
+
+        // The tooltip does not replace the toggle of an action
+        $crawler = new Crawler('<!DOCTYPE html>' . $html);
+        $this->assertSame('tooltip', $crawler->filter('[data-testid="translate-ITILFollowup"]')->attr('data-bs-toggle'));
+        $this->assertSame('modal', $crawler->filter('[data-testid="modal-ITILFollowup"]')->attr('data-bs-toggle'));
 
         // Attributes values are escaped
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);

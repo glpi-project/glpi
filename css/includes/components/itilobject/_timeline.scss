@@ -156,8 +156,15 @@
             visibility: hidden;
         }
 
-        // As the .visually-hidden utility class
-        .timeline-meta {
+        // The card is displayed below the avatar on small screens: no empty row
+        @include media-breakpoint-down(sm) {
+            .user-part {
+                display: none !important; // Override `.d-flex` utility class
+            }
+        }
+
+        // As the .visually-hidden-focusable utility class: the author link is displayed while it has the focus
+        .timeline-meta:not(:focus-within) {
             position: absolute !important;
             width: 1px !important;
             height: 1px !important;
@@ -439,14 +446,16 @@
         }
     }
 
-    // Alone in its line after the text: moved up on the last line of the text, which keeps its room
-    .rich_text_container + .timeline-badges:has(> .timeline-date):not(:has(> :not(.timeline-date))) {
+    // Alone in its line after the text: moved up on the last line of the text, which keeps its room.
+    // Not after a text ending with a script (long text folded by read_more(), images gallery):
+    // the script cannot keep the room, the date stays on its own line.
+    .rich_text_container:not(:has(> script:last-child)) + .timeline-badges:has(> .timeline-date):not(:has(> :not(.timeline-date))) {
         margin-block-start: -1lh;
     }
 
     // Room kept at the end of the last line of the text for the date moved up on it,
     // as an invisible copy of its label (see entry_date_room in timeline.html.twig)
-    .rich_text_container:has(+ .timeline-badges > .timeline-date:only-child) {
+    .rich_text_container:not(:has(> script:last-child)):has(+ .timeline-badges > .timeline-date:only-child) {
         > :last-child::after,
         &:not(:has(> *))::after {
             content: var(--timeline-date-text, "");
@@ -582,8 +591,8 @@
                     left: -45px;
                     display: none;
 
-                    // Approve on top, it comes after Refuse in the form
-                    flex-direction: column-reverse;
+                    // In the order of the form (Refuse, then Approve), as the keyboard focus
+                    flex-direction: column;
                     gap: 0;
                     top: 3px;
                     width: 30px;
@@ -768,6 +777,8 @@ ul.legacy-timeline-actions {
     }
 
     .timeline-log-content {
+        overflow-wrap: anywhere;
+
         i {
             font-size: 0.875rem;
             vertical-align: -2px;

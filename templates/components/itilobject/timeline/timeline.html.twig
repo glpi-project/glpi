@@ -304,10 +304,17 @@
         {% endif %}
         {# Date and last update at the end of the badges line of the entries that have one, or of their own line #}
         {% set entry_date = _self.entry_date(date_creation, anchor, date_mod, entry_i['users_id_editor'] ?? 0) %}
+        {# Consecutive entries of the same author are grouped, anonymized authors by their displayed name (e.g. a nickname) #}
+        {% set author_key = entry_user is not null ? users_id : '' %}
+        {% if entry_user is not null and anonym_user %}
+            {% set anonymized_name = entry_user.getAnonymizedName() %}
+            {% if anonymized_name is not null %}
+                {% set author_key = 'anonymous:' ~ anonymized_name %}
+            {% endif %}
+        {% endif %}
         <div id="{{ anchor }}" class="timeline-item mb-3 {{ is_private_class }} {{ itiltype }} {{ state_class }} {{ entry['class'] ?? '' }} {{ 'right' in item_position ? 'ms-auto' : '' }}"
              data-itemtype="{{ entry['type'] }}" data-items-id="{{ entry_i['id'] }}"
-             {# Consecutive entries of the same author are grouped, anonymized authors are not told apart #}
-             data-timeline-author="{{ entry_user is not null ? (anonym_user ? 'anonymous' : users_id) : '' }}"
+             data-timeline-author="{{ author_key }}"
              data-testid="timeline-{{ entry['type'] }}"
              {% if entry['item_action'] is defined %}data-item-action="{{ entry['item_action'] }}"{% endif %}>
 
