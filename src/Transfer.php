@@ -1369,7 +1369,7 @@ final class Transfer extends CommonDBTM
             }
 
             if ($new_tag_id > 0 && !Tag_Item::hasTag($item, $new_tag_id)) {
-                $this->allowTagForItemtype($new_tag_id, $item::class);
+                // Fails if the destination tag does not allow the itemtype: the tag is then not transferred
                 (new Tag_Item())->add([
                     'tags_id'   => $new_tag_id,
                     'itemtype'  => $item::class,
@@ -1382,27 +1382,6 @@ final class Transfer extends CommonDBTM
                 // Not visible from the destination entity
                 Tag_Item::removeTag($item, $tag_id);
             }
-        }
-    }
-
-    /**
-     * Allow the tag for the itemtype, if the tag is restricted to other itemtypes.
-     *
-     * @param class-string<CommonDBTM> $itemtype
-     */
-    private function allowTagForItemtype(int $tag_id, string $itemtype): void
-    {
-        $tag = Tag::getById($tag_id);
-        if ($tag === false) {
-            return;
-        }
-
-        $itemtypes = $tag->getItemtypes(false);
-        if ($itemtypes !== [] && !in_array($itemtype, $itemtypes, true)) {
-            (new Tag_Itemtype())->add([
-                'tags_id'  => $tag_id,
-                'itemtype' => $itemtype,
-            ]);
         }
     }
 

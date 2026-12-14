@@ -101,7 +101,7 @@ class Tag_Item extends CommonDBRelation
      */
     private static function checkTagCanBeAttached(array $input): bool
     {
-        $item = static::getItemFromArray(static::$itemtype_2, static::$items_id_2, $input);
+        $item = self::getItemFromArray('itemtype', 'items_id', $input);
         if (!$item instanceof CommonDBTM) {
             return false;
         }
