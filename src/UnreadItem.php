@@ -388,4 +388,43 @@ class UnreadItem extends CommonDBChild
             ],
         ];
     }
+
+    /**
+     * ids of the unread items of the parent that the current user is allowed to see
+     * read them before displaying the parent then pass them to markAsRead : items added
+     * by someone else during the display stay unread
+     *
+     * @return int[]
+     */
+    public static function getUnreadIdsForParent(CommonDBTM $parent): array
+    {
+        global $DB;
+
+        $criteria = self::getVisibleCriteria();
+        $criteria['SELECT'] = self::getTableField('id');
+        $criteria['WHERE'] += [
+            self::getTableField('itemtype_parent') => $parent::class,
+            self::getTableField('items_id_parent') => $parent->getID(),
+            self::getTableField('is_read')         => 0,
+        ];
+
+        return array_map('intval', array_column(iterator_to_array($DB->request($criteria), false), 'id'));
+    }
+
+    /**
+     * mark the given unread items as read
+     *
+     * @param int[] $ids
+     */
+    public static function markAsRead(array $ids): void
+    {
+        global $DB;
+
+        // nothing can be written on a readonly replica, the parent must still be displayed
+        if ($ids === [] || $DB->isReplica()) {
+            return;
+        }
+
+        $DB->update(self::getTable(), ['is_read' => 1], ['id' => $ids]);
+    }
 }
