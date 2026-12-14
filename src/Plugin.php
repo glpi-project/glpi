@@ -3104,9 +3104,16 @@ class Plugin extends CommonDBTM
      * @param bool $full true for absolute path
      *
      * @return false|string the path
+     *
+     * @psalm-taint-escape file (returned directory path is safe)
      */
     public static function getPhpDir(string $plugin_key = "", $full = true)
     {
+        if (preg_match(self::PLUGIN_KEY_PATTERN, $plugin_key) !== 1) {
+            // Invalid plugin key.
+            return false;
+        }
+
         $directory = false;
         foreach (static::getPluginDirectories() as $plugins_directory) {
             if (is_dir("$plugins_directory/$plugin_key")) {
