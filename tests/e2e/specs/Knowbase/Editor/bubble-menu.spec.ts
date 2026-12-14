@@ -1069,11 +1069,10 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.editor.enterEditMode();
             await kb.bubbleMenu.selectAllContent();
             const dialog = await kb.bubbleMenu.openCustomColorDialog('Text color');
-            const picker = dialog.getByLabel('Color', { exact: true });
             // Starts from the current color, TinyMCE's default when there is none.
-            await expect(picker).toHaveValue('#000000');
+            await expect(kb.bubbleMenu.getCustomColorPicker()).toHaveValue('#000000');
 
-            await picker.fill('#123456');
+            await kb.bubbleMenu.fillCustomColor('#123456');
             await dialog.getByRole('button', { name: 'Save' }).click();
             await expect(dialog).toBeHidden();
             await expect(kb.bubbleMenu.getColorButton('Text color')).toHaveAccessibleName('Text color #123456');
@@ -1096,12 +1095,11 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.editor.enterEditMode();
             await kb.bubbleMenu.selectAllContent();
             const dialog = await kb.bubbleMenu.openCustomColorDialog('Background color');
-            const picker = dialog.getByLabel('Color', { exact: true });
             // Enter opens the browser's chooser rather than saving the dialog.
-            await expect(picker).toBeFocused();
+            await expect(kb.bubbleMenu.getCustomColorPicker()).toBeFocused();
             await page.keyboard.press('Enter');
             await expect(dialog).toBeVisible();
-            await picker.fill('#123456');
+            await kb.bubbleMenu.fillCustomColor('#123456');
             await dialog.getByRole('button', { name: 'Cancel' }).click();
             await expect(dialog).toBeHidden();
 
