@@ -140,6 +140,14 @@ export class BubbleMenuHelper {
         return this.page.getByRole('dialog', { name: 'Custom color' });
     }
 
+    getCustomColorPicker(): Locator {
+        return this.getCustomColorDialog().getByLabel('Color', { exact: true });
+    }
+
+    async fillCustomColor(hex: string): Promise<void> {
+        await this.getCustomColorPicker().fill(hex);
+    }
+
     async openPalette(name: ColorPaletteName): Promise<void> {
         await this.clickButton(`${name} menu`);
         await expect(this.getPalette(name)).toBeVisible();
