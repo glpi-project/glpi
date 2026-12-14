@@ -1777,7 +1777,9 @@ HTML;
     {
         global $CFG_GLPI;
         $new_key = "";
-        $target = Toolbox::cleanTarget($_REQUEST['_target'] ?? $_SERVER['REQUEST_URI'] ?? "");
+        // The target is only used as a key of the dashboards saved in the session, it must not be checked
+        // against the filesystem: some pages, like `/front/central.php`, are served by a controller.
+        $target = explode('?', (string) ($_REQUEST['_target'] ?? $_SERVER['REQUEST_URI'] ?? ""), 2)[0];
         if (isset($_SESSION['last_dashboards']) && $target !== '') {
             $target = preg_replace('/^' . preg_quote($CFG_GLPI['root_doc'], '/') . '/', '', $target);
             if (!isset($_SESSION['last_dashboards'][$target])) {
