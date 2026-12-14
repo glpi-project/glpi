@@ -140,10 +140,12 @@
         "webpack-dev-server": "^5.2.5"
     },
     "overrides": {
+        "minimatch": "^11.0.13",
         "monaco-editor": {
-            "dompurify": "^3.4.13"
+            "dompurify": "^3.4.17"
         },
         "qs": "^6.15.1",
-        "uuid": "^14.0.0"
+        "uuid": "^14.0.0",
+        "websocket-driver": "^0.8.3"
     }
 }
