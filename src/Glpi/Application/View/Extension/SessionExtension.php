@@ -160,7 +160,7 @@ class SessionExtension extends AbstractExtension
      * Get, among the given users, those for whom the current user has access to at least one of their entities.
      * Gives the same result as `hasAccessToUserEntities()` for each user, using a single query.
      *
-     * @param array $users_ids
+     * @param array<int|string> $users_ids
      *
      * @return array<int, true> Accessible users IDs as keys
      */

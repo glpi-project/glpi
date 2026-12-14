@@ -112,6 +112,7 @@ use Toolbox;
 use User;
 use ValidatorSubstitute;
 
+use function Safe\hex2bin;
 use function Safe\preg_match;
 use function Safe\preg_replace;
 use function Safe\preg_split;
@@ -7195,8 +7196,7 @@ final class SQLProvider implements SearchProviderInterface
         if (!ctype_xdigit($encoded_name) || strlen($encoded_name) % 2 !== 0) {
             return null;
         }
-        $name = hex2bin($encoded_name);
-        return $name === false ? null : $name;
+        return hex2bin($encoded_name);
     }
 
     /**

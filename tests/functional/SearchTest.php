@@ -45,6 +45,7 @@ use Document;
 use Document_Item;
 use DropdownTranslation;
 use Entity;
+use Glpi\Application\View\Extension\SessionExtension;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\HasDocumentsCapacity;
 use Glpi\DBAL\QueryExpression;
@@ -3649,7 +3650,14 @@ class SearchTest extends DbTestCase
         ], [80]);
         $html = ob_get_clean();
 
-        $this->assertSame(2, substr_count($html, ' - ' . htmlescape($profile_name)));
+        // Each authorization is displayed with the full profile name. The cell is long enough to be
+        // cut, so its values are displayed again in a tooltip: check each entity line, not a count.
+        $profile_text = ' - ' . htmlescape($profile_name);
+        foreach (['_test_root_entity', '_test_child_1'] as $entity_name) {
+            $this->assertStringContainsString('>' . $entity_name . '</span></span>' . $profile_text, $html);
+        }
+        // The separators must not split the profile name into several values
+        $this->assertSame(substr_count($html, 'Tier2'), substr_count($html, $profile_text));
     }
 
     public function testUserListMassiveActionsDoNotCheckEachUserEntities(): void
@@ -3684,7 +3692,7 @@ class SearchTest extends DbTestCase
             $this->assertFalse(Session::canViewAllEntities());
 
             // Expected massive action checkboxes, as computed by the per-user check
-            $session_extension = new \Glpi\Application\View\Extension\SessionExtension();
+            $session_extension = new SessionExtension();
             $expected_checkboxes = [];
             foreach ($users_ids as $users_id) {
                 $expected_checkboxes[$users_id] = $session_extension->hasAccessToUserEntities($users_id);
