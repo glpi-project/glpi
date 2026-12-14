@@ -8495,6 +8495,85 @@ class SearchTest extends DbTestCase
     }
 
     /**
+     * Columns with a specific rendering fall back to the generic one when they have nothing
+     * specific to show.
+     */
+    public function testSpecificColumnsFallBackToGenericRendering(): void
+    {
+        $this->login();
+
+        // Login of a user in a non-HTML output: a link instead of the avatar.
+        $users_id = $this->createItem(User::class, ['name' => __FUNCTION__])->getID();
+        try {
+            $data = $this->doSearch(
+                User::class,
+                [
+                    'criteria'     => [['field' => 1, 'searchtype' => 'contains', 'value' => __FUNCTION__]],
+                    'display_type' => \Search::CSV_OUTPUT,
+                ],
+                [1]
+            );
+        } finally {
+            \Search::$output_type = \Search::HTML_OUTPUT;
+        }
+        $this->assertSame(1, (int) $data['data']['totalcount']);
+        $this->assertSame(
+            sprintf('<a id=\'User_%1$d_%1$d\' href=\'%2$s\'>%3$s</a>', $users_id, User::getFormURLWithID($users_id), __FUNCTION__),
+            $data['data']['rows'][0]['User_1']['displayname']
+        );
+
+        // User without ticket: no link for the "Number of tickets as requester" column.
+        $data = $this->doSearch(
+            User::class,
+            ['criteria' => [['field' => 1, 'searchtype' => 'contains', 'value' => __FUNCTION__]]],
+            [60]
+        );
+        $this->assertSame(1, (int) $data['data']['totalcount']);
+        $this->assertSame("<span class='text-nowrap'>0</span>", $data['data']['rows'][0]['User_60']['displayname']);
+    }
+
+    public static function itilStatusProvider(): iterable
+    {
+        // Statuses whose label differs between the ITIL classes.
+        yield 'ticket' => [Ticket::class, Ticket::ASSIGNED];
+        yield 'change' => [Change::class, Change::EVALUATION];
+        yield 'problem' => [Problem::class, Problem::ACCEPTED];
+    }
+
+    /**
+     * @param class-string<\CommonITILObject> $itemtype
+     */
+    #[DataProvider('itilStatusProvider')]
+    public function testItilStatusDisplay(string $itemtype, int $status): void
+    {
+        $this->login();
+
+        $input = [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+            'status'      => $status,
+        ];
+        if ($itemtype === Ticket::class) {
+            // A ticket is set as assigned only when it has an assignee.
+            $input['_actors'] = ['assign' => [['itemtype' => User::class, 'items_id' => getItemByTypeName(User::class, TU_USER, true)]]];
+        }
+        $this->createItem($itemtype, $input, ['_actors']);
+
+        $data = $this->doSearch(
+            $itemtype,
+            ['criteria' => [['field' => 1, 'searchtype' => 'contains', 'value' => __FUNCTION__]]],
+            [12]
+        );
+        $this->assertSame(1, (int) $data['data']['totalcount']);
+        $this->assertSame(
+            "<span class='text-nowrap'>" . $itemtype::getStatusIcon($status, false) . '&nbsp;'
+                . htmlescape($itemtype::getStatus($status)) . '</span>',
+            $data['data']['rows'][0][$itemtype . '_12']['displayname']
+        );
+    }
+
+    /**
      * Requesting a page past the last one under an active SQL LIMIT (stale bookmark / edited URL
      * / API) must not error: it falls back to the first page, matching the pre-optimization
      * behaviour where the full result was fetched and the start clamped.
