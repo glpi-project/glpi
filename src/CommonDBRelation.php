@@ -754,6 +754,8 @@ abstract class CommonDBRelation extends CommonDBConnexity
             return false;
         }
 
+        $input = $this->addNeededInfoToInput($input);
+
         if (
             static::$itemtype_1 !== null
             && static::$itemtype_2 !== null
@@ -766,7 +768,7 @@ abstract class CommonDBRelation extends CommonDBConnexity
             }
         }
 
-        return $this->addNeededInfoToInput($input);
+        return $input;
     }
 
 

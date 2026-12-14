@@ -383,11 +383,14 @@ abstract class CommonDBVisible extends CommonDBTM
     {
         $type ??= is_string($input['_type'] ?? null) ? $input['_type'] : null;
         $entities_id = $input['entities_id'] ?? null;
+        $validated_entities_id = (is_int($entities_id) || is_string($entities_id))
+            ? filter_var($entities_id, FILTER_VALIDATE_INT)
+            : false;
         $valid = match ($type) {
             User::class    => (int) ($input['users_id'] ?? 0) > 0,
             Group::class   => (int) ($input['groups_id'] ?? 0) > 0,
             Profile::class => (int) ($input['profiles_id'] ?? 0) > 0,
-            Entity::class  => is_numeric($entities_id) && (int) $entities_id >= 0,
+            Entity::class  => $validated_entities_id !== false && $validated_entities_id >= 0,
             default        => false,
         };
 
@@ -397,8 +400,7 @@ abstract class CommonDBVisible extends CommonDBTM
 
         if (
             in_array($type, [Group::class, Profile::class], true)
-            && is_numeric($entities_id)
-            && (int) $entities_id === -1
+            && $validated_entities_id === -1
         ) {
             // "No restriction" value selected
             $input['entities_id'] = 'NULL';

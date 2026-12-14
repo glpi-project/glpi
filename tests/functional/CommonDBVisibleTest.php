@@ -117,6 +117,16 @@ final class CommonDBVisibleTest extends DbTestCase
             'type' => null,
             'expected' => null,
         ];
+        yield 'Entity -0.5 (string) rejected' => [
+            'input' => ['_type' => Entity::class, 'entities_id' => '-0.5'],
+            'type' => null,
+            'expected' => null,
+        ];
+        yield 'Entity 0.5 (string) rejected' => [
+            'input' => ['_type' => Entity::class, 'entities_id' => '0.5'],
+            'type' => null,
+            'expected' => null,
+        ];
 
         yield 'Entity 0 (int) kept' => [
             'input' => ['_type' => Entity::class, 'entities_id' => 0, 'is_recursive' => 1],
@@ -160,6 +170,16 @@ final class CommonDBVisibleTest extends DbTestCase
             'input' => ['_type' => Profile::class, 'profiles_id' => 4, 'entities_id' => 2],
             'type' => null,
             'expected' => ['_type' => Profile::class, 'profiles_id' => 4, 'entities_id' => 2],
+        ];
+        yield 'Group with entity -1.5 (string) not turned into no restriction' => [
+            'input' => ['_type' => Group::class, 'groups_id' => 3, 'entities_id' => '-1.5'],
+            'type' => null,
+            'expected' => ['_type' => Group::class, 'groups_id' => 3, 'entities_id' => '-1.5'],
+        ];
+        yield 'Profile with entity -1.5 (string) not turned into no restriction' => [
+            'input' => ['_type' => Profile::class, 'profiles_id' => 4, 'entities_id' => '-1.5'],
+            'type' => null,
+            'expected' => ['_type' => Profile::class, 'profiles_id' => 4, 'entities_id' => '-1.5'],
         ];
 
         yield 'User with empty string users_id rejected' => [
@@ -309,5 +329,6 @@ final class CommonDBVisibleTest extends DbTestCase
             'groups_id'        => $group->getID(),
             'entities_id'      => -1,
         ]));
+        $this->hasSessionMessages(ERROR, ['This target already exists for this article.']);
     }
 }
