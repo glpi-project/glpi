@@ -39,6 +39,7 @@ use Glpi\Dashboard\Widget;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 use Glpi\Socket;
 
 use function Safe\mktime;
@@ -967,10 +968,10 @@ TWIG, $twig_params);
             $criteria['SELECT'][] = "$deleted_field AS itemdeleted";
             $criteria['SELECT'][] = ($location_field !== null
                 ? "$location_field AS locationname"
-                : new QueryExpression($DB::quoteValue(''), 'locationname'));
+                : new QueryExpression(new QueryValue(''), 'locationname'));
             $criteria['SELECT'][] = ($location_field !== null
                 ? "glpi_locations.id AS locationID"
-                : new QueryExpression($DB::quoteValue(''), 'locationID'));
+                : new QueryExpression(new QueryValue(''), 'locationID'));
 
             $criteria['LEFT JOIN'] += [
                 'glpi_contracts_items'  => [
@@ -1221,7 +1222,7 @@ TWIG, $twig_params);
             if ($DB->fieldExists($itemtable, 'name')) {
                 $criteria['SELECT'][] = "$itemtable.name AS itemname";
             } else {
-                $criteria['SELECT'][] = new QueryExpression($DB::quoteValue(''), 'itemname');
+                $criteria['SELECT'][] = new QueryExpression(new QueryValue(''), 'itemname');
             }
 
             if ($itemtype === Project::class || $itemtype === SoftwareLicense::class) {

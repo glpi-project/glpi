@@ -40,6 +40,7 @@ use Glpi\Console\AbstractCommand;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 use Glpi\Event;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Input\InputInterface;
@@ -107,7 +108,7 @@ class UnlockCommand extends AbstractCommand
                 'SELECT' => [
                     'id',
                     QueryFunction::concat(
-                        params: [new QueryIdentifier('itemtype'), new QueryExpression($this->getDb()::quoteValue('::')), new QueryIdentifier('name')],
+                        params: [new QueryIdentifier('itemtype'), new QueryValue('::'), new QueryIdentifier('name')],
                         alias: 'task'
                     ),
                 ],

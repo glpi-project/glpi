@@ -57,6 +57,7 @@ use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 use Glpi\Debug\Profiler;
 use Glpi\Toolbox\ArrayPathAccessor;
 use RuntimeException;
@@ -389,7 +390,7 @@ final class Search
                 });
                 //Inject a field for the schema name as the first select
                 $schema_name = $this->context->getSchemaNameForUnionTable($table);
-                $itemtype_field = new QueryExpression($this->db_read::quoteValue($schema_name), '_itemtype');
+                $itemtype_field = new QueryExpression(new QueryValue($schema_name), '_itemtype');
                 array_unshift($query['SELECT'], $itemtype_field);
 
                 $query['FROM'] = $table . ' AS _';

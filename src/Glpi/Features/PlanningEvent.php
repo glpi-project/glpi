@@ -41,9 +41,9 @@ use DateTimeZone;
 use Dropdown;
 use Entity;
 use ExtraVisibilityCriteria;
-use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 use Glpi\RichText\RichText;
 use Glpi\Toolbox\ArrayNormalizer;
 use Group_User;
@@ -488,7 +488,7 @@ trait PlanningEvent
                         "$table.users_id" => $who,
                         QueryFunction::jsonContains(
                             new QueryIdentifier("$table.users_id_guests"),
-                            new QueryExpression($DB::quoteValue((int) $who)),
+                            new QueryValue((int) $who),
                             '$'
                         ),
                     ],

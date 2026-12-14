@@ -39,6 +39,7 @@ use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 use Glpi\Features\Clonable;
 
 /**
@@ -307,7 +308,7 @@ class Budget extends CommonDropdown
             $item_table = $itemtype::getTable();
             $criteria = [
                 'SELECT'       => [
-                    new QueryExpression($DB::quoteValue($itemtype), '_itemtype'),
+                    new QueryExpression(new QueryValue($itemtype), '_itemtype'),
                     "$item_table.id",
                     "$item_table.entities_id",
 
@@ -358,7 +359,7 @@ class Budget extends CommonDropdown
             $item = getItemForItemtype($itemtype);
             $criteria = [
                 'SELECT' => [
-                    new QueryExpression($DB::quoteValue($itemtype), '_itemtype'),
+                    new QueryExpression(new QueryValue($itemtype), '_itemtype'),
                     $item_table => ['id', 'entities_id'],
                     new QueryExpression('NULL', 'serial'),
                     new QueryExpression('NULL', 'otherserial'),

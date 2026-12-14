@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
+use Glpi\DBAL\QueryValue;
 use Glpi\Features\Clonable;
 use Glpi\Search\Provider\SQLProvider;
 
@@ -643,7 +644,7 @@ class Group extends CommonTreeDropdown
                 $request = [
                     'SELECT'    => [
                         $item::getTable() . '.id',
-                        new QueryExpression($DB::quoteValue($itemtype), 'itemtype'),
+                        new QueryExpression(new QueryValue($itemtype), 'itemtype'),
                     ],
                     'FROM'      => $item::getTable(),
                     'LEFT JOIN' => $joins[$itemtype] ?? [],

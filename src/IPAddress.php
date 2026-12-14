@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 
 use function Safe\preg_match;
 
@@ -1143,7 +1144,7 @@ class IPAddress extends CommonDBChild
      */
     private static function getCriteriaLinkedToNetwork(IPNetwork $network): array
     {
-        global $CFG_GLPI, $DB;
+        global $CFG_GLPI;
 
         $queries = [];
         $main_criteria = [
@@ -1193,7 +1194,7 @@ class IPAddress extends CommonDBChild
                 'NAME.id AS name_id',
                 'PORT.id AS port_id',
                 'ITEM.id AS item_id',
-                new QueryExpression($DB::quoteValue($itemtype), 'item_type'),
+                new QueryExpression(new QueryValue($itemtype), 'item_type'),
             ]);
             $criteria['INNER JOIN'] += [
                 'glpi_networknames AS NAME'   => [

@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 use Glpi\Features\Clonable;
 use Glpi\Socket;
 
@@ -499,7 +500,7 @@ class Location extends CommonTreeDropdown
             $itemtype_criteria = [
                 'SELECT' => [
                     "$table.id",
-                    new QueryExpression($DB::quoteValue($itemtype), 'type'),
+                    new QueryExpression(new QueryValue($itemtype), 'type'),
                 ],
                 'FROM'   => $table,
                 'WHERE'  => [

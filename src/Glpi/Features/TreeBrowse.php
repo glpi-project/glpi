@@ -41,6 +41,7 @@ use CommonITILObject;
 use CommonTreeDropdown;
 use DropdownTranslation;
 use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
 use Html;
 use ITILCategory;
@@ -273,9 +274,7 @@ JAVASCRIPT;
                 'FROM'   => $itemtype::getTable(),
                 'LEFT JOIN' => $join,
                 'WHERE'  => [
-                    $cat_join::getTableField($cat_fk) => new QueryExpression(
-                        $DB->quoteName($cat_item::getTableField('id'))
-                    ),
+                    $cat_join::getTableField($cat_fk) => new QueryIdentifier($cat_item::getTableField('id')),
                     $id_criteria,
                 ],
             ],
