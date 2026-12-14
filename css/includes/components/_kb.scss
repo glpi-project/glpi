@@ -987,6 +987,11 @@ body.in_modal .kb-editor-reserved {
         }
     }
 
+    .kb-color-palette.opens-up {
+        top: auto;
+        bottom: calc(100% + 0.25rem);
+    }
+
     .kb-color-swatch {
         display: flex;
         align-items: center;

@@ -33,16 +33,17 @@
 // Same grid width as TinyMCE's color menu.
 const COLUMNS = 5;
 
-// Same size as TinyMCE's custom color history.
-const HISTORY_SIZE = 10;
-
 /**
  * TinyMCE's default `color_map` (GLPI never overrides it), in the same order,
  * so articles keep the palette they were written with.
- * @returns {Array<{value: string, name: string}>}
+ * Built on first use: `__()` must be loaded, and the list is reused afterwards.
+ * @type {Array<{value: string, name: string}>|null}
  */
-export function getPaletteColors() {
-    return [
+let palette_colors = null;
+
+/** @returns {Array<{value: string, name: string}>} */
+function getPaletteColors() {
+    return palette_colors ??= [
         { value: '#BFEDD2', name: __('Light Green') },
         { value: '#FBEEB8', name: __('Light Yellow') },
         { value: '#F8CAC6', name: __('Light Red') },
@@ -117,64 +118,7 @@ export function getColorName(value) {
 }
 
 /**
- * Parses what an author types as a hex code: 3 or 6 digits, `#` optional (as TinyMCE accepts).
- * @param {string} value
- * @returns {string|null} Uppercase `#RRGGBB`, or null if invalid
- */
-export function parseHexColor(value) {
-    const color = value.trim();
-    return /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)
-        ? normalizeColor(color.startsWith('#') ? color : `#${color}`)
-        : null;
-}
-
-/**
- * localStorage key TinyMCE uses, so authors keep the custom colors they picked there.
- * @param {string} history_id - 'forecolor' or 'hilitecolor', as in TinyMCE
- * @returns {string}
- */
-function getHistoryKey(history_id) {
-    return `tinymce-custom-colors-${history_id}`;
-}
-
-/**
- * Last custom colors, most recent first.
- * @param {string} history_id - 'forecolor' or 'hilitecolor'
- * @returns {string[]}
- */
-export function getCustomColors(history_id) {
-    let stored;
-    try {
-        // Older TinyMCE versions shared a single key between both buttons.
-        const raw = localStorage.getItem(getHistoryKey(history_id)) ?? localStorage.getItem('tinymce-custom-colors');
-        stored = JSON.parse(raw ?? '[]');
-    } catch {
-        // Unavailable storage (strict privacy settings) or corrupted value: no history.
-        return [];
-    }
-    if (!Array.isArray(stored)) {
-        return [];
-    }
-    const colors = stored.map(normalizeColor).filter((color) => color !== null);
-    return [...new Set(colors)].slice(0, HISTORY_SIZE);
-}
-
-/**
- * @param {string} history_id - 'forecolor' or 'hilitecolor'
- * @param {string} color
- */
-export function addCustomColor(history_id, color) {
-    const colors = [color, ...getCustomColors(history_id).filter((existing) => existing !== color)];
-    try {
-        localStorage.setItem(getHistoryKey(history_id), JSON.stringify(colors.slice(0, HISTORY_SIZE)));
-    } catch {
-        // Storage full or unavailable: the color is applied anyway, only the history is lost.
-    }
-}
-
-/**
- * Swatch grid opened from a bubble menu button: palette colors, recent custom
- * colors, "remove" and "custom color", in TinyMCE's order.
+ * Swatch grid opened from a bubble menu button: palette colors, "remove" and "custom color", in TinyMCE's order.
  */
 export class ColorPalette {
     /** @type {HTMLElement} */
@@ -192,12 +136,6 @@ export class ColorPalette {
     /** @type {function(): (string|null|undefined)} */
     #getCurrent;
 
-    /** @type {function(): string[]} */
-    #getRecent;
-
-    /** @type {HTMLButtonElement} */
-    #removeSwatch;
-
     /**
      * @param {object} options
      * @param {string} options.label - Accessible name of the grid
@@ -207,13 +145,11 @@ export class ColorPalette {
      * @param {function(): (string|null|undefined)} options.getCurrent - Color of the current selection
      * @param {string} options.customLabel - Label of the "custom color" swatch
      * @param {function(boolean): void} options.onCustom - Called with whether the keyboard was used
-     * @param {function(): string[]} options.getRecent - Recent custom colors, listed after the palette
      */
-    constructor({ label, removeLabel, onSelect, onDismiss, getCurrent, customLabel, onCustom, getRecent }) {
+    constructor({ label, removeLabel, onSelect, onDismiss, getCurrent, customLabel, onCustom }) {
         this.#onSelect = onSelect;
         this.#onDismiss = onDismiss;
         this.#getCurrent = getCurrent;
-        this.#getRecent = getRecent;
 
         const element = document.createElement('div');
         element.classList.add('kb-color-palette');
@@ -226,8 +162,7 @@ export class ColorPalette {
         for (const { value, name } of getPaletteColors()) {
             element.appendChild(this.#createSwatch(value, name));
         }
-        this.#removeSwatch = this.#createActionSwatch('ti ti-droplet-off', removeLabel, (via_keyboard) => this.#onSelect(null, via_keyboard));
-        element.appendChild(this.#removeSwatch);
+        element.appendChild(this.#createActionSwatch('ti ti-droplet-off', removeLabel, (via_keyboard) => this.#onSelect(null, via_keyboard)));
         element.appendChild(this.#createActionSwatch('ti ti-color-picker', customLabel, onCustom));
 
         this.#element = element;
@@ -246,17 +181,10 @@ export class ColorPalette {
     /**
      * @param {HTMLElement} anchor - Button the grid is aligned with and reports its state to
      * @param {boolean} focus - Move focus into the grid (keyboard opening)
+     * @param {boolean} upward - Preferred side: above the anchor rather than below
      */
-    open(anchor, focus) {
+    open(anchor, focus, upward) {
         this.#anchor = anchor;
-
-        // History may have changed since the last opening (other editor, other tab).
-        this.#element.querySelectorAll('.kb-color-swatch-recent').forEach((swatch) => swatch.remove());
-        for (const color of this.#getRecent()) {
-            const swatch = this.#createSwatch(color, getColorName(color));
-            swatch.classList.add('kb-color-swatch-recent');
-            this.#element.insertBefore(swatch, this.#removeSwatch);
-        }
 
         const current = normalizeColor(this.#getCurrent());
         this.#getSwatches().forEach((swatch) => {
@@ -266,7 +194,15 @@ export class ColorPalette {
         });
 
         this.#element.style.left = `${anchor.offsetLeft}px`;
+        this.#element.classList.toggle('opens-up', upward);
         this.#element.hidden = false;
+        // Other side if the preferred one is cut off (viewport edge, sticky page header).
+        const rect = this.#element.getBoundingClientRect();
+        // Middle of the edge: rounded corners aren't hit-testable.
+        const edge = document.elementFromPoint(rect.left + rect.width / 2, upward ? rect.top + 1 : rect.bottom - 1);
+        if (!this.#element.contains(edge)) {
+            this.#element.classList.toggle('opens-up', !upward);
+        }
         anchor.setAttribute('aria-expanded', 'true');
 
         if (focus) {

@@ -30,62 +30,35 @@
  * ---------------------------------------------------------------------
  */
 
-import { createEditorDialog, createDialogField, createDialogError } from '/js/modules/TipTap/EditorDialog.js';
-import { parseHexColor } from '/js/modules/TipTap/ColorPalette.js';
+import { createEditorDialog, createDialogField } from '/js/modules/TipTap/EditorDialog.js';
+import { normalizeColor } from '/js/modules/TipTap/ColorPalette.js';
 
 /**
- * "Custom color" dialog, TinyMCE's color picker counterpart: the browser's
- * native picker, kept in sync with a hex code field for exact values.
+ * "Custom color" dialog, TinyMCE's color picker counterpart: the browser's native picker,
+ * which also accepts exact hex values.
  *
  * @param {object} editor - Tiptap editor instance.
- * @param {string} initial - Uppercase `#RRGGBB` the fields start with.
+ * @param {string} initial - `#RRGGBB` the picker starts with.
  * @param {function(string): void} onConfirm - Called with the uppercase `#RRGGBB` color.
  */
 export function showColorDialog(editor, initial, onConfirm) {
     const uid = Math.random().toString(36).slice(2, 9);
 
-    const picker_group = createDialogField(__('Color'), 'color', `color-picker-${uid}`, initial);
+    const picker_group = createDialogField(__('Color'), 'color', `color-picker-${uid}`, initial.toLowerCase());
     const picker_input = picker_group.querySelector('input');
     picker_input.classList.add('form-control-color');
-
-    const hex_group = createDialogField(__('Hex color code'), 'text', `color-hex-${uid}`, initial);
-    const hex_input = hex_group.querySelector('input');
-    hex_input.spellcheck = false;
-
-    picker_input.addEventListener('input', () => {
-        hex_input.value = picker_input.value.toUpperCase();
-        // Programmatic value changes don't fire `input`: clear a stale error by hand.
-        hex_input.dispatchEvent(new Event('input'));
-    });
-    hex_input.addEventListener('input', () => {
-        const color = parseHexColor(hex_input.value);
-        if (color !== null) {
-            picker_input.value = color.toLowerCase();
-        }
-    });
-
-    const error = createDialogError(hex_input, `color-error-${uid}`);
 
     const { body } = createEditorDialog({
         editor,
         title: __('Custom color'),
         confirmLabel: __('Save'),
         onConfirm: ({ close }) => {
-            const color = parseHexColor(hex_input.value);
-            if (color === null) {
-                error.show(__('Invalid hex color code: %s').replace('%s', hex_input.value.trim()));
-                hex_input.focus();
-                return;
-            }
             close();
-            onConfirm(color);
+            // A color input always holds a valid lowercase `#rrggbb`.
+            onConfirm(normalizeColor(picker_input.value));
         },
     });
 
     body.appendChild(picker_group);
-    body.appendChild(hex_group);
-    body.appendChild(error.element);
-
-    hex_input.focus();
-    hex_input.select();
+    picker_input.focus();
 }
