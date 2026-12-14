@@ -465,25 +465,6 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
             $input["change_status"] = exportArrayToDB($cycle);
         }
 
-        // keep only unnecessary rights when switching from standard to self-service interface
-        if (!isset($input["_ticket"]) && isset($input['interface']) && $input['interface'] == "helpdesk") {
-            $ticket = new Ticket();
-            $ss_rights = $ticket->getRights("helpdesk");
-            $ss_rights = array_keys($ss_rights);
-
-            $input["_ticket"] = [];
-            $current_rights = (int) $this->fields['ticket'];
-            for ($bit = 1; $bit <= $current_rights; $bit <<= 1) {
-                if ($current_rights & $bit) {
-                    $input["_ticket"][$bit] = 0;
-                }
-            }
-            foreach ($ss_rights as $right) {
-                $input["_ticket"][$right] = ($this->fields['ticket'] & $right) ? 1 : 0;
-            }
-        }
-
-
         // Check if profile edit right was removed
         // `$this->fields['profile']` will not be present if the `profile` right is not present in DB for the current profile
         if (array_key_exists('profile', $this->fields)) {
@@ -526,6 +507,29 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
                 ERROR
             );
             unset($input['interface']);
+        }
+
+        // keep only unnecessary rights when switching from standard to self-service interface
+        if (isset($input['interface']) && $input['interface'] == "helpdesk") {
+            $ticket = new Ticket();
+            $ss_rights = $ticket->getRights("helpdesk");
+            $ss_rights = array_keys($ss_rights);
+
+            $posted_rights = [];
+            foreach ($input["_ticket"] ?? [] as $value => $valid) {
+                $posted_rights[(int) explode('_', (string) $value)[0]] = $valid;
+            }
+
+            $input["_ticket"] = [];
+            $current_rights = (int) $this->fields['ticket'];
+            for ($bit = 1; $bit <= $current_rights; $bit <<= 1) {
+                if ($current_rights & $bit) {
+                    $input["_ticket"][$bit] = 0;
+                }
+            }
+            foreach ($ss_rights as $right) {
+                $input["_ticket"][$right] = ($posted_rights[$right] ?? ($this->fields['ticket'] & $right)) ? 1 : 0;
+            }
         }
 
         // KEEP AT THE END

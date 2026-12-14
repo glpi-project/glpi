@@ -197,6 +197,26 @@ class ProfileTest extends DbTestCase
         }
     }
 
+    public function testSwitchingInterfaceWithPartialTicketRights(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $profile = $this->createItem(\Profile::class, ['name' => __FUNCTION__, 'interface' => 'central']);
+        $this->updateItem(\Profile::class, $profile->getID(), [
+            '_ticket' => [\Ticket::READALL => 1, \Ticket::READMY => 1, CREATE => 1],
+        ], ['_ticket']);
+
+        // --- act ---
+        $this->updateItem(\Profile::class, $profile->getID(), [
+            'interface' => 'helpdesk',
+            '_ticket'   => [\Ticket::READMY . '_0' => 1, CREATE . '_0' => 0],
+        ], ['_ticket']);
+
+        // --- assert ---
+        $rights = \ProfileRight::getProfileRights($profile->getID(), ['ticket']);
+        $this->assertSame(\Ticket::READMY, $rights['ticket']);
+    }
+
     public function testClone()
     {
         global $DB;
