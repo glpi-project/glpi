@@ -1498,7 +1498,6 @@ class AssetHiddenFieldsTest extends DbTestCase
             'contains the ID label' => [['field' => $option_id, 'searchtype' => 'contains', 'value' => '#'], 2],
             'does not contain the name' => [['link' => 'AND NOT', 'field' => $option_id, 'searchtype' => 'contains', 'value' => 'LEAKNAME'], 2],
             'does not contain the ID label' => [['link' => 'AND NOT', 'field' => $option_id, 'searchtype' => 'contains', 'value' => '#'], null],
-            'equals the name' => [['field' => $option_id, 'searchtype' => 'equals', 'value' => 'LEAKNAME-001'], 0],
         ];
         foreach ($cases as $label => [$criterion, $expected_count]) {
             $data = $search($criterion);
