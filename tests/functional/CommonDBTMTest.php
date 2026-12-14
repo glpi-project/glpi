@@ -1385,7 +1385,7 @@ class CommonDBTMTest extends DbTestCase
 
         $this->createItem(FieldUnicity::class, [
             'name' => 'uuid uniqueness',
-            'itemtype' => 'Computer',
+            'itemtype' => Computer::class,
             '_fields' => ['uuid'],
             'is_active' => 1,
             'action_refuse' => 0,

@@ -800,9 +800,6 @@ abstract class AbstractRequest
         foreach ($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? [] as $message) {
             $this->addError($message, 500);
         }
-        foreach ($_SESSION['MESSAGE_AFTER_REDIRECT'][WARNING] ?? [] as $message) {
-            Toolbox::logInFile('inventory', $message . "\n");
-        }
         $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
     }
 
