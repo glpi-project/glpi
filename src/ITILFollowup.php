@@ -349,6 +349,8 @@ class ITILFollowup extends CommonDBChild
             ['itilfollowups_id' => null],
             ['itilfollowups_id' => $this->getID()]
         );
+
+        parent::cleanDBonPurge();
     }
 
     public function post_deleteFromDB()

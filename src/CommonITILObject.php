@@ -1135,7 +1135,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         global $DB;
 
         $solution = $DB->request([
-            'SELECT' => ['id', 'status', 'itilfollowups_id'],
+            'SELECT' => ['id'],
             'FROM'   => ITILSolution::getTable(),
             'WHERE'  => [
                 'itemtype' => static::class,
@@ -1148,18 +1148,15 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             return;
         }
 
-        // The followup answering a former approval or refusal does not answer the new one
-        if ((int) $solution['status'] !== $approval['status']) {
-            $solution['itilfollowups_id'] = null;
-            $approval['itilfollowups_id'] = null;
-        }
+        // The followup answering a former approval or refusal does not answer the new one,
+        // even when the solution is refused (or approved) again
+        $approval['itilfollowups_id'] = null;
 
         // Only a followup answering a solved item (not a closed one) answers its solution
         $trigger = $this->input['_trigger'] ?? null;
         if (
             $trigger instanceof ITILFollowup
             && in_array($this->oldvalues['status'] ?? null, static::getSolvedStatusArray())
-            && empty($solution['itilfollowups_id'])
             && $this->canUserApproveSolution((int) $trigger->fields['users_id'])
         ) {
             $approval['itilfollowups_id'] = $trigger->getID();

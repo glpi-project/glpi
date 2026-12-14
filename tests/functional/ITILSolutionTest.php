@@ -833,6 +833,28 @@ HTML,
         $this->assertSolutionAnswer($solution, \CommonITILValidation::ACCEPTED, $approval->getID());
     }
 
+    public function testNewRefusalOfARefusedSolutionReplacesTheReason()
+    {
+        [$ticket, $solution] = $this->createSolvedTicket();
+
+        $this->login('post-only', 'postonly');
+        $first = $this->addFollowup($ticket, ['add_reopen' => '1', 'content' => 'The first reason of the refusal']);
+        $this->assertSolutionAnswer($solution, \CommonITILValidation::REFUSED, $first->getID());
+
+        // Solved again without a new solution, then refused again
+        $this->login('tech', 'tech');
+        $this->updateItem(Ticket::class, $ticket->getID(), ['status' => Ticket::SOLVED]);
+        $this->login('post-only', 'postonly');
+        $second = $this->addFollowup($ticket, ['add_reopen' => '1', 'content' => 'The second reason of the refusal']);
+        $this->assertSolutionAnswer($solution, \CommonITILValidation::REFUSED, $second->getID());
+
+        // Solved again, then refused by a status change: no reason of the refusal
+        $this->login('tech', 'tech');
+        $this->updateItem(Ticket::class, $ticket->getID(), ['status' => Ticket::SOLVED]);
+        $this->updateItem(Ticket::class, $ticket->getID(), ['status' => Ticket::ASSIGNED]);
+        $this->assertSolutionAnswer($solution, \CommonITILValidation::REFUSED, 0);
+    }
+
     public function testTriggerAloneDoesNotUpdateTheItem()
     {
         $this->login();
