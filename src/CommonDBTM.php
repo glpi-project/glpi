@@ -4684,16 +4684,11 @@ class CommonDBTM extends CommonGLPI
 
                                 $message_text = $this->getUnicityErrorMessage($message, $fields, $doubles);
                                 if ($p['unicity_error_message']) {
-                                    if (!$fields['action_refuse']) {
-                                        $show_other_messages = ((bool) $fields['action_refuse']);
-                                    } else {
-                                        $show_other_messages = true;
-                                    }
                                     Session::addMessageAfterRedirect(
                                         $message_text,
                                         true,
-                                        ERROR,
-                                        $show_other_messages
+                                        $fields['action_refuse'] ? ERROR : WARNING,
+                                        (bool) $fields['action_refuse']
                                     );
                                 }
                                 if ($p['add_event_on_duplicate']) {

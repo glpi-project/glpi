@@ -1378,6 +1378,39 @@ class CommonDBTMTest extends DbTestCase
         $this->hasSessionMessages(ERROR, [$err_msg]);
     }
 
+    public function testCheckUnicityWithoutRefuseIsAWarning()
+    {
+        $this->login();
+        $entities_id = $this->getTestRootEntity(true);
+
+        $this->createItem(FieldUnicity::class, [
+            'name' => 'uuid uniqueness',
+            'itemtype' => Computer::class,
+            '_fields' => ['uuid'],
+            'is_active' => 1,
+            'action_refuse' => 0,
+            'entities_id' => $entities_id,
+        ]);
+
+        $uuid = '76873749-0813-482f-ac20-eb7102ed3367';
+        $computers_id1 = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__ . '01',
+            'entities_id' => $entities_id,
+            'uuid' => $uuid,
+        ])->getID();
+
+        // Duplicate is not refused, so it is only reported as a warning
+        $this->createItem(Computer::class, [
+            'name' => __FUNCTION__ . '02',
+            'entities_id' => $entities_id,
+            'uuid' => $uuid,
+        ]);
+
+        $msg = 'Item successfully added but duplicate record on UUID = ' . $uuid . '<br>Other item exist<br>[<a href="/front/computer.form.php?id=' . $computers_id1 . '" data-bs-toggle="tooltip" data-bs-placement="bottom" title="' . __FUNCTION__ . '01">' . __FUNCTION__ . '01</a> - ID: ' . $computers_id1 . ' - Serial number:  - Entity: Root entity &gt; _test_root_entity]';
+        $this->hasSessionMessages(WARNING, [$msg]);
+        $this->hasNoSessionMessages([ERROR]);
+    }
+
     public function testCheckUnicityIgnoresLockedFields()
     {
         $this->login();
