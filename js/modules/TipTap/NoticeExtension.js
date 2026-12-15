@@ -94,7 +94,7 @@ function sliceHasForbiddenBlock(fragment, open_start, open_end, is_forbidden) {
 export const Notice = Node.create({
     name: 'notice',
     group: 'block',
-    content: '(paragraph|heading|bulletList|orderedList|codeBlock|image)+',
+    content: '(paragraph|heading|bulletList|orderedList|codeBlock|mermaidBlock|image)+',
     defining: true,
 
     addAttributes() {

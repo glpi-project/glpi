@@ -219,7 +219,53 @@ test.describe('Knowledge Base Editor - Notices', () => {
         await expect(notice.getByRole('paragraph')).toHaveText(['First', 'Last']);
     });
 
-    test('Pasting a table in a notice does not split it', async ({ page, profile, api }) => {
+    test('Diagram stored in a notice is drawn in edit mode', async ({ page, profile, api }) => {
+        await profile.set(Profiles.SuperAdmin);
+        const kb = new KnowbaseItemPage(page);
+        await kb.goto(await api.createItem('KnowbaseItem', {
+            name: 'Test diagram in notice',
+            entities_id: getWorkerEntityId(),
+            answer: '<div class="kb-notice kb-notice-info"><div class="kb-notice-content"><p>Before</p>'
+                + '<pre><code class="language-mermaid">flowchart TD\n    A[Start] --&gt; B[Finish]</code></pre>'
+                + '<p>After</p></div></div>',
+        }));
+
+        const notice = page.getByRole('note', { name: 'Info notice' });
+        const diagram = notice.getByRole('figure', { name: 'Diagram' });
+        await expect(diagram).toContainText('Start');
+
+        await kb.editor.enterEditMode();
+        await expect(diagram).toContainText('Start');
+        await expect(notice.getByRole('tab', { name: 'Diagram' })).toHaveAttribute('aria-selected', 'true');
+        await expect(notice.getByText('Before')).toBeVisible();
+        await expect(notice.getByText('After')).toBeVisible();
+        await expect(page.getByRole('note')).toHaveCount(1);
+
+        await notice.getByRole('tab', { name: 'Source' }).click();
+        await kb.editor.typeText('\n    B --> C[Added]');
+        await notice.getByRole('tab', { name: 'Diagram' }).click();
+        await expect(diagram).toContainText('Added');
+
+        await kb.editor.save();
+        await expect(diagram).toContainText('Added');
+        await expect(page.getByRole('note')).toHaveCount(1);
+    });
+
+    test('Typing ```mermaid in a notice inserts a diagram in the notice', async ({ page, profile, api }) => {
+        const kb = await openEmptyEditor(page, profile, api, 'Test diagram input rule in notice');
+
+        await kb.slashMenu.insert('Info notice', 'click');
+        await kb.editor.typeText('```mermaid ');
+
+        const notice = page.getByRole('note', { name: 'Info notice' });
+        await expect(notice.getByRole('tab', { name: 'Source' })).toHaveAttribute('aria-selected', 'true');
+        await kb.editor.typeText('flowchart TD\n    A --> Typed');
+        await notice.getByRole('tab', { name: 'Diagram' }).click();
+        await expect(notice.getByRole('figure', { name: 'Diagram' })).toContainText('Typed');
+        await expect(page.getByRole('note')).toHaveCount(1);
+    });
+
+    test('Pasting a table in a notice does not split it',async ({ page, profile, api }) => {
         const kb = await openEmptyEditor(page, profile, api, 'Test table paste in notice');
 
         await kb.slashMenu.insert('Info notice', 'click');
