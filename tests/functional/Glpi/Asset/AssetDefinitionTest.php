@@ -1164,4 +1164,88 @@ class AssetDefinitionTest extends DbTestCase
         $this->assertTrue($definition->getFromDB($asset_definition->getID()));
         $this->assertSame(['name', 'serial', 'custom_linkeddropdown'], $definition->getFieldOrder());
     }
+
+    public function testCustomFieldsLinkedToPurgedCustomObjectArePurged(): void
+    {
+        $dropdown_definition = $this->initDropdownDefinition();
+        $linked_asset_definition = $this->initAssetDefinition();
+        $asset_definition = $this->initAssetDefinition();
+
+        $linked_itemtypes = [
+            'linkeddropdown'  => $dropdown_definition->getDropdownClassName(),
+            'linkedasset'     => $linked_asset_definition->getAssetClassName(),
+            'linkedassetmodel' => $linked_asset_definition->getAssetModelClassName(),
+            'linkedassettype' => $linked_asset_definition->getAssetTypeClassName(),
+        ];
+        foreach ($linked_itemtypes as $system_name => $itemtype) {
+            $this->createItem(CustomFieldDefinition::class, [
+                'assets_assetdefinitions_id' => $asset_definition->getID(),
+                'system_name' => $system_name,
+                'type' => DropdownType::class,
+                'itemtype' => $itemtype,
+            ]);
+        }
+        $this->updateItem(
+            AssetDefinition::class,
+            $asset_definition->getID(),
+            ['fields_display' => ['name', 'custom_linkeddropdown', 'custom_linkedasset']],
+            ['fields_display']
+        );
+
+        // Purge the linked custom dropdown, only the field linked to it is purged
+        $this->assertTrue($dropdown_definition->delete(['id' => $dropdown_definition->getID()], true));
+        $this->assertSame(
+            ['linkedasset', 'linkedassetmodel', 'linkedassettype'],
+            array_column(
+                getAllDataFromTable(CustomFieldDefinition::getTable(), [
+                    'WHERE' => ['assets_assetdefinitions_id' => $asset_definition->getID()],
+                    'ORDER' => 'system_name',
+                ]),
+                'system_name'
+            )
+        );
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $this->assertSame(['name', 'custom_linkedasset'], array_column($definition->getDecodedFieldsField(), 'key'));
+
+        // Purge the linked custom asset, the fields linked to its asset, model and type classes are purged
+        $this->assertTrue($linked_asset_definition->delete(['id' => $linked_asset_definition->getID()], true));
+        $this->assertCount(
+            0,
+            getAllDataFromTable(CustomFieldDefinition::getTable(), ['assets_assetdefinitions_id' => $asset_definition->getID()])
+        );
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $this->assertSame(['name'], array_column($definition->getDecodedFieldsField(), 'key'));
+    }
+
+    public function testCustomFieldLinkedToMissingClassIsIgnored(): void
+    {
+        $asset_definition = $this->initAssetDefinition();
+
+        // Field linked to a custom dropdown that was purged before its fields were purged along with it
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'orphan',
+            'type' => DropdownType::class,
+            'itemtype' => 'Glpi\\CustomDropdown\\NonExistingDropdown',
+        ]);
+        $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'valid',
+            'type' => DropdownType::class,
+            'itemtype' => Computer::class,
+        ]);
+
+        $definition = new AssetDefinition();
+        $this->assertTrue($definition->getFromDB($asset_definition->getID()));
+        $this->assertSame(
+            ['valid'],
+            array_map(static fn($field) => $field->fields['system_name'], $definition->getCustomFieldDefinitions())
+        );
+        $this->assertNotContains('custom_orphan', array_keys($definition->getAllFields()));
+
+        $search_options = getItemForItemtype($asset_definition->getAssetClassName())->rawSearchOptions();
+        $this->assertContains('Computer', array_column($search_options, 'itemtype'));
+    }
 }

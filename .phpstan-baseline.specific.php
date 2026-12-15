@@ -89,7 +89,7 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Possibly invalid array key type string\\|null\\.$#',
 	'identifier' => 'array.invalidKey',
-	'count' => 2,
+	'count' => 3,
 	'path' => __DIR__ . '/src/CommonITILObject.php',
 ];
 $ignoreErrors[] = [
@@ -312,7 +312,7 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/RichText/HtmlParser.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Comparison operation "\\<" between int\\<80600, 80699\\> and 80400 is always false\\.$#',
+	'message' => '#^Comparison operation "\\<" between int\\<\d+, \d+\\> and 80400 is always false\\.$#',
 	'identifier' => 'smaller.alwaysFalse',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/RichText/HtmlParser.php',

@@ -185,8 +185,9 @@ export class GlpiKnowbaseArticleSidePanelController
     /**
      * @param {number} id
      * @param {string} key
+     * @param {{prefix: string, exact: string, suffix: string, occurrence: number}|null} pending_anchor
      */
-    async load(id, key)
+    async load(id, key, pending_anchor = null)
     {
         const base_url = CFG_GLPI.root_doc;
         const url = `${base_url}/Knowbase/${id}/SidePanel/${key}`;
@@ -210,6 +211,14 @@ export class GlpiKnowbaseArticleSidePanelController
             bubbles: true,
         }));
 
+        // The composer is interactive during the opening transition.
+        if (pending_anchor !== null) {
+            target.dispatchEvent(new CustomEvent('glpi:kb:set-pending-comment-anchor', {
+                bubbles: true,
+                detail: { anchor: pending_anchor },
+            }));
+        }
+
         // Trigger bootstrap tooltips
         new bootstrap.Tooltip(target, {
             selector: "[data-bs-toggle='tooltip']"
@@ -218,19 +227,12 @@ export class GlpiKnowbaseArticleSidePanelController
         // Callers measuring the panel (focusComment...) need the open
         // animation done, so only resolve once the layout settled.
         await opened;
-    }
-
-    /**
-     * Forward a pending anchor to the active Comments panel only — the
-     * inactive container has no textarea, so dispatching to it would throw.
-     * @param {{prefix: string, exact: string, suffix: string, occurrence: number}} anchor
-     */
-    setPendingCommentAnchor(anchor)
-    {
-        const target = this.#isSmallScreen() ? this.#offcanvas_container : this.#sidepanel_container;
-        target.dispatchEvent(new CustomEvent('glpi:kb:set-pending-comment-anchor', {
-            detail: { anchor },
-        }));
+        if (pending_anchor !== null) {
+            target.dispatchEvent(new CustomEvent('glpi:kb:focus-pending-comment-composer', {
+                bubbles: true,
+                detail: { anchor: pending_anchor },
+            }));
+        }
     }
 
     /**

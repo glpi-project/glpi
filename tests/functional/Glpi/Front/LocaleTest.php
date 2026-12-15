@@ -70,4 +70,33 @@ class LocaleTest extends DbTestCase
         $this->assertArrayHasKey('plural-forms', $locales['']);
         $this->assertEquals($expected_translation, $locales['Active']);
     }
+
+    public function testPositionalPlaceholdersAreEscapedLikeTheJsLookup(): void
+    {
+        global $TRANSLATE;
+
+        // Arrange: load language
+        $TRANSLATE->addTranslationFile('gettext', GLPI_I18N_DIR . '/fr_FR.mo', 'glpi', 'fr_FR');
+
+        // Act: render locale file
+        $_GET['lang'] = 'fr_FR';
+        $_GET['domain'] = 'glpi';
+        ob_start();
+        include(GLPI_ROOT . '/front/locale.php');
+        $locales = json_decode(ob_get_clean(), true);
+
+        // Assert: `__()` looks up `%%1$d` (see `escape_msgid()` in `lib/bundles/base.js`), so the messages must match it
+        $this->assertArrayNotHasKey('From %1$d to %2$d of %3$d', $locales);
+        $this->assertEquals('De %%1$d à %%2$d sur %%3$d', $locales['From %%1$d to %%2$d of %%3$d']);
+        $this->assertEquals(
+            ['%%1$s gabarit', '%%1$s gabarits', '%%1$s gabarits'],
+            $locales['%%1$s template']
+        );
+
+        // Assert: `_x()` does not escape the context
+        $this->assertEquals('%%1$s pages restantes', $locales["%1\$s remaining page\x04%%1\$s remaining pages"]);
+
+        // Assert: other messages are left as is
+        $this->assertEquals('Activé', $locales['Active']);
+    }
 }

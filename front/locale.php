@@ -128,7 +128,24 @@ if (count(array_diff($header_keys, array_keys($headers))) > 0) {
     return;
 }
 
+// The JS translation functions turn `%1$` into `%%1$` in the msgid before the lookup, so that gettext.js does not
+// replace it (see `escape_msgid()` in `lib/bundles/base.js`).
+// The messages must be escaped the same way, or a msgid with positional placeholders is never found.
+$escape_placeholders = static fn(string $string): string => preg_replace('/%(\d+)\$/', '%%${1}$', $string);
+$escaped_messages = [];
+foreach ($messages as $key => $translation) {
+    // `_x()` and `_nx()` do not escape the context, which ends at the EOT separator
+    $key = (string) $key;
+    $context_length = strrpos($key, "\x04");
+    $context_length = $context_length === false ? 0 : $context_length + 1;
+    $key = substr($key, 0, $context_length) . $escape_placeholders(substr($key, $context_length));
+
+    $escaped_messages[$key] = is_array($translation)
+        ? array_map($escape_placeholders, $translation)
+        : $escape_placeholders($translation);
+}
+
 // Output messages and headers
-$messages[''] = $headers;
-$messages->ksort();
-echo(json_encode($messages));
+$escaped_messages[''] = $headers;
+ksort($escaped_messages);
+echo(json_encode($escaped_messages));

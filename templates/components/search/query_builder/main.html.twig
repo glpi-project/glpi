@@ -80,6 +80,10 @@
                   </span>
                </label>
                <span title="{{ p.defaultfilter['comment'] }}">{{ p.defaultfilter['name'] }}</span>
+               {% if p.nodefault is defined and can_disablefilter %}
+                  {# Keep the default filter disabled when the search form is submitted #}
+                  <input type="hidden" name="nodefault" value="1" />
+               {% endif %}
             </div>
          {% endif %}
          {% for i in p['criteria']|keys %}

@@ -40,7 +40,9 @@ use RuntimeException;
 use Safe\Exceptions\OutcontrolException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
+use function Safe\ob_end_clean;
 use function Safe\ob_get_clean;
 use function Safe\ob_start;
 
@@ -60,8 +62,27 @@ final class LegacyFileLoadController implements PublicService
             throw new RuntimeException('Cannot load legacy controller without specifying a file to load.');
         }
 
+        $buffer_level = ob_get_level();
         ob_start();
-        $response = require($target_file);
+        try {
+            $response = require($target_file);
+        } catch (Throwable $throwable) {
+            while (ob_get_level() > $buffer_level) {
+                // Discard any partial output to be sure it does not alter the response built by the exceptions handlers.
+                ob_end_clean();
+            }
+
+            // Reset global variables to ensure the header/footer is properly rendered in the error page.
+            /**
+             * @var bool $HEADER_LOADED
+             * @var bool $FOOTER_LOADED
+             */
+            global $HEADER_LOADED, $FOOTER_LOADED;
+            $HEADER_LOADED = false;
+            $FOOTER_LOADER = false;
+
+            throw $throwable;
+        }
         try {
             $content = ob_get_clean();
         } catch (OutcontrolException) {

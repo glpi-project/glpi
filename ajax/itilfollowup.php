@@ -45,6 +45,10 @@ use function Safe\json_encode;
 header("Content-Type: application/json; charset=UTF-8");
 Html::header_nocache();
 
+if (!ITILFollowup::canCreate() && !ITILFollowup::canUpdate()) {
+    throw new AccessDeniedHttpException();
+}
+
 // Mandatory parameter: itilfollowuptemplates_id
 $itilfollowuptemplates_id = $_POST['itilfollowuptemplates_id'] ?? null;
 if ($itilfollowuptemplates_id === null) {
@@ -73,6 +77,9 @@ if (empty($parents_itemtype) || !is_subclass_of($parents_itemtype, CommonITILObj
 $template = new ITILFollowupTemplate();
 if (!$template->getFromDB($itilfollowuptemplates_id)) {
     throw new BadRequestHttpException("Unable to load template: $itilfollowuptemplates_id");
+}
+if (Session::haveAccessToEntity($template->getEntityID(), $template->isRecursive()) === false) {
+    throw new AccessDeniedHttpException();
 }
 
 // Load parent item
@@ -110,8 +117,10 @@ if ($template->fields['requesttypes_id']) {
 }
 
 if (($template->fields['pendingreasons_id'] ?? 0) > 0) {
+    $entityRestrict = getEntitiesRestrictCriteria(PendingReason::getTable(), '', $parent?->fields['entities_id'] ?? null, true);
+
     $pendingReason = new PendingReason();
-    if ($pendingReason->getFromDB($template->fields['pendingreasons_id'])) {
+    if ($pendingReason->getFromDBByCrit(['id' => $template->fields['pendingreasons_id']] + $entityRestrict)) {
         $template->fields = array_merge($template->fields, [
             'pendingreasons_name'         => $pendingReason->fields['name'],
             'followup_frequency'          => $pendingReason->fields['followup_frequency'],

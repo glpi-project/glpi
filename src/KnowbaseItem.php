@@ -529,56 +529,27 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             $this->updateInDB(['answer']);
         }
 
-        if (isset($this->input["_visibility"]['_type']) && !empty($this->input["_visibility"]["_type"])) {
-            $this->input["_visibility"]['knowbaseitems_id'] = $this->getID();
-            $item                                           = null;
-            if (isset($this->input["_visibility"]['entities_id']) && $this->input["_visibility"]['entities_id'] == -1) {
-                // "No restriction" value selected
-                $this->input["_visibility"]['entities_id'] = null;
-                $this->input["_visibility"]['no_entity_restriction'] = 1;
-            }
-            switch ($this->input["_visibility"]['_type']) {
-                case 'User':
-                    if (
-                        isset($this->input["_visibility"]['users_id'])
-                        && $this->input["_visibility"]['users_id']
-                    ) {
-                        $item = new KnowbaseItem_User();
-                    }
-                    break;
-
-                case 'Group':
-                    if (
-                        isset($this->input["_visibility"]['groups_id'])
-                        && $this->input["_visibility"]['groups_id']
-                    ) {
-                        $item = new Group_KnowbaseItem();
-                    }
-                    break;
-
-                case 'Profile':
-                    if (
-                        isset($this->input["_visibility"]['profiles_id'])
-                        && $this->input["_visibility"]['profiles_id']
-                    ) {
-                        $item = new KnowbaseItem_Profile();
-                    }
-                    break;
-
-                case 'Entity':
-                    $item = new Entity_KnowbaseItem();
-                    break;
-            }
-            if (!is_null($item)) {
-                $item->add($this->input["_visibility"]);
-                Event::log(
-                    $this->getID(),
-                    "knowbaseitem",
-                    4,
-                    "tools",
-                    //TRANS: %s is the user login
-                    sprintf(__('%s adds a target'), $_SESSION["glpiname"])
-                );
+        if (isset($this->input['_visibility']) && is_array($this->input['_visibility'])) {
+            $type = is_string($this->input['_visibility']['_type'] ?? null)
+                ? $this->input['_visibility']['_type']
+                : '';
+            $target_class = self::getVisibilityTargetClass($type);
+            $visibility_input = $target_class !== null
+                ? self::prepareVisibilityTargetInput($this->input['_visibility'], $type)
+                : null;
+            if ($target_class !== null && $visibility_input !== null) {
+                $visibility_input['knowbaseitems_id'] = $this->getID();
+                $item = getItemForItemtype($target_class);
+                if ($item instanceof CommonDBRelation && $item->add($visibility_input)) {
+                    Event::log(
+                        $this->getID(),
+                        "knowbaseitem",
+                        4,
+                        "tools",
+                        //TRANS: %s is the user login
+                        sprintf(__('%s adds a target'), $_SESSION["glpiname"])
+                    );
+                }
             }
         }
 
@@ -1550,7 +1521,12 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
     /**
      * Print out (html) show item : question and answer
      *
-     * @param array $options Array of options
+     * @param array $options Array of options:
+     *                       - display (bool): echo the HTML (true) or return it (false);
+     *                       - mode (string): "view", "edit" or "add";
+     *                       - read_only (bool): hide edition controls, actions menu and
+     *                         comments, for an article embedded in another page
+     *                         (e.g. FAQ help of a dropdown).
      *
      * @return bool|string
      **/
@@ -1563,8 +1539,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         }
 
         $default_options = [
-            'display' => true,
-            'mode' => "view",
+            'display'   => true,
+            'mode'      => "view",
+            'read_only' => false,
         ];
         $options = array_merge($default_options, $options);
         $mode = $options['mode'];
@@ -1581,7 +1558,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         ];
 
         if ($mode === "edit" || $mode === "view") {
-            $can_update = $this->can($this->fields['id'], UPDATE);
+            // An embedded article must not render edition controls: they would be
+            // submitted with the form of the host page.
+            $can_update = !$options['read_only'] && $this->can($this->fields['id'], UPDATE);
 
             // The title is edited in place, and its save writes the original name.
             if (!$can_update) {
@@ -1645,8 +1624,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             $params['begin_date'] = $this->fields['begin_date'];
             $params['end_date']   = $this->fields['end_date'];
 
-            // Comments
-            $can_comment = $this->canComment();
+            // Comments are hidden for the same reason as edition controls: the
+            // comments panel would add its fields to the form of the host page.
+            $can_comment = !$options['read_only'] && $this->canComment();
             $params['can_comment']    = $can_comment;
             $params['comments_count'] = $can_comment ? countElementsInTable(KnowbaseItem_Comment::getTable(), [
                 'knowbaseitems_id' => $this->fields['id'],
@@ -1656,7 +1636,7 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
                 : [];
 
             // Add actions
-            $params['actions'] = $this->getEditorActions();
+            $params['actions'] = $options['read_only'] ? [] : $this->getEditorActions();
 
             // Public sharing state (for the header "Share" button)
             $params['is_published'] = (new ShareTokenManager())
@@ -3439,7 +3419,7 @@ TWIG, $twig_params);
     /**
      * Get dropdown parameters from showVisibility method
      *
-     * @return array{type: string, right: string, entity?: int, is_recursive?: bool, allusers: int}
+     * @return array{type: string, right: string, entity?: int, is_recursive?: bool, used: array{User: list<int|string>, Entity: list<int|string>}, allusers: int}
      */
     protected function getShowVisibilityDropdownParams()
     {
@@ -3459,7 +3439,14 @@ TWIG, $twig_params);
     public function revertTo($revid)
     {
         $revision = new KnowbaseItem_Revision();
-        $revision->getFromDB($revid);
+
+        if (
+            !$revision->getFromDB($revid)
+            || $revision->fields['knowbaseitems_id'] !== $this->getID()
+            || ((string) $revision->fields['language']) !== ''
+        ) {
+            throw new LogicException('Revision does not exist or is not attached to the current KB item.');
+        }
 
         $values = [
             'id'     => $this->getID(),

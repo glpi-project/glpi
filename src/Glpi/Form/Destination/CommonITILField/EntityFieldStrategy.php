@@ -115,13 +115,7 @@ enum EntityFieldStrategy: string
             $items_ids = [$items_ids];
         }
 
-        foreach ($items_ids as $items_id) {
-            if (is_numeric($items_id) && $items_id > -1) {
-                return (int) $items_id;
-            }
-        }
-
-        return $this->getFormFillerEntityID();
+        return $this->getAccessibleEntityIDOrFormFillerEntityID($items_ids);
     }
 
     public function getEntityIDForLastValidAnswer(
@@ -134,7 +128,7 @@ enum EntityFieldStrategy: string
             fn($answer) => $answer->getRawAnswer()['itemtype'] === Entity::class
                 && array_filter(
                     (array) ($answer->getRawAnswer()['items_ids'] ?? []),
-                    fn($id) => is_numeric($id) && $id > -1
+                    fn($id) => is_numeric($id) && Session::haveAccessToEntity((int) $id)
                 ) !== []
         );
 
@@ -150,9 +144,21 @@ enum EntityFieldStrategy: string
             $items_ids = [$items_ids];
         }
 
-        foreach ($items_ids as $items_id) {
-            if (is_numeric($items_id) && $items_id > -1) {
-                return (int) $items_id;
+        return $this->getAccessibleEntityIDOrFormFillerEntityID($items_ids);
+    }
+
+    /**
+     * The entity ID comes from a user answer and must not be trusted: the form
+     * filler must have access to it, as the entity dropdown only offers
+     * accessible entities.
+     *
+     * @param int[] $entities_ids
+     */
+    private function getAccessibleEntityIDOrFormFillerEntityID(array $entities_ids): int
+    {
+        foreach ($entities_ids as $entity_id) {
+            if (is_numeric($entity_id) && Session::haveAccessToEntity($entity_id)) {
+                return (int) $entity_id;
             }
         }
 

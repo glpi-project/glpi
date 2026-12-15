@@ -38,6 +38,7 @@ use Glpi\DBAL\JsonFieldInterface;
 use Glpi\Form\Condition\ConditionData;
 use Glpi\Form\Condition\ValueOperator;
 use Override;
+use Toolbox;
 
 /**
  * Allow text comparison on items using contains operator.
@@ -95,8 +96,8 @@ final class ItemAsTextConditionHandler implements ConditionHandlerInterface
         $a = implode(', ', $names);
 
         // Normalize values
-        $a = strtolower(strval($a));
-        $b = strtolower(strval($b));
+        $a = Toolbox::removeLatinDiacritics(mb_convert_case((string) $a, MB_CASE_FOLD));
+        $b = Toolbox::removeLatinDiacritics(mb_convert_case((string) $b, MB_CASE_FOLD));
 
         return match ($operator) {
             ValueOperator::CONTAINS     => str_contains($a, $b),
