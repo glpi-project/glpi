@@ -676,11 +676,6 @@ class DbUtilsTest extends DbTestCase
         $data = $instance->getAllDataFromTable('glpi_configs', ['ORDER' => 'name']);
         $this->assertNotEmpty($data);
 
-        $previousArrayName = "";
-        foreach ($data as $key => $array) {
-            $this->assertLessThanOrEqual($previousArrayName = $array['name'], $previousArrayName);
-        }
-
         //TODO: test with cache === true
 
         //keep testing old method from db.function
@@ -695,10 +690,6 @@ class DbUtilsTest extends DbTestCase
 
         $data = getAllDataFromTable('glpi_configs', ['ORDER' => 'name']);
         $this->assertNotEmpty($data);
-        $previousArrayName = "";
-        foreach ($data as $key => $array) {
-            $this->assertLessThanOrEqual($previousArrayName = $array['name'], $previousArrayName);
-        }
     }
 
     public function testIsIndex()
