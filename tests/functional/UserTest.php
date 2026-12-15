@@ -760,6 +760,8 @@ class UserTest extends DbTestCase
     {
         global $DB;
 
+        $this->expectOutputString(str_repeat('An error occurred during password update' . PHP_EOL, 10));
+
         $target_user = \getItemByTypeName(User::class, 'glpi');
         $token = \bin2hex(\random_bytes(16));
         $this->assertTrue(
