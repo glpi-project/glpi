@@ -35,12 +35,15 @@
 
 namespace tests\units;
 
+use Entity;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Tests\DbTestCase;
+use ITILCategory;
 use ITILFollowup;
 use Project;
 use ProjectState;
+use Session;
 use Throwable;
 use Ticket;
 
@@ -117,6 +120,68 @@ class KanbanAjaxTest extends DbTestCase
         // --- assert ---
         $this->assertInstanceOf(AccessDeniedHttpException::class, $exception);
         $this->assertSame(0, countElementsInTable(ProjectState::getTable(), ['name' => $column_name]));
+    }
+
+    public function testColumnCreationWithDropdownReadOnlyRightIsRefused(): void
+    {
+        // --- arrange ---
+        $this->login('post-only', 'postonly');
+        $_SESSION['glpiactiveprofile']['dropdown'] = READ;
+        $column_name = 'State ' . __FUNCTION__;
+        assert(ProjectState::canView(), 'The user must be able to view project states, so that only the creation right is checked.');
+        assert(!ProjectState::canCreate(), 'The user must not be allowed to create project states.');
+
+        // --- act ---
+        $exception = null;
+        try {
+            $this->callCreateColumn('projectstates_id', $column_name, ['color' => '#ff0000']);
+        } catch (Throwable $e) {
+            $exception = $e;
+        }
+
+        // --- assert ---
+        $this->assertInstanceOf(AccessDeniedHttpException::class, $exception);
+        $this->assertSame(0, countElementsInTable(ProjectState::getTable(), ['name' => $column_name]));
+    }
+
+    public function testColumnCreationInNonActiveEntityIsRefused(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $this->setEntity('_test_child_1', false);
+        $other_entity_id = getItemByTypeName(Entity::class, '_test_child_2', true);
+        $column_name = 'Category ' . __FUNCTION__;
+        assert(ITILCategory::canView() && ITILCategory::canCreate(), 'The user must hold the rights to view and create ITIL categories, so that only the entity check can deny the request.');
+        assert(!Session::haveAccessToEntity($other_entity_id), 'The target entity must be outside the active entities of the user.');
+
+        // --- act ---
+        $exception = null;
+        try {
+            $this->callCreateColumn('itilcategories_id', $column_name, ['entities_id' => $other_entity_id]);
+        } catch (Throwable $e) {
+            $exception = $e;
+        }
+
+        // --- assert ---
+        $this->assertInstanceOf(AccessDeniedHttpException::class, $exception);
+        $this->assertSame(0, countElementsInTable(ITILCategory::getTable(), ['name' => $column_name]));
+    }
+
+    public function testColumnCreationInActiveEntityIsAllowed(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $this->setEntity('_test_child_1', false);
+        $entity_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $column_name = 'Category ' . __FUNCTION__;
+
+        // --- act ---
+        $this->callCreateColumn('itilcategories_id', $column_name, ['entities_id' => $entity_id]);
+
+        // --- assert ---
+        $category = new ITILCategory();
+        $this->assertTrue($category->getFromDBByCrit(['name' => $column_name]));
+        $this->assertSame($entity_id, $category->fields['entities_id']);
     }
 
     public function testAuthorizedUserCreatesProjectStateColumn(): void
