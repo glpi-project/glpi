@@ -1384,8 +1384,8 @@ SQL,
         // Connection remains usable, the failure is reported.
         $this->assertSame(1, $instance->getConnection()->fetchOne('SELECT 1'));
         $this->hasPhpLogRecordThatContains(
-            "Unable to set the database session timezone: Unknown or incorrect time zone: 'Europe/Paris'",
-            LogLevel::WARNING
+            "Unable to set the database session timezone: An exception occurred while executing a query: Unknown or incorrect time zone: 'Europe/Paris",
+            LogLevel::ERROR
         );
     }
 

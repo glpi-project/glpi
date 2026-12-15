@@ -124,7 +124,7 @@ class SessionInitializationMiddlewareTest extends GLPITestCase
         $this->assertSame(1, $connection->fetchOne('SELECT 1'));
         $this->hasPhpLogRecordThatContains(
             "Unable to set the database session timezone: Unknown or incorrect time zone: 'Europe/Paris'",
-            LogLevel::WARNING
+            LogLevel::ERROR
         );
 
         $connection->close();

@@ -73,9 +73,10 @@ final class SessionInitializationDriver extends AbstractDriverMiddleware
                 $connection->exec(sprintf('SET SESSION time_zone = %s', $connection->quote(date_default_timezone_get())));
             } catch (DriverException $e) {
                 // The connection remains usable with the server default timezone (e.g. timezone tables not loaded).
-                trigger_error(
+                global $PHPLOGGER;
+                $PHPLOGGER->error(
                     sprintf('Unable to set the database session timezone: %s', $e->getMessage()),
-                    E_USER_WARNING
+                    ['exception' => $e]
                 );
             }
         }
