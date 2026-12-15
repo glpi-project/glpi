@@ -12746,7 +12746,15 @@ HTML,
         }
     }
 
-    public function testDatatableEntriesLimitAssociatedElements(): void
+    public static function datatableEntriesLimitAssociatedElementsProvider(): iterable
+    {
+        yield '5 elements, all displayed' => [5, 5, null];
+        yield '6 elements, 4 displayed' => [6, 4, '2 more, see details'];
+        yield '7 elements, 4 displayed' => [7, 4, '3 more, see details'];
+    }
+
+    #[DataProvider('datatableEntriesLimitAssociatedElementsProvider')]
+    public function testDatatableEntriesLimitAssociatedElements(int $count, int $displayed, ?string $more_label): void
     {
         $this->login();
         $entities_id = $this->getTestRootEntity(true);
@@ -12754,8 +12762,8 @@ HTML,
         $computers = $this->createItems(
             Computer::class,
             array_map(
-                static fn($i) => ['name' => __FUNCTION__ . ' ' . $i, 'entities_id' => $entities_id],
-                range(1, 7)
+                static fn($i) => ['name' => 'Computer ' . $i, 'entities_id' => $entities_id],
+                range(1, $count)
             )
         );
         $ticket = $this->createItem(Ticket::class, [
@@ -12781,8 +12789,12 @@ HTML,
         $associated_elements = $entries[0]['associated_elements'];
 
         $this->assertSame(5, substr_count($associated_elements, '<div class="text-truncate"'));
-        $this->assertSame(4, substr_count($associated_elements, '/front/computer.form.php'));
-        $this->assertStringContainsString('3 more, see details', $associated_elements);
-        $this->assertStringContainsString(htmlescape('&forcetab=Item_Ticket$1'), $associated_elements);
+        $this->assertSame($displayed, substr_count($associated_elements, '/front/computer.form.php'));
+        if ($more_label === null) {
+            $this->assertStringNotContainsString('more, see details', $associated_elements);
+        } else {
+            $this->assertStringContainsString($more_label, $associated_elements);
+            $this->assertStringContainsString(htmlescape('&forcetab=Item_Ticket$1'), $associated_elements);
+        }
     }
 }
