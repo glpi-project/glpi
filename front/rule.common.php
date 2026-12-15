@@ -51,6 +51,8 @@ if (isset($_POST["action"])) {
     $rulecollection->changeRuleOrder($_POST["id"], $_POST["action"], $_POST['condition']);
     Html::back();
 } elseif (isset($_POST["reinit"])) {
+    $rulecollection->checkGlobal(UPDATE);
+
     //reinitialize current rules
     $ruleclass = $rulecollection->getRuleClass();
     if ($ruleclass->initRules()) {
