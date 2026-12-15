@@ -33,10 +33,14 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Features\UniqueRelation;
+
 /// Class Group_RSSFeed
 /// @since 0.84
 class Group_RSSFeed extends CommonDBRelation
 {
+    use UniqueRelation;
+
     // From CommonDBRelation
     public static $itemtype_1 = RSSFeed::class;
     public static $items_id_1          = 'rssfeeds_id';
@@ -47,6 +51,11 @@ class Group_RSSFeed extends CommonDBRelation
     public static $logs_for_item_2     = false;
 
     public static $checkAlwaysBothItems   = true;
+
+    protected static function getUniqueRelationFields(): array
+    {
+        return ['rssfeeds_id', 'groups_id', 'entities_id'];
+    }
 
 
     /**

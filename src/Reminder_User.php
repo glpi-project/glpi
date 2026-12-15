@@ -33,10 +33,14 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Features\UniqueRelation;
+
 /// Class Reminder_User
 /// @since 0.83
 class Reminder_User extends CommonDBRelation
 {
+    use UniqueRelation;
+
     // From CommonDBRelation
     public static $itemtype_1          = Reminder::class;
     public static $items_id_1          = 'reminders_id';
@@ -47,6 +51,11 @@ class Reminder_User extends CommonDBRelation
     public static $logs_for_item_2     = false;
 
     public static $checkAlwaysBothItems   = true;
+
+    protected static function getUniqueRelationFields(): array
+    {
+        return ['reminders_id', 'users_id'];
+    }
 
     /**
      * Get users for a reminder
