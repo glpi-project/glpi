@@ -7450,8 +7450,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 $linked_items = array_filter($linked_items, static fn($val) => !empty($val["itemtype"]) && $val["items_id"] > 0);
                 $associated_elements = [];
                 $unloaded_count = 0;
+                // Hidden elements are only reachable from the ITIL object, so the list is limited only when it can be viewed.
+                $limit_display = $item->canViewItem();
                 foreach ($linked_items as $val) {
-                    if (count($associated_elements) > 5) {
+                    if ($limit_display && count($associated_elements) > 5) {
                         if (getItemForItemtype($val['itemtype'])) {
                             $unloaded_count++;
                         }
@@ -7469,12 +7471,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     }
                 }
                 // At most 5 single lines: beyond 5 elements, show 4 of them and a line with the hidden count.
-                if (count($associated_elements) > 5) {
+                if ($limit_display && count($associated_elements) > 5) {
                     $hidden_count = count($associated_elements) - 4 + $unloaded_count;
-                    $more = htmlescape(sprintf(_n('%d more, see details', '%d more, see details', $hidden_count), $hidden_count));
-                    if ($item->canViewItem()) {
-                        $more = '<a href="' . htmlescape($item::getFormURLWithID($item->getID()) . '&forcetab=' . static::getItemLinkClass() . '$1') . '">' . $more . '</a>';
-                    }
+                    $more = '<a href="' . htmlescape($item::getFormURLWithID($item->getID()) . '&forcetab=' . static::getItemLinkClass() . '$1') . '">'
+                        . htmlescape(sprintf(_n('%d more, see details', '%d more, see details', $hidden_count), $hidden_count)) . '</a>';
                     $associated_elements = [...array_slice($associated_elements, 0, 4), '<i>' . $more . '</i>'];
                 }
                 $entry['associated_elements'] = '';
