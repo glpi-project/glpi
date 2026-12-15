@@ -3742,10 +3742,12 @@ JAVASCRIPT;
         $predefined_fields = $this->setPredefinedFields($tt, $options, self::getDefaultValues());
 
         // check right used for this ticket
+        // without UPDATE right, only initial fields are saved (see prepareInputForUpdate())
         $canupdate     = !$ID
                         || (Session::getCurrentInterface() == "central"
+                            && Session::haveRight(self::$rightname, UPDATE)
                             && $this->can($this->getID(), UPDATE));
-        $can_requester = $this->canRequesterUpdateItem();
+        $can_requester = $ID && $this->can($this->getID(), UPDATE);
         $canpriority   = (bool) Session::haveRight(self::$rightname, self::CHANGEPRIORITY);
         $canassign     = $this->canAssign();
         $canassigntome = $this->canAssignToMe();
@@ -3763,6 +3765,7 @@ JAVASCRIPT;
 
         if ($ID && in_array($this->fields['status'], static::getClosedStatusArray())) {
             $canupdate = false;
+            $can_requester = false;
             // No update for actors
             $options['_noupdate'] = true;
             $canpriority = false;
