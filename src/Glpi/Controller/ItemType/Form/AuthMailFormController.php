@@ -51,6 +51,10 @@ class AuthMailFormController extends GenericFormController
         $request->attributes->set('class', AuthMail::class);
 
         if ($request->request->has('test')) {
+            // Running the connection test is an update-level configuration
+            // action: enforce the config UPDATE right and the re-authentication
+            // requirement that the generic form path applies.
+            (new AuthMail())->checkGlobal(UPDATE);
             return $this->handleTestAction($request);
         }
 
