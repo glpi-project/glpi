@@ -1738,7 +1738,7 @@ class TicketTest extends DbTestCase
             'content'             => __FUNCTION__,
             'entities_id'         => $this->getTestRootEntity(only_id: true),
             'externalid'          => 'ext-' . $login,
-            '_users_id_requester' => getItemByTypeName('User', $login, true),
+            '_users_id_requester' => getItemByTypeName(User::class, $login, true),
         ]);
 
         $this->login($login, $password);
@@ -1990,6 +1990,26 @@ class TicketTest extends DbTestCase
             $location = false
         );
 
+        //without UPDATE right, STEAL right still allows to save the status (see handleTemplateFields())
+        $this->changeTechRights(['ticket' => 168965 | Ticket::STEAL]);
+        $this->checkFormOutput(
+            $ticket,
+            name: false,
+            textarea: true,
+            priority: false,
+            save: true,
+            assign: false,
+            openDate: false,
+            timeOwnResolve: false,
+            type: false,
+            status: true,
+            urgency: true,
+            impact: false,
+            category: true,
+            requestSource: false,
+            location: false
+        );
+
         //drop UPDATE ticket right from tech profile (without OWN)
         $this->changeTechRights(['ticket' => 136197]);
         $this->checkFormOutput(
@@ -2010,7 +2030,7 @@ class TicketTest extends DbTestCase
             $location = false
         );
 
-        // only assign and priority right for tech (without UPDATE and OWN rights)
+        // only assign and priority right for tech (without UPDATE and OWN rights): ASSIGN allows to save the status
         $this->changeTechRights(['ticket' => 94209]);
         $this->checkFormOutput(
             $ticket,
@@ -2022,7 +2042,7 @@ class TicketTest extends DbTestCase
             $openDate = false,
             $timeOwnResolve = false,
             $type = false,
-            $status = false,
+            $status = true,
             $urgency = false,
             $impact = false,
             $category = false,
@@ -2410,7 +2430,7 @@ class TicketTest extends DbTestCase
             $location = true
         );
 
-        // Assign right without UPDATE
+        // Assign right without UPDATE: status is still saved (see handleTemplateFields())
         $this->changeTechRights(['ticket' => Ticket::ASSIGN | Ticket::READALL]);
         $this->checkFormOutput(
             $ticket,
@@ -2422,7 +2442,7 @@ class TicketTest extends DbTestCase
             $openDate = false,
             $timeOwnResolve = false,
             $type = false,
-            $status = false,
+            $status = true,
             $urgency = false,
             $impact = false,
             $category = false,

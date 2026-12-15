@@ -3743,11 +3743,11 @@ JAVASCRIPT;
 
         // check right used for this ticket
         // without UPDATE right, only initial fields are saved (see prepareInputForUpdate())
-        $canupdate     = !$ID
+        $canupdate     = static::isNewID($ID)
                         || (Session::getCurrentInterface() == "central"
                             && Session::haveRight(self::$rightname, UPDATE)
                             && $this->can($this->getID(), UPDATE));
-        $can_requester = $ID && $this->can($this->getID(), UPDATE);
+        $can_requester = !static::isNewID($ID) && $this->can($this->getID(), UPDATE);
         $canpriority   = (bool) Session::haveRight(self::$rightname, self::CHANGEPRIORITY);
         $canassign     = $this->canAssign();
         $canassigntome = $this->canAssignToMe();
@@ -3818,6 +3818,9 @@ JAVASCRIPT;
             'canpriority'               => $canpriority,
             'canassign'                 => $canassign,
             'canassigntome'             => $canassigntome,
+            // status is saved without UPDATE right for assignment rights (see handleTemplateFields())
+            'canstatus'                 => $canupdate
+                || (Session::getCurrentInterface() == "central" && ($canassign || $canassigntome)),
             'userentities'              => $userentities,
             'cancreateuser'             => $cancreateuser,
             'canreadnote'               => Session::haveRight(Entity::$rightname, READNOTE),

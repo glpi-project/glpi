@@ -670,7 +670,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $this->restoreInputAndDefaults($ID, $options);
 
         $canupdate = !$ID || (Session::getCurrentInterface() == "central" && $this->can($this->getID(), UPDATE));
-        $can_requester = $ID && $this->can($this->getID(), UPDATE);
+        $can_requester = !static::isNewID($ID) && $this->can($this->getID(), UPDATE);
 
         if ($ID && in_array($this->fields['status'], static::getClosedStatusArray())) {
             $canupdate = false;
