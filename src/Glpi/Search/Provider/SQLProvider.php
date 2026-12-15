@@ -3259,7 +3259,7 @@ final class SQLProvider implements SearchProviderInterface
                                 $DB::quoteValue($joinparams['json_table']['path'])
                             );
                             $specific_leftjoin_criteria['LEFT JOIN'][] = new QueryExpression(sprintf(
-                                ' LEFT JOIN JSON_TABLE(IF(JSON_TYPE(%1$s) = %2$s, %1$s, JSON_ARRAY(%1$s)), %3$s COLUMNS (%4$s INT PATH %5$s)) AS %6$s ON (1)',
+                                ' LEFT JOIN JSON_TABLE(IF(JSON_TYPE(%1$s) = %2$s, %1$s, JSON_ARRAY(%1$s)), %3$s COLUMNS (%4$s INT UNSIGNED PATH %5$s)) AS %6$s ON (1)',
                                 $json_value,
                                 $DB::quoteValue('ARRAY'),
                                 $DB::quoteValue('$[*]'),
