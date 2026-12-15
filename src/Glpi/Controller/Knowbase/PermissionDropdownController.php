@@ -167,8 +167,8 @@ final class PermissionDropdownController extends AbstractController
     ): array {
         $query_builder = $this->connection->createQueryBuilder();
         $ids = $query_builder
-            ->select($this->connection->quoteSingleIdentifier($field))
-            ->from($this->connection->quoteSingleIdentifier($relation_class::getTable()))
+            ->select($field)
+            ->from($relation_class::getTable())
             ->where($query_builder->expr()->eq(
                 'knowbaseitems_id',
                 $query_builder->createNamedParameter($knowbaseitems_id, ParameterType::INTEGER)
