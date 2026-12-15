@@ -53,7 +53,7 @@ const BUBBLE_MENU_PLUGIN_KEY = 'kb-editor-bubble-menu';
 // Bubble menu color buttons, keyed by the `textStyle` attribute they set.
 const COLOR_COMMANDS = {
     color: { set: 'setColor', unset: 'unsetColor', default: '#000000' },
-    backgroundColor: { set: 'setBackgroundColor', unset: 'unsetBackgroundColor', default: '#FBEEB8' },
+    backgroundColor: { set: 'setBackgroundColor', unset: 'unsetBackgroundColor', default: '#FFD877' },
 };
 
 const SHORTCUT_MAC_SYMBOLS = { Control: '⌘', Alt: '⌥', Shift: '⇧' };
