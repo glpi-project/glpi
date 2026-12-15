@@ -267,4 +267,16 @@ describe('FuzzySearch/Modal Vue Component', () => {
         await new Promise(process.nextTick);
         expect($('#fuzzysearch').hasClass('show')).toBeTrue();
     });
+    test('AltGr character on the G key does not open the modal', async () => {
+        mount(FuzzySearchModal, {
+            attachTo: '#fuzzy-search-modal'
+        });
+        await new Promise(process.nextTick);
+        $('#fuzzysearch').removeClass('show');
+
+        // On Windows, AltGr is reported as Ctrl + Alt; AltGr + G types "]" on the Hungarian layout
+        $('body').trigger($.Event('keydown', {ctrlKey: true, altKey: true, key: ']', code: 'KeyG'}));
+        await new Promise(process.nextTick);
+        expect($('#fuzzysearch').hasClass('show')).toBeFalse();
+    });
 });

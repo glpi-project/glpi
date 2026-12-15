@@ -94,8 +94,8 @@
     // eslint-disable-next-line vue/no-setup-props-destructure
     $(document).on('click', '.trigger-fuzzy', trigger_fuzzy);
     $(document).on('keydown', (e) => {
-        // On macOS, Option alters the produced character, so rely on the physical key too.
-        if (e.key === 'g' || e.code === 'KeyG') {
+        // On macOS, Option alters the produced character, so rely on the physical key there.
+        if (e.key === 'g' || (e.metaKey && e.code === 'KeyG')) {
             if ((e.ctrlKey || e.metaKey) && e.altKey) {
                 e.preventDefault();
                 trigger_fuzzy();
