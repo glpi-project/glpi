@@ -870,11 +870,14 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         }
 
         // Recompute priority if not predefined and impact/urgency was changed
+        // or if the priority is not editable (its disabled field is not submitted on form reload)
+        $canpriority = !($this instanceof Ticket) || Session::haveRight(Ticket::$rightname, Ticket::CHANGEPRIORITY);
         if (
             !isset($predefined_fields['priority'])
             && (
                 isset($predefined_fields['urgency'])
                 || isset($predefined_fields['impact'])
+                || ($this->isNewItem() && !$canpriority)
             )
         ) {
             $this->fields['priority'] = self::computePriority(
@@ -1039,6 +1042,15 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             return false;
         }
         return Session::haveRight(static::$rightname, UPDATE);
+    }
+
+    /**
+     * Check whether the current user can assign the given user, or any actor when `$users_id` is null.
+     */
+    public function canAssignActor(?int $users_id): bool
+    {
+        return $this->canAssign()
+            || ($users_id !== null && $users_id === Session::getLoginUserID() && $this->canAssignToMe());
     }
 
 
@@ -11597,7 +11609,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     foreach ($input_key_array as $actor_key => $actor_id) {
                         // rights check
                         $allowed = match ($role) {
-                            'assign' => $can_assign || ($actor_id == Session::getLoginUserID() && $this->canAssignToMe()),
+                            'assign' => $this->canAssignActor(is_int($actor_id) || ctype_digit((string) $actor_id) ? (int) $actor_id : null),
                             'requester' => $is_user_logged_in && is_numeric($actor_id) && Ticket::canDelegateeCreateTicket((int) $actor_id, $input['entities_id'] ?? null),
                         };
 
@@ -11611,7 +11623,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     }
                 } else {
                     $allowed = match ($role) {
-                        'assign' => $can_assign,
+                        'assign' => $this->canAssignActor(null),
                         'requester', 'observer' => $is_new_item || $can_update_existing_item,
                     };
 

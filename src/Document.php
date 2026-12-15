@@ -150,6 +150,12 @@ class Document extends CommonDBTM implements TreeBrowseInterface
               || Session::haveRight(ITILFollowup::$rightname, ITILFollowup::ADDMY));
     }
 
+    public static function getForbiddenActionsForMenu()
+    {
+        // canCreate() also accepts the followup right, which only allows documents attached to an item.
+        return Session::haveRight(self::$rightname, CREATE) ? [] : ['add'];
+    }
+
     public function canCreateItem(): bool
     {
         if (isset($this->input['itemtype'], $this->input['items_id'])) {

@@ -506,6 +506,20 @@ class DocumentTest extends DbTestCase
         $this->assertSame($expected, \Document::isImage($file));
     }
 
+    public function testMenuAddLinkRequiresDocumentCreateRight(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $_SESSION['glpiactiveprofile'][\Document::$rightname] = READ | UPDATE;
+        $_SESSION['glpiactiveprofile'][\ITILFollowup::$rightname] = \ITILFollowup::ADDMY;
+
+        // --- act + assert ---
+        $this->assertArrayNotHasKey('add', \Document::getMenuContent()['links']);
+
+        $_SESSION['glpiactiveprofile'][\Document::$rightname] = READ | UPDATE | CREATE;
+        $this->assertArrayHasKey('add', \Document::getMenuContent()['links']);
+    }
+
     public function testCanCreateStandaloneDocumentRequiresDocumentRight(): void
     {
         $entity_id = $this->getTestRootEntity(true);
