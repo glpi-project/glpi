@@ -50,6 +50,7 @@ use Item_Ticket;
 use Notification;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
+use QueuedNotification;
 use Ticket;
 use User;
 
@@ -129,7 +130,7 @@ class FormDestinationTicketTest extends AbstractCommonITILFormDestinationType
         // Linking the form must not send another "update" notification
         $notifications = $DB->request([
             'SELECT'  => ['recipient', 'COUNT' => '* AS cpt'],
-            'FROM'    => 'glpi_queuednotifications',
+            'FROM'    => QueuedNotification::getTable(),
             'WHERE'   => [
                 'itemtype' => Ticket::class,
                 'items_id' => $ticket->getID(),
