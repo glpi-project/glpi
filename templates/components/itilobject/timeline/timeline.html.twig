@@ -150,7 +150,7 @@
         {% set anchor = entry['type'] ~ '_' ~ entry_i['id'] %}
         {% if loop.index0 is same as(first_unread_index) %}
             {% set new_messages_line %}
-                <div class="timeline-item hr-text w-100 text-warning {{ itiltype }} {{ state_class }}" data-testid="timeline-new-messages">{{ __('New messages') }}</div>
+                <div class="timeline-item hr-text w-100 text-danger {{ itiltype }} {{ state_class }} {{ entry['class'] ?? '' }}" data-testid="timeline-new-messages">{{ __('New messages') }}</div>
             {% endset %}
             {% if not is_timeline_reversed %}
                 {{ new_messages_line }}

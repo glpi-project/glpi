@@ -1088,13 +1088,32 @@ class UnreadItemTest extends DbTestCase
         $this->assertSame('separator', $blocks[$document - 1]);
     }
 
-    public function testNewMessagesLineIsHiddenWithItsEntryByTheTimelineFilters(): void
+    public static function timelineFilterClassesProvider(): iterable
+    {
+        yield 'todo task' => [TicketTask::class, ['ITILTask', 'todo']];
+        yield 'validation answer' => [TicketValidation::class, ['ITILValidation', 'validation-answer']];
+    }
+
+    /**
+     * @param class-string<CommonDBTM> $item_class
+     * @param string[] $expected_classes
+     */
+    #[DataProvider('timelineFilterClassesProvider')]
+    public function testNewMessagesLineIsHiddenWithItsEntryByTheTimelineFilters(string $item_class, array $expected_classes): void
     {
         $this->login();
         $ticket = $this->createTicketWithActors();
-        $task = $this->createTimelineItem(TicketTask::class, $ticket, ['state' => Planning::TODO]);
+        if ($item_class === TicketTask::class) {
+            $item = $this->createTimelineItem(TicketTask::class, $ticket, ['state' => Planning::TODO]);
+        } else {
+            $item = $this->createTimelineItem(TicketValidation::class, $ticket);
+            $this->updateItem(TicketValidation::class, $item->getID(), [
+                'status'            => CommonITILValidation::ACCEPTED,
+                'users_id_validate' => Session::getLoginUserID(),
+            ]);
+        }
         $this->clearUnreadItems($ticket);
-        $this->createMessage($this->getUserId('tech'), $ticket, TicketTask::class, $task->getID());
+        $this->createMessage($this->getUserId('tech'), $ticket, $item_class, $item->getID());
 
         $this->login('tech', 'tech');
         ob_start();
@@ -1106,8 +1125,9 @@ class UnreadItemTest extends DbTestCase
         $this->assertCount(1, $line);
         $classes = explode(' ', (string) $line->attr('class'));
         $this->assertContains('timeline-item', $classes);
-        $this->assertContains('ITILTask', $classes);
-        $this->assertContains('todo', $classes);
+        foreach ($expected_classes as $expected_class) {
+            $this->assertContains($expected_class, $classes);
+        }
     }
 
     public function testTimelineShowsNoNewMessagesLineWhenEverythingIsRead(): void
