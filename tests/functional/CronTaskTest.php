@@ -458,12 +458,12 @@ class CronTaskTest extends DbTestCase
             'state'       => CronTask::STATE_WAITING,
             'mode'        => CronTask::MODE_EXTERNAL,
             'allowmode'   => CronTask::MODE_INTERNAL | CronTask::MODE_EXTERNAL,
-            'frequency'   => MINUTE_TIMESTAMP,
+            'frequency'   => HOUR_TIMESTAMP,
             'hourmin'     => 0,
             'hourmax'     => 24,
             'error_count' => 0,
-            'lastrun'     => date('Y-m-d H:i:s', time() - (2 * MINUTE_TIMESTAMP)),
-            'next_run'    => date('Y-m-d H:i:s', time() - MINUTE_TIMESTAMP),
+            'lastrun'     => date('Y-m-d H:i:s', time() - (2 * HOUR_TIMESTAMP)),
+            'next_run'    => date('Y-m-d H:i:s', time() - HOUR_TIMESTAMP),
         ]);
         $DB->delete(CronTaskLog::getTable(), ['crontasks_id' => $crontask->getID()]);
 
