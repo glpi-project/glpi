@@ -35,6 +35,7 @@
 
 namespace Glpi\Features;
 
+use Glpi\Toolbox\Filesystem;
 use Session;
 use Toolbox;
 
@@ -64,14 +65,14 @@ trait AssetImage
 
             if (isset($input["_$name"])) {
                 $filename = array_shift($input["_$name"]);
-                $src      = GLPI_TMP_DIR . '/' . $filename;
+                $src = Filesystem::getPathIfInsideDirectory($filename, GLPI_TMP_DIR);
 
                 $prefix   = '';
                 if (isset($input["_prefix_$name"])) {
                     $prefix = array_shift($input["_prefix_$name"]);
                 }
 
-                if ($dest = Toolbox::savePicture($src, $prefix)) {
+                if ($src !== null && $dest = Toolbox::savePicture($src, $prefix)) {
                     $input[$name] = $dest;
                 } else {
                     Session::addMessageAfterRedirect(__s('Unable to save picture file.'), true, ERROR);
@@ -113,11 +114,11 @@ trait AssetImage
             }
             foreach ($input_keys as $input_key) {
                 $filename = $input["_pictures"][$input_key];
-                $src = GLPI_TMP_DIR . '/' . $filename;
+                $src = Filesystem::getPathIfInsideDirectory($filename, GLPI_TMP_DIR);
 
                 $prefix = $input["_prefix_pictures"][$input_key] ?? '';
 
-                if ($dest = Toolbox::savePicture($src, $prefix)) {
+                if ($src !== null && $dest = Toolbox::savePicture($src, $prefix)) {
                     $new_pictures[] = $dest;
                 } else {
                     Session::addMessageAfterRedirect(__s('Unable to save picture file.'), true, ERROR);

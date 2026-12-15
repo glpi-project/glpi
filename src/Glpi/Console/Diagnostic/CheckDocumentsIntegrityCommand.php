@@ -38,6 +38,7 @@ namespace Glpi\Console\Diagnostic;
 use DirectoryIterator;
 use Document;
 use Glpi\Console\AbstractCommand;
+use Glpi\Toolbox\Filesystem;
 use RecursiveCallbackFilterIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -371,8 +372,8 @@ final class CheckDocumentsIntegrityCommand extends AbstractCommand
         }
 
         // Check that file exist
-        $path = $this->documents_dir . '/' . $row['filepath'];
-        if (!is_file($path)) {
+        $path = Filesystem::getPathIfInsideDirectory($row['filepath'], $this->documents_dir);
+        if ($path === null) {
             return self::ERROR_MISSING_FILE;
         }
 

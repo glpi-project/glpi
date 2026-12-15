@@ -37,6 +37,7 @@
  * @since 9.1
  */
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
 
 use function Safe\json_encode;
@@ -68,10 +69,18 @@ if (empty($parents_itemtype) || !is_subclass_of($parents_itemtype, CommonITILObj
     throw new BadRequestHttpException("Missing or invalid parameter: 'itemtype'");
 }
 
+$validation_class = $parents_itemtype::getValidationClassName();
+if ($validation_class === null || (!$validation_class::canCreate() && !$validation_class::canUpdate())) {
+    throw new AccessDeniedHttpException();
+}
+
 // Load validation template
 $template = new ITILValidationTemplate();
 if (!$template->getFromDB($validationtemplates_id)) {
     throw new BadRequestHttpException("Unable to load template: $validationtemplates_id");
+}
+if (Session::haveAccessToEntity($template->getEntityID(), $template->isRecursive()) === false) {
+    throw new AccessDeniedHttpException();
 }
 
 // Load parent item

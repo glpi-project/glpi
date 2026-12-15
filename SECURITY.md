@@ -73,7 +73,7 @@ We only accept issues with demonstrated impact on confidentiality or integrity.
 
 Only the latest patch release of each supported branch is in scope. Reports against older patch versions are closed without review — please upgrade and verify the issue still exists before reporting.
 
-## Scoring 
+## Scoring
 
 GLPI uses CVSS v4.
 

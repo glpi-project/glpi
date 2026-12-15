@@ -54,7 +54,8 @@ const config = {
         },
     },
     mode: 'none', // Force 'none' mode, as optimizations will be done on release process
-    devtool: 'source-map', // Add sourcemap to files
+    // Source maps are only usefull to debug a Git installation, they are not shipped in release archives
+    devtool: process.env.GLPI_BUILD_RELEASE === '1' ? false : 'source-map',
     stats: {
         // Limit verbosity to only usefull information
         all: false,

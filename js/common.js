@@ -1405,6 +1405,10 @@ document.addEventListener("keydown", (event) => {
 // init tooltips
 $(
     function() {
+        if (typeof document === 'undefined') {
+            return;
+        }
+
         // Init uninitialized tooltips everytime an ajax query is completed.
         $(document).ajaxComplete(
             function() {
@@ -1414,6 +1418,9 @@ $(
 
         // init tooltips after a little time on dom load
         setTimeout(function() {
+            if (typeof document === 'undefined') {
+                return;
+            }
             initTooltips();
         }, 50);
     }

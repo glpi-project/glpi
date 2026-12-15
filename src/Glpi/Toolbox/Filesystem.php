@@ -36,6 +36,7 @@
 namespace Glpi\Toolbox;
 
 use Safe\Exceptions\FilesystemException;
+use Symfony\Component\Filesystem\Path;
 
 use function Safe\fclose;
 use function Safe\fopen;
@@ -124,6 +125,30 @@ final class Filesystem
         }
 
         return str_starts_with(self::normalizePath($path), $restricted_directory);
+    }
+
+    /**
+     * Returns the absolute path of a file for the given relative path whenerver
+     * it is a valid file inside the given directory.
+     *
+     * @psalm-taint-escape file (caller is expected to use this method to ensure path is safe)
+     */
+    public static function getPathIfInsideDirectory(
+        string $relative_path,
+        string $directory,
+    ): ?string {
+        $absolute_path = Path::makeAbsolute($relative_path, $directory);
+
+        if (Path::isBasePath($directory, $absolute_path) === false) {
+            // Given path is outside the expected directory.
+            return null;
+        }
+
+        if (\is_file($absolute_path) === false) {
+            return null;
+        }
+
+        return $absolute_path;
     }
 
     /**
