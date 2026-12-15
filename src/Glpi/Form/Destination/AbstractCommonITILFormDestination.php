@@ -233,6 +233,8 @@ abstract class AbstractCommonITILFormDestination implements FormDestinationInter
             $itil_object->getForeignKeyField() => $itil_object->getID(),
             'itemtype'                         => $form::class,
             'items_id'                         => $form->getID(),
+            // "new" notif was already sent on creation
+            '_disablenotif'                    => true,
         ];
         if (!$link->add($input)) {
             throw new Exception(
