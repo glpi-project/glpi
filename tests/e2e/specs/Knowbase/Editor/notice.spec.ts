@@ -265,7 +265,51 @@ test.describe('Knowledge Base Editor - Notices', () => {
         await expect(page.getByRole('note')).toHaveCount(1);
     });
 
-    test('Pasting a table in a notice does not split it',async ({ page, profile, api }) => {
+    const EMPTY_BLOCKS = [
+        {
+            block: 'diagram',
+            code: '<code class="language-mermaid"></code>',
+            placeCaret: async (kb: KnowbaseItemPage) => {
+                await kb.diagram_source_tab.click();
+                await expect(kb.editor.getEditor()).toBeFocused();
+            },
+        },
+        {
+            block: 'code block',
+            // An empty code block has no text to put the caret on.
+            code: '<code>x</code>',
+            placeCaret: async (kb: KnowbaseItemPage) => {
+                await kb.doPlaceCaretInEditMode('x', 'end');
+                await kb.editor.pressKey('Backspace');
+            },
+        },
+    ];
+    for (const { block, code, placeCaret } of EMPTY_BLOCKS) {
+        for (const key of ['Backspace', 'Delete'] as const) {
+            test(`${key} in an empty ${block} of a notice keeps the notice in one piece`, async ({ page, profile, api }) => {
+                await profile.set(Profiles.SuperAdmin);
+                const kb = new KnowbaseItemPage(page);
+                await kb.goto(await api.createItem('KnowbaseItem', {
+                    name: `Test empty ${block} ${key} in notice`,
+                    entities_id: getWorkerEntityId(),
+                    answer: '<div class="kb-notice kb-notice-info"><div class="kb-notice-content"><p>Before</p>'
+                        + `<pre>${code}</pre><p>After</p></div></div>`,
+                }));
+                await kb.editor.enterEditMode();
+
+                const notice = page.getByRole('note', { name: 'Info notice' });
+                await placeCaret(kb);
+                await kb.editor.pressKey(key);
+                await kb.editor.typeText('Middle');
+
+                await expect(notice.getByRole('paragraph')).toHaveText(['Before', 'Middle', 'After']);
+                await expect(notice.getByRole('code')).toHaveCount(0);
+                await expect(page.getByRole('note')).toHaveCount(1);
+            });
+        }
+    }
+
+    test('Pasting a table in a notice does not split it', async ({ page, profile, api }) => {
         const kb = await openEmptyEditor(page, profile, api, 'Test table paste in notice');
 
         await kb.slashMenu.insert('Info notice', 'click');
