@@ -33,14 +33,11 @@
 {% import 'components/form/fields_macros.html.twig' as fields %}
 
 {# Same form as the answer to an approval request: always open, the comment is required to refuse #}
-<form method="post" action="{{ 'ITILFollowup'|itemtype_form_path }}" class="mt-2" data-submit-once data-testid="solution-approval-form">
+<form method="post" action="{{ 'ITILFollowup'|itemtype_form_path }}" class="solution-approval-form mt-2" data-submit-once data-testid="solution-approval-form">
    <input type="hidden" name="itemtype" value="{{ item.getType() }}" />
    <input type="hidden" name="items_id" value="{{ item.fields['id'] }}" />
    <input type="hidden" name="requesttypes_id" value="0" />
 
-   {% if with_separator ?? false %}
-      <hr class="my-2" />
-   {% endif %}
    <div class="mb-3 comment-part">
       {{ fields.textareaField(
          'content',
@@ -58,7 +55,6 @@
       ) }}
    </div>
 
-   <hr class="my-2" />
    <div class="validation-footer">
       <button type="submit" class="btn btn-outline-danger" name="add_reopen">
          <i class="ti ti-thumb-down" aria-hidden="true"></i>

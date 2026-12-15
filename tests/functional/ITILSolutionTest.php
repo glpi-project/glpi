@@ -938,6 +938,22 @@ HTML,
         $this->assertCount(1, $crawler->filter('#ITILSolution_' . $first->getID() . ' [data-testid="solution-approval-form"]'));
     }
 
+    public function testApprovalStateIsDisplayedAtTheTopOfTheSolution()
+    {
+        [$ticket, $solution] = $this->createSolvedTicket();
+        $this->login('post-only', 'postonly');
+        $this->addFollowup($ticket, ['add_reopen' => '1', 'content' => 'It still does not work']);
+
+        $this->login('tech', 'tech');
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $state = $this->renderForm($ticket)->filter('#ITILSolution_' . $solution->getID() . ' [data-testid="solution-approval-state"]');
+        $this->assertCount(1, $state);
+
+        // Only the state in the badge, the date and the approver follow it
+        $this->assertSame('Refused', trim($state->filter('[data-testid="solution-approval-status"]')->text()));
+        $this->assertStringContainsString('by post-only', $state->text());
+    }
+
     public function testApprovalFormIsDisplayedForAnItemSolvedWithoutSolution()
     {
         $this->login('post-only', 'postonly');
@@ -979,7 +995,7 @@ HTML,
 
         $this->login('post-only', 'postonly');
         $this->assertTrue($ticket->getFromDB($ticket->getID()));
-        $approval = $this->renderForm($ticket)->filter('[data-testid="solution-approval"]')->text();
+        $approval = $this->renderForm($ticket)->filter('[data-testid="solution-approval-waiting"]')->text();
         $this->assertStringContainsString('Helpdesk user', $approval);
         $this->assertStringNotContainsString('tech', $approval);
     }
