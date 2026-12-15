@@ -44,9 +44,9 @@ let palette_colors = null;
 /** @returns {Array<{value: string, name: string}>} */
 function getPaletteColors() {
     return palette_colors ??= [
-        { value: '#6c80a7', name: __('Light Grey Blue') },
-        { value: '#f5cd7c', name: __('Light Yellow') },
-        { value: '#495268', name: __('Grey Blue') },
+        { value: '#7b8aa7', name: __('Light Grey Blue') },
+        { value: '#ffd877', name: __('Light Yellow') },
+        { value: '#4f5463', name: __('Grey Blue') },
         { value: '#000000', name: __('Black') },
         { value: '#FFFFFF', name: __('White') },
     ];
