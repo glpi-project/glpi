@@ -965,7 +965,8 @@ final class DbUtils
             && empty($value)
             && (
                 (isset($_SESSION['glpishowallentities']) && $_SESSION['glpishowallentities'])
-                || Session::isRightChecksDisabled()
+                // an explicit empty entity list must still match nothing
+                || ($value !== [] && Session::isRightChecksDisabled())
             )
         ) {
             return [new QueryExpression('true')];

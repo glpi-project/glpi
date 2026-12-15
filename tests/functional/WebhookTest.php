@@ -879,8 +879,8 @@ JSON;
             'name'          => 'approver_' . $this->getUniqueString(),
             'password'      => 'testpassword',
             'password2'     => 'testpassword',
-            '_profiles_id'  => getItemByTypeName('Profile', 'Technician', true),
-            '_entities_id'  => getItemByTypeName('Entity', '_test_child_2', true),
+            '_profiles_id'  => getItemByTypeName(\Profile::class, 'Technician', true),
+            '_entities_id'  => getItemByTypeName(\Entity::class, '_test_child_2', true),
             '_is_recursive' => 1,
         ], ['password', 'password2']);
 
@@ -898,7 +898,7 @@ JSON;
         $ticket = $this->createItem(Ticket::class, [
             'name'        => 'Test ticket',
             'content'     => 'Test ticket content',
-            'entities_id' => getItemByTypeName('Entity', '_test_child_1', true),
+            'entities_id' => getItemByTypeName(\Entity::class, '_test_child_1', true),
         ]);
         $validation = $this->createItem(TicketValidation::class, [
             'tickets_id'      => $ticket->getID(),
