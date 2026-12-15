@@ -358,7 +358,7 @@ abstract class CommonItilObject_Item extends CommonDBRelation
             if ($params['visible']) {
                 $item->getFromDB($items_id);
                 $result =  "<div id='" . htmlescape("{$itemtype}_{$items_id}") . "'>";
-                $result .= htmlescape($item->getTypeName(1)) . " : " . $item->getLink(['comments' => true]);
+                $result .= sprintf('<i class="%1$s me-1" role="img" title="%2$s" aria-label="%2$s"></i>', htmlescape($item::getIcon()), htmlescape($item::getTypeName(1))) . $item->getLink(['comments' => true]);
                 $result .= Html::hidden("items_id[$itemtype][$items_id]", ['value' => $items_id]);
                 if ($params['delete']) {
                     $result .= " <i class='ti ti-circle-x pointer' data-glpi-itil-item-remove"

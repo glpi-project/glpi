@@ -12745,4 +12745,44 @@ HTML,
             $this->assertCount(1, array_keys($recipients, $user->fields['name'] . '@several.test'));
         }
     }
+
+    public function testDatatableEntriesLimitAssociatedElements(): void
+    {
+        $this->login();
+        $entities_id = $this->getTestRootEntity(true);
+
+        $computers = $this->createItems(
+            Computer::class,
+            array_map(
+                static fn($i) => ['name' => __FUNCTION__ . ' ' . $i, 'entities_id' => $entities_id],
+                range(1, 7)
+            )
+        );
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $entities_id,
+        ]);
+        foreach ($computers as $computer) {
+            $this->createItem(\Item_Ticket::class, [
+                'tickets_id' => $ticket->getID(),
+                'itemtype'   => Computer::class,
+                'items_id'   => $computer->getID(),
+            ]);
+        }
+
+        $entries = Ticket::getDatatableEntries([
+            [
+                'item_id'  => $ticket->getID(),
+                'id'       => $ticket->getID(),
+                'itemtype' => Ticket::class,
+            ],
+        ]);
+        $associated_elements = $entries[0]['associated_elements'];
+
+        $this->assertSame(5, substr_count($associated_elements, '<div class="text-truncate"'));
+        $this->assertSame(4, substr_count($associated_elements, '/front/computer.form.php'));
+        $this->assertStringContainsString('3 more, see details', $associated_elements);
+        $this->assertStringContainsString(htmlescape('&forcetab=Item_Ticket$1'), $associated_elements);
+    }
 }
