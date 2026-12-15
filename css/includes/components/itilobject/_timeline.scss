@@ -46,6 +46,25 @@
             width: auto;
             min-width: 0;
         }
+
+        // A card holding the approval form takes its whole width at once,
+        // or the toolbar of the editor widens it when TinyMCE initializes
+        &:has(.solution-approval-form) .content-part {
+            flex: 1 1 auto;
+        }
+    }
+
+    &:has(.solution-approval-form) {
+        width: 100%;
+
+        .timeline-content {
+            width: 100%;
+
+            // Capped by its max width: kept next to the avatar, as the header
+            &.t-right {
+                margin-inline-start: auto;
+            }
+        }
     }
 
     // Actions in the top end corner
@@ -262,9 +281,23 @@
                 display: contents;
             }
 
-            > .timeline-refusal-reason {
+            > .timeline-refusal-reason,
+            > .read-only-content > .timeline-approval-state {
                 grid-column: 1;
                 grid-row: 1;
+            }
+
+            // The date and the actors after the approval state badge: its font, not bold
+            > .read-only-content > .timeline-approval-state {
+                font-size: 0.75rem;
+                letter-spacing: 0.04em;
+
+                // Size of the badge in em in Tabler: kept to the one of the "Reason of rejection" badge
+                // Centered on the text, level with it (aligned on the bottom of the line otherwise)
+                .badge {
+                    font-size: inherit;
+                    vertical-align: middle;
+                }
             }
         }
 
@@ -314,7 +347,7 @@
 
     // The text starts on the line of the actions, unless a badge is already there
     // (or a plugin action button with a label, of unknown width)
-    &:not(.ITILContent) .timeline-content > .card-body:not(:has(> .timeline-refusal-reason, > .timeline-header .creator > .badge, > .timeline-header .timeline-item-action:not(.timeline-item-action-icon))) > .read-only-content > :is(.rich_text_container, .validation-content):first-child {
+    &:not(.ITILContent) .timeline-content > .card-body:not(:has(> .timeline-refusal-reason, > .read-only-content > .timeline-approval-state, > .timeline-header .creator > .badge, > .timeline-header .timeline-item-action:not(.timeline-item-action-icon))) > .read-only-content > :is(.rich_text_container, .validation-content):first-child {
         grid-row: 1;
 
         &::before {
@@ -361,15 +394,6 @@
 
     .timeline-content.card.refused {
         border-inline-start: 10px solid rgb(226, 80, 80);
-    }
-
-    // A solution waiting for an approval: its border carries the state, a label (not a low contrast badge) names it
-    .solution-waiting-label i {
-        color: rgb(190, 108, 0);
-
-        html[data-glpi-theme-dark="1"] & {
-            color: rgb(255, 172, 51);
-        }
     }
 
     &.Document_Item {
