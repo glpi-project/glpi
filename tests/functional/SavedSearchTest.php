@@ -469,4 +469,68 @@ class SavedSearchTest extends DbTestCase
         }
         $this->assertFalse((new SavedSearch())->can($own->getID(), READNOTE));
     }
+
+    /**
+     * ajax/savedsearch.php?action=create must not render another user's private
+     * saved search, and showForm() must enforce READ even when called directly.
+     */
+    public function testAjaxCreateRestrictedToReadablePrivateSearch(): void
+    {
+        $normal_id = getItemByTypeName(\User::class, 'normal', true);
+        $glpi_id   = getItemByTypeName(\User::class, 'glpi', true);
+        $input = [
+            'type'        => 1,
+            'itemtype'    => 'Ticket',
+            'is_private'  => 1,
+            'entities_id' => $this->getTestRootEntity(true),
+            'url'         => 'front/ticket.php?itemtype=Ticket',
+        ];
+        $private_other = $this->createItem(SavedSearch::class, ['name' => 'PrivateOtherAjaxProbe', 'users_id' => $glpi_id] + $input, ['url']);
+        $private_own   = $this->createItem(SavedSearch::class, ['name' => 'PrivateOwnAjaxProbe', 'users_id' => $normal_id] + $input, ['url']);
+        $name_other    = $private_other->fields['id'];
+
+        $this->login('normal', 'normal');
+        $_SESSION['glpiactiveprofile'][SavedSearch::$rightname] = 0;
+
+        // Direct showForm() call on another user's private search must be denied.
+        $denied = false;
+        try {
+            ob_start();
+            (new SavedSearch())->showForm($private_other->getID(), ['ajax' => true]);
+        } catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
+            $denied = true;
+        } finally {
+            ob_end_clean();
+        }
+        $this->assertTrue($denied, 'showForm() must deny READ on a private saved search owned by another user');
+
+        // ajax/savedsearch.php?action=create with the other user's id must not render it.
+        $_GET = $_REQUEST = [
+            'action'   => 'create',
+            'id'       => $private_other->getID(),
+            'type'     => 1,
+            'url'      => 'front/ticket.php?itemtype=Ticket',
+            'itemtype' => 'Ticket',
+        ];
+        $html = '';
+        try {
+            $level = ob_get_level();
+            ob_start();
+            include GLPI_ROOT . '/ajax/savedsearch.php';
+            $html = ob_get_clean();
+        } catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
+            while (ob_get_level() > $level) { ob_end_clean(); }
+        } finally {
+            $_GET = $_REQUEST = [];
+        }
+        $this->assertStringNotContainsString('PrivateOtherAjaxProbe', $html);
+
+        // Owner can still open their own private search form.
+        ob_start();
+        try {
+            $this->assertTrue((new SavedSearch())->showForm($private_own->getID(), ['ajax' => true]));
+        } finally {
+            ob_end_clean();
+        }
+    }
 }

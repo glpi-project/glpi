@@ -506,7 +506,7 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
     public function showForm($ID, array $options = [])
     {
         if ($ID > 0) {
-            $this->getFromDB($ID);
+            $this->check($ID, READ);
         }
         // If this form is used to edit a saved search from the search screen
         $is_ajax = $options['ajax'] ?? false;
