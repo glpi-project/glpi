@@ -7452,7 +7452,9 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 $unloaded_count = 0;
                 foreach ($linked_items as $val) {
                     if (count($associated_elements) > 5) {
-                        $unloaded_count++;
+                        if (getItemForItemtype($val['itemtype'])) {
+                            $unloaded_count++;
+                        }
                         continue;
                     }
                     if (!isset($asset_cache[$val['itemtype']][$val['items_id']])) {
