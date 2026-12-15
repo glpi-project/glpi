@@ -759,27 +759,27 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.selectTextInEditMode('First words');
             await expect(kb.bubbleMenu.getColorButton('Text color')).toHaveAccessibleName('Text color Black');
 
-            await kb.bubbleMenu.pickColor('Text color', 'Red');
-            await expect(kb.bubbleMenu.getColorButton('Text color')).toHaveAccessibleName('Text color Red');
-            await expect(kb.bubbleMenu.getColorButton('Text color')).toHaveAttribute('title', 'Text color Red');
+            await kb.bubbleMenu.pickColor('Text color', 'Grey Blue');
+            await expect(kb.bubbleMenu.getColorButton('Text color')).toHaveAccessibleName('Text color Grey Blue');
+            await expect(kb.bubbleMenu.getColorButton('Text color')).toHaveAttribute('title', 'Text color Grey Blue');
 
             await kb.selectTextInEditMode('Second words');
             await kb.bubbleMenu.getColorButton('Text color').click();
             await kb.editor.save();
 
             await page.reload();
-            await expect(kb.getArticleText('First words')).toHaveCSS('color', 'rgb(224, 62, 45)');
-            await expect(kb.getArticleText('Second words')).toHaveCSS('color', 'rgb(224, 62, 45)');
+            await expect(kb.getArticleText('First words')).toHaveCSS('color', 'rgb(79, 84, 99)');
+            await expect(kb.getArticleText('Second words')).toHaveCSS('color', 'rgb(79, 84, 99)');
         });
 
-        test('Palette offers the TinyMCE colors and checks the current one, in any stored format', async ({ page, profile, api }) => {
+        test('Palette offers the editor colors and checks the current one, in any stored format', async ({ page, profile, api }) => {
             await profile.set(Profiles.SuperAdmin);
             const kb = new KnowbaseItemPage(page);
 
             const id = await api.createItem('KnowbaseItem', {
                 name: 'Test text color palette',
                 entities_id: getWorkerEntityId(),
-                answer: '<p><span style="color: rgb(53, 152, 219);">Blue text</span></p>',
+                answer: '<p><span style="color: rgb(123, 138, 167);">Grey blue text</span></p>',
             });
 
             await kb.goto(id);
@@ -789,12 +789,12 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await expect(kb.bubbleMenu.getButton('Text color menu')).toHaveAttribute('aria-expanded', 'true');
 
             const swatches = kb.bubbleMenu.getPalette('Text color').getByRole('button');
-            await expect(swatches).toHaveCount(24);
-            await expect(swatches.first()).toHaveAccessibleName('Light Green');
-            await expect(swatches.nth(21)).toHaveAccessibleName('White');
-            await expect(swatches.nth(22)).toHaveAccessibleName('Remove color');
+            await expect(swatches).toHaveCount(7);
+            await expect(swatches.first()).toHaveAccessibleName('Light Grey Blue');
+            await expect(swatches.nth(4)).toHaveAccessibleName('White');
+            await expect(swatches.nth(5)).toHaveAccessibleName('Remove color');
             await expect(swatches.last()).toHaveAccessibleName('Custom color');
-            await expect(kb.bubbleMenu.getSelectedSwatch('Text color')).toHaveAccessibleName('Blue');
+            await expect(kb.bubbleMenu.getSelectedSwatch('Text color')).toHaveAccessibleName('Light Grey Blue');
 
             await kb.editor.cancel();
         });
@@ -839,23 +839,25 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
 
             // Escape closes the grid only, back on its button.
             await page.keyboard.press('Enter');
-            await expect(kb.bubbleMenu.getSwatch('Text color', 'Light Green')).toBeFocused();
+            await expect(kb.bubbleMenu.getSwatch('Text color', 'Light Grey Blue')).toBeFocused();
             await page.keyboard.press('Escape');
             await expect(palette).toBeHidden();
             await expect(menu_button).toBeFocused();
             await kb.bubbleMenu.assertVisible();
 
-            // 5 columns, like TinyMCE: down from "Light Green" is "Green".
+            // 5 columns: down from "Light Grey Blue" is "Remove color", then it wraps within the column.
             await page.keyboard.press('Enter');
             await page.keyboard.press('ArrowDown');
-            await expect(kb.bubbleMenu.getSwatch('Text color', 'Green')).toBeFocused();
+            await expect(kb.bubbleMenu.getSwatch('Text color', 'Remove color')).toBeFocused();
+            await page.keyboard.press('ArrowDown');
+            await expect(kb.bubbleMenu.getSwatch('Text color', 'Light Grey Blue')).toBeFocused();
             await page.keyboard.press('Enter');
             await expect(palette).toBeHidden();
             await expect(menu_button).toBeFocused();
-            await expect(kb.bubbleMenu.getColorButton('Text color')).toHaveAccessibleName('Text color Green');
+            await expect(kb.bubbleMenu.getColorButton('Text color')).toHaveAccessibleName('Text color Light Grey Blue');
 
             await kb.editor.save();
-            await expect(kb.getArticleText('Text to color')).toHaveCSS('color', 'rgb(45, 194, 107)');
+            await expect(kb.getArticleText('Text to color')).toHaveCSS('color', 'rgb(123, 138, 167)');
         });
 
         test('Color buttons are disabled inside inline code', async ({ page, profile, api }) => {
@@ -899,9 +901,9 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.selectTextInEditMode('First words');
             // Not black like the text color's default, which would hide the (black) text.
             await expect(kb.bubbleMenu.getColorButton('Background color')).toHaveAccessibleName('Background color Light Yellow');
-            await kb.bubbleMenu.pickColor('Background color', 'Light Blue');
-            await kb.bubbleMenu.pickColor('Text color', 'Red');
-            await expect(kb.bubbleMenu.getColorButton('Background color')).toHaveAccessibleName('Background color Light Blue');
+            await kb.bubbleMenu.pickColor('Background color', 'Light Grey Blue');
+            await kb.bubbleMenu.pickColor('Text color', 'White');
+            await expect(kb.bubbleMenu.getColorButton('Background color')).toHaveAccessibleName('Background color Light Grey Blue');
 
             await kb.selectTextInEditMode('Second words');
             await kb.bubbleMenu.getColorButton('Background color').click();
@@ -909,9 +911,9 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
 
             await page.reload();
             const first = kb.getArticleText('First words');
-            await expect(first).toHaveCSS('background-color', 'rgb(194, 224, 244)');
-            await expect(first).toHaveCSS('color', 'rgb(224, 62, 45)');
-            await expect(kb.getArticleText('Second words')).toHaveCSS('background-color', 'rgb(194, 224, 244)');
+            await expect(first).toHaveCSS('background-color', 'rgb(123, 138, 167)');
+            await expect(first).toHaveCSS('color', 'rgb(255, 255, 255)');
+            await expect(kb.getArticleText('Second words')).toHaveCSS('background-color', 'rgb(123, 138, 167)');
         });
 
         test('Removing the background color keeps the text color', async ({ page, profile, api }) => {
@@ -921,7 +923,7 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             const id = await api.createItem('KnowbaseItem', {
                 name: 'Test remove background color',
                 entities_id: getWorkerEntityId(),
-                answer: '<p><span style="color: rgb(224, 62, 45); background-color: rgb(251, 238, 184);">Colored text</span></p>',
+                answer: '<p><span style="color: rgb(79, 84, 99); background-color: rgb(255, 216, 119);">Colored text</span></p>',
             });
 
             await kb.goto(id);
@@ -935,8 +937,8 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
 
             await page.reload();
             const text = kb.getArticleText('Colored text');
-            await expect(text).toHaveCSS('color', 'rgb(224, 62, 45)');
-            await expect(text).not.toHaveCSS('background-color', 'rgb(251, 238, 184)');
+            await expect(text).toHaveCSS('color', 'rgb(79, 84, 99)');
+            await expect(text).not.toHaveCSS('background-color', 'rgb(255, 216, 119)');
         });
 
         test('Color grid opens on the same side as the toolbar, away from the selected text', async ({ page, profile, api }) => {
@@ -1096,7 +1098,7 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.editor.enterEditMode();
             await kb.bubbleMenu.selectAllContent();
             const dialog = await kb.bubbleMenu.openCustomColorDialog('Background color');
-            await expect(kb.bubbleMenu.getCustomColorPicker()).toHaveValue('#fbeeb8');
+            await expect(kb.bubbleMenu.getCustomColorPicker()).toHaveValue('#ffd877');
             // Enter opens the browser's chooser rather than saving the dialog.
             await expect(kb.bubbleMenu.getCustomColorPicker()).toBeFocused();
             await page.keyboard.press('Enter');

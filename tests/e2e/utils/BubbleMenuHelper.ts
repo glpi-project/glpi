@@ -119,7 +119,7 @@ export class BubbleMenuHelper {
         await expect(this.getButton(command)).toBeHidden();
     }
 
-    /** Main part of the color split button: its name includes the color it applies ("Text color Red"). */
+    /** Main part of the color split button: its name includes the color it applies ("Text color Black"). */
     getColorButton(name: ColorPaletteName): Locator {
         return this.getMenu().getByRole('button', { name: new RegExp(`^${name} (?!menu$)`) });
     }
