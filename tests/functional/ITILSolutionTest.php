@@ -790,7 +790,8 @@ HTML,
         $this->updateItem(Ticket::class, $ticket->getID(), ['status' => Ticket::CLOSED]);
         $this->assertSolutionAnswer($solution, \CommonITILValidation::WAITING, 0);
 
-        $this->login('post-only', 'postonly');
+        // The lifecycle of the requester profile does not allow to reopen a closed item
+        $this->login('tech', 'tech');
         $this->addFollowup($ticket, ['add_reopen' => '1', 'content' => 'Another problem']);
 
         $this->assertTrue($ticket->getFromDB($ticket->getID()));
@@ -806,7 +807,9 @@ HTML,
         $approval = $this->addFollowup($ticket, ['add_close' => '1']);
         $this->assertSolutionAnswer($solution, \CommonITILValidation::ACCEPTED, $approval->getID());
 
-        // The approval is not the reason of the refusal
+        // The approval is not the reason of the refusal.
+        // The lifecycle of the requester profile does not allow to reopen a closed item.
+        $this->login('tech', 'tech');
         $this->addFollowup($ticket, ['add_reopen' => '1', 'content' => 'Another problem']);
 
         $this->assertTrue($ticket->getFromDB($ticket->getID()));

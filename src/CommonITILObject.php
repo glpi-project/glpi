@@ -2129,24 +2129,21 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 }
             }
 
+            // Followup or task triggering this update (an object, so never from a form)
+            $trigger = $input['_trigger'] ?? null;
+
             $input = $_filtered_input;
 
             // Only ID return false
-            if (count($ret) == 1) {
+            if (count($input) == 1) {
                 return false;
             }
 
-            // Followup or task triggering this update (an object, so never from a form).
-            // Not a private one: the notifications of this update would attach its documents
+            // Not a private trigger: the notifications of this update would attach its documents
             // for recipients who cannot see it.
-            if (
-                ($input['_trigger'] ?? null) instanceof CommonDBTM
-                && empty($input['_trigger']->fields['is_private'])
-            ) {
-                $ret['_trigger'] = $input['_trigger'];
+            if ($trigger instanceof CommonDBTM && empty($trigger->fields['is_private'])) {
+                $input['_trigger'] = $trigger;
             }
-
-            $input = $ret;
         }
 
         [SLM::TTO => $input['_olas_id_tto'], SLM::TTR => $input['_olas_id_ttr']] = OLA::splitIdsByType($input['_olas_id'] ?? []);
