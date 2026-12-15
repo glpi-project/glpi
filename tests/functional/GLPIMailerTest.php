@@ -143,6 +143,7 @@ class GLPIMailerTest extends DbTestCase
         yield 'SMTP' => [MAIL_SMTP, 'sender@example.org'];
         yield 'SMTP+SSL' => [MAIL_SMTPSSL, 'sender@example.org'];
         yield 'SMTP+TLS' => [MAIL_SMTPTLS, 'sender@example.org'];
+        yield 'SMTP+OAUTH' => [MAIL_SMTPOAUTH, 'sender@example.org'];
     }
 
     #[DataProvider('senderProvider')]
