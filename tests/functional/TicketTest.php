@@ -3202,6 +3202,63 @@ class TicketTest extends DbTestCase
         $this->assertSame('2', $crawler->filter('select[name="priority"] option[selected]')->attr('value'));
     }
 
+    public function testNewTicketFormDisplaysApprovalRequestField(): void
+    {
+        $this->login();
+
+        ob_start();
+        (new Ticket())->showForm(0, ['type' => Ticket::DEMAND_TYPE]);
+        $crawler = new Crawler(ob_get_clean());
+
+        $this->assertCount(1, $crawler->filter('#itil-data input[name="_add_validation"]'));
+        $this->assertCount(1, $crawler->filter('#itil-data select[name="_validation_targets[0][validatortype]"]'));
+    }
+
+    public function testNewTicketWithMandatoryApprovalRequestFromForm(): void
+    {
+        $this->login();
+
+        $template = $this->createItem(TicketTemplate::class, ['name' => __FUNCTION__]);
+        $this->createItem(TicketTemplateMandatoryField::class, [
+            'tickettemplates_id' => $template->getID(),
+            'num'                => -2, // _add_validation
+        ]);
+
+        // Values as posted by the new ticket form
+        $input = [
+            'name'                            => __FUNCTION__,
+            'content'                         => __FUNCTION__,
+            'type'                            => (string) Ticket::DEMAND_TYPE,
+            'entities_id'                     => (string) getItemByTypeName(Entity::class, '_test_root_entity', true),
+            '_add_validation'                 => '0',
+            '_validationsteps_id'             => (string) \ValidationStep::getDefault()->getID(),
+            Ticket::getTemplateFormFieldName() => (string) $template->getID(),
+        ];
+
+        // No approver selected
+        $this->assertFalse((new Ticket())->add($input + [
+            '_validation_targets' => [['validatortype' => '0']],
+        ]));
+        $this->hasSessionMessages(ERROR, ['Mandatory fields are not filled. Please correct: Approval request']);
+
+        // An approver is selected
+        $users_id = getItemByTypeName(User::class, 'tech', true);
+        $ticket = new Ticket();
+        $tickets_id = $ticket->add($input + [
+            '_validation_targets' => [[
+                'validatortype'   => 'user',
+                'itemtype_target' => User::class,
+                'items_id_target' => (string) $users_id,
+            ]],
+        ]);
+        $this->assertGreaterThan(0, $tickets_id);
+        $this->assertTrue((new TicketValidation())->getFromDBByCrit([
+            'tickets_id'      => $tickets_id,
+            'itemtype_target' => User::class,
+            'items_id_target' => $users_id,
+        ]));
+    }
+
     public function testComputePriorityWithPermissions()
     {
         $this->login();

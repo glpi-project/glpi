@@ -472,6 +472,11 @@ class ChangeTest extends DbTestCase
 
         // Assert: make sure some html was generated
         $this->assertNotEmpty($html);
+
+        // Assert: the approval request field is displayed
+        $crawler = new Crawler($html);
+        $this->assertCount(1, $crawler->filter('#itil-data input[name="_add_validation"]'));
+        $this->assertCount(1, $crawler->filter('#itil-data select[name="_validation_targets[0][validatortype]"]'));
     }
 
     public function testShowFormFromItemUsesItemEntity(): void
