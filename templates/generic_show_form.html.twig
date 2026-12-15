@@ -65,6 +65,10 @@
                   {% block form_fields %}
                       {% for field in field_order %}
                           {% set specific_field_options = field_options|merge(additional_field_options[field]|default({})) %}
+                          {% if field in ['name', 'firstname', 'template_name'] %}
+                              {# the value must fit into its varchar(255) column #}
+                              {% set specific_field_options = {'maxlength': 255}|merge(specific_field_options) %}
+                          {% endif %}
 
                           {% if field is same as 'name' %}
                               {{ fields.autoNameField('name', item, (item_type == 'Contact' ? __('Surname') : __('Name')), withtemplate, specific_field_options) }}
