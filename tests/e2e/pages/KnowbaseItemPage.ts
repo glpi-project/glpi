@@ -54,6 +54,19 @@ export class KnowbaseItemPage extends GlpiPage
     public readonly side_panel: Locator;
     public readonly side_panel_close_button: Locator;
     public readonly add_comment_button: Locator;
+    public readonly article: Locator;
+    public readonly diagrams: Locator;
+    public readonly diagram_tab: Locator;
+    public readonly diagram_source_tab: Locator;
+    public readonly diagram_panel: Locator;
+    public readonly diagram_source_panel: Locator;
+    public readonly notices: Locator;
+    public readonly info_notice: Locator;
+    public readonly info_notice_paragraphs: Locator;
+    public readonly info_notice_code: Locator;
+    public readonly info_notice_diagram: Locator;
+    public readonly info_notice_diagram_tab: Locator;
+    public readonly info_notice_diagram_source_tab: Locator;
 
     public constructor(page: Page)
     {
@@ -62,6 +75,19 @@ export class KnowbaseItemPage extends GlpiPage
         this.side_panel = page.getByTestId('side-panel');
         this.side_panel_close_button = this.side_panel.getByTestId('side-panel-close');
         this.add_comment_button = this.getButton('Add comment');
+        this.article = page.getByRole('article');
+        this.diagrams = page.getByRole('figure', { name: 'Diagram' });
+        this.diagram_tab = page.getByRole('tab', { name: 'Diagram' });
+        this.diagram_source_tab = page.getByRole('tab', { name: 'Source' });
+        this.diagram_panel = page.getByRole('tabpanel', { name: 'Diagram' });
+        this.diagram_source_panel = page.getByRole('tabpanel', { name: 'Source' });
+        this.notices = page.getByRole('note');
+        this.info_notice = page.getByRole('note', { name: 'Info notice' });
+        this.info_notice_paragraphs = this.info_notice.getByRole('paragraph');
+        this.info_notice_code = this.info_notice.getByRole('code');
+        this.info_notice_diagram = this.info_notice.getByRole('figure', { name: 'Diagram' });
+        this.info_notice_diagram_tab = this.info_notice.getByRole('tab', { name: 'Diagram' });
+        this.info_notice_diagram_source_tab = this.info_notice.getByRole('tab', { name: 'Source' });
     }
 
     public get editor(): TipTapEditorHelper
@@ -530,31 +556,7 @@ export class KnowbaseItemPage extends GlpiPage
     public async selectTextInReadMode(text: string): Promise<void>
     {
         await this.waitForArticleReady();
-        await this.page.evaluate((needle) => {
-            const container = document.querySelector('[data-glpi-kb-content]');
-            if (!container) {
-                return;
-            }
-            const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-            let node = walker.nextNode();
-            while (node) {
-                const idx = (node.nodeValue ?? '').indexOf(needle);
-                if (idx !== -1) {
-                    const range = document.createRange();
-                    range.setStart(node, idx);
-                    range.setEnd(node, idx + needle.length);
-                    const selection = window.getSelection();
-                    if (!selection) {
-                        return;
-                    }
-                    selection.removeAllRanges();
-                    selection.addRange(range);
-                    document.dispatchEvent(new Event('selectionchange'));
-                    return;
-                }
-                node = walker.nextNode();
-            }
-        }, text);
+        await this.selectTextIn('[data-glpi-kb-content]', text);
     }
 
     /**
@@ -586,6 +588,116 @@ export class KnowbaseItemPage extends GlpiPage
             tiptap.view.focus();
             tiptap.commands.setTextSelection({ from, to: from + needle.length });
         }, text);
+    }
+
+    public async doShowDiagram(): Promise<void>
+    {
+        await this.diagram_tab.click();
+    }
+
+    public async doShowDiagramSource(): Promise<void>
+    {
+        await this.diagram_source_tab.click();
+    }
+
+    /**
+     * Show the diagram source and wait for the caret, which the editor moves
+     * into it on the next frame only.
+     */
+    public async doPlaceCaretInDiagramSource(): Promise<void>
+    {
+        await this.diagram_source_tab.click();
+        await expect(this.editor.getEditor()).toBeFocused();
+    }
+
+    /**
+     * Remove `text` with the keyboard, which leaves the caret in the block it was in.
+     */
+    public async doEraseTextInEditMode(text: string): Promise<void>
+    {
+        await this.doPlaceCaretInEditMode(text, 'end');
+        for (let i = 0; i < text.length; i++) {
+            await this.editor.pressKey('Backspace');
+        }
+    }
+
+    /**
+     * Put the caret at the start or the end of `text` inside the editor.
+     */
+    public async doPlaceCaretInEditMode(text: string, at: 'start' | 'end'): Promise<void>
+    {
+        await this.editor.contentContainer.getByRole('textbox').focus();
+        await this.selectTextIn('.ProseMirror[contenteditable="true"]', text, at);
+    }
+
+    /**
+     * Select from the start of `from` to the end of `to`, then copy with the keyboard.
+     * Requires the clipboard permissions on the browser context.
+     */
+    public async doCopyInReadMode(from: Locator, to: Locator): Promise<{ html: string, text: string }>
+    {
+        await this.waitForArticleReady();
+        await this.page.evaluate(() => navigator.clipboard.writeText(''));
+        const end = await to.elementHandle();
+        await from.evaluate((start, end_element) => {
+            const range = document.createRange();
+            range.setStart(start, 0);
+            range.setEnd(end_element!, end_element!.childNodes.length);
+            document.getSelection()?.removeAllRanges();
+            document.getSelection()?.addRange(range);
+        }, end);
+        await this.page.keyboard.press('ControlOrMeta+c');
+
+        return this.page.evaluate(async () => {
+            const [item] = await navigator.clipboard.read();
+            const read = async (type: string) => (item.types.includes(type) ? (await item.getType(type)).text() : '');
+            return { html: await read('text/html'), text: await read('text/plain') };
+        });
+    }
+
+    public async doPasteInEditMode(): Promise<void>
+    {
+        await this.editor.getEditor().focus();
+        await this.page.keyboard.press('ControlOrMeta+v');
+    }
+
+    /**
+     * Scripted Range shared by the read-mode and edit-mode selection helpers.
+     */
+    private async selectTextIn(
+        container_selector: string,
+        text: string,
+        collapse_to: 'start' | 'end' | null = null,
+    ): Promise<void>
+    {
+        await this.page.evaluate(({ selector, needle, collapse }) => {
+            const container = document.querySelector(selector);
+            if (!container) {
+                return;
+            }
+            const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+            let node = walker.nextNode();
+            while (node) {
+                const idx = (node.nodeValue ?? '').indexOf(needle);
+                if (idx !== -1) {
+                    const range = document.createRange();
+                    range.setStart(node, idx);
+                    range.setEnd(node, idx + needle.length);
+                    if (collapse !== null) {
+                        range.collapse(collapse === 'start');
+                    }
+                    const selection = window.getSelection();
+                    if (!selection) {
+                        return;
+                    }
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                    document.dispatchEvent(new Event('selectionchange'));
+                    return;
+                }
+                node = walker.nextNode();
+            }
+        }, { selector: container_selector, needle: text, collapse: collapse_to });
     }
 
     /**

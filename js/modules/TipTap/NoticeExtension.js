@@ -93,8 +93,10 @@ function sliceHasForbiddenBlock(fragment, open_start, open_end, is_forbidden) {
  */
 export const Notice = Node.create({
     name: 'notice',
+    // Ahead of the code and diagram blocks, for the Backspace and Delete shortcuts below.
+    priority: 102,
     group: 'block',
-    content: '(paragraph|heading|bulletList|orderedList|codeBlock|image)+',
+    content: '(paragraph|heading|bulletList|orderedList|codeBlock|mermaidBlock|image)+',
     defining: true,
 
     addAttributes() {
@@ -221,7 +223,22 @@ export const Notice = Node.create({
     },
 
     addKeyboardShortcuts() {
+        // The code and diagram blocks clear their empty block, which lifts it out of the notice.
+        const emptyCodeToParagraph = () => {
+            const { $from, empty } = this.editor.state.selection;
+            if (!empty || !$from.parent.type.spec.code || $from.parent.content.size !== 0) {
+                return false;
+            }
+            for (let depth = $from.depth - 1; depth > 0; depth--) {
+                if ($from.node(depth).type.name === this.name) {
+                    return this.editor.commands.setNode('paragraph');
+                }
+            }
+            return false;
+        };
+
         return {
+            Delete: emptyCodeToParagraph,
             // On an empty line in the middle of a notice, add a line instead of splitting the notice.
             Enter: () => {
                 const { $from, empty } = this.editor.state.selection;
@@ -236,7 +253,7 @@ export const Notice = Node.create({
                 return this.editor.commands.splitBlock();
             },
             // Remove an empty notice, instead of joining it with the block above.
-            Backspace: () => this.editor.commands.command(({ state, tr, dispatch }) => {
+            Backspace: () => emptyCodeToParagraph() || this.editor.commands.command(({ state, tr, dispatch }) => {
                 const { $from, empty } = state.selection;
                 if (!empty || $from.depth < 2) {
                     return false;
