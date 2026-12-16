@@ -35,6 +35,7 @@
 
 namespace tests\units\Glpi\Api\HL\Controller;
 
+use AutoUpdateSystem;
 use Glpi\Api\HL\Controller\CustomAssetController;
 use Glpi\Asset\AssetDefinitionManager;
 use Glpi\Http\Request;
@@ -307,5 +308,116 @@ EOT;
         $this->assertFileExists($kept_path);
 
         unlink($kept_path);
+    }
+
+    public function testIsDynamic(): void
+    {
+        $dynamic_id = $this->createItem('Glpi\\CustomAsset\\Test01Asset', [
+            'name' => __FUNCTION__ . '_dynamic',
+            'entities_id' => $this->getTestRootEntity(true),
+            'is_dynamic' => 1,
+        ])->getID();
+        $static_id = $this->createItem('Glpi\\CustomAsset\\Test01Asset', [
+            'name' => __FUNCTION__ . '_static',
+            'entities_id' => $this->getTestRootEntity(true),
+            'is_dynamic' => 0,
+        ])->getID();
+
+        $this->login();
+
+        $this->api->call(new Request('GET', '/Assets/Custom/Test01/' . $dynamic_id), function ($call) {
+            $call->response->isOK()->jsonContent(function ($content) {
+                $this->assertTrue($content['is_dynamic']);
+            });
+        });
+        $this->api->call(new Request('GET', '/Assets/Custom/Test01/' . $static_id), function ($call) {
+            $call->response->isOK()->jsonContent(function ($content) {
+                $this->assertFalse($content['is_dynamic']);
+            });
+        });
+
+        $request = new Request('GET', '/Assets/Custom/Test01');
+        $request->setParameter('filter', 'name=like=' . __FUNCTION__ . '_*;is_dynamic==1');
+        $this->api->call($request, function ($call) use ($dynamic_id) {
+            $call->response->isOK()->jsonContent(function ($content) use ($dynamic_id) {
+                $this->assertSame([$dynamic_id], array_column($content, 'id'));
+            });
+        });
+
+        $this->graphql->call('query { CustomAsset_Test01(filter: "name=like=' . __FUNCTION__ . '_*") { id is_dynamic } }', function ($call) use ($dynamic_id, $static_id) {
+            $call->response->isOK()->data('CustomAsset_Test01', function ($assets) use ($dynamic_id, $static_id) {
+                $is_dynamic_by_id = array_column($assets, 'is_dynamic', 'id');
+                $this->assertTrue($is_dynamic_by_id[$dynamic_id]);
+                $this->assertFalse($is_dynamic_by_id[$static_id]);
+            });
+        });
+
+        $patch = new Request('PATCH', '/Assets/Custom/Test01/' . $static_id);
+        $patch->setParameter('is_dynamic', true);
+        $this->api->call($patch, function ($call) {
+            $call->response->isOK();
+        });
+        $this->api->call(new Request('GET', '/Assets/Custom/Test01/' . $static_id), function ($call) {
+            $call->response->isOK()->jsonContent(function ($content) {
+                $this->assertTrue($content['is_dynamic']);
+            });
+        });
+    }
+
+    public function testAutoUpdateSystem(): void
+    {
+        $autoupdatesystem_id = $this->createItem(AutoUpdateSystem::class, ['name' => __FUNCTION__])->getID();
+        $asset_id = $this->createItem('Glpi\\CustomAsset\\Test01Asset', [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+            'autoupdatesystems_id' => $autoupdatesystem_id,
+        ])->getID();
+
+        $this->login();
+
+        $this->api->call(new Request('GET', '/Assets/Custom/Test01/' . $asset_id), function ($call) use ($autoupdatesystem_id) {
+            $call->response->isOK()->jsonContent(function ($content) use ($autoupdatesystem_id) {
+                $this->assertSame($autoupdatesystem_id, $content['autoupdatesystem']['id']);
+                $this->assertSame('testAutoUpdateSystem', $content['autoupdatesystem']['name']);
+            });
+        });
+
+        $request = new Request('GET', '/Assets/Custom/Test01');
+        $request->setParameter('filter', 'autoupdatesystem.name==' . __FUNCTION__);
+        $this->api->call($request, function ($call) use ($asset_id) {
+            $call->response->isOK()->jsonContent(function ($content) use ($asset_id) {
+                $this->assertSame([$asset_id], array_column($content, 'id'));
+            });
+        });
+
+        $this->graphql->call('query { CustomAsset_Test01(id: ' . $asset_id . ') { autoupdatesystem { id name } } }', function ($call) use ($autoupdatesystem_id) {
+            $call->response->isOK()->data('CustomAsset_Test01', function ($assets) use ($autoupdatesystem_id) {
+                $this->assertSame($autoupdatesystem_id, $assets[0]['autoupdatesystem']['id']);
+                $this->assertSame('testAutoUpdateSystem', $assets[0]['autoupdatesystem']['name']);
+            });
+        });
+    }
+
+    public function testLastInventoryUpdate(): void
+    {
+        $asset_id = $this->createItem('Glpi\\CustomAsset\\Test01Asset', [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+            'last_inventory_update' => '2026-12-14 08:30:00',
+        ])->getID();
+
+        $this->login();
+
+        $this->api->call(new Request('GET', '/Assets/Custom/Test01/' . $asset_id), function ($call) {
+            $call->response->isOK()->jsonContent(function ($content) {
+                $this->assertStringStartsWith('2026-12-14T08:30:00', $content['last_inventory_update']);
+            });
+        });
+
+        $this->graphql->call('query { CustomAsset_Test01(id: ' . $asset_id . ') { last_inventory_update } }', function ($call) {
+            $call->response->isOK()->data('CustomAsset_Test01', function ($assets) {
+                $this->assertStringStartsWith('2026-12-14T08:30:00', $assets[0]['last_inventory_update']);
+            });
+        });
     }
 }
