@@ -105,7 +105,7 @@ class KnowbaseItemTest extends DbTestCase
             'is_recursive'     => 0,
         ]);
 
-        $controller = new PermissionDropdownController();
+        $controller = new PermissionDropdownController($this->getDbConnection());
         foreach ([0, $child->getID()] as $active_entity) {
             $this->setEntity($active_entity, true);
             $html = $controller($request)->getContent();

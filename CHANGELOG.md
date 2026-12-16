@@ -28,6 +28,7 @@ The present file will list all changes made to the project; according to the
 
 #### Changes
 - `NotificationEvent::raiseEvent()` has a new optional `$notifications_id` parameter to send only one notification of the event.
+- `DBmysqlIterator::fetchFields()` objects only provide the `name` and `table` properties, and `table` is always empty.
 
 #### Deprecated
 - `toogle()` JavaScript function.
