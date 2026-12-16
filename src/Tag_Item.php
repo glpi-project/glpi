@@ -44,6 +44,9 @@ class Tag_Item extends CommonDBRelation
     public static ?string $items_id_2 = 'items_id';
     public static bool $take_entity_2 = false;
 
+    /** Set only by addTagForTransfer(). */
+    private bool $transfer_mode = false;
+
     public static function canUpdate(): bool
     {
         return false;
@@ -59,11 +62,27 @@ class Tag_Item extends CommonDBRelation
      */
     public static function addTag(CommonDBTM $asset, int $tag_id): bool
     {
-        if (!$asset->isTaggable() || $asset->isNewItem() || self::hasTag($asset, $tag_id)) {
-            return false;
-        }
-
         return (bool) (new self())->add([
+            'tags_id'  => $tag_id,
+            'itemtype' => $asset::class,
+            'items_id' => $asset->getID(),
+        ]);
+    }
+
+    /**
+     * Attach a tag to a transferred item.
+     *
+     * @param CommonDBTM $asset The transferred item.
+     * @param int $tag_id The ID of the tag to attach.
+     *
+     * @return bool True if the tag was successfully attached, false otherwise.
+     */
+    public static function addTagForTransfer(CommonDBTM $asset, int $tag_id): bool
+    {
+        $tag_item = new self();
+        $tag_item->transfer_mode = true;
+
+        return (bool) $tag_item->add([
             'tags_id'  => $tag_id,
             'itemtype' => $asset::class,
             'items_id' => $asset->getID(),
@@ -78,7 +97,7 @@ class Tag_Item extends CommonDBRelation
     {
         $input = parent::prepareInputForAdd($input);
 
-        if (!is_array($input) || !self::checkTagCanBeAttached($input)) {
+        if (!is_array($input) || !$this->checkTagCanBeAttached($input)) {
             return false;
         }
 
@@ -99,20 +118,25 @@ class Tag_Item extends CommonDBRelation
      *
      * @param array<string, mixed> $input
      */
-    private static function checkTagCanBeAttached(array $input): bool
+    private function checkTagCanBeAttached(array $input): bool
     {
         $item = self::getItemFromArray('itemtype', 'items_id', $input);
-        if (!$item instanceof CommonDBTM) {
+        $tag_id = (int) ($input['tags_id'] ?? 0);
+        if (
+            !$item instanceof CommonDBTM
+            || !$item->isTaggable()
+            || self::hasTag($item, $tag_id)
+        ) {
             return false;
         }
 
         $entities_id = Tag::getTagsEntityID($item);
-        $available_tags = isset($input['_transfer']) && $entities_id !== null
+        $available_tags = $this->transfer_mode && $entities_id !== null
             // A transfer keeps inactive tags and ignores the active entities
             ? Tag_Itemtype::getTagIdsByItemtype($item::class, $entities_id)
             : $item->getTagsAvailable();
 
-        return in_array((int) ($input['tags_id'] ?? 0), $available_tags, true);
+        return in_array($tag_id, $available_tags, true);
     }
 
     /**

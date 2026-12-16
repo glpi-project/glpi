@@ -119,7 +119,7 @@ class Tag_Itemtype extends CommonDBChild
     }
 
     /**
-     * Criteria of the tags that can be proposed: active and visible from the active entities.
+     * Criteria of the active tags visible from the active entities.
      *
      * @return array<mixed>
      */

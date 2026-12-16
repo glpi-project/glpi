@@ -1241,7 +1241,7 @@ final class Transfer extends CommonDBTM
         $item->update($input);
         $this->addToAlreadyTransfer($itemtype, $ID, $newID);
 
-        // Do it after item transfer, so the tags are checked against the destination entity
+        // Do it after item transfer for entity checks
         $this->transferTags($item, $ID, $newID);
 
         // Do it after item transfer for entity checks
@@ -1368,14 +1368,9 @@ final class Transfer extends CommonDBTM
                 continue;
             }
 
-            if ($new_tag_id > 0 && !Tag_Item::hasTag($item, $new_tag_id)) {
-                // Fails if the destination tag does not allow the itemtype: the tag is then not transferred
-                (new Tag_Item())->add([
-                    'tags_id'   => $new_tag_id,
-                    'itemtype'  => $item::class,
-                    'items_id'  => $item->getID(),
-                    '_transfer' => true,
-                ]);
+            if ($new_tag_id > 0) {
+                // Fails if already attached or not allowed for the itemtype
+                Tag_Item::addTagForTransfer($item, $new_tag_id);
             }
 
             if (!$is_copy) {
@@ -1386,7 +1381,7 @@ final class Transfer extends CommonDBTM
     }
 
     /**
-     * Keep the tag if visible from the destination entity, else use or create the tag with the same name there.
+     * Get the tag to use in the destination entity.
      *
      * @param int $tag_id Tag ID
      *
@@ -3267,7 +3262,7 @@ final class Transfer extends CommonDBTM
                         $input['entities_id'] = $this->to;
 
                         $job->update($input);
-                        // Do it after ticket transfer, so the tags are checked against the destination entity
+                        // Do it after ticket transfer for entity checks
                         $this->transferTags($job, $data['id'], $data['id']);
 
                         $input = [];

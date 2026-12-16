@@ -306,7 +306,7 @@ class Tag extends CommonDropdown
      */
     private function showConflictNameErrorMessage(array $input): void
     {
-        // Tag names are unique per entity, so the conflicting tag is in the given entity
+        // Names are unique per entity
         $entities_id = (int) $input['entities_id'];
         $message = __('A tag with this name already exists! Change its name.');
 

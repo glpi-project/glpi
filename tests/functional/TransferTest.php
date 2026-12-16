@@ -776,8 +776,7 @@ class TransferTest extends DbTestCase
     }
 
     /**
-     * Check that the item has been copied in the destination entity with a copy of its tag,
-     * and that the original item keeps its tag.
+     * Check that the item and its tag have been copied, and that the original keeps its tag.
      */
     private function assertTagCopied(\CommonDBTM $item, Tag $tag, int $destination_entity): void
     {
@@ -853,12 +852,12 @@ class TransferTest extends DbTestCase
             Tag_Item::getTagIdsForItem($computer)
         );
 
-        // The original tags are left untouched and keep their other associations
+        // The original tags are unchanged
         $this->assertTrue($root_tag->getFromDB($root_tag->getID()));
         $this->assertSame($source_entity, $root_tag->fields['entities_id']);
         $this->assertSame([$root_tag->getID()], Tag_Item::getTagIdsForItem($other_computer));
 
-        // A second transfer reuses the copied tag instead of creating a new one
+        // A second transfer reuses the copied tag
         $transfer = new \Transfer();
         $transfer->moveItems([Computer::class => [$other_computer->getID()]], $destination_entity, ['keep_tag' => 1]);
         $this->assertSame([$copied_tag->getID()], Tag_Item::getTagIdsForItem($other_computer));
@@ -938,7 +937,7 @@ class TransferTest extends DbTestCase
         $source_entity = getItemByTypeName('Entity', '_test_root_entity', true);
         $destination_entity = getItemByTypeName('Entity', '_test_child_2', true);
 
-        // Tags not visible from the destination entity, replaced by the tag with the same name there
+        // Not visible from the destination entity: replaced by the tag with the same name
         $source_tags = [];
         foreach (['Active same name tag', 'Inactive same name tag', 'Printer same name tag'] as $name) {
             $source_tags[] = $this->createTag([
@@ -978,7 +977,7 @@ class TransferTest extends DbTestCase
             [$active_destination_tag->getID(), $inactive_destination_tag->getID()],
             Tag_Item::getTagIdsForItem($computer)
         );
-        // The itemtype restrictions of the destination tag are left untouched
+        // The destination tag itemtypes are unchanged
         $this->assertSame([Printer::class], $printer_destination_tag->getItemtypes(false));
     }
 

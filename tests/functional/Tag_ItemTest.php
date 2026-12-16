@@ -268,7 +268,7 @@ class Tag_ItemTest extends DbTestCase
             [$computer_tag->getID(), $all_assets_tag->getID()],
             Tag_Itemtype::getTagIdsByItemtype(Computer::class, criteria: ['is_active' => 1])
         );
-        // Without criteria, the inactive tags are included
+        // Without criteria, inactive tags included
         $this->assertEqualsCanonicalizing(
             [$computer_tag->getID(), $all_assets_tag->getID(), $inactive_computer_tag->getID()],
             Tag_Itemtype::getTagIdsByItemtype(Computer::class)
@@ -561,8 +561,9 @@ class Tag_ItemTest extends DbTestCase
         // Item that is not taggable
         $this->assertFalse($tag_item->add(['itemtype' => \RuleTicket::class, 'items_id' => $rule->getID()] + $input));
 
-        // Item that does not exist
+        // Item that does not exist, or not saved yet
         $this->assertFalse($tag_item->add(['items_id' => 999999] + $input));
+        $this->assertFalse(Tag_Item::addTag(new Computer(), $recursive_tag->getID()));
 
         // Tag restricted to another itemtype
         $this->assertFalse($tag_item->add(['tags_id' => $printer_tag->getID()] + $input));
@@ -574,6 +575,11 @@ class Tag_ItemTest extends DbTestCase
         // Valid link
         $this->assertGreaterThan(0, $tag_item->add($input));
         $this->assertTrue(Tag_Item::hasTag($computer, $recursive_tag->getID()));
+
+        // Same link twice
+        $this->assertFalse((new Tag_Item())->add($input));
+        $this->assertFalse(Tag_Item::addTag($computer, $recursive_tag->getID()));
+        $this->assertCount(1, Tag_Item::getTagIdsForItem($computer));
 
         // A link cannot be updated, only created or deleted
         $this->assertFalse(Tag_Item::canUpdate());
@@ -698,7 +704,7 @@ class Tag_ItemTest extends DbTestCase
         $this->assertSame([$local_tag->getID()], Tag_Item::getTagIdsForItem($computer));
     }
 
-    public function testTransferFlagDoesNotWidenTagsOfItemWithoutEntity(): void
+    public function testTransferModeDoesNotWidenTagsOfItemWithoutEntity(): void
     {
         $this->login();
 
@@ -721,14 +727,45 @@ class Tag_ItemTest extends DbTestCase
         $this->assertFalse($item->isEntityAssign());
 
         foreach ([$other_entity_tag, $inactive_tag] as $tag) {
-            $this->assertFalse((new Tag_Item())->add([
-                'tags_id'   => $tag->getID(),
-                'itemtype'  => $item::class,
-                'items_id'  => $item->getID(),
-                '_transfer' => true,
-            ]));
+            $this->assertFalse(Tag_Item::addTagForTransfer($item, $tag->getID()));
         }
         $this->assertSame([], Tag_Item::getTagIdsForItem($item));
+    }
+
+    public function testTransferExemptionCannotBeForcedFromInput(): void
+    {
+        $this->login();
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer for transfer exemption',
+            'entities_id' => getItemByTypeName('Entity', '_test_child_2', true),
+        ]);
+        $inactive_tag = $this->createTag([
+            'name'         => 'Inactive tag for transfer exemption',
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 1,
+            'is_active'    => 0,
+        ]);
+        $sibling_tag = $this->createTag([
+            'name'        => 'Sibling entity tag for transfer exemption',
+            'entities_id' => getItemByTypeName('Entity', '_test_child_1', true),
+        ]);
+
+        // A "_transfer" input key does not bypass the checks
+        $this->assertFalse((new Tag_Item())->add([
+            'tags_id'   => $inactive_tag->getID(),
+            'itemtype'  => Computer::class,
+            'items_id'  => $computer->getID(),
+            '_transfer' => true,
+        ]));
+        $this->assertFalse(Tag_Item::hasTag($computer, $inactive_tag->getID()));
+
+        // Not visible from the item's entity
+        $this->assertFalse(Tag_Item::addTagForTransfer($computer, $sibling_tag->getID()));
+
+        // A transfer keeps inactive tags
+        $this->assertTrue(Tag_Item::addTagForTransfer($computer, $inactive_tag->getID()));
+        $this->assertTrue(Tag_Item::hasTag($computer, $inactive_tag->getID()));
     }
 
     public function testTagFieldIsPresentOnTaggableItemsForm(): void
