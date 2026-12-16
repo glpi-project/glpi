@@ -79,8 +79,11 @@ class Item_Kanban extends CommonDBRelation
 
         $item = self::getKanbanItemForItemtype($itemtype);
         $item->getFromDB($items_id);
-        $force_global = false;
         $force_global = $item->forceGlobalState();
+        if ($force_global && !$item->canModifyGlobalState()) {
+            // The state is shared with all users, only allowed users can modify it
+            return false;
+        }
 
         $oldstate = self::loadStateForItem($itemtype, $items_id);
         $users_id = $force_global ? 0 : Session::getLoginUserID();
@@ -200,6 +203,10 @@ class Item_Kanban extends CommonDBRelation
             $item = self::getKanbanItemForItemtype($itemtype);
             $item->getFromDB($items_id);
             $force_global = $item->forceGlobalState();
+            if ($force_global && !$item->canModifyGlobalState()) {
+                // The state is shared with all users, only allowed users can modify it
+                return false;
+            }
 
             return (bool) $DB->delete('glpi_items_kanbans', [
                 'users_id' => $force_global ? 0 : Session::getLoginUserID(),

@@ -115,6 +115,26 @@ if ($item !== null) {
     }
 }
 
+// Rights checks for the Kanban state (columns layout)
+$column_actions = ['show_column', 'hide_column', 'collapse_column', 'expand_column', 'move_column'];
+if (in_array($action, ['load_column_state', 'save_column_state', 'clear_column_state', ...$column_actions], true)) {
+    // Use the same parameters as the action itself
+    $kanban = in_array($action, $column_actions, true) ? ($_POST['kanban'] ?? null) : $_REQUEST;
+    $kanban_itemtype = $kanban['itemtype'] ?? null;
+    if (!is_string($kanban_itemtype) || !is_a($kanban_itemtype, KanbanInterface::class, true)) {
+        throw new BadRequestHttpException("Invalid itemtype parameter");
+    }
+    $kanban_item = Item_Kanban::getKanbanItemForItemtype($kanban_itemtype);
+    $kanban_id = (int) ($kanban['items_id'] ?? 0);
+    if (
+        !($kanban_id > 0 ? $kanban_item->can($kanban_id, READ) : $kanban_item::canView())
+        // A shared state can only be modified by allowed users
+        || ($action !== 'load_column_state' && $kanban_item->forceGlobalState() && !$kanban_item->canModifyGlobalState())
+    ) {
+        throw new AccessDeniedHttpException();
+    }
+}
+
 // Helper to check required parameters
 $checkParams = static function ($required) {
     foreach ($required as $param) {
