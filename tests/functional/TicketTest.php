@@ -3214,6 +3214,47 @@ class TicketTest extends DbTestCase
         $this->assertCount(1, $crawler->filter('#itil-data select[name="_validation_targets[0][validatortype]"]'));
     }
 
+    public function testNewTicketFormKeepsSelectedApprovalStep(): void
+    {
+        $this->login();
+
+        $step = $this->createItem(\ValidationStep::class, [
+            'name'                                => __FUNCTION__,
+            'minimal_required_validation_percent' => 100,
+        ]);
+        $submitted = [
+            '_validation_targets' => [[
+                'validatortype'   => 'User',
+                'itemtype_target' => User::class,
+                'items_id_target' => (string) getItemByTypeName(User::class, 'tech', true),
+            ]],
+            '_validationsteps_id' => (string) $step->getID(),
+        ];
+        $selected_step = '#itil-data select[name="_validationsteps_id"] option[selected]';
+
+        // Form reloaded (e.g. on type or category change)
+        ob_start();
+        (new Ticket())->showForm(0, $submitted);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame((string) $step->getID(), $crawler->filter($selected_step)->attr('value'));
+
+        // Form displayed again after a failed creation
+        $_SESSION['saveInput'][Ticket::class] = $submitted;
+        ob_start();
+        (new Ticket())->showForm(0);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame((string) $step->getID(), $crawler->filter($selected_step)->attr('value'));
+
+        // Nothing submitted: default step
+        ob_start();
+        (new Ticket())->showForm(0);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame(
+            (string) \ValidationStep::getDefault()->getID(),
+            $crawler->filter($selected_step)->attr('value')
+        );
+    }
+
     public function testNewTicketWithMandatoryApprovalRequestFromForm(): void
     {
         $this->login();
