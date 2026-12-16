@@ -187,9 +187,11 @@ final class RichText
             // Most common inlined tag (handle manual HTML input, usefull for $CFG_GLPI['text_login'])
             'a',
             'b',
+            'del',
             'em',
             'i',
             'img',
+            'ins',
             'span',
             'strong',
 
