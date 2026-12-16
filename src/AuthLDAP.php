@@ -120,16 +120,22 @@ class AuthLDAP extends CommonDBTM
     public const RESTORED_USER_ENABLE  = 3;
 
     /**
-     * List of TLS versions
+     * List of supported TLS versions
      * @var array
      * @since 11.0.0
      */
     public const TLS_VERSIONS = [
-        '1.0' => '1.0',
-        '1.1' => '1.1',
         '1.2' => '1.2',
         '1.3' => '1.3',
     ];
+
+    /**
+     * TLS versions that must always be excluded from LDAP negotiation.
+     * Kept separate from TLS_VERSIONS (UI allowlist) so removing a version
+     * from the allowlist never re-enables it.
+     * @var string[]
+     */
+    public const TLS_EXCLUDED_VERSIONS = ['1.0', '1.1'];
 
     // From CommonDBTM
     public bool $dohistory = true;
@@ -2846,6 +2852,89 @@ TWIG, $twig_params);
     }
 
     /**
+     * libldap values (ldap.h) for `LDAP_OPT_X_TLS_PROTOCOL_MIN`.
+     * The matching PHP constants are not defined by all PHP/libldap builds.
+     */
+    private const LDAP_TLS_PROTOCOL_1_2 = 0x0303;
+    private const LDAP_TLS_PROTOCOL_1_3 = 0x0304;
+
+    /**
+     * Build the GnuTLS priority string for LDAP connections.
+     * TLS 1.0 and 1.1 are always excluded, even for empty/invalid selections.
+     * The exclusions are appended to the given base policy, which is never replaced.
+     *
+     * @param string|null $tls_version Selected TLS version
+     * @param string      $base        Base priority string (e.g. the one configured in ldap.conf)
+     * @return string
+     */
+    public static function getTlsCipherSuite(?string $tls_version = '', string $base = 'NORMAL'): string
+    {
+        $cipher_suite = $base !== '' ? $base : 'NORMAL';
+        if (in_array($tls_version, self::TLS_VERSIONS, true)) {
+            foreach (self::TLS_VERSIONS as $value) {
+                $cipher_suite .= ($value === $tls_version ? ':+' : ':!') . 'VERS-TLS' . $value;
+            }
+        }
+        foreach (self::TLS_EXCLUDED_VERSIONS as $value) {
+            $cipher_suite .= ':!VERS-TLS' . $value;
+        }
+        return $cipher_suite;
+    }
+
+    /**
+     * Get the LDAP TLS options enforcing the TLS version policy, depending on the TLS library used by libldap.
+     *
+     * - GnuTLS: priority string built on top of the configured base policy.
+     * - Other known libraries (OpenSSL, ...): protocol minimum, the cipher suite option is left untouched
+     *   as it does not use the GnuTLS priority syntax.
+     *
+     * @param string      $package     TLS library name reported by libldap (LDAP_OPT_X_TLS_PACKAGE)
+     * @param string|null $tls_version Selected TLS version
+     * @param string      $base        Configured cipher suite (GnuTLS priority string), may be empty
+     * @return array<int, int|string> LDAP option => value
+     */
+    public static function getTlsVersionOptions(string $package, ?string $tls_version = '', string $base = ''): array
+    {
+        if (strcasecmp($package, 'GnuTLS') === 0) {
+            return [LDAP_OPT_X_TLS_CIPHER_SUITE => self::getTlsCipherSuite($tls_version, $base)];
+        }
+        // Constants may be missing depending on the PHP/libldap build, so the values from ldap.h are used.
+        if ($package === '' || !defined('LDAP_OPT_X_TLS_PROTOCOL_MIN')) {
+            return [];
+        }
+        $min = $tls_version === '1.3' ? self::LDAP_TLS_PROTOCOL_1_3 : self::LDAP_TLS_PROTOCOL_1_2;
+        return [constant('LDAP_OPT_X_TLS_PROTOCOL_MIN') => $min];
+    }
+
+    /**
+     * Apply the TLS version policy to the global LDAP options.
+     *
+     * @param string|null $tls_version Selected TLS version
+     * @param string      $ldapuri     LDAP URI (used to probe the libldap TLS configuration)
+     */
+    private static function applyTlsVersionPolicy(?string $tls_version, string $ldapuri): void
+    {
+        $package = '';
+        $base = '';
+        $probe = @ldap_connect($ldapuri);
+        if ($probe !== false) {
+            // Reads the defaults (including the ldap.conf ones) inherited by new connections
+            if (defined('LDAP_OPT_X_TLS_PACKAGE')) {
+                @ldap_get_option($probe, constant('LDAP_OPT_X_TLS_PACKAGE'), $package);
+            }
+            @ldap_get_option($probe, LDAP_OPT_X_TLS_CIPHER_SUITE, $base);
+        }
+        $options = self::getTlsVersionOptions((string) $package, $tls_version, (string) $base);
+        foreach ($options as $option => $value) {
+            try {
+                @ldap_set_option(null, $option, $value);
+            } catch (LdapException $e) {
+                trigger_error(sprintf("Unable to set LDAP TLS option `%d`", $option), E_USER_WARNING);
+            }
+        }
+    }
+
+    /**
      * Connect to a LDAP server
      *
      * @param string  $host                 LDAP host to connect
@@ -2939,17 +3028,7 @@ TWIG, $twig_params);
                 }
             }
         }
-        if (!empty($tls_version)) {
-            $cipher_suite = 'NORMAL';
-            foreach (self::TLS_VERSIONS as $tls_version_value) {
-                $cipher_suite .= ($tls_version_value == $tls_version ? ':+' : ':!') . 'VERS-TLS' . $tls_version_value;
-            }
-            try {
-                @ldap_set_option(null, LDAP_OPT_X_TLS_CIPHER_SUITE, $cipher_suite);
-            } catch (LdapException $e) {
-                trigger_error("Unable to set LDAP option `LDAP_OPT_X_TLS_CIPHER_SUITE`", E_USER_WARNING);
-            }
-        }
+        self::applyTlsVersionPolicy($tls_version, $ldapuri);
 
         $ds = @ldap_connect($ldapuri);
 
