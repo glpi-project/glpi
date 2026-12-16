@@ -2739,7 +2739,7 @@ class CommonDBTMTest extends DbTestCase
     public function testGetFormFields()
     {
         $computer = new Computer();
-        $this->assertTrue(!array_diff(['name', 'serial', '_template_is_active'], $computer->getFormFields()));
+        $this->assertEmpty(array_diff(['name', 'serial', '_template_is_active'], $computer->getFormFields()));
     }
 
     public static function getFilterValuesProvider(): iterable

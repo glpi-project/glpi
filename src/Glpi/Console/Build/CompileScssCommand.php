@@ -170,7 +170,7 @@ class CompileScssCommand extends Command
                         '<info>' . $message . '</info>',
                         OutputInterface::VERBOSITY_NORMAL
                     );
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     $message = sprintf('Unable to write compiled CSS in "%s".', $compiled_path);
                     $output->writeln(
                         '<error>' . $message . '</error>',

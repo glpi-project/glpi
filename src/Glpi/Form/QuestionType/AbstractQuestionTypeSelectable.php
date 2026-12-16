@@ -250,7 +250,7 @@ TWIG;
         $default_values = '';
         try {
             $default_values = json_decode($rawData['default_values']);
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             //empty catch
         }
         if (!is_array($default_values)) {
@@ -491,7 +491,7 @@ TWIG;
         $twig = TemplateRenderer::getInstance();
         return $twig->renderFromStringTemplate($template, [
             'question'                          => $question,
-            'question_type'                     => $this::class,
+            'question_type'                     => static::class,
             'values'                            => $this->getValues($question),
             'input_type'                        => $this->getInputType($question),
             'hide_container_when_unfocused'     => $this->hideOptionsContainerWhenUnfocused(),

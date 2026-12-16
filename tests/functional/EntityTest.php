@@ -1739,8 +1739,8 @@ class EntityTest extends DbTestCase
         );
 
         // Assert: the default illustration must be found
-        $this->assertEquals($left_scene_id, Entity::DEFAULT_LEFT_SCENE);
-        $this->assertEquals($right_scene_id, Entity::DEFAULT_RIGHT_SCENE);
+        $this->assertEquals(Entity::DEFAULT_LEFT_SCENE, $left_scene_id);
+        $this->assertEquals(Entity::DEFAULT_RIGHT_SCENE, $right_scene_id);
     }
 
     public function testGetHelpdeskSceneIdInheritedCustomValue(): void
@@ -1769,8 +1769,8 @@ class EntityTest extends DbTestCase
         );
 
         // Assert: the specific file names should be found.
-        $this->assertEquals($left_scene_id, 'custom:test-left.png');
-        $this->assertEquals($right_scene_id, 'custom:test-right.png');
+        $this->assertEquals('custom:test-left.png', $left_scene_id);
+        $this->assertEquals('custom:test-right.png', $right_scene_id);
     }
 
     public function testGetHelpdeskSceneIdDefaultValue(): void
@@ -1795,8 +1795,8 @@ class EntityTest extends DbTestCase
         );
 
         // Assert: the default illustration must be found
-        $this->assertEquals($left_scene_id, Entity::DEFAULT_LEFT_SCENE);
-        $this->assertEquals($right_scene_id, Entity::DEFAULT_RIGHT_SCENE);
+        $this->assertEquals(Entity::DEFAULT_LEFT_SCENE, $left_scene_id);
+        $this->assertEquals(Entity::DEFAULT_RIGHT_SCENE, $right_scene_id);
     }
 
     public function testGetHelpdeskSceneIdCustomValue(): void
@@ -1821,8 +1821,8 @@ class EntityTest extends DbTestCase
         );
 
         // Assert: the specific file names should be found.
-        $this->assertEquals($left_scene_id, 'custom:test-left.png');
-        $this->assertEquals($right_scene_id, 'custom:test-right.png');
+        $this->assertEquals('custom:test-left.png', $left_scene_id);
+        $this->assertEquals('custom:test-right.png', $right_scene_id);
     }
 
     public static function customHelpdeskTitleIsAppliedProvider(): iterable

@@ -1431,7 +1431,7 @@ TWIG,
         try {
             $ua = $parser->parse();
             $platform = $ua->platform();
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException) {
             // To avoid log overload, we suppress the InvalidArgumentException error.
             // Some non-standard clients, such as bots or simplified HTTP services,
             // don’t always send the User-Agent header,

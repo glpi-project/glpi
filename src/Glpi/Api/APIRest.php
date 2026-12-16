@@ -532,7 +532,7 @@ class APIRest extends API
                         $parameters[$param_name] = $param_value;
                     }
                 }
-            } catch (JsonException $e) {
+            } catch (JsonException) {
                 $this->returnError(
                     "JSON payload seems not valid",
                     400,
@@ -565,7 +565,7 @@ class APIRest extends API
                 $parameters['upload_result'] = [];
                 $parameters['input']->_filename = [];
                 $parameters['input']->_prefix_filename = [];
-            } catch (JsonException $e) {
+            } catch (JsonException) {
                 $this->returnError(
                     "JSON payload seems not valid",
                     400,

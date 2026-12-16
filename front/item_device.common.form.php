@@ -70,7 +70,7 @@ if (isset($_POST["add"])) {
     if ($newID = $item_device->add($_POST)) {
         Event::log(
             $newID,
-            get_class($item_device),
+            $item_device::class,
             4,
             "setup",
             sprintf(__('%1$s adds an item'), $_SESSION["glpiname"])
@@ -87,7 +87,7 @@ if (isset($_POST["add"])) {
 
     Event::log(
         $_POST["id"],
-        get_class($item_device),
+        $item_device::class,
         4,
         "setup",
         //TRANS: %s is the user login
@@ -105,7 +105,7 @@ if (isset($_POST["add"])) {
 
     Event::log(
         $_POST["id"],
-        get_class($item_device),
+        $item_device::class,
         4,
         "setup",
         //TRANS: %s is the user login
