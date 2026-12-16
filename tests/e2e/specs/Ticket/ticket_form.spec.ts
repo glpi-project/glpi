@@ -43,6 +43,7 @@ test.afterEach(async ({ request }) => {
         form: {
             'itil_layout[collapsed]': 'false',
             'itil_layout[expanded]': 'false',
+            'itil_layout[action_plan_collapsed]': 'false',
         },
         headers: {
             'X-Requested-With': 'XMLHttpRequest',
@@ -51,10 +52,10 @@ test.afterEach(async ({ request }) => {
     expect(response.ok()).toBe(true);
 });
 
-test('TODO List', async ({ profile, page, api }) => {
+test('Action plan', async ({ profile, page, api }) => {
     await profile.set(Profiles.SuperAdmin);
     const ticket_id = await api.createItem('Ticket', {
-        name: 'Test ticket TODO list',
+        name: 'Test ticket action plan',
         content: 'Test ticket description',
         entities_id: getWorkerEntityId(),
     });
@@ -90,34 +91,45 @@ test('TODO List', async ({ profile, page, api }) => {
     const content_item = page.getByTestId('timeline-ITILContent');
     const solution_item = page.getByTestId('timeline-ITILSolution');
     const followup_item = page.getByTestId('timeline-ITILFollowup');
-    const task_info = page.getByTestId('timeline-TicketTask').filter({ hasText: 'Info task' });
-    const task_todo = page.getByTestId('timeline-TicketTask').filter({ hasText: 'Todo task' });
-    const task_done = page.getByTestId('timeline-TicketTask').filter({ hasText: 'Done task' });
+    const action_plan = page.getByTestId('action-plan');
+    const plan_count = action_plan.getByTestId('action-plan-count');
+    const task_info = action_plan.getByTestId('timeline-TicketTask').filter({ hasText: 'Info task' });
+    const task_todo = action_plan.getByTestId('timeline-TicketTask').filter({ hasText: 'Todo task' });
+    const task_done = action_plan.getByTestId('timeline-TicketTask').filter({ hasText: 'Done task' });
 
+    // All the tasks are in the action plan, to do first and information last
     await expect(content_item).toBeVisible();
     await expect(solution_item).toBeVisible();
     await expect(followup_item).toBeVisible();
-    await expect(task_info).toBeVisible();
-    await expect(task_todo).toBeVisible();
-    await expect(task_done).toBeVisible();
+    await expect(page.getByTestId('timeline-TicketTask')).toHaveCount(3);
+    await expect(action_plan.getByTestId('timeline-TicketTask')).toHaveText([/Todo task/, /Done task/, /Info task/]);
+    await expect(task_info.getByRole('checkbox')).toHaveCount(0);
+    await expect(plan_count).toHaveText('1/2');
+    await expect(action_plan.getByTestId('action-plan-remaining')).toContainText('1');
 
-    await page.getByTestId('view-todo-list').click();
+    // The banner leading back to the tasks is displayed only once they are scrolled out of view
+    await expect(page.getByTestId('action-plan-banner')).toBeHidden();
 
-    await expect(content_item).toBeHidden();
-    await expect(solution_item).toBeHidden();
-    await expect(followup_item).toBeHidden();
+    await task_todo.getByRole('checkbox', { name: 'To do' }).click();
+    await expect(task_todo.getByRole('checkbox', { name: 'Done' })).toBeChecked();
+    await expect(plan_count).toHaveText('2/2');
+    await expect(action_plan.getByTestId('action-plan-remaining')).toBeHidden();
+
+    // The done tasks are collapsed by default, a task can be expanded or collapsed alone
+    await expect(task_done.getByRole('button', { name: 'Expand' })).toHaveAttribute('aria-expanded', 'false');
+    await task_done.getByRole('button', { name: 'Expand' }).click();
+    await expect(task_done.getByRole('button', { name: 'Collapse' })).toHaveAttribute('aria-expanded', 'true');
+
+    // The whole plan is collapsed, and stays collapsed on the next page load
+    const layout_saved = page.waitForResponse((response) => response.url().includes('/ajax/itillayout.php'));
+    await action_plan.getByRole('button', { name: 'Collapse' }).first().click();
     await expect(task_info).toBeHidden();
-    await expect(task_todo).toBeVisible();
-    await expect(task_done).toBeVisible();
-
-    await page.getByTestId('view-todo-list').click();
-
-    await expect(content_item).toBeVisible();
-    await expect(solution_item).toBeVisible();
-    await expect(followup_item).toBeVisible();
+    await layout_saved;
+    await page.reload();
+    await expect(action_plan).toBeVisible();
+    await expect(task_info).toBeHidden();
+    await action_plan.getByRole('button', { name: 'Expand' }).click();
     await expect(task_info).toBeVisible();
-    await expect(task_todo).toBeVisible();
-    await expect(task_done).toBeVisible();
 });
 
 test('Search for Solution', async ({ profile, page, api }) => {

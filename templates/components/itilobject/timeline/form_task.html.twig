@@ -44,8 +44,7 @@
 {% block timeline_card %}
    {% if form_mode == 'view' %}
       <div class="read-only-content {{ entry_i['state'] is constant('Planning::DONE') ? 'done' : '' }}">
-         <div class="rich_text_container text-content" data-bs-html="true" data-bs-custom-class="todo-list-tooltip"
-              title="{{ entry_i['content']|html_to_text }}" data-bs-toggle="tooltip">
+         <div class="rich_text_container text-content">
             {{ entry_i['content']|enhanced_html({
                'user_mentions': true,
                'images_gallery': true
@@ -56,7 +55,7 @@
             {{ private_badge }}
 
             {% if entry_i['users_id_tech'] %}
-               <span class="badge bg-orange-lt">
+               <span class="badge bg-orange-lt task-tech">
                   {% set is_current_tech = (entry_i['users_id_tech'] == session('glpiID')) %}
                   {% set anonym_tech = (get_current_interface() == 'helpdesk' and not is_current_tech and entity_config('anonymize_support_agents', session('glpiactive_entity')) != constant('Entity::ANONYMIZE_DISABLED')) %}
                   {{ include('components/user/link_with_tooltip.html.twig', {
@@ -140,16 +139,28 @@
                      .attr('aria-label', response.label);
 
                   $(target).closest('.timeline-item').find('.read-only-content')
-                     .toggleClass('done');
+                     .toggleClass('done', is_done);
 
-                  var total_tasks = $('.todo-list-state .task-state-checkbox').length;
-                  var done_tasks = $('.todo-list-state .task-state-checkbox:checked').length;
+                  // Color of the dot of the task in the action plan
+                  var dot = $(target).closest('.action-plan-task').find('.action-plan-task-dot');
+                  dot
+                     .toggleClass('done', is_done)
+                     .toggleClass(dot.data('todo-class'), !is_done);
+
+                  // Progress of the action plan, also given by the banner leading back to it
+                  var action_plan = $(target).closest('.action-plan');
+                  var total_tasks = action_plan.find('.task-state-checkbox').length;
+                  var done_tasks = action_plan.find('.task-state-checkbox:checked').length;
                   var percent_done = total_tasks > 0 ? Math.floor(100 * done_tasks / total_tasks) : 0;
 
-                  $('.timeline-progress')
+                  $('.action-plan-done').text(done_tasks);
+                  $('.action-plan-remaining')
+                     .toggleClass('d-none', total_tasks === done_tasks)
+                     .find('.action-plan-remaining-count').text(total_tasks - done_tasks);
+                  $('.action-plan-progress .progress-bar')
                      .css('width', percent_done + '%')
                      .attr('aria-valuenow', percent_done);
-                  $('.task-progress-label').html(percent_done + '%');
+                  $(document).trigger('glpi:action-plan:progress');
                });
          }
       </script>

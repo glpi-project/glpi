@@ -177,15 +177,27 @@ $(function() {
         });
     }
 
+    // The action plan of the timeline, kept collapsed on the next items if the user collapses it
+    // (listened on the document: the timeline can be rendered again without reloading the page)
+    document.addEventListener('glpi:action-plan:toggled', function () {
+        saveFieldPanelState();
+    });
+
     var itil_layout = {
         collapsed: false,
         expanded: false,
+        action_plan_collapsed: {{ ((itil_layout['action_plan_collapsed'] ?? false) == "true")|json_encode }},
         items: {}
     };
 
     var saveFieldPanelState = function() {
         itil_layout.collapsed = $('#itil-object-container').hasClass('right-collapsed');
         itil_layout.expanded  = $('#itil-object-container').hasClass('right-expanded');
+
+        var action_plan = document.getElementById('itil-action-plan-tasks');
+        if (action_plan !== null) {
+            itil_layout.action_plan_collapsed = !action_plan.classList.contains('show');
+        }
 
         $('#itil-data .accordion-collapse').each(function() {
             var item_shown = $(this).hasClass('show');

@@ -15,11 +15,13 @@ The present file will list all changes made to the project; according to the
 
 ### Changes
 - Mails receivers now rely on the `directorytree/imapengine` library to connect to IMAP servers.
+- The tasks of tickets, changes and problems are displayed in a single block below their description, instead of between the other entries of the timeline. A banner leads back to them once they are scrolled out of view. The description takes the whole width of the timeline, without the picture of its author, and the other entries are displayed below an "Activity" title.
 
 ### Deprecated
 
 ### Removed
 - `itemtype` criteria for Ticket and Change rules. This has been non-operational since 0.85 (over 11 years ago).
+- TODO list view of the timeline, replaced by the action plan.
 - POP protocol support for mails receivers and mail authentication servers. Existing mails receivers and authentication servers using it are disabled during the update.
 
 ### API changes
