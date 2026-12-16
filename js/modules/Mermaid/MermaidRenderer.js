@@ -140,28 +140,38 @@ export async function renderMermaidBlocks(root) {
  */
 function copyDiagramSources(event, root) {
     const selection = document.getSelection();
-    if (event.defaultPrevented || selection.isCollapsed || event.target.closest?.('.ProseMirror')) {
+    if (event.defaultPrevented || selection.isCollapsed || event.target.closest?.('.ProseMirror, input, textarea')) {
         return;
     }
     const range = selection.getRangeAt(0);
-    const figures = [...root.querySelectorAll('figure.kb-mermaid-diagram')]
-        .filter((figure) => range.intersectsNode(figure));
+    const figures = [...root.querySelectorAll('figure.kb-mermaid-diagram')].filter((figure) => (
+        range.intersectsNode(figure)
+        // A selection inside one diagram is a copy of its labels: the browser does it.
+        && (figure === range.commonAncestorContainer || !figure.contains(range.commonAncestorContainer))
+    ));
     if (figures.length === 0) {
         return;
     }
 
     const fragment = range.cloneContents();
-    // Each diagram comes back once, from its figure, even when the range also holds its source.
-    fragment.querySelectorAll('pre.kb-mermaid-drawn').forEach((pre) => pre.remove());
+    if (figures[0] === range.commonAncestorContainer) {
+        // The range holds the full content of one figure, but not the figure.
+        fragment.replaceChildren(figures[0].cloneNode(false));
+    }
     // The clones keep the order of the figures they come from.
     fragment.querySelectorAll('figure.kb-mermaid-diagram').forEach((clone, index) => {
+        // The source is before the figure in the read view, and in the same block in the editor.
+        const block = figures[index].closest('.kb-mermaid-block');
+        const source = block ? block.querySelector('pre > code') : figures[index].previousElementSibling;
         const pre = document.createElement('pre');
         const code = document.createElement('code');
         code.className = 'language-mermaid';
-        code.textContent = figures[index].previousElementSibling.textContent;
+        code.textContent = source.textContent;
         pre.append(code);
-        clone.replaceWith(pre);
+        (clone.closest('.kb-mermaid-block') ?? clone).replaceWith(pre);
     });
+    // Each diagram comes back once, from its figure, even when the range also holds its source.
+    fragment.querySelectorAll('pre.kb-mermaid-drawn').forEach((pre) => pre.remove());
 
     // innerText needs a rendered element to keep the line breaks of the blocks.
     const container = document.createElement('div');
@@ -183,7 +193,8 @@ function copyDiagramSources(event, root) {
  */
 export function watchMermaidBlocks(root) {
     renderMermaidBlocks(root);
-    root.addEventListener('copy', (event) => copyDiagramSources(event, root));
+    // On the document: a copy that starts above the content does not go through the root.
+    document.addEventListener('copy', (event) => copyDiagramSources(event, root));
 
     let scheduled = false;
     new MutationObserver(() => {

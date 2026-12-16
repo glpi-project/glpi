@@ -30,7 +30,7 @@
  * ---------------------------------------------------------------------
  */
 
-import { expect, JSHandle, Locator, Page } from "@playwright/test";
+import { expect, Locator, Page } from "@playwright/test";
 import type { Editor } from "@tiptap/core";
 import path from 'path';
 import { GlpiPage } from "./GlpiPage";
@@ -631,28 +631,34 @@ export class KnowbaseItemPage extends GlpiPage
     }
 
     /**
-     * Copy the whole read-only article content. The system clipboard is not used:
-     * the returned DataTransfer is given back to doPasteInEditMode().
+     * Select from the start of `from` to the end of `to`, then copy with the keyboard.
+     * Requires the clipboard permissions on the browser context.
      */
-    public async doCopyContentInReadMode(): Promise<JSHandle<DataTransfer>>
+    public async doCopyInReadMode(from: Locator, to: Locator): Promise<{ html: string, text: string }>
     {
         await this.waitForArticleReady();
-        return this.editor.contentContainer.evaluateHandle((content) => {
+        await this.page.evaluate(() => navigator.clipboard.writeText(''));
+        const end = await to.elementHandle();
+        await from.evaluate((start, end_element) => {
             const range = document.createRange();
-            range.selectNodeContents(content);
+            range.setStart(start, 0);
+            range.setEnd(end_element!, end_element!.childNodes.length);
             document.getSelection()?.removeAllRanges();
             document.getSelection()?.addRange(range);
-            const data = new DataTransfer();
-            content.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
-            return data;
+        }, end);
+        await this.page.keyboard.press('ControlOrMeta+c');
+
+        return this.page.evaluate(async () => {
+            const [item] = await navigator.clipboard.read();
+            const read = async (type: string) => (item.types.includes(type) ? (await item.getType(type)).text() : '');
+            return { html: await read('text/html'), text: await read('text/plain') };
         });
     }
 
-    public async doPasteInEditMode(data: JSHandle<DataTransfer>): Promise<void>
+    public async doPasteInEditMode(): Promise<void>
     {
-        await this.editor.getEditor().evaluate((element, clipboard_data) => {
-            element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard_data, bubbles: true, cancelable: true }));
-        }, data);
+        await this.editor.getEditor().focus();
+        await this.page.keyboard.press('ControlOrMeta+v');
     }
 
     /**

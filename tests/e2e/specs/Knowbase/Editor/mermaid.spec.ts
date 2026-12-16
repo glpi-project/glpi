@@ -403,12 +403,10 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         await kb.goto(id);
         const diagrams = kb.diagrams;
         await expect(diagrams).toHaveCount(1);
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 
-        const clipboard = await kb.doCopyContentInReadMode();
-        const copied = await clipboard.evaluate((data) => ({
-            html: data.getData('text/html'),
-            text: data.getData('text/plain'),
-        }));
+        // From the title: the copy starts out of the article content.
+        const copied = await kb.doCopyInReadMode(kb.subject, kb.editor.contentContainer);
         expect(copied.html).toContain('<code class="language-mermaid">flowchart TD');
         expect(copied.html).not.toContain('<svg');
         expect(copied.text).toContain('A[Start] --> B[Finish]');
@@ -416,12 +414,47 @@ test.describe('Knowledge Base Editor - Mermaid diagrams', () => {
         const editor = await kb.editor.enterEditMode();
         await kb.editor.clearContent();
         await expect(diagrams).toHaveCount(0);
-        await kb.doPasteInEditMode(clipboard);
+        await kb.doPasteInEditMode();
 
         await expect(diagrams).toHaveCount(1);
         await expect(diagrams).toContainText('Finish');
         await expect(editor).toContainText('Intro');
         await expect(editor).toContainText('Outro');
+
+        // After a save, the content stays in the editor, which is then read-only.
+        await kb.editor.save();
+        const copied_after_save = await kb.doCopyInReadMode(kb.subject, kb.editor.contentContainer);
+        expect(copied_after_save.html).toContain('<code class="language-mermaid">flowchart TD');
+        expect(copied_after_save.html).not.toContain('<svg');
+    });
+
+    test('Text inside a diagram of the read view can be copied', async ({ page, profile, api }) => {
+        await profile.set(Profiles.SuperAdmin);
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        const kb = new KnowbaseItemPage(page);
+
+        const id = await api.createItem('KnowbaseItem', {
+            name: 'Mermaid copy of the labels',
+            entities_id: getWorkerEntityId(),
+            answer: DIAGRAM_ANSWER,
+        });
+
+        await kb.goto(id);
+        const start = kb.diagrams.getByText('Start', { exact: true });
+        const finish = kb.diagrams.getByText('Finish', { exact: true });
+        await expect(start).toBeVisible();
+
+        const one_label = await kb.doCopyInReadMode(start, start);
+        expect(one_label.text.trim()).toBe('Start');
+
+        const two_labels = await kb.doCopyInReadMode(start, finish);
+        expect(two_labels.text).toContain('Start');
+        expect(two_labels.text).toContain('Finish');
+        expect(two_labels.text).not.toContain('flowchart TD');
+
+        const full_diagram = await kb.doCopyInReadMode(kb.diagrams, kb.diagrams);
+        expect(full_diagram.html).toContain('<code class="language-mermaid">flowchart TD');
+        expect(full_diagram.html).not.toContain('<svg');
     });
 
     test('Diagram source gets no article link when the article is not in the FAQ', async ({ page, profile, api }) => {
