@@ -56,7 +56,7 @@ $settingconfig = new NotificationSettingConfig();
 Notification_NotificationTemplate::getModes();
 
 if (count($_POST)) {
-    Session::checkRight('config', UPDATE);
+    Session::checkRight(Config::$rightname, UPDATE);
     $settingconfig->update($_POST);
     Html::back();
 }

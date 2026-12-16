@@ -136,8 +136,8 @@ class NotificationSettingConfigTest extends DbTestCase
     public function testSetupFormRequiresConfigUpdateRight(): void
     {
         $this->login();
-        $_SESSION['glpiactiveprofile']['config'] = READ;
-        $_SESSION['glpiactiveprofile']['notification'] = READ;
+        $_SESSION['glpiactiveprofile'][\Config::$rightname] = READ;
+        $_SESSION['glpiactiveprofile'][\Notification::$rightname] = READ;
 
         $_POST = ['use_notifications' => 1, 'notifications_mailing' => 1];
 
