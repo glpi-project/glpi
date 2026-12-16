@@ -35,6 +35,7 @@
 namespace tests\units;
 
 use Computer;
+use Entity;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\IsReservableCapacity;
 use Glpi\Tests\DbTestCase;
@@ -1191,5 +1192,36 @@ class ReservationTest extends DbTestCase
         $this->assertTrue(\Reservation::updateEvent($event));
         $this->assertTrue($reservation->getFromDB($reservation->getID()));
         $this->assertSame('2024-02-01 10:00:00', $reservation->fields['begin']);
+    }
+
+    public function testGetResourcesIsRestrictedToActiveEntities(): void
+    {
+        $this->login();
+
+        $resource_ids = [];
+        foreach (['_test_child_1', '_test_child_2'] as $entity_name) {
+            $entity_id = getItemByTypeName(Entity::class, $entity_name, true);
+            $computer = $this->createItem(Computer::class, [
+                'name'        => 'Reservable computer of ' . $entity_name,
+                'entities_id' => $entity_id,
+            ]);
+            $this->createItem(ReservationItem::class, [
+                'itemtype'    => Computer::class,
+                'items_id'    => $computer->getID(),
+                'is_active'   => true,
+                'entities_id' => $entity_id,
+            ]);
+            $resource_ids[$entity_name] = Computer::class . '-' . $computer->getID();
+        }
+
+        $this->assertTrue(Session::changeActiveEntities(getItemByTypeName(Entity::class, '_test_child_1', true)));
+        $returned_ids = array_column(\Reservation::getResources(), 'id');
+        $this->assertContains($resource_ids['_test_child_1'], $returned_ids);
+        $this->assertNotContains($resource_ids['_test_child_2'], $returned_ids);
+
+        $this->assertTrue(Session::changeActiveEntities(getItemByTypeName(Entity::class, '_test_root_entity', true), true));
+        $returned_ids = array_column(\Reservation::getResources(), 'id');
+        $this->assertContains($resource_ids['_test_child_1'], $returned_ids);
+        $this->assertContains($resource_ids['_test_child_2'], $returned_ids);
     }
 }
