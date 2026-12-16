@@ -1071,6 +1071,128 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     }
 
     /**
+     * Can the writer of this ITIL object approve its solution? See canApprove().
+     *
+     * @param int $users_id ID of the writer, not necessarily the current user
+     *
+     * @return bool
+     */
+    protected function canRecipientApprove(int $users_id): bool
+    {
+        return true;
+    }
+
+    /**
+     * Get the actors allowed to approve the solution: requesters, requester groups and writer.
+     *
+     * @return array{users: int[], groups: int[]}
+     */
+    public function getSolutionApprovers(): array
+    {
+        $ids = static fn(array $actors, string $key): array
+            => array_values(array_unique(array_filter(array_map('intval', array_column($actors, $key)))));
+
+        $users = $ids($this->getUsers(CommonITILActor::REQUESTER), 'users_id');
+
+        $users_id_recipient = (int) ($this->fields['users_id_recipient'] ?? 0);
+        if (
+            $users_id_recipient > 0
+            && !in_array($users_id_recipient, $users, true)
+            && $this->canRecipientApprove($users_id_recipient)
+        ) {
+            $users[] = $users_id_recipient;
+        }
+
+        return [
+            'users'  => $users,
+            'groups' => $ids($this->getGroups(CommonITILActor::REQUESTER), 'groups_id'),
+        ];
+    }
+
+    /**
+     * Can the given user approve the solution? Same rules as canApprove(), which is for the current user.
+     *
+     * @param int $users_id
+     *
+     * @return bool
+     */
+    public function canUserApproveSolution(int $users_id): bool
+    {
+        if ($users_id <= 0) {
+            return false;
+        }
+
+        if ($users_id === (int) Session::getLoginUserID()) {
+            return $this->canApprove();
+        }
+
+        if (
+            $this->isUser(CommonITILActor::REQUESTER, $users_id)
+            || ((int) ($this->fields['users_id_recipient'] ?? 0) === $users_id && $this->canRecipientApprove($users_id))
+        ) {
+            return true;
+        }
+
+        // Requester groups and their parents with recursive membership (see Session::loadGroups())
+        $groups_ids = [];
+        foreach ($this->getGroups(CommonITILActor::REQUESTER) as $actor) {
+            $group = Group::getById((int) $actor['groups_id']);
+            while ($group instanceof Group && !in_array($group->getID(), $groups_ids, true)) {
+                $groups_ids[] = $group->getID();
+                $parent = $group->fields['groups_id'] > 0 ? Group::getById((int) $group->fields['groups_id']) : false;
+                $group = $parent instanceof Group && $parent->fields['recursive_membership'] ? $parent : null;
+            }
+        }
+
+        return $groups_ids !== []
+            && countElementsInTable(Group_User::getTable(), ['users_id' => $users_id, 'groups_id' => $groups_ids]) > 0;
+    }
+
+    /**
+     * Update the approval of the last solution, and link it to the followup answering it.
+     *
+     * @param array{status: int, users_id_approval: mixed, date_approval: string} $approval
+     */
+    private function updateLastSolutionApproval(array $approval): void
+    {
+        global $DB;
+
+        $solution = $DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => ITILSolution::getTable(),
+            'WHERE'  => [
+                'itemtype' => static::class,
+                'items_id' => $this->getID(),
+            ],
+            'ORDER'  => ['date_creation DESC', 'id DESC'],
+            'LIMIT'  => 1,
+        ])->current();
+        if ($solution === null) {
+            return;
+        }
+
+        // The followup answering a former approval or refusal does not answer the new one,
+        // even when the solution is refused (or approved) again
+        $approval['itilfollowups_id'] = null;
+
+        // Only a followup answering a solved item (not a closed one) answers its solution
+        $trigger = $this->input['_trigger'] ?? null;
+        if (
+            $trigger instanceof ITILFollowup
+            && in_array($this->oldvalues['status'] ?? null, static::getSolvedStatusArray())
+            && $this->canUserApproveSolution((int) $trigger->fields['users_id'])
+        ) {
+            $approval['itilfollowups_id'] = $trigger->getID();
+        }
+
+        $DB->update(
+            ITILSolution::getTable(),
+            $approval,
+            ['id' => $solution['id']]
+        );
+    }
+
+    /**
      * Is the current user have right to add followups to the current ITIL Object ?
      *
      * @since 9.4.0
@@ -2007,11 +2129,20 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 }
             }
 
+            // Followup or task triggering this update (an object, so never from a form)
+            $trigger = $input['_trigger'] ?? null;
+
             $input = $_filtered_input;
 
             // Only ID return false
             if (count($input) == 1) {
                 return false;
+            }
+
+            // Not a private trigger: the notifications of this update would attach its documents
+            // for recipients who cannot see it.
+            if ($trigger instanceof CommonDBTM && empty($trigger->fields['is_private'])) {
+                $input['_trigger'] = $trigger;
             }
         }
 
@@ -2671,8 +2802,6 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
     public function pre_updateInDB()
     {
-        global $DB;
-
         // get again object to reload actors
         $this->loadActors();
 
@@ -2984,25 +3113,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             }
 
             //Mark existing solutions as refused
-            $DB->update(
-                ITILSolution::getTable(),
-                [
-                    'status'             => CommonITILValidation::REFUSED,
-                    'users_id_approval'  => $users_id_reject,
-                    'date_approval'      => date('Y-m-d H:i:s'),
-                ],
-                [
-                    'WHERE'  => [
-                        'itemtype'  => static::class,
-                        'items_id'  => $this->getID(),
-                    ],
-                    'ORDER'  => [
-                        'date_creation DESC',
-                        'id DESC',
-                    ],
-                    'LIMIT'  => 1,
-                ]
-            );
+            $this->updateLastSolutionApproval([
+                'status'             => CommonITILValidation::REFUSED,
+                'users_id_approval'  => $users_id_reject,
+                'date_approval'      => date('Y-m-d H:i:s'),
+            ]);
 
             //Delete existing survey
             $inquest = new TicketSatisfaction();
@@ -3011,25 +3126,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
         if (isset($this->input['_accepted'])) {
             //Mark last solution as approved
-            $DB->update(
-                ITILSolution::getTable(),
-                [
-                    'status'             => CommonITILValidation::ACCEPTED,
-                    'users_id_approval'  => Session::getLoginUserID(),
-                    'date_approval'      => date('Y-m-d H:i:s'),
-                ],
-                [
-                    'WHERE'  => [
-                        'itemtype'  => static::class,
-                        'items_id'  => $this->getID(),
-                    ],
-                    'ORDER'  => [
-                        'date_creation DESC',
-                        'id DESC',
-                    ],
-                    'LIMIT'  => 1,
-                ]
-            );
+            $this->updateLastSolutionApproval([
+                'status'             => CommonITILValidation::ACCEPTED,
+                'users_id_approval'  => Session::getLoginUserID(),
+                'date_approval'      => date('Y-m-d H:i:s'),
+            ]);
         }
 
         // Do not take into account date_mod if no update is done
@@ -4879,7 +4980,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 ITILSolution::getTable() . '.items_id' => new QueryIdentifier('REFTABLE.id'),
                 ITILSolution::getTable() . '.itemtype' => static::class,
             ],
-            'ORDER'  => ITILSolution::getTable() . '.id DESC',
+            'ORDER'  => [ITILSolution::getTable() . '.date_creation DESC', ITILSolution::getTable() . '.id DESC'],
             'LIMIT'  => 1,
         ]);
         $tab[] = [
@@ -7678,6 +7779,89 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     }
 
     /**
+     * Get the actions provided by plugins for an entry of the timeline, via the {@link Hooks::TIMELINE_ITEM_ACTIONS} hook.
+     *
+     * @param array{type: string, item: array<string, mixed>, item_action?: string} $entry Timeline entry
+     * @param CommonDBTM|null $entry_object Item shown by the entry
+     *
+     * @return array{
+     *     button: array<array{label: string, icon: string, url: ?string, class: string, attributes: array<string, string>}>,
+     *     menu: array<array{label: string, icon: string, url: ?string, class: string, attributes: array<string, string>}>
+     * }
+     */
+    public function getTimelineItemPluginActions(array $entry, ?CommonDBTM $entry_object = null): array
+    {
+        global $PLUGIN_HOOKS;
+
+        $actions = ['button' => [], 'menu' => []];
+
+        /**
+         * @var string $plugin
+         * @var array<mixed>|callable $hook_callable
+         */
+        foreach ($PLUGIN_HOOKS[Hooks::TIMELINE_ITEM_ACTIONS] ?? [] as $plugin => $hook_callable) {
+            if (!Plugin::isPluginActive($plugin)) {
+                continue;
+            }
+
+            $plugin_actions = is_callable($hook_callable)
+                ? $hook_callable(['item' => $entry_object, 'parent' => $this, 'entry' => $entry])
+                : $hook_callable;
+            if (!is_array($plugin_actions)) {
+                trigger_error(
+                    sprintf('"%s" hook callback result should be an array, "%s" returned.', Hooks::TIMELINE_ITEM_ACTIONS, gettype($plugin_actions)),
+                    E_USER_WARNING
+                );
+                continue;
+            }
+
+            foreach ($plugin_actions as $action) {
+                $display = is_array($action) ? ($action['display'] ?? 'menu') : null;
+                if (
+                    !is_array($action)
+                    || !is_string($action['label'] ?? null)
+                    || $action['label'] === ''
+                    || !in_array($display, ['button', 'menu'], true)
+                ) {
+                    trigger_error(
+                        sprintf('Invalid action returned by the "%s" hook of the "%s" plugin: a label and a "button" or "menu" display are expected.', Hooks::TIMELINE_ITEM_ACTIONS, $plugin),
+                        E_USER_WARNING
+                    );
+                    continue;
+                }
+
+                $attributes = [];
+                foreach ($action['attributes'] ?? [] as $name => $value) {
+                    // The core sets these attributes, and the name of an attribute cannot be escaped
+                    if (
+                        !is_string($name)
+                        || !preg_match('/^[a-z][a-z0-9_.:-]*$/i', $name)
+                        || in_array(strtolower($name), ['class', 'href', 'type', 'title'], true)
+                        || !is_scalar($value)
+                    ) {
+                        trigger_error(
+                            sprintf('Invalid attribute "%s" returned by the "%s" hook of the "%s" plugin.', (string) $name, Hooks::TIMELINE_ITEM_ACTIONS, $plugin),
+                            E_USER_WARNING
+                        );
+                        continue;
+                    }
+                    $attributes[$name] = (string) $value;
+                }
+
+                $actions[$display][] = [
+                    'label'      => $action['label'],
+                    'icon'       => is_string($action['icon'] ?? null) ? $action['icon'] : '',
+                    'url'        => is_string($action['url'] ?? null) && $action['url'] !== '' ? $action['url'] : null,
+                    'class'      => is_string($action['class'] ?? null) ? $action['class'] : '',
+                    'attributes' => $attributes,
+                ];
+            }
+        }
+
+        return $actions;
+    }
+
+    /**
      * Get an HTML string of all timeline actions/buttons provided by plugins via the {@link Hooks::TIMELINE_ACTIONS}  hook.
      * @return string
      * @since 10.0.0
@@ -7726,7 +7910,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
      *      date_mod: string|null,
      *      users_id_approval: int,
      *      date_approval: string|null,
-     *      status: int
+     *      status: int,
+     *      itilfollowups_id: int|null
      *     },
      *     object: mixed
      * }> Timeline items
@@ -7943,6 +8128,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     'users_id_approval'  => $solution_item['users_id_approval'],
                     'date_approval'      => $solution_item['date_approval'],
                     'status'             => $solution_item['status'],
+                    'itilfollowups_id'   => $solution_item['itilfollowups_id'],
                 ],
                 'object' => $solution,
             ];
