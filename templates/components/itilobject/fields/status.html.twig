@@ -36,7 +36,8 @@
    {% set field_options = field_options|merge({'readonly': true}) %}
 {% endif %}
 
-{% if canupdate %}
+{% if canstatus|default(canupdate) %}
+   {% set field_options = field_options|merge({'disabled': false}) %}
    {% set status_field %}
       {{ item.dropdownStatus({
          'value': item.input['status']|default(item.fields['status']),
