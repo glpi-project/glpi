@@ -2340,6 +2340,7 @@ class Session
         Session::init($auth);
 
         if (!$auth->auth_succeded) {
+            Session::destroy();
             return false;
         }
 
