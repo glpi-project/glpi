@@ -113,7 +113,7 @@
          {% endif %}
 
          {% if entry_i['id'] == approval_solution_id %}
-            <div class="solution-approval mt-2" data-testid="solution-approval">
+            <div class="solution-approval" data-testid="solution-approval">
                {{ include('components/itilobject/timeline/solution_approval_form.html.twig', {
                   'rand': entry_rand,
                }) }}

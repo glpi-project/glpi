@@ -774,3 +774,14 @@ ul.legacy-timeline-actions {
     justify-content: flex-end;
     gap: 8px;
 }
+
+// Answer to a solution, in its card: the buttons on a white band at the bottom of the card
+.timeline-content > .card-body .solution-approval .validation-footer {
+    // Padding of the card body
+    margin-inline: -1rem;
+    margin-block-end: -0.5625rem;
+    padding: 0.75rem 1rem;
+    background-color: var(--tblr-bg-surface);
+    border-end-start-radius: var(--tblr-card-inner-border-radius);
+    border-end-end-radius: var(--tblr-card-inner-border-radius);
+}
