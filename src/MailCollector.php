@@ -313,7 +313,8 @@ class MailCollector extends CommonDBTM
 
         // Keeps the server type of a receiver whose OAuth application is inactive,
         // so that the receiver can still be displayed and saved.
-        $current_type = Toolbox::parseMailServerConnectString($this->fields['host'] ?? '')['type'];
+        $connect_opts = Toolbox::parseMailServerConnectString($this->fields['host'] ?? '');
+        $current_type = $connect_opts['type'];
         if (
             str_starts_with($current_type, OAuthApplication::PROTOCOL_PREFIX)
             && !array_key_exists('/' . $current_type, $protocol_choices)
@@ -352,6 +353,7 @@ class MailCollector extends CommonDBTM
         TemplateRenderer::getInstance()->display('pages/setup/mailcollector/setup_form.html.twig', [
             'item'               => $this,
             'protocol_choices'   => $protocol_choices,
+            'connect_opts'       => $connect_opts,
             'oauth_applications' => $oauth_applications,
         ]);
         return true;

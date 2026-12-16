@@ -80,15 +80,9 @@
 
     {{ fields.smallTitle(__('Server configuration')) }}
 
-    {% set host = item.fields['host'] %}
-    {% set connect_opts = call(
-        'Toolbox::parseMailServerConnectString',
-        [host]
-    ) %}
-
     {{ include('pages/setup/mailcollector/server_config_fields.html.twig', {
         'connect_opts': connect_opts,
-        'connect_string': host,
+        'connect_string': item.fields['host'],
         'protocol_choices': protocol_choices,
     }) }}
 

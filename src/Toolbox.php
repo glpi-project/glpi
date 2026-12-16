@@ -1513,8 +1513,9 @@ class Toolbox
         // i.e. "{mail.domain.org/imap/ssl}INBOX", or "{mail.domain.org/pop}"
         $type = preg_replace('/^\{[^\/]+\/([^\/]+)(?:\/.+)*\}.*/', '$1', $value);
         // The type of an inactive OAuth application is kept, so that its mail receivers are not altered.
-        $tab['type'] = in_array($type, array_keys(self::getMailServerProtocols($allow_plugins_protocols)))
-            || preg_match('/^' . preg_quote(OAuthApplication::PROTOCOL_PREFIX, '/') . '\d+$/', $type)
+        // The OAuth type is checked first, as it does not require loading the protocols.
+        $tab['type'] = preg_match('/^' . preg_quote(OAuthApplication::PROTOCOL_PREFIX, '/') . '\d+$/', $type)
+            || in_array($type, array_keys(self::getMailServerProtocols($allow_plugins_protocols)))
             ? $type
             : '';
 
