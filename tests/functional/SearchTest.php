@@ -52,6 +52,7 @@ use Glpi\DBAL\Operator;
 use Glpi\DBAL\Parts\Select;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\Result;
 use Glpi\Form\AnswersSet;
 use Glpi\Form\Destination\AnswersSet_FormDestinationItem;
 use Glpi\Form\Form;
@@ -3612,8 +3613,8 @@ class SearchTest extends DbTestCase
 
         $count_selects = function () use ($DB): int {
             $result = $DB->doQuery("SHOW SESSION STATUS LIKE 'Com_select'");
-            $this->assertInstanceOf(\mysqli_result::class, $result);
-            $row = $result->fetch_assoc();
+            $this->assertInstanceOf(Result::class, $result);
+            $row = $result->fetchAssoc();
             $this->assertIsArray($row);
             return (int) $row['Value'];
         };
@@ -3701,8 +3702,8 @@ class SearchTest extends DbTestCase
 
         $count_selects = function () use ($DB): int {
             $result = $DB->doQuery("SHOW SESSION STATUS LIKE 'Com_select'");
-            $this->assertInstanceOf(\mysqli_result::class, $result);
-            $row = $result->fetch_assoc();
+            $this->assertInstanceOf(Result::class, $result);
+            $row = $result->fetchAssoc();
             $this->assertIsArray($row);
             return (int) $row['Value'];
         };
@@ -3827,8 +3828,8 @@ class SearchTest extends DbTestCase
             };
             $count_selects = function () use ($DB): int {
                 $result = $DB->doQuery("SHOW SESSION STATUS LIKE 'Com_select'");
-                $this->assertInstanceOf(\mysqli_result::class, $result);
-                $row = $result->fetch_assoc();
+                $this->assertInstanceOf(Result::class, $result);
+                $row = $result->fetchAssoc();
                 $this->assertIsArray($row);
                 return (int) $row['Value'];
             };
