@@ -230,25 +230,23 @@ test.describe('Knowledge Base Editor - Notices', () => {
                 + '<p>After</p></div></div>',
         }));
 
-        const notice = page.getByRole('note', { name: 'Info notice' });
-        const diagram = notice.getByRole('figure', { name: 'Diagram' });
-        await expect(diagram).toContainText('Start');
+        await expect(kb.info_notice_diagram).toContainText('Start');
 
         await kb.editor.enterEditMode();
-        await expect(diagram).toContainText('Start');
-        await expect(notice.getByRole('tab', { name: 'Diagram' })).toHaveAttribute('aria-selected', 'true');
-        await expect(notice.getByText('Before')).toBeVisible();
-        await expect(notice.getByText('After')).toBeVisible();
-        await expect(page.getByRole('note')).toHaveCount(1);
+        await expect(kb.info_notice_diagram).toContainText('Start');
+        await expect(kb.info_notice_diagram_tab).toHaveAttribute('aria-selected', 'true');
+        await expect(kb.info_notice).toContainText('Before');
+        await expect(kb.info_notice).toContainText('After');
+        await expect(kb.notices).toHaveCount(1);
 
-        await notice.getByRole('tab', { name: 'Source' }).click();
+        await kb.doShowDiagramSource();
         await kb.editor.typeText('\n    B --> C[Added]');
-        await notice.getByRole('tab', { name: 'Diagram' }).click();
-        await expect(diagram).toContainText('Added');
+        await kb.doShowDiagram();
+        await expect(kb.info_notice_diagram).toContainText('Added');
 
         await kb.editor.save();
-        await expect(diagram).toContainText('Added');
-        await expect(page.getByRole('note')).toHaveCount(1);
+        await expect(kb.info_notice_diagram).toContainText('Added');
+        await expect(kb.notices).toHaveCount(1);
     });
 
     test('Typing ```mermaid in a notice inserts a diagram in the notice', async ({ page, profile, api }) => {
@@ -257,31 +255,24 @@ test.describe('Knowledge Base Editor - Notices', () => {
         await kb.slashMenu.insert('Info notice', 'click');
         await kb.editor.typeText('```mermaid ');
 
-        const notice = page.getByRole('note', { name: 'Info notice' });
-        await expect(notice.getByRole('tab', { name: 'Source' })).toHaveAttribute('aria-selected', 'true');
+        await expect(kb.info_notice_diagram_source_tab).toHaveAttribute('aria-selected', 'true');
         await kb.editor.typeText('flowchart TD\n    A --> Typed');
-        await notice.getByRole('tab', { name: 'Diagram' }).click();
-        await expect(notice.getByRole('figure', { name: 'Diagram' })).toContainText('Typed');
-        await expect(page.getByRole('note')).toHaveCount(1);
+        await kb.doShowDiagram();
+        await expect(kb.info_notice_diagram).toContainText('Typed');
+        await expect(kb.notices).toHaveCount(1);
     });
 
     const EMPTY_BLOCKS = [
         {
             block: 'diagram',
             code: '<code class="language-mermaid"></code>',
-            placeCaret: async (kb: KnowbaseItemPage) => {
-                await kb.diagram_source_tab.click();
-                await expect(kb.editor.getEditor()).toBeFocused();
-            },
+            placeCaret: (kb: KnowbaseItemPage) => kb.doPlaceCaretInDiagramSource(),
         },
         {
             block: 'code block',
             // An empty code block has no text to put the caret on.
             code: '<code>x</code>',
-            placeCaret: async (kb: KnowbaseItemPage) => {
-                await kb.doPlaceCaretInEditMode('x', 'end');
-                await kb.editor.pressKey('Backspace');
-            },
+            placeCaret: (kb: KnowbaseItemPage) => kb.doEraseTextInEditMode('x'),
         },
     ];
     for (const { block, code, placeCaret } of EMPTY_BLOCKS) {
@@ -297,14 +288,13 @@ test.describe('Knowledge Base Editor - Notices', () => {
                 }));
                 await kb.editor.enterEditMode();
 
-                const notice = page.getByRole('note', { name: 'Info notice' });
                 await placeCaret(kb);
                 await kb.editor.pressKey(key);
                 await kb.editor.typeText('Middle');
 
-                await expect(notice.getByRole('paragraph')).toHaveText(['Before', 'Middle', 'After']);
-                await expect(notice.getByRole('code')).toHaveCount(0);
-                await expect(page.getByRole('note')).toHaveCount(1);
+                await expect(kb.info_notice_paragraphs).toHaveText(['Before', 'Middle', 'After']);
+                await expect(kb.info_notice_code).toHaveCount(0);
+                await expect(kb.notices).toHaveCount(1);
             });
         }
     }

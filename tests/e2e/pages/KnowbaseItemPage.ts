@@ -60,6 +60,13 @@ export class KnowbaseItemPage extends GlpiPage
     public readonly diagram_source_tab: Locator;
     public readonly diagram_panel: Locator;
     public readonly diagram_source_panel: Locator;
+    public readonly notices: Locator;
+    public readonly info_notice: Locator;
+    public readonly info_notice_paragraphs: Locator;
+    public readonly info_notice_code: Locator;
+    public readonly info_notice_diagram: Locator;
+    public readonly info_notice_diagram_tab: Locator;
+    public readonly info_notice_diagram_source_tab: Locator;
 
     public constructor(page: Page)
     {
@@ -74,6 +81,13 @@ export class KnowbaseItemPage extends GlpiPage
         this.diagram_source_tab = page.getByRole('tab', { name: 'Source' });
         this.diagram_panel = page.getByRole('tabpanel', { name: 'Diagram' });
         this.diagram_source_panel = page.getByRole('tabpanel', { name: 'Source' });
+        this.notices = page.getByRole('note');
+        this.info_notice = page.getByRole('note', { name: 'Info notice' });
+        this.info_notice_paragraphs = this.info_notice.getByRole('paragraph');
+        this.info_notice_code = this.info_notice.getByRole('code');
+        this.info_notice_diagram = this.info_notice.getByRole('figure', { name: 'Diagram' });
+        this.info_notice_diagram_tab = this.info_notice.getByRole('tab', { name: 'Diagram' });
+        this.info_notice_diagram_source_tab = this.info_notice.getByRole('tab', { name: 'Source' });
     }
 
     public get editor(): TipTapEditorHelper
@@ -542,7 +556,7 @@ export class KnowbaseItemPage extends GlpiPage
     public async selectTextInReadMode(text: string): Promise<void>
     {
         await this.waitForArticleReady();
-        await this.selectTextIn('[data-glpi-kb-content]', text, true);
+        await this.selectTextIn('[data-glpi-kb-content]', text);
     }
 
     /**
@@ -587,12 +601,33 @@ export class KnowbaseItemPage extends GlpiPage
     }
 
     /**
+     * Show the diagram source and wait for the caret, which the editor moves
+     * into it on the next frame only.
+     */
+    public async doPlaceCaretInDiagramSource(): Promise<void>
+    {
+        await this.diagram_source_tab.click();
+        await expect(this.editor.getEditor()).toBeFocused();
+    }
+
+    /**
+     * Remove `text` with the keyboard, which leaves the caret in the block it was in.
+     */
+    public async doEraseTextInEditMode(text: string): Promise<void>
+    {
+        await this.doPlaceCaretInEditMode(text, 'end');
+        for (let i = 0; i < text.length; i++) {
+            await this.editor.pressKey('Backspace');
+        }
+    }
+
+    /**
      * Put the caret at the start or the end of `text` inside the editor.
      */
     public async doPlaceCaretInEditMode(text: string, at: 'start' | 'end'): Promise<void>
     {
         await this.editor.contentContainer.getByRole('textbox').focus();
-        await this.selectTextIn('.ProseMirror[contenteditable="true"]', text, true, at);
+        await this.selectTextIn('.ProseMirror[contenteditable="true"]', text, at);
     }
 
     /**
@@ -626,11 +661,10 @@ export class KnowbaseItemPage extends GlpiPage
     private async selectTextIn(
         container_selector: string,
         text: string,
-        dispatch_selectionchange: boolean,
         collapse_to: 'start' | 'end' | null = null,
     ): Promise<void>
     {
-        await this.page.evaluate(({ selector, needle, dispatch, collapse }) => {
+        await this.page.evaluate(({ selector, needle, collapse }) => {
             const container = document.querySelector(selector);
             if (!container) {
                 return;
@@ -657,7 +691,7 @@ export class KnowbaseItemPage extends GlpiPage
                 }
                 node = walker.nextNode();
             }
-        }, { selector: container_selector, needle: text, dispatch: dispatch_selectionchange, collapse: collapse_to });
+        }, { selector: container_selector, needle: text, collapse: collapse_to });
     }
 
     /**
