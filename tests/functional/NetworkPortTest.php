@@ -528,6 +528,61 @@ class NetworkPortTest extends DbTestCase
         $this->assertGreaterThan(0, $data['data']['totalcount']);
     }
 
+    public function testUpdateWithoutSocketKeepsLinkedSocket()
+    {
+        $this->login();
+
+        $computer = getItemByTypeName(\Computer::class, '_test_pc01');
+
+        $np_id = $this->createItem(NetworkPort::class, [
+            'items_id'           => $computer->getID(),
+            'itemtype'           => \Computer::class,
+            'entities_id'        => $computer->fields['entities_id'],
+            'logical_number'     => 8,
+            'mac'                => '00:24:81:eb:c6:d8',
+            'instantiation_type' => NetworkPortEthernet::class,
+            'name'               => 'eth_keep_socket',
+            'items_devicenetworkcards_id' => 0,
+            'type'               => 'T',
+            'speed'              => 100,
+            '_create_children'   => true,
+        ], ['items_devicenetworkcards_id', 'type', 'speed'])->getID();
+
+        $sockets_id = $this->createItem(Socket::class, [
+            'name' => 'socket_keep',
+        ])->getID();
+
+        $ethernet_port = new NetworkPortEthernet();
+        $this->assertTrue($ethernet_port->getFromDBByCrit(['networkports_id' => $np_id]));
+        $this->assertTrue($ethernet_port->update([
+            'id'              => $ethernet_port->getID(),
+            'networkports_id' => $np_id,
+            'sockets_id'      => $sockets_id,
+        ]));
+
+        $socket = new Socket();
+        $this->assertTrue($socket->getFromDB($sockets_id));
+        $this->assertSame($np_id, $socket->fields['networkports_id']);
+
+        // An update that does not provide the socket (e.g. done by the inventory) must keep it
+        $this->assertTrue($ethernet_port->update([
+            'id'              => $ethernet_port->getID(),
+            'networkports_id' => $np_id,
+            'speed'           => 1000,
+        ]));
+        $this->assertTrue($socket->getFromDB($sockets_id));
+        $this->assertSame($np_id, $socket->fields['networkports_id']);
+
+        // Explicitly unsetting the socket (e.g. from the form) still disconnects it
+        $this->assertTrue($ethernet_port->update([
+            'id'              => $ethernet_port->getID(),
+            'networkports_id' => $np_id,
+            'sockets_id'      => 0,
+        ]));
+        $this->assertTrue($socket->getFromDB($sockets_id));
+        $this->assertSame(0, $socket->fields['networkports_id']);
+    }
+
     public function testCanViewItemWithoutGlobalReadRight()
     {
         $this->login();
