@@ -3248,11 +3248,15 @@ class TicketTest extends DbTestCase
         // Nothing submitted: default step
         ob_start();
         (new Ticket())->showForm(0);
-        $crawler = new Crawler(ob_get_clean());
+        $html = ob_get_clean();
+        $crawler = new Crawler($html);
         $this->assertSame(
             (string) \ValidationStep::getDefault()->getID(),
             $crawler->filter($selected_step)->attr('value')
         );
+
+        // No empty step can be selected: it would make the validation creation fail
+        $this->assertMatchesRegularExpression('/"display_emptychoice":0[^}]*"itemtype":"ValidationStep"/', $html);
     }
 
     public function testNewTicketWithMandatoryApprovalRequestFromForm(): void

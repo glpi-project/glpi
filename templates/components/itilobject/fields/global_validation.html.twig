@@ -87,6 +87,7 @@
             {
                'rand': rand,
                'value': params['_validationsteps_id'] ?? params['_saved']['_validationsteps_id'] ?? call('ValidationStep::getDefault').id,
+               'display_emptychoice': false,
             }|merge(field_options)
          ) }}
 
