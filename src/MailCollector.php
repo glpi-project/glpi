@@ -167,6 +167,40 @@ class MailCollector extends CommonDBTM
         return static::canUpdate();
     }
 
+    public function canUpdateItem(): bool
+    {
+        if (!OAuthApplication::canView() && $this->isOAuthReceiver()) {
+            return false;
+        }
+        return parent::canUpdateItem();
+    }
+
+    public function canPurgeItem(): bool
+    {
+        if (!OAuthApplication::canView() && $this->isOAuthReceiver()) {
+            return false;
+        }
+        return parent::canPurgeItem();
+    }
+
+    /**
+     * Whether the receiver collects the emails of a mailbox authorized in an OAuth application.
+     */
+    private function isOAuthReceiver(): bool
+    {
+        return self::isOAuthServerType(
+            Toolbox::parseMailServerConnectString($this->fields['host'] ?? '')['type']
+        );
+    }
+
+    /**
+     * Whether the server type (with or without its leading slash) is an OAuth application.
+     */
+    private static function isOAuthServerType(string $type): bool
+    {
+        return str_starts_with(ltrim($type, '/'), OAuthApplication::PROTOCOL_PREFIX);
+    }
+
     public static function getAdditionalMenuLinks()
     {
         $links = [];
@@ -229,6 +263,26 @@ class MailCollector extends CommonDBTM
                         implode(', ', $missing_fields)
                     )
                 ),
+                false,
+                ERROR
+            );
+            return false;
+        }
+
+        // The authorized mailboxes of the OAuth applications are reserved to the users
+        // allowed to view these applications (contexts without a user are not restricted).
+        $type = match (true) {
+            isset($input['server_type']) => (string) $input['server_type'],
+            isset($input['host'])        => Toolbox::parseMailServerConnectString($input['host'])['type'],
+            default                      => '',
+        };
+        if (
+            self::isOAuthServerType($type)
+            && Session::isAuthenticated()
+            && !OAuthApplication::canView()
+        ) {
+            Session::addMessageAfterRedirect(
+                htmlescape(__('You are not allowed to use an OAuth application as server type.')),
                 false,
                 ERROR
             );
@@ -306,15 +360,23 @@ class MailCollector extends CommonDBTM
             return false;
         }
 
+        $connect_opts = Toolbox::parseMailServerConnectString($this->fields['host'] ?? '');
+        $current_type = $connect_opts['type'];
+
+        // Without the right to view the OAuth applications, only the current server type
+        // of the receiver is kept among them, and their authorized mailboxes are not listed.
+        $can_view_oauth = OAuthApplication::canView();
+
         $protocol_choices = [];
         foreach (Toolbox::getMailServerProtocols(allow_plugins_protocols: true) as $key => $protocol) {
+            if (!$can_view_oauth && self::isOAuthServerType($key) && $key !== $current_type) {
+                continue;
+            }
             $protocol_choices['/' . $key] = $protocol['label'];
         }
 
         // Keeps the server type of a receiver whose OAuth application is inactive,
         // so that the receiver can still be displayed and saved.
-        $connect_opts = Toolbox::parseMailServerConnectString($this->fields['host'] ?? '');
-        $current_type = $connect_opts['type'];
         if (
             str_starts_with($current_type, OAuthApplication::PROTOCOL_PREFIX)
             && !array_key_exists('/' . $current_type, $protocol_choices)
@@ -331,7 +393,7 @@ class MailCollector extends CommonDBTM
         // Server types of the OAuth applications, with what the form needs to
         // pick an authorized mailbox, or to request a new authorization.
         $oauth_applications = [];
-        foreach (OAuthApplication::getActiveApplications() as $application) {
+        foreach ($can_view_oauth ? OAuthApplication::getActiveApplications() : [] as $application) {
             $emails = $application->getAuthorizedEmails(OAuthAuthorization::TYPE_IMAP);
             try {
                 $defaults = $application->getImapDefaults();

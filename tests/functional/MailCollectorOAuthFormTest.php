@@ -242,4 +242,69 @@ class MailCollectorOAuthFormTest extends DbTestCase
         $crawler = $this->renderForm($collector);
         $this->assertCount(1, $crawler->filter('button[data-glpi-oauth-authorize="' . $application->getID() . '"]'));
     }
+
+    public function testOAuthApplicationsRequireTheRightToViewThem(): void
+    {
+        $this->login();
+
+        $application = $this->createApplication();
+        $type = '/' . OAuthApplication::PROTOCOL_PREFIX . $application->getID();
+
+        $oauth_collector = $this->createItem(MailCollector::class, [
+            'name'      => 'OAuth collector',
+            'host'      => '{imap.gmail.com:993' . $type . '/ssl}INBOX',
+            'login'     => 'support@example.com',
+            'is_active' => 0,
+        ], ['host']);
+        $imap_collector = $this->createItem(MailCollector::class, [
+            'name'      => 'IMAP collector',
+            'host'      => '{imap.example.com:993/imap/ssl}INBOX',
+            'login'     => 'imap@example.com',
+            'is_active' => 0,
+        ], ['host']);
+
+        $_SESSION['glpiactiveprofile'][OAuthApplication::$rightname] = 0;
+
+        // Neither the OAuth applications nor their authorized mailboxes are listed in the form.
+        $collector = new MailCollector();
+        $collector->getEmpty();
+        $crawler = $this->renderForm($collector);
+        $this->assertCount(0, $crawler->filter('select[name="server_type"] option[value="' . $type . '"]'));
+        $this->assertCount(0, $crawler->filter('select[name="_oauth_login_' . $application->getID() . '"]'));
+        $this->assertStringNotContainsString('helpdesk@example.com', $crawler->html());
+
+        // The current server type of an OAuth receiver is still displayed, without the other mailboxes.
+        $crawler = $this->renderForm($oauth_collector);
+        $this->assertCount(1, $crawler->filter('select[name="server_type"] option[value="' . $type . '"]'));
+        $this->assertCount(0, $crawler->filter('select[name="_oauth_login_' . $application->getID() . '"]'));
+        $this->assertStringNotContainsString('helpdesk@example.com', $crawler->html());
+
+        // An OAuth receiver can be neither updated nor purged, the other receivers can.
+        $this->assertFalse($oauth_collector->canUpdateItem());
+        $this->assertFalse($oauth_collector->canPurgeItem());
+        $this->assertTrue($imap_collector->canUpdateItem());
+        $this->assertTrue($imap_collector->canPurgeItem());
+
+        // An OAuth application cannot be used as server type.
+        $collector = new MailCollector();
+        $this->assertFalse($collector->add([
+            'name'           => 'New OAuth collector',
+            'mail_server'    => 'imap.gmail.com',
+            'server_port'    => '993',
+            'server_type'    => $type,
+            'server_ssl'     => '/ssl',
+            'server_mailbox' => 'INBOX',
+            'login'          => 'helpdesk@example.com',
+        ]));
+        $this->hasSessionMessages(ERROR, ['You are not allowed to use an OAuth application as server type.']);
+
+        $imap_host = $imap_collector->fields['host'];
+        $this->assertFalse($imap_collector->update([
+            'id'   => $imap_collector->getID(),
+            'host' => '{imap.gmail.com:993' . $type . '/ssl}INBOX',
+        ]));
+        $this->hasSessionMessages(ERROR, ['You are not allowed to use an OAuth application as server type.']);
+        $this->assertTrue($imap_collector->getFromDB($imap_collector->getID()));
+        $this->assertSame($imap_host, $imap_collector->fields['host']);
+    }
 }
