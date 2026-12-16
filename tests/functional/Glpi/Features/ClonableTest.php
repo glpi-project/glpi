@@ -62,7 +62,7 @@ class ClonableTest extends DbTestCase
         $actions = \MassiveAction::getAllMassiveActions($class);
         $this->assertSame($result, array_key_exists($ma_prefix . 'clone', $actions));
         // Create template option never should exist when not targetting a single item
-        $this->assertFalse(array_key_exists($ma_prefix . 'create_template', $actions));
+        $this->assertArrayNotHasKey($ma_prefix . 'create_template', $actions);
 
         if ($result === true) {
             $item = $this->createItem($class, [
@@ -72,7 +72,7 @@ class ClonableTest extends DbTestCase
             ], ['content']);
             if ($item->maybeTemplate()) {
                 $specific_actions = \MassiveAction::getAllMassiveActions($class, false, $item, $item->getID());
-                $this->assertTrue(array_key_exists($ma_prefix . 'create_template', $specific_actions));
+                $this->assertArrayHasKey($ma_prefix . 'create_template', $specific_actions);
             }
         }
     }

@@ -68,7 +68,7 @@ class DCBreadcrumbTest extends DbTestCase
     #[DataProvider('itemtypeProvider')]
     public function testClassUsesTrait($class)
     {
-        $this->assertTrue(in_array(DCBreadcrumb::class, class_uses($class, true)));
+        $this->assertContainsEquals(DCBreadcrumb::class, class_uses($class, true));
     }
 
     public function testGetParentRackAndPosition()

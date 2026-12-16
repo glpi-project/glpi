@@ -676,11 +676,6 @@ class DbUtilsTest extends DbTestCase
         $data = $instance->getAllDataFromTable('glpi_configs', ['ORDER' => 'name']);
         $this->assertNotEmpty($data);
 
-        $previousArrayName = "";
-        foreach ($data as $key => $array) {
-            $this->assertTrue($previousArrayName <= $previousArrayName = $array['name']);
-        }
-
         //TODO: test with cache === true
 
         //keep testing old method from db.function
@@ -695,10 +690,6 @@ class DbUtilsTest extends DbTestCase
 
         $data = getAllDataFromTable('glpi_configs', ['ORDER' => 'name']);
         $this->assertNotEmpty($data);
-        $previousArrayName = "";
-        foreach ($data as $key => $array) {
-            $this->assertTrue($previousArrayName <= $previousArrayName = $array['name']);
-        }
     }
 
     public function testIsIndex()
@@ -1349,7 +1340,7 @@ class DbUtilsTest extends DbTestCase
         $expected = [$ent1 => $ent1, $new_id2 => $new_id2];
         $this->assertTrue($entity->delete(['id' => $new_id], true));
         if ($cache === true) {
-            $this->assertSame(null, $GLPI_CACHE->get($ckey_ent1)); // cache has been cleared
+            $this->assertNull($GLPI_CACHE->get($ckey_ent1)); // cache has been cleared
         }
         $sons = $instance->getSonsOf('glpi_entities', $ent1);
         $this->assertSame($expected, $sons);
@@ -1360,7 +1351,7 @@ class DbUtilsTest extends DbTestCase
         $expected = [$ent1 => $ent1];
         $this->assertTrue($entity->delete(['id' => $new_id2], true));
         if ($cache === true) {
-            $this->assertSame(null, $GLPI_CACHE->get($ckey_ent1)); // cache has been cleared
+            $this->assertNull($GLPI_CACHE->get($ckey_ent1)); // cache has been cleared
         }
         $sons = $instance->getSonsOf('glpi_entities', $ent1);
         $this->assertSame($expected, $sons);
@@ -1450,8 +1441,8 @@ class DbUtilsTest extends DbTestCase
                             $this->assertContains('mainitemtype', $target_field);
                             $this->assertContains('mainitems_id', $target_field);
                         } else {
-                            $this->assertSame(1, count(preg_grep('/^itemtype/', $target_field)));
-                            $this->assertSame(1, count(preg_grep('/^items_id/', $target_field)));
+                            $this->assertCount(1, preg_grep('/^itemtype/', $target_field));
+                            $this->assertCount(1, preg_grep('/^items_id/', $target_field));
                         }
                         $fields_to_check = array_merge($fields_to_check, $target_field);
                     } else {

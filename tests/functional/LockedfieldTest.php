@@ -926,7 +926,7 @@ class LockedfieldTest extends DbTestCase
         ], true);
 
         $this->assertTrue($computer->getFromDB($cid));
-        $this->assertEquals($computer->fields['locations_id'], 0);
+        $this->assertEquals(0, $computer->fields['locations_id']);
     }
 
     public function testCheckAllInventoryLockableObjects()
