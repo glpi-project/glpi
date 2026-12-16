@@ -281,22 +281,26 @@
                     // The token is only sent to the provider host over SSL/TLS: apply the provider
                     // defaults as soon as the current connection does not match them, e.g. when
                     // switching from a plain IMAP server or from another OAuth application.
+                    if (spec.defaults === null) {
+                        return;
+                    }
                     const server = form.find('[name="mail_server"]');
-                    const is_encrypted = form.find('[name="server_ssl"]').val() === '/ssl'
-                        || form.find('[name="server_tls"]').val() === '/tls';
+                    const port = form.find('[name="server_port"]');
+                    const server_ssl = form.find('[name="server_ssl"]');
+                    const server_tls = form.find('[name="server_tls"]');
+                    const ssl = spec.defaults.ssl.toUpperCase();
+                    const expected_ssl = ssl === 'SSL' ? '/ssl' : '';
+                    const expected_tls = ssl === 'TLS' ? '/tls' : '';
                     if (
-                        spec.defaults !== null
-                        && (
-                            (server.val() || '').toLowerCase() !== spec.defaults.host.toLowerCase()
-                            || String(form.find('[name="server_port"]').val()) !== String(spec.defaults.port)
-                            || !is_encrypted
-                        )
+                        (server.val() || '').toLowerCase() !== spec.defaults.host.toLowerCase()
+                        || String(port.val()) !== String(spec.defaults.port)
+                        || server_ssl.val() !== expected_ssl
+                        || server_tls.val() !== expected_tls
                     ) {
                         server.val(spec.defaults.host).trigger('change');
-                        form.find('[name="server_port"]').val(spec.defaults.port).trigger('change');
-                        const ssl = spec.defaults.ssl.toUpperCase();
-                        form.find('[name="server_ssl"]').val(ssl === 'SSL' ? '/ssl' : '').trigger('change');
-                        form.find('[name="server_tls"]').val(ssl === 'TLS' ? '/tls' : '').trigger('change');
+                        port.val(spec.defaults.port).trigger('change');
+                        server_ssl.val(expected_ssl).trigger('change');
+                        server_tls.val(expected_tls).trigger('change');
                     }
                 });
 

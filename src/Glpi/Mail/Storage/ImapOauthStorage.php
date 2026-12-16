@@ -46,28 +46,17 @@ use OAuthAuthorization;
 /**
  * IMAP storage of a mailbox authorized on an `OAuthApplication`.
  *
- * It can be built either:
- *  - from connection params (`application_id`, `user`, `host`, `port`, `ssl`,
- *    `folder`, `novalidatecert`): the access token of the mailbox is resolved
- *    from its `OAuthAuthorization` (and refreshed when expired), then a new
- *    connection is opened;
- *  - from an `ImapOauthProtocol` that is already connected and authenticated,
- *    in order to share its connection (e.g. a diagnostic that already went
- *    through the handshake).
+ * Built from connection params (`application_id`, `user`, `host`, `port`, `ssl`,
+ * `folder`): the access token of the mailbox is resolved from its `OAuthAuthorization`
+ * (and refreshed when expired), then a new connection is opened.
  */
 class ImapOauthStorage extends Imap
 {
     /**
-     * @param array<string, mixed>|object|ImapOauthProtocol $params
+     * @param array<string, mixed>|object $params
      */
     public function __construct($params)
     {
-        if ($params instanceof ImapOauthProtocol) {
-            // Shared connection: the parent selects the INBOX on it.
-            parent::__construct($params);
-            return;
-        }
-
         $params = ParamsNormalizer::normalizeParams($params);
 
         if (empty($params['application_id'])) {
@@ -104,13 +93,10 @@ class ImapOauthStorage extends Imap
             $ssl
         );
         if (!$protocol->login($user, $token)) {
+            $error = $protocol->getLastError();
             throw new RuntimeException(
-                $protocol->getLastError() !== null
-                    ? sprintf(
-                        __('cannot authenticate with OAuth access token of %1$s: %2$s'),
-                        $user,
-                        $protocol->getLastError()
-                    )
+                $error !== null
+                    ? sprintf(__('cannot authenticate with OAuth access token of %1$s: %2$s'), $user, $error)
                     : sprintf(__('cannot authenticate with OAuth access token of %s'), $user)
             );
         }

@@ -35,6 +35,7 @@
 
 namespace tests\units;
 
+use Glpi\System\Status\StatusChecker;
 use Glpi\Tests\DbTestCase;
 use MailCollector;
 use OAuthApplication;
@@ -179,6 +180,49 @@ class MailCollectorOAuthFormTest extends DbTestCase
         // The collect explains why it fails.
         $this->expectExceptionMessage('The OAuth application of this mails receiver is not active.');
         $collector->connect();
+    }
+
+    public function testPublicStatusDoesNotDiscloseTheMailbox(): void
+    {
+        $application = $this->createApplication();
+
+        // The mailbox is not authorized: the connection fails before reaching the server.
+        $collector = $this->createItem(MailCollector::class, [
+            'name'      => 'OAuth collector',
+            'host'      => '{imap.gmail.com:993/' . OAuthApplication::PROTOCOL_PREFIX . $application->getID() . '/ssl}INBOX',
+            'login'     => 'private-mailbox@example.com',
+            'is_active' => 1,
+        ], ['host']);
+
+        $public = $this->getMailCollectorStatus(true)['servers']['GLPI_COLLECTOR_' . $collector->getID()];
+        $this->assertSame(StatusChecker::STATUS_PROBLEM, $public['status']);
+        $this->assertSame('Unable to connect to the mail server', $public['status_msg']);
+
+        $private = $this->getMailCollectorStatus(false)['servers']['OAuth collector'];
+        $this->assertStringContainsString('private-mailbox@example.com', $private['status_msg']);
+    }
+
+    /**
+     * The database status check opens a new connection, which would not see the data of the
+     * test transaction: the database is considered as available instead.
+     *
+     * @return array<string, mixed>
+     */
+    private function getMailCollectorStatus(bool $public_only): array
+    {
+        StatusChecker::resetInstance();
+        $cached_status = new \ReflectionProperty(StatusChecker::class, 'cached_status');
+        $cached_status->setValue(null, ['db' => [
+            'status'   => StatusChecker::STATUS_OK,
+            'main'     => ['status' => StatusChecker::STATUS_OK],
+            'replicas' => ['status' => StatusChecker::STATUS_NO_DATA, 'servers' => []],
+        ]]);
+
+        try {
+            return StatusChecker::getMailCollectorStatus($public_only);
+        } finally {
+            StatusChecker::resetInstance();
+        }
     }
 
     public function testAuthorizeButtonRequiresTheRightToUpdateTheApplication(): void

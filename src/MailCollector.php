@@ -339,7 +339,6 @@ class MailCollector extends CommonDBTM
             }
             $oauth_applications['/' . OAuthApplication::PROTOCOL_PREFIX . $application->getID()] = [
                 'id'            => $application->getID(),
-                'name'          => $application->fields['name'],
                 // Empty choice valued '' (not '0'), not to be copied as login.
                 'emails'        => ['' => Dropdown::EMPTY_VALUE] + array_combine($emails, $emails),
                 'has_emails'    => $emails !== [],
@@ -1365,11 +1364,12 @@ class MailCollector extends CommonDBTM
 
         try {
             $storage = Toolbox::getMailServerStorageInstance($config['type'], $params);
-            if ($storage === null && str_starts_with($config['type'], OAuthApplication::PROTOCOL_PREFIX)) {
-                throw new Exception(__('The OAuth application of this mails receiver is not active.'));
-            }
             if ($storage === null) {
-                throw new Exception(sprintf(__('Unsupported mail server type:%s.'), $config['type']));
+                throw new Exception(
+                    str_starts_with($config['type'], OAuthApplication::PROTOCOL_PREFIX)
+                        ? __('The OAuth application of this mails receiver is not active.')
+                        : sprintf(__('Unsupported mail server type:%s.'), $config['type'])
+                );
             }
             $this->storage = $storage;
             if ($this->fields['errors'] > 0) {

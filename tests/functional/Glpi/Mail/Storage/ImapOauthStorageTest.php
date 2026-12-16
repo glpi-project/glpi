@@ -321,20 +321,6 @@ class ImapOauthStorageTest extends DbTestCase
 
         new ImapOauthStorage($params);
     }
-
-    public function testSharesAnAlreadyAuthenticatedConnection(): void
-    {
-        $protocol = new FakeImapServerProtocol(self::AUTHENTICATED_SESSION);
-        $protocol->connect('imap.gmail.com', null, 'SSL');
-        $this->assertTrue($protocol->login('mailbox@example.com', 'the-access-token'));
-
-        $storage = new ImapOauthStorage($protocol);
-
-        // Only the folder selection is sent on the shared connection.
-        $this->assertStringEndsWith("TAG2 SELECT \"INBOX\"\r\n", $protocol->getSentData());
-        $this->assertSame(1, substr_count($protocol->getSentData(), 'AUTHENTICATE'));
-        $this->assertSame('INBOX', $storage->getCurrentFolder());
-    }
 }
 
 /**
