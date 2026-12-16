@@ -33,6 +33,7 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryParam;
 use Glpi\DBAL\QuerySubQuery;
@@ -454,6 +455,38 @@ class UnreadItem extends CommonDBChild
         }
 
         return $counts;
+    }
+
+    /**
+     * Add the unread indicator after the title of the search results rows,
+     * with a single count for all the rows of the page
+     *
+     * @param array<string, mixed> $data Search data, as built by the search provider
+     */
+    public static function addIndicatorsToSearchData(array &$data): void
+    {
+        if (
+            !in_array((int) $data['display_type'], [Search::HTML_OUTPUT, Search::GLOBAL_SEARCH], true)
+            || !in_array($data['itemtype'], self::getSupportedParentTypes(), true)
+        ) {
+            return;
+        }
+
+        $title_key = $data['itemtype'] . '_1';
+        $counts = self::countUnreadForParents($data['itemtype'], array_map('intval', array_keys($data['data']['items'])));
+        foreach ($counts as $items_id => $count) {
+            $row_index = $data['data']['items'][$items_id];
+            if (isset($data['data']['rows'][$row_index][$title_key])) {
+                $data['data']['rows'][$row_index][$title_key]['displayname'] .= TemplateRenderer::getInstance()->render(
+                    'components/itilobject/unread_indicator.html.twig',
+                    [
+                        'count'    => $count,
+                        'itemtype' => $data['itemtype'],
+                        'items_id' => $items_id,
+                    ]
+                );
+            }
+        }
     }
 
     /**
