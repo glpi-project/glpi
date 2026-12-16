@@ -149,7 +149,7 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
             answers: [
                 "Related Ticket" => [
                     'itemtype' => Ticket::class,
-                    'items_id' => $tickets[0]->getID(),
+                    'items_ids' => $tickets[0]->getID(),
                 ],
             ],
             expected_linked_objects: [
@@ -176,11 +176,11 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
             answers: [
                 "Related Ticket" => [
                     'itemtype' => Ticket::class,
-                    'items_id' => $tickets[1]->getID(),
+                    'items_ids' => $tickets[1]->getID(),
                 ],
                 "Related Change" => [
                     'itemtype' => Change::class,
-                    'items_id' => $changes[0]->getID(),
+                    'items_ids' => $changes[0]->getID(),
                 ],
             ],
             expected_linked_objects: [
@@ -188,6 +188,53 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
                     'itemtype' => Change::class,
                     'items_id' => $changes[0]->getID(),
                     'link' => CommonITILObject_CommonITILObject::PARENT_OF, // Change is parent of Ticket
+                ],
+                [
+                    'itemtype' => Ticket::class,
+                    'items_id' => $tickets[1]->getID(),
+                    'link' => $linktype,
+                ],
+            ]
+        );
+    }
+
+    public function testLinkedITILObjectsFromSpecificAnswersWithMultipleItems(): void
+    {
+        $this->login();
+
+        $tickets = $this->createITILObjects(Ticket::class, 2);
+
+        $builder = new FormBuilder();
+        $builder->addQuestion("Related Tickets", QuestionTypeItem::class, 0, json_encode([
+            'itemtype'             => Ticket::class,
+            'root_items_id'        => 0,
+            'subtree_depth'        => 0,
+            'selectable_tree_root' => false,
+            'is_multiple_items'    => true,
+        ]));
+        $form = $this->createForm($builder);
+        $linktype = CommonITILObject_CommonITILObject::SON_OF;
+
+        $this->sendFormAndAssertLinkedITILObjects(
+            form: $form,
+            config: new LinkedITILObjectsFieldConfig([
+                new LinkedITILObjectsFieldStrategyConfig(
+                    strategy: LinkedITILObjectsFieldStrategy::SPECIFIC_ANSWERS,
+                    linktype: $linktype,
+                    specific_question_ids: [$this->getQuestionId($form, "Related Tickets")],
+                ),
+            ]),
+            answers: [
+                "Related Tickets" => [
+                    'itemtype'  => Ticket::class,
+                    'items_ids' => [$tickets[0]->getID(), $tickets[1]->getID()],
+                ],
+            ],
+            expected_linked_objects: [
+                [
+                    'itemtype' => Ticket::class,
+                    'items_id' => $tickets[0]->getID(),
+                    'link' => $linktype,
                 ],
                 [
                     'itemtype' => Ticket::class,
@@ -317,7 +364,7 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
             answers: [
                 "Related Ticket" => [
                     'itemtype' => Ticket::class,
-                    'items_id' => $tickets[0]->getID(),
+                    'items_ids' => $tickets[0]->getID(),
                 ],
             ],
             expected_linked_objects: [
