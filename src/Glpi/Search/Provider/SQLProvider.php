@@ -118,6 +118,7 @@ use TicketSatisfaction;
 use TicketTask;
 use TicketValidation;
 use Toolbox;
+use UnreadItem;
 use User;
 use ValidatorSubstitute;
 
@@ -6454,6 +6455,8 @@ final class SQLProvider implements SearchProviderInterface
             Profiler::getInstance()->stop('SQLProvider::constructData - giveItem');
 
             $data['data']['count'] = count($data['data']['rows']);
+
+            UnreadItem::addIndicatorsToSearchData($data);
         } else {
             $error_no = $DBread->errno();
             if ($error_no == 1116) { // Too many tables; MySQL can only use 61 tables in a join
