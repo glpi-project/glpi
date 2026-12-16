@@ -1954,7 +1954,7 @@ class SessionTest extends DbTestCase
     {
         yield 'inactive' => [['is_active' => 0]];
         yield 'deleted' => [['is_deleted' => 1]];
-        yield 'not yet valid' => [['begin_date' => '2099-01-01 00:00:00']];
+        yield 'not yet valid' => [['begin_date' => date('Y-m-d H:i:s', strtotime('+1 month'))]];
         yield 'expired' => [['end_date' => '2000-01-01 00:00:00']];
     }
 
