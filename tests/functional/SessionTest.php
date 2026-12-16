@@ -1969,6 +1969,7 @@ class SessionTest extends DbTestCase
 
         $this->assertFalse(\Session::authWithToken($token, 'personal_token', null, null));
         $this->assertArrayNotHasKey('glpiID', $_SESSION);
+        $this->assertArrayNotHasKey('valid_id', $_SESSION);
     }
 
     public function testAuthWithTokenAcceptsActiveAccount(): void
