@@ -355,6 +355,7 @@
             {{ call_plugin_hook(constant('Glpi\\Plugin\\Hooks::POST_SHOW_ITEM'), {'item': entry_object, 'options': {'parent': item, 'rand': entry_rand}}) }}
         </div>
         {% endif %}
+        {% endif %}
         {% if loop.index0 is same as(first_unread_index) and is_timeline_reversed %}
             {{ new_messages_line }}
         {% endif %}
