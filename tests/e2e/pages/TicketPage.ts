@@ -39,6 +39,11 @@ export class TicketPage extends GlpiPage
     public readonly followup_pending_switch: Locator;
     public readonly followup_pending_reasons: Locator;
     public readonly add_button: Locator;
+    public readonly action_plan: Locator;
+    public readonly action_plan_tasks: Locator;
+    public readonly action_plan_count: Locator;
+    public readonly action_plan_remaining: Locator;
+    public readonly action_plan_banner: Locator;
 
     public constructor(page: Page)
     {
@@ -50,6 +55,45 @@ export class TicketPage extends GlpiPage
         this.followup_pending_switch = followup_block.getByTestId('pending-checkbox');
         this.followup_pending_reasons = followup_block.getByTestId('pending-reasons');
         this.add_button = page.getByTestId('itil-add-button');
+
+        this.action_plan = page.getByTestId('action-plan');
+        this.action_plan_tasks = this.action_plan.getByTestId('timeline-TicketTask');
+        this.action_plan_count = this.action_plan.getByTestId('action-plan-count');
+        this.action_plan_remaining = this.action_plan.getByTestId('action-plan-remaining');
+        this.action_plan_banner = page.getByTestId('action-plan-banner');
+    }
+
+    /**
+     * Get a task of the action plan, from its content.
+     */
+    public getActionPlanTask(content: string): Locator
+    {
+        return this.action_plan_tasks.filter({ hasText: content });
+    }
+
+    public async doCompleteActionPlanTask(content: string): Promise<void>
+    {
+        await this.getActionPlanTask(content).getByRole('checkbox', { name: 'To do' }).click();
+    }
+
+    public async doExpandActionPlanTask(content: string): Promise<void>
+    {
+        await this.getActionPlanTask(content).getByRole('button', { name: 'Expand' }).click();
+    }
+
+    /**
+     * Collapse the whole action plan, and wait for its state to be saved.
+     */
+    public async doCollapseActionPlan(): Promise<void>
+    {
+        const layout_saved = this.page.waitForResponse((response) => response.url().includes('/ajax/itillayout.php'));
+        await this.action_plan.getByRole('button', { name: 'Collapse' }).first().click();
+        await layout_saved;
+    }
+
+    public async doExpandActionPlan(): Promise<void>
+    {
+        await this.action_plan.getByRole('button', { name: 'Expand' }).click();
     }
 
     public async doOpenFollowupForm(): Promise<void>

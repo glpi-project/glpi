@@ -453,6 +453,7 @@
         // The whole action plan, kept collapsed on the next items (saved with the ITIL layout, see layout.html.twig)
         .on('click.actionPlan', '.action-plan-toggle', function() {
             const tasks = document.getElementById(this.getAttribute('aria-controls'));
+            delete tasks.dataset.revealed;
             toggleActionPlanPart(this, () => !tasks.classList.toggle('show'));
             this.dispatchEvent(new CustomEvent('glpi:action-plan:toggled', {bubbles: true}));
         })
@@ -473,6 +474,33 @@
             $(this).find('.action-plan-toggle, .action-plan-task-toggle').first().trigger('click');
         });
 
+    // A link to a task (e.g. #TicketTask_123) expands the action plan, without changing its saved state
+    // (see layout.html.twig): the tab restores its anchor once loaded, the timeline can also be followed from a link
+    function revealActionPlanTarget(scroll) {
+        const hash = window.location.hash;
+        if (!/^#[A-Za-z0-9_]+$/.test(hash)) {
+            return;
+        }
+        const target = document.getElementById(hash.substring(1));
+        const tasks = target?.closest('#itil-action-plan-tasks');
+        if (!tasks || tasks.classList.contains('show')) {
+            return;
+        }
+        tasks.classList.add('show');
+        tasks.dataset.revealed = 'true';
+        const toggle = document.querySelector('.action-plan-toggle[aria-controls="itil-action-plan-tasks"]');
+        if (toggle !== null) {
+            toggle.setAttribute('aria-expanded', 'true');
+            toggle.setAttribute('aria-label', toggle.dataset.labelCollapse);
+            toggle.setAttribute('title', toggle.dataset.labelCollapse);
+        }
+        if (scroll) {
+            target.scrollIntoView({block: 'start'});
+        }
+    }
+    revealActionPlanTarget(false);
+    $(window).off('hashchange.actionPlan').on('hashchange.actionPlan', () => revealActionPlanTarget(true));
+
     // Banner leading back to the action plan, displayed once the tasks are scrolled out of view, above,
     // while some of them are still to do
     document.querySelectorAll('.action-plan-banner').forEach((banner) => {
@@ -481,11 +509,15 @@
 
         let scrolled_out = false;
         const updateBanner = () => {
+            // Not when the tasks are hidden by the filter of the timeline (see filter_timeline.html.twig)
+            const is_shown = !plan.classList.contains('d-none');
             const has_todo = plan.querySelector('.task-state-checkbox:not(:checked)') !== null;
-            banner.classList.toggle('is-visible', scrolled_out && has_todo);
+            banner.classList.toggle('is-visible', is_shown && scrolled_out && has_todo);
         };
         // The state of a task is changed from its checkbox (see form_task.html.twig)
-        $(document).off('glpi:action-plan:progress.banner').on('glpi:action-plan:progress.banner', updateBanner);
+        $(document)
+            .off('glpi:action-plan:progress.banner glpi:timeline:filtered.banner')
+            .on('glpi:action-plan:progress.banner glpi:timeline:filtered.banner', updateBanner);
 
         new IntersectionObserver((entries) => {
             const entry = entries[entries.length - 1];

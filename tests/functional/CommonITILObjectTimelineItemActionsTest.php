@@ -38,6 +38,7 @@ use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
 use Psr\Log\LogLevel;
+use Symfony\Component\DomCrawler\Crawler;
 use Ticket;
 
 class CommonITILObjectTimelineItemActionsTest extends DbTestCase
@@ -228,5 +229,49 @@ class CommonITILObjectTimelineItemActionsTest extends DbTestCase
         // Attributes values are escaped
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
         $this->assertStringContainsString('data-tester-label="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"', $html);
+    }
+
+    public function testPluginToggleReplacesTheTooltip(): void
+    {
+        global $PLUGIN_HOOKS;
+
+        [$ticket] = $this->createTicketWithFollowup();
+
+        $PLUGIN_HOOKS[Hooks::TIMELINE_ITEM_ACTIONS]['tester'] = fn(array $params) => [
+            [
+                'label'      => 'Open dialog',
+                'icon'       => 'ti ti-window',
+                'display'    => 'button',
+                'attributes' => [
+                    'data-testid'    => 'dialog-' . $params['entry']['type'],
+                    'data-bs-toggle' => 'modal',
+                    'data-bs-target' => '#tester-dialog',
+                ],
+            ],
+            [
+                'label'      => 'Translate',
+                'icon'       => 'ti ti-language',
+                'url'        => '/plugins/tester/translate.php',
+                'display'    => 'button',
+                'attributes' => ['data-testid' => 'translate-' . $params['entry']['type']],
+            ],
+        ];
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        ob_start();
+        $ticket->showForm($ticket->getID());
+        $crawler = new Crawler(ob_get_clean());
+
+        // The toggle of the plugin is kept (a duplicated attribute would keep the first one only)
+        $dialog_button = $crawler->filter('button[data-testid="dialog-ITILFollowup"]');
+        $this->assertCount(1, $dialog_button);
+        $this->assertSame('modal', $dialog_button->attr('data-bs-toggle'));
+        $this->assertSame('#tester-dialog', $dialog_button->attr('data-bs-target'));
+        $this->assertSame(1, substr_count($dialog_button->outerHtml(), 'data-bs-toggle'));
+
+        // The other actions keep their tooltip
+        $translate_link = $crawler->filter('a[data-testid="translate-ITILFollowup"]');
+        $this->assertCount(1, $translate_link);
+        $this->assertSame('tooltip', $translate_link->attr('data-bs-toggle'));
     }
 }

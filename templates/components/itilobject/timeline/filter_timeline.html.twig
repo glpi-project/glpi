@@ -135,6 +135,7 @@ $(function() {
          var itemtype = $(this).data('itemtype');
          timeline_items.filter("."+itemtype).removeClass('d-none');
       });
+      $(document).trigger('glpi:timeline:filtered');
    });
 
    $(document).mouseup(function(e) {

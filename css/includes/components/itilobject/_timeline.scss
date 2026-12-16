@@ -863,6 +863,21 @@ $action-plan-bg-alternate: color-mix(in srgb, var(--glpi-timeline-task-bg) 30%, 
                 color: inherit;
             }
 
+            // Creator, before the creation time
+            .action-plan-task-author {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.25em;
+
+                &::after {
+                    content: "·";
+                }
+
+                .ti-user {
+                    display: none;
+                }
+            }
+
             // Last update, as next to the creation time of the other entries
             .timeline-meta-update {
                 display: inline-flex;

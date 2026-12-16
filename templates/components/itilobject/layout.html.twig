@@ -195,7 +195,8 @@ $(function() {
         itil_layout.expanded  = $('#itil-object-container').hasClass('right-expanded');
 
         var action_plan = document.getElementById('itil-action-plan-tasks');
-        if (action_plan !== null) {
+        // Not when it is only expanded by a link to one of its tasks (see timeline.html.twig)
+        if (action_plan !== null && action_plan.dataset.revealed === undefined) {
             itil_layout.action_plan_collapsed = !action_plan.classList.contains('show');
         }
 

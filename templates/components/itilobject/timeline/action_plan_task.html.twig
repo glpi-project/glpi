@@ -81,6 +81,17 @@
         <div class="timeline-content flex-grow-1">
             <div class="card-body" {% if plugin_actions['button'] is not empty %}style="--timeline-plugin-buttons: {{ plugin_actions['button']|length }}"{% endif %}>
                 <span class="timeline-date">
+                    {# The creator, who may not be the technician in charge (see below) #}
+                    {% if users_id > 0 %}
+                        <span class="action-plan-task-author">
+                            {{ include('components/user/link_with_tooltip.html.twig', {
+                                'users_id': users_id,
+                                'user_object': entry_user,
+                                'info_card': user_info_card,
+                                'enable_anonymization': anonym_user,
+                            }, with_context=false) }}
+                        </span>
+                    {% endif %}
                     {{ timeline_macros.time_link(date_creation, anchor, '') }}
                     {{ meta_last_update }}
                 </span>
