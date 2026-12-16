@@ -473,7 +473,10 @@ final class StatusChecker
                                 $status['servers'][$display_name] = [
                                     'status'       => self::STATUS_PROBLEM,
                                     'error_code'   => $e->getCode(),
-                                    'status_msg'      => $e->getMessage(),
+                                    // The error may contain private data, such as the mailbox of an OAuth receiver.
+                                    'status_msg'      => $public_only
+                                        ? _x('glpi_status', 'Unable to connect to the mail server')
+                                        : $e->getMessage(),
                                 ];
                                 $total_error++;
                                 $global_status = self::STATUS_PROBLEM;

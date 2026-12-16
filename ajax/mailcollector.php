@@ -51,6 +51,8 @@ if (isset($_REQUEST['action']) && $_REQUEST['action'] === 'getFoldersList') {
     ) {
         throw new NotFoundHttpException();
     }
+    // Connecting may use the token of a mailbox authorized in an OAuth application.
+    $mailcollector->check($mailcollector->getID(), UPDATE);
 
     $mailcollector->displayFoldersList($_REQUEST['input_id'] ?? '');
 }
