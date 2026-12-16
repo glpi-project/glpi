@@ -243,6 +243,37 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
                 ],
             ]
         );
+
+        // Ids from both keys are linked, like they are both validated
+        $this->sendFormAndAssertLinkedITILObjects(
+            form: $form,
+            config: new LinkedITILObjectsFieldConfig([
+                new LinkedITILObjectsFieldStrategyConfig(
+                    strategy: LinkedITILObjectsFieldStrategy::SPECIFIC_ANSWERS,
+                    linktype: $linktype,
+                    specific_question_ids: [$this->getQuestionId($form, "Related Tickets")],
+                ),
+            ]),
+            answers: [
+                "Related Tickets" => [
+                    'itemtype'  => Ticket::class,
+                    'items_id'  => (string) $tickets[0]->getID(),
+                    'items_ids' => [(string) $tickets[1]->getID()],
+                ],
+            ],
+            expected_linked_objects: [
+                [
+                    'itemtype' => Ticket::class,
+                    'items_id' => $tickets[0]->getID(),
+                    'link' => $linktype,
+                ],
+                [
+                    'itemtype' => Ticket::class,
+                    'items_id' => $tickets[1]->getID(),
+                    'link' => $linktype,
+                ],
+            ]
+        );
     }
 
     public function testLinkedITILObjectsFromSpecificDestinations(): void

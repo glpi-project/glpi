@@ -160,10 +160,18 @@ enum LinkedITILObjectsFieldStrategy: string
 
             $value = $answer->getRawAnswer();
 
-            foreach ((array) ($value['items_ids'] ?? $value['items_id'] ?? []) as $items_id) {
+            // Same ids and same int cast as QuestionTypeItem::isSelectableAnswer(), so only approved items are linked
+            $items_ids = array_merge(
+                (array) ($value['items_id'] ?? []),
+                (array) ($value['items_ids'] ?? []),
+            );
+            foreach ($items_ids as $items_id) {
+                if (!is_numeric($items_id) || (int) $items_id <= 0) {
+                    continue;
+                }
                 $linked_itil_objects[] = [
                     'itemtype' => $value['itemtype'],
-                    'items_id' => $items_id,
+                    'items_id' => (int) $items_id,
                     'linktype' => $linktype,
                 ];
             }
