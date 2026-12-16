@@ -182,10 +182,10 @@ final class CustomAssetController extends AbstractController
                     'entity' => self::getDropdownTypeSchema(class: Entity::class, full_schema: 'Entity'),
                     'is_recursive' => ['type' => Doc\Schema::TYPE_BOOLEAN],
                     'is_deleted' => ['type' => Doc\Schema::TYPE_BOOLEAN],
-                    'is_dynamic' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => false, 'x-version-introduced' => '2.3.0'],
-                    'autoupdatesystem' => self::getDropdownTypeSchema(class: AutoUpdateSystem::class, full_schema: 'AutoUpdateSystem') + ['x-version-introduced' => '2.3.0'],
+                    'is_dynamic' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => false, 'x-version-introduced' => '2.4.0'],
+                    'autoupdatesystem' => self::getDropdownTypeSchema(class: AutoUpdateSystem::class, full_schema: 'AutoUpdateSystem') + ['x-version-introduced' => '2.4.0'],
                     'last_inventory_update' => [
-                        'x-version-introduced' => '2.3.0',
+                        'x-version-introduced' => '2.4.0',
                         'type' => Doc\Schema::TYPE_STRING,
                         'format' => Doc\Schema::FORMAT_STRING_DATE_TIME,
                         'readOnly' => true,
