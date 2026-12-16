@@ -104,11 +104,15 @@ class ImapOauthStorage extends Imap
             $ssl
         );
         if (!$protocol->login($user, $token)) {
-            throw new RuntimeException(sprintf(
-                __('cannot authenticate with OAuth access token of %s%s'),
-                $user,
-                $protocol->getLastError() !== null ? ': ' . $protocol->getLastError() : ''
-            ));
+            throw new RuntimeException(
+                $protocol->getLastError() !== null
+                    ? sprintf(
+                        __('cannot authenticate with OAuth access token of %1$s: %2$s'),
+                        $user,
+                        $protocol->getLastError()
+                    )
+                    : sprintf(__('cannot authenticate with OAuth access token of %s'), $user)
+            );
         }
 
         $this->selectFolder((string) ($params['folder'] ?? 'INBOX'));
@@ -151,7 +155,7 @@ class ImapOauthStorage extends Imap
         $token = $authorization->getValidAccessToken();
         if ($token === null) {
             throw new RuntimeException(sprintf(
-                __('unable to get an access token for %s: %s'),
+                __('unable to get an access token for %1$s: %2$s'),
                 $user,
                 $authorization->getLastError() ?? __('unknown error')
             ));

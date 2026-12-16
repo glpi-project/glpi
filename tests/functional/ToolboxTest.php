@@ -1977,7 +1977,8 @@ HTML;
         $this->assertTrue($config['ssl']);
         $this->assertSame('INBOX', $config['mailbox']);
 
+        // The type of an inactive application is kept, so that its mail receivers are not altered.
         $config = \Toolbox::parseMailServerConnectString('{imap.gmail.com:993/' . $inactive_type . '/ssl}INBOX');
-        $this->assertSame('', $config['type']);
+        $this->assertSame($inactive_type, $config['type']);
     }
 }

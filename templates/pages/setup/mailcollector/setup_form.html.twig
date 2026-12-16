@@ -278,8 +278,20 @@
 
                     login.val(form.find('[name="_oauth_login_' + spec.id + '"]').val() || '').trigger('change');
 
+                    // The token is only sent to the provider host over SSL/TLS: apply the provider
+                    // defaults as soon as the current connection does not match them, e.g. when
+                    // switching from a plain IMAP server or from another OAuth application.
                     const server = form.find('[name="mail_server"]');
-                    if (spec.defaults !== null && server.val() === '') {
+                    const is_encrypted = form.find('[name="server_ssl"]').val() === '/ssl'
+                        || form.find('[name="server_tls"]').val() === '/tls';
+                    if (
+                        spec.defaults !== null
+                        && (
+                            (server.val() || '').toLowerCase() !== spec.defaults.host.toLowerCase()
+                            || String(form.find('[name="server_port"]').val()) !== String(spec.defaults.port)
+                            || !is_encrypted
+                        )
+                    ) {
                         server.val(spec.defaults.host).trigger('change');
                         form.find('[name="server_port"]').val(spec.defaults.port).trigger('change');
                         const ssl = spec.defaults.ssl.toUpperCase();

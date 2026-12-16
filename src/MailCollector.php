@@ -311,6 +311,22 @@ class MailCollector extends CommonDBTM
             $protocol_choices['/' . $key] = $protocol['label'];
         }
 
+        // Keeps the server type of a receiver whose OAuth application is inactive,
+        // so that the receiver can still be displayed and saved.
+        $current_type = Toolbox::parseMailServerConnectString($this->fields['host'] ?? '')['type'];
+        if (
+            str_starts_with($current_type, OAuthApplication::PROTOCOL_PREFIX)
+            && !array_key_exists('/' . $current_type, $protocol_choices)
+        ) {
+            $application = new OAuthApplication();
+            $protocol_choices['/' . $current_type] = sprintf(
+                __('%s (inactive)'),
+                $application->getFromDB((int) substr($current_type, strlen(OAuthApplication::PROTOCOL_PREFIX)))
+                    ? $application->fields['name']
+                    : $current_type
+            );
+        }
+
         // Server types of the OAuth applications, with what the form needs to
         // pick an authorized mailbox, or to request a new authorization.
         $oauth_applications = [];
@@ -1349,6 +1365,9 @@ class MailCollector extends CommonDBTM
 
         try {
             $storage = Toolbox::getMailServerStorageInstance($config['type'], $params);
+            if ($storage === null && str_starts_with($config['type'], OAuthApplication::PROTOCOL_PREFIX)) {
+                throw new Exception(__('The OAuth application of this mails receiver is not active.'));
+            }
             if ($storage === null) {
                 throw new Exception(sprintf(__('Unsupported mail server type:%s.'), $config['type']));
             }

@@ -140,6 +140,47 @@ class MailCollectorOAuthFormTest extends DbTestCase
         $this->assertCount(1, $button);
     }
 
+    public function testCollectorOfAnInactiveApplicationIsKept(): void
+    {
+        $this->login();
+
+        $application = $this->createApplication();
+        $type = OAuthApplication::PROTOCOL_PREFIX . $application->getID();
+        $host = '{imap.gmail.com:993/' . $type . '/ssl}INBOX';
+
+        $collector = $this->createItem(MailCollector::class, [
+            'name'      => 'OAuth collector',
+            'host'      => $host,
+            'login'     => 'support@example.com',
+            'is_active' => 0,
+        ], ['host']);
+
+        $this->updateItem(OAuthApplication::class, $application->getID(), ['is_active' => 0]);
+
+        // The server type is still displayed and selected.
+        $crawler = $this->renderForm($collector);
+        $option = $crawler->filter('select[name="server_type"] option[value="/' . $type . '"]');
+        $this->assertCount(1, $option);
+        $this->assertSame($application->fields['name'] . ' (inactive)', $option->text());
+        $this->assertNotNull($option->attr('selected'));
+
+        // The receiver can still be saved, without losing its server type.
+        $this->updateItem(MailCollector::class, $collector->getID(), [
+            'name'        => 'Renamed OAuth collector',
+            'mail_server' => 'imap.gmail.com',
+            'server_port' => '993',
+            'server_type' => '/' . $type,
+            'server_ssl'     => '/ssl',
+            'server_mailbox' => 'INBOX',
+        ], ['mail_server', 'server_port', 'server_type', 'server_ssl', 'server_mailbox']);
+        $this->assertTrue($collector->getFromDB($collector->getID()));
+        $this->assertSame($host, $collector->fields['host']);
+
+        // The collect explains why it fails.
+        $this->expectExceptionMessage('The OAuth application of this mails receiver is not active.');
+        $collector->connect();
+    }
+
     public function testAuthorizeButtonRequiresTheRightToUpdateTheApplication(): void
     {
         $this->login();
