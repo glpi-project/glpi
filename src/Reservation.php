@@ -740,7 +740,7 @@ class Reservation extends CommonDBChild
         }
         foreach ($iterator as $data) {
             $item = getItemForItemtype($data['itemtype']);
-            if (!$item->getFromDB($data['items_id'])) {
+            if (!$item instanceof CommonDBTM || !$item->getFromDB($data['items_id'])) {
                 continue;
             }
             if (!Session::haveAccessToEntity($item->getEntityID(), $item->isRecursive())) {
