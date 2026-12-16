@@ -344,17 +344,14 @@ class TagTest extends DbTestCase
     }
 
     /**
-     * Test that tags must have unique names
+     * Test that tags must have unique names within an entity
      */
     public function testUniqueName(): void
     {
         $this->login();
 
         $root_entity_id = $this->getTestRootEntity(true);
-        $child_entity = $this->createItem(Entity::class, [
-            'name'        => 'Child Entity',
-            'entities_id' => $root_entity_id,
-        ]);
+        $child_entity_id = getItemByTypeName('Entity', '_test_child_1', true);
 
         //Create a tag in the root entity
         $tag = $this->createTag([
@@ -395,81 +392,48 @@ class TagTest extends DbTestCase
         ]);
         $this->deleteItem(Tag::class, $tag->getID());
 
-        // Check if creating a tag with the same name in a child entity fails
-        $duplicate_tag = $this->createTag([
+        // A tag with the same name can be created in another entity,
+        // even if the existing tag is recursive
+        $root_tag = $this->createTag([
             'name'         => 'Duplicate Tag Name',
             'entities_id'  => $root_entity_id,
-            'is_recursive' => 0,
+            'is_recursive' => 1,
         ]);
-        $result = $tag_duplicate->add([
-            'name'        => 'Duplicate Tag Name',
-            'entities_id' => $child_entity->getID(),
-        ]);
-        $this->assertFalse($result);
-        $this->hasSessionMessages(ERROR, [htmlescape(sprintf(
-            'A tag with this name already exists in entity "%s"! Transfer the tag to another entity or change its name.',
-            Dropdown::getDropdownName(Entity::getTable(), $root_entity_id)
-        ))]);
-
-        // Check if updating a tag in a child entity to a name used in the root entity fails
         $child_tag = $this->createTag([
-            'name'        => 'Child Tag Name',
-            'entities_id' => $child_entity->getID(),
+            'name'        => 'Duplicate Tag Name',
+            'entities_id' => $child_entity_id,
         ]);
+
+        // A tag can be renamed to a name already used in another entity
+        $another_child_tag = $this->createTag([
+            'name'        => 'Another Child Tag Name',
+            'entities_id' => $child_entity_id,
+        ]);
+        $this->createTag([
+            'name'        => 'Root Tag Name',
+            'entities_id' => $root_entity_id,
+        ]);
+        $this->updateTag($another_child_tag, [
+            'name' => 'Root Tag Name',
+        ]);
+
+        // A tag cannot be transferred to an entity where its name is already used
         $this->assertFalse($child_tag->update([
-            'id'   => $child_tag->getID(),
-            'name' => 'Duplicate Tag Name',
+            'id'          => $child_tag->getID(),
+            'entities_id' => $root_entity_id,
         ]));
         $this->hasSessionMessages(ERROR, [htmlescape(sprintf(
             'A tag with this name already exists in entity "%s"! Transfer the tag to another entity or change its name.',
             Dropdown::getDropdownName(Entity::getTable(), $root_entity_id)
         ))]);
         $this->deleteItem(Tag::class, $child_tag->getID());
-        $this->deleteItem(Tag::class, $duplicate_tag->getID());
-
-        // Check if creating a tag with the same name in a child entity fails
-        // when the parent tag is recursive
-        $recursive_tag = $this->createTag([
-            'name'         => 'Recursive Tag Name',
-            'entities_id'  => $root_entity_id,
-            'is_recursive' => 1,
-        ]);
-
-        $conflicting = new Tag();
-        $this->assertFalse($conflicting->add([
-            'name'        => 'Recursive Tag Name',
-            'entities_id' => $child_entity->getID(),
-        ]));
-        $this->hasSessionMessages(ERROR, [htmlescape(sprintf(
-            'A tag with this name already exists in entity "%s"! Transfer the tag to another entity or change its name.',
-            Dropdown::getDropdownName(Entity::getTable(), $root_entity_id)
-        ))]);
-
-        // Same check, but by updating an existing tag instead of adding a new one
-        $another_child_tag = $this->createTag([
-            'name'        => 'Another Child Tag Name',
-            'entities_id' => $child_entity->getID(),
-        ]);
-        $this->assertFalse($another_child_tag->update([
-            'id'   => $another_child_tag->getID(),
-            'name' => 'Recursive Tag Name',
-        ]));
-        $this->hasSessionMessages(ERROR, [htmlescape(sprintf(
-            'A tag with this name already exists in entity "%s"! Transfer the tag to another entity or change its name.',
-            Dropdown::getDropdownName(Entity::getTable(), $root_entity_id)
-        ))]);
-        $this->deleteItem(Tag::class, $another_child_tag->getID());
-        $this->deleteItem(Tag::class, $recursive_tag->getID());
+        $this->deleteItem(Tag::class, $root_tag->getID());
 
         // The "already exists" message only discloses the conflicting tag's
         // entity name when the current user has access to that entity.
-        $hidden_entity = $this->createItem(Entity::class, [
-            'name'        => 'Entity without access',
-            'entities_id' => $root_entity_id,
-        ]);
         $hidden_tag = $this->createTag([
             'name'        => 'Restricted Entity Tag Name',
-            'entities_id' => $hidden_entity->getID(),
+            'entities_id' => $child_entity_id,
         ]);
         $updated_tag = $this->createTag([
             'name'        => 'Tag To Update',
@@ -482,15 +446,16 @@ class TagTest extends DbTestCase
         $conflicting = new Tag();
         $result = $conflicting->add([
             'name'        => 'Restricted Entity Tag Name',
-            'entities_id' => $hidden_entity->getID(),
+            'entities_id' => $child_entity_id,
         ]);
         $this->assertFalse($result);
         $this->hasSessionMessages(ERROR, [htmlescape('A tag with this name already exists! Change its name.')]);
 
-        // Same check, but by updating an existing tag instead of adding a new one
+        // Same check, but by transferring an existing tag instead of adding a new one
         $this->assertFalse($updated_tag->update([
-            'id'   => $updated_tag->getID(),
-            'name' => 'Restricted Entity Tag Name',
+            'id'          => $updated_tag->getID(),
+            'name'        => 'Restricted Entity Tag Name',
+            'entities_id' => $child_entity_id,
         ]));
         $this->hasSessionMessages(ERROR, [htmlescape('A tag with this name already exists! Change its name.')]);
 
@@ -574,6 +539,25 @@ class TagTest extends DbTestCase
         // Verify that the tag's associations to items are removed
         $tag_item = new Tag_Item();
         $this->assertEmpty($tag_item->find(['tags_id' => $tag->getID()]));
+    }
+
+    public function testItemtypeRestrictionCannotBeUpdated(): void
+    {
+        $this->login();
+
+        $tag = $this->createTag([
+            'name'       => 'Tag with a restriction',
+            '_itemtypes' => [Computer::class],
+        ]);
+
+        $tag_itemtype = new Tag_Itemtype();
+        $this->assertTrue($tag_itemtype->getFromDBByCrit(['tags_id' => $tag->getID()]));
+
+        // A restriction cannot be updated, only created or deleted
+        $this->assertFalse(Tag_Itemtype::canUpdate());
+        $this->assertFalse($tag_itemtype->can($tag_itemtype->getID(), UPDATE));
+        $this->assertFalse($tag_itemtype->update(['id' => $tag_itemtype->getID(), 'itemtype' => Printer::class]));
+        $this->assertSame([Computer::class], $tag->getItemtypes());
     }
 
     /**
@@ -992,6 +976,77 @@ class TagTest extends DbTestCase
                 'text_colors' => [],
             ],
             Tag::getTagsDropdownData(null)
+        );
+    }
+
+    public function testGetTagsAvailable(): void
+    {
+        $this->login();
+
+        $root_entity_id = $this->getTestRootEntity(true);
+        $child_entity_id = getItemByTypeName('Entity', '_test_child_1', true);
+
+        $root_recursive_tag = $this->createTag([
+            'name'         => 'Root recursive tag',
+            'entities_id'  => $root_entity_id,
+            'is_recursive' => 1,
+        ]);
+        $computer_tag = $this->createTag([
+            'name'        => 'Computer tag',
+            '_itemtypes'  => [Computer::class],
+            'entities_id' => $root_entity_id,
+        ]);
+        $computer_recursive_tag = $this->createTag([
+            'name'         => 'Computer recursive tag',
+            '_itemtypes'   => [Computer::class],
+            'entities_id'  => $root_entity_id,
+            'is_recursive' => 1,
+        ]);
+        $computer_child_tag = $this->createTag([
+            'name'        => 'Computer child tag',
+            '_itemtypes'  => [Computer::class],
+            'entities_id' => $child_entity_id,
+        ]);
+        $root_tag = $this->createTag([
+            'name'         => 'Root tag',
+            'entities_id'  => $root_entity_id,
+            'is_recursive' => 0,
+        ]);
+        $child_tag = $this->createTag([
+            'name'        => 'Child tag',
+            'entities_id' => $child_entity_id,
+        ]);
+        $this->createTag([
+            'name'         => 'Printer tag',
+            '_itemtypes'   => [Printer::class],
+            'entities_id'  => $root_entity_id,
+            'is_recursive' => 1,
+        ]);
+        $this->createTag([
+            'name'         => 'Inactive tag',
+            'entities_id'  => $root_entity_id,
+            'is_recursive' => 1,
+            'is_active'    => 0,
+        ]);
+
+        // Item of the root entity: tags of the root entity only, child entity tags are not visible
+        $root_computer = $this->createItem(Computer::class, [
+            'name'        => 'Root computer',
+            'entities_id' => $root_entity_id,
+        ]);
+        $this->assertEqualsCanonicalizing(
+            [$root_recursive_tag->getID(), $root_tag->getID(), $computer_tag->getID(), $computer_recursive_tag->getID()],
+            $root_computer->getTagsAvailable()
+        );
+
+        // Item of the child entity: its own tags and the recursive tags of its ancestors
+        $child_computer = $this->createItem(Computer::class, [
+            'name'        => 'Child computer',
+            'entities_id' => $child_entity_id,
+        ]);
+        $this->assertEqualsCanonicalizing(
+            [$root_recursive_tag->getID(), $child_tag->getID(), $computer_recursive_tag->getID(), $computer_child_tag->getID()],
+            $child_computer->getTagsAvailable()
         );
     }
 

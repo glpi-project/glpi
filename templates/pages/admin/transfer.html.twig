@@ -90,6 +90,13 @@
       {{ fields.dropdownArrayField('keep_location', item.fields['keep_location'], location_options, 'Location'|itemtype_name(get_plural_number()), {
          readonly: not can_change_options,
       }) }}
+      {% set tag_options = {
+         0: __('Remove the tags'),
+         1: __('Preserve')
+      } %}
+      {{ fields.dropdownArrayField('keep_tag', item.fields['keep_tag'], tag_options, 'Tag'|itemtype_name(get_plural_number()), {
+         readonly: not can_change_options,
+      }) }}
       {{ fields.smallTitle(_n('Asset', 'Assets', get_plural_number())) }}
       {{ fields.dropdownArrayField('keep_networklink', item.fields['keep_networklink'], connection_options, 'NetworkPort'|itemtype_name(get_plural_number()), {
          readonly: not can_change_options,

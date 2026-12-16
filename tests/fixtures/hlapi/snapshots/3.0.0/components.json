@@ -7930,6 +7930,15 @@
                                 1
                             ],
                             "description": "- 0: Delete permanently\n- 1: Keep"
+                        },
+                        "keep_tag": {
+                            "type": "integer",
+                            "default": 1,
+                            "enum": [
+                                0,
+                                1
+                            ],
+                            "description": "- 0: Remove the tags\n- 1: Keep"
                         }
                     }
                 }

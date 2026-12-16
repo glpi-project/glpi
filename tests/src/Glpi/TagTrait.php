@@ -66,7 +66,8 @@ trait TagTrait
     }
 
     /**
-     * Create a tag with given input and verify itemtypes
+     * Create a tag with given input and verify itemtypes.
+     * The tag is active by default, so it can be attached to items.
      *
      * @param array $input Input data for tag creation
      * @param array $skip_fields Fields to skip verification
@@ -75,6 +76,7 @@ trait TagTrait
      */
     private function createTag(array $input, array $skip_fields = []): Tag
     {
+        $input += ['is_active' => 1];
         $tag = $this->createItem(Tag::class, $input, $skip_fields);
         $this->verifyItemtypes($tag, $input['_itemtypes'] ?? []);
 
