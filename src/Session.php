@@ -222,7 +222,7 @@ class Session
                     // Use default profile if exist
                     if (isset($_SESSION['glpiprofiles'][$auth->user->fields['profiles_id']])) {
                         self::changeProfile($auth->user->fields['profiles_id']);
-                    } else { // Else use first
+                    } elseif ($_SESSION['glpiprofiles'] !== []) { // Else use first
                         self::changeProfile(key($_SESSION['glpiprofiles']));
                     }
 
