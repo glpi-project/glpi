@@ -58,8 +58,6 @@ use function Safe\mkdir;
 use function Safe\opendir;
 use function Safe\preg_match;
 use function Safe\rename;
-use function Safe\session_destroy;
-use function Safe\session_id;
 use function Safe\sha1_file;
 use function Safe\unlink;
 
@@ -628,41 +626,11 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             return true;
         }
 
-        // The following case should be reachable from the API
-        self::loadAPISessionIfExist();
-
         if ($tickets_id !== null && $this->canViewFileFromItilObject(Ticket::class, $tickets_id)) {
             return true;
         }
 
         return false;
-    }
-
-    /**
-     * Try to load the session from the API Token
-     *
-     * @return void
-     * @since 9.5
-     */
-    private static function loadAPISessionIfExist(): void
-    {
-        $session_token = Toolbox::getHeader('Session-Token');
-
-        // No api token found
-        if ($session_token === null) {
-            return;
-        }
-
-        $current_session = session_id();
-
-        // Clean current session
-        if (!empty($current_session) && $current_session !== $session_token) {
-            session_destroy();
-        }
-
-        // Load API session
-        session_id($session_token);
-        Session::start();
     }
 
     /**
