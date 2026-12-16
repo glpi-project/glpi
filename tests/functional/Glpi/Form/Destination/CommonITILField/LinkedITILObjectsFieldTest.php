@@ -180,7 +180,7 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
                 ],
                 "Related Change" => [
                     'itemtype' => Change::class,
-                    'items_ids' => $changes[0]->getID(),
+                    'items_id' => $changes[0]->getID(), // legacy key, still accepted
                 ],
             ],
             expected_linked_objects: [
@@ -569,7 +569,8 @@ final class LinkedITILObjectsFieldTest extends AbstractDestinationFieldTest
             "Expected " . count($expected_linked_objects) . " links but found " . count($linked_objects)
         );
 
-        $this->assertEquals(
+        // Links order depends on relation ids, not relevant here
+        $this->assertEqualsCanonicalizing(
             $expected_linked_objects,
             array_values(array_map(fn($obj) => [
                 'itemtype' => $obj['itemtype'],

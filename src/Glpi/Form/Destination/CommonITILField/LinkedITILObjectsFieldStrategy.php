@@ -160,7 +160,7 @@ enum LinkedITILObjectsFieldStrategy: string
 
             $value = $answer->getRawAnswer();
 
-            foreach ((array) ($value['items_ids'] ?? []) as $items_id) {
+            foreach ((array) ($value['items_ids'] ?? $value['items_id'] ?? []) as $items_id) {
                 $linked_itil_objects[] = [
                     'itemtype' => $value['itemtype'],
                     'items_id' => $items_id,
