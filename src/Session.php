@@ -2339,6 +2339,10 @@ class Session
         $auth->user = $user;
         Session::init($auth);
 
+        if (!$auth->auth_succeded) {
+            return false;
+        }
+
         if (!is_null($entities_id) && !is_null($is_recursive)) {
             self::loadEntity($entities_id, $is_recursive);
         }
