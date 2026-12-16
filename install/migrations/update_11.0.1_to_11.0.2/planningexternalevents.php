@@ -54,7 +54,7 @@ foreach ($events as $event) {
         if (!is_array($guests)) {
             $guests = [];
         }
-    } catch (Throwable $e) {
+    } catch (Throwable) {
         $guests = [];
     }
 

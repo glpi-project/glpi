@@ -208,7 +208,7 @@ final class AnswersHandler
         } catch (Throwable $e) {
             try {
                 $DB->rollback();
-            } catch (Throwable $rollback_e) {
+            } catch (Throwable) {
                 // Catch rollback failures so the original exception is propagated
             }
 

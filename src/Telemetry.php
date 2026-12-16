@@ -183,7 +183,7 @@ class Telemetry extends CommonGLPI
             } catch (HttpExceptionInterface $exception) {
                 $response = $exception->getResponse();
             }
-        } catch (ExceptionInterface $exception) {
+        } catch (ExceptionInterface) {
             return $server;
         }
         $server_header = $response->getHeaders(false)['server'][0] ?? '';

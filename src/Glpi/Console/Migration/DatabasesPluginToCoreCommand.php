@@ -372,7 +372,7 @@ class DatabasesPluginToCoreCommand extends AbstractPluginToCoreCommand
                 Database::class,
                 [
                     'name'                  => $database_data['name'],
-                    'databaseinstances_id'  => $mapped_instance !== null ? $mapped_instance->getID() : 0,
+                    'databaseinstances_id'  => $mapped_instance?->getID() ?? 0,
                 ]
             );
 
@@ -408,7 +408,7 @@ class DatabasesPluginToCoreCommand extends AbstractPluginToCoreCommand
                     'name'                  => $database_data['name'],
                     'is_deleted'            => 0,
                     'is_active'             => 1,
-                    'databaseinstances_id'  => $mapped_instance !== null ? $mapped_instance->getID() : 0,
+                    'databaseinstances_id'  => $mapped_instance?->getID() ?? 0,
                 ]
             );
 
@@ -493,8 +493,8 @@ class DatabasesPluginToCoreCommand extends AbstractPluginToCoreCommand
                 'name'                          => $instance_data['name'],
                 'is_deleted'                    => $instance_data['is_deleted'],
                 'is_active'                     => 1,
-                'databaseinstancetypes_id'      => $mapped_type !== null ? $mapped_type->getID() : 0,
-                'databaseinstancecategories_id' => $mapped_category !== null ? $mapped_category->getID() : 0,
+                'databaseinstancetypes_id'      => $mapped_type?->getID() ?? 0,
+                'databaseinstancecategories_id' => $mapped_category?->getID() ?? 0,
                 'comment'                       => $instance_data['comment'],
                 'locations_id'                  => $instance_data['locations_id'],
                 'manufacturers_id'              => $instance_data['manufacturers_id'],

@@ -2254,7 +2254,7 @@ abstract class NotificationTargetCommonITILObject extends NotificationTarget
     protected function getActorData(CommonDBTM $actor, int $actortype, string $key_prefix): array
     {
         $data = [
-            sprintf('##%s.itemtype##', $key_prefix)     => get_class($actor),
+            sprintf('##%s.itemtype##', $key_prefix)     => $actor::class,
             sprintf('##%s.actortype##', $key_prefix)    => $actortype,
             sprintf('##%s.id##', $key_prefix)           => $actor->getID(),
             sprintf('##%s.name##', $key_prefix)         => '',
@@ -2275,7 +2275,7 @@ abstract class NotificationTargetCommonITILObject extends NotificationTarget
             sprintf('##%s.country##', $key_prefix)      => '',
             sprintf('##%s.suppliertype##', $key_prefix) => '',
         ];
-        switch (get_class($actor)) {
+        switch ($actor::class) {
             case User::class:
                 $data[sprintf('##%s.name##', $key_prefix)] = $actor->getName();
 

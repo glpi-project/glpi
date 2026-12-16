@@ -47,7 +47,7 @@ $cipm = new CartridgeItem_PrinterModel();
 if (isset($_POST["add"])) {
     try {
         $cipm->check(-1, CREATE, $_POST);
-    } catch (ItemLinkException $e) {
+    } catch (ItemLinkException) {
         Html::back();
     }
 

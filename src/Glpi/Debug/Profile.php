@@ -127,7 +127,7 @@ final class Profile
             unset($_SESSION['debug_profiles'][$id]);
 
             return $profile;
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             return null;
         }
     }
@@ -325,7 +325,7 @@ final class Profile
             $json = json_encode($info, JSON_THROW_ON_ERROR);
             $gz = gzencode($json, 9);
             $_SESSION['debug_profiles'][$this->id] = $gz;
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             // Ignore
         }
     }

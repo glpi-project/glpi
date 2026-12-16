@@ -263,9 +263,9 @@ class PassiveDCEquipment extends CommonDBTM implements AssignableItemInterface, 
             'datatype'           => 'dropdown',
         ];
 
-        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, Datacenter::rawSearchOptionsToAdd(static::class));
 
-        $tab = array_merge($tab, Rack::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, Rack::rawSearchOptionsToAdd(static::class));
 
         $tab = array_merge($tab, PassiveDCEquipmentModel::rawSearchOptionsToAdd());
 

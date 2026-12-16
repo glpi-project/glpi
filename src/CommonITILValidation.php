@@ -2140,7 +2140,7 @@ HTML;
             ];
 
             if (!$itil_validationstep->add($step_input)) {
-                throw new RuntimeException('Failed to create approval step of type ' . get_class($itil_validationstep));
+                throw new RuntimeException('Failed to create approval step of type ' . $itil_validationstep::class);
             }
         }
 
@@ -2210,7 +2210,7 @@ HTML;
     private function checkIsAnItilObject(false|CommonDBTM $itilobject): void
     {
         if (!($itilobject instanceof CommonITILObject)) {
-            throw new RuntimeException('Validation must be linked to an ITIL object. ' . ($itilobject === false ? 'false' : get_class($itilobject)) . ' given.');
+            throw new RuntimeException('Validation must be linked to an ITIL object. ' . ($itilobject === false ? 'false' : $itilobject::class) . ' given.');
         }
     }
 }

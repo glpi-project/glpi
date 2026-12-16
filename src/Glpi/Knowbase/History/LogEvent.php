@@ -75,7 +75,7 @@ class LogEvent implements HistoryEventInterface
         // Not as easy as it seems, see LogEventTest::authorProvider() for all cases to cover.
         try {
             preg_match('/.*[(\x{FF08}]\s*([0-9]+)\s*[)\x{FF09}]/us', $this->author ?? '', $matches);
-        } catch (PcreException $e) {
+        } catch (PcreException) {
             // The /u flag can fail if the content is not valid UTF-8.
             // Prevent an unlikely failure by returning 0.
             // A warning will still be emitted here.
