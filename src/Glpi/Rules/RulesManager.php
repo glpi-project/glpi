@@ -57,7 +57,7 @@ final class RulesManager
         foreach ($CFG_GLPI['dictionnary_types'] as $itemtype) {
             $rulecollection = RuleCollection::getClassByType($itemtype);
             if ($rulecollection instanceof RuleCollection) {
-                $rulecollections_types[] = get_class($rulecollection);
+                $rulecollections_types[] = $rulecollection::class;
             }
         }
 
@@ -93,7 +93,7 @@ final class RulesManager
 
             // Mark collection as already initialized, to not reinitialize it on next update
             // if admin remove all corresponding rules.
-            $initialized_collections[] = get_class($rulecollection);
+            $initialized_collections[] = $rulecollection::class;
             Config::setConfigurationValues(
                 'core',
                 ['initialized_rules_collections' => json_encode($initialized_collections)]

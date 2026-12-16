@@ -728,7 +728,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
             $nb    = 0;
             $title = self::getTypeName(Session::getPluralNumber());
             if ($_SESSION['glpishow_count_on_tabs']) {
-                switch (get_class($item)) {
+                switch ($item::class) {
                     case User::class:
                         $nb = countElementsInTable(
                             ['glpi_tickets', 'glpi_tickets_users'],
@@ -820,7 +820,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case self::class:
                 switch ($tabnum) {
                     case 4:
@@ -3476,7 +3476,7 @@ JAVASCRIPT;
                 ],
             ],
             'WHERE'     => [
-                'glpi_items_tickets.itemtype' => get_class($item),
+                'glpi_items_tickets.itemtype' => $item::class,
                 'glpi_items_tickets.items_id' => $item->getID(),
                 'OR'                          => [
                     'glpi_ticketcosts.cost_time'     => ['>', 0],
@@ -5584,7 +5584,7 @@ JAVASCRIPT;
         $safe_get_strtime = static function ($date_string): ?int {
             try {
                 return strtotime((string) $date_string);
-            } catch (DatetimeException $e) {
+            } catch (DatetimeException) {
                 return null;
             }
         };

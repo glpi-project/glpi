@@ -298,7 +298,7 @@ class AppliancesPluginToCoreCommand extends AbstractCommand
                     self::CORE_APPLIANCE_ITEMTYPE
                 )
             );
-        } catch (QueryException $e) {
+        } catch (QueryException) {
             $this->outputImportError(
                 sprintf(__('Unable to update "%s" in profiles.'), __('Associable items to a ticket'))
             );

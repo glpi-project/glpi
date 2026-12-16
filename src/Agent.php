@@ -735,8 +735,9 @@ class Agent extends CommonDBTM
                 }
                 self::$found_addresses[$agents_id] = $address;
                 break;
-            } catch (ExceptionInterface $exception) {
+            } catch (ExceptionInterface $e) {
                 // many addresses will be incorrect
+                $exception = $e;
             }
         }
 
@@ -763,7 +764,7 @@ class Agent extends CommonDBTM
             ErrorHandler::logCaughtException($e);
             // not authorized
             return ['answer' => __('Not allowed')];
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             // no response
             return ['answer' => __('Unknown')];
         }
@@ -784,7 +785,7 @@ class Agent extends CommonDBTM
             ErrorHandler::logCaughtException($e);
             // not authorized
             return ['answer' => __('Not allowed')];
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             // no response
             return ['answer' => __('Unknown')];
         }

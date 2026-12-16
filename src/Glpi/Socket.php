@@ -583,7 +583,7 @@ class Socket extends CommonDBChild
         global $CFG_GLPI;
         if (!$withtemplate) {
             $nb = 0;
-            switch (get_class($item)) {
+            switch ($item::class) {
                 case Location::class:
                     if ($_SESSION['glpishow_count_on_tabs']) {
                         $nb =  countElementsInTable(

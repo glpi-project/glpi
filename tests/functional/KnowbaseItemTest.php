@@ -263,7 +263,7 @@ class KnowbaseItemTest extends DbTestCase
         // Test uploads for item creation
         $fpath = FIXTURE_DIR . '/uploads/foo.png';
         $fcontents = file_get_contents($fpath);
-        $this->assertNotSame(false, $fcontents, 'Cannot read ' . $fpath);
+        $this->assertNotFalse($fcontents, 'Cannot read ' . $fpath);
         $base64Image = base64_encode($fcontents);
         $filename = '5e5e92ffd9bd91.11111111image_paste22222222.png';
         $users_id = getItemByTypeName('User', TU_USER, true);
@@ -301,7 +301,7 @@ HTML,
         // Test uploads for item update
         $fpath = FIXTURE_DIR . '/uploads/bar.png';
         $fcontents = file_get_contents($fpath);
-        $this->assertNotSame(false, $fcontents, 'Cannot read ' . $fpath);
+        $this->assertNotFalse($fcontents, 'Cannot read ' . $fpath);
         $base64Image = base64_encode($fcontents);
         $filename = '5e5e92ffd9bd91.44444444image_paste55555555.png';
         $tmpFilename = GLPI_TMP_DIR . '/' . $filename;
