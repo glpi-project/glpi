@@ -1972,6 +1972,19 @@ class SessionTest extends DbTestCase
         $this->assertArrayNotHasKey('valid_id', $_SESSION);
     }
 
+    public function testAuthWithTokenRejectsActiveAccountWithoutProfile(): void
+    {
+        $this->login('glpi', 'glpi');
+
+        $user = $this->createItem(User::class, ['name' => $this->getUniqueString()]);
+        $this->assertTrue((new Profile_User())->deleteByCriteria(['users_id' => $user->getID()], true));
+        $token = $user->getAuthToken();
+
+        $this->assertFalse(\Session::authWithToken($token, 'personal_token', null, null));
+        $this->assertArrayNotHasKey('glpiID', $_SESSION);
+        $this->assertArrayNotHasKey('valid_id', $_SESSION);
+    }
+
     public function testAuthWithTokenAcceptsActiveAccount(): void
     {
         $this->login('glpi', 'glpi');
