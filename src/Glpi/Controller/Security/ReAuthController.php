@@ -37,6 +37,7 @@ declare(strict_types=1);
 namespace Glpi\Controller\Security;
 
 use Glpi\Controller\AbstractController;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Http\Firewall;
 use Glpi\Security\Attribute\SecurityStrategy;
 use Glpi\Security\ReAuth\ReAuthManager;
@@ -59,9 +60,11 @@ class ReAuthController extends AbstractController
         name: "reauth_prompt",
         methods: ['GET']
     )]
-    #[SecurityStrategy(Firewall::STRATEGY_AUTHENTICATED)]
+    #[SecurityStrategy(Firewall::STRATEGY_NO_CHECK)]
     public function prompt(#[MapQueryParameter] bool $failed = false): Response
     {
+        $this->checkReAuthAccess();
+
         return $this->render(
             'pages/reauth/prompt.html.twig',
             [
@@ -76,9 +79,11 @@ class ReAuthController extends AbstractController
         name: "reauth_verify",
         methods: ['POST']
     )]
-    #[SecurityStrategy(Firewall::STRATEGY_AUTHENTICATED)]
+    #[SecurityStrategy(Firewall::STRATEGY_NO_CHECK)]
     public function verify(Request $request): Response
     {
+        $this->checkReAuthAccess();
+
         if ($this->reAuthManager->verify($request)) {
             $this->reAuthManager->authenticate();
 
@@ -104,5 +109,21 @@ class ReAuthController extends AbstractController
             'verify_url'         => $this->reAuthManager->getVerifyUrl(),
             'verify_http_method' => $this->reAuthManager->getVerifyHttpMethod(),
         ];
+    }
+    /**
+     * Users with an expired password have a session without profile nor rights
+     * (see front/updatepassword.php), that Session::checkLoginUser() considers invalid.
+     * They must still be able to re-authenticate to update their password.
+     */
+    private function checkReAuthAccess(): void
+    {
+        if (\Session::mustChangePassword()) {
+            if (\Session::getLoginUserID() === false) {
+                throw new AccessDeniedHttpException();
+            }
+            return;
+        }
+
+        \Session::checkLoginUser();
     }
 }
