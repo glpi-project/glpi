@@ -1077,13 +1077,18 @@ class MailCollector extends CommonDBTM
                 continue;
             }
 
-            $ticket_user->add([
-                'tickets_id'        => $ticket->getID(),
-                'users_id'          => $users_id,
-                'type'              => CommonITILActor::OBSERVER,
-                'use_notification'  => $tkt['_users_id_observer_notif']['use_notification'][$key] ?? 1,
-                'alternative_email' => $email,
-            ]);
+            try {
+                $ticket_user->add([
+                    'tickets_id'        => $ticket->getID(),
+                    'users_id'          => $users_id,
+                    'type'              => CommonITILActor::OBSERVER,
+                    'use_notification'  => $tkt['_users_id_observer_notif']['use_notification'][$key] ?? 1,
+                    'alternative_email' => $email,
+                ]);
+            } catch (Throwable $e) {
+                // The followup is already stored, a failed observer must not abort the whole collect batch
+                ErrorHandler::logCaughtException($e);
+            }
         }
     }
 
