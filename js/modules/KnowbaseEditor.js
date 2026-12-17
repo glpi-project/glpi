@@ -379,7 +379,7 @@ class KnowbaseEditor {
             { command: 'toggleStrike', icon: 'ti ti-strikethrough', title: __('Strikethrough'), shortcutAria: 'Control+Shift+s', toggle: true },
             { command: 'toggleCode', icon: 'ti ti-code', title: __('Code'), shortcutAria: 'Control+e', toggle: true },
             { type: 'divider' },
-            { command: 'color', icon: 'ti ti-text-color', title: __('Color'), special: 'colorMenu' },
+            { command: 'color', icon: 'ti ti-palette', title: __('Color'), special: 'colorMenu' },
             { type: 'divider' },
             { command: 'toggleHeading1', icon: 'ti ti-h-1', title: __('Heading 1'), special: 'heading', level: 1, shortcutAria: 'Control+Alt+1', toggle: true },
             { command: 'toggleHeading2', icon: 'ti ti-h-2', title: __('Heading 2'), special: 'heading', level: 2, shortcutAria: 'Control+Alt+2', toggle: true },
