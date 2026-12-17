@@ -112,6 +112,7 @@ test.describe('Planning filters', () => {
 
         // A single user can then be displayed without checking the group again.
         await user_1_checkbox.check();
+        await expect(group_checkbox).not.toBeChecked();
         await expect(event_1).toBeVisible();
         await expect(event_2).toBeHidden();
 
@@ -133,5 +134,11 @@ test.describe('Planning filters', () => {
         await expect(user_2_checkbox).toBeChecked();
         await expect(event_1).toBeVisible();
         await expect(event_2).toBeVisible();
+
+        // The checkbox of the group follows its users.
+        await user_2_checkbox.uncheck();
+        await expect(group_checkbox).not.toBeChecked();
+        await user_2_checkbox.check();
+        await expect(group_checkbox).toBeChecked();
     });
 });

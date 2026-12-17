@@ -77,6 +77,12 @@
                 for (const child_filter_data of Object.values(filter.child_filters ?? {})) {
                     child_filter_data.filter_data.display = displayed;
                 }
+                // The checkbox of a group follows its users
+                if (parent_filter_key) {
+                    const parent = filters.value[parent_filter_key];
+                    parent.filter_data.display = Object.values(parent.child_filters)
+                        .every(child_filter_data => child_filter_data.filter_data.display);
+                }
                 emits('filtersUpdated');
             } else {
                 filter.filter_data.display = !displayed;
