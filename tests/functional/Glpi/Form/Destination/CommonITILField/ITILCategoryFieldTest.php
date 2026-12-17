@@ -146,10 +146,10 @@ final class ITILCategoryFieldTest extends AbstractDestinationFieldTest
                 specific_question_id: $this->getQuestionId($form, "ITILCategory 1")
             ),
             answers: [
-                "ITILCategory 1" => [
+                "ITILCategory 1" => [[
                     'itemtype' => ITILCategory::getType(),
                     'items_ids' => [$itilcategories[0]->getID()],
-                ],
+                ]],
                 "ITILCategory 2" => [
                     'itemtype' => ITILCategory::getType(),
                     'items_ids' => [$itilcategories[1]->getID()],
@@ -200,10 +200,10 @@ final class ITILCategoryFieldTest extends AbstractDestinationFieldTest
                     'itemtype' => ITILCategory::getType(),
                     'items_ids' => [$itilcategories[0]->getID()],
                 ],
-                "ITILCategory 2" => [
+                "ITILCategory 2" => [[
                     'itemtype' => ITILCategory::getType(),
-                    'items_ids' => [$itilcategories[1]->getID()],
-                ],
+                    'items_id' => $itilcategories[1]->getID(),
+                ]],
             ],
             expected_itilcategory: $itilcategories[1]->getID()
         );

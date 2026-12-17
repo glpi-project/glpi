@@ -37,6 +37,7 @@ namespace Glpi\Form\Condition\ConditionHandler;
 use Glpi\DBAL\JsonFieldInterface;
 use Glpi\Form\Condition\ConditionData;
 use Glpi\Form\Condition\ValueOperator;
+use Glpi\Form\QuestionType\QuestionTypeItem;
 use Override;
 use Toolbox;
 
@@ -78,7 +79,11 @@ final class ItemAsTextConditionHandler implements ConditionHandlerInterface
         ?JsonFieldInterface $config,
     ): bool {
         // $a is the submitted answer
-        if (!is_array($a) || !isset($a['items_ids'])) {
+        if (!is_array($a)) {
+            return false;
+        }
+        $a = QuestionTypeItem::normalizeItemAnswer($a, $this->itemtype);
+        if (!isset($a['items_ids'])) {
             return false;
         }
 

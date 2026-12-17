@@ -36,6 +36,7 @@
 namespace Glpi\Form;
 
 use Glpi\Form\QuestionType\QuestionTypeInterface;
+use Glpi\Form\QuestionType\QuestionTypeItem;
 use Glpi\Form\QuestionType\RawAnswerIsHtmlInterface;
 use InvalidArgumentException;
 use JsonSerializable;
@@ -52,7 +53,28 @@ final readonly class Answer implements JsonSerializable
         $this->question_id       = $question->fields['id'];
         $this->question_label    = $question->fields['name'];
         $this->raw_question_type = $question->fields['type'];
-        $this->raw_answer        = $raw_answer;
+        // Destination fields consume one item type and its selected IDs, including
+        // when the answer is reconstructed from a previously saved list.
+        if (is_array($raw_answer) && is_a($this->raw_question_type, QuestionTypeItem::class, true)) {
+            $itemtype = $raw_answer['itemtype'] ?? $raw_answer[0]['itemtype'] ?? null;
+            if (is_string($itemtype)) {
+                $normalized = QuestionTypeItem::normalizeItemAnswer($raw_answer, $itemtype);
+                if ($normalized !== []) {
+                    // All destinations must receive the same integer that item validation checked.
+                    // Previously stored numeric strings may also use decimal or exponent notation.
+                    $normalize_id = static fn(mixed $id): int|string => is_numeric($id) ? (int) $id : '';
+                    foreach (['items_id', 'items_ids'] as $key) {
+                        if (isset($normalized[$key])) {
+                            $normalized[$key] = is_array($normalized[$key])
+                                ? array_map($normalize_id, $normalized[$key])
+                                : $normalize_id($normalized[$key]);
+                        }
+                    }
+                    $raw_answer = $normalized;
+                }
+            }
+        }
+        $this->raw_answer = $raw_answer;
     }
 
     public static function fromDecodedJsonData(array $data): self

@@ -196,8 +196,7 @@ final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
                     'Monitor_' . $monitors[1]->getID(),
                 ],
                 "Computer" => [
-                    'itemtype' => Computer::getType(),
-                    'items_id' => $computers[1]->getID(),
+                    ['itemtype' => Computer::getType(), 'items_ids' => [$computers[1]->getID()]],
                 ],
             ],
             expected_associated_items: [
