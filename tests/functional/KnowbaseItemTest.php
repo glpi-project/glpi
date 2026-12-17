@@ -35,6 +35,7 @@
 namespace test\units;
 
 use Entity;
+use Glpi\Controller\GenericFormController;
 use Glpi\Controller\Knowbase\PermissionDropdownController;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
@@ -4062,6 +4063,26 @@ HTML,
             ],
         ]);
         $this->assertSame([$root_id], array_map('intval', array_column($parentless, 'id')));
+    }
+
+    public function testArticleAddedFromTheFormIsCreatedInTheActiveEntity(): void
+    {
+        $this->login();
+        $child_entity_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $this->setEntity($child_entity_id, false);
+
+        // Same payload as the "Add article" button: no `entities_id` is posted.
+        $request = new Request(request: [
+            'add'    => '1',
+            'name'   => __FUNCTION__,
+            'answer' => '<p>Content</p>',
+        ]);
+        $request->setMethod('POST');
+        $request->attributes->set('class', KnowbaseItem::class);
+        (new GenericFormController())($request);
+
+        $article = getItemByTypeName(KnowbaseItem::class, __FUNCTION__);
+        $this->assertSame($child_entity_id, $article->getEntityID());
     }
 
     public function testArticleUpdatedWithoutAnyParentIsAttachedToTheRoot(): void

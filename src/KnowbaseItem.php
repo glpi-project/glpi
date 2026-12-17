@@ -1252,6 +1252,11 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             $input["users_id"] = Session::getLoginUserID();
         }
 
+        // the creation right is checked in the active entity not in the DB default one
+        if (!isset($input['entities_id'])) {
+            $input['entities_id'] = Session::getActiveEntity();
+        }
+
         // For add() callers that skip can(), like the clone. Entities are not final yet.
         if (Session::getLoginUserID() !== false && is_array($input['_parents'] ?? null)) {
             if (!$this->canLinkToParents($input['_parents'], check_entities: false)) {
