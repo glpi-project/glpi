@@ -510,4 +510,167 @@ class GraphQLControllerTest extends HLAPITestCase
                 });
         });
     }
+
+    public function testItemPermissionsFieldSchema(): void
+    {
+        $this->login();
+
+        $this->graphql->call('query { __type(name: "Computer") { interfaces { name } fields { name } } }', function ($call) {
+            $call->response
+                ->isOK()
+                ->data('__type', function ($type) {
+                    $this->assertContains('_CommonDBTM', array_column($type['interfaces'], 'name'));
+                    $this->assertContains('_permissions', array_column($type['fields'], 'name'));
+                });
+        });
+
+        $this->graphql->call('query { __type(name: "_ItemPermissions") { fields { name type { name } } } }', function ($call) {
+            $call->response
+                ->isOK()
+                ->data('__type', function ($type) {
+                    $fields = array_column($type['fields'], 'type', 'name');
+                    $this->assertEqualsCanonicalizing(
+                        ['view', 'update', 'delete', 'purge', 'restore'],
+                        array_keys($fields)
+                    );
+                    foreach ($fields as $field_type) {
+                        $this->assertEquals('Boolean', $field_type['name']);
+                    }
+                });
+        });
+    }
+
+    public function testItemPermissionsFullRights(): void
+    {
+        $this->login();
+
+        $this->graphql->call('query { Computer(id: 1) { id _permissions { view update delete purge restore } } }', function ($call) {
+            $call->response
+                ->isOK()
+                ->data('Computer', function ($computers) {
+                    $this->assertCount(1, $computers);
+                    $this->assertEquals(1, $computers[0]['id']);
+                    $this->assertSame(
+                        ['view' => true, 'update' => true, 'delete' => true, 'purge' => true, 'restore' => true],
+                        $computers[0]['_permissions']
+                    );
+                });
+        });
+    }
+
+    public function testItemPermissionsLimitedRights(): void
+    {
+        $this->loginWeb();
+        $this->graphql->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $_SESSION['glpi_use_mode'] = 2;
+        // Read-only access to computers
+        $_SESSION['glpiactiveprofile']['computer'] = READ;
+
+        $this->graphql->call('query { Computer(id: 1) { id _permissions { view update delete purge restore } } }', function ($call) {
+            $call->response
+                ->isOK()
+                ->data('Computer', function ($computers) {
+                    $this->assertCount(1, $computers);
+                    $this->assertSame(
+                        ['view' => true, 'update' => false, 'delete' => false, 'purge' => false, 'restore' => false],
+                        $computers[0]['_permissions']
+                    );
+                });
+        });
+    }
+
+    public function testItemPermissionsPartialSelection(): void
+    {
+        $this->login();
+
+        $this->graphql->call('query { Computer(id: 1) { id _permissions { view } } }', function ($call) {
+            $call->response
+                ->isOK()
+                ->data('Computer', function ($computers) {
+                    $this->assertSame(['view' => true], $computers[0]['_permissions']);
+                });
+        });
+    }
+
+    public function testItemPermissionsMultipleItemsAndTypes(): void
+    {
+        $this->login();
+
+        $query = 'query {
+            Computer { id _permissions { view update } }
+            Monitor { id _permissions { view update } }
+        }';
+        $this->graphql->call($query, function ($call) {
+            $call->response
+                ->isOK()
+                ->data('Computer', function ($computers) {
+                    $this->assertGreaterThan(2, count($computers));
+                    foreach ($computers as $computer) {
+                        $this->assertIsArray($computer['_permissions']);
+                        $this->assertTrue($computer['_permissions']['view']);
+                        $this->assertTrue($computer['_permissions']['update']);
+                    }
+                })
+                ->data('Monitor', function ($monitors) {
+                    $this->assertNotEmpty($monitors);
+                    foreach ($monitors as $monitor) {
+                        $this->assertIsArray($monitor['_permissions']);
+                        $this->assertTrue($monitor['_permissions']['view']);
+                    }
+                });
+        });
+    }
+
+    public function testItemPermissionsOnNestedObject(): void
+    {
+        $state = new \State();
+        $this->assertGreaterThan(0, $states_id = $state->add([
+            'name' => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]));
+        $computer = new \Computer();
+        $this->assertGreaterThan(0, $computers_id = $computer->add([
+            'name' => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            'states_id' => $states_id,
+        ]));
+
+        $this->login();
+
+        $this->graphql->call("query { Computer(id: $computers_id) { id status { id name _permissions { view } } } }", function ($call) use ($states_id) {
+            $call->response
+                ->isOK()
+                ->data('Computer', function ($computers) use ($states_id) {
+                    $this->assertCount(1, $computers);
+                    $status = $computers[0]['status'];
+                    $this->assertNotNull($status);
+                    $this->assertEquals($states_id, $status['id']);
+                    $this->assertSame(['view' => true], $status['_permissions']);
+                });
+        });
+    }
+
+    public function testItemPermissionsComplexityWeight(): void
+    {
+        $this->login();
+
+        // Without _permissions, each alias costs 2 (Computer + id). 11 aliases = 22, well under the limit of 100.
+        // With _permissions and its 5 sub-fields, each alias costs more than 8 even at the default weight, and more than 8 * 11 = 88 in total.
+        // The extra weight on _permissions must push this over the limit of 100.
+        $aliases = range(1, 11);
+        $light = 'query { ' . implode(' ', array_map(static fn($i) => "c{$i}: Computer(limit: 1) { id }", $aliases)) . ' }';
+        $heavy = 'query { ' . implode(' ', array_map(
+            static fn($i) => "c{$i}: Computer(limit: 1) { id _permissions { view update delete purge restore } }",
+            $aliases
+        )) . ' }';
+
+        $this->graphql->call($light, function ($call) {
+            $call->response->isOK();
+        });
+
+        $this->graphql->call($heavy, function ($call) {
+            $call->response->isCompletelyError();
+        });
+    }
 }

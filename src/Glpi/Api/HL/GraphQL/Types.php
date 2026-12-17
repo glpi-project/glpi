@@ -37,21 +37,36 @@ namespace Glpi\Api\HL\GraphQL;
 use Glpi\Api\HL\Doc as Doc;
 use Glpi\Api\HL\GraphQL\Type\DateTimeType;
 use Glpi\Api\HL\Schemas;
+use GraphQL\Type\Definition\InterfaceType;
 use GraphQL\Type\Definition\ListOfType;
 use GraphQL\Type\Definition\ObjectType;
+use GraphQL\Type\Definition\ResolveInfo;
 use GraphQL\Type\Definition\Type;
 use GraphQL\Type\Definition\UnionType;
 use LogicException;
 
 class Types
 {
+    /**
+     * Extra query complexity added for each selection of the `_permissions` field to account for having to load the full item to resolve the permissions.
+     * For example `_permissions { view update delete purge restore }` would have a complexity of 8.
+     * 3 (the inclusion of _permissions on its own) + 5 (1 for each sub-selection).
+     */
+    private const ITEM_PERMISSIONS_COMPLEXITY = 3;
+
     /** @var array<string, Type> */
     private static array $types = [];
 
     public static function load(string $type_name, string $api_version): Type
     {
-        if ($type_name === 'RFC3339DateTime') {
-            return DateTimeType::dateTime();
+        $type = match ($type_name) {
+            'RFC3339DateTime' => DateTimeType::dateTime(),
+            '_ItemPermissions' => self::getItemPermissionsObjectType(),
+            '_CommonDBTM' => self::getCommonDBTMInterfaceType(),
+            default => null,
+        };
+        if ($type !== null) {
+            return $type;
         }
         if (!isset(self::$types[$type_name])) {
             $schema = Schemas::getInstance($api_version)->getSchema($type_name);
@@ -60,6 +75,45 @@ class Types
             }
             self::$types[$type_name] = self::convertRESTSchemaToGraphQLSchema($type_name, $schema, $api_version);
         }
+        return self::$types[$type_name];
+    }
+
+    private static function getCommonDBTMInterfaceType(): InterfaceType
+    {
+        $type_name = "_CommonDBTM";
+        if (!isset(self::$types[$type_name])) {
+            self::$types[$type_name] = new InterfaceType([
+                'name' => $type_name,
+                'fields' => [
+                    '_permissions' => [
+                        'type' => self::getItemPermissionsObjectType(),
+                    ],
+                ],
+            ]);
+        }
+        /** @phpstan-ignore-next-line */
+        return self::$types[$type_name];
+    }
+
+    private static function getItemPermissionsObjectType(): ObjectType
+    {
+        $type_name = "_ItemPermissions";
+        if (!isset(self::$types[$type_name])) {
+            $fields = [];
+            $fields['view'] = ['type' => Type::boolean()];
+            $fields['update'] = ['type' => Type::boolean()];
+            $fields['delete'] = ['type' => Type::boolean()];
+            $fields['purge'] = ['type' => Type::boolean()];
+            $fields['restore'] = ['type' => Type::boolean()];
+
+            self::$types[$type_name] = new ObjectType([
+                'name' => $type_name,
+                'fields' => $fields,
+                // Not backed by an OpenAPI schema. Resolve directly so the global resolver (which looks up the parent schema) is bypassed.
+                'resolveField' => static fn($source, $args, $context, ResolveInfo $info) => $source[$info->fieldName] ?? null,
+            ]);
+        }
+        /** @phpstan-ignore-next-line */
         return self::$types[$type_name];
     }
 
@@ -82,9 +136,42 @@ class Types
                 $fields[$name] = static fn() => self::convertRESTPropertyToGraphQLType($property, $name, $schema_name, $api_version);
             }
         }
+
+        $interfaces = [];
+        $itemtype = Doc\Schema::getItemtypeFromSchema($schema);
+
+        static $item_permission_resolver = null;
+        if ($item_permission_resolver === null) {
+            $item_permission_resolver = new Resolvers\ItemPermissionsResolver();
+        }
+
+        // if the itemtype is CommonDBTM-derived, add the _CommonDBTM interface to the type's fields to allow clients to query for the _permissions field.
+        if ($itemtype !== null && class_exists($itemtype) && is_subclass_of($itemtype, \CommonDBTM::class)) {
+            $interfaces[] = static fn() => self::getCommonDBTMInterfaceType();
+            // Adding the interface is not enough as the field is not automatically added to the type's fields. We need to add it explicitly.
+            $fields['_permissions'] = static fn() => [
+                'type' => self::load('_ItemPermissions', $api_version),
+                // Not backed by the OpenAPI schema or the database. Excluded from the field selection used to load objects.
+                'x-synthetic' => true,
+                // Resolving this field requires loading a full copy of the item, so weigh it more heavily than a regular field (default is 1).
+                'complexity' => static fn(int $children_complexity): int => $children_complexity + self::ITEM_PERMISSIONS_COMPLEXITY,
+                'resolve' => static function ($source, $args, $context, ResolveInfo $info) use ($item_permission_resolver, $itemtype) {
+                    // The _permissions field is not automatically resolved by the default field resolver. We need to resolve it manually.
+                    if (isset($source['id']) && is_int($source['id'])) {
+                        $deferred = $item_permission_resolver->resolve($itemtype, $source['id']);
+                        if ($deferred !== null) {
+                            return $deferred;
+                        }
+                    }
+                    return null;
+                },
+            ];
+        }
+
         $type_config = [
             'name' => $schema_name,
             'fields' => $fields,
+            'interfaces' => $interfaces,
         ];
         if (isset($schema['x-graphql-resolver'])) {
             $type_config['resolveField'] = $schema['x-graphql-resolver'];
