@@ -629,12 +629,17 @@ class Session
                 Plugin::doHook(Hooks::CHANGE_PROFILE);
             }
         }
-        if ((int) ($_SESSION['glpi_use_mode'] ?? self::NORMAL_MODE) === self::DEBUG_MODE && !Config::canUpdate()) {
-            $_SESSION['glpi_use_mode'] = self::NORMAL_MODE;
-        }
+        self::resetDebugModeWithoutConfigRight();
         // Clean specific datas
         if (isset($_SESSION['glpimenu'])) {
             unset($_SESSION['glpimenu']);
+        }
+    }
+
+    private static function resetDebugModeWithoutConfigRight(): void
+    {
+        if ((int) ($_SESSION['glpi_use_mode'] ?? self::NORMAL_MODE) === self::DEBUG_MODE && !Config::canUpdate()) {
+            $_SESSION['glpi_use_mode'] = self::NORMAL_MODE;
         }
     }
 
@@ -2455,6 +2460,7 @@ class Session
                 $profile->fields
             );
         }
+        self::resetDebugModeWithoutConfigRight();
     }
 
     public static function isAuthenticated(): bool

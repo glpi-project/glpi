@@ -1392,6 +1392,21 @@ class SessionTest extends DbTestCase
         $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
     }
 
+    public function testCheckValidSessionIdResetsDebugModeWhenConfigUpdateRightIsRemoved(): void
+    {
+        $this->login();
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+        $this->login();
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+
+        \ProfileRight::updateProfileRights($_SESSION['glpiactiveprofile']['id'], ['config' => READ]);
+        $_SESSION['glpiactiveprofile']['last_rights_update'] = '2000-01-01 00:00:00';
+
+        \Session::checkValidSessionId();
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
     /**
      * Test the deleteMessageAfterRedirect method
      *
