@@ -1721,6 +1721,50 @@ class TicketTest extends DbTestCase
         $this->checkFormOutput($ticket);
     }
 
+    public static function showFormFieldsWithoutUpdateRightProvider(): iterable
+    {
+        yield 'requester without UPDATE right' => ['normal', 'normal', true];
+        yield 'technician with UPDATE right' => ['tech', 'tech', false];
+    }
+
+    #[DataProvider('showFormFieldsWithoutUpdateRightProvider')]
+    public function testShowFormFieldsWithoutUpdateRight(string $login, string $password, bool $readonly): void
+    {
+        $this->login();
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                => __FUNCTION__,
+            'content'             => __FUNCTION__,
+            'entities_id'         => $this->getTestRootEntity(only_id: true),
+            'externalid'          => 'ext-' . $login,
+            '_users_id_requester' => getItemByTypeName('User', $login, true),
+        ]);
+
+        $this->login($login, $password);
+        $this->assertTrue($ticket->can($ticket->getID(), UPDATE));
+
+        ob_start();
+        $ticket->showForm($ticket->getID());
+        $crawler = new Crawler(ob_get_clean());
+
+        // fields dropped on save without UPDATE right
+        foreach (['input[name=externalid]', 'select[name=type]'] as $selector) {
+            $field = $crawler->filter('#itil-data ' . $selector);
+            $this->assertCount(1, $field, $selector);
+            $this->assertSame($readonly, $field->attr('disabled') !== null, $selector);
+        }
+
+        // initial fields still editable by the requester
+        $this->assertNull($crawler->filter('#itil-data select[name=urgency]')->attr('disabled'));
+        $this->assertCount(1, $crawler->filter('.edit-timeline-item'));
+        $this->assertCount(1, $crawler->filter('#single-action'));
+
+        ob_start();
+        Ticket::showEditDescriptionForm($ticket);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame($readonly, $crawler->filter('select[name=users_id_recipient]')->attr('disabled') !== null);
+        $this->assertNull($crawler->filter('input[name=name]')->attr('disabled'));
+    }
+
     public function testShowFormFromItemUsesItemEntity(): void
     {
         // Arrange: an asset in a sub-entity, while the current (default)
@@ -1924,7 +1968,7 @@ class TicketTest extends DbTestCase
             $location = true
         );
 
-        //drop UPDATE ticket right from tech profile (still with OWN)
+        //drop UPDATE ticket right from tech profile (still with OWN): only initial fields are saved
         $this->changeTechRights(['ticket' => 168965]);
         $this->checkFormOutput(
             $ticket,
@@ -1933,15 +1977,15 @@ class TicketTest extends DbTestCase
             $priority = false,
             $save = true,
             $assign = false,
-            $openDate = true,
-            $timeOwnResolve = true,
-            $type = true,
-            $status = true,
+            $openDate = false,
+            $timeOwnResolve = false,
+            $type = false,
+            $status = false,
             $urgency = true,
-            $impact = true,
+            $impact = false,
             $category = true,
-            $requestSource = true,
-            $location = true
+            $requestSource = false,
+            $location = false
         );
 
         //drop UPDATE ticket right from tech profile (without OWN)
@@ -3156,6 +3200,108 @@ class TicketTest extends DbTestCase
         (new Ticket())->showForm(0, $reload_input + ['priority' => 2]);
         $crawler = new Crawler(ob_get_clean());
         $this->assertSame('2', $crawler->filter('select[name="priority"] option[selected]')->attr('value'));
+    }
+
+    public function testNewTicketFormDisplaysApprovalRequestField(): void
+    {
+        $this->login();
+
+        ob_start();
+        (new Ticket())->showForm(0, ['type' => Ticket::DEMAND_TYPE]);
+        $crawler = new Crawler(ob_get_clean());
+
+        $this->assertCount(1, $crawler->filter('#itil-data input[name="_add_validation"]'));
+        $this->assertCount(1, $crawler->filter('#itil-data select[name="_validation_targets[0][validatortype]"]'));
+    }
+
+    public function testNewTicketFormKeepsSelectedApprovalStep(): void
+    {
+        $this->login();
+
+        $step = $this->createItem(\ValidationStep::class, [
+            'name'                                => __FUNCTION__,
+            'minimal_required_validation_percent' => 100,
+        ]);
+        $submitted = [
+            '_validation_targets' => [[
+                'validatortype'   => 'User',
+                'itemtype_target' => User::class,
+                'items_id_target' => (string) getItemByTypeName(User::class, 'tech', true),
+            ]],
+            '_validationsteps_id' => (string) $step->getID(),
+        ];
+        $selected_step = '#itil-data select[name="_validationsteps_id"] option[selected]';
+
+        // Form reloaded (e.g. on type or category change)
+        ob_start();
+        (new Ticket())->showForm(0, $submitted);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame((string) $step->getID(), $crawler->filter($selected_step)->attr('value'));
+
+        // Form displayed again after a failed creation
+        $_SESSION['saveInput'][Ticket::class] = $submitted;
+        ob_start();
+        (new Ticket())->showForm(0);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame((string) $step->getID(), $crawler->filter($selected_step)->attr('value'));
+
+        // Nothing submitted: default step
+        ob_start();
+        (new Ticket())->showForm(0);
+        $html = ob_get_clean();
+        $crawler = new Crawler($html);
+        $this->assertSame(
+            (string) \ValidationStep::getDefault()->getID(),
+            $crawler->filter($selected_step)->attr('value')
+        );
+
+        // No empty step can be selected: it would make the validation creation fail
+        $this->assertMatchesRegularExpression('/"display_emptychoice":0[^}]*"itemtype":"ValidationStep"/', $html);
+    }
+
+    public function testNewTicketWithMandatoryApprovalRequestFromForm(): void
+    {
+        $this->login();
+
+        $template = $this->createItem(TicketTemplate::class, ['name' => __FUNCTION__]);
+        $this->createItem(TicketTemplateMandatoryField::class, [
+            'tickettemplates_id' => $template->getID(),
+            'num'                => -2, // _add_validation
+        ]);
+
+        // Values as posted by the new ticket form
+        $input = [
+            'name'                            => __FUNCTION__,
+            'content'                         => __FUNCTION__,
+            'type'                            => (string) Ticket::DEMAND_TYPE,
+            'entities_id'                     => (string) getItemByTypeName(Entity::class, '_test_root_entity', true),
+            '_add_validation'                 => '0',
+            '_validationsteps_id'             => (string) \ValidationStep::getDefault()->getID(),
+            Ticket::getTemplateFormFieldName() => (string) $template->getID(),
+        ];
+
+        // No approver selected
+        $this->assertFalse((new Ticket())->add($input + [
+            '_validation_targets' => [['validatortype' => '0']],
+        ]));
+        $this->hasSessionMessages(ERROR, ['Mandatory fields are not filled. Please correct: Approval request']);
+
+        // An approver is selected
+        $users_id = getItemByTypeName(User::class, 'tech', true);
+        $ticket = new Ticket();
+        $tickets_id = $ticket->add($input + [
+            '_validation_targets' => [[
+                'validatortype'   => 'user',
+                'itemtype_target' => User::class,
+                'items_id_target' => (string) $users_id,
+            ]],
+        ]);
+        $this->assertGreaterThan(0, $tickets_id);
+        $this->assertTrue((new TicketValidation())->getFromDBByCrit([
+            'tickets_id'      => $tickets_id,
+            'itemtype_target' => User::class,
+            'items_id_target' => $users_id,
+        ]));
     }
 
     public function testComputePriorityWithPermissions()
