@@ -12,6 +12,7 @@ The present file will list all changes made to the project; according to the
 - Contract technician in charge and group in charge, usable as ticket notification recipients.
 - SLA and OLA escalation actions sending a single notification of the automatic reminder event.
 - SLA status dropdown on tickets, assignable by SLA escalation levels.
+- Mails receivers add the To and Cc recipients of a reply to an existing ticket as observers, when the corresponding options are enabled.
 
 ### Changes
 - Mails receivers now rely on the `directorytree/imapengine` library to connect to IMAP servers.
