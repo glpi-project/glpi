@@ -60,6 +60,7 @@ use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Route;
 use Glpi\Api\HL\RouteVersion;
 use Glpi\Api\HL\Search;
+use Glpi\DBAL\QuerySubQuery;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
@@ -1292,6 +1293,22 @@ final class ITILController extends AbstractController
             'x-version-introduced' => '2.2',
             'x-itemtype' => TicketSatisfaction::class,
             'type' => Doc\Schema::TYPE_OBJECT,
+            'x-rights-conditions' => [
+                'read' => static function () {
+                    if (!TicketSatisfaction::canView()) {
+                        return false;
+                    }
+                    return [
+                        'WHERE' => [
+                            '_.tickets_id' => new QuerySubQuery([
+                                'SELECT' => Ticket::getTableField('id'),
+                                'FROM' => Ticket::getTable(),
+                                'WHERE' => TicketSatisfaction::getParentVisibilityCriteria(),
+                            ]),
+                        ],
+                    ];
+                },
+            ],
             'properties' => [
                 'id' => [
                     'type' => Doc\Schema::TYPE_INTEGER,
@@ -1340,6 +1357,22 @@ EOT,
             'x-version-introduced' => '2.2',
             'x-itemtype' => ChangeSatisfaction::class,
             'type' => Doc\Schema::TYPE_OBJECT,
+            'x-rights-conditions' => [
+                'read' => static function () {
+                    if (!ChangeSatisfaction::canView()) {
+                        return false;
+                    }
+                    return [
+                        'WHERE' => [
+                            '_.changes_id' => new QuerySubQuery([
+                                'SELECT' => Change::getTableField('id'),
+                                'FROM' => Change::getTable(),
+                                'WHERE' => ChangeSatisfaction::getParentVisibilityCriteria(),
+                            ]),
+                        ],
+                    ];
+                },
+            ],
             'properties' => [
                 'id' => [
                     'type' => Doc\Schema::TYPE_INTEGER,
