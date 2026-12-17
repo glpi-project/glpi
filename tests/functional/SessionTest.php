@@ -1950,6 +1950,55 @@ class SessionTest extends DbTestCase
         $this->assertArrayHasKey('savedsearch', $_SESSION['glpimenu']['tools']['content']);
     }
 
+    public static function authWithTokenRejectedAccountProvider(): iterable
+    {
+        yield 'inactive' => [['is_active' => 0]];
+        yield 'deleted' => [['is_deleted' => 1]];
+        yield 'not yet valid' => [['begin_date' => date('Y-m-d H:i:s', strtotime('+1 month'))]];
+        yield 'expired' => [['end_date' => '2000-01-01 00:00:00']];
+    }
+
+    #[DataProvider('authWithTokenRejectedAccountProvider')]
+    public function testAuthWithTokenRejectsUnusableAccount(array $account_fields): void
+    {
+        $this->login('glpi', 'glpi');
+
+        $user = getItemByTypeName(User::class, TU_USER);
+        $token = $user->getAuthToken();
+        $this->updateItem(User::class, $user->getID(), $account_fields);
+
+        $this->assertFalse(\Session::authWithToken($token, 'personal_token', null, null));
+        $this->assertArrayNotHasKey('glpiID', $_SESSION);
+        $this->assertArrayNotHasKey('valid_id', $_SESSION);
+    }
+
+    public function testAuthWithTokenRejectsActiveAccountWithoutProfile(): void
+    {
+        $this->login('glpi', 'glpi');
+
+        $user = $this->createItem(User::class, ['name' => $this->getUniqueString()]);
+        $this->assertTrue((new Profile_User())->deleteByCriteria(['users_id' => $user->getID()], true));
+        $token = $user->getAuthToken();
+
+        $this->assertFalse(\Session::authWithToken($token, 'personal_token', null, null));
+        $this->assertArrayNotHasKey('glpiID', $_SESSION);
+        $this->assertArrayNotHasKey('valid_id', $_SESSION);
+    }
+
+    public function testAuthWithTokenAcceptsActiveAccount(): void
+    {
+        $this->login('glpi', 'glpi');
+
+        $user = getItemByTypeName(User::class, TU_USER);
+        $token = $user->getAuthToken();
+
+        $authenticated_user = \Session::authWithToken($token, 'personal_token', null, null);
+
+        $this->assertInstanceOf(User::class, $authenticated_user);
+        $this->assertSame($user->getID(), $authenticated_user->getID());
+        $this->assertSame($user->getID(), \Session::getLoginUserID());
+    }
+
     public function testLoadEntitySetsParentEntities(): void
     {
         // Non-regression: Session::loadEntity() was not setting glpiparententities,
