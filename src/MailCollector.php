@@ -1065,6 +1065,7 @@ class MailCollector extends CommonDBTM
             return;
         }
 
+        $observer_added = false;
         foreach ($tkt['_users_id_observer'] ?? [] as $key => $users_id) {
             $users_id = (int) $users_id;
             $email    = $tkt['_users_id_observer_notif']['alternative_email'][$key] ?? '';
@@ -1078,17 +1079,23 @@ class MailCollector extends CommonDBTM
             }
 
             try {
-                $ticket_user->add([
+                $observer_added = $ticket_user->add([
                     'tickets_id'        => $ticket->getID(),
                     'users_id'          => $users_id,
                     'type'              => CommonITILActor::OBSERVER,
                     'use_notification'  => $tkt['_users_id_observer_notif']['use_notification'][$key] ?? 1,
                     'alternative_email' => $email,
-                ]);
+                    // Raised once after the loop, otherwise each recipient is notified once per new observer
+                    '_disablenotif'     => true,
+                ]) !== false || $observer_added;
             } catch (Throwable $e) {
                 // The followup is already stored, a failed observer must not abort the whole collect batch
                 ErrorHandler::logCaughtException($e);
             }
+        }
+
+        if ($observer_added && $ticket->getFromDB($ticket->getID())) {
+            NotificationEvent::raiseEvent('observer_user', $ticket);
         }
     }
 

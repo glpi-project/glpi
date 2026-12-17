@@ -1449,6 +1449,53 @@ HTML,
         );
     }
 
+    public function testAddObserversToExistingTicketRaisesObserverEventOnce(): void
+    {
+        global $CFG_GLPI, $DB;
+
+        $CFG_GLPI['use_anonymous_helpdesk'] = 1;
+        $CFG_GLPI['use_notifications']      = 1;
+        $CFG_GLPI['notifications_mailing']  = 1;
+
+        $collector = $this->createItem(\MailCollector::class, [
+            'name'               => 'collector@glpi-project.org',
+            'mail_server'        => 'dovecot',
+            'server_type'        => '/imap',
+            'add_cc_to_observer' => 1,
+        ], ['mail_server', 'server_type']);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Ticket answered with several new users in Cc',
+            'content'     => 'Content',
+            'entities_id' => 0,
+        ]);
+        $this->createItem(\Ticket_User::class, [
+            'tickets_id'        => $ticket->getID(),
+            'users_id'          => 0,
+            'type'              => \CommonITILActor::REQUESTER,
+            'alternative_email' => 'requester@example.com',
+        ]);
+
+        $message = $this->buildMessage([
+            'From'       => 'requester@example.com',
+            'To'         => 'collector@glpi-project.org',
+            'Cc'         => 'first-observer@example.com, second-observer@example.com',
+            'Subject'    => 'Re: Ticket answered with several new users in Cc',
+            'Date'       => date('r'),
+            'Message-ID' => '<observer-event-once-test@glpi-project.org>',
+        ]);
+        $tkt = $collector->buildTicket(1, $message, ['mailgates_id' => $collector->getID()]);
+
+        $this->callPrivateMethod($collector, 'addObserversToExistingTicket', $ticket, $tkt);
+
+        $recipients = array_column(iterator_to_array($DB->request([
+            'SELECT' => 'recipient',
+            'FROM'   => \QueuedNotification::getTable(),
+            'WHERE'  => ['itemtype' => Ticket::class, 'items_id' => $ticket->getID(), 'event' => 'observer_user'],
+            'ORDER'  => 'recipient',
+        ]), false), 'recipient');
+        $this->assertSame(['admsys@localhost', 'first-observer@example.com', 'second-observer@example.com'], $recipients);
+    }
+
     public function testAddObserversToExistingTicketCatchesInsertFailure(): void
     {
         global $CFG_GLPI, $DB, $PLUGIN_HOOKS;
