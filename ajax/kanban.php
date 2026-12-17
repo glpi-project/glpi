@@ -119,7 +119,11 @@ if ($item !== null) {
 $column_actions = ['show_column', 'hide_column', 'collapse_column', 'expand_column', 'move_column'];
 if (in_array($action, ['load_column_state', 'save_column_state', 'clear_column_state', ...$column_actions], true)) {
     // Use the same parameters as the action itself
-    $kanban = in_array($action, $column_actions, true) ? ($_POST['kanban'] ?? null) : $_REQUEST;
+    $kanban = match (true) {
+        in_array($action, $column_actions, true) => $_POST['kanban'] ?? null,
+        $action === 'save_column_state'          => $_POST,
+        default                                  => $_REQUEST,
+    };
     $kanban_itemtype = $kanban['itemtype'] ?? null;
     if (!is_string($kanban_itemtype) || !is_a($kanban_itemtype, KanbanInterface::class, true)) {
         throw new BadRequestHttpException("Invalid itemtype parameter");
