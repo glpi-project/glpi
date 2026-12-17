@@ -222,7 +222,7 @@ class Session
                     // Use default profile if exist
                     if (isset($_SESSION['glpiprofiles'][$auth->user->fields['profiles_id']])) {
                         self::changeProfile($auth->user->fields['profiles_id']);
-                    } else { // Else use first
+                    } elseif ($_SESSION['glpiprofiles'] !== []) { // Else use first
                         self::changeProfile(key($_SESSION['glpiprofiles']));
                     }
 
@@ -2338,6 +2338,11 @@ class Session
         $auth->auth_succeded = true;
         $auth->user = $user;
         Session::init($auth);
+
+        if (!$auth->auth_succeded) {
+            Session::destroy();
+            return false;
+        }
 
         if (!is_null($entities_id) && !is_null($is_recursive)) {
             self::loadEntity($entities_id, $is_recursive);

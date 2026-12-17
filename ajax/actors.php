@@ -38,6 +38,10 @@ switch ($_REQUEST['action']) {
         header("Content-Type: application/json; charset=UTF-8");
         Html::header_nocache();
         Session::writeClose();
+
+        /**
+         * @psalm-suppress TaintedInput (output is JSON encoded and meant to be used by JS, responsible of its escaping)
+         */
         echo Dropdown::getDropdownActors($_POST);
         break;
 }

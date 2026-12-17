@@ -149,6 +149,11 @@ class SessionManager
             return true;
         }
 
+        if (\str_starts_with($path, '/front/document.send.php') && $request->headers->has('Session-Token')) {
+            // The document rendering endpoint is stateless when used with API `Session-Token` header.
+            return true;
+        }
+
         if (\str_starts_with($path, '/front/smtp_oauth2_callback.php') && !$request->query->has('cookie_refresh')) {
             // The SMTP Oauth2 callback endpoint should try to reload/init the session before the `cookie_refresh` hack
             // has been used.

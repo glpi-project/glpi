@@ -329,7 +329,7 @@ EOT,
         $swagger_content = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>GLPI API Documentation</title>';
         $swagger_content .= Html::script('/lib/swagger-ui.js');
         $swagger_content .= Html::css('/lib/swagger-ui.css');
-        $favicon = Html::getPrefixedUrl('/pics/favicon.ico');
+        $favicon = Html::getPrefixedUrl('/favicon.ico');
 
         $hlapi_versions = array_filter(Router::getAPIVersions(), static fn($v) => $v['api_version'] !== '1');
         $doc_json_paths = [];
@@ -381,7 +381,7 @@ EOT,
         JAVASCRIPT);
 
         $swagger_content .= <<<HTML
-        <link rel="shortcut icon" type="images/x-icon" href="$favicon" />
+        <link rel="shortcut icon" type="image/x-icon" href="$favicon" />
         </head>
         <body style="margin:0; padding:0;">
             <div id="swagger-ui"></div>

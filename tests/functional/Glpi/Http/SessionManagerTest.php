@@ -206,6 +206,19 @@ class SessionManagerTest extends DbTestCase
         }
     }
 
+    public function testIsResourceStatelessForDocumentApiRequest(): void
+    {
+        $instance = new SessionManager();
+        $request  = $this->getMockedRequest('', '/front/document.send.php');
+
+        // Not stateless by default
+        $this->assertEquals(false, $instance->isResourceStateless($request));
+
+        // Stateless once a session token is send through headers
+        $request->headers->add(['Session-Token' => 'test']);
+        $this->assertEquals(true, $instance->isResourceStateless($request));
+    }
+
     public function testIsResourceStatelessForPlugin(): void
     {
         $instance = new SessionManager();

@@ -4243,20 +4243,22 @@ HTML;
     /**
      * Get all users from groups where the current user have delegating, plus the current user.
      *
-     * @param int|string $entities_id ID of the entity to restrict
+     * Uses the same scope as Ticket::canDelegateeCreateTicket(), which validates the delegation.
+     *
+     * @param int|string $entities_id ID of the entity to restrict, the active entity if empty
      *
      * @return array<int, string> Array of user IDs mapped to their friendly names, sorted alphabetically, with "Myself" first.
      */
     public static function getUsersFromDelegatedGroups($entities_id = ''): array
     {
-        $groups_ids = self::getDelegateGroupsForUser($entities_id);
-        $users_data = [];
-        foreach ($groups_ids as $groups_id) {
-            $users_data = array_merge($users_data, Group_User::getGroupUsers($groups_id));
+        if ($entities_id === '') {
+            $entities_id = $_SESSION['glpiactive_entity'] ?? 0;
         }
 
-        // Get unique user IDs from the collected data
-        $user_ids = array_unique(array_column($users_data, 'id'));
+        $user_ids = array_column(
+            iterator_to_array(self::getSqlSearchResult(false, 'delegate', $entities_id), false),
+            'id'
+        );
 
         $formatted_users = [];
         foreach ($user_ids as $user_id) {
@@ -4952,10 +4954,12 @@ HTML;
             }
 
             if ($tooltip_content === '') {
-                $tooltip_content = Toolbox::ucfirst(
-                    sprintf(
-                        __s('Show %1$s'),
-                        self::getTypeName(Session::getPluralNumber())
+                $tooltip_content = htmlescape(
+                    Toolbox::ucfirst(
+                        sprintf(
+                            __('Show %1$s'),
+                            self::getTypeName(Session::getPluralNumber())
+                        )
                     )
                 );
             }
