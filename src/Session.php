@@ -638,6 +638,10 @@ class Session
 
     private static function resetDebugModeWithoutConfigRight(): void
     {
+        // The impersonator's mode is intentionally kept, see startImpersonating()
+        if (self::isImpersonateActive()) {
+            return;
+        }
         if ((int) ($_SESSION['glpi_use_mode'] ?? self::NORMAL_MODE) === self::DEBUG_MODE && !Config::canUpdate()) {
             $_SESSION['glpi_use_mode'] = self::NORMAL_MODE;
         }
