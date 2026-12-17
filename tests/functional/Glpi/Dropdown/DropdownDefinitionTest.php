@@ -39,6 +39,7 @@ use Glpi\Dropdown\DropdownDefinition;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Profile;
+use Symfony\Component\DomCrawler\Crawler;
 
 class DropdownDefinitionTest extends DbTestCase
 {
@@ -898,5 +899,21 @@ class DropdownDefinitionTest extends DbTestCase
         $profiles = $this->callPrivateMethod($definition, 'getDecodedProfilesField');
         $this->assertArrayNotHasKey($technician_id, $profiles);
         $this->assertArrayHasKey($super_admin_id, $profiles);
+    }
+
+    public function testPurgeButtonRequiresConfigUpdateRight(): void
+    {
+        $this->login();
+        $definition = $this->initDropdownDefinition();
+
+        $render = function (int $config_right) use ($definition): Crawler {
+            $_SESSION['glpiactiveprofile']['config'] = $config_right;
+            ob_start();
+            $definition->showForm($definition->getID());
+            return new Crawler(ob_get_clean());
+        };
+
+        $this->assertCount(1, $render(READ | UPDATE)->filter('button[name="purge"]'));
+        $this->assertCount(0, $render(READ)->filter('button[name="purge"]'));
     }
 }
