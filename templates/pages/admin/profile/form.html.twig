@@ -37,7 +37,7 @@
     {{ fields.textField('name', item.fields['name'], __('Name')) }}
     {{ fields.textareaField('comment', item.fields['comment'], _n('Comment', 'Comments', get_plural_number())) }}
     {% block more_fields %}
-        {{ fields.checkboxField('is_default', item.fields['is_default'], __('Default profile')) }}
+        {{ fields.checkboxField('is_default', item.fields['is_default'], __('Default profile'), {disabled: not has_itemtype_right('Config', constant('UPDATE'))}) }}
         {{ fields.nullField() }}
         {{ fields.dropdownArrayField('interface', item.fields['interface'], interfaces, __("Profile's interface"), {
             readonly: last_super_admin_profile and item.fields['interface'] == 'central'

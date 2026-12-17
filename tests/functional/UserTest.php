@@ -836,10 +836,11 @@ class UserTest extends DbTestCase
         $update_input = ['id' => $target_user->getID(), '2fa' => \bin2hex(\random_bytes(16)), '2fa_unenforced' => 1];
 
         // Admin with `User::UPDATEAUTHENT` right can change `2fa`/`2fa_unenforced` fields
-        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT + User::UPDATEAUTHENT;
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT | User::IMPORTEXTAUTHUSERS | User::UPDATEAUTHENT;
         $output = $target_user->prepareInputForUpdate($update_input);
-        $this->assertArrayHasKey('2fa', $update_input);
-        $this->assertArrayHasKey('2fa_unenforced', $update_input);
+        $this->assertIsArray($output);
+        $this->assertArrayHasKey('2fa', $output);
+        $this->assertArrayHasKey('2fa_unenforced', $output);
         $this->assertSame($update_input['2fa'], $output['2fa']);
         $this->assertSame($update_input['2fa_unenforced'], $output['2fa_unenforced']);
 
@@ -847,7 +848,7 @@ class UserTest extends DbTestCase
         $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT;
         $output = $target_user->prepareInputForUpdate($update_input);
         $this->assertFalse($output);
-        $this->hasSessionMessages(ERROR, ['You are not allowed to update the following fields: 2fa']);
+        $this->hasSessionMessages(ERROR, ['You are not allowed to update the following fields: 2fa, 2fa_unenforced']);
 
         $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT;
         $output = $target_user->prepareInputForUpdate(['id' => $target_user->getID(), '2fa_unenforced' => 1]);
@@ -857,7 +858,7 @@ class UserTest extends DbTestCase
         // User with lower privileges cannot change the `2fa`/`2fa_unenforced` fields,
         // even when having the `User::UPDATEAUTHENT` right
         $this->login('tech', 'tech');
-        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT + User::UPDATEAUTHENT;
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT | User::IMPORTEXTAUTHUSERS | User::UPDATEAUTHENT;
         $target_user = \getItemByTypeName(User::class, 'glpi');
         $output = $target_user->prepareInputForUpdate(['id' => $target_user->getID(), '2fa' => \bin2hex(\random_bytes(16))]);
         $this->assertFalse($output);
