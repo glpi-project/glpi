@@ -769,6 +769,41 @@ HTML,
         $this->assertFalse($ticket->canUserApproveSolution($tech_id));
     }
 
+    public function testSolutionApproversOfAParentGroupNotVisibleFromTheEntity()
+    {
+        $this->login();
+
+        $tech_id   = getItemByTypeName('User', 'tech', true);
+        $root_id   = getItemByTypeName('Entity', '_test_root_entity', true);
+        $child_id  = getItemByTypeName('Entity', '_test_child_1', true);
+
+        $parent = $this->createItem(\Group::class, [
+            'name'                 => 'parent group',
+            'entities_id'          => $root_id,
+            'is_recursive'         => 0,
+            'recursive_membership' => 1,
+        ]);
+        $this->createItem(\Group_User::class, ['groups_id' => $parent->getID(), 'users_id' => $tech_id]);
+        $group = $this->createItem(\Group::class, [
+            'name'        => 'requester group',
+            'entities_id' => $child_id,
+            'groups_id'   => $parent->getID(),
+        ]);
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                 => 'ticket title',
+            'content'              => 'content',
+            'entities_id'          => $child_id,
+            '_groups_id_requester' => $group->getID(),
+        ]);
+
+        // The parent group is not visible from the entity of the ticket
+        $this->assertFalse($ticket->canUserApproveSolution($tech_id));
+
+        $this->updateItem(\Group::class, $parent->getID(), ['is_recursive' => 1]);
+        $this->assertTrue($ticket->canUserApproveSolution($tech_id));
+    }
+
     public function testRefusalOfAnAcceptedSolutionIsLinked()
     {
         [$change, $solution] = $this->createSolvedChange();

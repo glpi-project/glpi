@@ -1133,11 +1133,17 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             return true;
         }
 
-        // Requester groups and their parents with recursive membership (see Session::loadGroups())
+        // Requester groups and their parents with recursive membership (see Session::loadGroups()),
+        // visible from the entity of the item, as the session keeps only the groups of the active entities
+        $entities_id = (int) $this->fields['entities_id'];
+        $ancestors   = getAncestorsOf(Entity::getTable(), $entities_id);
+        $is_visible  = static fn(Group $group): bool => (int) $group->fields['entities_id'] === $entities_id
+            || ($group->fields['is_recursive'] && in_array((int) $group->fields['entities_id'], $ancestors));
+
         $groups_ids = [];
         foreach ($this->getGroups(CommonITILActor::REQUESTER) as $actor) {
             $group = Group::getById((int) $actor['groups_id']);
-            while ($group instanceof Group && !in_array($group->getID(), $groups_ids, true)) {
+            while ($group instanceof Group && $is_visible($group) && !in_array($group->getID(), $groups_ids, true)) {
                 $groups_ids[] = $group->getID();
                 $parent = $group->fields['groups_id'] > 0 ? Group::getById((int) $group->fields['groups_id']) : false;
                 $group = $parent instanceof Group && $parent->fields['recursive_membership'] ? $parent : null;
