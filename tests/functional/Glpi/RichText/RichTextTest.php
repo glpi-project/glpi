@@ -786,14 +786,6 @@ HTML,
 HTML,
             'expected_result'        => true,
         ];
-
-        // History changes, as built by `Log::getHistoryData()`
-        yield [
-            'content'                => <<<HTML
-Change <del>New</del> to <ins>Processing (assigned)</ins>
-HTML,
-            'expected_result'        => true,
-        ];
     }
 
     #[DataProvider('isRichTextHtmlContentProvider')]

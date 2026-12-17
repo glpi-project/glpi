@@ -428,7 +428,8 @@ class NotificationTargetProjectTask extends NotificationTarget
             $tmp["##projecttask.log.date##"]    = Html::convDateTime($data['date_mod']);
             $tmp["##projecttask.log.user##"]    = $data['user_name'];
             $tmp["##projecttask.log.field##"]   = $data['field'];
-            $tmp["##projecttask.log.content##"] = $data['change'];
+            // `change` is HTML, wrap it so that it is not detected as plain text
+            $tmp["##projecttask.log.content##"] = '<span>' . $data['change'] . '</span>';
             $this->data['log'][]               = $tmp;
         }
 
