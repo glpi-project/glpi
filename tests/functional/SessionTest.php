@@ -1352,6 +1352,46 @@ class SessionTest extends DbTestCase
         $this->assertEquals(\Ticket::READALL, $_SESSION['glpiactiveprofile']['ticket']);
     }
 
+    public function testInitKeepsDebugModeWithConfigUpdateRight(): void
+    {
+        $this->login();
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+
+        $this->login();
+
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testInitResetsDebugModeWithoutConfigUpdateRight(): void
+    {
+        $this->login();
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->updateItem(User::class, $post_only_id, ['use_mode' => \Session::DEBUG_MODE]);
+
+        $this->login('post-only', 'postonly');
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testChangeProfileResetsDebugModeWithoutConfigUpdateRight(): void
+    {
+        $this->login();
+        $self_service_id = getItemByTypeName(Profile::class, 'Self-Service', true);
+        $this->createItem(Profile_User::class, [
+            'users_id'     => \Session::getLoginUserID(),
+            'profiles_id'  => $self_service_id,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+        $this->login();
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+
+        \Session::changeProfile($self_service_id);
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
     /**
      * Test the deleteMessageAfterRedirect method
      *

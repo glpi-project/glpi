@@ -629,6 +629,9 @@ class Session
                 Plugin::doHook(Hooks::CHANGE_PROFILE);
             }
         }
+        if ((int) ($_SESSION['glpi_use_mode'] ?? self::NORMAL_MODE) === self::DEBUG_MODE && !Config::canUpdate()) {
+            $_SESSION['glpi_use_mode'] = self::NORMAL_MODE;
+        }
         // Clean specific datas
         if (isset($_SESSION['glpimenu'])) {
             unset($_SESSION['glpimenu']);
