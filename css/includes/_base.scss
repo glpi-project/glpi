@@ -110,6 +110,25 @@
     --glpi-timeline-log-bg: #cacaca21;
     --glpi-timeline-badge-bg: rgb(97, 97, 97, 15%);
     --glpi-timeline-badge-fg: rgb(43, 43, 43, 80%);
+
+    // Knowledge base editor palette: articles store these variables, so each theme shows its own tone.
+    // Keep in sync with the fallbacks in js/modules/TipTap/ColorPalette.js.
+    --glpi-kb-text-grey: #576075;
+    --glpi-kb-text-red: #A82D2E;
+    --glpi-kb-text-orange: #924A03;
+    --glpi-kb-text-yellow: #7A5B01;
+    --glpi-kb-text-green: #037434;
+    --glpi-kb-text-turquoise: #076D76;
+    --glpi-kb-text-blue: #295AB9;
+    --glpi-kb-text-purple: #6847B0;
+    --glpi-kb-background-grey: #DEE5F2;
+    --glpi-kb-background-red: #FEDBD8;
+    --glpi-kb-background-orange: #FFDDC7;
+    --glpi-kb-background-yellow: #FEE1A4;
+    --glpi-kb-background-green: #BDF5C7;
+    --glpi-kb-background-turquoise: #A0F5FF;
+    --glpi-kb-background-blue: #D7E5FE;
+    --glpi-kb-background-purple: #E5E0FE;
     --glpi-hover-bg: rgb(var(--tblr-secondary-rgb), .08);
     --animate-duration: 0.3s !important; // No prefix because it is overrides animate.js default
     --glpi-zindex-dropdown: #{$zindex-dropdown};

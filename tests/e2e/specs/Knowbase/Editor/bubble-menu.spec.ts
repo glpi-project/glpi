@@ -768,6 +768,10 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.editor.save();
 
             await page.reload();
+            // Stored as the theme variable, so each theme shows its own tone.
+            await expect(kb.getArticleText('First words')).toHaveAttribute('style', /var\(--glpi-kb-text-blue, #295AB9\)/);
+            // eslint-disable-next-line playwright/no-raw-locators -- the theme variables are defined on the root element
+            await expect(page.locator('html')).toHaveCSS('--glpi-kb-text-blue', '#295AB9');
             await expect(kb.getArticleText('First words')).toHaveCSS('color', 'rgb(41, 90, 185)');
             await expect(kb.getArticleText('Second words')).toHaveCSS('color', 'rgb(41, 90, 185)');
         });
