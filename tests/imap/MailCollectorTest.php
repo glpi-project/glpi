@@ -816,6 +816,25 @@ class MailCollectorTest extends DbTestCase
             ])
         );
 
+        // Existing actors of ticket 101 for 04.6-ticket-followup-with-cc.eml
+        $post_only_id = getItemByTypeName('User', 'post-only', true);
+        $this->createItem(\UserEmail::class, [
+            'users_id'   => $post_only_id,
+            'is_default' => 1,
+            'email'      => 'post-only@glpi-project.org',
+        ]);
+        $this->createItem(\Ticket_User::class, [
+            'tickets_id' => 101,
+            'users_id'   => $post_only_id,
+            'type'       => \CommonITILActor::OBSERVER,
+        ]);
+        $test_user_id = getItemByTypeName('User', TU_USER, true);
+        $this->createItem(\Ticket_User::class, [
+            'tickets_id' => 101,
+            'users_id'   => $test_user_id,
+            'type'       => \CommonITILActor::REQUESTER,
+        ]);
+
         // Hack to allow documents named "1234567890", "1234567890_2", ... (cf 28-multiple-attachments-no-extension.eml)
         $doctype = new \DocumentType();
         $this->assertGreaterThan(
@@ -994,6 +1013,7 @@ class MailCollectorTest extends DbTestCase
                 'tickets_names' => [
                     'Ticket with observer',     // add_cc_to_observer = true
                     'Ticket with multiple to',  // add_to_to_observer = true
+                    '_ticket101',               // add_cc_to_observer = true on followup
                 ],
             ],
         ];
@@ -1249,6 +1269,11 @@ HTML,
                 'content'  => 'This is a reply that references Ticket 100 in References header (new format).' . "\r\n" . 'It should be added as followup.',
             ],
             [
+                'items_id' => 101,
+                'users_id' => $tuid,
+                'content'  => 'This is a reply that references Ticket 101 with users in Cc header.' . "\r\n" . 'Cc users that are not yet actors of the ticket should be added as observers.',
+            ],
+            [
                 'items_id' => 100,
                 'users_id' => $tuid,
                 'content'  => '<p dir="ltr">Reply from Proton Android client</p>' . "\n"
@@ -1320,6 +1345,20 @@ HTML,
                 sprintf("Followup not found:\n> %s", $expected_followup['content'])
             );
         }
+
+        // Cc users of a followup are added once as observers, existing actors are kept as is
+        $ticket_101_actors = [];
+        foreach ($DB->request(['FROM' => \Ticket_User::getTable(), 'WHERE' => ['tickets_id' => 101]]) as $data) {
+            $ticket_101_actors[] = [$data['users_id'], $data['type']];
+        }
+        sort($ticket_101_actors);
+        $expected_actors = [
+            [$nuid, \CommonITILActor::OBSERVER],
+            [$post_only_id, \CommonITILActor::OBSERVER],
+            [$test_user_id, \CommonITILActor::REQUESTER],
+        ];
+        sort($expected_actors);
+        $this->assertSame($expected_actors, $ticket_101_actors);
     }
 
     public function testAddItemFromMessageCatchesInsertFailure(): void
@@ -1337,6 +1376,76 @@ HTML,
 
         $this->assertFalse($result);
         $this->hasPhpLogRecordThatContains('Simulated DB insert failure', LogLevel::ERROR);
+    }
+
+    public static function anonymousCcObserversProvider(): iterable
+    {
+        yield 'anonymous requester of the ticket' => [
+            'sender'             => 'requester@example.com',
+            'expected_observers' => ['already-observer@example.com', 'new-observer@example.com'],
+        ];
+        yield 'anonymous sender not actor of the ticket' => [
+            'sender'             => 'stranger@example.com',
+            'expected_observers' => ['already-observer@example.com'],
+        ];
+    }
+
+    #[DataProvider('anonymousCcObserversProvider')]
+    public function testAddAnonymousCcObserversToExistingTicket(string $sender, array $expected_observers): void
+    {
+        global $CFG_GLPI, $DB;
+
+        $CFG_GLPI['use_anonymous_helpdesk'] = 1;
+
+        $collector = $this->createItem(\MailCollector::class, [
+            'name'               => 'collector@glpi-project.org',
+            'mail_server'        => 'dovecot',
+            'server_type'        => '/imap',
+            'add_cc_to_observer' => 1,
+        ], ['mail_server', 'server_type']);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Ticket answered with anonymous users in Cc',
+            'content'     => 'Content',
+            'entities_id' => 0,
+        ]);
+        $this->createItem(\Ticket_User::class, [
+            'tickets_id'        => $ticket->getID(),
+            'users_id'          => 0,
+            'type'              => \CommonITILActor::OBSERVER,
+            'alternative_email' => 'already-observer@example.com',
+        ]);
+        $this->createItem(\Ticket_User::class, [
+            'tickets_id'        => $ticket->getID(),
+            'users_id'          => 0,
+            'type'              => \CommonITILActor::REQUESTER,
+            'alternative_email' => 'requester@example.com',
+        ]);
+
+        $message = $this->buildMessage([
+            'From'       => $sender,
+            'To'         => 'collector@glpi-project.org',
+            'Cc'         => 'new-observer@example.com, already-observer@example.com',
+            'Subject'    => 'Re: Ticket answered with anonymous users in Cc',
+            'Date'       => date('r'),
+            'Message-ID' => '<anonymous-cc-test@glpi-project.org>',
+        ]);
+        $tkt = $collector->buildTicket(1, $message, ['mailgates_id' => $collector->getID()]);
+
+        $this->callPrivateMethod($collector, 'addObserversToExistingTicket', $ticket, $tkt);
+
+        $observers = [];
+        $iterator = $DB->request([
+            'FROM'  => \Ticket_User::getTable(),
+            'WHERE' => ['tickets_id' => $ticket->getID(), 'type' => \CommonITILActor::OBSERVER],
+            'ORDER' => 'alternative_email',
+        ]);
+        foreach ($iterator as $data) {
+            $observers[] = [$data['users_id'], $data['alternative_email']];
+        }
+        $this->assertSame(
+            array_map(static fn(string $email): array => [0, $email], $expected_observers),
+            $observers
+        );
     }
 
     public static function mailServerProtocolsProvider()

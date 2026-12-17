@@ -915,6 +915,7 @@ class MailCollector extends CommonDBTM
                             $rejinput['reason'] = NotImportedEmail::NOT_ENOUGH_RIGHTS;
                             $rejected->add($rejinput);
                         } elseif ($this->addItemFromMessage($fup, $fup_input)) {
+                            $this->addObserversToExistingTicket($ticket, $tkt);
                             $delete[$uid] =  self::ACCEPTED_FOLDER;
                         } else {
                             $error++;
@@ -1042,6 +1043,47 @@ class MailCollector extends CommonDBTM
                 )
             );
             return false;
+        }
+    }
+
+    /**
+     * Add the observers computed from the To/Cc headers to an existing ticket, skipping its current actors.
+     * The sender must be allowed to add followups, or be an anonymous actor of the ticket.
+     *
+     * @param array<string, mixed> $tkt Input built by buildTicket()
+     */
+    private function addObserversToExistingTicket(Ticket $ticket, array $tkt): void
+    {
+        $ticket_user  = new Ticket_User();
+        $requester_id    = (int) $tkt['_users_id_requester'];
+        $requester_email = (string) ($tkt['_users_id_requester_notif']['alternative_email'][0] ?? '');
+        $sender_is_allowed = $requester_id > 0
+            ? $ticket->canUserAddFollowups($requester_id)
+            : $requester_email !== '' && $ticket_user->isAlternateEmailForITILObject($ticket->getID(), $requester_email);
+        if (!$sender_is_allowed) {
+            // Anonymous followups bypass rights checks, they must not grant access to the ticket
+            return;
+        }
+
+        foreach ($tkt['_users_id_observer'] ?? [] as $key => $users_id) {
+            $users_id = (int) $users_id;
+            $email    = $tkt['_users_id_observer_notif']['alternative_email'][$key] ?? '';
+
+            $existing_criteria = ['tickets_id' => $ticket->getID(), 'users_id' => $users_id];
+            if ($users_id === 0) {
+                $existing_criteria['alternative_email'] = $email;
+            }
+            if (countElementsInTable(Ticket_User::getTable(), $existing_criteria) > 0) {
+                continue;
+            }
+
+            $ticket_user->add([
+                'tickets_id'        => $ticket->getID(),
+                'users_id'          => $users_id,
+                'type'              => CommonITILActor::OBSERVER,
+                'use_notification'  => $tkt['_users_id_observer_notif']['use_notification'][$key] ?? 1,
+                'alternative_email' => $email,
+            ]);
         }
     }
 

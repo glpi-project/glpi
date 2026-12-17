@@ -14,6 +14,7 @@ The present file will list all changes made to the project; according to the
 - SLA status dropdown on tickets, assignable by SLA escalation levels.
 - Unread items of tickets, changes and problems: separator in the timeline, indicator in the lists and notification bell in the header, configurable by entity.
 - `migration:unread_plugin_to_core` command to migrate the entities settings and the unread messages of the Unread plugin.
+- Mails receivers add the To and Cc recipients of a reply to an existing ticket as observers, when the corresponding options are enabled.
 
 ### Changes
 - Mails receivers now rely on the `directorytree/imapengine` library to connect to IMAP servers.
