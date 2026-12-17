@@ -769,7 +769,7 @@ class NotificationTargetTicketTest extends DbTestCase
     {
         $this->login();
 
-        $entity = getItemByTypeName('Entity', '_test_root_entity');
+        $entity = getItemByTypeName(\Entity::class, '_test_root_entity');
         $ticket = $this->createItem(
             \Ticket::class,
             [
@@ -785,7 +785,7 @@ class NotificationTargetTicketTest extends DbTestCase
             \NotificationTemplate::class,
             [
                 'name'     => 'Test log content template',
-                'itemtype' => 'Ticket',
+                'itemtype' => \Ticket::class,
             ]
         );
         $this->createItem(
