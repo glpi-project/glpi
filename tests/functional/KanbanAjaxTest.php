@@ -35,6 +35,7 @@
 namespace tests\units;
 
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Tests\DbTestCase;
 use Item_Kanban;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -50,18 +51,27 @@ class KanbanAjaxTest extends DbTestCase
 {
     private const STATE = [['column' => 1, 'visible' => true, 'folded' => false, 'cards' => []]];
 
-    private function callKanbanAjax(string $action, int $items_id, array $kanban = []): string
+    /**
+     * @param array $kanban  `kanban` parameter, defaults to the project
+     * @param array $request Values overriding the POST ones in `$_REQUEST` (e.g. GET values with a PG `request_order`)
+     * @param bool  $as_get  Send the parameters as a GET request
+     */
+    private function callKanbanAjax(string $action, int|string $items_id, array $kanban = [], array $request = [], bool $as_get = false): string
     {
-        $_POST = $_REQUEST = [
+        $_POST = [
             'action'    => $action,
             'itemtype'  => Project::class,
             'items_id'  => $items_id,
             'kanban'    => $kanban ?: ['itemtype' => Project::class, 'items_id' => $items_id],
             'column'    => 1,
             'position'  => 0,
-            'state'     => [],
+            'state'     => [['column' => 1, 'visible' => true, 'folded' => true, 'cards' => []]],
             'last_load' => '',
         ];
+        $_REQUEST = $request + $_POST;
+        if ($as_get) {
+            $_POST = [];
+        }
         ob_start();
         try {
             include GLPI_ROOT . '/ajax/kanban.php';
@@ -127,6 +137,38 @@ class KanbanAjaxTest extends DbTestCase
         $this->login('post-only', 'postonly');
         $this->expectException(AccessDeniedHttpException::class);
         $this->callKanbanAjax($action, $project->getID(), ['itemtype' => Ticket::class, 'items_id' => 0]);
+    }
+
+    public function testCannotBypassRightsWithDifferentGetAndPostActions(): void
+    {
+        $project = $this->createProjectWithSharedState();
+
+        // Rights would be checked for `list_columns`, while `save_column_state` would be processed
+        $this->login('post-only', 'postonly');
+        $this->expectException(BadRequestHttpException::class);
+        $this->callKanbanAjax('save_column_state', $project->getID(), request: ['action' => 'list_columns']);
+    }
+
+    public function testClearColumnStateRequiresPost(): void
+    {
+        $project = $this->createProjectWithSharedState();
+
+        try {
+            $this->callKanbanAjax('clear_column_state', $project->getID(), as_get: true);
+            $this->fail('A GET request should not clear the state.');
+        } catch (BadRequestHttpException) {
+            // expected
+        }
+        $this->assertEquals(self::STATE, Item_Kanban::loadStateForItem(Project::class, $project->getID()));
+    }
+
+    public function testItemsIdIsNormalizedBeforeRightsCheck(): void
+    {
+        $project = $this->createProjectWithSharedState();
+
+        // `(int) '<id>e0'` is the project ID, but `getFromDB('<id>e0')` would load `<id>0`
+        $this->callKanbanAjax('save_column_state', $project->getID() . 'e0');
+        $this->assertTrue(Item_Kanban::loadStateForItem(Project::class, $project->getID())[0]['folded']);
     }
 
     public function testSharedStateCannotBeModifiedByNonManager(): void
