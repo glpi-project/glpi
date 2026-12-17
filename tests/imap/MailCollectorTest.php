@@ -38,6 +38,7 @@ use Config;
 use DirectoryTree\ImapEngine\FolderInterface;
 use Glpi\Mail\Imap\ImapProtocol;
 use Glpi\Mail\Imap\Mailbox;
+use Glpi\Plugin\Hooks;
 use Glpi\Socket;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
@@ -1446,6 +1447,61 @@ HTML,
             array_map(static fn(string $email): array => [0, $email], $expected_observers),
             $observers
         );
+    }
+
+    public function testAddObserversToExistingTicketCatchesInsertFailure(): void
+    {
+        global $CFG_GLPI, $DB, $PLUGIN_HOOKS;
+
+        $CFG_GLPI['use_anonymous_helpdesk'] = 1;
+
+        $collector = $this->createItem(\MailCollector::class, [
+            'name'               => 'collector@glpi-project.org',
+            'mail_server'        => 'dovecot',
+            'server_type'        => '/imap',
+            'add_cc_to_observer' => 1,
+        ], ['mail_server', 'server_type']);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Ticket answered with a failing observer insert',
+            'content'     => 'Content',
+            'entities_id' => 0,
+        ]);
+        $this->createItem(\Ticket_User::class, [
+            'tickets_id'        => $ticket->getID(),
+            'users_id'          => 0,
+            'type'              => \CommonITILActor::REQUESTER,
+            'alternative_email' => 'requester@example.com',
+        ]);
+
+        $message = $this->buildMessage([
+            'From'       => 'requester@example.com',
+            'To'         => 'collector@glpi-project.org',
+            'Cc'         => 'failing-observer@example.com, new-observer@example.com',
+            'Subject'    => 'Re: Ticket answered with a failing observer insert',
+            'Date'       => date('r'),
+            'Message-ID' => '<failing-observer-test@glpi-project.org>',
+        ]);
+        $tkt = $collector->buildTicket(1, $message, ['mailgates_id' => $collector->getID()]);
+
+        $hooks_backup = $PLUGIN_HOOKS;
+        $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['tester'][\Ticket_User::class] = static function (\Ticket_User $item): void {
+            if ($item->input['alternative_email'] === 'failing-observer@example.com') {
+                throw new \RuntimeException('Simulated observer insert failure');
+            }
+        };
+        try {
+            $this->callPrivateMethod($collector, 'addObserversToExistingTicket', $ticket, $tkt);
+        } finally {
+            $PLUGIN_HOOKS = $hooks_backup;
+        }
+
+        $this->hasPhpLogRecordThatContains('Simulated observer insert failure', LogLevel::ERROR);
+        $observers = array_column(iterator_to_array($DB->request([
+            'SELECT' => 'alternative_email',
+            'FROM'   => \Ticket_User::getTable(),
+            'WHERE'  => ['tickets_id' => $ticket->getID(), 'type' => \CommonITILActor::OBSERVER],
+        ]), false), 'alternative_email');
+        $this->assertSame(['new-observer@example.com'], $observers);
     }
 
     public static function mailServerProtocolsProvider()
