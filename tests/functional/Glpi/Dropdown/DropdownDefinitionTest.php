@@ -906,14 +906,24 @@ class DropdownDefinitionTest extends DbTestCase
         $this->login();
         $definition = $this->initDropdownDefinition();
 
-        $render = function (int $config_right) use ($definition): Crawler {
+        $render = function (int $config_right, ?int $id = null) use ($definition): Crawler {
             $_SESSION['glpiactiveprofile']['config'] = $config_right;
             ob_start();
-            $definition->showForm($definition->getID());
+            (new $definition())->showForm($id ?? $definition->getID());
             return new Crawler(ob_get_clean());
         };
 
-        $this->assertCount(1, $render(READ | UPDATE)->filter('button[name="purge"]'));
-        $this->assertCount(0, $render(READ)->filter('button[name="purge"]'));
+        $crawler = $render(READ | UPDATE);
+        $this->assertCount(1, $crawler->filter('form button[name="purge"]'));
+        $this->assertCount(1, $crawler->filter('button[name="update"]'));
+
+        $crawler = $render(READ);
+        $this->assertCount(0, $crawler->filter('button[name="purge"]'));
+        $this->assertCount(0, $crawler->filter('button[name="update"]'));
+
+        // Creation form never shows the purge button
+        $crawler = $render(READ | UPDATE, -1);
+        $this->assertCount(0, $crawler->filter('button[name="purge"]'));
+        $this->assertCount(1, $crawler->filter('button[name="add"]'));
     }
 }
