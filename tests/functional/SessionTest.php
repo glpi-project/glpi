@@ -1421,6 +1421,22 @@ class SessionTest extends DbTestCase
         $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
     }
 
+    public function testStopImpersonatingResetsDebugModeWhenImpersonatorLostConfigUpdateRight(): void
+    {
+        $this->login();
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+        $this->login();
+        $impersonator_profile_id = $_SESSION['glpiactiveprofile']['id'];
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->assertTrue(\Session::startImpersonating($post_only_id));
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+
+        ProfileRight::updateProfileRights($impersonator_profile_id, ['config' => READ]);
+        $this->assertTrue(\Session::stopImpersonating());
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
     /**
      * Test the deleteMessageAfterRedirect method
      *
