@@ -44,7 +44,7 @@ import { CommentHighlight, getRefreshedCommentAnchors, getResolvedCommentAnchors
 import { buildPmTextIndex, pmPositionToOffset } from '/js/modules/TipTap/CommentPosition.js';
 import { extractAnchor } from '/js/modules/Knowbase/CommentAnchor.js';
 import { showLinkDialog } from '/js/modules/TipTap/LinkDialog.js';
-import { ColorPalette, getColorName, normalizeColor } from '/js/modules/TipTap/ColorPalette.js';
+import { ColorPalette, getBackgroundPaletteColors, getColorName, getTextPaletteColors, normalizeColor } from '/js/modules/TipTap/ColorPalette.js';
 import { showColorDialog } from '/js/modules/TipTap/ColorDialog.js';
 
 // Used to hide the bubble menu explicitly when focus leaves it or the editor.
@@ -52,8 +52,8 @@ const BUBBLE_MENU_PLUGIN_KEY = 'kb-editor-bubble-menu';
 
 // Bubble menu color buttons, keyed by the `textStyle` attribute they set.
 const COLOR_COMMANDS = {
-    color: { set: 'setColor', unset: 'unsetColor', default: '#000000' },
-    backgroundColor: { set: 'setBackgroundColor', unset: 'unsetBackgroundColor', default: '#FFD877' },
+    color: { set: 'setColor', unset: 'unsetColor', default: '#000000', colors: getTextPaletteColors },
+    backgroundColor: { set: 'setBackgroundColor', unset: 'unsetBackgroundColor', default: '#FFD877', colors: getBackgroundPaletteColors },
 };
 
 const SHORTCUT_MAC_SYMBOLS = { Control: '⌘', Alt: '⌥', Shift: '⇧' };
@@ -376,7 +376,6 @@ class KnowbaseEditor {
             { command: 'toggleStrike', icon: 'ti ti-strikethrough', title: __('Strikethrough'), shortcutAria: 'Control+Shift+s', toggle: true },
             { command: 'toggleCode', icon: 'ti ti-code', title: __('Code'), shortcutAria: 'Control+e', toggle: true },
             { type: 'divider' },
-            // Split button like TinyMCE: the main part re-applies the last color, the chevron opens the grid.
             { command: 'color', icon: 'ti ti-text-color', title: __('Text color'), special: 'color', colorLabel: __('Text color %s') },
             { command: 'color', icon: 'ti ti-chevron-down', title: __('Text color menu'), special: 'colorMenu' },
             { command: 'backgroundColor', icon: 'ti ti-highlight', title: __('Background color'), special: 'color', colorLabel: __('Background color %s') },
@@ -706,6 +705,7 @@ class KnowbaseEditor {
     #createColorPalette(kind, label) {
         const palette = new ColorPalette({
             label,
+            colors: COLOR_COMMANDS[kind].colors(),
             removeLabel: __('Remove color'),
             getCurrent: () => this.#editor?.getAttributes('textStyle')[kind],
             onSelect: (color, viaKeyboard) => {
@@ -768,7 +768,7 @@ class KnowbaseEditor {
         if (!button) return;
 
         const { last, label } = this.#colorControls.get(kind);
-        const name = label.replace('%s', getColorName(last));
+        const name = label.replace('%s', getColorName(last, COLOR_COMMANDS[kind].colors()));
         button.title = name;
         button.setAttribute('aria-label', name);
         button.querySelector('.bubble-menu-color-indicator').style.backgroundColor = last;

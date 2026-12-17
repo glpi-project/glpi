@@ -34,22 +34,44 @@
 const COLUMNS = 5;
 
 /**
- * TinyMCE's default `color_map` (GLPI never overrides it), in the same order,
- * so articles keep the palette they were written with.
  * Built on first use: `__()` must be loaded, and the list is reused afterwards.
  * @type {Array<{value: string, name: string}>|null}
  */
-let palette_colors = null;
+let text_palette_colors = null;
+
+/**
+ * Built on first use: `__()` must be loaded, and the list is reused afterwards.
+ * @type {Array<{value: string, name: string}>|null}
+ */
+let highlight_palette_colors = null;
 
 /** @returns {Array<{value: string, name: string}>} */
-function getPaletteColors() {
+export function getTextPaletteColors() {
     // Uppercase `#RRGGBB`, the form normalizeColor() returns, so swatches and names match.
-    return palette_colors ??= [
-        { value: '#7B8AA7', name: __('Light Grey Blue') },
-        { value: '#FFD877', name: __('Light Yellow') },
-        { value: '#4F5463', name: __('Grey Blue') },
-        { value: '#000000', name: __('Black') },
-        { value: '#FFFFFF', name: __('White') },
+    return text_palette_colors ??= [
+        { value: '#576075', name: __('Grey') },
+        { value: '#A82D2E', name: __('Red') },
+        { value: '#924A03', name: __('Orange') },
+        { value: '#7A5B01', name: __('Yellow') },
+        { value: '#037434', name: __('Green') },
+        { value: '#076D76', name: __('Turquoise') },
+        { value: '#295AB9', name: __('Blue') },
+        { value: '#6847B0', name: __('Purple') },
+    ];
+}
+
+/** @returns {Array<{value: string, name: string}>} */
+export function getBackgroundPaletteColors() {
+    // Uppercase `#RRGGBB`, the form normalizeColor() returns, so swatches and names match.
+    return highlight_palette_colors ??= [
+        { value: '#DEE5F2', name: __('Grey') },
+        { value: '#FEDBD8', name: __('Red') },
+        { value: '#FFDDC7', name: __('Orange') },
+        { value: '#FEE1A4', name: __('Yellow') },
+        { value: '#BDF5C7', name: __('Green') },
+        { value: '#A0F5FF', name: __('Turquoise') },
+        { value: '#D7E5FE', name: __('Blue') },
+        { value: '#E5E0FE', name: __('Purple') },
     ];
 }
 
@@ -94,11 +116,12 @@ export function normalizeColor(value) {
 /**
  * Human-readable name of a color: the palette name, or the hex value itself.
  * @param {string} value
+ * @param {Array<{value: string, name: string}>} colors - Palette the name is looked up in
  * @returns {string}
  */
-export function getColorName(value) {
+export function getColorName(value, colors) {
     const normalized = normalizeColor(value);
-    return getPaletteColors().find((color) => color.value === normalized)?.name ?? normalized ?? value;
+    return colors.find((color) => color.value === normalized)?.name ?? normalized ?? value;
 }
 
 /**
@@ -123,6 +146,7 @@ export class ColorPalette {
     /**
      * @param {object} options
      * @param {string} options.label - Accessible name of the grid
+     * @param {Array<{value: string, name: string}>} options.colors - Swatches, in display order
      * @param {string} options.removeLabel - Label of the "remove color" swatch
      * @param {function(string|null, boolean): void} options.onSelect - Called with the color (null = remove) and whether the keyboard was used
      * @param {function(): void} options.onDismiss - Called on Escape
@@ -130,7 +154,7 @@ export class ColorPalette {
      * @param {string} options.customLabel - Label of the "custom color" swatch
      * @param {function(boolean): void} options.onCustom - Called with whether the keyboard was used
      */
-    constructor({ label, removeLabel, onSelect, onDismiss, getCurrent, customLabel, onCustom }) {
+    constructor({ label, colors, removeLabel, onSelect, onDismiss, getCurrent, customLabel, onCustom }) {
         this.#onSelect = onSelect;
         this.#onDismiss = onDismiss;
         this.#getCurrent = getCurrent;
@@ -143,7 +167,7 @@ export class ColorPalette {
         element.hidden = true;
         element.addEventListener('keydown', (e) => this.#handleKeyDown(e));
 
-        for (const { value, name } of getPaletteColors()) {
+        for (const { value, name } of colors) {
             element.appendChild(this.#createSwatch(value, name));
         }
         element.appendChild(this.#createActionSwatch('ti ti-droplet-off', removeLabel, (via_keyboard) => this.#onSelect(null, via_keyboard)));
