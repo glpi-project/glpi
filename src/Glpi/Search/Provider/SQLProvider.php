@@ -3053,11 +3053,15 @@ final class SQLProvider implements SearchProviderInterface
                     $join_fkey[$last_key]['AND'][] = [$add_link => $additional_criteria];
                 }
             };
+            // `JSON_TABLE()` alias cannot exceed 64 characters
+            $json_table_alias = 'jt_' . md5($nt);
             $placeholders = [
                 $DB::quoteName('REFTABLE')  => $DB::quoteName($rt),
                 'REFTABLE'                  => $DB::quoteName($rt),
                 $DB::quoteName('NEWTABLE')  => $DB::quoteName($nt),
                 'NEWTABLE'                  => $DB::quoteName($nt),
+                $DB::quoteName('JSONTABLE') => $DB::quoteName($json_table_alias),
+                'JSONTABLE'                 => $DB::quoteName($json_table_alias),
             ];
             // Recursively walk through add_criteria array and make the placeholder replacements in the keys and values
             $replace_placeholders = static function ($add_criteria) use (&$replace_placeholders, $placeholders) {
@@ -3255,7 +3259,29 @@ final class SQLProvider implements SearchProviderInterface
                         break;
 
                     case "custom_condition_only":
-                        $specific_leftjoin_criteria = ['LEFT JOIN' => ["$new_table$AS" => $add_criteria]];
+                        $specific_leftjoin_criteria = ['LEFT JOIN' => []];
+                        if (isset($joinparams['json_table'])) {
+                            // Expand a JSON array of IDs into rows, available through the `JSONTABLE` placeholder.
+                            // An integer value (e.g. stored before the field accepted multiple values) is handled
+                            // as a single item array, as `[*]` does not match scalar values.
+                            // Any other scalar value (e.g. an empty string) is ignored.
+                            $json_value = sprintf(
+                                'JSON_EXTRACT(%s, %s)',
+                                $DB::quoteName($rt . '.' . $joinparams['json_table']['field']),
+                                $DB::quoteValue($joinparams['json_table']['path'])
+                            );
+                            $specific_leftjoin_criteria['LEFT JOIN'][] = new QueryExpression(sprintf(
+                                ' LEFT JOIN JSON_TABLE(CASE JSON_TYPE(%1$s) WHEN %2$s THEN %1$s WHEN %7$s THEN JSON_ARRAY(%1$s) ELSE JSON_ARRAY() END, %3$s COLUMNS (%4$s INT UNSIGNED PATH %5$s)) AS %6$s ON (1)',
+                                $json_value,
+                                $DB::quoteValue('ARRAY'),
+                                $DB::quoteValue('$[*]'),
+                                $DB::quoteName('id'),
+                                $DB::quoteValue('$'),
+                                $DB::quoteName($json_table_alias),
+                                $DB::quoteValue('INTEGER')
+                            ));
+                        }
+                        $specific_leftjoin_criteria['LEFT JOIN']["$new_table$AS"] = $add_criteria;
                         $transitemtype = getItemTypeForTable($new_table);
                         if (Session::haveTranslations($transitemtype, $field)) {
                             $transAS            = $nt . '_trans_' . $field;
@@ -3921,6 +3947,10 @@ final class SQLProvider implements SearchProviderInterface
             }
         }
 
+        if (isset($joinparams['json_table'])) {
+            $complexjoin .= $joinparams['json_table']['field'] . $joinparams['json_table']['path'];
+        }
+
         // For jointype == child
         if (
             isset($joinparams['jointype']) && ($joinparams['jointype'] == 'child')
@@ -4142,6 +4172,30 @@ final class SQLProvider implements SearchProviderInterface
                         }
                         return [
                             $NAME => ['<>', $num_val],
+                        ];
+                    }
+                    break;
+
+                case "itemlink":
+                    if (
+                        in_array($searchtype, ['equals', 'notequals'], true)
+                        && ($searchopt[$ID]['forcegroupby'] ?? false)
+                        && is_numeric($val)
+                    ) {
+                        // Grouped values are concatenated as `name$#$id` and separated by `$$##$$`,
+                        // so the ID has to be matched exactly, not as a substring.
+                        $concat = QueryFunction::concat([
+                            new QueryExpression($DB::quoteValue(Search::LONGSEP)),
+                            QueryFunction::ifnull($NAME, new QueryExpression($DB::quoteValue(''))),
+                            new QueryExpression($DB::quoteValue(Search::LONGSEP)),
+                        ]);
+                        return [
+                            new QueryExpression(sprintf(
+                                '%s %s %s',
+                                $concat,
+                                $NOT ? 'NOT LIKE' : 'LIKE',
+                                $DB::quoteValue('%' . Search::SHORTSEP . (int) $val . Search::LONGSEP . '%')
+                            )),
                         ];
                     }
                     break;
