@@ -33,46 +33,39 @@
 // Same grid width as TinyMCE's color menu.
 const COLUMNS = 5;
 
-/**
- * Built on first use: `__()` must be loaded, and the list is reused afterwards.
- * @type {Array<{value: string, name: string}>|null}
- */
-let text_palette_colors = null;
+/** Palette keys, in display order; each names a CSS variable per kind, defined for every theme. */
+const PALETTE_KEYS = ['grey', 'red', 'orange', 'yellow', 'green', 'turquoise', 'blue', 'purple'];
 
 /**
- * Built on first use: `__()` must be loaded, and the list is reused afterwards.
- * @type {Array<{value: string, name: string}>|null}
+ * Palette entries store a theme variable, not a fixed color, so each theme shows its own tone.
+ * The fallback is the light theme color, for content shown without GLPI's CSS (e.g. notifications).
+ * Built on each call: `__()` must be loaded.
+ * @param {string} kind - `text` or `background`
+ * @param {string[]} fallbacks - Light theme colors, in PALETTE_KEYS order: keep in sync with `--glpi-kb-*` in _base.scss
+ * @returns {Array<{value: string, name: string}>}
  */
-let highlight_palette_colors = null;
+function buildPalette(kind, fallbacks) {
+    const names = {
+        grey: __('Grey'),
+        red: __('Red'),
+        orange: __('Orange'),
+        yellow: __('Yellow'),
+        green: __('Green'),
+        turquoise: __('Turquoise'),
+        blue: __('Blue'),
+        purple: __('Purple'),
+    };
+    return PALETTE_KEYS.map((key, i) => ({ value: `var(--glpi-kb-${kind}-${key}, ${fallbacks[i]})`, name: names[key] }));
+}
 
 /** @returns {Array<{value: string, name: string}>} */
 export function getTextPaletteColors() {
-    // Uppercase `#RRGGBB`, the form normalizeColor() returns, so swatches and names match.
-    return text_palette_colors ??= [
-        { value: '#576075', name: __('Grey') },
-        { value: '#A82D2E', name: __('Red') },
-        { value: '#924A03', name: __('Orange') },
-        { value: '#7A5B01', name: __('Yellow') },
-        { value: '#037434', name: __('Green') },
-        { value: '#076D76', name: __('Turquoise') },
-        { value: '#295AB9', name: __('Blue') },
-        { value: '#6847B0', name: __('Purple') },
-    ];
+    return buildPalette('text', ['#576075', '#A82D2E', '#924A03', '#7A5B01', '#037434', '#076D76', '#295AB9', '#6847B0']);
 }
 
 /** @returns {Array<{value: string, name: string}>} */
 export function getBackgroundPaletteColors() {
-    // Uppercase `#RRGGBB`, the form normalizeColor() returns, so swatches and names match.
-    return highlight_palette_colors ??= [
-        { value: '#DEE5F2', name: __('Grey') },
-        { value: '#FEDBD8', name: __('Red') },
-        { value: '#FFDDC7', name: __('Orange') },
-        { value: '#FEE1A4', name: __('Yellow') },
-        { value: '#BDF5C7', name: __('Green') },
-        { value: '#A0F5FF', name: __('Turquoise') },
-        { value: '#D7E5FE', name: __('Blue') },
-        { value: '#E5E0FE', name: __('Purple') },
-    ];
+    return buildPalette('background', ['#DEE5F2', '#FEDBD8', '#FFDDC7', '#FEE1A4', '#BDF5C7', '#A0F5FF', '#D7E5FE', '#E5E0FE']);
 }
 
 /**
@@ -121,7 +114,7 @@ export function normalizeColor(value) {
  */
 export function getColorName(value, colors) {
     const normalized = normalizeColor(value);
-    return colors.find((color) => color.value === normalized)?.name ?? normalized ?? value;
+    return colors.find((color) => normalizeColor(color.value) === normalized)?.name ?? normalized ?? value;
 }
 
 /**
@@ -196,7 +189,8 @@ export class ColorPalette {
 
         const current = normalizeColor(this.#getCurrent());
         this.#getSwatches().forEach((swatch) => {
-            const active = swatch.dataset.color !== undefined && swatch.dataset.color === current;
+            // Compared as resolved colors: palette values are theme variables, older content holds plain colors.
+            const active = swatch.dataset.color !== undefined && normalizeColor(swatch.dataset.color) === current;
             swatch.classList.toggle('is-active', active);
             swatch.setAttribute('aria-pressed', String(active));
         });

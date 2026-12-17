@@ -70,6 +70,24 @@
     --glpi-timeline-document-fg: #68b997;
     --glpi-timeline-badge-bg: rgb(104, 104, 104, 15%);
     --glpi-timeline-badge-fg: rgb(236, 236, 236, 80%);
+
+    // TODO: dark theme knowledge base palette (currently the light values)
+    --glpi-kb-text-grey: #576075;
+    --glpi-kb-text-red: #A82D2E;
+    --glpi-kb-text-orange: #924A03;
+    --glpi-kb-text-yellow: #7A5B01;
+    --glpi-kb-text-green: #037434;
+    --glpi-kb-text-turquoise: #076D76;
+    --glpi-kb-text-blue: #295AB9;
+    --glpi-kb-text-purple: #6847B0;
+    --glpi-kb-background-grey: #DEE5F2;
+    --glpi-kb-background-red: #FEDBD8;
+    --glpi-kb-background-orange: #FFDDC7;
+    --glpi-kb-background-yellow: #FEE1A4;
+    --glpi-kb-background-green: #BDF5C7;
+    --glpi-kb-background-turquoise: #A0F5FF;
+    --glpi-kb-background-blue: #D7E5FE;
+    --glpi-kb-background-purple: #E5E0FE;
     --glpi-badge-bg: color-mix(in srgb, var(--tblr-link-color), var(--tblr-dark) 85%);
     --glpi-illustrations-background: rgb(204, 204, 204);
     --glpi-illustrations-primary: hsl(from var(--tblr-primary) h s 65);
