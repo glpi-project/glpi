@@ -2658,11 +2658,12 @@ class Toolbox
                         );
 
                         // 2 - Replace img with tag in id attribute by the image
-                        // Atomic group prevents hitting the backtrack limit on large inlined base64 sources
-                        preg_match_all('/<img\b(?>[^>]*)>/i', $content_text, $matches);
+                        // Possessive quantifiers prevent hitting the backtrack limit on large inlined base64 sources;
+                        // quotes delimit a value only right after "=", a stray quote is a plain character
+                        preg_match_all('/<img\b(?:[^>"\'=]++|=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s>]*+)|["\'])*+>/i', $content_text, $matches);
                         $matches_with_tag = array_filter(
                             $matches[0],
-                            static fn(string $match_img): bool => str_contains($match_img, $image['tag'])
+                            static fn(string $match_img): bool => stripos($match_img, (string) $image['tag']) !== false
                         );
                         foreach ($matches_with_tag as $match_img) {
                             $width = $height = null;
