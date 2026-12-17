@@ -34,7 +34,6 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
-use Glpi\DBAL\QueryFunction;
 use Glpi\Features\AssignableItem;
 use Glpi\Features\AssignableItemInterface;
 use Glpi\Features\Clonable;
@@ -732,20 +731,7 @@ class Certificate extends CommonDBTM implements AssignableItemInterface, StateIn
             $before = Entity::getUsedConfig('send_certificates_alert_before_delay', $entity);
             $repeat = Entity::getUsedConfig('certificates_alert_repeat_interval', $entity);
             if ($repeat > 0) {
-                $where_date = [
-                    'OR' => [
-                        ['glpi_alerts.date' => null],
-                        [
-                            'glpi_alerts.date' => ['<',
-                                QueryFunction::dateSub(
-                                    date: QueryFunction::now(),
-                                    interval: $repeat,
-                                    interval_unit: 'SECOND'
-                                ),
-                            ],
-                        ],
-                    ],
-                ];
+                $where_date = Alert::getRepeatCriteria($repeat);
             } else {
                 $where_date = ['glpi_alerts.date' => null];
             }

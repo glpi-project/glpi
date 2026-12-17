@@ -16,6 +16,7 @@ The present file will list all changes made to the project; according to the
 ### API changes
 
 #### Added
+- `Alert::getRepeatCriteria()` method to get the criteria matching items whose alert is due again.
 
 #### Changes
 
