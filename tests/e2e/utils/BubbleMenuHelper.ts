@@ -38,8 +38,7 @@ export type BubbleMenuCommand =
     | 'Italic'
     | 'Strikethrough'
     | 'Code'
-    | 'Text color menu'
-    | 'Background color menu'
+    | 'Color'
     | 'Heading 1'
     | 'Heading 2'
     | 'Heading 3'
@@ -119,17 +118,23 @@ export class BubbleMenuHelper {
         await expect(this.getButton(command)).toBeHidden();
     }
 
-    /** Main part of the color split button: its name includes the color it applies ("Text color Black"). */
-    getColorButton(name: ColorPaletteName): Locator {
-        return this.getMenu().getByRole('button', { name: new RegExp(`^${name} (?!menu$)`) });
-    }
-
     getPalette(name: ColorPaletteName): Locator {
         return this.getMenu().getByRole('group', { name, exact: true });
     }
 
     getSwatch(name: ColorPaletteName, color_name: string): Locator {
         return this.getPalette(name).getByRole('button', { name: color_name, exact: true });
+    }
+
+    /** Colored "A" or filled square shown before the option's name. */
+    getSwatchSymbol(option: Locator): Locator {
+        // eslint-disable-next-line playwright/no-raw-locators -- decorative, hidden from the accessibility tree
+        return option.locator('.kb-color-swatch');
+    }
+
+    /** Reads "Last used", but its name includes the color it applies ("Last used: Blue"). */
+    getLastUsedSwatch(name: ColorPaletteName): Locator {
+        return this.getPalette(name).getByRole('button', { name: /^Last used: / });
     }
 
     getSelectedSwatch(name: ColorPaletteName): Locator {
@@ -148,19 +153,27 @@ export class BubbleMenuHelper {
         await this.getCustomColorPicker().fill(hex);
     }
 
-    async openPalette(name: ColorPaletteName): Promise<void> {
-        await this.clickButton(`${name} menu`);
-        await expect(this.getPalette(name)).toBeVisible();
+    /** Opens both palettes, side by side. */
+    async openColorMenu(): Promise<void> {
+        await this.clickButton('Color');
+        await expect(this.getPalette('Text color')).toBeVisible();
+        await expect(this.getPalette('Background color')).toBeVisible();
     }
 
     async pickColor(name: ColorPaletteName, color_name: string): Promise<void> {
-        await this.openPalette(name);
+        await this.openColorMenu();
         await this.getSwatch(name, color_name).click();
         await expect(this.getPalette(name)).toBeHidden();
     }
 
+    async pickLastUsedColor(name: ColorPaletteName): Promise<void> {
+        await this.openColorMenu();
+        await this.getLastUsedSwatch(name).click();
+        await expect(this.getPalette(name)).toBeHidden();
+    }
+
     async openCustomColorDialog(name: ColorPaletteName): Promise<Locator> {
-        await this.pickColor(name, 'Custom color');
+        await this.pickColor(name, 'Color picker');
         const dialog = this.getCustomColorDialog();
         await expect(dialog).toBeVisible();
         return dialog;

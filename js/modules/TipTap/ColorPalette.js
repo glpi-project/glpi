@@ -30,9 +30,6 @@
  * ---------------------------------------------------------------------
  */
 
-// Same grid width as TinyMCE's color menu.
-const COLUMNS = 5;
-
 /** Palette keys, in display order; each names a CSS variable per kind, defined for every theme. */
 const PALETTE_KEYS = ['grey', 'red', 'orange', 'yellow', 'green', 'turquoise', 'blue', 'purple'];
 
@@ -118,53 +115,85 @@ export function getColorName(value, colors) {
 }
 
 /**
- * Swatch grid opened from a bubble menu button: palette colors, "remove" and "custom color", in TinyMCE's order.
+ * @typedef {object} ColorMenuPalette
+ * @property {string} label - Accessible name and visible heading of the palette
+ * @property {'text'|'background'} symbol - How swatches show their color: a colored "A", or a filled square
+ * @property {Array<{value: string, name: string}>} colors - Options, in display order
+ * @property {function(): (string|null|undefined)} getCurrent - Color of the current selection
+ * @property {function(): string} getLast - Last applied color, offered by the "last used" option
+ * @property {function(string|null, boolean): void} onSelect - Called with the color (null = remove) and whether the keyboard was used
+ * @property {function(boolean): void} onCustom - Called with whether the keyboard was used
  */
-export class ColorPalette {
+
+/**
+ * Popup opened from the bubble menu color button, like Notion's: one list per palette, side by side,
+ * one named color per row, under a separate "last used" row and followed by "default" and "color picker".
+ */
+export class ColorMenu {
     /** @type {HTMLElement} */
     #element;
 
     /** @type {HTMLElement|null} */
     #anchor = null;
 
-    /** @type {function(string|null, boolean): void} */
-    #onSelect;
-
     /** @type {function(): void} */
     #onDismiss;
 
-    /** @type {function(): (string|null|undefined)} */
-    #getCurrent;
+    /** @type {string} */
+    #lastLabel;
+
+    /** @type {Array<{palette: ColorMenuPalette, last: HTMLButtonElement}>} */
+    #palettes = [];
 
     /**
      * @param {object} options
-     * @param {string} options.label - Accessible name of the grid
-     * @param {Array<{value: string, name: string}>} options.colors - Swatches, in display order
-     * @param {string} options.removeLabel - Label of the "remove color" swatch
-     * @param {function(string|null, boolean): void} options.onSelect - Called with the color (null = remove) and whether the keyboard was used
+     * @param {ColorMenuPalette[]} options.palettes - In display order, left to right
+     * @param {string} options.removeLabel - Label of the "remove color" option
+     * @param {string} options.customLabel - Label of the "custom color" option
+     * @param {string} options.lastUsedLabel - Visible label of the "last used color" option
+     * @param {string} options.lastLabel - Accessible name of the "last used color" option, `%s` being the color name
      * @param {function(): void} options.onDismiss - Called on Escape
-     * @param {function(): (string|null|undefined)} options.getCurrent - Color of the current selection
-     * @param {string} options.customLabel - Label of the "custom color" swatch
-     * @param {function(boolean): void} options.onCustom - Called with whether the keyboard was used
      */
-    constructor({ label, colors, removeLabel, onSelect, onDismiss, getCurrent, customLabel, onCustom }) {
-        this.#onSelect = onSelect;
+    constructor({ palettes, removeLabel, customLabel, lastUsedLabel, lastLabel, onDismiss }) {
         this.#onDismiss = onDismiss;
-        this.#getCurrent = getCurrent;
+        this.#lastLabel = lastLabel;
 
         const element = document.createElement('div');
-        element.classList.add('kb-color-palette');
-        element.setAttribute('role', 'group');
-        element.setAttribute('aria-label', label);
-        element.style.setProperty('--kb-color-palette-columns', String(COLUMNS));
+        element.classList.add('kb-color-menu');
         element.hidden = true;
         element.addEventListener('keydown', (e) => this.#handleKeyDown(e));
 
-        for (const { value, name } of colors) {
-            element.appendChild(this.#createSwatch(value, name));
+        for (const palette of palettes) {
+            const group = document.createElement('div');
+            group.classList.add('kb-color-palette');
+            group.setAttribute('role', 'group');
+            group.setAttribute('aria-label', palette.label);
+
+            const title = document.createElement('div');
+            title.classList.add('kb-color-palette-title');
+            title.textContent = palette.label;
+            // Already the group's name.
+            title.setAttribute('aria-hidden', 'true');
+
+            // Painted and named on each opening, as the last color changes.
+            const last = this.#createColorOption(palette.symbol, '', lastUsedLabel, (via_keyboard) => palette.onSelect(palette.getLast(), via_keyboard));
+            last.classList.add('kb-color-option-last');
+
+            group.append(title, last);
+            for (const { value, name } of palette.colors) {
+                const option = this.#createColorOption(palette.symbol, value, name, (via_keyboard) => palette.onSelect(value, via_keyboard));
+                option.dataset.color = value;
+                option.setAttribute('aria-pressed', 'false');
+                group.appendChild(option);
+            }
+            const remove = this.#createActionOption('ti ti-droplet-off', removeLabel, (via_keyboard) => palette.onSelect(null, via_keyboard));
+            remove.classList.add('kb-color-option-default');
+            group.appendChild(remove);
+            group.appendChild(this.#createActionOption('ti ti-color-picker', customLabel, palette.onCustom));
+
+            element.appendChild(group);
+            this.#palettes.push({ palette, last });
         }
-        element.appendChild(this.#createActionSwatch('ti ti-droplet-off', removeLabel, (via_keyboard) => this.#onSelect(null, via_keyboard)));
-        element.appendChild(this.#createActionSwatch('ti ti-color-picker', customLabel, onCustom));
 
         this.#element = element;
     }
@@ -180,20 +209,29 @@ export class ColorPalette {
     }
 
     /**
-     * @param {HTMLElement} anchor - Button the grid is aligned with and reports its state to
-     * @param {boolean} focus - Move focus into the grid (keyboard opening)
+     * @param {HTMLElement} anchor - Button the menu is aligned with and reports its state to
+     * @param {boolean} focus - Move focus into the menu (keyboard opening)
      * @param {boolean} upward - Preferred side: above the anchor rather than below
      */
     open(anchor, focus, upward) {
         this.#anchor = anchor;
 
-        const current = normalizeColor(this.#getCurrent());
-        this.#getSwatches().forEach((swatch) => {
-            // Compared as resolved colors: palette values are theme variables, older content holds plain colors.
-            const active = swatch.dataset.color !== undefined && normalizeColor(swatch.dataset.color) === current;
-            swatch.classList.toggle('is-active', active);
-            swatch.setAttribute('aria-pressed', String(active));
-        });
+        for (const { palette, last } of this.#palettes) {
+            const last_color = palette.getLast();
+            this.#paint(last, palette.symbol, last_color);
+            // The row only reads "Last used": the name tells which color it applies.
+            const name = this.#lastLabel.replace('%s', getColorName(last_color, palette.colors));
+            last.title = name;
+            last.setAttribute('aria-label', name);
+
+            const current = normalizeColor(palette.getCurrent());
+            last.parentElement.querySelectorAll('[data-color]').forEach((option) => {
+                // Compared as resolved colors: palette values are theme variables, older content holds plain colors.
+                const active = normalizeColor(option.dataset.color) === current;
+                option.classList.toggle('is-active', active);
+                option.setAttribute('aria-pressed', String(active));
+            });
+        }
 
         this.#element.style.left = `${anchor.offsetLeft}px`;
         this.#element.classList.toggle('opens-up', upward);
@@ -208,8 +246,8 @@ export class ColorPalette {
         anchor.setAttribute('aria-expanded', 'true');
 
         if (focus) {
-            const swatches = this.#getSwatches();
-            (swatches.find((swatch) => swatch.classList.contains('is-active')) ?? swatches[0]).focus();
+            const options = this.#getOptions();
+            (options.find((option) => option.classList.contains('is-active')) ?? options[0]).focus();
         }
     }
 
@@ -219,47 +257,72 @@ export class ColorPalette {
     }
 
     /**
+     * @param {HTMLButtonElement} option
+     * @param {'text'|'background'} symbol
      * @param {string} value
-     * @param {string} name
-     * @returns {HTMLButtonElement}
      */
-    #createSwatch(value, name) {
-        const swatch = this.#createButton(name, (via_keyboard) => this.#onSelect(value, via_keyboard));
-        swatch.dataset.color = value;
-        swatch.setAttribute('aria-pressed', 'false');
-        swatch.style.backgroundColor = value;
-        return swatch;
+    #paint(option, symbol, value) {
+        const swatch = option.querySelector('.kb-color-swatch');
+        if (symbol === 'text') {
+            swatch.style.color = value;
+        } else {
+            swatch.style.backgroundColor = value;
+        }
     }
 
     /**
-     * Icon-only grid entry for an action rather than a color.
+     * Color row: a letter in its color for text, a filled square for backgrounds, then its name.
+     * @param {'text'|'background'} symbol
+     * @param {string} value - Empty to paint later
+     * @param {string} name
+     * @param {function(boolean): void} onActivate
+     * @returns {HTMLButtonElement}
+     */
+    #createColorOption(symbol, value, name, onActivate) {
+        const swatch = document.createElement('span');
+        swatch.classList.add(`kb-color-swatch-${symbol}`);
+        if (symbol === 'text') {
+            swatch.textContent = 'A';
+        }
+        const option = this.#createOption(swatch, name, onActivate);
+        if (value) {
+            this.#paint(option, symbol, value);
+        }
+        return option;
+    }
+
+    /**
+     * Row for an action rather than a color.
      * @param {string} icon_class
      * @param {string} name
      * @param {function(boolean): void} onActivate
      * @returns {HTMLButtonElement}
      */
-    #createActionSwatch(icon_class, name, onActivate) {
-        const swatch = this.#createButton(name, onActivate);
-        swatch.classList.add('kb-color-swatch-action');
+    #createActionOption(icon_class, name, onActivate) {
+        const swatch = document.createElement('span');
         const icon = document.createElement('i');
         icon.className = icon_class;
-        icon.setAttribute('aria-hidden', 'true');
         swatch.appendChild(icon);
-        return swatch;
+        return this.#createOption(swatch, name, onActivate);
     }
 
     /**
+     * @param {HTMLElement} swatch - Decorative symbol shown before the name
      * @param {string} name
      * @param {function(boolean): void} onActivate - Called with whether the keyboard was used
      * @returns {HTMLButtonElement}
      */
-    #createButton(name, onActivate) {
+    #createOption(swatch, name, onActivate) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.classList.add('kb-color-swatch');
+        button.classList.add('kb-color-option');
         button.tabIndex = -1;
-        button.title = name;
-        button.setAttribute('aria-label', name);
+
+        swatch.classList.add('kb-color-swatch');
+        swatch.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span');
+        label.textContent = name;
+        button.append(swatch, label);
 
         // Keeps a mouse user's focus (and visible selection) in the editor.
         button.addEventListener('mousedown', (e) => e.preventDefault());
@@ -269,44 +332,39 @@ export class ColorPalette {
         return button;
     }
 
-    /** @returns {HTMLButtonElement[]} */
-    #getSwatches() {
-        return Array.from(this.#element.querySelectorAll('.kb-color-swatch'));
+    /** @returns {HTMLButtonElement[]} All options, palette after palette */
+    #getOptions() {
+        return Array.from(this.#element.querySelectorAll('.kb-color-option'));
     }
 
     /**
-     * Grid navigation; handled keys don't reach the bubble menu's own toolbar navigation.
+     * Menu navigation; handled keys don't reach the bubble menu's own toolbar navigation.
+     * Up/Down wrap within a palette, Left/Right go to the same row of the other palette,
+     * Tab runs through every option, palette after palette.
      * @param {KeyboardEvent} event
      */
     #handleKeyDown(event) {
-        const swatches = this.#getSwatches();
-        const index = swatches.indexOf(document.activeElement);
-        const moves = {
-            ArrowRight: 1,
-            ArrowLeft: -1,
-            Tab: event.shiftKey ? -1 : 1,
-        };
+        const options = this.#getOptions();
+        const current = options.indexOf(document.activeElement);
+        // Every palette has as many rows.
+        const rows = options.length / this.#palettes.length;
+        const row = current % rows;
+        const start = current - row;
+        const wrap = (index) => (index + options.length) % options.length;
 
-        let target = null;
-        if (event.key in moves) {
-            target = index === -1 ? 0 : (index + moves[event.key] + swatches.length) % swatches.length;
+        let target;
+        if (current === -1 && event.key !== 'Escape') {
+            target = 0;
         } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            // Vertical moves wrap within the column, whose last row may be incomplete.
-            const column = index % COLUMNS;
-            const next = index + (event.key === 'ArrowDown' ? COLUMNS : -COLUMNS);
-            if (index === -1) {
-                target = 0;
-            } else if (next >= swatches.length) {
-                target = column;
-            } else if (next < 0) {
-                target = column + COLUMNS * Math.floor((swatches.length - 1 - column) / COLUMNS);
-            } else {
-                target = next;
-            }
+            target = start + (row + (event.key === 'ArrowDown' ? 1 : -1) + rows) % rows;
+        } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+            target = wrap(current + (event.key === 'ArrowRight' ? rows : -rows));
+        } else if (event.key === 'Tab') {
+            target = wrap(current + (event.shiftKey ? -1 : 1));
         } else if (event.key === 'Home') {
             target = 0;
         } else if (event.key === 'End') {
-            target = swatches.length - 1;
+            target = options.length - 1;
         } else if (event.key === 'Escape') {
             event.preventDefault();
             event.stopPropagation();
@@ -318,6 +376,6 @@ export class ColorPalette {
 
         event.preventDefault();
         event.stopPropagation();
-        swatches[target].focus();
+        options[target].focus();
     }
 }
