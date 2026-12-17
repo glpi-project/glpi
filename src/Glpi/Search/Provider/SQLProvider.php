@@ -3251,21 +3251,23 @@ final class SQLProvider implements SearchProviderInterface
                         $specific_leftjoin_criteria = ['LEFT JOIN' => []];
                         if (isset($joinparams['json_table'])) {
                             // Expand a JSON array of IDs into rows, available through the `JSONTABLE` placeholder.
-                            // A scalar value (e.g. stored before the field accepted multiple values) is handled
+                            // An integer value (e.g. stored before the field accepted multiple values) is handled
                             // as a single item array, as `[*]` does not match scalar values.
+                            // Any other scalar value (e.g. an empty string) is ignored.
                             $json_value = sprintf(
                                 'JSON_EXTRACT(%s, %s)',
                                 $DB::quoteName($rt . '.' . $joinparams['json_table']['field']),
                                 $DB::quoteValue($joinparams['json_table']['path'])
                             );
                             $specific_leftjoin_criteria['LEFT JOIN'][] = new QueryExpression(sprintf(
-                                ' LEFT JOIN JSON_TABLE(IF(JSON_TYPE(%1$s) = %2$s, %1$s, JSON_ARRAY(%1$s)), %3$s COLUMNS (%4$s INT UNSIGNED PATH %5$s)) AS %6$s ON (1)',
+                                ' LEFT JOIN JSON_TABLE(CASE JSON_TYPE(%1$s) WHEN %2$s THEN %1$s WHEN %7$s THEN JSON_ARRAY(%1$s) ELSE JSON_ARRAY() END, %3$s COLUMNS (%4$s INT UNSIGNED PATH %5$s)) AS %6$s ON (1)',
                                 $json_value,
                                 $DB::quoteValue('ARRAY'),
                                 $DB::quoteValue('$[*]'),
                                 $DB::quoteName('id'),
                                 $DB::quoteValue('$'),
-                                $DB::quoteName($json_table_alias)
+                                $DB::quoteName($json_table_alias),
+                                $DB::quoteValue('INTEGER')
                             ));
                         }
                         $specific_leftjoin_criteria['LEFT JOIN']["$new_table$AS"] = $add_criteria;
