@@ -788,6 +788,42 @@ class ToolboxTest extends DbTestCase
         );
     }
 
+    public function testConvertTagToImageWithLargeInlinedImg()
+    {
+        $img_tag = uniqid('', true);
+
+        $item = new Ticket();
+        $item->fields['id'] = mt_rand(1, 50);
+
+        $doc_id = $this->createDocumentWithFilename([
+            'name'     => 'document',
+            'filename' => 'img.png',
+            'mime'     => 'image/png',
+            'tag'      => $img_tag,
+        ])->getID();
+
+        // Pasted image with a large (~2.5MB) base64 `src`
+        $content_text = '<p>text</p><img id="' . $img_tag . '" width="10" height="10" src="data:image/png;base64,' . base64_encode(random_bytes(1_900_000)) . '" />';
+
+        $expected_url = '/front/document.send.php?docid=' . $doc_id
+            . '&itemtype=' . $item::class
+            . '&items_id=' . $item->fields['id'];
+
+        // Without PCRE JIT, the backtrack limit is reached quickly on such content
+        $jit = ini_get('pcre.jit');
+        ini_set('pcre.jit', '0');
+        try {
+            $result = \Toolbox::convertTagToImage($content_text, $item, [$doc_id => ['tag' => $img_tag]]);
+        } finally {
+            ini_set('pcre.jit', $jit);
+        }
+
+        $this->assertEquals(
+            '<p>text</p><a href="' . htmlescape($expected_url) . '" target="_blank" ><img alt="' . $img_tag . '" width="10" src="' . htmlescape($expected_url) . '" /></a>',
+            $result
+        );
+    }
+
     /**
      * Check conversion of tags to images when multiple document matches same tag.
      */

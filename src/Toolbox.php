@@ -2339,9 +2339,12 @@ class Toolbox
                         );
 
                         // 2 - Replace img with tag in id attribute by the image
-                        $regex = '/<img[^>]+' . preg_quote($image['tag'], '/') . '[^<]+>/im';
-                        preg_match_all($regex, $content_text, $matches);
+                        // Possessive quantifier avoids backtracking on large inlined images (base64 `src`)
+                        preg_match_all('/<img\b[^>]*+>/i', $content_text, $matches);
                         foreach ($matches[0] as $match_img) {
+                            if (!str_contains($match_img, $image['tag'])) {
+                                continue;
+                            }
                             $width = $height = null;
 
                             $attributes = [];
