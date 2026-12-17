@@ -39,10 +39,7 @@ use Glpi\Application\View\ScriptType;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Toolbox\VersionParser;
 
-/**
- * @var bool $HEADER_LOADED
- */
-global $CFG_GLPI, $DB, $HEADER_LOADED;
+global $CFG_GLPI, $DB;
 
 if (($_SESSION['can_process_update'] ?? false) && isset($_POST['update_end'])) {
     if (isset($_POST['send_stats'])) {
@@ -87,9 +84,6 @@ function showSecurityKeyCheckForm(): void
     echo '<input type="submit" name="retry" class="btn btn-primary" value="' . __s('Try again') . '" />';
     echo '</form>';
 }
-
-//Debut du script
-$HEADER_LOADED = true;
 
 // Send UTF8 Headers
 header("Content-Type: text/html; charset=UTF-8");

@@ -548,11 +548,8 @@ class GLPITestCase extends TestCase
         }
 
         // Globals
-        global $CFG_GLPI, $FOOTER_LOADED, $HEADER_LOADED;
+        global $CFG_GLPI;
         $CFG_GLPI = clone $this->config_copy;
-        $FOOTER_LOADED = false;
-        $HEADER_LOADED = false;
-
 
         // Statics values
         Log::$use_queue = false;

@@ -55,6 +55,7 @@ The present file will list all changes made to the project; according to the
 - `Toolbox::getMailServerStorageInstance()`. Use `Toolbox::getMailServerMailboxInstance()` instead.
 - `/front/pluginimage.send.php` endpoint.
 - `fittext.js` JS library and its `fitText()` jQuery plugin.
+- `$FOOTER_LOADED` and `$HEADER_LOADED` global variables.
 
 ## [12.0.4] unreleased
 
