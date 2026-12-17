@@ -2658,9 +2658,14 @@ class Toolbox
                         );
 
                         // 2 - Replace img with tag in id attribute by the image
-                        $regex = '/<img[^>]+' . preg_quote($image['tag'], '/') . '[^<]+>/im';
-                        preg_match_all($regex, $content_text, $matches);
-                        foreach ($matches[0] as $match_img) {
+                        // Possessive quantifiers prevent hitting the backtrack limit on large inlined base64 sources;
+                        // quotes delimit a value only right after "=", a stray quote is a plain character
+                        preg_match_all('/<img\b(?:[^>"\'=]++|=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s>]*+)|["\'])*+>/i', $content_text, $matches);
+                        $matches_with_tag = array_filter(
+                            $matches[0],
+                            static fn(string $match_img): bool => stripos($match_img, (string) $image['tag']) !== false
+                        );
+                        foreach ($matches_with_tag as $match_img) {
                             $width = $height = null;
 
                             $attributes = [];
