@@ -2658,9 +2658,13 @@ class Toolbox
                         );
 
                         // 2 - Replace img with tag in id attribute by the image
-                        $regex = '/<img[^>]+' . preg_quote($image['tag'], '/') . '[^<]+>/im';
-                        preg_match_all($regex, $content_text, $matches);
-                        foreach ($matches[0] as $match_img) {
+                        // Atomic group prevents hitting the backtrack limit on large inlined base64 sources
+                        preg_match_all('/<img\b(?>[^>]*)>/i', $content_text, $matches);
+                        $matches_with_tag = array_filter(
+                            $matches[0],
+                            static fn(string $match_img): bool => str_contains($match_img, $image['tag'])
+                        );
+                        foreach ($matches_with_tag as $match_img) {
                             $width = $height = null;
 
                             $attributes = [];

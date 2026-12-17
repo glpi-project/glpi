@@ -883,6 +883,39 @@ class ToolboxTest extends DbTestCase
         );
     }
 
+    public function testConvertTagToImageWithLargeBase64Src()
+    {
+        $img_tag = uniqid('', true);
+
+        $item = new Ticket();
+        $item->fields['id'] = mt_rand(1, 50);
+
+        $doc_id = $this->createDocumentWithFilename([
+            'name'     => 'img 1',
+            'filename' => 'img.png',
+            'mime'     => 'image/png',
+            'tag'      => $img_tag,
+        ])->getID();
+
+        // Pasted image still inlined as a large data URI, serialized after the tag id
+        $content_text = '<p>text</p><img id="' . $img_tag . '" src="data:image/png;base64,' . str_repeat('A', 2_500_000) . '" width="10" height="10" />';
+
+        // JIT does not enforce the backtrack limit
+        $save_pcre_jit = ini_get('pcre.jit');
+        ini_set('pcre.jit', '0');
+        try {
+            $result = \Toolbox::convertTagToImage($content_text, $item, [$doc_id => ['tag' => $img_tag]]);
+        } finally {
+            ini_set('pcre.jit', $save_pcre_jit);
+        }
+
+        $expected_url = '/front/document.send.php?docid=' . $doc_id . '&itemtype=' . $item->getType() . '&items_id=' . $item->fields['id'];
+        $this->assertEquals(
+            '<p>text</p><a href="' . htmlescape($expected_url) . '" target="_blank" ><img alt="' . $img_tag . '" width="10" src="' . htmlescape($expected_url) . '" /></a>',
+            $result
+        );
+    }
+
     public function testConvertTagToImageAlreadyInLink()
     {
         $img_1_tag = uniqid('', true);
