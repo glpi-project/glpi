@@ -197,7 +197,12 @@
                     success: function (data) {
                         showCodes(JSON.parse(data));
                     },
-                    error: function () {
+                    error: function (xhr) {
+                        if (xhr.status === 403) {
+                            // Reauthentication required: the settings page shows the prompt, then the user can retry
+                            window.location.href = CFG_GLPI.root_doc + '/front/preference.php';
+                            return;
+                        }
                         const backup_code_container = $('#backup_codes');
                         backup_code_container.html('{{ __('An error occurred')|e('js') }}');
                         backup_code_container.removeClass('d-none');
