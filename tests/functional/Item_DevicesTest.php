@@ -37,12 +37,15 @@ namespace tests\units;
 use Computer;
 use DeviceProcessor;
 use Entity;
+use DeviceHardDrive;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\HasDevicesCapacity;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Features\Clonable;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\DbTestCase;
 use Item_DeviceProcessor;
+use Item_DeviceHardDrive;
 use Item_Devices;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Session;
@@ -218,5 +221,116 @@ class Item_DevicesTest extends DbTestCase
                 $this->assertStringNotContainsString($computer->getName(), $list, $entity_name);
             }
         }
+    }
+
+    private function createComputer(string $entity_name): Computer
+    {
+        return $this->createItem(Computer::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', $entity_name, true),
+        ]);
+    }
+
+    /**
+     * Create a hard drive link in the given entity, attached to the given computer or left free.
+     * The hard drive model is shared from the root entity.
+     */
+    private function createHardDriveLink(string $entity_name, ?Computer $owner): Item_DeviceHardDrive
+    {
+        $device = $this->createItem(DeviceHardDrive::class, [
+            'designation'  => __FUNCTION__,
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 1,
+        ]);
+
+        return $this->createItem(Item_DeviceHardDrive::class, [
+            'itemtype'            => $owner !== null ? Computer::class : '',
+            'items_id'            => $owner?->getID() ?? 0,
+            'deviceharddrives_id' => $device->getID(),
+            'entities_id'         => getItemByTypeName('Entity', $entity_name, true),
+            'serial'              => 'SN-' . $entity_name,
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getAddDevicesInput(Computer $computer, Item_DeviceHardDrive $link): array
+    {
+        return [
+            'itemtype'                  => Computer::class,
+            'items_id'                  => $computer->getID(),
+            'devicetype'                => DeviceHardDrive::class,
+            'devices_id'                => $link->fields['deviceharddrives_id'],
+            'items_deviceharddrives_id' => [$link->getID()],
+        ];
+    }
+
+    public function testAddDevicesFromPOST(): void
+    {
+        $this->login();
+        $link = $this->createHardDriveLink('_test_child_1', null);
+        $computer = $this->createComputer('_test_child_1');
+        $this->setEntity('_test_child_1', false);
+
+        Item_Devices::addDevicesFromPOST($this->getAddDevicesInput($computer, $link));
+
+        $this->assertTrue($link->getFromDB($link->getID()));
+        $this->assertSame(Computer::class, $link->fields['itemtype']);
+        $this->assertSame($computer->getID(), $link->fields['items_id']);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function addDevicesFromPOSTLinkProvider(): iterable
+    {
+        yield 'attached link from another entity' => ['_test_child_2', true];
+        yield 'attached link from the same entity' => ['_test_child_1', true];
+        yield 'free link from another entity' => ['_test_child_2', false];
+    }
+
+    #[DataProvider('addDevicesFromPOSTLinkProvider')]
+    public function testAddDevicesFromPOSTLinks(string $entity_name, bool $attached): void
+    {
+        $this->login();
+        $link = $this->createHardDriveLink($entity_name, $attached ? $this->createComputer($entity_name) : null);
+        $computer = $this->createComputer('_test_child_1');
+        $this->setEntity('_test_child_1', false);
+
+        Item_Devices::addDevicesFromPOST($this->getAddDevicesInput($computer, $link));
+
+        $fields = $link->fields;
+        $this->assertTrue($link->getFromDB($link->getID()));
+        $this->assertSame($fields['itemtype'], $link->fields['itemtype']);
+        $this->assertSame($fields['items_id'], $link->fields['items_id']);
+    }
+
+    public function testAddDevicesFromPOSTItem(): void
+    {
+        $this->login();
+        $link = $this->createHardDriveLink('_test_child_1', null);
+        $computer = $this->createComputer('_test_child_2');
+        $this->setEntity('_test_child_1', false);
+
+        $this->expectException(AccessDeniedHttpException::class);
+        Item_Devices::addDevicesFromPOST($this->getAddDevicesInput($computer, $link));
+    }
+
+    public function testUpdateAll(): void
+    {
+        $this->login();
+        $computer = $this->createComputer('_test_child_1');
+        $link = $this->createHardDriveLink('_test_child_1', $computer);
+        $this->setEntity('_test_child_1', false);
+
+        Item_Devices::updateAll([
+            'itemtype'                                            => Computer::class,
+            'items_id'                                            => $computer->getID(),
+            'value_DeviceHardDrive_' . $link->getID() . '_serial' => 'changed',
+        ]);
+
+        $this->assertTrue($link->getFromDB($link->getID()));
+        $this->assertSame('changed', $link->fields['serial']);
     }
 }
