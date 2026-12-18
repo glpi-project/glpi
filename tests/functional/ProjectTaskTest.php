@@ -1251,6 +1251,73 @@ class ProjectTaskTest extends DbTestCase
         $this->assertNull($result['real_end_date']);
     }
 
+    public function testAutoSetDateKeepsTypedEffectiveDuration(): void
+    {
+        $project = $this->createItem(Project::class, ['name' => __FUNCTION__]);
+
+        // Typed value on creation is kept
+        $task = $this->createItem(ProjectTask::class, [
+            'projects_id'        => $project->getID(),
+            'name'               => __FUNCTION__,
+            'percent_done'       => 100,
+            'real_start_date'    => '2024-03-08 08:00:00',
+            'real_end_date'      => '2024-03-11 18:00:00',
+            'effective_duration' => 8 * HOUR_TIMESTAMP,
+        ]);
+        $this->assertSame(8 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+        $this->assertSame(8 * HOUR_TIMESTAMP, (int) ProjectTask::getTotalEffectiveDurationForProject($project->getID()));
+
+        // Form posts the unchanged duration with new dates: recalculated from dates
+        $this->updateItem(ProjectTask::class, $task->getID(), [
+            'real_start_date'    => '2024-03-11 08:00:00',
+            'real_end_date'      => '2024-03-11 10:00:00',
+            'effective_duration' => 8 * HOUR_TIMESTAMP,
+        ], ['effective_duration']);
+        $this->assertTrue($task->getFromDB($task->getID()));
+        $this->assertSame(2 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+
+        // Typed value on update with unchanged dates is kept
+        $this->updateItem(ProjectTask::class, $task->getID(), [
+            'real_start_date'    => '2024-03-11 08:00:00',
+            'real_end_date'      => '2024-03-11 10:00:00',
+            'effective_duration' => 5 * HOUR_TIMESTAMP,
+        ]);
+        $this->assertTrue($task->getFromDB($task->getID()));
+        $this->assertSame(5 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+        $this->assertSame(5 * HOUR_TIMESTAMP, (int) ProjectTask::getTotalEffectiveDurationForProject($project->getID()));
+
+        // Later form save posting unchanged values keeps the typed value
+        $this->updateItem(ProjectTask::class, $task->getID(), [
+            'name'               => 'renamed',
+            'real_start_date'    => '2024-03-11 08:00',
+            'real_end_date'      => '2024-03-11 10:00',
+            'effective_duration' => 5 * HOUR_TIMESTAMP,
+        ], ['real_start_date', 'real_end_date']);
+        $this->assertTrue($task->getFromDB($task->getID()));
+        $this->assertSame(5 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+
+        // Empty duration option with new dates: recalculated from dates
+        $this->updateItem(ProjectTask::class, $task->getID(), [
+            'real_start_date'    => '2024-03-11 08:00:00',
+            'real_end_date'      => '2024-03-11 11:00:00',
+            'effective_duration' => 0,
+        ], ['effective_duration']);
+        $this->assertTrue($task->getFromDB($task->getID()));
+        $this->assertSame(3 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+    }
+
+    public function testAutoSetDateWithNullStringStartDate(): void
+    {
+        $project = $this->createItem(Project::class, ['name' => __FUNCTION__]);
+
+        $task = $this->createItem(ProjectTask::class, [
+            'projects_id'     => $project->getID(),
+            'name'            => __FUNCTION__,
+            'real_start_date' => 'NULL',
+        ], ['real_start_date']);
+        $this->assertNull($task->fields['real_start_date']);
+    }
+
     public function testAffectAndUnaffectTeamMember(): void
     {
         $this->login();
