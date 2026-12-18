@@ -147,12 +147,13 @@ class UnreadItemsBell {
         const pending_messages = this.#pending_messages;
         this.#pending_messages = null;
         pending_messages.forEach((message) => this.applyMessage(message));
-        if (!pending_messages.some((message) => message.count !== undefined)) {
+        if (pending_messages.length === 0) {
             notifyCount(data.count);
         }
 
         // an open list that cannot scroll would never ask for the next page
-        if (this.#has_more && this.#list.clientHeight > 0 && this.#list.scrollHeight <= this.#list.clientHeight) {
+        const menu_open = this.#element.querySelector('.dropdown-menu').classList.contains('show');
+        if (this.#has_more && menu_open && this.#list.scrollHeight <= this.#list.clientHeight) {
             this.#loadPage(false);
             return;
         }
@@ -230,9 +231,13 @@ if (bells.length > 0) {
             clearInterval(timer);
             return;
         }
+        if (!response.ok) {
+            return;
+        }
+        const data = await response.json();
         // a count changed meanwhile is more recent than this response
-        if (response.ok && changes === changes_before) {
-            notifyCount((await response.json()).count);
+        if (changes === changes_before) {
+            notifyCount(data.count);
         }
     };
 
