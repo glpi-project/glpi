@@ -1627,7 +1627,8 @@ class Item_SoftwareVersion extends CommonDBRelation
                     if ($_SESSION['glpishow_count_on_tabs']) {
                         $nb = self::countForVersion($item->getID());
                     }
-                    return [1 => __('Summary'),
+                    return [
+                        1 => self::createTabEntry(__('Summary')),
                         2 => self::createTabEntry(
                             self::getTypeName(Session::getPluralNumber()),
                             $nb,

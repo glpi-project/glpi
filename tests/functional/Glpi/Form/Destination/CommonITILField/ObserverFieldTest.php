@@ -37,6 +37,8 @@ namespace tests\units\Glpi\Form\Destination\CommonITILField;
 use CommonITILActor;
 use Glpi\DBAL\JsonFieldInterface;
 use Glpi\Form\AnswersHandler\AnswersHandler;
+use Glpi\Form\AnswersSet;
+use Glpi\Form\DelegationData;
 use Glpi\Form\Destination\CommonITILField\ITILActorFieldConfig;
 use Glpi\Form\Destination\CommonITILField\ITILActorFieldStrategy;
 use Glpi\Form\Destination\CommonITILField\ObserverField;
@@ -50,6 +52,7 @@ use Glpi\Form\QuestionType\QuestionTypeObserver;
 use Glpi\Tests\AbstractActorFieldTest;
 use Glpi\Tests\FormBuilder;
 use Group;
+use Group_User;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Supplier;
@@ -174,6 +177,51 @@ final class ObserverFieldTest extends AbstractActorFieldTest
             config: $form_filler_supervisor_config,
             answers: [],
             expected_actors: [['items_id' => $auth->getUser()->fields['users_id_supervisor']]]
+        );
+    }
+
+    public function testObserverFormFillerSupervisorWithDelegation(): void
+    {
+        $users = [];
+        foreach (['Filler', 'In scope', 'Out of scope'] as $name) {
+            $supervisor = $this->createItem(User::class, ['name' => "testObserverFormFillerSupervisorWithDelegation $name supervisor"]);
+            $users[$name] = $this->createItem(User::class, [
+                'name'                => "testObserverFormFillerSupervisorWithDelegation $name",
+                'password'            => 'password',
+                'password2'           => 'password',
+                'users_id_supervisor' => $supervisor->getID(),
+            ], ['password', 'password2']);
+        }
+
+        // The filler is a delegate of a group that contains only the in scope user
+        $group = $this->createItem(Group::class, ['name' => 'testObserverFormFillerSupervisorWithDelegation Group']);
+        $this->createItem(Group_User::class, [
+            'groups_id'       => $group->getID(),
+            'users_id'        => $users['Filler']->getID(),
+            'is_userdelegate' => 1,
+        ]);
+        $this->createItem(Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $users['In scope']->getID(),
+        ]);
+
+        $field = new ObserverField();
+        $config = new ObserverFieldConfig([ITILActorFieldStrategy::FORM_FILLER_SUPERVISOR]);
+        $this->login($users['Filler']->fields['name'], 'password');
+
+        // Delegation to a user of the delegate group
+        $answers_set = new AnswersSet();
+        $answers_set->setDelegation(new DelegationData($users['In scope']->getID()));
+        $this->assertSame(
+            [['itemtype' => User::class, 'items_id' => $users['In scope']->fields['users_id_supervisor']]],
+            ITILActorFieldStrategy::FORM_FILLER_SUPERVISOR->getITILActors($field, $config, $answers_set)
+        );
+
+        // Delegation to any other user is ignored (fallback to supervisor)
+        $answers_set->setDelegation(new DelegationData($users['Out of scope']->getID()));
+        $this->assertSame(
+            [['itemtype' => User::class, 'items_id' => $users['Filler']->fields['users_id_supervisor']]],
+            ITILActorFieldStrategy::FORM_FILLER_SUPERVISOR->getITILActors($field, $config, $answers_set)
         );
     }
 

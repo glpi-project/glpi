@@ -795,17 +795,12 @@ abstract class AbstractRequest
      */
     public function handleMessages(): void
     {
-        if (count($_SESSION['MESSAGE_AFTER_REDIRECT'])) {
-            $messages = $_SESSION['MESSAGE_AFTER_REDIRECT'];
-            $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
-            foreach ($messages as $code => $all_messages) {
-                if ($code != INFO) {
-                    foreach ($all_messages as $message) {
-                        $this->addError($message, 500);
-                    }
-                }
-            }
+        // Only errors make the request fail: warnings (e.g. non-blocking unicity duplicates)
+        // are reported on items that were successfully saved.
+        foreach ($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? [] as $message) {
+            $this->addError($message, 500);
         }
+        $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
     }
 
     /**
