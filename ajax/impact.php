@@ -191,6 +191,10 @@ switch ($_SERVER['REQUEST_METHOD']) {
             $action = $impact['action'];
             unset($impact['action']);
 
+            // Normalize ids so the checked relation is the one written
+            $impact['items_id_source']   = (int) ($impact['items_id_source'] ?? 0);
+            $impact['items_id_impacted'] = (int) ($impact['items_id_impacted'] ?? 0);
+
             // Both assets must be visible and at least one must be updatable
             $relation = new ImpactRelation();
             $relation->fields = $impact;
@@ -222,6 +226,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
         // Save impact compound delta
         $compounds_mapping = [];
         $locked_compounds = [];
+        $editable_compounds = [];
         $em = new ImpactCompound();
         foreach ($data['compounds'] as $id => $compound) {
             // Extract action
@@ -232,10 +237,14 @@ switch ($_SERVER['REQUEST_METHOD']) {
             ];
 
             // Existing compounds can only be edited if all their members can be
-            if ($action != DELTA_ACTION_ADD && !ImpactCompound::canEditCompound((int) $id)) {
-                // Keep its members attached to it
-                $locked_compounds[] = (int) $id;
-                continue;
+            if ($action != DELTA_ACTION_ADD) {
+                // Use the same integer id for the check and the write
+                $id = (int) $id;
+                if (!ImpactCompound::canEditCompound($id)) {
+                    // Keep its members attached to it
+                    $locked_compounds[] = $id;
+                    continue;
+                }
             }
 
             switch ($action) {
@@ -271,6 +280,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
         // Save impact item delta
         $em = new ImpactItem();
         foreach ($data['items'] as $id => $impactItem) {
+            $id = (int) $id;
             // Extract action
             $action = $impactItem['action'];
 
@@ -287,7 +297,8 @@ switch ($_SERVER['REQUEST_METHOD']) {
                     if (
                         $parent_id != $em->fields['parent_id']
                         && !in_array((int) $em->fields['parent_id'], $locked_compounds)
-                        && ($parent_id == 0 || ImpactCompound::canEditCompound($parent_id))
+                        // Items entering a compound are authorized, so its check can be cached
+                        && ($parent_id == 0 || ($editable_compounds[$parent_id] ??= ImpactCompound::canEditCompound($parent_id)))
                     ) {
                         $input['parent_id'] = $parent_id;
                     }
