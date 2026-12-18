@@ -91,7 +91,7 @@ if (
             'WHERE'  => [
                 $devicetype::getForeignKeyField() => $_POST['items_id'],
                 'itemtype'                        => '',
-            ] + getEntitiesRestrictCriteria($linktype::getTable()),
+            ] + getEntitiesRestrictCriteria($linktype::getTable(), '', '', true),
         ]
     );
     $devices = [];
