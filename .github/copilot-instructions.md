@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-GLPI is a Free Asset and IT Management Software written in PHP 8.3+, Symfony 6.4, Twig and some Vue 3 for frontend, and Playwright for E2E testing. Use the GLPI framework whenever possible.
+GLPI is a Free Asset and IT Management Software written in PHP 8.4+, Symfony 6.4, Twig and some Vue 3 for frontend, and Playwright for E2E testing. Use the GLPI framework whenever possible.
 
 ## Repository Structure
 
@@ -29,7 +29,7 @@ make phpcsfixer-fix                                 # Fix PHP coding standards
 
 ## General Rules
 
-- Follow PER Coding Style 3.0; use PHP 8.3+ features only; no deprecated code; no GLPI APIs older than v11.0.
+- Follow PER Coding Style 3.0; use PHP 8.4+ features only; no deprecated code; no GLPI APIs older than v11.0.
 - Follow the MVC pattern — do not create `/front/` files; always use controllers and routes.
 - Never output raw HTML with `echo` — always use Twig templates.
 - Never execute raw SQL — always use GLPI's ORM and database abstraction layer.
