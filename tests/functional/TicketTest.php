@@ -12902,9 +12902,12 @@ HTML,
     {
         $this->login();
         $entity_id = $this->getTestRootEntity(true);
+        $child_1_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $child_2_id = getItemByTypeName(Entity::class, '_test_child_2', true);
         $template = $this->createItem(TicketTemplate::class, [
-            'name'        => __FUNCTION__,
-            'entities_id' => $entity_id,
+            'name'         => __FUNCTION__,
+            'entities_id'  => $entity_id,
+            'is_recursive' => 1,
         ]);
         $this->createItems(\TicketTemplatePredefinedField::class, [
             [
@@ -12919,38 +12922,57 @@ HTML,
             ],
         ]);
         $category = $this->createItem(ITILCategory::class, [
-            'name'                         => __FUNCTION__,
-            'entities_id'                  => $entity_id,
-            'tickettemplates_id_incident'  => $template->getID(),
-            'tickettemplates_id_demand'    => $template->getID(),
+            'name'                        => __FUNCTION__,
+            'entities_id'                 => $entity_id,
+            'is_recursive'                => 1,
+            'tickettemplates_id_incident' => $template->getID(),
+            'tickettemplates_id_demand'   => $template->getID(),
+        ]);
+        $other_entity_category = $this->createItem(ITILCategory::class, [
+            'name'                        => __FUNCTION__ . ' other entity',
+            'entities_id'                 => $child_2_id,
+            'is_recursive'                => 0,
+            'tickettemplates_id_incident' => $template->getID(),
+            'tickettemplates_id_demand'   => $template->getID(),
         ]);
 
         $this->login('post-only', 'postonly');
 
+        $predefined = ['status' => CommonITILObject::WAITING, 'global_validation' => CommonITILValidation::WAITING];
+        $ignored    = ['status' => CommonITILObject::INCOMING, 'global_validation' => CommonITILValidation::NONE];
         $cases = [
             // values predefined by the template of the category are kept (no type: default type of the entity)
             [
-                'input'    => ['itilcategories_id' => $category->getID(), 'status' => CommonITILObject::WAITING, 'global_validation' => CommonITILValidation::WAITING],
-                'expected' => ['status' => CommonITILObject::WAITING, 'global_validation' => CommonITILValidation::WAITING],
+                'input'    => ['entities_id' => $entity_id, 'itilcategories_id' => $category->getID()] + $predefined,
+                'expected' => $predefined,
+            ],
+            // also with a category inherited from a parent entity
+            [
+                'input'    => ['entities_id' => $child_1_id, 'itilcategories_id' => $category->getID()] + $predefined,
+                'expected' => $predefined,
             ],
             // other values are ignored
             [
-                'input'    => ['itilcategories_id' => $category->getID(), 'status' => CommonITILObject::SOLVED, 'global_validation' => CommonITILValidation::ACCEPTED],
-                'expected' => ['status' => CommonITILObject::INCOMING, 'global_validation' => CommonITILValidation::NONE],
+                'input'    => ['entities_id' => $entity_id, 'itilcategories_id' => $category->getID(), 'status' => CommonITILObject::SOLVED, 'global_validation' => CommonITILValidation::ACCEPTED],
+                'expected' => $ignored,
             ],
             // a template given in the input is not trusted
             [
-                'input'    => ['tickettemplates_id' => $template->getID(), 'status' => CommonITILObject::WAITING, 'global_validation' => CommonITILValidation::WAITING],
-                'expected' => ['status' => CommonITILObject::INCOMING, 'global_validation' => CommonITILValidation::NONE],
+                'input'    => ['entities_id' => $entity_id, 'tickettemplates_id' => $template->getID()] + $predefined,
+                'expected' => $ignored,
+            ],
+            // the template of a category not visible in the entity of the ticket is not used
+            [
+                'input'    => ['entities_id' => $child_1_id, 'itilcategories_id' => $other_entity_category->getID()] + $predefined,
+                'expected' => $ignored,
             ],
         ];
         foreach ($cases as $case) {
             $ticket = $this->createItem(
                 Ticket::class,
                 [
-                    'name'        => __FUNCTION__,
-                    'content'     => 'test content',
-                    'entities_id' => $entity_id,
+                    'name'    => __FUNCTION__,
+                    'content' => 'test content',
                 ] + $case['input'],
                 ['status', 'global_validation', 'tickettemplates_id']
             );

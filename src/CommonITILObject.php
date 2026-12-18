@@ -3350,7 +3350,18 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             // default type, as set later by Ticket::prepareInputForAdd()
             $type = Entity::getUsedConfig('tickettype', $entities_id, '', Ticket::INCIDENT_TYPE);
         }
-        $tt = $this->getITILTemplateToUse(0, $type, (int) ($input['itilcategories_id'] ?? 0), $entities_id);
+        // category template used only if the category is visible in the entity of the item
+        $itilcategories_id = (int) ($input['itilcategories_id'] ?? 0);
+        if (
+            $itilcategories_id > 0
+            && countElementsInTable(
+                ITILCategory::getTable(),
+                ['id' => $itilcategories_id] + getEntitiesRestrictCriteria(ITILCategory::getTable(), '', $entities_id, true)
+            ) === 0
+        ) {
+            $itilcategories_id = 0;
+        }
+        $tt = $this->getITILTemplateToUse(0, $type, $itilcategories_id, $entities_id);
         // rights checked on an empty item: $this may still hold the fields of a previously loaded item
         $new_item = new static();
         foreach (['status', 'global_validation'] as $field) {
