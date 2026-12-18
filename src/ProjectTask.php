@@ -660,12 +660,12 @@ class ProjectTask extends CommonDBChild implements CalDAVCompatibleItemInterface
         // Calculate effective duration when real dates change, unless the user typed a new value
         $final_start_date = $input['real_start_date'] ?? $this->fields['real_start_date'] ?? null;
         $final_end_date = $input['real_end_date'] ?? $this->fields['real_end_date'] ?? null;
-        $typed_duration = isset($input['effective_duration'])
+        $typed_duration = !empty($input['effective_duration'])
             && (int) $input['effective_duration'] !== (int) ($this->fields['effective_duration'] ?? 0);
         $to_timestamp = static fn($date): ?int => empty($date) ? null : strtotime($date);
-        $dates_changed = $to_timestamp($final_start_date) !== $to_timestamp($this->fields['real_start_date'] ?? null)
+        $dates_changed = fn(): bool => $to_timestamp($final_start_date) !== $to_timestamp($this->fields['real_start_date'] ?? null)
             || $to_timestamp($final_end_date) !== $to_timestamp($this->fields['real_end_date'] ?? null);
-        if (!$typed_duration && $dates_changed && !empty($final_start_date) && !empty($final_end_date)) {
+        if (!$typed_duration && !empty($final_start_date) && !empty($final_end_date) && $dates_changed()) {
             $input['effective_duration'] = $this->autoSetEffectiveDuration(
                 $final_start_date,
                 $final_end_date

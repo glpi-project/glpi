@@ -1295,6 +1295,27 @@ class ProjectTaskTest extends DbTestCase
         ], ['real_start_date', 'real_end_date']);
         $this->assertTrue($task->getFromDB($task->getID()));
         $this->assertSame(5 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+
+        // Empty duration option with new dates: recalculated from dates
+        $this->updateItem(ProjectTask::class, $task->getID(), [
+            'real_start_date'    => '2024-03-11 08:00:00',
+            'real_end_date'      => '2024-03-11 11:00:00',
+            'effective_duration' => 0,
+        ], ['effective_duration']);
+        $this->assertTrue($task->getFromDB($task->getID()));
+        $this->assertSame(3 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+    }
+
+    public function testAutoSetDateWithNullStringStartDate(): void
+    {
+        $project = $this->createItem(Project::class, ['name' => __FUNCTION__]);
+
+        $task = $this->createItem(ProjectTask::class, [
+            'projects_id'     => $project->getID(),
+            'name'            => __FUNCTION__,
+            'real_start_date' => 'NULL',
+        ], ['real_start_date']);
+        $this->assertNull($task->fields['real_start_date']);
     }
 
     public function testAffectAndUnaffectTeamMember(): void
