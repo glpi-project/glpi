@@ -38,4 +38,30 @@
  * @todo No cleanup is done when these items are deleted
  * @todo This should use standard GLPI right management. Currently blocking API access.
  */
-class ImpactCompound extends CommonDBTM {}
+class ImpactCompound extends CommonDBTM
+{
+    /**
+     * Check that the current user can update or delete the given compound:
+     * it must exist and the user must be able to update all of its members.
+     *
+     * @param int $id
+     *
+     * @return bool
+     */
+    public static function canEditCompound(int $id): bool
+    {
+        if (!(new self())->getFromDB($id)) {
+            return false;
+        }
+
+        $impact_item = new ImpactItem();
+        foreach ($impact_item->find(['parent_id' => $id]) as $member) {
+            $impact_item->fields = $member;
+            if (!$impact_item->canUpdateAsset()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

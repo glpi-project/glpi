@@ -162,6 +162,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
         }
 
         $context_id = 0;
+        $start_node_context_input = [];
         if (
             $impact_item->fields["impactcontexts_id"] == 0
             || $impact_item->fields["is_slave"] == 1
@@ -171,8 +172,10 @@ switch ($_SERVER['REQUEST_METHOD']) {
             $context_id = $context_em->add($context_data);
 
             // Set the context_id to be updated
-            $data['items'][$start_node_impact_item_id]['impactcontexts_id'] = $context_id;
-            $data['items'][$start_node_impact_item_id]['is_slave'] = 0;
+            $start_node_context_input = [
+                'impactcontexts_id' => $context_id,
+                'is_slave'          => 0,
+            ];
         } else {
             // Update existing context
             $context_id = $impact_item->fields["impactcontexts_id"];
@@ -187,6 +190,13 @@ switch ($_SERVER['REQUEST_METHOD']) {
             // Extract action
             $action = $impact['action'];
             unset($impact['action']);
+
+            // Both assets must be visible and at least one must be updatable
+            $relation = new ImpactRelation();
+            $relation->fields = $impact;
+            if (!$relation->canPurgeItem()) {
+                continue;
+            }
 
             switch ($action) {
                 case DELTA_ACTION_ADD:
@@ -211,15 +221,26 @@ switch ($_SERVER['REQUEST_METHOD']) {
 
         // Save impact compound delta
         $compounds_mapping = [];
+        $locked_compounds = [];
         $em = new ImpactCompound();
         foreach ($data['compounds'] as $id => $compound) {
             // Extract action
             $action = $compound['action'];
-            unset($compound['action']);
+            $fields = [
+                'name'  => $compound['name'] ?? '',
+                'color' => $compound['color'] ?? '',
+            ];
+
+            // Existing compounds can only be edited if all their members can be
+            if ($action != DELTA_ACTION_ADD && !ImpactCompound::canEditCompound((int) $id)) {
+                // Keep its members attached to it
+                $locked_compounds[] = (int) $id;
+                continue;
+            }
 
             switch ($action) {
                 case DELTA_ACTION_ADD:
-                    $newCompoundID = $em->add($compound);
+                    $newCompoundID = $em->add($fields);
 
                     // Map temporary frontend IDs to their database IDs.
                     $compounds_mapping[$id] = $newCompoundID;
@@ -235,8 +256,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
                     break;
 
                 case DELTA_ACTION_UPDATE:
-                    $compound['id'] = $id;
-                    $em->update($compound);
+                    $em->update(['id' => $id] + $fields);
                     break;
 
                 case DELTA_ACTION_DELETE:
@@ -253,24 +273,37 @@ switch ($_SERVER['REQUEST_METHOD']) {
         foreach ($data['items'] as $id => $impactItem) {
             // Extract action
             $action = $impactItem['action'];
-            unset($impactItem['action']);
 
             switch ($action) {
                 case DELTA_ACTION_UPDATE:
-                    $impactItem['id'] = $id;
-
-                    // If this is not the starting node, check for context update
-                    if ($id !== $start_node_impact_item_id) {
-                        $em->getFromDB($id);
-
-                        // If this node has no context -> make it a slave
-                        if ($em->fields['impactcontexts_id'] == 0) {
-                            $impactItem['impactcontexts_id'] = $context_id;
-                            $impactItem['is_slave'] = 1;
-                        }
+                    // The linked asset must be updatable
+                    if (!$em->getFromDB($id) || !$em->canUpdateAsset()) {
+                        break;
                     }
 
-                    $em->update($impactItem);
+                    // Only the parent (compound) can be changed by the client
+                    $input = ['id' => $id];
+                    $parent_id = (int) ($impactItem['parent_id'] ?? $em->fields['parent_id']);
+                    if (
+                        $parent_id != $em->fields['parent_id']
+                        && !in_array((int) $em->fields['parent_id'], $locked_compounds)
+                        && ($parent_id == 0 || ImpactCompound::canEditCompound($parent_id))
+                    ) {
+                        $input['parent_id'] = $parent_id;
+                    }
+
+                    if ($id == $start_node_impact_item_id) {
+                        $input += $start_node_context_input;
+                    } elseif ($em->fields['impactcontexts_id'] == 0) {
+                        // If this node has no context -> make it a slave
+                        $input['impactcontexts_id'] = $context_id;
+                        $input['is_slave'] = 1;
+                    }
+
+                    // Skip nodes with nothing to update
+                    if (count($input) > 1) {
+                        $em->update($input);
+                    }
                     break;
             }
         }

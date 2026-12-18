@@ -385,7 +385,10 @@ JS);
 
         echo '</div>';
 
-        $can_update = $item->can($item->fields['id'], UPDATE);
+        // A slave item shows the context of another asset: only its owner can change it
+        $can_update = $item->can($item->fields['id'], UPDATE)
+            && $impact_item instanceof ImpactItem
+            && !$impact_item->fields['is_slave'];
 
         // Toolbar
         echo '<div class="impact-list-toolbar">';
