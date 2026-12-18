@@ -127,5 +127,13 @@ class RefreshTokenRepositoryTest extends DbTestCase
         $this->assertFalse($repo->isRefreshTokenRevoked('refresh_token_2'));
         $repo->revokeRefreshToken('refresh_token_2');
         $this->assertTrue($repo->isRefreshTokenRevoked('refresh_token_2'));
+
+        // A refresh token whose access token row was pruned keeps working
+        $this->assertTrue($DB->insert('glpi_oauth_refresh_tokens', [
+            'identifier' => 'refresh_token_orphan',
+            'access_token' => 'pruned_access_token',
+            'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
+        ]));
+        $this->assertFalse($repo->isRefreshTokenRevoked('refresh_token_orphan'));
     }
 }

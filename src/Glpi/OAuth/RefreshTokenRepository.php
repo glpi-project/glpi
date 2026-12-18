@@ -108,11 +108,13 @@ class RefreshTokenRepository implements RefreshTokenRepositoryInterface
     {
         global $DB;
 
-        // A refresh token of a disabled, deleted or unknown client is revoked, whether or not its row was cleaned up yet.
+        // A refresh token linked to a disabled or deleted client is revoked, whether or not its row was cleaned up yet.
+        // One whose access token row is gone (pruned before links were kept) stays valid: the refresh grant
+        // itself only accepts an active client (ClientRepository).
         $iterator = $DB->request([
             'SELECT' => 'glpi_oauth_refresh_tokens.identifier',
             'FROM' => 'glpi_oauth_refresh_tokens',
-            'INNER JOIN' => [
+            'LEFT JOIN' => [
                 'glpi_oauth_access_tokens' => [
                     'ON' => [
                         'glpi_oauth_access_tokens' => 'identifier',
@@ -128,7 +130,10 @@ class RefreshTokenRepository implements RefreshTokenRepositoryInterface
             ],
             'WHERE' => [
                 'glpi_oauth_refresh_tokens.identifier' => $tokenId,
-                'glpi_oauthclients.is_active' => 1,
+                'OR' => [
+                    'glpi_oauth_access_tokens.identifier' => null,
+                    'glpi_oauthclients.is_active' => 1,
+                ],
             ],
         ]);
 
