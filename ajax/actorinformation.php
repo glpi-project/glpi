@@ -51,10 +51,16 @@ if (count($actor_keys) !== 1) {
 $actor_key = reset($actor_keys);
 $actor_id  = (int) $_REQUEST[$actor_key];
 
+if ($actor_id <= 0) {
+    // Unexpected request
+    return;
+}
+
 // check if user is allowed to see the item (only if not current connected user)
-if ($actor_id != Session::getLoginUserID()) {
+$is_current_user = str_starts_with($actor_key, 'users_id_') && $actor_id === (int) Session::getLoginUserID();
+if (!$is_current_user) {
     $item = getItemForForeignKeyField($actor_key);
-    if ($item === null || $actor_id <= 0 || !$item->can($actor_id, READ)) {
+    if ($item === null || !$item->can($actor_id, READ)) {
         // Unable to get item or no rights to see the item
         return;
     }

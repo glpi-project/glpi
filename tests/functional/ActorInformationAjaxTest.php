@@ -39,6 +39,7 @@ use Glpi\Tests\DbTestCase;
 use Group;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Profile;
+use Session;
 use Supplier;
 use Throwable;
 use User;
@@ -127,6 +128,55 @@ class ActorInformationAjaxTest extends DbTestCase
         $this->setEntity('_test_child_1', false);
 
         $this->assertSame('', $this->callActorInformationAjax($actor_key, $actor_id));
+    }
+
+    public static function nonUserActorProvider(): iterable
+    {
+        yield [Group::class, 'groups_id_assign'];
+        yield [Supplier::class, 'suppliers_id_assign'];
+    }
+
+    #[DataProvider('nonUserActorProvider')]
+    public function testNonUserActorWithCurrentUserId(string $itemtype, string $actor_key): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $this->login();
+        $actor_id = $this->createActor($itemtype, '_test_child_2');
+        $user = $this->createItem(User::class, [
+            'name'          => __FUNCTION__,
+            'password'      => 'P4ssw0rd!',
+            'password2'     => 'P4ssw0rd!',
+            '_profiles_id'  => getItemByTypeName(Profile::class, 'Observer', true),
+            '_entities_id'  => getItemByTypeName(Entity::class, '_test_child_1', true),
+            '_is_recursive' => 0,
+        ], ['password', 'password2']);
+
+        // Give the actor and the user the same ID, using an ID that is free in both tables
+        $shared_id = 1 + max(
+            (int) $DB->request(['SELECT' => ['MAX' => 'id AS max_id'], 'FROM' => User::getTable()])->current()['max_id'],
+            (int) $DB->request(['SELECT' => ['MAX' => 'id AS max_id'], 'FROM' => $itemtype::getTable()])->current()['max_id'],
+        );
+        $DB->update($itemtype::getTable(), ['id' => $shared_id], ['id' => $actor_id]);
+        $DB->update(User::getTable(), ['id' => $shared_id], ['id' => $user->getID()]);
+        $DB->update('glpi_profiles_users', ['users_id' => $shared_id], ['users_id' => $user->getID()]);
+
+        $this->login(__FUNCTION__, 'P4ssw0rd!');
+        $this->assertSame($shared_id, Session::getLoginUserID());
+
+        $this->assertSame('', $this->callActorInformationAjax($actor_key, $shared_id));
+    }
+
+    public function testCurrentUserWithoutUserReadRight(): void
+    {
+        // Self-Service profile cannot read users, but can see its own counter
+        $this->login('post-only', 'postonly');
+
+        $this->assertMatchesRegularExpression(
+            '/^<a href="[^"]+">\d+<\/a>$/',
+            $this->callActorInformationAjax('users_id_requester', Session::getLoginUserID())
+        );
     }
 
     #[DataProvider('actorProvider')]
