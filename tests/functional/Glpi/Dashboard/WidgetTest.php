@@ -365,18 +365,24 @@ class WidgetTest extends DbTestCase
     }
 
     /**
-     * Extract the `chart_options` JS variable embedded in the HTML returned by
+     * Extract the chart settings from the `data-glpi-chart` attribute of the HTML returned by
      * chart widgets (simpleBar/simpleLine/...) and decode it back to an array.
+     */
+    private function extractChartSettings(string $html): array
+    {
+        $this->assertMatchesRegularExpression('/ data-glpi-chart="([^"]*)"/', $html);
+        $this->assertStringNotContainsString('<script', $html);
+        preg_match('/ data-glpi-chart="([^"]*)"/', $html, $matches);
+
+        return json_decode(html_entity_decode($matches[1], ENT_QUOTES), true);
+    }
+
+    /**
+     * Extract the ECharts options of the HTML returned by chart widgets
      */
     private function extractChartOptions(string $html): array
     {
-        $this->assertMatchesRegularExpression(
-            '/const chart_options = (\{.*\});$/m',
-            $html
-        );
-        preg_match('/const chart_options = (\{.*\});$/m', $html, $matches);
-
-        return json_decode($matches[1], true);
+        return $this->extractChartSettings($html)['options'];
     }
 
     public static function simpleBarDistributionProvider(): iterable
@@ -459,7 +465,7 @@ class WidgetTest extends DbTestCase
         $this->assertSame($legend_top, $chart_options['legend']['top']);
 
         // Only a full pie moves its legend on the right side when its card is wide
-        $this->assertStringContainsString('if (' . ($side_legend ? 'true' : 'false') . ') {', $html);
+        $this->assertSame($side_legend, $this->extractChartSettings($html)['side_legend']);
     }
 
     public function testHorizontalBarsLabels(): void
@@ -493,6 +499,27 @@ class WidgetTest extends DbTestCase
         }
     }
 
+    public static function linePointLabelsProvider(): iterable
+    {
+        // the card form sends an unchecked checkbox as "0"
+        yield 'disabled' => ['0', false];
+        yield 'enabled' => ['1', true];
+    }
+
+    #[DataProvider('linePointLabelsProvider')]
+    public function testLinePointLabels(string $point_labels, bool $expected): void
+    {
+        $settings = $this->extractChartSettings(Widget::simpleLine([
+            'label'        => 'Tickets',
+            'point_labels' => $point_labels,
+            'data'         => [['number' => 3, 'label' => 'New', 'url' => '']],
+        ]));
+
+        // Charts.js adds a formatter to the series label when point_labels is true
+        $this->assertSame($expected, $settings['point_labels']);
+        $this->assertSame($expected, isset($settings['options']['series'][0]['label']));
+    }
+
     public static function csvExportProvider(): iterable
     {
         $params = [
@@ -515,7 +542,7 @@ class WidgetTest extends DbTestCase
         $this->assertSame('Export to CSV', $csv_export['title']);
         $this->assertSame(',', $csv_export['delimiter']);
         $this->assertSame(['name' => 'Name', 'value' => 'Value'], $csv_export['headers']);
-        $this->assertStringContainsString('GLPI.Dashboard.exportChartToCsv(', $html);
+        // the click handler is added by js/modules/Dashboard/Charts.js
 
         // Without the option, the toolbox has no CSV export button
         $this->assertArrayNotHasKey('myExportCsv', Widget::getEChartsToolboxOptions('#000', '#fff')['feature']);

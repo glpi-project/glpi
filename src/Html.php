@@ -1242,7 +1242,11 @@ TWIG,
                 $scripts = [$scripts];
             }
             foreach ($scripts as $script) {
-                $tpl_vars['js_files'][] = ['path' => $script];
+                if (str_starts_with($script, 'js/modules/')) {
+                    $tpl_vars['js_modules'][] = ['path' => $script];
+                } else {
+                    $tpl_vars['js_files'][] = ['path' => $script];
+                }
             }
         }
         $_SESSION['glpi_js_toload'] = [];
@@ -5361,6 +5365,7 @@ JS);
                 break;
             case 'charts':
                 $_SESSION['glpi_js_toload']['charts'][] = 'lib/echarts.js';
+                $_SESSION['glpi_js_toload']['charts'][] = 'js/modules/Dashboard/Charts.js';
                 break;
             case 'notifications_ajax':
                 $_SESSION['glpi_js_toload']['notifications_ajax'][] = 'js/notifications_ajax.js';
