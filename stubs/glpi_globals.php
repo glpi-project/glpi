@@ -45,9 +45,6 @@ global $DB;
 /** @var array<string,mixed> $CFG_GLPI */
 global $CFG_GLPI;
 
-/** @var bool $HEADER_LOADED */
-global $HEADER_LOADED;
-
 /** @var CacheInterface $GLPI_CACHE */
 global $GLPI_CACHE;
 

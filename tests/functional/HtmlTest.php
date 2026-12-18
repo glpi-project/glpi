@@ -1683,14 +1683,13 @@ SCSS,
 
     public function testNotificationsAjaxOnlyStartedForAuthenticatedUsers(): void
     {
-        global $CFG_GLPI, $FOOTER_LOADED;
+        global $CFG_GLPI;
 
         $CFG_GLPI['notifications_ajax'] = 1;
 
-        $get_footers = static function () use (&$FOOTER_LOADED): array {
+        $get_footers = static function (): array {
             $outputs = [];
             foreach (['footer', 'popFooter'] as $method) {
-                $FOOTER_LOADED = false;
                 ob_start();
                 Html::$method();
                 $outputs[$method] = ob_get_clean();

@@ -214,6 +214,7 @@ if (isset($_POST["add"])) {
     if (isset($_GET['showglobalkanban']) && $_GET['showglobalkanban']) {
         Html::header(sprintf(__('%s Kanban'), Change::getTypeName(1)), '', "helpdesk", "change");
         $change::showKanban(0);
+        Html::footer();
     } else {
         $menus = ["helpdesk", "change"];
         Change::displayFullPageForItem((int) ($_REQUEST['id'] ?? 0), $menus, $_REQUEST);
@@ -234,6 +235,4 @@ if (isset($_POST["add"])) {
             );
         }
     }
-
-    Html::footer();
 }

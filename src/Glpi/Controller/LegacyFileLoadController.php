@@ -72,15 +72,6 @@ final class LegacyFileLoadController implements PublicService
                 ob_end_clean();
             }
 
-            // Reset global variables to ensure the header/footer is properly rendered in the error page.
-            /**
-             * @var bool $HEADER_LOADED
-             * @var bool $FOOTER_LOADED
-             */
-            global $HEADER_LOADED, $FOOTER_LOADED;
-            $HEADER_LOADED = false;
-            $FOOTER_LOADER = false;
-
             throw $throwable;
         }
         try {

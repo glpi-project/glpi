@@ -1151,21 +1151,13 @@ TWIG,
         $option = "",
         bool $add_id = true
     ) {
-        /**
-         * @var bool $HEADER_LOADED
-         */
-        global $HEADER_LOADED, $DB;
+        global $DB;
 
         // If in modal : display popHeader
         if (isset($_REQUEST['_in_modal']) && $_REQUEST['_in_modal']) {
             self::popHeader($title, '', false, $sector, $item, $option);
             return;
         }
-        // Print a nice HTML-head for every page
-        if ($HEADER_LOADED) {
-            return;
-        }
-        $HEADER_LOADED = true;
         // Force lower case for sector and item
         $sector = strtolower($sector);
         $item   = strtolower($item);
@@ -1216,22 +1208,15 @@ TWIG,
     public static function footer()
     {
         /**
-         * @var bool $FOOTER_LOADED
          * @var Kernel $kernel
          */
-        global $CFG_GLPI, $FOOTER_LOADED, $kernel;
+        global $CFG_GLPI, $kernel;
 
         // If in modal : display popFooter
         if (isset($_REQUEST['_in_modal']) && $_REQUEST['_in_modal']) {
             self::popFooter();
             return;
         }
-
-        // Print foot for every page
-        if ($FOOTER_LOADED) {
-            return;
-        }
-        $FOOTER_LOADED = true;
 
         if (isset($CFG_GLPI['notifications_ajax']) && $CFG_GLPI['notifications_ajax'] && Session::getLoginUserID() !== false && !Session::isImpersonateActive()) {
             $options = [
@@ -1302,15 +1287,6 @@ TWIG,
      */
     public static function simpleHeader($title, $links = [])
     {
-        /** @var bool $HEADER_LOADED */
-        global $HEADER_LOADED;
-
-        // Print a nice HTML-head for help page
-        if ($HEADER_LOADED) {
-            return;
-        }
-        $HEADER_LOADED = true;
-
         self::includeHeader($title);
 
         // force layout to horizontal if not connected
@@ -1356,17 +1332,6 @@ TWIG,
         string $option = "",
         bool $add_id = true
     ) {
-        /**
-         * @var bool $HEADER_LOADED
-         */
-        global $CFG_GLPI, $HEADER_LOADED;
-
-        // Print a nice HTML-head for help page
-        if ($HEADER_LOADED) {
-            return;
-        }
-        $HEADER_LOADED = true;
-
         self::includeHeader($title, $sector, $item, $option, $add_id);
 
         $menu = self::generateHelpMenu();
@@ -1474,15 +1439,6 @@ TWIG,
      */
     public static function nullHeader($title, $url = '')
     {
-        /** @var bool $HEADER_LOADED */
-        global $HEADER_LOADED;
-
-        if ($HEADER_LOADED) {
-            return;
-        }
-        $HEADER_LOADED = true;
-        // Print a nice HTML-head with no controls
-
         // Send UTF8 Headers
         header("Content-Type: text/html; charset=UTF-8");
 
@@ -1526,15 +1482,6 @@ TWIG,
         $item = "none",
         $option = ""
     ) {
-        /** @var bool $HEADER_LOADED */
-        global $HEADER_LOADED;
-
-        // Print a nice HTML-head for every page
-        if ($HEADER_LOADED) {
-            return;
-        }
-        $HEADER_LOADED = true;
-
         self::includeHeader($title, $sector, $item, $option); // Body
         echo "<body class='" . ($in_modal ? "in_modal" : "") . "'>";
         echo "<div id='page'>"; // Force legacy styles for now
@@ -1560,14 +1507,6 @@ TWIG,
         string $item = "none",
         string $option = ""
     ): void {
-        /** @var bool $HEADER_LOADED */
-        global $HEADER_LOADED;
-
-        if ($HEADER_LOADED) {
-            return;
-        }
-        $HEADER_LOADED = true;
-
         self::includeHeader($title, $sector, $item, $option, true, true);
         echo "<body class='iframed'>";
         echo "<div id='page'>";
@@ -1581,14 +1520,6 @@ TWIG,
      */
     public static function popFooter()
     {
-        /** @var bool $FOOTER_LOADED */
-        global $FOOTER_LOADED;
-
-        if ($FOOTER_LOADED) {
-            return;
-        }
-        $FOOTER_LOADED = true;
-
         // Print foot
         self::loadJavascript();
         self::displayMessageAfterRedirect();
