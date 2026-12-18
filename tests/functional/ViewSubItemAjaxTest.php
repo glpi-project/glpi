@@ -37,9 +37,12 @@ namespace tests\units;
 use Entity;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Tests\DbTestCase;
+use Reminder;
+use ReminderTranslation;
 use Rule;
 use RuleCriteria;
 use RuleTicket;
+use Session;
 use Throwable;
 use Ticket;
 use TicketValidation;
@@ -178,5 +181,35 @@ class ViewSubItemAjaxTest extends DbTestCase
         ]);
         $this->assertStringNotContainsString('Access denied', $output);
         $this->assertStringContainsString('pattern_' . __FUNCTION__, $output);
+    }
+
+    public function testReminderOwnerWithPersonalRightCanReadOwnTranslation(): void
+    {
+        $this->login();
+
+        $reminder = $this->createItem(Reminder::class, [
+            'name'     => __FUNCTION__,
+            'text'     => __FUNCTION__,
+            'users_id' => Session::getLoginUserID(),
+        ]);
+        $translation = $this->createItem(ReminderTranslation::class, [
+            'reminders_id' => $reminder->getID(),
+            'language'     => 'fr_FR',
+            'name'         => 'translated_' . __FUNCTION__,
+            'text'         => 'translated_' . __FUNCTION__,
+            'users_id'     => Session::getLoginUserID(),
+        ]);
+
+        // Personal reminders only, without the READ right
+        $_SESSION['glpiactiveprofile']['reminder_public'] = CREATE | UPDATE | Reminder::PERSONAL;
+
+        $output = $this->callViewSubItemAjax([
+            'type'         => ReminderTranslation::class,
+            'parenttype'   => Reminder::class,
+            'reminders_id' => $reminder->getID(),
+            'id'           => $translation->getID(),
+        ]);
+        $this->assertStringNotContainsString('Access denied', $output);
+        $this->assertStringContainsString('translated_' . __FUNCTION__, $output);
     }
 }
