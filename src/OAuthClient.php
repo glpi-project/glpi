@@ -200,11 +200,19 @@ final class OAuthClient extends CommonDBTM
         $this->fields['redirect_uri'] = json_decode($this->fields['redirect_uri'], true);
     }
 
+    public function pre_updateInDB(): void
+    {
+        // On re-enable, drop credentials left by a failed cleanup or issued while disabling
+        // before the client is active again: if this fails, the client stays disabled.
+        if (in_array('is_active', $this->updates, true) && $this->fields['is_active']) {
+            $this->revokeTokens();
+        }
+    }
+
     public function post_updateItem($history = true): void
     {
-        // Any activation change revokes the tokens and codes held: on disable to cut access,
-        // on re-enable to drop any left by a failed cleanup or issued while disabling.
-        if (in_array('is_active', $this->updates, true)) {
+        // On disable, cut access once the client can no longer get new credentials.
+        if (in_array('is_active', $this->updates, true) && !$this->fields['is_active']) {
             $this->revokeTokens();
         }
     }
