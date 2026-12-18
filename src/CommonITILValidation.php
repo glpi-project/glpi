@@ -1356,7 +1356,7 @@ HTML;
     public function showForm($ID, array $options = [])
     {
         if ($ID > 0) {
-            $this->canEdit($ID);
+            $this->check($ID, READ);
         } else {
             $options[static::$items_id] = $options['parent']->fields["id"];
             $this->check(-1, CREATE, $options);
