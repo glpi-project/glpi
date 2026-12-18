@@ -397,6 +397,11 @@ class SavedSearch_Alert extends CommonDBChild
                             throw new RuntimeException("Unknown operator '{$row['operator']}'");
                     }
 
+                    // No count when the search has not been executed (e.g. itemtype not visible by its owner).
+                    if ($count === null) {
+                        $notify = false;
+                    }
+
                     //TRANS : %1$s is the name of the saved search,
                     //        %2$s is the comparison translated text
                     //        %3$s is the value compared to
