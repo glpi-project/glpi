@@ -54,6 +54,7 @@ use Throwable;
 
 use function Safe\chmod;
 use function Safe\file_put_contents;
+use function Safe\inet_pton;
 use function Safe\openssl_pkey_export_to_file;
 use function Safe\openssl_pkey_get_details;
 use function Safe\openssl_pkey_new;
@@ -183,6 +184,50 @@ final class Server
             'user_id' => $new_request->getAttribute('oauth_user_id'),
             'scopes' => $new_request->getAttribute('oauth_scopes'),
         ];
+    }
+
+    /**
+     * Check that the given IP matches an OAuth client's allowed IPs.
+     * @param string|null $allowed_ips Comma separated list of IPs or CIDR ranges; empty means no restriction
+     * @param string $ip The IP to check
+     * @return bool
+     */
+    public static function isIPAllowed(?string $allowed_ips, string $ip): bool
+    {
+        if (empty($allowed_ips)) {
+            return true;
+        }
+
+        $allowed_ip_array = array_map('trim', explode(',', $allowed_ips));
+        foreach ($allowed_ip_array as $allowed_ip) {
+            if (str_contains($allowed_ip, '/')) {
+                if (self::isCidrMatch($ip, $allowed_ip)) {
+                    return true;
+                }
+            } elseif ($ip === $allowed_ip) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Check that the given IP is in the given CIDR range
+     * @param string $ip The IP to check
+     * @param string $range The CIDR notation range
+     * @return bool
+     */
+    private static function isCidrMatch(string $ip, string $range): bool
+    {
+        $ipv6 = str_contains($ip, ':');
+        $max_mask = $ipv6 ? 128 : 32;
+        [$subnet, $mask] = explode('/', $range);
+        $subnet = inet_pton($subnet);
+        $ip = inet_pton($ip);
+        $mask = $mask === '' ? $max_mask : (int) $mask;
+        $subnet = substr($subnet, 0, $mask / 8);
+        $ip = substr($ip, 0, $mask / 8);
+        return $subnet === $ip;
     }
 
     /**
