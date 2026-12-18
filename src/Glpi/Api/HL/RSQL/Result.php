@@ -46,7 +46,8 @@ class Result
     public function __construct(
         private QueryExpression $where_criteria,
         private QueryExpression $having_criteria,
-        private array $invalid_filters = []
+        private array $invalid_filters = [],
+        public readonly bool $filters_joined_property = false,
     ) {}
 
     public function getSQLWhereCriteria(): QueryExpression
