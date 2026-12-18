@@ -1,0 +1,18 @@
+Return-Path: tech@glpi-project.org
+Received: from mail.glpi-project.org (localhost [127.0.0.1])
+	by mail.glpi-project.org (Postfix) with ESMTP id B74527E805E8
+	for <unittests@glpi-project.org>; Wed,  3 Apr 2019 11:48:35 +0200 (CEST)
+Subject: Re: New database issue
+From: Tech Ni Cian <tech@glpi-project.org>
+To: GLPI debug <unittests@glpi-project.org>
+Cc: Normal User <normal@glpi-project.org>, Post Only <post-only@glpi-project.org>, Test User <_test_user@glpi.com>
+Message-ID: <0d5c7c1e-5b0e-4f4e-9c55-4a2a6c1f0e46@glpi-project.org>
+Date: Wed, 3 Apr 2019 11:48:25 +0200
+MIME-Version: 1.0
+In-Reply-To: <GLPI_t3StN0t1f1c4tiOnUUID-Ticket-101.1554270788.1601670865@mycomputer>
+Content-Type: text/plain; charset=utf-8
+Content-Language: fr-FR
+Content-Transfer-Encoding: quoted-printable
+
+This is a reply that references Ticket 101 with users in Cc header.
+Cc users that are not yet actors of the ticket should be added as observers.
