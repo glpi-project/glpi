@@ -34,6 +34,7 @@
 
 namespace tests\units\Glpi\Inventory\Asset;
 
+use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Inventory\Asset\SoundCard;
 use Glpi\Inventory\Converter;
 use Glpi\Tests\AbstractInventoryAsset;
@@ -266,5 +267,86 @@ class SoundCardTest extends AbstractInventoryAsset
         //sound card not present in the inventory is still not dynamic
         $sounds = $item_sound->find(['itemtype' => 'Computer', 'items_id' => $computers_id, 'is_dynamic' => 0]);
         $this->assertCount(1, $sounds);
+    }
+
+    public static function usbProductProvider(): array
+    {
+        return [
+            'vendor and product' => ['<PRODUCTID>0A8F</PRODUCTID>', 'Resolved USB audio product'],
+            'vendor only' => ['', 'H390 headset with microphone'],
+        ];
+    }
+
+    #[DataProvider('usbProductProvider')]
+    public function testInventoryAddUsb(string $product_xml, string $expected_designation): void
+    {
+        $device_sound = new \DeviceSoundCard();
+        $usb_vendor = new \USBVendor();
+        $this->assertGreaterThan(0, $usb_vendor->add(['vendorid' => '046d', 'name' => 'Resolved USB audio manufacturer']));
+        $this->assertGreaterThan(0, $usb_vendor->add([
+            'vendorid' => '046d',
+            'deviceid' => '0a8f',
+            'name' => 'Resolved USB audio product',
+        ]));
+
+        $xml_source = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
+<REQUEST>
+  <CONTENT>
+    <USBDEVICES>
+      <CAPTION>H390 headset with microphone</CAPTION>
+      <MANUFACTURER>Logitech, Inc.</MANUFACTURER>
+      <NAME>H390 headset with microphone</NAME>
+      {$product_xml}
+      <VENDORID>046D</VENDORID>
+    </USBDEVICES>
+    <SOUNDS>
+      <CAPTION>Dispositivo de áudio USB</CAPTION>
+      <DESCRIPTION>Dispositivo de áudio USB</DESCRIPTION>
+      <NAME>H390 headset with microphone</NAME>
+    </SOUNDS>
+    <CONTROLLERS>
+      <NAME>H390 headset with microphone</NAME>
+      <TYPE>Audio device</TYPE>
+    </CONTROLLERS>
+    <CONTROLLERS>
+      <NAME>Unrelated controller</NAME>
+      <TYPE>USB controller</TYPE>
+    </CONTROLLERS>
+    <HARDWARE>
+      <NAME>pc002</NAME>
+    </HARDWARE>
+    <BIOS>
+      <SSN>ggheb7ne7</SSN>
+    </BIOS>
+    <VERSIONCLIENT>FusionInventory-Agent_v2.3.19</VERSIONCLIENT>
+  </CONTENT>
+  <DEVICEID>test-pc002</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>";
+
+        $inventory = $this->doInventory($xml_source, true);
+
+        $sounds = $device_sound->find();
+        $this->assertCount(1, $sounds);
+
+        $sound = current($sounds);
+        $this->assertSame($expected_designation, $sound['designation']);
+        $manufacturer = new \Manufacturer();
+        $this->assertTrue($manufacturer->getFromDB($sound['manufacturers_id']));
+        $this->assertSame('Resolved USB audio manufacturer', $manufacturer->fields['name']);
+        $model = new \DeviceSoundCardModel();
+        $this->assertTrue($model->getFromDB($sound['devicesoundcardmodels_id']));
+        $this->assertSame($expected_designation, $model->fields['name']);
+        $computers_id = $inventory->getItem()->getID();
+        $this->assertCount(0, (new Asset_PeripheralAsset())->find([
+            'itemtype_asset' => \Computer::class,
+            'items_id_asset' => $computers_id,
+            'itemtype_peripheral' => \Peripheral::class,
+        ]));
+        $controllers = (new \Item_DeviceControl())->find(['itemtype' => \Computer::class, 'items_id' => $computers_id]);
+        $this->assertCount(1, $controllers);
+        $controller = new \DeviceControl();
+        $this->assertTrue($controller->getFromDB(current($controllers)['devicecontrols_id']));
+        $this->assertSame('Unrelated controller', $controller->fields['designation']);
     }
 }

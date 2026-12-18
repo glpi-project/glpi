@@ -40,7 +40,8 @@ use Item_DeviceSoundCard;
 
 class SoundCard extends Device
 {
-    protected array $ignored = ['controllers' => null];
+    protected array $extra_data = ['usbdevices' => null];
+    protected array $ignored = ['controllers' => null, 'usbdevices' => null];
 
     public function prepare(): array
     {
@@ -49,6 +50,8 @@ class SoundCard extends Device
             'manufacturer'  => 'manufacturers_id',
             'description'   => 'comment',
         ];
+
+        /** @var \stdClass $val */
         foreach ($this->data as &$val) {
             foreach ($mapping as $origin => $dest) {
                 if (property_exists($val, $origin)) {
@@ -56,7 +59,30 @@ class SoundCard extends Device
                 }
             }
             $val->is_dynamic = 1;
+
+            if (!isset($val->name) || $val->name === '') {
+                continue;
+            }
             $this->ignored['controllers'][$val->name] = $val->name;
+
+            if (isset($this->extra_data['usbdevices'])) {
+                $found_usb = false;
+                $usbdevices = is_array($this->extra_data['usbdevices']) ? $this->extra_data['usbdevices'] : [$this->extra_data['usbdevices']];
+                foreach ($usbdevices as $usbdevice) {
+                    /** @var \stdClass $usbdevice */
+                    if (($usbdevice->name ?? null) === $val->name) {
+                        $found_usb = $usbdevice;
+                        break;
+                    }
+                }
+
+                if ($found_usb) {
+                    if ($this->applyUsbInfoFromDevice($val, $found_usb) && isset($val->designation)) {
+                        $val->devicesoundcardmodels_id = $val->designation;
+                    }
+                    $this->ignored['usbdevices'][$found_usb->name] = $found_usb->name;
+                }
+            }
         }
         return $this->data;
     }

@@ -46,7 +46,10 @@ use USBVendor;
 
 class Peripheral extends InventoryAsset
 {
-    protected array $extra_data = ['inputs' => null];
+    protected array $extra_data = ['inputs' => null, 'ignored' => null];
+
+    /** @var array<int, string> */
+    private array $reported_usb_names = [];
 
     public function prepare(): array
     {
@@ -56,9 +59,19 @@ class Peripheral extends InventoryAsset
 
         $existing = [];
         $usbvendor = new USBVendor();
+        $this->reported_usb_names = [];
 
         foreach ($this->data as $k => &$val) {
+            /** @var \stdClass $val */
+            if (property_exists($val, 'name') && is_array($this->extra_data['ignored']) && isset($this->extra_data['ignored'][$val->name])) {
+                unset($this->data[$k]);
+                continue;
+            }
+
             if (property_exists($val, 'name')) {
+                $this->reported_usb_names[$k] = $val->name;
+                // Other components match against the original USB inventory data.
+                $val = clone $val;
                 foreach ($mapping as $origin => $dest) {
                     if (property_exists($val, $origin)) {
                         $val->$dest = $val->$origin;
@@ -149,6 +162,11 @@ class Peripheral extends InventoryAsset
         $value = $this->data;
 
         foreach ($value as $key => $val) {
+            $reported_name = $this->reported_usb_names[$key] ?? $val->name ?? null;
+            if ($reported_name !== null && is_array($this->extra_data['ignored']) && isset($this->extra_data['ignored'][$reported_name])) {
+                continue;
+            }
+
             $input = [
                 'itemtype'     => GPeripheral::class,
                 'name'         => $val->name ?? '',

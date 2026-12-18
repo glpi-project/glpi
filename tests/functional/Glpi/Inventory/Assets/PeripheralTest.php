@@ -38,6 +38,7 @@ use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Inventory\Conf;
 use Glpi\Inventory\Converter;
 use Glpi\Tests\AbstractInventoryAsset;
+use Item_DeviceNetworkCard;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class PeripheralTest extends AbstractInventoryAsset
@@ -1321,5 +1322,85 @@ class PeripheralTest extends AbstractInventoryAsset
             'is_dynamic' => 1,
         ]);
         $this->assertCount(1, $peripherals);
+    }
+
+    public static function ignoredUsbDeviceNameProvider(): iterable
+    {
+        yield 'text name' => ['Realtek Bluetooth Adapter'];
+        yield 'numeric name' => ['1234'];
+    }
+
+    #[DataProvider('ignoredUsbDeviceNameProvider')]
+    public function testInventoryIgnoredUsbDevice(string $usb_name): void
+    {
+        $usb_vendor = new \USBVendor();
+        $this->assertGreaterThan(0, $usb_vendor->add([
+            'vendorid' => '0bda',
+            'deviceid' => 'c829',
+            'name' => 'Resolved USB Bluetooth product',
+        ]));
+
+        $xml_source = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>
+<REQUEST>
+  <CONTENT>
+    <USBDEVICES>
+      <CAPTION>{$usb_name}</CAPTION>
+      <MANUFACTURER>Realtek Semiconductor Corp.</MANUFACTURER>
+      <NAME>{$usb_name}</NAME>
+      <PRODUCTID>C829</PRODUCTID>
+      <SERIAL>00E04C000001</SERIAL>
+      <VENDORID>0BDA</VENDORID>
+    </USBDEVICES>
+    <USBDEVICES>
+      <NAME>0</NAME>
+      <PRODUCTID>C077</PRODUCTID>
+      <SERIAL>LOGITECH-001</SERIAL>
+      <VENDORID>046D</VENDORID>
+    </USBDEVICES>
+    <NETWORKS>
+      <DESCRIPTION>Bluetooth Device (Personal Area Network)</DESCRIPTION>
+      <MACADDR>3C:0A:F3:8B:09:B8</MACADDR>
+      <MANUFACTURER>Realtek Semiconductor Corp.</MANUFACTURER>
+      <MODEL>{$usb_name}</MODEL>
+      <PNPDEVICEID>BTH\\MS_BTHPAN\\6&amp;1aac2cac&amp;0&amp;2</PNPDEVICEID>
+      <SPEED>3</SPEED>
+      <STATUS>Down</STATUS>
+      <TYPE>bluetooth</TYPE>
+      <VIRTUALDEV>0</VIRTUALDEV>
+    </NETWORKS>
+    <HARDWARE>
+      <NAME>pc_usb_bt_peripheral</NAME>
+    </HARDWARE>
+    <VERSIONCLIENT>FusionInventory-Agent_v2.3.19</VERSIONCLIENT>
+  </CONTENT>
+  <DEVICEID>test-usb-bt-peripheral</DEVICEID>
+  <QUERY>INVENTORY</QUERY>
+</REQUEST>";
+
+        $this->doInventory($xml_source, true);
+
+        $computer = new \Computer();
+        $this->assertTrue($computer->getFromDBByCrit(['name' => 'pc_usb_bt_peripheral']));
+        $computers_id = $computer->fields['id'];
+
+        // The component must have been imported using the USB data for NetworkCard
+        $item_net = new Item_DeviceNetworkCard();
+        $cards = $item_net->find(['itemtype' => 'Computer', 'items_id' => $computers_id]);
+        $this->assertCount(1, $cards);
+        $device_network_card = new \DeviceNetworkCard();
+        $this->assertTrue($device_network_card->getFromDB(current($cards)['devicenetworkcards_id']));
+        $this->assertSame('Resolved USB Bluetooth product', $device_network_card->fields['designation']);
+
+        // Only the unrelated USB device is imported as a peripheral.
+        $item_peripheral = new Asset_PeripheralAsset();
+        $peripherals = $item_peripheral->find([
+            'itemtype_asset'    => 'Computer',
+            'items_id_asset'    => $computers_id,
+            'itemtype_peripheral' => 'Peripheral',
+        ]);
+        $this->assertCount(1, $peripherals);
+        $peripheral = new \Peripheral();
+        $this->assertTrue($peripheral->getFromDB(current($peripherals)['items_id_peripheral']));
+        $this->assertSame('LOGITECH-001', $peripheral->fields['serial']);
     }
 }
