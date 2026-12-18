@@ -995,6 +995,31 @@ HTML,
         $this->assertCount(1, $email->getAttachments());
     }
 
+    public function testInlineImageWithUnreadableSizeIsSent(): void
+    {
+        $this->login();
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        $document = $this->createImageDocument();
+
+        // JPEG truncated after its APP0 segment: detected as an image, but getimagesize() fails
+        file_put_contents(
+            GLPI_DOC_DIR . '/' . $document->fields['filepath'],
+            base64_decode('/9j/4AAQSkZJRgABAQAAAQABAAA=')
+        );
+
+        // A single dimension triggers the computation of the other one from the image size
+        $email = $this->sendHtmlNotification(
+            $computer,
+            '<p><img src="/front/document.send.php?docid=' . $document->getID() . '" width="10" /></p>'
+        );
+
+        $this->assertInstanceOf(Email::class, $email);
+    }
+
     /**
      * Simulates upload of a random PNG image and return its filename.
      */

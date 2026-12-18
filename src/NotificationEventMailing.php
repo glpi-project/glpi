@@ -34,6 +34,7 @@
  */
 
 use Glpi\Toolbox\Filesystem;
+use Safe\Exceptions\ImageException;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
@@ -364,7 +365,11 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 if ($custom_width === null || $custom_height === null) {
                                     // When either width or height is null, but the other is defined,
                                     // compute the missing dimension using a cross-multiplication.
-                                    $img_infos = getimagesize($image_path);
+                                    try {
+                                        $img_infos = getimagesize($image_path);
+                                    } catch (ImageException) {
+                                        $img_infos = null;
+                                    }
 
                                     if (!$img_infos) {
                                         // Failure to read image size, skip to avoid a divide by zero exception
