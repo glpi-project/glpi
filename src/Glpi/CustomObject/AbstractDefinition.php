@@ -220,15 +220,17 @@ abstract class AbstractDefinition extends CommonDBTM
                 table: static::getCustomObjectBaseClass()::getTable(),
                 condition: $count_conditions
             );
-            $options['addbuttons'] = [
-                'purge' => [
-                    'title' => _x('button', 'Delete permanently'),
-                    'add_class' => 'btn-outline-danger',
-                    'icon' => 'ti ti-trash',
-                    'text' => _x('button', 'Delete permanently'),
-                    'type' => 'submit',
-                ],
-            ];
+            if ($this->can($ID, PURGE)) {
+                $options['addbuttons'] = [
+                    'purge' => [
+                        'title' => _x('button', 'Delete permanently'),
+                        'add_class' => 'btn-outline-danger',
+                        'icon' => 'ti ti-trash',
+                        'text' => _x('button', 'Delete permanently'),
+                        'type' => 'submit',
+                    ],
+                ];
+            }
         }
 
         $definition_manager = static::getDefinitionManagerClass()::getInstance();
