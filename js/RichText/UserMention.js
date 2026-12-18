@@ -55,6 +55,8 @@ window.GLPI.RichText.UserMention = class {
         this.activeEntity = activeEntity;
         this.idorToken = idorToken;
         this.mentionsOptions = mentionsOptions;
+        this.fetchTimeout = null;
+        this.fetchRequest = null;
     }
 
     /**
@@ -77,6 +79,7 @@ window.GLPI.RichText.UserMention = class {
                 }
             }
         );
+        this.editor.on('AutocompleterEnd', () => this.cancelPendingFetch());
     }
 
     /**
@@ -89,39 +92,73 @@ window.GLPI.RichText.UserMention = class {
     * @returns {Promise}
     */
     fetchItems(pattern) {
+        // Superseded lookups are left pending so TinyMCE never displays stale results
+        this.cancelPendingFetch();
+
         return new Promise(
             (resolve) => {
-                $.post(
-                    `${CFG_GLPI.root_doc}/ajax/getDropdownUsers.php`,
-                    {
-                        entity_restrict: this.activeEntity,
-                        right: 'all',
-                        display_emptychoice: 0,
-                        searchText: pattern,
-                        _idor_token: this.idorToken,
-                    }
-                ).then(
-                    (data) => {
-                        let results = data.results;
+                this.fetchTimeout = setTimeout(() => this.sendFetchRequest(pattern, resolve), 500);
+            }
+        );
+    }
 
-                        if (!this.mentionsOptions.full) {
-                            const allowedIds = this.mentionsOptions.users;
-                            results = results.filter(user => allowedIds.includes(user.id));
-                        }
+    /**
+    * Cancel the delayed or running search request, if any.
+    *
+    * @private
+    *
+    * @returns {void}
+    */
+    cancelPendingFetch() {
+        clearTimeout(this.fetchTimeout);
+        if (this.fetchRequest !== null) {
+            this.fetchRequest.abort();
+            this.fetchRequest = null;
+        }
+    }
 
-                        const items = results.map(
-                            (user) => {
-                                return {
-                                    type: 'autocompleteitem',
-                                    value: JSON.stringify({id: user.id, name: user.text}),
-                                    text: user.text,
-                                    // TODO user picture icon: ''
-                                };
-                            }
-                        );
-                        resolve(items);
+    /**
+    * Send the autocompleter search request.
+    *
+    * @private
+    *
+    * @param {string} pattern
+    * @param {Function} resolve
+    *
+    * @returns {void}
+    */
+    sendFetchRequest(pattern, resolve) {
+        this.fetchRequest = $.post(
+            `${CFG_GLPI.root_doc}/ajax/getDropdownUsers.php`,
+            {
+                entity_restrict: this.activeEntity,
+                right: 'all',
+                display_emptychoice: 0,
+                searchText: pattern,
+                _idor_token: this.idorToken,
+            }
+        );
+        this.fetchRequest.then(
+            (data) => {
+                this.fetchRequest = null;
+                let results = data.results;
+
+                if (!this.mentionsOptions.full) {
+                    const allowedIds = this.mentionsOptions.users;
+                    results = results.filter(user => allowedIds.includes(user.id));
+                }
+
+                const items = results.map(
+                    (user) => {
+                        return {
+                            type: 'autocompleteitem',
+                            value: JSON.stringify({id: user.id, name: user.text}),
+                            text: user.text,
+                            // TODO user picture icon: ''
+                        };
                     }
                 );
+                resolve(items);
             }
         );
     }
