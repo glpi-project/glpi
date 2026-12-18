@@ -1417,11 +1417,21 @@ EOT,
         if (!Plugin::canUpdate()) {
             return AbstractController::getAccessDeniedErrorResponse();
         }
+        $plugin_id = (int) $request->getAttribute('id');
         try {
-            $plugin->install($request->getAttribute('id'));
+            $plugin->install($plugin_id);
         } catch (Throwable) {
             return AbstractController::getCRUDErrorResponse('install');
         }
+
+        // `Plugin::install()` does not report failures, the resulting plugin state has to be checked.
+        if (
+            !$plugin->getFromDB($plugin_id)
+            || !in_array((int) $plugin->fields['state'], [Plugin::NOTACTIVATED, Plugin::TOBECONFIGURED], true)
+        ) {
+            return AbstractController::getCRUDErrorResponse('install');
+        }
+
         return new JSONResponse(null, 204);
     }
 
