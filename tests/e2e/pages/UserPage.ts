@@ -36,11 +36,15 @@ import { GlpiPage } from "./GlpiPage";
 export class UserPage extends GlpiPage
 {
     public readonly save_button: Locator;
+    public readonly api_token_field: Locator;
+    public readonly phone_field: Locator;
 
     public constructor(page: Page)
     {
         super(page);
         this.save_button = page.getByRole('button', { name: "Save" });
+        this.api_token_field = page.getByLabel('API token', { exact: true });
+        this.phone_field = page.getByLabel('Phone', { exact: true });
     }
 
     public async gotoPreferences(tab?: string): Promise<void>

@@ -38,7 +38,13 @@ use Glpi\Security\TOTPManager;
 use function Safe\json_encode;
 
 if (isset($_POST['regenerate_backup_codes'])) {
-    Preference::checkReAuthenticationOrRedirect();
+    if (Preference::isUserReauthenticationNeeded()) {
+        // Lets the caller tell a missing reauthentication from any other denial
+        http_response_code(403);
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode(['reauth_required' => true]);
+        return;
+    }
     $totp = new TOTPManager();
     $codes = $totp->regenerateBackupCodes(Session::getLoginUserID());
     echo json_encode($codes);

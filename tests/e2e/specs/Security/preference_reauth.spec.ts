@@ -42,14 +42,15 @@ test.describe('Settings page reauth (sudo mode)', () => {
     });
 
     test('settings page display requires reauthentication', async ({ page }) => {
-        await new UserPage(page).gotoPreferences();
+        const user_page = new UserPage(page);
+        await user_page.gotoPreferences();
 
         const prompt = new ReAuthPromptPage(page);
         await expect(prompt.heading).toBeVisible();
         await prompt.doVerify(getWorkerLogin());
 
         await expect(page).toHaveURL(/preference\.php/);
-        await expect(page.getByLabel('API token', { exact: true })).toBeAttached();
+        await expect(user_page.api_token_field).toBeAttached();
     });
 
     test('settings update requires reauthentication', async ({ page, reauth }) => {
@@ -59,7 +60,7 @@ test.describe('Settings page reauth (sudo mode)', () => {
         await user_page.gotoPreferences();
         // Reauthentication expires while the form is open
         await reauth.revoke();
-        await page.getByLabel('Phone', { exact: true }).fill(phone);
+        await user_page.phone_field.fill(phone);
         await user_page.save_button.click();
 
         const prompt = new ReAuthPromptPage(page);
@@ -68,7 +69,7 @@ test.describe('Settings page reauth (sudo mode)', () => {
 
         // The POST is replayed once reauthenticated, then redirects back to the settings page
         await expect(page).toHaveURL(/preference\.php/);
-        await expect(page.getByLabel('Phone', { exact: true })).toHaveValue(phone);
+        await expect(user_page.phone_field).toHaveValue(phone);
     });
 
     test('settings update is denied without reauthentication', async ({ request }) => {
@@ -93,13 +94,28 @@ test.describe('Settings page reauth (sudo mode)', () => {
         expect(response.headers()['location']).toContain('/ReAuth/Prompt');
     });
 
+    test('settings tab content is denied without reauthentication', async ({ request, reauth }) => {
+        const load_tab = () => request.get('/ajax/common.tabs.php', {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            params: { _itemtype: 'Preference', _glpi_tab: 'User$1' },
+        });
+
+        expect((await load_tab()).status()).toBe(403);
+
+        await reauth.grant();
+        expect((await load_tab()).status()).toBe(200);
+    });
+
     test('backup codes regeneration is denied without reauthentication', async ({ request, reauth }) => {
         const regenerate = () => request.post('/ajax/2fa.php', {
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
             form: { regenerate_backup_codes: 1 },
         });
 
-        expect((await regenerate()).status()).toBe(403);
+        const denied = await regenerate();
+        expect(denied.status()).toBe(403);
+        // Lets the settings page tell a missing reauthentication from any other denial
+        expect(await denied.json()).toEqual({ reauth_required: true });
 
         await reauth.grant();
         expect((await regenerate()).status()).toBe(200);

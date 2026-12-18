@@ -198,7 +198,7 @@
                         showCodes(JSON.parse(data));
                     },
                     error: function (xhr) {
-                        if (xhr.status === 403) {
+                        if (xhr.responseJSON?.reauth_required === true) {
                             // Reauthentication required: the settings page shows the prompt, then the user can retry
                             window.location.href = CFG_GLPI.root_doc + '/front/preference.php';
                             return;
