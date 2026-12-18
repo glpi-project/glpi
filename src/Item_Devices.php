@@ -1322,7 +1322,7 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                         if (
                             !$link->can($id, UPDATE)
                             || !empty($link->fields['items_id'])
-                            || !Session::haveAccessToEntity($link->getEntityID())
+                            || !$link->checkEntity()
                         ) {
                             continue;
                         }
@@ -1434,7 +1434,10 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                     $link->addDevices($number, $itemtype, $items_id, (int) $link_to_add);
                 }
                 foreach ($commands['update'] as $link_to_update => $input) {
-                    if (!$link->can((int) $link_to_update, UPDATE)) {
+                    if (
+                        !$link->can((int) $link_to_update, UPDATE)
+                        || !$link->checkEntity()
+                    ) {
                         continue;
                     }
                     // Only links of the checked item can be updated, without being moved to another item
