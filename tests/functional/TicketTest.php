@@ -1723,6 +1723,50 @@ class TicketTest extends DbTestCase
         $this->checkFormOutput($ticket);
     }
 
+    public static function showFormFieldsWithoutUpdateRightProvider(): iterable
+    {
+        yield 'requester without UPDATE right' => ['normal', 'normal', true];
+        yield 'technician with UPDATE right' => ['tech', 'tech', false];
+    }
+
+    #[DataProvider('showFormFieldsWithoutUpdateRightProvider')]
+    public function testShowFormFieldsWithoutUpdateRight(string $login, string $password, bool $readonly): void
+    {
+        $this->login();
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                => __FUNCTION__,
+            'content'             => __FUNCTION__,
+            'entities_id'         => $this->getTestRootEntity(only_id: true),
+            'externalid'          => 'ext-' . $login,
+            '_users_id_requester' => getItemByTypeName(User::class, $login, true),
+        ]);
+
+        $this->login($login, $password);
+        $this->assertTrue($ticket->can($ticket->getID(), UPDATE));
+
+        ob_start();
+        $ticket->showForm($ticket->getID());
+        $crawler = new Crawler(ob_get_clean());
+
+        // fields dropped on save without UPDATE right
+        foreach (['input[name=externalid]', 'select[name=type]'] as $selector) {
+            $field = $crawler->filter('#itil-data ' . $selector);
+            $this->assertCount(1, $field, $selector);
+            $this->assertSame($readonly, $field->attr('disabled') !== null, $selector);
+        }
+
+        // initial fields still editable by the requester
+        $this->assertNull($crawler->filter('#itil-data select[name=urgency]')->attr('disabled'));
+        $this->assertCount(1, $crawler->filter('.edit-timeline-item'));
+        $this->assertCount(1, $crawler->filter('#single-action'));
+
+        ob_start();
+        Ticket::showEditDescriptionForm($ticket);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame($readonly, $crawler->filter('select[name=users_id_recipient]')->attr('disabled') !== null);
+        $this->assertNull($crawler->filter('input[name=name]')->attr('disabled'));
+    }
+
     public function testShowFormFromItemUsesItemEntity(): void
     {
         // Arrange: an asset in a sub-entity, while the current (default)
@@ -1926,7 +1970,7 @@ class TicketTest extends DbTestCase
             $location = true
         );
 
-        //drop UPDATE ticket right from tech profile (still with OWN)
+        //drop UPDATE ticket right from tech profile (still with OWN): only initial fields are saved
         $this->changeTechRights(['ticket' => 168965]);
         $this->checkFormOutput(
             $ticket,
@@ -1935,15 +1979,35 @@ class TicketTest extends DbTestCase
             $priority = false,
             $save = true,
             $assign = false,
-            $openDate = true,
-            $timeOwnResolve = true,
-            $type = true,
-            $status = true,
+            $openDate = false,
+            $timeOwnResolve = false,
+            $type = false,
+            $status = false,
             $urgency = true,
-            $impact = true,
+            $impact = false,
             $category = true,
-            $requestSource = true,
-            $location = true
+            $requestSource = false,
+            $location = false
+        );
+
+        //without UPDATE right, STEAL right still allows to save the status (see handleTemplateFields())
+        $this->changeTechRights(['ticket' => 168965 | Ticket::STEAL]);
+        $this->checkFormOutput(
+            $ticket,
+            name: false,
+            textarea: true,
+            priority: false,
+            save: true,
+            assign: false,
+            openDate: false,
+            timeOwnResolve: false,
+            type: false,
+            status: true,
+            urgency: true,
+            impact: false,
+            category: true,
+            requestSource: false,
+            location: false
         );
 
         //drop UPDATE ticket right from tech profile (without OWN)
@@ -1966,7 +2030,7 @@ class TicketTest extends DbTestCase
             $location = false
         );
 
-        // only assign and priority right for tech (without UPDATE and OWN rights)
+        // only assign and priority right for tech (without UPDATE and OWN rights): ASSIGN allows to save the status
         $this->changeTechRights(['ticket' => 94209]);
         $this->checkFormOutput(
             $ticket,
@@ -1978,7 +2042,7 @@ class TicketTest extends DbTestCase
             $openDate = false,
             $timeOwnResolve = false,
             $type = false,
-            $status = false,
+            $status = true,
             $urgency = false,
             $impact = false,
             $category = false,
@@ -2366,7 +2430,7 @@ class TicketTest extends DbTestCase
             $location = true
         );
 
-        // Assign right without UPDATE
+        // Assign right without UPDATE: status is still saved (see handleTemplateFields())
         $this->changeTechRights(['ticket' => Ticket::ASSIGN | Ticket::READALL]);
         $this->checkFormOutput(
             $ticket,
@@ -2378,7 +2442,7 @@ class TicketTest extends DbTestCase
             $openDate = false,
             $timeOwnResolve = false,
             $type = false,
-            $status = false,
+            $status = true,
             $urgency = false,
             $impact = false,
             $category = false,
@@ -3191,6 +3255,37 @@ class TicketTest extends DbTestCase
         $this->assertSame($urgency, $result['urgency']);
         $this->assertSame($impact, $result['impact']);
         $this->assertSame($priority, $result['priority']);
+    }
+
+    public function testNewTicketFormPriorityOnReload(): void
+    {
+        $category = $this->createItem(ITILCategory::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+
+        // Form reloaded on category change: the disabled priority field is not submitted
+        $reload_input = [
+            'urgency'           => 5,
+            'impact'            => 5,
+            'itilcategories_id' => $category->getID(),
+        ];
+
+        $this->login('tech', 'tech');
+        $this->assertFalse((bool) Session::haveRight(Ticket::$rightname, Ticket::CHANGEPRIORITY));
+
+        ob_start();
+        (new Ticket())->showForm(0, $reload_input);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame('5', $crawler->filter('select[name="priority"] option[selected]')->attr('value'));
+
+        // A user allowed to change the priority keeps the submitted value
+        $_SESSION['glpiactiveprofile']['ticket'] |= Ticket::CHANGEPRIORITY;
+
+        ob_start();
+        (new Ticket())->showForm(0, $reload_input + ['priority' => 2]);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame('2', $crawler->filter('select[name="priority"] option[selected]')->attr('value'));
     }
 
     public function testComputePriorityWithPermissions()

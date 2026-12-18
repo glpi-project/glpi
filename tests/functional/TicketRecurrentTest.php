@@ -90,6 +90,7 @@ class TicketRecurrentTest extends CommonITILRecurrentTest
         $this->assertSame(['2020-01-01 00:00:00', '2020-01-01 00:00:00'], $dates);
     }
 
+    #[AllowMockObjectsWithoutExpectations()]
     public function testNextCreationDateMovesForwardWhenPhpClockIsBehind(): void
     {
         global $DB;
