@@ -230,7 +230,7 @@ if (isset($_POST["add"])) {
 // show form when editing a ticket
 $id = (int) $_GET['id'];
 if ($id > 0) {
-    $available_options = ['_openfollowup'];
+    $available_options = ['_openfollowup', '_fup_to_kb', '_task_to_kb', '_sol_to_kb'];
     $options = [];
 
     foreach ($available_options as $key) {
@@ -244,20 +244,6 @@ if ($id > 0) {
         'helpdesk' => ["tickets", "ticket"],
     ];
     Ticket::displayFullPageForItem($_GET["id"], $menus, $options);
-
-    $url = KnowbaseItem::getFormURLWithParam($_GET) . '&_in_modal=1&item_itemtype=Ticket&item_items_id=' . $id;
-    if (str_contains($url, '_to_kb=')) {
-        echo Ajax::createIframeModalWindow(
-            'savetokb',
-            $url,
-            [
-                'title'         => __('Save and add to the knowledge base'),
-                'reloadonclose' => false,
-                'autoopen'      => true,
-                'display'       => false,
-            ]
-        );
-    }
 } else {
     if (Session::getCurrentInterface() != 'central') {
         Html::redirect($CFG_GLPI["root_doc"] . "/ServiceCatalog");

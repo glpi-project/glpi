@@ -219,26 +219,7 @@ if (isset($_POST["add"])) {
         $problem::showKanban(0);
         Html::footer();
     } else {
-        $options = $_REQUEST;
-        $id = (int) $_GET['id'];
-
         $menus = ["helpdesk", "problem"];
-        Problem::displayFullPageForItem($id, $menus, $options);
-
-        if ($id > 0) {
-            $url = KnowbaseItem::getFormURLWithParam($_GET) . '&_in_modal=1&item_itemtype=Problem&item_items_id=' . $id;
-            if (str_contains($url, '_to_kb=')) {
-                echo Ajax::createIframeModalWindow(
-                    'savetokb',
-                    $url,
-                    [
-                        'title'         => __('Save and add to the knowledge base'),
-                        'reloadonclose' => false,
-                        'autoopen'      => true,
-                        'display'       => false,
-                    ]
-                );
-            }
-        }
+        Problem::displayFullPageForItem((int) $_GET['id'], $menus, $_REQUEST);
     }
 }

@@ -219,20 +219,4 @@ if (isset($_POST["add"])) {
         $menus = ["helpdesk", "change"];
         Change::displayFullPageForItem((int) ($_REQUEST['id'] ?? 0), $menus, $_REQUEST);
     }
-
-    $id = (int) $_GET['id'];
-    if ($id > 0) {
-        $url = KnowbaseItem::getFormURLWithParam($_GET) . '&_in_modal=1&item_itemtype=Change&item_items_id=' . $id;
-        if (str_contains($url, '_to_kb=')) {
-            Ajax::createIframeModalWindow(
-                'savetokb',
-                $url,
-                [
-                    'title'         => __('Save and add to the knowledge base'),
-                    'reloadonclose' => false,
-                    'autoopen'      => true,
-                ]
-            );
-        }
-    }
 }

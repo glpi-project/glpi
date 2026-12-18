@@ -6741,6 +6741,8 @@ class CommonDBTM extends CommonGLPI
         $item->display($options);
         Profiler::getInstance()->stop(static::class . '::display');
 
+        $item->displayFullPageExtraContent($options);
+
         // Show footer
         if ($interface == 'central') {
             // No need to stop profiler here. The footer ends every section still running.
@@ -6749,6 +6751,15 @@ class CommonDBTM extends CommonGLPI
             Html::helpFooter();
         }
     }
+
+    /**
+     * Display additional content on the full page of the item, after the item itself and before the page footer.
+     *
+     * @param array<string,mixed> $options Display options, as passed to `displayFullPageForItem()`
+     *
+     * @return void
+     */
+    protected function displayFullPageExtraContent(array $options): void {}
 
     /**
      * Display a header for the "central" interface
