@@ -1018,6 +1018,100 @@ XML;
         );
     }
 
+    public function testCannotLinkAgentToNonVisibleItem(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $child_1 = getItemByTypeName('Entity', '_test_child_1', true);
+        $child_2 = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $own_computer = $this->createItem(Computer::class, ['name' => 'agent link own', 'entities_id' => $child_1]);
+        $other_computer = $this->createItem(Computer::class, ['name' => 'agent link other', 'entities_id' => $child_1]);
+        $foreign_computer = $this->createItem(Computer::class, ['name' => 'agent link foreign', 'entities_id' => $child_2]);
+
+        $agenttype = $DB->request(['FROM' => \AgentType::getTable(), 'WHERE' => ['name' => 'Core']])->current();
+        $agent = $this->createItem(\Agent::class, [
+            'name'          => 'agent link test',
+            'deviceid'      => 'agent link test',
+            'entities_id'   => $child_1,
+            'itemtype'      => Computer::class,
+            'items_id'      => $own_computer->getID(),
+            'agenttypes_id' => $agenttype['id'],
+        ]);
+
+        // Only the agent entity is visible
+        $this->setEntity('_test_child_1', false);
+        $this->assertTrue($agent->can($agent->getID(), UPDATE));
+        $this->assertFalse($foreign_computer->can($foreign_computer->getID(), READ));
+
+        // Relinking to an item of a non visible entity is refused
+        $this->assertFalse($agent->update([
+            'id'       => $agent->getID(),
+            'itemtype' => Computer::class,
+            'items_id' => $foreign_computer->getID(),
+        ]));
+        $this->hasSessionMessages(ERROR, ['You are not allowed to link this agent to the selected item.']);
+        $foreign_phone = $this->createItem(\Phone::class, ['name' => 'agent link foreign', 'entities_id' => $child_2]);
+        foreach (
+            [
+                ['items_id' => (string) $foreign_computer->getID()],
+                ['itemtype' => \Phone::class, 'items_id' => $foreign_phone->getID()],
+            ] as $input
+        ) {
+            $this->assertFalse($agent->update(['id' => $agent->getID()] + $input));
+            $this->hasSessionMessages(ERROR, ['You are not allowed to link this agent to the selected item.']);
+        }
+        $this->assertTrue($agent->getFromDB($agent->getID()));
+        $this->assertSame(Computer::class, $agent->fields['itemtype']);
+        $this->assertSame($own_computer->getID(), $agent->fields['items_id']);
+
+        // Form submission keeps sending the current link: update is allowed
+        $this->updateItem(\Agent::class, $agent->getID(), [
+            'itemtype' => Computer::class,
+            'items_id' => (string) $own_computer->getID(),
+            'name'     => 'agent link test updated',
+        ]);
+
+        // Relinking to a visible item is allowed
+        $this->updateItem(\Agent::class, $agent->getID(), [
+            'items_id' => $other_computer->getID(),
+        ]);
+
+        // Creating an agent linked to an item of a non visible entity is refused,
+        // even when the object was previously loaded with an agent linked to that item
+        $this->assertTrue($agent->getFromDB($agent->getID()));
+        $agent->fields['items_id'] = $foreign_computer->getID();
+        $this->assertFalse($agent->add([
+            'name'          => 'agent link test add',
+            'deviceid'      => 'agent link test add',
+            'entities_id'   => $child_1,
+            'itemtype'      => Computer::class,
+            'items_id'      => (string) $foreign_computer->getID(),
+            'agenttypes_id' => $agenttype['id'],
+        ]));
+        $this->hasSessionMessages(ERROR, ['You are not allowed to link this agent to the selected item.']);
+
+        // Creating an agent linked to a visible item or not linked is allowed
+        $this->createItem(\Agent::class, [
+            'name'          => 'agent link test add visible',
+            'deviceid'      => 'agent link test add visible',
+            'entities_id'   => $child_1,
+            'itemtype'      => Computer::class,
+            'items_id'      => $own_computer->getID(),
+            'agenttypes_id' => $agenttype['id'],
+        ]);
+        $this->createItem(\Agent::class, [
+            'name'          => 'agent link test add unlinked',
+            'deviceid'      => 'agent link test add unlinked',
+            'entities_id'   => $child_1,
+            'itemtype'      => Computer::class,
+            'items_id'      => 0,
+            'agenttypes_id' => $agenttype['id'],
+        ]);
+    }
+
     private function createAgentWithAddress(string $name, string $ip, int $port): \Agent
     {
         global $DB;
