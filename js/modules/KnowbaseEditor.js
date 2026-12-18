@@ -97,10 +97,10 @@ class KnowbaseEditor {
     #colorMenu = null;
 
     /**
-     * Last applied color per COLOR_COMMANDS key, offered by the menu's "last used" swatches.
+     * Last applied color per COLOR_COMMANDS key, offered by the menu's "last used" swatches; none until one is applied.
      * @type {Object<string, string>}
      */
-    #lastColors = { color: COLOR_COMMANDS.color.default, backgroundColor: COLOR_COMMANDS.backgroundColor.default };
+    #lastColors = {};
 
     /**
      * @param {HTMLElement} element - The DOM element to attach the editor to
@@ -686,8 +686,9 @@ class KnowbaseEditor {
      * @returns {ColorMenu}
      */
     #createColorMenu() {
-        const close = (viaKeyboard) => {
-            if (viaKeyboard) {
+        const close = () => {
+            // Hiding the menu while it holds focus (keyboard opening, even if then clicked) would drop focus to <body>.
+            if (menu.element.contains(document.activeElement)) {
                 this.#focusColorMenuButton();
             }
             menu.close();
@@ -698,8 +699,8 @@ class KnowbaseEditor {
             colors: COLOR_COMMANDS[kind].colors(),
             getCurrent: () => this.#editor?.getAttributes('textStyle')[kind],
             getLast: () => this.#lastColors[kind],
-            onSelect: (color, viaKeyboard) => {
-                close(viaKeyboard);
+            onSelect: (color) => {
+                close();
                 this.#applyColor(kind, color);
             },
             onCustom: () => {
@@ -714,7 +715,7 @@ class KnowbaseEditor {
             customLabel: __('Color picker'),
             lastUsedLabel: __('Last used'),
             lastLabel: __('Last used: %s'),
-            onDismiss: () => close(true),
+            onDismiss: close,
         });
         return menu;
     }

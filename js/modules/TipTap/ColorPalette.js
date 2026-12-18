@@ -120,9 +120,9 @@ export function getColorName(value, colors) {
  * @property {'text'|'background'} symbol - How swatches show their color: a colored "A", or a filled square
  * @property {Array<{value: string, name: string}>} colors - Options, in display order
  * @property {function(): (string|null|undefined)} getCurrent - Color of the current selection
- * @property {function(): string} getLast - Last applied color, offered by the "last used" option
- * @property {function(string|null, boolean): void} onSelect - Called with the color (null = remove) and whether the keyboard was used
- * @property {function(boolean): void} onCustom - Called with whether the keyboard was used
+ * @property {function(): (string|undefined)} getLast - Last applied color, offered by the "last used" option (disabled while none)
+ * @property {function(string|null): void} onSelect - Called with the color (null = remove)
+ * @property {function(): void} onCustom
  */
 
 /**
@@ -142,6 +142,16 @@ export class ColorMenu {
     /** @type {string} */
     #lastLabel;
 
+    /** @type {string} */
+    #lastUsedLabel;
+
+    /** Closes the menu when the page scrolls, as it's fixed to the viewport, not to its button. */
+    #onScroll = (e) => {
+        if (!this.#element.contains(e.target)) {
+            this.#onDismiss();
+        }
+    };
+
     /** @type {Array<{palette: ColorMenuPalette, last: HTMLButtonElement}>} */
     #palettes = [];
 
@@ -152,11 +162,12 @@ export class ColorMenu {
      * @param {string} options.customLabel - Label of the "custom color" option
      * @param {string} options.lastUsedLabel - Visible label of the "last used color" option
      * @param {string} options.lastLabel - Accessible name of the "last used color" option, `%s` being the color name
-     * @param {function(): void} options.onDismiss - Called on Escape
+     * @param {function(): void} options.onDismiss - Called on Escape, or when the page scrolls; expected to close the menu
      */
     constructor({ palettes, removeLabel, customLabel, lastUsedLabel, lastLabel, onDismiss }) {
         this.#onDismiss = onDismiss;
         this.#lastLabel = lastLabel;
+        this.#lastUsedLabel = lastUsedLabel;
 
         const element = document.createElement('div');
         element.classList.add('kb-color-menu');
@@ -176,17 +187,17 @@ export class ColorMenu {
             title.setAttribute('aria-hidden', 'true');
 
             // Painted and named on each opening, as the last color changes.
-            const last = this.#createColorOption(palette.symbol, '', lastUsedLabel, (via_keyboard) => palette.onSelect(palette.getLast(), via_keyboard));
+            const last = this.#createColorOption(palette.symbol, '', lastUsedLabel, () => palette.onSelect(palette.getLast()));
             last.classList.add('kb-color-option-last');
 
             group.append(title, last);
             for (const { value, name } of palette.colors) {
-                const option = this.#createColorOption(palette.symbol, value, name, (via_keyboard) => palette.onSelect(value, via_keyboard));
+                const option = this.#createColorOption(palette.symbol, value, name, () => palette.onSelect(value));
                 option.dataset.color = value;
                 option.setAttribute('aria-pressed', 'false');
                 group.appendChild(option);
             }
-            const remove = this.#createActionOption('ti ti-droplet-off', removeLabel, (via_keyboard) => palette.onSelect(null, via_keyboard));
+            const remove = this.#createActionOption('ti ti-droplet-off', removeLabel, () => palette.onSelect(null));
             remove.classList.add('kb-color-option-default');
             group.appendChild(remove);
             group.appendChild(this.#createActionOption('ti ti-color-picker', customLabel, palette.onCustom));
@@ -217,10 +228,12 @@ export class ColorMenu {
         this.#anchor = anchor;
 
         for (const { palette, last } of this.#palettes) {
-            const last_color = palette.getLast();
+            const last_color = palette.getLast() ?? '';
             this.#paint(last, palette.symbol, last_color);
+            // Disabled until a color has been applied, rather than offering one nobody picked.
+            last.setAttribute('aria-disabled', String(!last_color));
             // The row only reads "Last used": the name tells which color it applies.
-            const name = this.#lastLabel.replace('%s', getColorName(last_color, palette.colors));
+            const name = last_color ? this.#lastLabel.replace('%s', getColorName(last_color, palette.colors)) : this.#lastUsedLabel;
             last.title = name;
             last.setAttribute('aria-label', name);
 
@@ -233,27 +246,46 @@ export class ColorMenu {
             });
         }
 
-        this.#element.style.left = `${anchor.offsetLeft}px`;
-        this.#element.classList.toggle('opens-up', upward);
         this.#element.hidden = false;
-        // Other side if the preferred one is cut off (viewport edge, sticky page header).
-        const rect = this.#element.getBoundingClientRect();
-        // Middle of the edge: rounded corners aren't hit-testable.
-        const edge = document.elementFromPoint(rect.left + rect.width / 2, upward ? rect.top + 1 : rect.bottom - 1);
-        if (!this.#element.contains(edge)) {
-            this.#element.classList.toggle('opens-up', !upward);
-        }
+        this.#place(anchor, upward);
         anchor.setAttribute('aria-expanded', 'true');
+        window.addEventListener('scroll', this.#onScroll, { capture: true, passive: true });
 
         if (focus) {
             const options = this.#getOptions();
-            (options.find((option) => option.classList.contains('is-active')) ?? options[0]).focus();
+            (options.find((option) => option.classList.contains('is-active'))
+                ?? options.find((option) => option.getAttribute('aria-disabled') !== 'true')).focus({ preventScroll: true });
         }
     }
 
     close() {
         this.#element.hidden = true;
         this.#anchor?.setAttribute('aria-expanded', 'false');
+        window.removeEventListener('scroll', this.#onScroll, { capture: true });
+    }
+
+    /**
+     * Fixed to the viewport, so the article's scroll container (narrower than the toolbar on small screens) can't clip it.
+     * Opens on the preferred side if it fits there, else on the roomier one, scrolling if still too short.
+     * @param {HTMLElement} anchor
+     * @param {boolean} upward - Preferred side: above the anchor rather than below
+     */
+    #place(anchor, upward) {
+        const margin = 8;
+        const gap = 4;
+        const style = this.#element.style;
+        style.maxHeight = '';
+        const button = anchor.getBoundingClientRect();
+        const { width, height } = this.#element.getBoundingClientRect();
+        const above = button.top - gap - margin;
+        const below = window.innerHeight - button.bottom - gap - margin;
+        const fits = (side_up) => height <= (side_up ? above : below);
+        const up = fits(upward) ? upward : (fits(!upward) ? !upward : above > below);
+
+        style.maxHeight = `${up ? above : below}px`;
+        style.top = up ? '' : `${button.bottom + gap}px`;
+        style.bottom = up ? `${window.innerHeight - button.top + gap}px` : '';
+        style.left = `${Math.max(margin, Math.min(button.left, window.innerWidth - width - margin))}px`;
     }
 
     /**
@@ -275,7 +307,7 @@ export class ColorMenu {
      * @param {'text'|'background'} symbol
      * @param {string} value - Empty to paint later
      * @param {string} name
-     * @param {function(boolean): void} onActivate
+     * @param {function(): void} onActivate
      * @returns {HTMLButtonElement}
      */
     #createColorOption(symbol, value, name, onActivate) {
@@ -295,7 +327,7 @@ export class ColorMenu {
      * Row for an action rather than a color.
      * @param {string} icon_class
      * @param {string} name
-     * @param {function(boolean): void} onActivate
+     * @param {function(): void} onActivate
      * @returns {HTMLButtonElement}
      */
     #createActionOption(icon_class, name, onActivate) {
@@ -309,7 +341,7 @@ export class ColorMenu {
     /**
      * @param {HTMLElement} swatch - Decorative symbol shown before the name
      * @param {string} name
-     * @param {function(boolean): void} onActivate - Called with whether the keyboard was used
+     * @param {function(): void} onActivate
      * @returns {HTMLButtonElement}
      */
     #createOption(swatch, name, onActivate) {
@@ -326,8 +358,8 @@ export class ColorMenu {
 
         // Keeps a mouse user's focus (and visible selection) in the editor.
         button.addEventListener('mousedown', (e) => e.preventDefault());
-        // detail === 0: activated with Enter/Space rather than a pointer.
-        button.addEventListener('click', (e) => onActivate(e.detail === 0));
+        // aria-disabled rather than disabled: the option stays reachable with the arrow keys.
+        button.addEventListener('click', () => button.getAttribute('aria-disabled') !== 'true' && onActivate());
 
         return button;
     }
