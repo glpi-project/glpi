@@ -51,6 +51,7 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\Controller\UnreadItem\BellController;
 use Glpi\DBAL\QueryExpression;
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\HttpException;
 use Glpi\Tests\DbTestCase;
 use Group;
 use Group_User;
@@ -1583,6 +1584,39 @@ class UnreadItemTest extends DbTestCase
             ['count' => 0, 'parent' => ['itemtype' => Ticket::class, 'items_id' => $ticket->getID()]],
             json_decode((string) $controller->read($second_id)->getContent(), true)
         );
+    }
+
+    public static function bellWriteActionsProvider(): iterable
+    {
+        yield 'read' => ['read', false];
+        yield 'unread' => ['unread', true];
+        yield 'read all' => ['readAll', false];
+    }
+
+    #[DataProvider('bellWriteActionsProvider')]
+    public function testBellControllerRejectsWritesOnAReadOnlyReplica(string $action, bool $is_read): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        $message_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID(), $is_read);
+
+        $this->login('tech', 'tech');
+        $controller = new BellController();
+        $DB->replica = true;
+        try {
+            // nothing is written: the browser must not display the item as changed
+            $action === 'readAll' ? $controller->readAll() : $controller->$action($message_id);
+            $this->fail('A write on a read-only replica must be rejected');
+        } catch (HttpException $exception) {
+            $this->assertSame(503, $exception->getStatusCode());
+        } finally {
+            $DB->replica = false;
+        }
+        $this->assertSame($is_read, $this->isRead($message_id));
     }
 
     public function testBellControllerReturnsTheEntriesPageByPage(): void

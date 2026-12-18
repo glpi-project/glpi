@@ -46,6 +46,10 @@ class UnreadItemsBell {
     #last_id = null;
     #has_more = false;
     #loading = false;
+    /** @type {number} increased by each loading: the response of an older one is dropped */
+    #request = 0;
+    /** @type {?Object[]} messages received while a page is loading, applied again to its items */
+    #pending_messages = null;
 
     constructor(element) {
         this.#element = element;
@@ -74,6 +78,7 @@ class UnreadItemsBell {
      * @param {{itemtype?: string, items_id?: number, ids?: number[], is_read?: boolean, all_read?: boolean}} message
      */
     applyMessage(message) {
+        this.#pending_messages?.push(message);
         this.#list.querySelectorAll('[data-glpi-unread-bell-entry]').forEach((entry) => {
             if (
                 message.all_read
@@ -105,27 +110,54 @@ class UnreadItemsBell {
      * @param {boolean} first_page
      */
     async #loadPage(first_page) {
-        if (this.#loading) {
+        // a first page replaces a loading in progress, a next page is not asked twice
+        if (this.#loading && !first_page) {
             return;
         }
+        const request = ++this.#request;
         this.#loading = true;
+        this.#pending_messages = [];
+        let data;
         try {
             const query = first_page || this.#last_id === null ? '' : `?before=${this.#last_id}`;
-            const url = `UnreadItem/Bell/Entries${query}`;
-            const data = await (await get(url)).json();
-            if (first_page) {
-                this.#list.innerHTML = '';
-                this.#list.scrollTop = 0;
+            data = await (await get(`UnreadItem/Bell/Entries${query}`)).json();
+        } catch (error) {
+            if (request === this.#request) {
+                this.#pending_messages = null;
             }
-            this.#list.insertAdjacentHTML('beforeend', data.html);
-            this.#last_id = data.last_id;
-            this.#has_more = data.has_more;
-            this.#element.querySelector('[data-glpi-unread-bell-empty]')
-                .classList.toggle('d-none', this.#list.children.length > 0);
-            notifyCount(data.count);
+            throw error;
         } finally {
-            this.#loading = false;
+            if (request === this.#request) {
+                this.#loading = false;
+            }
         }
+        if (request !== this.#request) {
+            return;
+        }
+
+        if (first_page) {
+            this.#list.innerHTML = '';
+            this.#list.scrollTop = 0;
+        }
+        this.#list.insertAdjacentHTML('beforeend', data.html);
+        this.#last_id = data.last_id;
+        this.#has_more = data.has_more;
+
+        // the changes made meanwhile, in this tab or another one, are not in the response
+        const pending_messages = this.#pending_messages;
+        this.#pending_messages = null;
+        pending_messages.forEach((message) => this.applyMessage(message));
+        if (!pending_messages.some((message) => message.count !== undefined)) {
+            notifyCount(data.count);
+        }
+
+        // an open list that cannot scroll would never ask for the next page
+        if (this.#has_more && this.#list.clientHeight > 0 && this.#list.scrollHeight <= this.#list.clientHeight) {
+            this.#loadPage(false);
+            return;
+        }
+        this.#element.querySelector('[data-glpi-unread-bell-empty]')
+            .classList.toggle('d-none', this.#list.children.length > 0 || this.#has_more);
     }
 
     /**
@@ -173,6 +205,8 @@ if (bells.length > 0) {
     let count = Number(first_bell.dataset.glpiUnreadBellValue);
     let last_refresh = Date.now();
     let timer = null;
+    /** number of messages received, a refresh started before the last one is out of date */
+    let changes = 0;
 
     const setCount = (new_count) => {
         count = new_count;
@@ -181,12 +215,24 @@ if (bells.length > 0) {
 
     const refresh = async () => {
         last_refresh = Date.now();
+        const changes_before = changes;
+        let response;
         try {
-            const response = await get('UnreadItem/Bell/Count', {quiet: true});
-            notifyCount((await response.json()).count);
+            response = await fetch(`${CFG_GLPI.root_doc}/UnreadItem/Bell/Count`, {
+                headers: {'X-Requested-With': 'XMLHttpRequest'},
+            });
         } catch {
+            // network error: the next refresh tries again
+            return;
+        }
+        if (response.status === 401) {
             // the session has expired: stop calling the server until the next page load
             clearInterval(timer);
+            return;
+        }
+        // a count changed meanwhile is more recent than this response
+        if (response.ok && changes === changes_before) {
+            notifyCount((await response.json()).count);
         }
     };
 
@@ -204,6 +250,7 @@ if (bells.length > 0) {
 
     // the changes of the other tabs and of the timeline come with the messages, without calling the server
     onMessage((message) => {
+        changes++;
         if (message.count !== undefined) {
             setCount(message.count);
         } else if (message.read_count > 0) {

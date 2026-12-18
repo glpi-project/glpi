@@ -37,6 +37,7 @@ namespace Glpi\Controller\UnreadItem;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Controller\AbstractController;
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\HttpException;
 use Glpi\Http\Firewall;
 use Glpi\Security\Attribute\SecurityStrategy;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -88,6 +89,7 @@ final class BellController extends AbstractController
     public function read(int $id): JsonResponse
     {
         $this->releaseSession();
+        $this->checkWritable();
 
         if (UnreadItem::getVisibleIds([$id]) === []) {
             throw new AccessDeniedHttpException();
@@ -110,6 +112,7 @@ final class BellController extends AbstractController
     public function unread(int $id): JsonResponse
     {
         $this->releaseSession();
+        $this->checkWritable();
 
         if (UnreadItem::getVisibleIds([$id]) === []) {
             throw new AccessDeniedHttpException();
@@ -124,6 +127,7 @@ final class BellController extends AbstractController
     public function readAll(): JsonResponse
     {
         $this->releaseSession();
+        $this->checkWritable();
 
         UnreadItem::markAllAsRead();
 
@@ -138,6 +142,19 @@ final class BellController extends AbstractController
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_write_close();
+        }
+    }
+
+    /**
+     * On a read-only replica nothing is written: do not report a success,
+     * the browser tabs would display items as read while they are not
+     */
+    private function checkWritable(): void
+    {
+        global $DB;
+
+        if ($DB->isReplica()) {
+            throw new HttpException(503, 'The database is read-only.');
         }
     }
 }
