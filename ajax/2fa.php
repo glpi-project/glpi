@@ -34,16 +34,14 @@
  */
 
 use Glpi\Security\TOTPManager;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
 use function Safe\json_encode;
 
 if (isset($_POST['regenerate_backup_codes'])) {
     if (Preference::isUserReauthenticationNeeded()) {
         // Lets the caller tell a missing reauthentication from any other denial
-        http_response_code(403);
-        header('Content-Type: application/json; charset=UTF-8');
-        echo json_encode(['reauth_required' => true]);
-        return;
+        return new JsonResponse(['reauth_required' => true], 403);
     }
     $totp = new TOTPManager();
     $codes = $totp->regenerateBackupCodes(Session::getLoginUserID());
