@@ -34,13 +34,18 @@
 
 namespace tests\units;
 
+use Computer;
+use DeviceProcessor;
+use Entity;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\HasDevicesCapacity;
 use Glpi\Features\Clonable;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\DbTestCase;
+use Item_DeviceProcessor;
 use Item_Devices;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Session;
 use Toolbox;
 
 class Item_DevicesTest extends DbTestCase
@@ -155,6 +160,63 @@ class Item_DevicesTest extends DbTestCase
                 $has_itemlink,
                 "Device type $device_type does not have an itemlink in its default search result columns"
             );
+        }
+    }
+
+    public function testDeviceItemsTabCounterMatchesVisibleItems()
+    {
+        $this->login();
+        $_SESSION['glpishow_count_on_tabs'] = 1;
+
+        $root_entity_id  = getItemByTypeName(Entity::class, '_test_root_entity', true);
+        $child1_entity_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+
+        $device = $this->createItem(DeviceProcessor::class, [
+            'designation'  => __FUNCTION__,
+            'entities_id'  => $root_entity_id,
+            'is_recursive' => 1,
+        ]);
+        $computer = $this->createItem(Computer::class, [
+            'name'        => __FUNCTION__ . ' computer',
+            'entities_id' => $child1_entity_id,
+        ]);
+        $this->createItems(Item_DeviceProcessor::class, [
+            [
+                'itemtype'            => Computer::class,
+                'items_id'            => $computer->getID(),
+                'deviceprocessors_id' => $device->getID(),
+                'entities_id'         => $child1_entity_id,
+            ],
+            [
+                'itemtype'            => '',
+                'items_id'            => 0,
+                'deviceprocessors_id' => $device->getID(),
+                'entities_id'         => $child1_entity_id,
+            ],
+        ]);
+
+        $expectations = [
+            ['_test_root_entity', true, 2],
+            ['_test_child_1', false, 2],
+            ['_test_child_2', false, 0],
+        ];
+        foreach ($expectations as [$entity_name, $subtree, $expected_count]) {
+            $this->setEntity($entity_name, $subtree);
+
+            $this->assertSame(
+                Item_DeviceProcessor::createTabEntry(_n('Item', 'Items', Session::getPluralNumber()), $expected_count, DeviceProcessor::class),
+                (new Item_DeviceProcessor())->getTabNameForItem($device),
+                $entity_name
+            );
+
+            ob_start();
+            Item_DeviceProcessor::showForItem($device);
+            $list = ob_get_clean();
+            if ($expected_count > 0) {
+                $this->assertStringContainsString($computer->getName(), $list, $entity_name);
+            } else {
+                $this->assertStringNotContainsString($computer->getName(), $list, $entity_name);
+            }
         }
     }
 }
