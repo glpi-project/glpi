@@ -1322,7 +1322,7 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                         if (
                             !$link->can($id, UPDATE)
                             || !empty($link->fields['items_id'])
-                            || !$link->checkEntity()
+                            || !$link->checkEntity(true)
                         ) {
                             continue;
                         }
@@ -1436,7 +1436,7 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                 foreach ($commands['update'] as $link_to_update => $input) {
                     if (
                         !$link->can((int) $link_to_update, UPDATE)
-                        || !$link->checkEntity()
+                        || !$link->checkEntity(true)
                     ) {
                         continue;
                     }

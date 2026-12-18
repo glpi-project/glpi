@@ -349,4 +349,39 @@ class Item_DevicesTest extends DbTestCase
         $this->assertTrue($link->getFromDB($link->getID()));
         $this->assertSame('SN-_test_child_2', $link->fields['serial']);
     }
+
+    public function testRecursiveLink(): void
+    {
+        $this->login();
+        $device = $this->createItem(DeviceHardDrive::class, [
+            'designation'  => __FUNCTION__,
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 1,
+        ]);
+        // Links take the entity of the device
+        $free_link = $this->createItem(Item_DeviceHardDrive::class, [
+            'itemtype'            => '',
+            'items_id'            => 0,
+            'deviceharddrives_id' => $device->getID(),
+        ]);
+        $computer = $this->createComputer('_test_child_1');
+        $attached_link = $this->createItem(Item_DeviceHardDrive::class, [
+            'itemtype'            => Computer::class,
+            'items_id'            => $computer->getID(),
+            'deviceharddrives_id' => $device->getID(),
+        ]);
+        $this->setEntity('_test_child_1', false);
+
+        Item_Devices::addDevicesFromPOST($this->getAddDevicesInput($computer, $free_link));
+        Item_Devices::updateAll([
+            'itemtype'                                                     => Computer::class,
+            'items_id'                                                     => $computer->getID(),
+            'value_DeviceHardDrive_' . $attached_link->getID() . '_serial' => 'changed',
+        ]);
+
+        $this->assertTrue($free_link->getFromDB($free_link->getID()));
+        $this->assertSame($computer->getID(), $free_link->fields['items_id']);
+        $this->assertTrue($attached_link->getFromDB($attached_link->getID()));
+        $this->assertSame('changed', $attached_link->fields['serial']);
+    }
 }
