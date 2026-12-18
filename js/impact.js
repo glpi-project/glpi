@@ -1521,7 +1521,7 @@ var GLPIImpact = {
      * Set up event handlers for the edit edge dialog
      */
     prepareEditEdgeDialog: function() {
-        $(this.selectors.editEdgeDialogSave).on('click', function() {
+        const saveEdgeName = () => {
             var edge = GLPIImpact.eventData.editEdge.target;
 
             // Save edge name
@@ -1555,7 +1555,14 @@ var GLPIImpact = {
 
                 GLPIImpact.eventData.newEdge = null;
             }
+        };
+        $(GLPIImpact.selectors.edgeName).on('keydown', (e) => {
+            if (e.key === 'Enter' && !e.isComposing) {
+                e.preventDefault();
+                saveEdgeName();
+            }
         });
+        $(this.selectors.editEdgeDialogSave).on('click', saveEdgeName);
     },
 
     /**
