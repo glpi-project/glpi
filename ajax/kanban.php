@@ -238,16 +238,23 @@ if (($_POST['action'] ?? null) === 'update') {
     echo $item->getKanbanUrlWithID($_REQUEST['items_id'], true);
 } elseif (($_POST['action'] ?? null) === 'create_column') {
     $checkParams(['column_field', 'items_id', 'column_name']);
-    $column_field = $_POST['column_field'];
-    $column_item = getItemForForeignKeyField($column_field);
-    if (!$column_item::canCreate() || !$column_item::canView()) {
+    $column_item = getItemForForeignKeyField($_POST['column_field']);
+    if (!($column_item instanceof CommonDropdown)) {
+        // Kanban columns are dropdown values (e.g. project states)
+        throw new BadRequestHttpException("Invalid column_field parameter");
+    }
+    $params = $_POST['params'] ?? [];
+    if (!is_array($params)) {
+        throw new BadRequestHttpException("Invalid params parameter");
+    }
+    $input = [
+        'name'   => $_POST['column_name'],
+    ] + $params;
+    if (!$column_item::canView() || !$column_item->can(-1, CREATE, $input)) {
         // Missing rights
         throw new AccessDeniedHttpException();
     }
-    $params = $_POST['params'] ?? [];
-    $column_item->add([
-        'name'   => $_POST['column_name'],
-    ] + $params);
+    $column_item->add($input);
 } elseif (($_POST['action'] ?? null) === 'save_column_state') {
     if (!isset($_POST['state'])) {
         // Do nothing with the state unless it isn't saved yet. Could be that no columns are shown or an error occurred.
