@@ -41,7 +41,11 @@ use Glpi\Exception\Http\HttpException;
 use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Inventory\Conf;
 use Glpi\Toolbox\Filesystem;
+use Safe\Exceptions\UrlException;
 
+use function Safe\base64_decode;
+use function Safe\session_destroy;
+use function Safe\session_id;
 use function Safe\sha1_file;
 
 $doc = new Document();
@@ -67,7 +71,33 @@ if (isset($_GET['docid'])) {
         $exception = new NotFoundHttpException();
         $exception->setMessageToDisplay(sprintf(__('File %s not found.'), $doc->fields['filename']));
         throw $exception;
-    } elseif ($doc->canViewFile($_GET)) {
+    }
+
+    // Try to load the session from the API Token.
+    $session_token_header = Toolbox::getHeader('Session-Token');
+    try {
+        $session_token = $session_token_header !== null
+            ? (new GLPIKey())->decrypt(base64_decode($session_token_header))
+            : null;
+    } catch (UrlException) {
+        // malformed session token
+        $session_token = null;
+    }
+
+    if ($session_token !== null) {
+        $current_session = session_id();
+
+        // Clean current session
+        if ($current_session !== '' && $current_session !== $session_token) {
+            session_destroy();
+        }
+
+        // Load API session
+        session_id($session_token);
+        Session::start();
+    }
+
+    if ($doc->canViewFile($_GET)) {
         if (
             $doc->fields['sha1sum']
             && $doc->fields['sha1sum'] != sha1_file($file)

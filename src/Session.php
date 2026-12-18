@@ -222,7 +222,7 @@ class Session
                     // Use default profile if exist
                     if (isset($_SESSION['glpiprofiles'][$auth->user->fields['profiles_id']])) {
                         self::changeProfile($auth->user->fields['profiles_id']);
-                    } else { // Else use first
+                    } elseif ($_SESSION['glpiprofiles'] !== []) { // Else use first
                         self::changeProfile(key($_SESSION['glpiprofiles']));
                     }
 
@@ -629,9 +629,21 @@ class Session
                 Plugin::doHook(Hooks::CHANGE_PROFILE);
             }
         }
+        self::resetDebugModeWithoutConfigRight();
         // Clean specific datas
         if (isset($_SESSION['glpimenu'])) {
             unset($_SESSION['glpimenu']);
+        }
+    }
+
+    private static function resetDebugModeWithoutConfigRight(): void
+    {
+        // The impersonator's mode is intentionally kept, see startImpersonating()
+        if (self::isImpersonateActive()) {
+            return;
+        }
+        if ((int) ($_SESSION['glpi_use_mode'] ?? self::NORMAL_MODE) === self::DEBUG_MODE && !Config::canUpdate()) {
+            $_SESSION['glpi_use_mode'] = self::NORMAL_MODE;
         }
     }
 
@@ -2339,6 +2351,11 @@ class Session
         $auth->user = $user;
         Session::init($auth);
 
+        if (!$auth->auth_succeded) {
+            Session::destroy();
+            return false;
+        }
+
         if (!is_null($entities_id) && !is_null($is_recursive)) {
             self::loadEntity($entities_id, $is_recursive);
         }
@@ -2452,6 +2469,7 @@ class Session
                 $profile->fields
             );
         }
+        self::resetDebugModeWithoutConfigRight();
     }
 
     public static function isAuthenticated(): bool

@@ -34,6 +34,7 @@
 
 namespace tests\units;
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Tests\DbTestCase;
 
 /* Test for inc/notificationsettingconfig.class.php */
@@ -130,5 +131,30 @@ class NotificationSettingConfigTest extends DbTestCase
         $CFG_GLPI['use_notifications'] = 0;
         $CFG_GLPI['notifications_mailing'] = 0;
         $CFG_GLPI['notifications_ajax'] = 0;
+    }
+
+    public function testSetupFormRequiresConfigUpdateRight(): void
+    {
+        $this->login();
+        $_SESSION['glpiactiveprofile'][\Config::$rightname] = READ;
+        $_SESSION['glpiactiveprofile'][\Notification::$rightname] = READ;
+
+        $_POST = ['use_notifications' => 1, 'notifications_mailing' => 1];
+
+        $exception = null;
+        ob_start();
+        try {
+            include GLPI_ROOT . '/front/setup.notification.php';
+        } catch (\Throwable $e) {
+            $exception = $e;
+        } finally {
+            ob_end_clean();
+            $_POST = [];
+        }
+
+        $this->assertInstanceOf(AccessDeniedHttpException::class, $exception);
+        $current_config = \Config::getConfigurationValues('core');
+        $this->assertEquals(0, $current_config['use_notifications']);
+        $this->assertEquals(0, $current_config['notifications_mailing']);
     }
 }

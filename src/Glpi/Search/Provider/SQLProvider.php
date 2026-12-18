@@ -112,6 +112,7 @@ use Toolbox;
 use User;
 use ValidatorSubstitute;
 
+use function Safe\hex2bin;
 use function Safe\preg_match;
 use function Safe\preg_replace;
 use function Safe\preg_split;
@@ -407,6 +408,16 @@ final class SQLProvider implements SearchProviderInterface
                                 "glpi_profiles_users{$addtable2}.is_recursive",
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
                                 "glpi_profiles_users{$addtable2}.is_dynamic",
+                                new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
+                                // The profile name is hex-encoded so that it cannot contain the separators
+                                QueryFunction::ifnull(
+                                    new QueryExpression((string) new QuerySubQuery([
+                                        'SELECT' => [new QueryExpression('HEX(' . $DB::quoteName('glpi_profiles.name') . ')')],
+                                        'FROM'   => 'glpi_profiles',
+                                        'WHERE'  => ['glpi_profiles.id' => new QueryExpression($DB::quoteName("glpi_profiles_users{$addtable2}.profiles_id"))],
+                                    ])),
+                                    new QueryExpression($DB::quoteValue(''))
+                                ),
                             ]),
                             distinct: true,
                             separator: Search::LONGSEP,
@@ -3042,11 +3053,15 @@ final class SQLProvider implements SearchProviderInterface
                     $join_fkey[$last_key]['AND'][] = [$add_link => $additional_criteria];
                 }
             };
+            // `JSON_TABLE()` alias cannot exceed 64 characters
+            $json_table_alias = 'jt_' . md5($nt);
             $placeholders = [
                 $DB::quoteName('REFTABLE')  => $DB::quoteName($rt),
                 'REFTABLE'                  => $DB::quoteName($rt),
                 $DB::quoteName('NEWTABLE')  => $DB::quoteName($nt),
                 'NEWTABLE'                  => $DB::quoteName($nt),
+                $DB::quoteName('JSONTABLE') => $DB::quoteName($json_table_alias),
+                'JSONTABLE'                 => $DB::quoteName($json_table_alias),
             ];
             // Recursively walk through add_criteria array and make the placeholder replacements in the keys and values
             $replace_placeholders = static function ($add_criteria) use (&$replace_placeholders, $placeholders) {
@@ -3244,7 +3259,29 @@ final class SQLProvider implements SearchProviderInterface
                         break;
 
                     case "custom_condition_only":
-                        $specific_leftjoin_criteria = ['LEFT JOIN' => ["$new_table$AS" => $add_criteria]];
+                        $specific_leftjoin_criteria = ['LEFT JOIN' => []];
+                        if (isset($joinparams['json_table'])) {
+                            // Expand a JSON array of IDs into rows, available through the `JSONTABLE` placeholder.
+                            // An integer value (e.g. stored before the field accepted multiple values) is handled
+                            // as a single item array, as `[*]` does not match scalar values.
+                            // Any other scalar value (e.g. an empty string) is ignored.
+                            $json_value = sprintf(
+                                'JSON_EXTRACT(%s, %s)',
+                                $DB::quoteName($rt . '.' . $joinparams['json_table']['field']),
+                                $DB::quoteValue($joinparams['json_table']['path'])
+                            );
+                            $specific_leftjoin_criteria['LEFT JOIN'][] = new QueryExpression(sprintf(
+                                ' LEFT JOIN JSON_TABLE(CASE JSON_TYPE(%1$s) WHEN %2$s THEN %1$s WHEN %7$s THEN JSON_ARRAY(%1$s) ELSE JSON_ARRAY() END, %3$s COLUMNS (%4$s INT UNSIGNED PATH %5$s)) AS %6$s ON (1)',
+                                $json_value,
+                                $DB::quoteValue('ARRAY'),
+                                $DB::quoteValue('$[*]'),
+                                $DB::quoteName('id'),
+                                $DB::quoteValue('$'),
+                                $DB::quoteName($json_table_alias),
+                                $DB::quoteValue('INTEGER')
+                            ));
+                        }
+                        $specific_leftjoin_criteria['LEFT JOIN']["$new_table$AS"] = $add_criteria;
                         $transitemtype = getItemTypeForTable($new_table);
                         if (Session::haveTranslations($transitemtype, $field)) {
                             $transAS            = $nt . '_trans_' . $field;
@@ -3910,6 +3947,10 @@ final class SQLProvider implements SearchProviderInterface
             }
         }
 
+        if (isset($joinparams['json_table'])) {
+            $complexjoin .= $joinparams['json_table']['field'] . $joinparams['json_table']['path'];
+        }
+
         // For jointype == child
         if (
             isset($joinparams['jointype']) && ($joinparams['jointype'] == 'child')
@@ -4131,6 +4172,30 @@ final class SQLProvider implements SearchProviderInterface
                         }
                         return [
                             $NAME => ['<>', $num_val],
+                        ];
+                    }
+                    break;
+
+                case "itemlink":
+                    if (
+                        in_array($searchtype, ['equals', 'notequals'], true)
+                        && ($searchopt[$ID]['forcegroupby'] ?? false)
+                        && is_numeric($val)
+                    ) {
+                        // Grouped values are concatenated as `name$#$id` and separated by `$$##$$`,
+                        // so the ID has to be matched exactly, not as a substring.
+                        $concat = QueryFunction::concat([
+                            new QueryExpression($DB::quoteValue(Search::LONGSEP)),
+                            QueryFunction::ifnull($NAME, new QueryExpression($DB::quoteValue(''))),
+                            new QueryExpression($DB::quoteValue(Search::LONGSEP)),
+                        ]);
+                        return [
+                            new QueryExpression(sprintf(
+                                '%s %s %s',
+                                $concat,
+                                $NOT ? 'NOT LIKE' : 'LIKE',
+                                $DB::quoteValue('%' . Search::SHORTSEP . (int) $val . Search::LONGSEP . '%')
+                            )),
                         ];
                     }
                     break;
@@ -5350,6 +5415,7 @@ final class SQLProvider implements SearchProviderInterface
                                     $newrow[$j][0]["profiles_id"] = $split2[1];
                                     $newrow[$j][0]["is_recursive"] = $split2[2];
                                     $newrow[$j][0]["is_dynamic"] = $split2[3];
+                                    $newrow[$j][0]["profile_name"] = self::decodeProfileName($split2[4] ?? '');
                                     $handled = true;
                                 } elseif ($j == "User_20") {
                                     $newrow[$j][0][$fieldname] = $split2[0];
@@ -5386,6 +5452,7 @@ final class SQLProvider implements SearchProviderInterface
                                         $newrow[$j][$key2]["profiles_id"] = $split2[1];
                                         $newrow[$j][$key2]["is_recursive"] = $split2[2];
                                         $newrow[$j][$key2]["is_dynamic"] = $split2[3];
+                                        $newrow[$j][$key2]["profile_name"] = self::decodeProfileName($split2[4] ?? '');
                                         $handled = true;
                                     } elseif ($j == "User_20") {
                                         $newrow[$j][$key2][$fieldname] = $split2[0];
@@ -5860,7 +5927,25 @@ final class SQLProvider implements SearchProviderInterface
                     if ($html_output) {
                         $current_users_id = $data[$ID][0]['id'] ?? 0;
                         if ($current_users_id > 0) {
+                            // Build the user from the search data instead of loading it for each row,
+                            // when the search option selects the fields required to render the picture.
+                            // A null login means that the login could not be read unambiguously from the
+                            // search data (e.g. a login equal to the null placeholder), so the user is loaded.
+                            $user = null;
+                            $user_fields = ['name', 'realname', 'firstname', 'picture'];
+                            if (
+                                array_diff($user_fields, array_keys($data[$ID][0])) === []
+                                && $data[$ID][0]['name'] !== null
+                            ) {
+                                $user = new User();
+                                $user->fields = ['id' => $current_users_id];
+                                foreach ($user_fields as $user_field) {
+                                    $value = $data[$ID][0][$user_field];
+                                    $user->fields[$user_field] = $value === Search::NULLVALUE ? null : $value;
+                                }
+                            }
                             return TemplateRenderer::getInstance()->render('components/user/picture.html.twig', [
+                                'user_object'   => $user,
                                 'users_id'      => $current_users_id,
                                 'display_login' => true,
                                 'force_login'   => true,
@@ -5940,7 +6025,7 @@ final class SQLProvider implements SearchProviderInterface
                                 $text = sprintf(
                                     __s('%1$s - %2$s'),
                                     Entity::badgeCompletename($data[$ID][$k]['name']),
-                                    htmlescape(Dropdown::getDropdownName('glpi_profiles', $data[$ID][$k]['profiles_id']))
+                                    htmlescape($data[$ID][$k]['profile_name'] ?? Dropdown::getDropdownName('glpi_profiles', $data[$ID][$k]['profiles_id']))
                                 );
                                 $comp = '';
                                 if ($data[$ID][$k]['is_recursive']) {
@@ -7151,6 +7236,21 @@ final class SQLProvider implements SearchProviderInterface
         }
 
         return $out;
+    }
+
+    /**
+     * Decode a profile name selected as an hexadecimal string by the user entities search option.
+     *
+     * @param string $encoded_name
+     *
+     * @return string|null The profile name, or null if it was not found
+     */
+    private static function decodeProfileName(string $encoded_name): ?string
+    {
+        if (!ctype_xdigit($encoded_name) || strlen($encoded_name) % 2 !== 0) {
+            return null;
+        }
+        return hex2bin($encoded_name);
     }
 
     /**

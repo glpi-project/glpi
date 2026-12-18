@@ -230,6 +230,11 @@ if (($_POST['action'] ?? null) === 'update') {
         return;
     }
     $item->getFromDB($_REQUEST['items_id']);
+    header("Content-Type: text/plain; charset=UTF-8");
+
+    /**
+     * @psalm-suppress TaintedInput (`text/plain` prevents output be rendered as an HTML page)
+     */
     echo $item->getKanbanUrlWithID($_REQUEST['items_id'], true);
 } elseif (($_POST['action'] ?? null) === 'create_column') {
     $checkParams(['column_field', 'items_id', 'column_name']);

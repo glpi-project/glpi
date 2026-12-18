@@ -58,8 +58,6 @@ use function Safe\mkdir;
 use function Safe\opendir;
 use function Safe\preg_match;
 use function Safe\rename;
-use function Safe\session_destroy;
-use function Safe\session_id;
 use function Safe\sha1_file;
 use function Safe\unlink;
 
@@ -148,6 +146,12 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         // Have right to add document OR ticket followup
         return (Session::haveRight('document', CREATE)
               || Session::haveRight('followup', ITILFollowup::ADDMY));
+    }
+
+    public static function getForbiddenActionsForMenu()
+    {
+        // canCreate() also accepts the followup right, which only allows documents attached to an item.
+        return Session::haveRight(self::$rightname, CREATE) ? [] : ['add'];
     }
 
     public function canCreateItem(): bool
@@ -622,41 +626,11 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             return true;
         }
 
-        // The following case should be reachable from the API
-        self::loadAPISessionIfExist();
-
         if ($tickets_id !== null && $this->canViewFileFromItilObject(Ticket::class, $tickets_id)) {
             return true;
         }
 
         return false;
-    }
-
-    /**
-     * Try to load the session from the API Token
-     *
-     * @return void
-     * @since 9.5
-     */
-    private static function loadAPISessionIfExist(): void
-    {
-        $session_token = Toolbox::getHeader('Session-Token');
-
-        // No api token found
-        if ($session_token === null) {
-            return;
-        }
-
-        $current_session = session_id();
-
-        // Clean current session
-        if (!empty($current_session) && $current_session !== $session_token) {
-            session_destroy();
-        }
-
-        // Load API session
-        session_id($session_token);
-        Session::start();
     }
 
     /**
@@ -727,8 +701,9 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         $visibilityCriteria = KnowbaseItem::getVisibilityCriteria();
 
         $request = [
+            'SELECT'    => 'glpi_knowbaseitems.id',
+            'DISTINCT'  => true,
             'FROM'      => 'glpi_documents_items',
-            'COUNT'     => 'cpt',
             'INNER JOIN' => [
                 'glpi_knowbaseitems' => [
                     'FKEY' => [
@@ -750,9 +725,15 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             $request['WHERE'] += $visibilityCriteria['WHERE'];
         }
 
-        $result = $DB->request($request)->current();
+        // The criteria have no publication window: `canViewItem()` checks it.
+        $kb = new KnowbaseItem();
+        foreach ($DB->request($request) as $row) {
+            if ($kb->getFromDB($row['id']) && $kb->canViewItem()) {
+                return true;
+            }
+        }
 
-        return $result['cpt'] > 0;
+        return false;
     }
 
     /**
@@ -1296,7 +1277,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
                 mkdir(GLPI_DOC_DIR . "/" . $subdir, 0o777, true);
                 Session::addMessageAfterRedirect(sprintf(
                     __s('Create the directory %s'),
-                    $subdir
+                    htmlescape($subdir)
                 ));
             } catch (FilesystemException $e) {
                 //emtpy catch
