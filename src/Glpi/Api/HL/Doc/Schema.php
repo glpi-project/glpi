@@ -544,8 +544,8 @@ class Schema implements ArrayAccess
 
     /**
      * Combine multiple schemas into a single 'union' schema that allows searching across all of them
-     * @param non-empty-array<string, array{x-itemtype: string, properties: mixed}> $schemas
-     * @return array{x-subtypes: list<array{schema_name: string, itemtype: string}>, type: self::TYPE_OBJECT, properties: array}
+     * @param non-empty-array<string, array{x-itemtype: string, properties: mixed, x-rights-conditions?: array}> $schemas
+     * @return array{x-subtypes: list<array{schema_name: string, itemtype: string, x-rights-conditions?: array}>, type: self::TYPE_OBJECT, properties: array}
      * @see getUnionSchemaForItemtypes
      */
     public static function getUnionSchema(array $schemas): array
@@ -553,10 +553,14 @@ class Schema implements ArrayAccess
         $shared_properties = array_intersect_key(...array_column($schemas, 'properties'));
         $subtype_info = [];
         foreach ($schemas as $n => $s) {
-            $subtype_info[] = [
+            $entry = [
                 'schema_name' => $n,
                 'itemtype' => $s['x-itemtype'],
             ];
+            if (isset($s['x-rights-conditions'])) {
+                $entry['x-rights-conditions'] = $s['x-rights-conditions'];
+            }
+            $subtype_info[] = $entry;
         }
         return [
             'x-subtypes' => $subtype_info,
@@ -568,7 +572,7 @@ class Schema implements ArrayAccess
     /**
      * Combine schemas related to multiple GLPI itemtypes into a single 'union' schema that allows searching across all of them
      * @param non-empty-array<string, class-string<CommonGLPI>> $itemtypes
-     * @return array{x-subtypes: list<array{schema_name: string, itemtype: string}>, type: self::TYPE_OBJECT, properties: array}
+     * @return array{x-subtypes: list<array{schema_name: string, itemtype: string, x-rights-conditions?: array}>, type: self::TYPE_OBJECT, properties: array}
      * @see getUnionSchema
      */
     public static function getUnionSchemaForItemtypes(array $itemtypes, string $api_version): array
