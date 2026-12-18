@@ -34,6 +34,7 @@
 
 namespace tests\units;
 
+use Glpi\OAuth\AccessTokenRepository;
 use Glpi\OAuth\ClientRepository;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -164,5 +165,74 @@ class OAuthClientTest extends DbTestCase
             'FROM'  => 'glpi_oauth_access_tokens',
             'WHERE' => ['client' => $identifier],
         ]));
+    }
+
+    public function testAccessTokenOfDisabledClientIsRevoked(): void
+    {
+        global $DB;
+
+        $client = $this->createItem(\OAuthClient::class, ['name' => 'Test client']);
+        $repository = new AccessTokenRepository();
+
+        $this->assertTrue($DB->insert('glpi_oauth_access_tokens', [
+            'identifier' => 'access_token_bearer_test',
+            'client' => $client->fields['identifier'],
+            'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
+        ]));
+        $this->assertFalse($repository->isAccessTokenRevoked('access_token_bearer_test'));
+
+        // Row survives (e.g. persisted after cleanup) but the client is disabled
+        $this->assertTrue($DB->update('glpi_oauthclients', ['is_active' => 0], ['id' => $client->getID()]));
+        $this->assertTrue($repository->isAccessTokenRevoked('access_token_bearer_test'));
+
+        // Re-enabling revokes what survived instead of making it valid again
+        $this->updateItem(\OAuthClient::class, $client->getID(), ['is_active' => 1]);
+        $this->assertTrue($repository->isAccessTokenRevoked('access_token_bearer_test'));
+    }
+
+    public function testIdentifierCannotBeChanged(): void
+    {
+        $client = $this->createItem(\OAuthClient::class, ['name' => 'Test client']);
+        $identifier = $client->fields['identifier'];
+
+        $this->assertTrue($client->update(['id' => $client->getID(), 'identifier' => 'changed', 'is_active' => 0]));
+        $this->assertTrue($client->getFromDB($client->getID()));
+        $this->assertSame($identifier, $client->fields['identifier']);
+    }
+
+    public function testExpiredAccessTokenWithRefreshTokenIsKeptForRevocation(): void
+    {
+        global $DB;
+
+        $client = $this->createItem(\OAuthClient::class, ['name' => 'Test client']);
+        $expired = date('Y-m-d H:i:s', time() - 3600);
+        $this->assertTrue($DB->insert('glpi_oauth_access_tokens', [
+            'identifier' => 'expired_with_refresh',
+            'client' => $client->fields['identifier'],
+            'date_expiration' => $expired,
+        ]));
+        $this->assertTrue($DB->insert('glpi_oauth_refresh_tokens', [
+            'identifier' => 'refresh_of_expired',
+            'access_token' => 'expired_with_refresh',
+            'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
+        ]));
+        $this->assertTrue($DB->insert('glpi_oauth_access_tokens', [
+            'identifier' => 'expired_without_refresh',
+            'client' => $client->fields['identifier'],
+            'date_expiration' => $expired,
+        ]));
+
+        // Issuing a token triggers the expired tokens cleanup
+        $repository = new AccessTokenRepository();
+        $token = $repository->getNewToken((new ClientRepository())->getClientEntity($client->fields['identifier']), []);
+        $token->setIdentifier('new_token');
+        $token->setExpiryDateTime(new \DateTimeImmutable('+1 hour'));
+        $repository->persistNewAccessToken($token);
+
+        $this->assertCount(1, $DB->request(['FROM' => 'glpi_oauth_access_tokens', 'WHERE' => ['identifier' => 'expired_with_refresh']]));
+        $this->assertCount(0, $DB->request(['FROM' => 'glpi_oauth_access_tokens', 'WHERE' => ['identifier' => 'expired_without_refresh']]));
+
+        $this->updateItem(\OAuthClient::class, $client->getID(), ['is_active' => 0]);
+        $this->assertCount(0, $DB->request(['FROM' => 'glpi_oauth_refresh_tokens', 'WHERE' => ['identifier' => 'refresh_of_expired']]));
     }
 }
