@@ -272,4 +272,20 @@ class Item_DevicesTest extends DbTestCase
         $this->assertTrue($link->getFromDB($link->getID()));
         $this->assertSame('changed', $link->fields['serial']);
     }
+
+    public function testUpdateAllFromDevice(): void
+    {
+        $this->login();
+        $link = $this->createHardDriveLink('_test_child_2', null);
+        $this->setEntity('_test_root_entity', false);
+
+        Item_Devices::updateAll([
+            'itemtype'                                            => DeviceHardDrive::class,
+            'items_id'                                            => $link->fields['deviceharddrives_id'],
+            'value_DeviceHardDrive_' . $link->getID() . '_serial' => 'changed',
+        ]);
+
+        $this->assertTrue($link->getFromDB($link->getID()));
+        $this->assertSame('SN-_test_child_2', $link->fields['serial']);
+    }
 }
