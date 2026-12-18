@@ -756,8 +756,8 @@ TWIG,
         // Search
         $tpl_vars['js_modules'][] = ['path' => 'js/modules/Search/ResultsView.js'];
         $tpl_vars['js_modules'][] = ['path' => 'js/modules/Search/Table.js'];
-        // Removes the unread items indicators read in another browser tab
-        $tpl_vars['js_modules'][] = ['path' => 'js/modules/UnreadItems/UnreadItemsChannel.js'];
+        // Unread items bell, it also keeps the unread indicators of the lists in sync between browser tabs
+        $tpl_vars['js_modules'][] = ['path' => 'js/modules/UnreadItems/UnreadItemsBell.js'];
 
         if ($_SESSION['glpi_use_mode'] === Session::DEBUG_MODE) {
             $tpl_vars['glpi_request_id'] = DebugProfile::getCurrent()->getID();
@@ -1449,6 +1449,10 @@ TWIG,
             'user'                  => $user instanceof User ? $user : null,
             'platform'              => $platform,
             'help_url'              => self::getHelpURL(),
+            // counted once: the header is rendered twice (mobile and desktop)
+            'unread_items_count'    => $user instanceof User && Session::getCurrentInterface() !== false
+                ? UnreadItem::countUnread()
+                : null,
         ];
     }
 
