@@ -8,6 +8,7 @@ The present file will list all changes made to the project; according to the
 ### Added
 
 ### Changed
+- Users with the ticket assignment right can remove assignees from tickets they can assign, even without the ticket update right.
 
 ### Deprecated
 
