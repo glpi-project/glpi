@@ -58,6 +58,7 @@ class ClientRepository implements ClientRepositoryInterface
             'FROM'   => 'glpi_oauthclients',
             'WHERE'  => [
                 'identifier' => $clientIdentifier,
+                'is_active'  => 1,
             ],
         ]);
 
@@ -83,9 +84,14 @@ class ClientRepository implements ClientRepositoryInterface
     public function validateClient($clientIdentifier, $clientSecret, $grantType): bool
     {
         $client = new OAuthClient();
-        $client->getFromDBByCrit([
-            'identifier' => $clientIdentifier,
-        ]);
+        if (
+            !$client->getFromDBByCrit([
+                'identifier' => $clientIdentifier,
+                'is_active'  => 1,
+            ])
+        ) {
+            return false;
+        }
 
         if ((new GLPIKey())->decrypt($client->fields['secret']) !== $clientSecret) {
             return false;

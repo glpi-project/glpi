@@ -213,7 +213,20 @@ final class OAuthClient extends CommonDBTM
         $this->fields['redirect_uri'] = json_decode($this->fields['redirect_uri'], true);
     }
 
+    public function post_updateItem($history = true): void
+    {
+        // Disabling a client revokes the tokens and codes it already holds.
+        if (in_array('is_active', $this->updates, true) && !$this->fields['is_active']) {
+            $this->revokeTokens();
+        }
+    }
+
     public function cleanDBonPurge(): void
+    {
+        $this->revokeTokens();
+    }
+
+    private function revokeTokens(): void
     {
         $identifier = $this->fields['identifier'] ?? '';
 

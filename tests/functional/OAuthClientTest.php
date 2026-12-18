@@ -34,6 +34,7 @@
 
 namespace tests\units;
 
+use Glpi\OAuth\ClientRepository;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Ramsey\Uuid\Uuid;
@@ -132,6 +133,38 @@ class OAuthClientTest extends DbTestCase
         $this->assertCount(1, $DB->request([
             'FROM'  => 'glpi_oauth_access_tokens',
             'WHERE' => ['identifier' => 'access_token_other_client'],
+        ]));
+    }
+
+    public function testDisabledClientIsRefused(): void
+    {
+        global $DB;
+
+        $client = $this->createItem(\OAuthClient::class, [
+            'name'   => 'Test client',
+            'grants' => ['password'],
+        ]);
+        $identifier = $client->fields['identifier'];
+        $secret = (new \GLPIKey())->decrypt($client->fields['secret']);
+        $repository = new ClientRepository();
+
+        $this->assertNotNull($repository->getClientEntity($identifier));
+        $this->assertTrue($repository->validateClient($identifier, $secret, 'password'));
+
+        $this->assertTrue($DB->insert('glpi_oauth_access_tokens', [
+            'uuid' => Uuid::uuid4()->toString(),
+            'identifier' => 'access_token_disable_test',
+            'client' => $identifier,
+            'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
+        ]));
+
+        $this->updateItem(\OAuthClient::class, $client->getID(), ['is_active' => 0]);
+
+        $this->assertNull($repository->getClientEntity($identifier));
+        $this->assertFalse($repository->validateClient($identifier, $secret, 'password'));
+        $this->assertCount(0, $DB->request([
+            'FROM'  => 'glpi_oauth_access_tokens',
+            'WHERE' => ['client' => $identifier],
         ]));
     }
 }
