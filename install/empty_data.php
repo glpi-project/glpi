@@ -418,6 +418,7 @@ $empty_data_builder = new class {
             'timezone' => '0',
             'glpi_11_form_migration' => 0,
             'glpi_11_assets_migration' => 0,
+            'glpi_13_unread_items_migration' => 0,
             'must_unsanitize_db_data' => 0,
             'login_history_retention_days' => 90,
             'root_knowbaseitems_id' => self::KB_ROOT_ARTICLE,

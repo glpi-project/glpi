@@ -41,6 +41,7 @@ use Glpi\Form\AccessControl\FormAccessControlManager;
 use Glpi\Form\Migration\FormMigration;
 use Glpi\Marketplace\Controller;
 use Glpi\Migration\GenericobjectPluginMigration;
+use Glpi\Migration\UnreadPluginMigration;
 use Glpi\Plugin\Hooks;
 use Glpi\Security\TOTPManager;
 use Glpi\System\HousekeepingCron;
@@ -704,6 +705,16 @@ class Central extends CommonGLPI
                 $messages['warnings'][] = __s("You have some assets from the 'Generic object' plugin.")
                     . ' '
                     . sprintf(__s('Run the "%1$s" command to migrate them.'), 'php bin/console migration:genericobject_plugin_to_core');
+            }
+
+            $unread_migration = new UnreadPluginMigration($DB);
+            if (
+                !$unread_migration->hasBeenExecuted()
+                && $unread_migration->hasPluginData()
+            ) {
+                $messages['warnings'][] = __s("You have some data from the 'Unread' plugin.")
+                    . ' '
+                    . sprintf(__s('Run the "%1$s" command to migrate them.'), 'php bin/console migration:unread_plugin_to_core');
             }
 
             /*
