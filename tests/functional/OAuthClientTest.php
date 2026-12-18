@@ -56,6 +56,8 @@ class OAuthClientTest extends DbTestCase
             ['::1/129', false],
             ['::1/128', true],
             ['2001:4860:4860::8888/32', true],
+            ['10.10.13.0/24/foo', false],
+            ['127.0.0.1, 10.10.13.0/24/foo', false],
         ];
     }
 
