@@ -1867,6 +1867,10 @@ class CommonDBTM extends CommonGLPI
             $locks = $lockedfield->getFullLockedFields($this->getType(), $this->fields['id']);
             foreach ($locks as $lock) {
                 $lock_field = $lock['field'];
+                if ($lock_field === 'date_mod') {
+                    // date_mod is never lockable (see manageLocks()), ignore legacy locks on it
+                    continue;
+                }
                 $idx = array_search($lock_field, $this->updates);
                 if ($idx !== false) {
                     //do not update global lock value
