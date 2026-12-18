@@ -45,10 +45,12 @@
          {% endif %}
       {% endset %}
       {% set class = 'btn btn-sm btn-ghost-secondary timeline-item-action ' ~ (action['icon'] ? 'timeline-item-action-icon ' : '') ~ action['class'] %}
+      {# An action toggling something else (e.g. a modal) keeps its own toggle, and the native title only #}
+      {% set tooltip = 'data-bs-toggle' not in action['attributes']|keys|map(name => name|lower) ? 'data-bs-toggle="tooltip"' : '' %}
       {% if action['url'] is not null %}
-         <a class="{{ class }}" href="{{ action['url'] }}" title="{{ action['label'] }}" data-bs-toggle="tooltip" {{ attributes|raw }}>{{ content }}</a>
+         <a class="{{ class }}" href="{{ action['url'] }}" title="{{ action['label'] }}" {{ tooltip|raw }} {{ attributes|raw }}>{{ content }}</a>
       {% else %}
-         <button type="button" class="{{ class }}" title="{{ action['label'] }}" data-bs-toggle="tooltip" {{ attributes|raw }}>{{ content }}</button>
+         <button type="button" class="{{ class }}" title="{{ action['label'] }}" {{ tooltip|raw }} {{ attributes|raw }}>{{ content }}</button>
       {% endif %}
    {% endfor %}
 {% endmacro %}

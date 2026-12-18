@@ -13171,6 +13171,49 @@ HTML,
         }
     }
 
+    public function testTimelineGroupsAnonymizedAuthorsByTheirDisplayedName(): void
+    {
+        $this->login();
+
+        $entity_id = $this->getTestRootEntity(only_id: true);
+        $this->updateItem(Entity::class, $entity_id, ['anonymize_support_agents' => Entity::ANONYMIZE_USE_NICKNAME]);
+        $tech   = $this->updateItem(User::class, getItemByTypeName(User::class, 'tech', true), ['nickname' => 'Agent A']);
+        $normal = $this->updateItem(User::class, getItemByTypeName(User::class, 'normal', true), ['nickname' => 'Agent B']);
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                => 'Timeline nicknames',
+            'content'             => 'Timeline nicknames',
+            'entities_id'         => $entity_id,
+            '_users_id_requester' => getItemByTypeName(User::class, 'post-only', true),
+        ]);
+        $followups = [];
+        foreach ([$tech, $tech, $normal] as $author) {
+            $followups[] = $this->createItem(ITILFollowup::class, [
+                'itemtype' => Ticket::class,
+                'items_id' => $ticket->getID(),
+                'content'  => 'Followup of ' . $author->fields['name'],
+                'users_id' => $author->getID(),
+            ]);
+        }
+
+        $this->login('post-only', 'postonly');
+        $this->setEntity($entity_id, true);
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        ob_start();
+        $ticket->showForm($ticket->getID());
+        $crawler = new Crawler('<!DOCTYPE html>' . ob_get_clean());
+
+        $keys = array_map(
+            fn(ITILFollowup $followup) => $crawler->filter('#ITILFollowup_' . $followup->getID())->attr('data-timeline-author'),
+            $followups
+        );
+        // The entries of an agent are grouped, not the ones of two agents having different nicknames
+        $this->assertSame($keys[0], $keys[1]);
+        $this->assertNotSame($keys[1], $keys[2]);
+        $this->assertStringNotContainsString((string) $tech->getID(), $keys[0]);
+        $this->assertStringContainsString('Agent B', $crawler->filter('#ITILFollowup_' . $followups[2]->getID() . ' .timeline-author')->text());
+    }
+
     public function testTimelineQueriesOnAuthorsDoNotDependOnEntriesCount(): void
     {
         $this->login();
