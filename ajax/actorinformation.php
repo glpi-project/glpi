@@ -54,7 +54,7 @@ $actor_id  = (int) $_REQUEST[$actor_key];
 // check if user is allowed to see the item (only if not current connected user)
 if ($actor_id != Session::getLoginUserID()) {
     $item = getItemForForeignKeyField($actor_key);
-    if (!$item->getFromDB($actor_id) || !$item->canView()) {
+    if ($item === null || $actor_id <= 0 || !$item->can($actor_id, READ)) {
         // Unable to get item or no rights to see the item
         return;
     }
