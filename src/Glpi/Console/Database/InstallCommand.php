@@ -38,18 +38,16 @@ namespace Glpi\Console\Database;
 
 use DBConnection;
 use DBmysql;
+use Doctrine\DBAL\Exception as DBALException;
+use Doctrine\DBAL\Schema\Name\OptionallyQualifiedName;
 use Glpi\Cache\CacheManager;
 use Glpi\Console\Command\ConfigurationCommandInterface;
 use Glpi\Console\Exception\EarlyExitException;
 use Glpi\Console\Traits\TelemetryActivationTrait;
-use Glpi\DBAL\Doctrine\ConnectionFactory;
 use Glpi\Progress\ConsoleProgressIndicator;
 use Glpi\System\Requirement\DbConfiguration;
 use GLPIKey;
 use LogicException;
-use mysqli;
-use mysqli_driver;
-use Symfony\Component\Console\Exception\RuntimeException;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -62,6 +60,11 @@ use Toolbox;
 class InstallCommand extends AbstractConfigureCommand implements ConfigurationCommandInterface
 {
     use TelemetryActivationTrait;
+
+    /**
+     * MySQL error code returned when connecting to an unknown database.
+     */
+    private const ER_BAD_DB_ERROR = 1049;
 
     /**
      * Error code returned when failing to create database.
@@ -234,53 +237,32 @@ class InstallCommand extends AbstractConfigureCommand implements ConfigurationCo
             return self::ERROR_CANNOT_CREATE_ENCRYPTION_KEY_FILE;
         }
 
-        // Native `mysqli` calls below are checked through their return values.
-        $previous_report_mode = (new mysqli_driver())->report_mode;
-        mysqli_report(MYSQLI_REPORT_OFF);
-        $mysqli = new mysqli();
-        // `ssl_set()` alone only enables SSL when at least one of its parameters is set,
-        // `MYSQLI_CLIENT_SSL` must be passed to `real_connect()` to enforce it.
-        $flags = 0;
-        if ($this->getDb()->dbssl) {
-            $flags = MYSQLI_CLIENT_SSL;
-            // set ssl config
-            $mysqli->ssl_set(
-                $this->getDb()->dbsslkey,
-                $this->getDb()->dbsslcert,
-                $this->getDb()->dbsslca,
-                $this->getDb()->dbsslcapath,
-                $this->getDb()->dbsslcacipher
-            );
-        }
-        if (intval($db_port) > 0) {
-            // Network port
-            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, $db_port, null, $flags);
-        } else {
-            // Unix Domain Socket
-            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, 0, $db_port, $flags);
-        }
-
-        if (0 !== $mysqli->connect_errno) {
+        // Connect to the server, without selecting the database, as it may not exist yet.
+        $db_properties = [
+            'dbhost'        => $db_hostport,
+            'dbuser'        => $db_user,
+            'dbpassword'    => rawurlencode($db_pass),
+            'use_utf8mb4'   => true,
+            'dbssl'         => $this->getDb()->dbssl,
+            'dbsslkey'      => $this->getDb()->dbsslkey,
+            'dbsslcert'     => $this->getDb()->dbsslcert,
+            'dbsslca'       => $this->getDb()->dbsslca,
+            'dbsslcapath'   => $this->getDb()->dbsslcapath,
+            'dbsslcacipher' => $this->getDb()->dbsslcacipher,
+        ];
+        $server_db = DBConnection::getDbInstanceUsingProperties(['dbdefault' => ''] + $db_properties);
+        if (!$server_db->connected) {
             $message = sprintf(
                 __('Database connection failed with message "(%s) %s".'),
-                $mysqli->connect_errno,
-                $mysqli->connect_error
+                $server_db->errno(),
+                $server_db->error()
             );
             $output->writeln('<error>' . $message . '</error>', OutputInterface::VERBOSITY_QUIET);
             return self::ERROR_DB_CONNECTION_FAILED;
         }
 
         // Check for compatibility with utf8mb4 usage.
-        $db = new class ($mysqli) extends DBmysql {
-            /**
-             * @param mysqli $dbh
-             */
-            public function __construct($dbh)
-            {
-                parent::__construct(null, ConnectionFactory::createFromNativeConnection($dbh));
-            }
-        };
-        $config_requirement = new DbConfiguration($db);
+        $config_requirement = new DbConfiguration($server_db);
         if (!$config_requirement->isValidated()) {
             $msg = '<error>' . __('Database configuration is not compatible with "utf8mb4" usage.') . '</error>';
             foreach ($config_requirement->getValidationMessages() as $validation_message) {
@@ -289,46 +271,50 @@ class InstallCommand extends AbstractConfigureCommand implements ConfigurationCo
             throw new EarlyExitException($msg, self::ERROR_INCOMPATIBLE_DB_CONFIG);
         }
 
-        DBConnection::setConnectionCharset($mysqli, true);
-
         // Create database or select existing one
         $output->writeln(
             '<comment>' . __('Creating the database...') . '</comment>',
             OutputInterface::VERBOSITY_VERBOSE
         );
-        if (
-            !$mysqli->query('CREATE DATABASE IF NOT EXISTS `' . $mysqli->real_escape_string($db_name) . '`')
-            || !$mysqli->select_db($db_name)
-        ) {
+        $db = DBConnection::getDbInstanceUsingProperties(['dbdefault' => $db_name] + $db_properties);
+        if (!$db->connected && $db->errno() === self::ER_BAD_DB_ERROR) {
+            try {
+                $server_db->getConnection()->createSchemaManager()->createDatabase($db_name);
+            } catch (DBALException $e) {
+                [$error, $errno] = DBmysql::getDriverError($e);
+                $message = sprintf(
+                    __('Database creation failed with message "(%s) %s".'),
+                    $errno,
+                    $error
+                );
+                $output->writeln('<error>' . $message . '</error>', OutputInterface::VERBOSITY_QUIET);
+                return self::ERROR_DB_CREATION_FAILED;
+            }
+            $db = DBConnection::getDbInstanceUsingProperties(['dbdefault' => $db_name] + $db_properties);
+        }
+        $server_db->close();
+        if (!$db->connected) {
             $message = sprintf(
                 __('Database creation failed with message "(%s) %s".'),
-                $mysqli->errno,
-                $mysqli->error
+                $db->errno(),
+                $db->error()
             );
             $output->writeln('<error>' . $message . '</error>', OutputInterface::VERBOSITY_QUIET);
             return self::ERROR_DB_CREATION_FAILED;
         }
 
         // Prevent overriding of existing DB
-        $tables_result = $mysqli->query(
-            "SELECT COUNT(table_name)
-          FROM information_schema.tables
-          WHERE table_schema = '" . $mysqli->real_escape_string($db_name) . "'
-             AND table_type = 'BASE TABLE'
-             AND table_name LIKE 'glpi\_%'"
+        $glpi_tables = array_filter(
+            $db->getConnection()->createSchemaManager()->introspectTableNames(),
+            static fn(OptionallyQualifiedName $name): bool => str_starts_with($name->getUnqualifiedName()->getValue(), 'glpi_')
         );
-        if (!$tables_result) {
-            throw new RuntimeException('Unable to check GLPI tables existence.');
-        }
-        if ($tables_result->fetch_array()[0] > 0 && !$force) {
+        $db->close();
+        if ($glpi_tables !== [] && !$force) {
             $output->writeln(
                 '<error>' . __('Database already contains "glpi_*" tables. Use --force option to override existing database.') . '</error>'
             );
             return self::ERROR_DB_ALREADY_CONTAINS_TABLES;
         }
-
-        // Doctrine DBAL detects errors through `mysqli_sql_exception`, the reporting mode must be restored.
-        mysqli_report($previous_report_mode);
 
         $output->writeln(
             '<comment>' . __('Initializing database tables and default data...') . '</comment>',

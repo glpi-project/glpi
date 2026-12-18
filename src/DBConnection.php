@@ -36,6 +36,7 @@
 use Doctrine\DBAL\Connection;
 use Glpi\DBAL\Result;
 use Safe\Exceptions\FilesystemException;
+use SensitiveParameter;
 
 use function Safe\file_get_contents;
 use function Safe\preg_match;
@@ -909,9 +910,12 @@ class DBConnection extends CommonGLPI
      * @return void
      *
      * @since 10.0.0
+     * @deprecated 13.0.0 Use `DBmysql::setConnectionCharset()`.
      */
     public static function setConnectionCharset(mysqli $dbh, bool $use_utf8mb4): void
     {
+        Toolbox::deprecated('Use `DBmysql::setConnectionCharset()`.');
+
         $charset = $use_utf8mb4 ? 'utf8mb4' : 'utf8';
 
         $dbh->set_charset($charset);
@@ -997,19 +1001,39 @@ class DBConnection extends CommonGLPI
      */
     public static function getDbInstanceUsingParameters(string $host, string $user, string $password, string $dbname): DBmysql
     {
-        return new class ($host, $user, $password, $dbname) extends DBmysql {
+        return self::getDbInstanceUsingProperties([
+            'dbhost'     => $host,
+            'dbuser'     => $user,
+            'dbpassword' => $password,
+            'dbdefault'  => $dbname,
+        ]);
+    }
+
+    /**
+     * Return a DB instance using given values of the `DBmysql` connection properties.
+     *
+     * An empty `dbdefault` value connects to the server without selecting any database.
+     *
+     * @param array<string, mixed> $properties Values indexed by property name (e.g. `dbhost`, `dbuser`, `dbssl`, ...)
+     */
+    public static function getDbInstanceUsingProperties(
+        #[SensitiveParameter]
+        array $properties
+    ): DBmysql {
+        return new class ($properties) extends DBmysql {
             /**
-             * @param string $host
-             * @param string $user
-             * @param string $password
-             * @param string $dbname
+             * @param array<string, mixed> $properties
              */
-            public function __construct($host, $user, $password, $dbname)
-            {
-                $this->dbhost     = $host;
-                $this->dbuser     = $user;
-                $this->dbpassword = $password;
-                $this->dbdefault  = $dbname;
+            public function __construct(
+                #[SensitiveParameter]
+                array $properties
+            ) {
+                foreach ($properties as $name => $value) {
+                    if (!property_exists(DBmysql::class, $name)) {
+                        throw new InvalidArgumentException(sprintf('Unknown "%s" property.', $name));
+                    }
+                    $this->$name = $value;
+                }
                 parent::__construct();
             }
         };

@@ -1442,4 +1442,65 @@ SQL,
         $this->expectExceptionMessageMatches('/^MySQL query error: .* \\(1064\\) in SQL query "SHOW NOTHING"\\.$/');
         $instance->doQuery('SHOW NOTHING');
     }
+
+    public static function connectionCharsetProvider(): iterable
+    {
+        yield [true, 'utf8mb4', 'utf8mb4_unicode_ci'];
+        yield [false, 'utf8mb3', 'utf8mb3_unicode_ci'];
+    }
+
+    #[DataProvider('connectionCharsetProvider')]
+    public function testSetConnectionCharset(bool $use_utf8mb4, string $expected_charset, string $expected_collation): void
+    {
+        $db = new \DB();
+        $db->use_utf8mb4 = $use_utf8mb4;
+        $db->setConnectionCharset();
+
+        $this->assertSame(
+            ['charset' => $expected_charset, 'collation' => $expected_collation],
+            $db->getConnection()->fetchAssociative('SELECT @@character_set_connection AS charset, @@collation_connection AS collation')
+        );
+    }
+
+    public function testGetDbInstanceUsingPropertiesWithoutDatabase(): void
+    {
+        global $DB;
+
+        $db = \DBConnection::getDbInstanceUsingProperties([
+            'dbhost'     => $DB->dbhost,
+            'dbuser'     => $DB->dbuser,
+            'dbpassword' => $DB->dbpassword,
+            'dbdefault'  => '',
+        ]);
+
+        $this->assertTrue($db->connected);
+        $this->assertNull($db->getConnection()->fetchOne('SELECT DATABASE()'));
+
+        $db->doQuery('USE ' . $db::quoteName($DB->dbdefault));
+        $this->assertSame($DB->dbdefault, $db->getConnection()->fetchOne('SELECT DATABASE()'));
+    }
+
+    public function testGetDbInstanceUsingPropertiesConnectionFailure(): void
+    {
+        global $DB;
+
+        $db = \DBConnection::getDbInstanceUsingProperties([
+            'dbhost'     => $DB->dbhost,
+            'dbuser'     => $DB->dbuser,
+            'dbpassword' => rawurlencode('not the ' . rawurldecode($DB->dbpassword)),
+            'dbdefault'  => '',
+        ]);
+
+        $this->assertFalse($db->connected);
+        $this->assertSame(1045, $db->errno());
+        $this->assertStringContainsString('Access denied', $db->error());
+    }
+
+    public function testGetDbInstanceUsingPropertiesUnknownProperty(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown "foo" property.');
+
+        \DBConnection::getDbInstanceUsingProperties(['foo' => 'bar']);
+    }
 }

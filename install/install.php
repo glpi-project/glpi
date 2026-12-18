@@ -35,9 +35,9 @@
 
 require_once(__DIR__ . '/../front/_check_webserver_config.php');
 
+use Doctrine\DBAL\Exception as DBALException;
 use Glpi\Application\View\ScriptType;
 use Glpi\Application\View\TemplateRenderer;
-use Glpi\DBAL\Doctrine\ConnectionFactory;
 use Glpi\Locale\LanguageRegistry;
 use Glpi\System\Requirement\DbConfiguration;
 use Glpi\System\Requirement\DbEngine;
@@ -174,60 +174,40 @@ function step2(string $update): void
 function step3(string $host, string $user, string $password, string $update): void
 {
 
-    mysqli_report(MYSQLI_REPORT_OFF);
-
-    //Check if the port is in url
-    $hostport = explode(":", $host);
-    if (count($hostport) < 2) {
-        $link = new mysqli($hostport[0], $user, $password);
-    } else {
-        $link = new mysqli($hostport[0], $user, $password, '', (int) $hostport[1]);
-    }
+    $db = DBConnection::getDbInstanceUsingProperties([
+        'dbhost'     => $host,
+        'dbuser'     => $user,
+        'dbpassword' => rawurlencode($password),
+        'dbdefault'  => '',
+    ]);
 
     $engine_requirement = null;
     $config_requirement = null;
     $databases = [];
 
-    if (!$link->connect_error) {
+    if ($db->connected) {
         $_SESSION['db_access'] = [
             'host'     => $host,
             'user'     => $user,
             'password' => $password,
         ];
 
-        $db = new class ($link) extends DBmysql {
-            public function __construct(mysqli $dbh)
-            {
-                parent::__construct(null, ConnectionFactory::createFromNativeConnection($dbh));
-            }
-        };
-
         $engine_requirement = new DbEngine($db);
         $config_requirement = new DbConfiguration($db);
 
         // get databases
-        if (
-            $engine_requirement->isValidated() && $config_requirement->isValidated()
-            && $DB_list = $link->query("SHOW DATABASES")
-        ) {
-            while ($row = $DB_list->fetch_array()) {
-                if (
-                    !in_array($row['Database'], [
-                        "information_schema",
-                        "mysql",
-                        "performance_schema",
-                    ])
-                ) {
-                    $databases[] = $row['Database'];
-                }
-            }
+        if ($engine_requirement->isValidated() && $config_requirement->isValidated()) {
+            $databases = array_values(array_diff(
+                $db->getConnection()->fetchFirstColumn('SHOW DATABASES'),
+                ['information_schema', 'mysql', 'performance_schema']
+            ));
         }
     }
 
     // display html
     TemplateRenderer::getInstance()->display('install/step3.html.twig', [
         'update'             => $update,
-        'link'               => $link,
+        'connection_error'   => $db->connected ? null : $db->error(),
         'host'               => $host,
         'user'               => $user,
         'engine_requirement' => $engine_requirement,
@@ -285,21 +265,13 @@ function step4(string $databasename, string $newdatabasename): void
         return;
     }
 
-    //Check if the port is in url
-    $hostport = explode(":", $host);
-    mysqli_report(MYSQLI_REPORT_OFF);
-    if (count($hostport) < 2) {
-        $link = new mysqli($hostport[0], $user, $password);
-    } else {
-        $link = new mysqli($hostport[0], $user, $password, '', (int) $hostport[1]);
-    }
-
-    $db = new class ($link) extends DBmysql {
-        public function __construct(mysqli $dbh)
-        {
-            parent::__construct(null, ConnectionFactory::createFromNativeConnection($dbh));
-        }
-    };
+    $db = DBConnection::getDbInstanceUsingProperties([
+        'dbhost'      => $host,
+        'dbuser'      => $user,
+        'dbpassword'  => rawurlencode($password),
+        'dbdefault'   => '',
+        'use_utf8mb4' => true,
+    ]);
     $timezones_requirement = new DbTimezones($db);
 
     if ($databasename === '' && $newdatabasename === '') {
@@ -310,27 +282,36 @@ function step4(string $databasename, string $newdatabasename): void
 
     if ($databasename === '' && $newdatabasename !== '') {
         // create new db
-        $databasename = $link->real_escape_string($newdatabasename);
+        $databasename = $newdatabasename;
+    }
 
-        if (
-            !$link->select_db($databasename)
-            && !$link->query(\sprintf("CREATE DATABASE IF NOT EXISTS `%s`;", $databasename))
-        ) {
+    $db_properties = [
+        'dbhost'      => $host,
+        'dbuser'      => $user,
+        'dbpassword'  => rawurlencode($password),
+        'dbdefault'   => $databasename,
+        'use_utf8mb4' => true,
+    ];
+    $selected_db = DBConnection::getDbInstanceUsingProperties($db_properties);
+    if (!$selected_db->connected && $selected_db->errno() === 1049 && $databasename === $newdatabasename) {
+        // ER_BAD_DB_ERROR: the database has to be created.
+        try {
+            $db->getConnection()->createSchemaManager()->createDatabase($databasename);
+        } catch (DBALException $e) {
             echo __s('Error in creating database!');
-            echo "<br>" . sprintf(__s('The server answered: %s'), htmlescape($link->error));
+            echo "<br>" . sprintf(__s('The server answered: %s'), htmlescape(DBmysql::getDriverError($e)[0]));
             $prev_form($host, $user, $password);
             return;
         }
-    } else {
-        $databasename = $link->real_escape_string($databasename);
+        $selected_db = DBConnection::getDbInstanceUsingProperties($db_properties);
     }
-
-    if (!$link->select_db($databasename)) {
+    if (!$selected_db->connected) {
         echo __s('Impossible to use the database:');
-        echo "<br>" . sprintf(__s('The server answered: %s'), htmlescape($link->error));
+        echo "<br>" . sprintf(__s('The server answered: %s'), htmlescape($selected_db->error()));
         $prev_form($host, $user, $password);
         return;
     }
+    $selected_db->close();
 
     $success = DBConnection::createMainConfig(
         $host,

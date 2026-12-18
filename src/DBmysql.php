@@ -384,7 +384,7 @@ class DBmysql
      *
      * @return array{string, int}
      */
-    private static function getDriverError(DBALException $exception): array
+    public static function getDriverError(DBALException $exception): array
     {
         $driver_exception = $exception->getPrevious() instanceof DriverException ? $exception->getPrevious() : $exception;
         return [$driver_exception->getMessage(), (int) $driver_exception->getCode()];
@@ -2103,7 +2103,12 @@ class DBmysql
      */
     public function setConnectionCharset(): void
     {
-        DBConnection::setConnectionCharset($this->getNativeConnection(), $this->use_utf8mb4);
+        // A collation is given, as the charset default collation is not the one used by GLPI.
+        $this->doQuery(
+            $this->use_utf8mb4
+                ? "SET NAMES 'utf8mb4' COLLATE 'utf8mb4_unicode_ci'"
+                : "SET NAMES 'utf8' COLLATE 'utf8_unicode_ci'"
+        );
     }
 
     /**
