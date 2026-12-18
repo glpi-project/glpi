@@ -277,7 +277,7 @@
         .kanban-item-subtitle {
             padding: 0;
             padding-block-start: 5px;
-            padding-inline-end: 10px;
+            padding-inline: 10px;
             font-style: italic;
             font-weight: normal;
         }
@@ -548,7 +548,7 @@
 
                 textarea {
                     margin: 0;
-                    margin-block-start: 8px;
+                    margin-block: 8px;
                 }
             }
         }
