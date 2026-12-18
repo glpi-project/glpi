@@ -200,11 +200,7 @@ final class Server
 
         $allowed_ip_array = array_map('trim', explode(',', $allowed_ips));
         foreach ($allowed_ip_array as $allowed_ip) {
-            if (str_contains($allowed_ip, '/')) {
-                if (self::isCidrMatch($ip, $allowed_ip)) {
-                    return true;
-                }
-            } elseif ($ip === $allowed_ip) {
+            if (self::isValidAllowedIP($allowed_ip) && IpUtils::checkIp($ip, $allowed_ip)) {
                 return true;
             }
         }
@@ -212,14 +208,22 @@ final class Server
     }
 
     /**
-     * Check that the given IP is in the given CIDR range
-     * @param string $ip The IP to check
-     * @param string $range The CIDR notation range
+     * Check that the given value is a valid IP address or CIDR range.
+     * IpUtils throws on a range with extra "/" parts, and stored values may bypass save validation.
+     * @param string $allowed_ip
      * @return bool
      */
-    private static function isCidrMatch(string $ip, string $range): bool
+    public static function isValidAllowedIP(string $allowed_ip): bool
     {
-        return IpUtils::checkIp($ip, $range);
+        $parts = explode('/', $allowed_ip);
+        if (count($parts) > 2 || filter_var($parts[0], FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+        if (count($parts) === 1) {
+            return true;
+        }
+        $max_mask = str_contains($parts[0], ':') ? 128 : 32;
+        return filter_var($parts[1], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => $max_mask]]) !== false;
     }
 
     /**

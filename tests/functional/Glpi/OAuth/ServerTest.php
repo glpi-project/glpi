@@ -87,6 +87,18 @@ class ServerTest extends DbTestCase
             ['ip' => '2001:4860:4860::8888', 'allowed_ips' => '2001:4860:4860::8888/128', 'expected' => true],
             ['ip' => '2001:4861:4860::8888', 'allowed_ips' => '2001:4860:4860::8888/32', 'expected' => false],
             ['ip' => '::1', 'allowed_ips' => '2001:4860:4860::8888/64,::1', 'expected' => true],
+            ['ip' => '10.10.13.200', 'allowed_ips' => '10.10.13.128/25', 'expected' => true],
+            ['ip' => '10.10.13.5', 'allowed_ips' => '10.10.13.128/25', 'expected' => false],
+            ['ip' => '2001:db8::1', 'allowed_ips' => '2001:db8::/31', 'expected' => true],
+            ['ip' => '2001:dba::1', 'allowed_ips' => '2001:db8::/31', 'expected' => false],
+            ['ip' => '32.1.13.5', 'allowed_ips' => '2001:db8::/16', 'expected' => false],
+            ['ip' => '2001:db8::1', 'allowed_ips' => '32.1.13.5/16', 'expected' => false],
+            ['ip' => '2001:db8::1', 'allowed_ips' => '2001:DB8::1', 'expected' => true],
+            ['ip' => '2001:db8::1', 'allowed_ips' => '2001:db8:0:0:0:0:0:1', 'expected' => true],
+            ['ip' => '10.10.13.5', 'allowed_ips' => 'not-an-ip/24', 'expected' => false],
+            ['ip' => '10.10.13.5', 'allowed_ips' => '10.10.13.0/24/foo', 'expected' => false],
+            ['ip' => '10.10.13.5', 'allowed_ips' => '10.10.13.0/24/foo,10.10.13.5', 'expected' => true],
+            ['ip' => '10.10.13.5', 'allowed_ips' => '10.10.13.0/33', 'expected' => false],
         ];
     }
 
@@ -94,32 +106,6 @@ class ServerTest extends DbTestCase
     public function testIsIPAllowed($ip, $allowed_ips, $expected)
     {
         $this->assertEquals($expected, Server::isIPAllowed($allowed_ips, $ip));
-    }
-
-    public static function isCidrMatchProvider()
-    {
-        return [
-            ['ip' => '10.10.13.5', 'range' => '10.10.13.0/24', 'expected' => true],
-            ['ip' => '10.10.13.5', 'range' => '10.10.13.0/16', 'expected' => true],
-            ['ip' => '10.10.13.5', 'range' => '10.10.13.0/32', 'expected' => false],
-            ['ip' => '10.10.13.5', 'range' => '10.10.13.5/32', 'expected' => true],
-            ['ip' => '2001:4860:4860::8888', 'range' => '2001:4860:4860::8888/32', 'expected' => true],
-            ['ip' => '2001:4860:4860::8888', 'range' => '2001:4860:4860::8888/64', 'expected' => true],
-            ['ip' => '2001:4861:4860::8888', 'range' => '2001:4860:4860::8888/32', 'expected' => false],
-            ['ip' => '10.10.13.200', 'range' => '10.10.13.128/25', 'expected' => true],
-            ['ip' => '10.10.13.5', 'range' => '10.10.13.128/25', 'expected' => false],
-            ['ip' => '2001:db8::1', 'range' => '2001:db8::/31', 'expected' => true],
-            ['ip' => '2001:dba::1', 'range' => '2001:db8::/31', 'expected' => false],
-            ['ip' => '32.1.13.5', 'range' => '2001:db8::/16', 'expected' => false],
-            ['ip' => '2001:db8::1', 'range' => '32.1.13.5/16', 'expected' => false],
-            ['ip' => '10.10.13.5', 'range' => 'not-an-ip/24', 'expected' => false],
-        ];
-    }
-
-    #[DataProvider('isCidrMatchProvider')]
-    public function testIsCidrMatch($ip, $range, $expected)
-    {
-        $this->assertEquals($expected, $this->callPrivateMethod(Server::class, 'isCidrMatch', $ip, $range));
     }
 
     public function testKeys()
