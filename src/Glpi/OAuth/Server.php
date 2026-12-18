@@ -50,11 +50,11 @@ use League\OAuth2\Server\ResourceServer;
 use RuntimeException;
 use Safe\Exceptions\FilesystemException;
 use Safe\Exceptions\OpensslException;
+use Symfony\Component\HttpFoundation\IpUtils;
 use Throwable;
 
 use function Safe\chmod;
 use function Safe\file_put_contents;
-use function Safe\inet_pton;
 use function Safe\openssl_pkey_export_to_file;
 use function Safe\openssl_pkey_get_details;
 use function Safe\openssl_pkey_new;
@@ -219,15 +219,7 @@ final class Server
      */
     private static function isCidrMatch(string $ip, string $range): bool
     {
-        $ipv6 = str_contains($ip, ':');
-        $max_mask = $ipv6 ? 128 : 32;
-        [$subnet, $mask] = explode('/', $range);
-        $subnet = inet_pton($subnet);
-        $ip = inet_pton($ip);
-        $mask = $mask === '' ? $max_mask : (int) $mask;
-        $subnet = substr($subnet, 0, $mask / 8);
-        $ip = substr($ip, 0, $mask / 8);
-        return $subnet === $ip;
+        return IpUtils::checkIp($ip, $range);
     }
 
     /**

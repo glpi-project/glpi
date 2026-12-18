@@ -106,6 +106,13 @@ class ServerTest extends DbTestCase
             ['ip' => '2001:4860:4860::8888', 'range' => '2001:4860:4860::8888/32', 'expected' => true],
             ['ip' => '2001:4860:4860::8888', 'range' => '2001:4860:4860::8888/64', 'expected' => true],
             ['ip' => '2001:4861:4860::8888', 'range' => '2001:4860:4860::8888/32', 'expected' => false],
+            ['ip' => '10.10.13.200', 'range' => '10.10.13.128/25', 'expected' => true],
+            ['ip' => '10.10.13.5', 'range' => '10.10.13.128/25', 'expected' => false],
+            ['ip' => '2001:db8::1', 'range' => '2001:db8::/31', 'expected' => true],
+            ['ip' => '2001:dba::1', 'range' => '2001:db8::/31', 'expected' => false],
+            ['ip' => '32.1.13.5', 'range' => '2001:db8::/16', 'expected' => false],
+            ['ip' => '2001:db8::1', 'range' => '32.1.13.5/16', 'expected' => false],
+            ['ip' => '10.10.13.5', 'range' => 'not-an-ip/24', 'expected' => false],
         ];
     }
 
