@@ -47,13 +47,13 @@ return static function (ContainerConfigurator $container): void {
             // Connection parameters are provided at runtime by `Glpi\DBAL\Doctrine\Middleware\LegacyConfigurationMiddleware`.
             'connections' => [
                 'default' => [
-                    'driver'    => 'mysqli',
+                    'driver'    => 'pdo_mysql',
                     // Queries are already logged by GLPI SQL debug tools.
                     'logging'   => false,
                     'profiling' => $profiling,
                 ],
                 'replica' => [
-                    'driver'    => 'mysqli',
+                    'driver'    => 'pdo_mysql',
                     'logging'   => false,
                     'profiling' => $profiling,
                 ],

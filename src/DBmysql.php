@@ -58,6 +58,7 @@ use Glpi\Exception\Database\QueryException;
 use Glpi\Exception\Database\StatementException;
 use Glpi\System\Requirement\DbTimezones;
 use Glpi\Toolbox\SanitizedStringsDecoder;
+use Pdo\Mysql as PdoMysql;
 use Safe\DateTime;
 
 use function Safe\filesize;
@@ -109,8 +110,7 @@ class DBmysql
 
     /**
      * Message and code of the error raised by the last query, if it failed.
-     * Doctrine DBAL `mysqli` driver prepares every query, and errors raised during the execution of a prepared statement
-     * are not always reported by the native connection.
+     * Errors are reported by Doctrine DBAL exceptions, the native connection does not keep them.
      *
      * @var array{string, int}|null
      */
@@ -139,7 +139,7 @@ class DBmysql
      * The path name to the key file (used in case of SSL connection).
      *
      * @var ?string
-     * @see mysqli::ssl_set()
+     * @see PdoMysql::ATTR_SSL_KEY
      */
     public $dbsslkey           = null;
 
@@ -147,7 +147,7 @@ class DBmysql
      * The path name to the certificate file (used in case of SSL connection).
      *
      * @var ?string
-     * @see mysqli::ssl_set()
+     * @see PdoMysql::ATTR_SSL_CERT
      */
     public $dbsslcert          = null;
 
@@ -155,7 +155,7 @@ class DBmysql
      * The path name to the certificate authority file (used in case of SSL connection).
      *
      * @var ?string
-     * @see mysqli::ssl_set()
+     * @see PdoMysql::ATTR_SSL_CA
      */
     public $dbsslca            = null;
 
@@ -164,7 +164,7 @@ class DBmysql
      * (used in case of SSL connection).
      *
      * @var ?string
-     * @see mysqli::ssl_set()
+     * @see PdoMysql::ATTR_SSL_CAPATH
      */
     public $dbsslcapath        = null;
 
@@ -172,7 +172,7 @@ class DBmysql
      * A list of allowable ciphers to use for SSL encryption (used in case of SSL connection).
      *
      * @var ?string
-     * @see mysqli::ssl_set()
+     * @see PdoMysql::ATTR_SSL_CIPHER
      */
     public $dbsslcacipher      = null;
 
@@ -255,12 +255,7 @@ class DBmysql
     private int $affected_rows = 0;
 
     /**
-     * MySQL error code returned for statements that cannot be prepared.
-     */
-    private const ER_UNSUPPORTED_PS = 1295;
-
-    /**
-     * DBAL parameter types matching the legacy `mysqli` types.
+     * DBAL parameter types matching the legacy `mysqli` bind types.
      */
     private const PARAMETER_TYPES = [
         'i' => ParameterType::INTEGER,
@@ -307,8 +302,9 @@ class DBmysql
         // Second runner will use `glpi_2`
         // Third runner will use `glpi_3`
         // And so on...
+        // Instances that connect without selecting a database are left untouched.
         $test_token = getenv('TEST_TOKEN');
-        if ($test_token !== false && $test_token !== '' && $test_token > 1) {
+        if ($test_token !== false && $test_token !== '' && $test_token > 1 && $this->dbdefault !== '') {
             $this->dbdefault = $this->dbdefault . '_' . $test_token;
         }
 
@@ -368,13 +364,13 @@ class DBmysql
     }
 
     /**
-     * Get the native `mysqli` connection, for features that are not provided by Doctrine DBAL.
+     * Get the native `PDO` connection, for features that are not provided by Doctrine DBAL.
      */
-    private function getNativeConnection(): mysqli
+    private function getNativeConnection(): PdoMysql
     {
         $native_connection = $this->connection->getNativeConnection();
-        if (!$native_connection instanceof mysqli) {
-            throw new LogicException('A `mysqli` connection is expected.');
+        if (!$native_connection instanceof PdoMysql) {
+            throw new LogicException('A `Pdo\Mysql` connection is expected.');
         }
         return $native_connection;
     }
@@ -387,6 +383,11 @@ class DBmysql
     public static function getDriverError(DBALException $exception): array
     {
         $driver_exception = $exception->getPrevious() instanceof DriverException ? $exception->getPrevious() : $exception;
+        $pdo_exception = $driver_exception->getPrevious();
+        if ($pdo_exception instanceof PDOException && is_string($pdo_exception->errorInfo[2] ?? null)) {
+            // `PDOException` message is prefixed by the SQLSTATE, the server message is kept as is.
+            return [$pdo_exception->errorInfo[2], (int) $driver_exception->getCode()];
+        }
         return [$driver_exception->getMessage(), (int) $driver_exception->getCode()];
     }
 
@@ -402,51 +403,8 @@ class DBmysql
      */
     public function escape($string)
     {
-        return $this->getNativeConnection()->real_escape_string((string) $string);
-    }
-
-    /**
-     * Execute a query using the text protocol, for statements that cannot be prepared
-     * (Doctrine DBAL `mysqli` driver prepares every query).
-     *
-     * @return true|Result `true` if the query did not produce a result set
-     */
-    private function executeUnpreparedQuery(string $query): true|Result
-    {
-        $native_connection = $this->getNativeConnection();
-        // Errors are either thrown or returned, depending on the `mysqli` error reporting mode.
-        try {
-            $result = $native_connection->query($query);
-        } catch (mysqli_sql_exception $e) {
-            $this->last_query_error = [$e->getMessage(), (int) $e->getCode()];
-            throw new QueryException(
-                sprintf('MySQL query error: %s (%d) in SQL query "%s".', $e->getMessage(), $e->getCode(), $query),
-                previous: $e
-            );
-        }
-        if ($result === false) {
-            $this->last_query_error = [$native_connection->error, $native_connection->errno];
-            throw new QueryException(
-                sprintf('MySQL query error: %s (%d) in SQL query "%s".', $native_connection->error, $native_connection->errno, $query)
-            );
-        }
-        $this->affected_rows = (int) $native_connection->affected_rows;
-
-        if (!$result instanceof mysqli_result) {
-            return true;
-        }
-
-        $columns = array_map(
-            static fn(object $field) => ['name' => $field->name, 'table' => $field->table],
-            $result->fetch_fields()
-        );
-        $rows = [];
-        while (($row = $result->fetch_row()) !== null && $row !== false) {
-            $rows[] = array_values($row);
-        }
-        $result->free();
-
-        return new Result($rows, $columns);
+        // `PDO::quote()` escapes the string according to the connection charset, and adds surrounding quotes.
+        return substr($this->getNativeConnection()->quote((string) $string), 1, -1);
     }
 
     /**
@@ -493,12 +451,8 @@ class DBmysql
                 $this->affected_rows = (int) $result->rowCount();
                 $res = $this->buildResult($result, fn() => $this->connection->executeQuery($query)) ?? true;
             } catch (DBALException $e) {
-                if (self::getDriverError($e)[1] !== self::ER_UNSUPPORTED_PS) {
-                    $this->last_query_error = self::getDriverError($e);
-                    throw $this->createQueryException($query, $e);
-                }
-                // Statement cannot be prepared, execute it using the text protocol.
-                $res = $this->executeUnpreparedQuery($query);
+                $this->last_query_error = self::getDriverError($e);
+                throw $this->createQueryException($query, $e);
             }
         }
 
@@ -703,9 +657,10 @@ class DBmysql
     public function insertId()
     {
         try {
-            return $this->connection->lastInsertId();
+            $insert_id = $this->connection->lastInsertId();
+            // `PDO` returns the identifier as a string.
+            return filter_var($insert_id, FILTER_VALIDATE_INT) !== false ? (int) $insert_id : $insert_id;
         } catch (DBALException) {
-            // See https://www.php.net/manual/en/mysqli.insert-id.php
             // There is no identity value if `INSERT` statement did not change the `AUTO_INCREMENT` value.
             // We have to retrieve it manually via `LAST_INSERT_ID()`.
             return $this->connection->fetchOne('SELECT LAST_INSERT_ID()');
@@ -1189,7 +1144,7 @@ class DBmysql
             if ($data['vers']) {
                 $ret['Server Version'] = $data['vers'];
             } else {
-                $ret['Server Version'] = $this->getNativeConnection()->server_info;
+                $ret['Server Version'] = $this->getNativeConnection()->getAttribute(PdoMysql::ATTR_SERVER_VERSION);
             }
             if ($data['mode']) {
                 $ret['Server SQL Mode'] = $data['mode'];
@@ -1198,7 +1153,7 @@ class DBmysql
             }
         }
         $ret['Parameters'] = $this->dbuser . "@" . $this->dbhost . "/" . $this->dbdefault;
-        $ret['Host info']  = $this->getNativeConnection()->host_info;
+        $ret['Host info']  = $this->getNativeConnection()->getAttribute(PdoMysql::ATTR_CONNECTION_STATUS);
 
         return $ret;
     }
@@ -2068,7 +2023,7 @@ class DBmysql
         $warnings = [];
 
         $native_connection = $this->getNativeConnection();
-        if ($native_connection->warning_count > 0 && $warnings_result = $native_connection->query('SHOW WARNINGS')) {
+        if ($native_connection->getWarningCount() > 0) {
             // Warnings to exclude
             $excludes = [];
 
@@ -2084,8 +2039,7 @@ class DBmysql
                 $excludes[] = 1681; // Integer display width is deprecated and will be removed in a future release.
             }
 
-            /** @var mysqli_result $warnings_result */
-            while ($warning = $warnings_result->fetch_assoc()) {
+            foreach ($this->connection->fetchAllAssociative('SHOW WARNINGS') as $warning) {
                 if ($warning['Level'] === 'Note' || in_array($warning['Code'], $excludes)) {
                     continue;
                 }
@@ -2224,8 +2178,8 @@ class DBmysql
             $this->buildResult(
                 $res,
                 function () use ($query, $params, $types): DoctrineResult {
-                    // The query is prepared again, so that the result does not keep the statement (and the server
-                    // side prepared statement) open once its rows have been read.
+                    // The query is prepared again, as the statement may have been executed again in the meantime,
+                    // with other parameters.
                     $handle = $this->connection->prepare($query);
                     if ($params !== null) {
                         $this->bindStatementParams($handle, $query, $params, $types);

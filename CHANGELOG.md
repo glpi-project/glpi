@@ -16,6 +16,7 @@ The present file will list all changes made to the project; according to the
 ### Changes
 - Mails receivers now rely on the `directorytree/imapengine` library to connect to IMAP servers.
 - PHP 8.4 is now the minimum required version, as the PDO MySQL driver only reports SQL warnings without an extra query since this version.
+- The `pdo_mysql` PHP extension is now required for database access, instead of the `mysqli` extension.
 
 ### Deprecated
 

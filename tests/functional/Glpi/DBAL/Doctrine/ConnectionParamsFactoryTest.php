@@ -39,9 +39,9 @@ use DBmysql;
 use Glpi\DBAL\Doctrine\ConnectionParamsFactory;
 use Glpi\Tests\GLPITestCase;
 use LogicException;
+use PDO;
+use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\DataProvider;
-
-use function Safe\ini_get;
 
 class ConnectionParamsFactoryTest extends GLPITestCase
 {
@@ -51,8 +51,8 @@ class ConnectionParamsFactoryTest extends GLPITestCase
     public static function propertiesProvider(): iterable
     {
         $default_options = [
-            MYSQLI_OPT_CONNECT_TIMEOUT      => 5,
-            MYSQLI_OPT_INT_AND_FLOAT_NATIVE => 1,
+            PDO::ATTR_TIMEOUT          => 5,
+            PDO::ATTR_EMULATE_PREPARES => true,
         ];
 
         yield 'host only' => [
@@ -63,7 +63,7 @@ class ConnectionParamsFactoryTest extends GLPITestCase
                 'dbdefault'  => 'glpi',
             ],
             'expected' => [
-                'driver'        => 'mysqli',
+                'driver'        => 'pdo_mysql',
                 'user'          => 'glpi',
                 'password'      => 'p@ss:w/rd',
                 'dbname'        => 'glpi',
@@ -84,7 +84,7 @@ class ConnectionParamsFactoryTest extends GLPITestCase
                 'use_timezones' => true,
             ],
             'expected' => [
-                'driver'        => 'mysqli',
+                'driver'        => 'pdo_mysql',
                 'user'          => 'glpi',
                 'password'      => 'secret',
                 'dbname'        => 'glpi',
@@ -104,7 +104,7 @@ class ConnectionParamsFactoryTest extends GLPITestCase
                 'dbdefault'  => 'glpi',
             ],
             'expected' => [
-                'driver'        => 'mysqli',
+                'driver'        => 'pdo_mysql',
                 'user'          => 'glpi',
                 'password'      => 'secret',
                 'dbname'        => 'glpi',
@@ -112,7 +112,6 @@ class ConnectionParamsFactoryTest extends GLPITestCase
                 'use_timezones' => false,
                 'driverOptions' => $default_options,
                 'host'          => 'localhost',
-                'port'          => (int) ini_get('mysqli.default_port'),
                 'unix_socket'   => '/run/mysqld/mysqld.sock',
             ],
         ];
@@ -125,7 +124,7 @@ class ConnectionParamsFactoryTest extends GLPITestCase
                 'dbdefault'  => 'glpi',
             ],
             'expected' => [
-                'driver'        => 'mysqli',
+                'driver'        => 'pdo_mysql',
                 'user'          => 'glpi',
                 'password'      => 'secret',
                 'dbname'        => 'glpi',
@@ -146,7 +145,7 @@ class ConnectionParamsFactoryTest extends GLPITestCase
                 'dbdefault'  => 'glpi',
             ],
             'expected' => [
-                'driver'        => 'mysqli',
+                'driver'        => 'pdo_mysql',
                 'user'          => 'glpi',
                 'password'      => 'secret',
                 'dbname'        => 'glpi',
@@ -168,19 +167,43 @@ class ConnectionParamsFactoryTest extends GLPITestCase
                 'dbsslca'    => '/etc/ssl/ca.pem',
             ],
             'expected' => [
-                'driver'        => 'mysqli',
+                'driver'        => 'pdo_mysql',
                 'user'          => 'glpi',
                 'password'      => 'secret',
                 'dbname'        => 'glpi',
                 'charset'       => 'utf8',
                 'use_timezones' => false,
-                'driverOptions' => $default_options + ['flags' => MYSQLI_CLIENT_SSL],
+                // The server certificate is verified, as a certificate authority is defined.
+                'driverOptions' => $default_options + [Mysql::ATTR_SSL_CA => '/etc/ssl/ca.pem'],
                 'host'          => 'db.example.org',
-                'ssl_key'       => '',
-                'ssl_cert'      => '',
-                'ssl_ca'        => '/etc/ssl/ca.pem',
-                'ssl_capath'    => '',
-                'ssl_cipher'    => '',
+            ],
+        ];
+
+        yield 'SSL with client certificate' => [
+            'properties' => [
+                'dbhost'        => 'db.example.org',
+                'dbuser'        => 'glpi',
+                'dbpassword'    => 'secret',
+                'dbdefault'     => 'glpi',
+                'dbssl'         => true,
+                'dbsslkey'      => '/etc/ssl/client-key.pem',
+                'dbsslcert'     => '/etc/ssl/client-cert.pem',
+                'dbsslcacipher' => 'ECDHE-RSA-AES256-GCM-SHA384',
+            ],
+            'expected' => [
+                'driver'        => 'pdo_mysql',
+                'user'          => 'glpi',
+                'password'      => 'secret',
+                'dbname'        => 'glpi',
+                'charset'       => 'utf8',
+                'use_timezones' => false,
+                'driverOptions' => $default_options + [
+                    Mysql::ATTR_SSL_KEY                => '/etc/ssl/client-key.pem',
+                    Mysql::ATTR_SSL_CERT               => '/etc/ssl/client-cert.pem',
+                    Mysql::ATTR_SSL_CIPHER             => 'ECDHE-RSA-AES256-GCM-SHA384',
+                    Mysql::ATTR_SSL_VERIFY_SERVER_CERT => false,
+                ],
+                'host'          => 'db.example.org',
             ],
         ];
 
@@ -193,19 +216,18 @@ class ConnectionParamsFactoryTest extends GLPITestCase
                 'dbssl'      => true,
             ],
             'expected' => [
-                'driver'        => 'mysqli',
+                'driver'        => 'pdo_mysql',
                 'user'          => 'glpi',
                 'password'      => 'secret',
                 'dbname'        => 'glpi',
                 'charset'       => 'utf8',
                 'use_timezones' => false,
-                'driverOptions' => $default_options + ['flags' => MYSQLI_CLIENT_SSL],
+                // The default cipher list enables SSL, without verifying the server certificate.
+                'driverOptions' => $default_options + [
+                    Mysql::ATTR_SSL_CIPHER             => 'DEFAULT',
+                    Mysql::ATTR_SSL_VERIFY_SERVER_CERT => false,
+                ],
                 'host'          => 'db.example.org',
-                'ssl_key'       => '',
-                'ssl_cert'      => '',
-                'ssl_ca'        => '',
-                'ssl_capath'    => '',
-                'ssl_cipher'    => '',
             ],
         ];
     }
