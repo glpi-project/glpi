@@ -63,6 +63,9 @@ class UnreadItem extends CommonDBChild
     /** The bell stops looking for visible items after this number of batches */
     private const BELL_MAX_BATCHES = 10;
 
+    /** Number of items marked as read by each query of "mark all as read" */
+    private const READ_ALL_BATCH_SIZE = 1000;
+
     public static function getTypeName($nb = 0)
     {
         return _n('Unread item', 'Unread items', $nb);
@@ -725,10 +728,20 @@ class UnreadItem extends CommonDBChild
         $criteria = self::getVisibleCriteria();
         $criteria['SELECT'] = [self::getTableField('id')];
         $criteria['WHERE'][self::getTableField('is_read')] = 0;
+        // by batches: the shared items of the global mode can be numerous
+        $criteria['LIMIT'] = self::READ_ALL_BATCH_SIZE;
 
-        $ids = array_map('intval', array_column(iterator_to_array($DB->request($criteria), false), 'id'));
+        $marked = false;
+        do {
+            $ids = array_map('intval', array_column(iterator_to_array($DB->request($criteria), false), 'id'));
+            // nothing marked (replica): the same ids would be read again
+            if (!self::markAsRead($ids)) {
+                break;
+            }
+            $marked = true;
+        } while (count($ids) === self::READ_ALL_BATCH_SIZE);
 
-        return self::markAsRead($ids);
+        return $marked;
     }
 
     /**

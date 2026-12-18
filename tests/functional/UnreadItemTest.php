@@ -1467,6 +1467,26 @@ class UnreadItemTest extends DbTestCase
         $this->assertTrue($entries[$document_message]['is_read']);
     }
 
+    public function testBellEscapesTheTitleAndTheContentOfTheItems(): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        // stored as is, as an import or a plugin could do, without the input sanitizer
+        $DB->update(Ticket::getTable(), ['name' => '<img src=x onerror=alert(1)>'], ['id' => $ticket->getID()]);
+        $DB->update(ITILFollowup::getTable(), ['content' => '<script>alert(2)</script>'], ['id' => $followup->getID()]);
+        $this->clearAllUnreadItems();
+        $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $html = json_decode((string) (new BellController())->entries(new Request())->getContent(), true)['html'];
+        $this->assertStringNotContainsString('<img src=x', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+        $this->assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
+    }
+
     public function testBellHidesTheNameOfTheAgentsWhenTheEntityAnonymizesThem(): void
     {
         global $DB;
@@ -1501,6 +1521,21 @@ class UnreadItemTest extends DbTestCase
         $this->assertFalse($this->isRead($other_id));
         // nothing left to mark
         $this->assertFalse(UnreadItem::markAllAsRead());
+    }
+
+    public function testMarkAllAsReadMarksMoreItemsThanOneBatch(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        for ($i = 0; $i < 1005; $i++) {
+            $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+        }
+
+        $this->login('tech', 'tech');
+        $this->assertTrue(UnreadItem::markAllAsRead());
+        $this->assertSame(0, countElementsInTable(UnreadItem::getTable(), ['is_read' => 0]));
     }
 
     public function testBellControllerMarksAsReadAndUnreadAndReturnsTheCount(): void
