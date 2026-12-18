@@ -963,8 +963,11 @@ final class DbUtils
             !$complete_request
             && ($value != '0')
             && empty($value)
-            && isset($_SESSION['glpishowallentities'])
-            && $_SESSION['glpishowallentities']
+            && (
+                (isset($_SESSION['glpishowallentities']) && $_SESSION['glpishowallentities'])
+                // an explicit empty entity list must still match nothing
+                || ($value !== [] && Session::isRightChecksDisabled())
+            )
         ) {
             return [new QueryExpression('true')];
         } elseif ($value === []) {
