@@ -243,6 +243,17 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
         return true;
     }
 
+    public function canCreateItem(): bool
+    {
+        if ($this->fields['is_default'] && !Config::canUpdate()) {
+            // Profile administrators may create a profile with more rights than they have,
+            // but they cannot define it as the default profile unless they are themselves a superadmin.
+            return false;
+        }
+
+        return true;
+    }
+
     public function post_updateItem($history = true)
     {
         global $DB;
@@ -692,11 +703,6 @@ class Profile extends CommonDBTM implements LinkableToTilesInterface
         // Not logged -> no profile to see
         if (!isset($_SESSION['glpiactiveprofile'])) {
             return [new QueryExpression('false')];
-        }
-
-        // Profile right : may modify profile so can attach all profile
-        if (self::canCreate()) {
-            return [new QueryExpression('true')];
         }
 
         $current_interface = Session::getCurrentInterface();

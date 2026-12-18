@@ -460,7 +460,9 @@
         'additional_attributes': {},
     }|merge(options) %}
 
-    <input type="hidden"   name="{{ name }}" value="0" />
+    {% if not options.disabled %}
+        <input type="hidden"   name="{{ name }}" value="0" />
+    {% endif %}
     <input type="checkbox" name="{{ name }}" value="1"
            class="form-check-input {{ options.input_addclass }}"
            {{ (options.id != null ? 'id="' ~ options.id|escape ~ '"' : '')|raw }}
