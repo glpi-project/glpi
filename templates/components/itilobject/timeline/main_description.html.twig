@@ -35,7 +35,7 @@
 
 <div class="timeline-item mb-3 ITILContent"
      data-itemtype="{{ item.getType() }}" data-items-id="{{ item.fields['id'] }}"
-     data-timeline-author="{{ users_id ? ((anonym_user ?? false) ? 'anonymous' : users_id) : '' }}"
+     data-timeline-author="{{ users_id ?: '' }}"
      data-testid="timeline-ITILContent">
    <div class="row">
       <div class="col-auto d-flex flex-column user-part">
