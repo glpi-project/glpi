@@ -1449,8 +1449,11 @@ TWIG,
             'user'                  => $user instanceof User ? $user : null,
             'platform'              => $platform,
             'help_url'              => self::getHelpURL(),
-            // counted once: the header is rendered twice (mobile and desktop)
-            'unread_items_count'    => $user instanceof User && Session::getCurrentInterface() !== false
+            // counted once: the header is rendered twice (mobile and desktop);
+            // no bell, and no count, when the unread items are disabled in all the active entities
+            'unread_items_count'    => $user instanceof User
+                && Session::getCurrentInterface() !== false
+                && UnreadItem::isEnabledForActiveEntities()
                 ? UnreadItem::countUnread()
                 : null,
         ];

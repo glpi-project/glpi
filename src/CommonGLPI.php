@@ -780,12 +780,13 @@ class CommonGLPI implements CommonGLPIInterface
                     Plugin::doHook(Hooks::PRE_SHOW_ITEM, ['item' => $item, 'options' => &$options]);
                     $ret = $item->showForm($item->getID(), $options);
 
-                    if ($ret !== false && UnreadItem::markAsRead($unread_ids)) {
+                    $read_count = $ret !== false ? UnreadItem::markAsRead($unread_ids) : 0;
+                    if ($read_count > 0) {
                         TemplateRenderer::getInstance()->display('components/itilobject/unread_items_read.html.twig', [
                             'itemtype' => $item::class,
                             'items_id' => $item->getID(),
                             // the browser tabs take them off their bell badge: no count query here
-                            'read_count' => count($unread_ids),
+                            'read_count' => $read_count,
                         ]);
                     }
 

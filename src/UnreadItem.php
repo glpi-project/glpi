@@ -37,6 +37,7 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryParam;
 use Glpi\DBAL\QuerySubQuery;
+use Glpi\DBAL\QueryUnion;
 use Glpi\Search\Provider\SQLProvider;
 
 /**
@@ -421,19 +422,20 @@ class UnreadItem extends CommonDBChild
      * mark the given unread items as read
      *
      * @param int[] $ids
-     * @return bool Whether items have been marked as read
+     * @return int Number of items marked as read: the items already read meanwhile, by another
+     *             browser tab for instance, are not counted
      */
-    public static function markAsRead(array $ids): bool
+    public static function markAsRead(array $ids): int
     {
         global $DB;
 
         // nothing can be written on a readonly replica, the parent must still be displayed
         if ($ids === [] || $DB->isReplica()) {
-            return false;
+            return 0;
         }
 
-        $DB->update(self::getTable(), ['is_read' => 1], ['id' => $ids]);
-        return true;
+        $DB->update(self::getTable(), ['is_read' => 1], ['id' => $ids, 'is_read' => 0]);
+        return $DB->getAffectedRows();
     }
 
     /**
@@ -579,7 +581,9 @@ class UnreadItem extends CommonDBChild
     {
         global $DB;
 
-        $ids = [];
+        // One query per recipient and read state, to use the "user" index, gathered in a single
+        // statement: an item changing state meanwhile cannot be missed by both selections
+        $selections = [];
         foreach (self::getRecipientIds() as $users_id) {
             foreach ([0, 1] as $is_read) {
                 $where = [
@@ -589,21 +593,24 @@ class UnreadItem extends CommonDBChild
                 if ($before_id !== null) {
                     $where['id'] = ['<', $before_id];
                 }
-                $iterator = $DB->request([
+                $selections[] = new QuerySubQuery([
                     'SELECT' => 'id',
                     'FROM'   => self::getTable(),
                     'WHERE'  => $where,
                     'ORDER'  => 'id DESC',
                     'LIMIT'  => self::BELL_BATCH_SIZE,
                 ]);
-                foreach ($iterator as $row) {
-                    $ids[] = (int) $row['id'];
-                }
             }
         }
-        rsort($ids);
 
-        return array_slice($ids, 0, self::BELL_BATCH_SIZE);
+        $iterator = $DB->request([
+            'SELECT' => 'id',
+            'FROM'   => new QueryUnion($selections, false, 'newest_items'),
+            'ORDER'  => 'id DESC',
+            'LIMIT'  => self::BELL_BATCH_SIZE,
+        ]);
+
+        return array_map('intval', array_column(iterator_to_array($iterator, false), 'id'));
     }
 
     /**
@@ -632,12 +639,53 @@ class UnreadItem extends CommonDBChild
     }
 
     /**
+     * Whether the unread items are enabled in one of the active entities of the current user.
+     * Checked on each page before showing the bell: the cheap checks come first, then the
+     * configuration of each entity, cached by Entity::getUsedConfig().
+     */
+    public static function isEnabledForActiveEntities(): bool
+    {
+        global $DB;
+
+        $active_entities = array_map('intval', Session::getActiveEntities());
+        if ($active_entities === []) {
+            return false;
+        }
+
+        $enabled_modes = [Entity::UNREAD_ITEMS_PER_USER, Entity::UNREAD_ITEMS_GLOBAL];
+
+        // Entities enabling the feature themselves: none on an updated instance until it is configured
+        $enabling_entities = array_map('intval', array_column(iterator_to_array($DB->request([
+            'SELECT' => 'id',
+            'FROM'   => Entity::getTable(),
+            'WHERE'  => ['unread_items_mode' => $enabled_modes],
+        ]), false), 'id'));
+        if ($enabling_entities === []) {
+            return false;
+        }
+        if (array_intersect($enabling_entities, $active_entities) !== []) {
+            return true;
+        }
+
+        // An active entity may inherit the feature from an ancestor that is not active
+        foreach ($active_entities as $entities_id) {
+            if (in_array((int) Entity::getUsedConfig('unread_items_mode', $entities_id), $enabled_modes, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * What the bell displays for each row of a page
      * @param array<int, array<string, mixed>> $rows
      * @return list<array<string, mixed>>
      */
     public static function getBellEntries(array $rows): array
     {
+        global $DB;
+
         $items   = self::loadFields($rows, 'itemtype', 'items_id');
         $parents = self::loadFields($rows, 'itemtype_parent', 'items_id_parent');
 
@@ -675,11 +723,26 @@ class UnreadItem extends CommonDBChild
             ];
         }
 
+        // the authors, loaded with a single query instead of one per entry in the template
+        $authors = [];
+        $users_ids = array_values(array_unique(array_filter(array_column($entries, 'users_id'))));
+        if ($users_ids !== []) {
+            foreach ($DB->request(['FROM' => User::getTable(), 'WHERE' => ['id' => $users_ids]]) as $row) {
+                $author = new User();
+                $author->getFromResultSet($row);
+                $authors[(int) $row['id']] = $author;
+            }
+        }
+        foreach ($entries as &$entry) {
+            $entry['author'] = $authors[$entry['users_id']] ?? null;
+        }
+        unset($entry);
+
         return $entries;
     }
 
     /**
-     * Among the given ids, the unread items the current user is allowed to see
+     * Among the given ids, the items (read or not) the current user is allowed to see
      * @param int[] $ids
      * @return int[]
      */
@@ -735,7 +798,7 @@ class UnreadItem extends CommonDBChild
         do {
             $ids = array_map('intval', array_column(iterator_to_array($DB->request($criteria), false), 'id'));
             // nothing marked (replica): the same ids would be read again
-            if (!self::markAsRead($ids)) {
+            if (self::markAsRead($ids) === 0) {
                 break;
             }
             $marked = true;

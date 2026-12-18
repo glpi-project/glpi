@@ -33,7 +33,7 @@
 {% set anonymize = get_current_interface() == 'helpdesk' and entity_config('anonymize_support_agents', session('glpiactive_entity')) != constant('Entity::ANONYMIZE_DISABLED') %}
 
 {% for entry in entries %}
-    {% set author = entry.users_id > 0 ? get_item('User', entry.users_id) : null %}
+    {% set author = entry.author %}
     {% set anonym_user = anonymize and entry.users_id != session('glpiID') %}
     <div class="list-group-item {{ entry.is_read ? 'opacity-50' : '' }}"
          data-glpi-unread-bell-entry="{{ entry.id }}"
