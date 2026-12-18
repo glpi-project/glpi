@@ -236,6 +236,70 @@ final class ResourceAccessor
     }
 
     /**
+     * Find an existing item which conflicts with the unicity constraint (x-unicity) of the given schema.
+     * @param array<string, mixed> $schema The schema
+     * @param CommonDBTM $item The item the schema represents
+     * @param array<string, mixed> $values The mapped input values (internal field names)
+     * @param int|null $exclude_id ID of an item to exclude from the check (the item being updated)
+     * @return int|null The ID of the conflicting item or null if there is no conflict
+     */
+    private static function findUnicityConflict(array $schema, CommonDBTM $item, array $values, ?int $exclude_id = null): ?int
+    {
+        global $DB;
+
+        if (empty($schema['x-unicity'])) {
+            return null;
+        }
+        $where = [];
+        foreach ($schema['x-unicity'] as $prop_name) {
+            if (!isset($schema['properties'][$prop_name])) {
+                // Property doesn't exist in this version of the schema or isn't readable
+                return null;
+            }
+            $field = self::resolveInternalFieldNameForProperty($prop_name, $schema['properties'][$prop_name]);
+            if (!isset($values[$field]) || is_array($values[$field])) {
+                return null;
+            }
+            $where[$field] = $values[$field];
+        }
+        if ($exclude_id !== null) {
+            $where[] = ['NOT' => ['id' => $exclude_id]];
+        }
+        $it = $DB->request([
+            'SELECT' => ['id'],
+            'FROM' => $item::getTable(),
+            'WHERE' => $where,
+            'LIMIT' => 1,
+        ]);
+        return count($it) ? (int) $it->current()['id'] : null;
+    }
+
+    /**
+     * Get the response for a unicity constraint conflict.
+     * @param array<string, mixed> $schema The schema
+     * @param CommonDBTM $item The item the schema represents
+     * @param int $conflict_id The ID of the conflicting item
+     * @param string|null $location The API path of the conflicting item. Only exposed if the user can view the conflicting item.
+     * @return Response
+     */
+    private static function getUnicityConflictResponse(array $schema, CommonDBTM $item, int $conflict_id, ?string $location): Response
+    {
+        $headers = [];
+        $existing = new ($item::class)();
+        if ($location !== null && $existing->can($conflict_id, READ)) {
+            $headers['Location'] = $location;
+        }
+        return new JSONResponse(
+            AbstractController::getErrorResponseBody(
+                AbstractController::ERROR_ALREADY_EXISTS,
+                'An item with the same values for the following properties already exists: ' . implode(', ', $schema['x-unicity'])
+            ),
+            409,
+            $headers
+        );
+    }
+
+    /**
      * @param array<string, mixed> $schema
      * @param array<string, mixed> $input
      * @param bool $is_create_input Whether the input is for a create or update action.
@@ -846,6 +910,11 @@ final class ResourceAccessor
         $input = self::getInputParamsBySchema($schema, $request_params);
         $input['id'] = $items_id;
 
+        $conflict_id = self::findUnicityConflict($schema, $item, $input + $item->fields, (int) $items_id);
+        if ($conflict_id !== null) {
+            return self::getUnicityConflictResponse($schema, $item, $conflict_id, null);
+        }
+
         $transaction_result = self::runCreateOrUpdateTransaction(static function (array &$rollback_journal) use ($schema, $item, $items_id, $request_params, $input): int|Response {
             /** @var Document[] $created_documents */
             $created_documents = [];
@@ -914,6 +983,21 @@ final class ResourceAccessor
             return AbstractController::getAccessDeniedErrorResponse();
         }
 
+        [$controller, $method] = $get_route;
+        $get_item_path = static function (int $items_id) use ($controller, $method, $request_params, $extra_get_route_params): string {
+            $request_params[$extra_get_route_params['id'] ?? 'id'] = $items_id;
+            foreach ($extra_get_route_params['mapped'] ?? [] as $key => $value) {
+                $request_params[$key] = $value;
+            }
+            return $controller::getAPIPathForRouteFunction($controller, $method, $request_params);
+        };
+
+        // Only checked after the input validation and rights checks to avoid disclosing the existence of items
+        $conflict_id = self::findUnicityConflict($schema, $item, $input);
+        if ($conflict_id !== null) {
+            return self::getUnicityConflictResponse($schema, $item, $conflict_id, $get_item_path($conflict_id));
+        }
+
         $transaction_result = self::runCreateOrUpdateTransaction(static function (array &$rollback_journal) use ($schema, $item, $request_params, $input): int|Response {
             /** @var Document[] $created_documents */
             $created_documents = [];
@@ -934,19 +1018,7 @@ final class ResourceAccessor
             return $transaction_result;
         }
 
-        $items_id = $transaction_result;
-
-        [$controller, $method] = $get_route;
-
-        $id_field = $extra_get_route_params['id'] ?? 'id';
-        $request_params[$id_field] = $items_id;
-        if (array_key_exists('mapped', $extra_get_route_params)) {
-            foreach ($extra_get_route_params['mapped'] as $key => $value) {
-                $request_params[$key] = $value;
-            }
-        }
-
-        return AbstractController::getCRUDCreateResponse($items_id, $controller::getAPIPathForRouteFunction($controller, $method, $request_params));
+        return AbstractController::getCRUDCreateResponse($transaction_result, $get_item_path($transaction_result));
     }
 
 
