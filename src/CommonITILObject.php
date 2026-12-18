@@ -652,6 +652,35 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         return $item->fields['entities_id'];
     }
 
+    protected function displayFullPageExtraContent(array $options): void
+    {
+        if ($this->isNewItem()) {
+            return;
+        }
+
+        // Open the "save to knowledge base" modal when requested (e.g. after adding a followup, a task or a solution)
+        $url = KnowbaseItem::getFormURLWithParam($options);
+        if (!str_contains($url, '_to_kb=')) {
+            return;
+        }
+
+        $url .= '&' . http_build_query([
+            '_in_modal'     => 1,
+            'item_itemtype' => static::class,
+            'item_items_id' => $this->getID(),
+        ]);
+        echo Ajax::createIframeModalWindow(
+            'savetokb',
+            $url,
+            [
+                'title'         => __('Save and add to the knowledge base'),
+                'reloadonclose' => false,
+                'autoopen'      => true,
+                'display'       => false,
+            ]
+        );
+    }
+
     /**
      * @param $ID
      * @param $options   array
