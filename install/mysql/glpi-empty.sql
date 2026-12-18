@@ -2894,7 +2894,7 @@ CREATE TABLE `glpi_entities_reminders` (
   `entities_id` int unsigned NOT NULL DEFAULT '0',
   `is_recursive` tinyint NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
-  KEY `reminders_id` (`reminders_id`),
+  UNIQUE KEY `unicity` (`reminders_id`,`entities_id`),
   KEY `entities_id` (`entities_id`),
   KEY `is_recursive` (`is_recursive`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
@@ -2909,7 +2909,7 @@ CREATE TABLE `glpi_entities_rssfeeds` (
   `entities_id` int unsigned NOT NULL DEFAULT '0',
   `is_recursive` tinyint NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
-  KEY `rssfeeds_id` (`rssfeeds_id`),
+  UNIQUE KEY `unicity` (`rssfeeds_id`,`entities_id`),
   KEY `entities_id` (`entities_id`),
   KEY `is_recursive` (`is_recursive`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
@@ -3114,7 +3114,7 @@ CREATE TABLE `glpi_groups_reminders` (
   `is_recursive` tinyint NOT NULL DEFAULT '0',
   `no_entity_restriction` tinyint NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
-  KEY `reminders_id` (`reminders_id`),
+  UNIQUE KEY `unicity` (`reminders_id`,`groups_id`,`entities_id`),
   KEY `groups_id` (`groups_id`),
   KEY `entities_id` (`entities_id`),
   KEY `is_recursive` (`is_recursive`)
@@ -3132,7 +3132,7 @@ CREATE TABLE `glpi_groups_rssfeeds` (
   `is_recursive` tinyint NOT NULL DEFAULT '0',
   `no_entity_restriction` tinyint NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
-  KEY `rssfeeds_id` (`rssfeeds_id`),
+  UNIQUE KEY `unicity` (`rssfeeds_id`,`groups_id`,`entities_id`),
   KEY `groups_id` (`groups_id`),
   KEY `entities_id` (`entities_id`),
   KEY `is_recursive` (`is_recursive`)
@@ -5886,7 +5886,7 @@ CREATE TABLE `glpi_profiles_reminders` (
   `is_recursive` tinyint NOT NULL DEFAULT '0',
   `no_entity_restriction` tinyint NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
-  KEY `reminders_id` (`reminders_id`),
+  UNIQUE KEY `unicity` (`reminders_id`,`profiles_id`,`entities_id`),
   KEY `profiles_id` (`profiles_id`),
   KEY `entities_id` (`entities_id`),
   KEY `is_recursive` (`is_recursive`)
@@ -5904,7 +5904,7 @@ CREATE TABLE `glpi_profiles_rssfeeds` (
   `is_recursive` tinyint NOT NULL DEFAULT '0',
   `no_entity_restriction` tinyint NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
-  KEY `rssfeeds_id` (`rssfeeds_id`),
+  UNIQUE KEY `unicity` (`rssfeeds_id`,`profiles_id`,`entities_id`),
   KEY `profiles_id` (`profiles_id`),
   KEY `entities_id` (`entities_id`),
   KEY `is_recursive` (`is_recursive`)
@@ -6344,7 +6344,7 @@ CREATE TABLE `glpi_reminders_users` (
   `reminders_id` int unsigned NOT NULL DEFAULT '0',
   `users_id` int unsigned NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
-  KEY `reminders_id` (`reminders_id`),
+  UNIQUE KEY `unicity` (`reminders_id`,`users_id`),
   KEY `users_id` (`users_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 
@@ -6451,7 +6451,7 @@ CREATE TABLE `glpi_rssfeeds_users` (
   `rssfeeds_id` int unsigned NOT NULL DEFAULT '0',
   `users_id` int unsigned NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
-  KEY `rssfeeds_id` (`rssfeeds_id`),
+  UNIQUE KEY `unicity` (`rssfeeds_id`,`users_id`),
   KEY `users_id` (`users_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 

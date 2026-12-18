@@ -163,4 +163,141 @@ class ReminderTest extends DbTestCase
         $this->assertFalse($DB->request($criteria['public'])->isFailed(), 'Public criteria is not valid for TU_USER user');
         $this->assertFalse($DB->request($criteria['personal'])->isFailed(), 'Personal criteria is not valid for TU_USER user');
     }
+
+    public function testDuplicateVisibilityTargetIsRejected(): void
+    {
+        global $DB;
+
+        $this->login();
+        $reminder = $this->createItem('Reminder', [
+            'name'     => 'Reminder duplicate visibility test',
+            'text'     => 'Reminder duplicate visibility test',
+            'users_id' => \Session::getLoginUserID(),
+        ]);
+        $group_id   = $this->createItem('Group', ['name' => 'Reminder dup group'])->getID();
+        $profile_id = getItemByTypeName('Profile', 'Admin', true);
+        $user_id    = getItemByTypeName('User', TU_USER, true);
+        $sub_entity = $this->createItem('Entity', ['name' => 'Reminder sub entity', 'entities_id' => 0])->getID();
+
+        // Group: same entity rejected, different entity allowed, "NULL" (no restriction) duplicate rejected
+        $this->assertGreaterThan(0, (int) (new \Group_Reminder())->add([
+            'reminders_id' => $reminder->getID(),
+            'groups_id'    => $group_id,
+            'entities_id'  => 0,
+        ]));
+        $this->assertFalse((new \Group_Reminder())->add([
+            'reminders_id' => $reminder->getID(),
+            'groups_id'    => $group_id,
+            'entities_id'  => 0,
+        ]));
+        $this->hasSessionMessages(ERROR, ['Relation already exists.']);
+
+        $this->assertGreaterThan(0, (int) (new \Group_Reminder())->add([
+            'reminders_id' => $reminder->getID(),
+            'groups_id'    => $group_id,
+            'entities_id'  => $sub_entity,
+        ]));
+
+        $this->assertGreaterThan(0, (int) (new \Group_Reminder())->add([
+            'reminders_id'          => $reminder->getID(),
+            'groups_id'             => $group_id,
+            'entities_id'           => 'NULL',
+            'no_entity_restriction' => 1,
+        ]));
+        $this->assertFalse((new \Group_Reminder())->add([
+            'reminders_id'          => $reminder->getID(),
+            'groups_id'             => $group_id,
+            'entities_id'           => 'NULL',
+            'no_entity_restriction' => 1,
+        ]));
+        $this->hasSessionMessages(ERROR, ['Relation already exists.']);
+
+        // Profile
+        $this->assertGreaterThan(0, (int) (new \Profile_Reminder())->add([
+            'reminders_id' => $reminder->getID(),
+            'profiles_id'  => $profile_id,
+            'entities_id'  => 0,
+        ]));
+        $this->assertFalse((new \Profile_Reminder())->add([
+            'reminders_id' => $reminder->getID(),
+            'profiles_id'  => $profile_id,
+            'entities_id'  => 0,
+        ]));
+        $this->hasSessionMessages(ERROR, ['Relation already exists.']);
+
+        $this->assertGreaterThan(0, (int) (new \Profile_Reminder())->add([
+            'reminders_id' => $reminder->getID(),
+            'profiles_id'  => $profile_id,
+            'entities_id'  => $sub_entity,
+        ]));
+
+        $this->assertGreaterThan(0, (int) (new \Profile_Reminder())->add([
+            'reminders_id'          => $reminder->getID(),
+            'profiles_id'           => $profile_id,
+            'entities_id'           => 'NULL',
+            'no_entity_restriction' => 1,
+        ]));
+        $this->assertFalse((new \Profile_Reminder())->add([
+            'reminders_id'          => $reminder->getID(),
+            'profiles_id'           => $profile_id,
+            'entities_id'           => 'NULL',
+            'no_entity_restriction' => 1,
+        ]));
+        $this->hasSessionMessages(ERROR, ['Relation already exists.']);
+
+        // Entity
+        $this->assertGreaterThan(0, (int) (new \Entity_Reminder())->add([
+            'reminders_id' => $reminder->getID(),
+            'entities_id'  => 0,
+        ]));
+        $this->assertFalse((new \Entity_Reminder())->add([
+            'reminders_id' => $reminder->getID(),
+            'entities_id'  => 0,
+        ]));
+        $this->hasSessionMessages(ERROR, ['Relation already exists.']);
+
+        // User
+        $this->assertGreaterThan(0, (int) (new \Reminder_User())->add([
+            'reminders_id' => $reminder->getID(),
+            'users_id'     => $user_id,
+        ]));
+        $this->assertFalse((new \Reminder_User())->add([
+            'reminders_id' => $reminder->getID(),
+            'users_id'     => $user_id,
+        ]));
+        $this->hasSessionMessages(ERROR, ['Relation already exists.']);
+
+        // Direct DB inserts must also be rejected by UNIQUE KEY unicity
+        $db_duplicates = [
+            \Group_Reminder::getTable() => [
+                'reminders_id' => $reminder->getID(),
+                'groups_id'    => $group_id,
+                'entities_id'  => 0,
+            ],
+            \Profile_Reminder::getTable() => [
+                'reminders_id' => $reminder->getID(),
+                'profiles_id'  => $profile_id,
+                'entities_id'  => 0,
+            ],
+            \Entity_Reminder::getTable() => [
+                'reminders_id' => $reminder->getID(),
+                'entities_id'  => 0,
+            ],
+            \Reminder_User::getTable() => [
+                'reminders_id' => $reminder->getID(),
+                'users_id'     => $user_id,
+            ],
+        ];
+        foreach ($db_duplicates as $table => $row) {
+            try {
+                $DB->insert($table, $row);
+                $this->fail(sprintf('Expected RuntimeException for duplicate row in %s', $table));
+            } catch (\RuntimeException $e) {
+                $this->assertMatchesRegularExpression(
+                    "/Duplicate entry .+ for key '({$table}\.)?unicity' \(1062\)/",
+                    $e->getMessage()
+                );
+            }
+        }
+    }
 }
