@@ -42,6 +42,21 @@ describe('Common', () => {
         window.AjaxMock.end();
     });
 
+    it('shows a text-only Leaflet link and keeps the map data credits', () => {
+        require('leaflet');
+        const map = common.initMap($(document.body));
+        try {
+            const credits = map.attributionControl.getContainer();
+            const link = credits.querySelector('a[href^="https://leafletjs.com"]');
+            expect(link.textContent.trim()).toBe('Leaflet');
+            expect(link.childElementCount).toBe(0);
+            expect(credits.querySelector('a[href="https://osm.org/copyright"]').textContent).toBe('OpenStreetMap');
+            expect(credits.textContent).toContain('© OpenStreetMap contributors');
+        } finally {
+            map.remove();
+        }
+    });
+
     it('markCheckboxes', async () => {
         document.body.innerHTML = `
             <div id="containerA">
