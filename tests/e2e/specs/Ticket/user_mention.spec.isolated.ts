@@ -30,6 +30,7 @@
  * ---------------------------------------------------------------------
  */
 
+import { Page, Request } from '@playwright/test';
 import { expect, test } from '../../fixtures/glpi_fixture';
 import { TicketPage } from '../../pages/TicketPage';
 import { Profiles } from '../../utils/Profiles';
@@ -46,11 +47,15 @@ test.describe('User mention', () => {
         await general_config.set({'use_notifications': '0'}); // Value set by the installer
     });
 
-    test('Autocompleter only displays results of the last search', async ({ page }) => {
-        // Shorter searches answer later, as on a large users database
+    const searchTextOf = (request: Request): string => {
+        return new URLSearchParams(request.postData() ?? '').get('searchText') ?? '';
+    };
+
+    // Shorter searches answer later, as on a large users database
+    const mockUsersSearch = async (page: Page): Promise<string[]> => {
         const searched_terms: string[] = [];
         await page.route('**/ajax/getDropdownUsers.php', async (route) => {
-            const term = new URLSearchParams(route.request().postData() ?? '').get('searchText') ?? '';
+            const term = searchTextOf(route.request());
             searched_terms.push(term);
             await new Promise((resolve) => setTimeout(resolve, 2000 - term.length * 400));
             await route.fulfill({
@@ -59,6 +64,11 @@ test.describe('User mention', () => {
                 // Request aborted by the autocompleter
             });
         });
+        return searched_terms;
+    };
+
+    test('Autocompleter only displays results of the last search', async ({ page }) => {
+        const searched_terms = await mockUsersSearch(page);
 
         const ticket = new TicketPage(page);
         await ticket.gotoCreationPage();
@@ -68,5 +78,25 @@ test.describe('User mention', () => {
 
         await expect(page.getByRole('menuitem', {name: 'result for "milh"'})).toBeVisible();
         expect(searched_terms).toEqual(['milh']);
+    });
+
+    test('Autocompleter cancels a running search superseded by a later input', async ({ page }) => {
+        const searched_terms = await mockUsersSearch(page);
+
+        const ticket = new TicketPage(page);
+        await ticket.gotoCreationPage();
+        const description = ticket.getRichTextByLabel('Description');
+        await description.click();
+        await description.pressSequentially('@mi');
+        const first_search = await page.waitForRequest((request) => {
+            return request.url().includes('/ajax/getDropdownUsers.php') && searchTextOf(request) === 'mi';
+        });
+        const first_search_aborted = page.waitForEvent('requestfailed', (request) => request === first_search);
+        await description.pressSequentially('lh');
+        await first_search_aborted;
+
+        await expect(page.getByRole('menuitem', {name: 'result for "milh"'})).toBeVisible();
+        await expect(page.getByRole('menuitem', {name: 'result for "mi"'})).toHaveCount(0);
+        expect(searched_terms).toEqual(['mi', 'milh']);
     });
 });

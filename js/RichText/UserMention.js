@@ -128,7 +128,7 @@ window.GLPI.RichText.UserMention = class {
     * @returns {void}
     */
     sendFetchRequest(pattern, resolve) {
-        this.fetchRequest = $.post(
+        const request = $.post(
             `${CFG_GLPI.root_doc}/ajax/getDropdownUsers.php`,
             {
                 entity_restrict: this.activeEntity,
@@ -138,8 +138,13 @@ window.GLPI.RichText.UserMention = class {
                 _idor_token: this.idorToken,
             }
         );
-        this.fetchRequest.then(
+        this.fetchRequest = request;
+        request.then(
             (data) => {
+                // jQuery runs this callback asynchronously, the request may have been superseded after completing
+                if (this.fetchRequest !== request) {
+                    return;
+                }
                 this.fetchRequest = null;
                 let results = data.results;
 
