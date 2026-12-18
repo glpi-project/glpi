@@ -112,6 +112,12 @@ class RefreshTokenRepositoryTest extends DbTestCase
     {
         global $DB;
 
+        $client = $this->createItem(\OAuthClient::class, ['name' => 'Test client']);
+        $this->assertTrue($DB->insert('glpi_oauth_access_tokens', [
+            'identifier' => 'access_token_2',
+            'client' => $client->fields['identifier'],
+            'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
+        ]));
         $this->assertTrue($DB->insert('glpi_oauth_refresh_tokens', [
             'identifier' => 'refresh_token_2',
             'access_token' => 'access_token_2',
@@ -121,5 +127,13 @@ class RefreshTokenRepositoryTest extends DbTestCase
         $this->assertFalse($repo->isRefreshTokenRevoked('refresh_token_2'));
         $repo->revokeRefreshToken('refresh_token_2');
         $this->assertTrue($repo->isRefreshTokenRevoked('refresh_token_2'));
+
+        // A refresh token whose access token row was pruned keeps working
+        $this->assertTrue($DB->insert('glpi_oauth_refresh_tokens', [
+            'identifier' => 'refresh_token_orphan',
+            'access_token' => 'pruned_access_token',
+            'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
+        ]));
+        $this->assertFalse($repo->isRefreshTokenRevoked('refresh_token_orphan'));
     }
 }

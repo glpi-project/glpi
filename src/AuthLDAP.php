@@ -3427,6 +3427,11 @@ TWIG, $twig_params);
 
             $auth->user_found = $user_found;
         } elseif (array_key_exists($auths_id, $auth->authtypes["ldap"])) {
+            if (!$auth->authtypes["ldap"][$auths_id]['is_active']) {
+                // Disabled directory: refuse it, and do not let the caller treat its users as deleted from LDAP.
+                $auth->user_ldap_error = true;
+                return $auth;
+            }
             // Check if the ldap server indicated as the last good one still exists !
             //A specific ldap directory is given, test it and only this one !
             $auth = self::ldapAuth(
