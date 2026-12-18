@@ -591,4 +591,20 @@ class Schema implements ArrayAccess
         }
         return self::getUnionSchema($schemas);
     }
+
+    /**
+     * @param array<string, mixed> $schema
+     * @return string|null
+     */
+    public static function getItemtypeFromSchema(array $schema): ?string
+    {
+        if (isset($schema['x-itemtype'])) {
+            return $schema['x-itemtype'];
+        }
+
+        if (isset($schema['x-table'])) {
+            return getItemTypeForTable($schema['x-table']);
+        }
+        return null;
+    }
 }
