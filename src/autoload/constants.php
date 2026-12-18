@@ -55,7 +55,7 @@ define(
     GLPI_VERSION . (is_readable($version_file) ? '-' . hash_file('CRC32c', $version_file) : '')
 );
 
-define('GLPI_MIN_PHP', '8.3'); // Must also be changed in top of public/index.php
+define('GLPI_MIN_PHP', '8.4'); // Must also be changed in top of public/index.php
 define('GLPI_MAX_PHP', '8.6'); // Must also be changed in top of public/index.php
 define('GLPI_YEAR', '2026');
 
@@ -122,3 +122,12 @@ define('GLPI_I18N_DIR', GLPI_ROOT . "/locales");
 // `tecnickcom/tc-lib-pdf-font`). Since TCPDF 7.0, fonts are no longer bundled
 // and must be generated (see the fonts build step)
 define('K_PATH_FONTS', GLPI_ROOT . '/vendor/tecnickcom/tc-lib-pdf-font/target/fonts');
+
+// Fetch modes accepted by the deprecated `mysqli_result` like methods of `Glpi\DBAL\Result`.
+// The `mysqli` extension is no longer required, they are defined when it is not loaded.
+foreach (['MYSQLI_ASSOC' => 1, 'MYSQLI_NUM' => 2, 'MYSQLI_BOTH' => 3] as $mysqli_constant => $mysqli_value) {
+    if (!defined($mysqli_constant)) {
+        define($mysqli_constant, $mysqli_value);
+    }
+}
+unset($mysqli_constant, $mysqli_value);

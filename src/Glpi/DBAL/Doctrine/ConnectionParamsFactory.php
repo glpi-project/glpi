@@ -35,18 +35,17 @@
 namespace Glpi\DBAL\Doctrine;
 
 use DBmysql;
-use Doctrine\DBAL\Driver\Mysqli\Connection as MysqliConnection;
+use PDO;
+use Pdo\Mysql;
 use RuntimeException;
 use SensitiveParameter;
-
-use function Safe\ini_get;
 
 /**
  * Builds Doctrine DBAL connection parameters from the legacy GLPI database configuration
  * (i.e. the `DB` or `DBReplica` classes declared in the `config_db.php`/`config_db_replica.php` files).
  *
  * @phpstan-type ConnectionParams array{
- *     driver: 'mysqli',
+ *     driver: 'pdo_mysql',
  *     host: string,
  *     port?: int,
  *     unix_socket?: string,
@@ -55,12 +54,7 @@ use function Safe\ini_get;
  *     dbname: string,
  *     charset: 'utf8'|'utf8mb4',
  *     use_timezones: bool,
- *     ssl_key?: string,
- *     ssl_cert?: string,
- *     ssl_ca?: string,
- *     ssl_capath?: string,
- *     ssl_cipher?: string,
- *     driverOptions: array<int|string, int>,
+ *     driverOptions: array<int, bool|int|string>,
  * }
  */
 final class ConnectionParamsFactory
@@ -97,7 +91,7 @@ final class ConnectionParamsFactory
         ?int $host_choice = null
     ): array {
         $params = [
-            'driver'        => 'mysqli',
+            'driver'        => 'pdo_mysql',
             'user'          => (string) ($properties['dbuser'] ?? ''),
             'password'      => rawurldecode((string) ($properties['dbpassword'] ?? '')),
             'dbname'        => (string) ($properties['dbdefault'] ?? ''),
@@ -105,32 +99,54 @@ final class ConnectionParamsFactory
             // GLPI specific parameter, see `SessionInitializationDriver`
             'use_timezones' => (bool) ($properties['use_timezones'] ?? false),
             'driverOptions' => [
-                MYSQLI_OPT_CONNECT_TIMEOUT      => self::CONNECT_TIMEOUT,
-                // force mysqlnd to return int and float types correctly (not as strings)
-                MYSQLI_OPT_INT_AND_FLOAT_NATIVE => 1,
+                PDO::ATTR_TIMEOUT          => self::CONNECT_TIMEOUT,
+                // Prepared statements are emulated: queries are sent using the text protocol, with their values
+                // escaped by the driver, and no prepared statement is kept on the server side.
+                PDO::ATTR_EMULATE_PREPARES => true,
             ],
         ];
 
         $params += self::getHostParams($properties['dbhost'] ?? '', $host_choice);
 
         if ($properties['dbssl'] ?? false) {
-            $ssl_params = [
-                'ssl_key'    => $properties['dbsslkey'] ?? null,
-                'ssl_cert'   => $properties['dbsslcert'] ?? null,
-                'ssl_ca'     => $properties['dbsslca'] ?? null,
-                'ssl_capath' => $properties['dbsslcapath'] ?? null,
-                'ssl_cipher' => $properties['dbsslcacipher'] ?? null,
-            ];
-            // An empty string is passed for unset values, so that SSL is enabled even when no SSL option is defined.
-            foreach ($ssl_params as $key => $value) {
-                $params[$key] = (string) $value;
-            }
-            // `ssl_set()` alone only enables SSL when at least one of its parameters is set,
-            // `MYSQLI_CLIENT_SSL` must be passed to `real_connect()` to enforce it.
-            $params['driverOptions'][MysqliConnection::OPTION_FLAGS] = MYSQLI_CLIENT_SSL;
+            $params['driverOptions'] += self::getSslOptions($properties);
         }
 
         return $params;
+    }
+
+    /**
+     * Get the driver options that enable SSL, with the same behavior as the former `mysqli` connection.
+     *
+     * @param array<string, mixed> $properties
+     *
+     * @return array<int, bool|string>
+     */
+    private static function getSslOptions(array $properties): array
+    {
+        $options = array_filter(
+            [
+                Mysql::ATTR_SSL_KEY    => (string) ($properties['dbsslkey'] ?? ''),
+                Mysql::ATTR_SSL_CERT   => (string) ($properties['dbsslcert'] ?? ''),
+                Mysql::ATTR_SSL_CA     => (string) ($properties['dbsslca'] ?? ''),
+                Mysql::ATTR_SSL_CAPATH => (string) ($properties['dbsslcapath'] ?? ''),
+                Mysql::ATTR_SSL_CIPHER => (string) ($properties['dbsslcacipher'] ?? ''),
+            ],
+            static fn(string $value): bool => $value !== ''
+        );
+
+        if ($options === []) {
+            // The driver only enables SSL when a key, a certificate, a certificate authority or a cipher list
+            // is defined. The default cipher list of the SSL library is used to enable it.
+            $options[Mysql::ATTR_SSL_CIPHER] = 'DEFAULT';
+        }
+
+        if (!array_key_exists(Mysql::ATTR_SSL_CA, $options) && !array_key_exists(Mysql::ATTR_SSL_CAPATH, $options)) {
+            // The server certificate cannot be verified without certificate authority.
+            $options[Mysql::ATTR_SSL_VERIFY_SERVER_CERT] = false;
+        }
+
+        return $options;
     }
 
     /**
@@ -170,7 +186,6 @@ final class ConnectionParamsFactory
         }
         return [
             'host'        => $hostport[0],
-            'port'        => (int) ini_get('mysqli.default_port'),
             'unix_socket' => $hostport[1],
         ];
     }

@@ -58,6 +58,12 @@ return $config
     ], [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnExtensionAndPaths('ext-pcntl', ['src/CronTask.php'], [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnExtensionAndPaths('ext-posix', ['front/cron.php', 'src/Glpi/Console/Application.php'], [ErrorType::SHADOW_DEPENDENCY])
+    // `MYSQLI_*` fetch modes of deprecated methods are defined by GLPI when the extension is not loaded,
+    // and the deprecated `DBConnection::setConnectionCharset()` method is only usable when it is.
+    ->ignoreErrorsOnExtensionAndPaths('ext-mysqli', [
+        'src/DBConnection.php',
+        'src/Glpi/DBAL/Result.php',
+    ], [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnExtension('ext-ldap', [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnExtension('ext-sodium', [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnExtension('ext-zend-opcache', [ErrorType::SHADOW_DEPENDENCY])

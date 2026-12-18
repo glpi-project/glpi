@@ -62,7 +62,7 @@ class DBmysqlIteratorTest extends DbTestCase
 
         $this->expectExceptionObject(
             new \RuntimeException(
-                "MySQL prepare error: Table '{$DB->dbdefault}.fakeTable' doesn't exist (1146) in SQL query \"SELECT * FROM `fakeTable`\".",
+                "MySQL statement error: Table '{$DB->dbdefault}.fakeTable' doesn't exist (1146) in SQL query \"SELECT * FROM `fakeTable`\".",
                 1146
             )
         );
@@ -1804,47 +1804,28 @@ class DBmysqlIteratorTest extends DbTestCase
         $iterator->seek(3);
     }
 
-    public function testReadIteratorsDoNotKeepPreparedStatementsOpen(): void
+    public function testQueriesDoNotUseServerSidePreparedStatements(): void
     {
         global $DB;
 
-        // Statements opened by the current session (`Prepared_stmt_count` is server wide, and other processes
-        // may use the same server). The counting query itself is counted as open, which does not change the differences.
-        // MySQL counts statements it prepares again internally (e.g. when a parameter type changes) as prepared ones.
-        $count_prepared_statements = static function () use ($DB): int {
-            $status = $DB->getConnection()->fetchAllKeyValue(
-                "SHOW SESSION STATUS WHERE `Variable_name` IN ('Com_stmt_prepare', 'Com_stmt_reprepare', 'Com_stmt_close')"
-            );
-            return (int) $status['Com_stmt_prepare'] - (int) $status['Com_stmt_reprepare'] - (int) $status['Com_stmt_close'];
-        };
-        $request = fn(): \DBmysqlIterator => $DB->request([
-            'SELECT' => ['name'],
-            'FROM'   => $this->getUsersFakeTable(),
-        ]);
+        // Prepared statements are emulated by the driver, no statement is prepared on the server side
+        // (and therefore none can be kept open by results that are not fully read).
+        $count_prepared_statements = static fn(): int => (int) $DB->getConnection()->fetchAllKeyValue(
+            "SHOW SESSION STATUS WHERE `Variable_name` = 'Com_stmt_prepare'"
+        )['Com_stmt_prepare'];
 
         $initial_count = $count_prepared_statements();
 
-        // Iterators that are fully read do not keep their statement open, even if they are kept.
-        $iterators = [];
-        for ($i = 0; $i < 3; $i++) {
-            $iterator = $request();
-            foreach ($iterator as $row) {
-                // Read every row.
-            }
-            $iterators[] = $iterator;
-        }
-        $this->assertSame($initial_count, $count_prepared_statements());
+        $iterator = $DB->request([
+            'SELECT' => ['name'],
+            'FROM'   => $this->getUsersFakeTable(),
+            'WHERE'  => ['id' => ['>', 0]],
+        ]);
+        $iterator->current();
+        $DB->doQuery('SELECT 1');
+        $stmt = $DB->prepare('SELECT ? AS value');
+        $DB->executeStatement($stmt, [1]);
 
-        // Empty results do not keep their statement open.
-        $iterators[] = $DB->request(['FROM' => 'glpi_configs', 'WHERE' => ['id' => -1]]);
-        $this->assertSame($initial_count, $count_prepared_statements());
-
-        // An iterator that is not fully read keeps its statement open, until its last row is read.
-        $iterator = $request();
-        $this->assertSame($initial_count + 1, $count_prepared_statements());
-        foreach ($iterator as $row) {
-            // Read every row.
-        }
         $this->assertSame($initial_count, $count_prepared_statements());
     }
 

@@ -40,42 +40,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 class DBConnectionTest extends GLPITestCase
 {
-    public static function setConnectionCharsetProvider()
-    {
-        return [
-            [
-                'utf8mb4'          => true,
-                'expected_charset' => 'utf8mb4',
-                'expected_query'   => "SET NAMES 'utf8mb4' COLLATE 'utf8mb4_unicode_ci';",
-            ],
-            [
-                'utf8mb4'          => false,
-                'expected_charset' => 'utf8',
-                'expected_query'   => "SET NAMES 'utf8' COLLATE 'utf8_unicode_ci';",
-            ],
-        ];
-    }
-
-    #[DataProvider('setConnectionCharsetProvider')]
-    public function testSetConnectionCharset(bool $utf8mb4, string $expected_charset, string $expected_query)
-    {
-        $dbh = $this->createMock(\mysqli::class);
-        $dbh->method('set_charset')->willReturn(true);
-        $queries = [];
-        $dbh->expects($this->once())
-            ->method('query')
-            ->willReturnCallback(
-                function ($query) use (&$queries) {
-                    $queries[] = $query;
-                    return true;
-                }
-            );
-
-        \DBConnection::setConnectionCharset($dbh, $utf8mb4);
-
-        $this->assertSame([$expected_query], $queries);
-    }
-
     public static function mainConfigPropertiesProvider()
     {
         return [

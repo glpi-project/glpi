@@ -40,10 +40,7 @@ use DBConnection;
 use DBmysql;
 use Glpi\Console\AbstractCommand;
 use Glpi\Console\Exception\EarlyExitException;
-use Glpi\DBAL\Doctrine\ConnectionFactory;
 use Glpi\System\Requirement\DbTimezones;
-use mysqli;
-use mysqli_driver;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Helper\Table;
@@ -324,30 +321,25 @@ abstract class AbstractConfigureCommand extends AbstractCommand
             $db_ssl_cipher
         );
 
-        // Native `mysqli` calls below are checked through their return values.
-        $previous_report_mode = (new mysqli_driver())->report_mode;
-        mysqli_report(MYSQLI_REPORT_OFF);
-        $mysqli = new mysqli();
-        // `ssl_set()` alone only enables SSL when at least one of its parameters is set,
-        // `MYSQLI_CLIENT_SSL` must be passed to `real_connect()` to enforce it.
-        $flags = 0;
-        if ($db_ssl) {
-            $flags = MYSQLI_CLIENT_SSL;
-            $mysqli->ssl_set($db_ssl_key, $db_ssl_cert, $db_ssl_ca, $db_ssl_capath, $db_ssl_cipher);
-        }
-        if (intval($db_port) > 0) {
-            // Network port
-            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, $db_port, null, $flags);
-        } else {
-            // Unix Domain Socket
-            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, 0, $db_port, $flags);
-        }
+        // Connect to the server, without selecting the database, as it may not exist yet.
+        $db_properties = [
+            'dbhost'        => $db_hostport,
+            'dbuser'        => $db_user,
+            'dbpassword'    => rawurlencode((string) $db_pass),
+            'dbssl'         => (bool) $db_ssl,
+            'dbsslkey'      => $db_ssl_key,
+            'dbsslcert'     => $db_ssl_cert,
+            'dbsslca'       => $db_ssl_ca,
+            'dbsslcapath'   => $db_ssl_capath,
+            'dbsslcacipher' => $db_ssl_cipher,
+        ];
+        $server_db = DBConnection::getDbInstanceUsingProperties(['dbdefault' => ''] + $db_properties);
 
-        if (0 !== $mysqli->connect_errno) {
+        if (!$server_db->connected) {
             $message = sprintf(
                 __('Database connection failed with message "(%s) %s".'),
-                $mysqli->connect_errno,
-                $mysqli->connect_error
+                $server_db->errno(),
+                $server_db->error()
             );
             throw new EarlyExitException(
                 '<error>' . $message . '</error>',
@@ -355,15 +347,12 @@ abstract class AbstractConfigureCommand extends AbstractCommand
             );
         }
 
-        $db_exists = @$mysqli->select_db($db_name);
+        $db = DBConnection::getDbInstanceUsingProperties(['dbdefault' => $db_name] + $db_properties);
+        $db_exists = $db->connected;
 
         ob_start();
-        $db_version_data = $mysqli->query('SELECT version()')->fetch_array();
-        $checkdb = Config::displayCheckDbEngine(false, $db_version_data[0]);
+        $checkdb = Config::displayCheckDbEngine(false, $server_db->getVersion());
         $message = ob_get_clean();
-
-        // Doctrine DBAL detects errors through `mysqli_sql_exception`, the reporting mode must be restored.
-        mysqli_report($previous_report_mode);
 
         if ($checkdb > 0) {
             throw new EarlyExitException(
@@ -378,35 +367,7 @@ abstract class AbstractConfigureCommand extends AbstractCommand
             $allow_datetime = false;
             $allow_signed_keys = false;
         } else {
-            // Instanciate DB to be able to compute boolean properties flags.
-            $db = new class ($db_hostport, $db_user, $db_pass, $db_name, $db_ssl, $db_ssl_key, $db_ssl_cert, $db_ssl_ca, $db_ssl_capath, $db_ssl_cipher) extends DBmysql {
-                /**
-                 * @param string|string[] $dbhost
-                 * @param string $dbuser
-                 * @param string $dbpassword
-                 * @param string $dbdefault
-                 * @param bool $dbssl
-                 * @param string|null $dbsslkey
-                 * @param string|null $dbsslcert
-                 * @param string|null $dbsslca
-                 * @param string|null $dbsslcapath
-                 * @param string|null $dbsslcacipher
-                 */
-                public function __construct(array|string $dbhost, string $dbuser, string $dbpassword, string $dbdefault, bool $dbssl, ?string $dbsslkey, ?string $dbsslcert, ?string $dbsslca, ?string $dbsslcapath, ?string $dbsslcacipher)
-                {
-                    $this->dbhost     = $dbhost;
-                    $this->dbuser     = $dbuser;
-                    $this->dbpassword = $dbpassword;
-                    $this->dbdefault  = $dbdefault;
-                    $this->dbssl      = $dbssl;
-                    $this->dbsslkey   = $dbsslkey;
-                    $this->dbsslcert  = $dbsslcert;
-                    $this->dbsslca    = $dbsslca;
-                    $this->dbsslcapath    = $dbsslcapath;
-                    $this->dbsslcacipher  = $dbsslcacipher;
-                    parent::__construct();
-                }
-            };
+            // Compute boolean properties flags from the existing database.
             $config_flags = $db->getComputedConfigBooleanFlags();
             $use_utf8mb4 = $config_flags[DBConnection::PROPERTY_USE_UTF8MB4] ?? false;
             $allow_datetime = $config_flags[DBConnection::PROPERTY_ALLOW_DATETIME] ?? true;
@@ -414,12 +375,13 @@ abstract class AbstractConfigureCommand extends AbstractCommand
         }
         $log_deprecation_warnings = $strict_configuration;
 
-        DBConnection::setConnectionCharset($mysqli, $use_utf8mb4);
+        $server_db->use_utf8mb4 = $use_utf8mb4;
+        $server_db->setConnectionCharset();
 
-        $are_timezones_available = $this->checkTimezonesAvailability($mysqli);
+        $are_timezones_available = $this->checkTimezonesAvailability($server_db);
         $use_timezones = !$allow_datetime && $are_timezones_available;
 
-        $db_name = $mysqli->real_escape_string($db_name);
+        $server_db->close();
 
         $output->writeln(
             '<comment>' . __('Saving configuration file...') . '</comment>',
@@ -626,23 +588,9 @@ abstract class AbstractConfigureCommand extends AbstractCommand
 
     /**
      * Check timezones availability and return availability state.
-     *
-     * @param mysqli $mysqli
-     *
-     * @return bool
      */
-    private function checkTimezonesAvailability(mysqli $mysqli): bool
+    private function checkTimezonesAvailability(DBmysql $db): bool
     {
-
-        $db = new class ($mysqli) extends DBmysql {
-            /**
-             * @param mysqli $dbh
-             */
-            public function __construct($dbh)
-            {
-                parent::__construct(null, ConnectionFactory::createFromNativeConnection($dbh));
-            }
-        };
         $timezones_requirement = new DbTimezones($db);
 
         if (!$timezones_requirement->isValidated()) {
