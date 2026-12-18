@@ -12,6 +12,7 @@ The present file will list all changes made to the project; according to the
 - Contract technician in charge and group in charge, usable as ticket notification recipients.
 - SLA and OLA escalation actions sending a single notification of the automatic reminder event.
 - SLA status dropdown on tickets, assignable by SLA escalation levels.
+- QR code on OAuth clients containing the GLPI URL, the client ID and the client secret.
 
 ### Changes
 - Mails receivers now rely on the `directorytree/imapengine` library to connect to IMAP servers.
