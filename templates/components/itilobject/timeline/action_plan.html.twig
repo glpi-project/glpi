@@ -30,7 +30,7 @@
  # ---------------------------------------------------------------------
  #}
 
-{% macro progress(done_count, total_count, percent_done, count_class='') %}
+{% macro progress(done_count, total_count, percent_done, count_class = '') %}
     <span class="action-plan-count {{ count_class }}" data-testid="action-plan-count">
         <span class="action-plan-done">{{ done_count }}</span>/<span class="action-plan-total">{{ total_count }}</span>
     </span>
