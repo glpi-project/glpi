@@ -56,13 +56,19 @@ class KanbanAjaxTest extends DbTestCase
      * @param array $request Values overriding the POST ones in `$_REQUEST` (e.g. GET values with a PG `request_order`)
      * @param bool  $as_get  Send the parameters as a GET request
      */
-    private function callKanbanAjax(string $action, int|string $items_id, array $kanban = [], array $request = [], bool $as_get = false): string
-    {
+    private function callKanbanAjax(
+        string $action,
+        int|string $items_id,
+        array $kanban = [],
+        array $request = [],
+        bool $as_get = false,
+        string $itemtype = Project::class
+    ): string {
         $_POST = [
             'action'    => $action,
-            'itemtype'  => Project::class,
+            'itemtype'  => $itemtype,
             'items_id'  => $items_id,
-            'kanban'    => $kanban ?: ['itemtype' => Project::class, 'items_id' => $items_id],
+            'kanban'    => $kanban ?: ['itemtype' => $itemtype, 'items_id' => $items_id],
             'column'    => 1,
             'position'  => 0,
             'state'     => [['column' => 1, 'visible' => true, 'folded' => true, 'cards' => []]],
@@ -169,6 +175,19 @@ class KanbanAjaxTest extends DbTestCase
         // `(int) '<id>e0'` is the project ID, but `getFromDB('<id>e0')` would load `<id>0`
         $this->callKanbanAjax('save_column_state', $project->getID() . 'e0');
         $this->assertTrue(Item_Kanban::loadStateForItem(Project::class, $project->getID())[0]['folded']);
+    }
+
+    #[TestWith([Ticket::class])]
+    #[TestWith([Project::class])]
+    public function testUserCanSaveOwnGlobalKanbanState(string $itemtype): void
+    {
+        // Global Kanbans (`items_id = 0`) store a per-user state, checked with `canView()`
+        $this->login('tech', 'tech');
+        $this->callKanbanAjax('save_column_state', 0, itemtype: $itemtype);
+
+        $state = Item_Kanban::loadStateForItem($itemtype, 0);
+        $this->assertIsArray($state);
+        $this->assertTrue($state[0]['folded']);
     }
 
     public function testSharedStateCannotBeModifiedByNonManager(): void
