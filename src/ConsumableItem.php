@@ -373,18 +373,7 @@ class ConsumableItem extends CommonDBTM implements AssignableItemInterface
                             'glpi_consumableitems.is_deleted'      => 0,
                             'glpi_consumableitems.alarm_threshold' => ['>=', 0],
                             'glpi_consumableitems.entities_id'     => $entity,
-                            'OR'                                  => [
-                                ['glpi_alerts.date' => null],
-                                [
-                                    'glpi_alerts.date' => ['<',
-                                        QueryFunction::dateSub(
-                                            date: QueryFunction::now(),
-                                            interval: $repeat,
-                                            interval_unit: 'SECOND'
-                                        ),
-                                    ],
-                                ],
-                            ],
+                            Alert::getRepeatCriteria((int) $repeat),
                         ],
                     ]
                 );

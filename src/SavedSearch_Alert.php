@@ -35,7 +35,6 @@
 
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
-use Glpi\DBAL\QueryFunction;
 use Glpi\Error\ErrorHandler;
 use Glpi\Plugin\Hooks;
 
@@ -329,18 +328,7 @@ class SavedSearch_Alert extends CommonDBChild
             ],
             'WHERE'     => [
                 'glpi_savedsearches_alerts.is_active' => true,
-                'OR' => [
-                    ['glpi_alerts.date' => null],
-                    [
-                        'glpi_alerts.date' => ['<',
-                            QueryFunction::dateSub(
-                                date: QueryFunction::now(),
-                                interval: new QueryExpression($DB::quoteName('glpi_savedsearches_alerts.frequency')),
-                                interval_unit: 'SECOND'
-                            ),
-                        ],
-                    ],
-                ],
+                Alert::getRepeatCriteria(new QueryExpression($DB::quoteName('glpi_savedsearches_alerts.frequency'))),
             ],
         ]);
 
