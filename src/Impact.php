@@ -64,6 +64,11 @@ class Impact extends CommonGLPI
     /** @var string The color used for edges going both forward and backward from the starting point of the graph */
     public const IMPACT_AND_DEPENDS_COLOR = '#ca29ff';
 
+    // Actions of the graph deltas sent by the client
+    public const DELTA_ACTION_ADD    = 1;
+    public const DELTA_ACTION_UPDATE = 2;
+    public const DELTA_ACTION_DELETE = 3;
+
     public const NODE_ID_DELIMITER = "::";
     public const EDGE_ID_DELIMITER = "->";
 

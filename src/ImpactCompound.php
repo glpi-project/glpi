@@ -35,7 +35,6 @@
 
 /**
  * @since 9.5.0
- * @todo No cleanup is done when these items are deleted
  * @todo This should use standard GLPI right management. Currently blocking API access.
  */
 class ImpactCompound extends CommonDBTM
@@ -63,5 +62,17 @@ class ImpactCompound extends CommonDBTM
         }
 
         return true;
+    }
+
+    public function cleanDBonPurge()
+    {
+        global $DB;
+
+        // Detach members so they do not point to a deleted compound
+        $DB->update(
+            ImpactItem::getTable(),
+            ['parent_id' => 0],
+            ['parent_id' => $this->getID()]
+        );
     }
 }

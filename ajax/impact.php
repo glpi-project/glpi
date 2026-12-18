@@ -39,10 +39,6 @@ use Glpi\Exception\Http\BadRequestHttpException;
 use function Safe\json_decode;
 use function Safe\json_encode;
 
-const DELTA_ACTION_ADD    = 1;
-const DELTA_ACTION_UPDATE = 2;
-const DELTA_ACTION_DELETE = 3;
-
 global $CFG_GLPI;
 
 // Send UTF8 Headers
@@ -203,17 +199,17 @@ switch ($_SERVER['REQUEST_METHOD']) {
             }
 
             switch ($action) {
-                case DELTA_ACTION_ADD:
+                case Impact::DELTA_ACTION_ADD:
                     $em->add($impact);
                     break;
 
-                case DELTA_ACTION_UPDATE:
+                case Impact::DELTA_ACTION_UPDATE:
                     $edge['id']   = ImpactRelation::getIDFromInput($impact);
                     $edge['name'] = $impact['name'];
                     $em->update($edge);
                     break;
 
-                case DELTA_ACTION_DELETE:
+                case Impact::DELTA_ACTION_DELETE:
                     $impact['id'] = ImpactRelation::getIDFromInput($impact);
                     $em->delete($impact);
                     break;
@@ -237,7 +233,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
             ];
 
             // Existing compounds can only be edited if all their members can be
-            if ($action != DELTA_ACTION_ADD) {
+            if ($action != Impact::DELTA_ACTION_ADD) {
                 // Use the same integer id for the check and the write
                 $id = (int) $id;
                 if (!ImpactCompound::canEditCompound($id)) {
@@ -248,7 +244,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
             }
 
             switch ($action) {
-                case DELTA_ACTION_ADD:
+                case Impact::DELTA_ACTION_ADD:
                     $newCompoundID = $em->add($fields);
 
                     // Map temporary frontend IDs to their database IDs.
@@ -264,11 +260,11 @@ switch ($_SERVER['REQUEST_METHOD']) {
                     }
                     break;
 
-                case DELTA_ACTION_UPDATE:
+                case Impact::DELTA_ACTION_UPDATE:
                     $em->update(['id' => $id] + $fields);
                     break;
 
-                case DELTA_ACTION_DELETE:
+                case Impact::DELTA_ACTION_DELETE:
                     $em->delete(['id' => $id]);
                     break;
 
@@ -285,7 +281,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
             $action = $impactItem['action'];
 
             switch ($action) {
-                case DELTA_ACTION_UPDATE:
+                case Impact::DELTA_ACTION_UPDATE:
                     // The linked asset must be updatable
                     if (!$em->getFromDB($id) || !$em->canUpdateAsset()) {
                         break;
