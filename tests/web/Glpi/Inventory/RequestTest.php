@@ -839,7 +839,7 @@ class RequestTest extends TestCase
         $this->assertTrue((new \OAuthClient())->update(['id' => $client['id'], 'is_active' => 0]));
         $this->checkJsonResponse(
             $this->sendPrologWithToken($token),
-            '{"status":"error","message":"Authorization header required to send an inventory","expiration":24}',
+            '{"status":"error","message":"Access denied. Invalid, expired or revoked access token","expiration":24}',
             401
         );
 
@@ -930,7 +930,7 @@ class RequestTest extends TestCase
         } catch (RequestException $e) {
             $response = $e->getResponse();
             $this->assertInstanceOf(Response::class, $response);
-            $this->checkJsonResponse($response, '{"status":"error","message":"Authorization header required to send an inventory","expiration":24}', 401);
+            $this->checkJsonResponse($response, '{"status":"error","message":"Access denied. Invalid, expired or revoked access token","expiration":24}', 401);
         }
 
         // disable oauth client credentials
