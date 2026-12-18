@@ -218,7 +218,7 @@ final class ManagementController extends AbstractController
      */
     private static function getBudgetTotalSpentSQL(): string
     {
-        global $CFG_GLPI, $DB;
+        global $DB;
 
         // The excluded itemtypes do technically have Infocom data but it is used as a template that gets automatically applied to individual items (Cartridge, Consumable).
         $excluded_infocom_types = [ConsumableItem::class, CartridgeItem::class];
@@ -228,19 +228,10 @@ final class ManagementController extends AbstractController
 
         $terms = [];
 
-        // The eligible itemtypes come from the static configuration rather so the expression doesn't depend on
+        // The eligible itemtypes come from the static configuration rather than the infocoms table so the expression doesn't depend on
         // data that could change between requests/queries and is identical for every property using it.
         /** @var class-string[] $infocom_itemtypes */
-        $infocom_itemtypes = array_diff($CFG_GLPI['infocom_types'], $excluded_infocom_types, $cost_itemtypes);
-        // Item_Device* itemtypes (the link between an asset and a device) can also have Infocom data, but are not in 'infocom_types'.
-        foreach ($CFG_GLPI['device_types'] as $device_type) {
-            /** @var class-string<CommonDevice> $device_type */
-            $item_device_type = $device_type::getItem_DeviceType();
-            if (is_a($item_device_type, Item_Devices::class, true)) {
-                $infocom_itemtypes[] = $item_device_type;
-            }
-        }
-        $infocom_itemtypes = array_unique($infocom_itemtypes);
+        $infocom_itemtypes = array_diff(Infocom::getItemtypesThatCanHave(), $excluded_infocom_types, $cost_itemtypes);
         foreach ($infocom_itemtypes as $itemtype) {
             if (!is_a($itemtype, CommonDBTM::class, true)) {
                 continue;
