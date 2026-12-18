@@ -1752,6 +1752,24 @@ class AuthLdapTest extends DbTestCase
         $this->assertNotEquals($user_ldap_id, $auth->user->fields['id']);
     }
 
+    #[RequiresPhpExtension('ldap')]
+    public function testLdapAuthSpecifyDisabledAuth()
+    {
+        $auth = new \Auth();
+        $this->assertTrue($auth->login('brazil8', 'password', false, false, 'ldap-' . $this->ldap->getID()));
+        $users_id = $auth->user->fields['id'];
+
+        $this->updateItem(AuthLDAP::class, $this->ldap->getID(), ['is_active' => 0]);
+
+        $auth = new \Auth();
+        $this->assertFalse($auth->login('brazil8', 'password', false, false, 'ldap-' . $this->ldap->getID()));
+
+        // A refused login on a disabled directory must not handle the user as deleted from LDAP
+        $user = new \User();
+        $this->assertTrue($user->getFromDB($users_id));
+        $this->assertSame(0, $user->fields['is_deleted_ldap']);
+    }
+
     /**
      * Test get users
      *
