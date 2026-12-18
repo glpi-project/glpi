@@ -519,8 +519,8 @@
             .on('change.timelineGroups', '.filter-timeline-popover .trigger-filter input[type=checkbox]', updateTimelineGroups);
     });
 
-    // Group the consecutive visible entries of the same author: only the first one shows the author,
-    // the date of the others is displayed on hover. Run at once to avoid a flash of the ungrouped timeline.
+    // Group the consecutive visible entries of the same author: only the first one shows the author.
+    // Run at once to avoid a flash of the ungrouped timeline.
     function updateTimelineGroups() {
         document.querySelectorAll('.itil-timeline').forEach((timeline) => {
             let previous_author = '';
