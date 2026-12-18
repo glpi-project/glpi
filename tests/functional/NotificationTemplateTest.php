@@ -200,6 +200,38 @@ HTML,
         $this->assertStringContainsString('[2025-07-23 21:00]', $notification_data['content_text']);
     }
 
+    public function testKnowbasePaletteColorsAreResolvedInMails(): void
+    {
+        $this->login();
+
+        $entity_id = $this->getTestRootEntity(true);
+        $ticket = $this->createItem(
+            Ticket::class,
+            [
+                'name'        => __FUNCTION__,
+                // As inserted from a knowledge base article ("Use this entry").
+                'content'     => '<p><span style="color: var(--glpi-kb-text-blue, #295AB9); background-color: var(--glpi-kb-background-red, #FEDBD8)">colored</span></p>',
+                'entities_id' => $entity_id,
+            ]
+        );
+
+        $user_infos = [
+            'language' => 'en_GB',
+            'additionnaloption' => [
+                'usertype' => NotificationTarget::GLPI_USER,
+            ],
+            'username' => TU_USER,
+            'email' => 'mail@example.com',
+        ];
+        $target = new NotificationTargetTicket($entity_id, 'new', $ticket, []);
+        $template = getItemByTypeName(NotificationTemplate::class, 'Tickets');
+        $tid = $template->getTemplateByLanguage($target, $user_infos, 'new', ['item' => $ticket]);
+        $notification_data = $template->getDataToSend($target, $tid, 'mail@example.com', $user_infos, []);
+
+        $this->assertStringContainsString('color: #295AB9; background-color: #FEDBD8', $notification_data['content_html']);
+        $this->assertStringNotContainsString('var(--glpi-kb-', $notification_data['content_html']);
+    }
+
     public static function signatureSeparatorProvider(): iterable
     {
         yield 'no separator when signature is empty' => [

@@ -145,12 +145,13 @@ export function createEditorDialog({ editor, title, confirmLabel, onConfirm }) {
             return;
         }
 
-        // Enter submits from a field, not from a focused button.
+        // Enter submits from a field, not from a focused button, nor from a color field (where it opens the chooser).
         const active = document.activeElement;
         if (
             e.key === 'Enter'
             && body.contains(active)
             && active.tagName === 'INPUT'
+            && active.type !== 'color'
         ) {
             e.preventDefault();
             confirm();
