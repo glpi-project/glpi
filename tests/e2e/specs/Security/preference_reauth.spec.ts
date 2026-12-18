@@ -106,6 +106,16 @@ test.describe('Settings page reauth (sudo mode)', () => {
         expect((await load_tab()).status()).toBe(200);
     });
 
+    test('settings tab content is not rendered through another itemtype', async ({ request }) => {
+        // Central does not require reauthentication
+        const response = await request.get('/ajax/common.tabs.php', {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            params: { _itemtype: 'Central', _glpi_tab: 'Preference$0' },
+        });
+        expect(response.status()).toBe(200);
+        expect((await response.text()).trim()).toBe('');
+    });
+
     test('backup codes regeneration is denied without reauthentication', async ({ request, reauth }) => {
         const regenerate = () => request.post('/ajax/2fa.php', {
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
