@@ -346,7 +346,7 @@ class UnreadPluginMigrationTest extends DbTestCase
         // Only the migrated items are kept
         $DB->delete(UnreadItem::getTable(), [new QueryExpression('true')]);
         $DB->delete('glpi_plugin_unread_models_unreadmessages', [new QueryExpression('true')]);
-        foreach ([0, $post_only, $tech, $normal] as $users_id) {
+        foreach ([0, $post_only, $tech, $normal, getItemByTypeName(User::class, 'glpi', true)] as $users_id) {
             foreach ($items as $item) {
                 $parent = $item instanceof TicketTask ? $item->fields['tickets_id'] : $item->fields['items_id'];
                 $DB->insert('glpi_plugin_unread_models_unreadmessages', [
@@ -364,22 +364,28 @@ class UnreadPluginMigrationTest extends DbTestCase
 
         $this->processMigration();
 
-        foreach (['post-only' => 'postonly', 'tech' => 'tech', 'normal' => 'normal'] as $login => $password) {
+        foreach (['post-only' => 'postonly', 'tech' => 'tech', 'normal' => 'normal', 'glpi' => 'glpi'] as $login => $password) {
             $this->login($login, $password);
 
             // Expected: the rows of the user (and the shared ones in the central interface)
-            // whose item and parent GLPI lets them see
+            // whose item is shown to them in the timeline of its ticket
             $recipients = [Session::getLoginUserID()];
             if (Session::getCurrentInterface() === 'central') {
                 $recipients[] = 0;
             }
+            $shown_items = [];
+            foreach ([$own_ticket, $other_ticket] as $ticket) {
+                if (!$ticket->can($ticket->getID(), READ)) {
+                    continue;
+                }
+                foreach ($ticket->getTimelineItems(['with_logs' => false]) as $entry) {
+                    $shown_items[] = $entry['type'] . ':' . $entry['item']['id'];
+                }
+            }
             $expected = [];
             foreach ($recipients as $users_id) {
                 foreach ($items as $item) {
-                    $item->getFromDB($item->getID());
-                    $parent = new Ticket();
-                    $parent->getFromDB($item instanceof TicketTask ? $item->fields['tickets_id'] : $item->fields['items_id']);
-                    if ($item->canViewItem() && $parent->canViewItem()) {
+                    if (in_array($item::class . ':' . $item->getID(), $shown_items, true)) {
                         $expected[] = sprintf('%d %s:%d', $users_id, $item::class, $item->getID());
                     }
                 }
