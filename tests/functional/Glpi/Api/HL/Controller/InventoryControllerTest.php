@@ -38,9 +38,14 @@ use Agent;
 use AgentType;
 use Computer;
 use Glpi\Http\Request;
+use Glpi\Inventory\Conf;
 use Glpi\Tests\HLAPITestCase;
 use Lockedfield;
 use SNMPCredential;
+
+use function Safe\file_put_contents;
+use function Safe\mkdir;
+use function Safe\unlink;
 
 class InventoryControllerTest extends HLAPITestCase
 {
@@ -110,6 +115,60 @@ class InventoryControllerTest extends HLAPITestCase
         $this->api->call(new Request('GET', "/Inventory/Agent/{$agents_id}"), function ($call) {
             $call->response->isNotFoundError();
         });
+    }
+
+    public function testAgentLinkedItemNotVisible(): void
+    {
+        global $DB;
+
+        $this->loginWeb();
+
+        $child_1 = getItemByTypeName('Entity', '_test_child_1', true);
+        $child_2 = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $child_2,
+            'is_dynamic'  => 1,
+        ]);
+        $agenttype = $DB->request(['FROM' => AgentType::getTable(), 'WHERE' => ['name' => 'Core']])->current();
+        $agent = $this->createItem(Agent::class, [
+            'name'          => __FUNCTION__,
+            'deviceid'      => __FUNCTION__,
+            'entities_id'   => $child_1,
+            'itemtype'      => Computer::class,
+            'items_id'      => $computer->getID(),
+            'agenttypes_id' => $agenttype['id'],
+        ]);
+
+        $file_name = GLPI_INVENTORY_DIR . '/' . (new Conf())->buildInventoryFileName(Computer::class, $computer->getID(), 'json');
+        if (!is_dir(dirname($file_name))) {
+            mkdir(dirname($file_name), 0o777, true);
+        }
+        file_put_contents($file_name, '{"content":"' . __FUNCTION__ . '"}');
+
+        $this->login();
+
+        // Linked item visible: inventory file is returned
+        $this->api->call(new Request('GET', "/Inventory/Agent/{$agent->getID()}/InventoryFile"), function ($call) {
+            $call->response->isOK();
+        });
+
+        // Only the agent entity is visible: linked item is not readable
+        $headers = ['GLPI-Entity' => (string) $child_1, 'GLPI-Entity-Recursive' => 'false'];
+        foreach (
+            [
+                new Request('GET', "/Inventory/Agent/{$agent->getID()}/InventoryFile", $headers),
+                new Request('POST', "/Inventory/Agent/{$agent->getID()}/InventoryRequest", $headers),
+                new Request('POST', "/Inventory/Agent/{$agent->getID()}/StatusRequest", $headers),
+            ] as $request
+        ) {
+            $this->api->call($request, function ($call) {
+                $call->response->isAccessDenied();
+            });
+        }
+
+        unlink($file_name);
     }
 
     public function testAutoTestCRUDNoRights()

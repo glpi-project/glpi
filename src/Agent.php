@@ -534,12 +534,87 @@ class Agent extends CommonDBTM
             $input['timeout_networkinventory'] = 0;
         }
 
+        if (!$this->checkLinkedItemInput($input, [])) {
+            return false;
+        }
+
         return $this->prepareInputs($input);
     }
 
     public function prepareInputForUpdate($input)
     {
+        if (!$this->checkLinkedItemInput($input, $this->fields)) {
+            return false;
+        }
+
         return $this->prepareInputs($input);
+    }
+
+    /**
+     * Check the linked item input and add an error message when it is refused.
+     *
+     * @param array<string, mixed> $input          Add or update input
+     * @param array<string, mixed> $current_fields Current agent fields, empty on add
+     *
+     * @return bool
+     */
+    private function checkLinkedItemInput(array $input, array $current_fields): bool
+    {
+        if ($this->canLinkToItemFromInput($input, $current_fields)) {
+            return true;
+        }
+
+        Session::addMessageAfterRedirect(
+            __s('You are not allowed to link this agent to the selected item.'),
+            false,
+            ERROR
+        );
+        return false;
+    }
+
+    /**
+     * Check that the item the agent would be linked to is visible by the current user.
+     * The link is normally only set by the inventory process, which is not checked.
+     *
+     * @param array<string, mixed> $input          Add or update input
+     * @param array<string, mixed> $current_fields Current agent fields, empty on add
+     *
+     * @return bool
+     */
+    private function canLinkToItemFromInput(array $input, array $current_fields): bool
+    {
+        if (!array_key_exists('itemtype', $input) && !array_key_exists('items_id', $input)) {
+            return true;
+        }
+
+        if (isset($_SESSION['glpiinventoryuserrunning']) || Session::getLoginUserID() === false) {
+            return true;
+        }
+
+        $current_itemtype = $current_fields['itemtype'] ?? null;
+        $current_items_id = (int) ($current_fields['items_id'] ?? 0);
+        $itemtype = $input['itemtype'] ?? $current_itemtype;
+        $items_id = (int) ($input['items_id'] ?? $current_items_id);
+
+        if (
+            $current_fields !== []
+            && $itemtype === $current_itemtype
+            && $items_id === $current_items_id
+        ) {
+            // Link is not changed
+            return true;
+        }
+
+        if ($items_id === 0) {
+            return true;
+        }
+
+        if (!is_string($itemtype)) {
+            return false;
+        }
+
+        $item = getItemForItemtype($itemtype);
+        return $item instanceof CommonDBTM && $item->can($items_id, READ);
     }
 
     /**
@@ -553,6 +628,21 @@ class Agent extends CommonDBTM
         $item = getItemForItemtype($itemtype);
         $item->getFromDB($this->fields['items_id']);
         return $item;
+    }
+
+    /**
+     * Check that the current user can view the item linked to the agent, if any.
+     *
+     * @return bool
+     */
+    public function canViewLinkedItem(): bool
+    {
+        if ((int) ($this->fields['items_id'] ?? 0) === 0) {
+            return true;
+        }
+
+        $item = getItemForItemtype($this->fields['itemtype']);
+        return $item instanceof CommonDBTM && $item->can((int) $this->fields['items_id'], READ);
     }
 
     /**
