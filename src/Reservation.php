@@ -731,7 +731,7 @@ class Reservation extends CommonDBChild
             'FROM'   => $res_i_table,
             'WHERE'  => [
                 'is_active'  => 1,
-            ] + getEntitiesRestrictCriteria($res_i_table, 'entities_id', '', true),
+            ],
         ]);
 
         $resources = [];

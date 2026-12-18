@@ -1224,4 +1224,44 @@ class ReservationTest extends DbTestCase
         $this->assertContains($resource_ids['_test_child_1'], $returned_ids);
         $this->assertContains($resource_ids['_test_child_2'], $returned_ids);
     }
+
+    public function testGetResourcesUsesAssetEntityOverReservationRow(): void
+    {
+        $this->login();
+
+        $root_id = getItemByTypeName(Entity::class, '_test_root_entity', true);
+        $child_1_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $child_2_id = getItemByTypeName(Entity::class, '_test_child_2', true);
+
+        // Recursive asset whose reservation row is not recursive
+        $recursive_computer = $this->createItem(Computer::class, [
+            'name'         => 'Recursive reservable computer',
+            'entities_id'  => $root_id,
+            'is_recursive' => 1,
+        ]);
+        $this->createItem(ReservationItem::class, [
+            'itemtype'     => Computer::class,
+            'items_id'     => $recursive_computer->getID(),
+            'is_active'    => true,
+            'entities_id'  => $root_id,
+            'is_recursive' => 0,
+        ]);
+
+        // Inaccessible asset whose reservation row points to an active entity
+        $hidden_computer = $this->createItem(Computer::class, [
+            'name'        => 'Hidden reservable computer',
+            'entities_id' => $child_2_id,
+        ]);
+        $this->createItem(ReservationItem::class, [
+            'itemtype'    => Computer::class,
+            'items_id'    => $hidden_computer->getID(),
+            'is_active'   => true,
+            'entities_id' => $child_1_id,
+        ]);
+
+        $this->assertTrue(Session::changeActiveEntities($child_1_id));
+        $returned_ids = array_column(\Reservation::getResources(), 'id');
+        $this->assertContains(Computer::class . '-' . $recursive_computer->getID(), $returned_ids);
+        $this->assertNotContains(Computer::class . '-' . $hidden_computer->getID(), $returned_ids);
+    }
 }
