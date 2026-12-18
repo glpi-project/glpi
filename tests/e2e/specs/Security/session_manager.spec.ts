@@ -33,6 +33,7 @@
 import { randomUUID } from "crypto";
 import { expect, test } from "../../fixtures/glpi_fixture";
 import { LoginPage } from "../../pages/LoginPage";
+import { ReAuthPromptPage } from "../../pages/ReAuthPromptPage";
 import { Profiles } from "../../utils/Profiles";
 import { getWorkerEntityId } from "../../utils/WorkerEntities";
 
@@ -66,6 +67,7 @@ test('Can terminate sessions', async ({
 
     // Confirm login was succesful
     await anonymousPage.goto('/front/preference.php');
+    await new ReAuthPromptPage(anonymousPage).doVerify('testpassword');
     await expect(
         anonymousPage.getByText("My settings").filter({ visible: true })
     ).toBeVisible();
