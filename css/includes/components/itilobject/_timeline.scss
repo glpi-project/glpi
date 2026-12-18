@@ -185,48 +185,6 @@
         font-size: 0.75rem;
     }
 
-    .todo-list-state {
-        display: inline-block !important;
-        margin-top: 1.5rem;
-        margin-left: 0.5rem;
-        margin-right: -0.5rem;
-
-        .task-state-checkbox {
-            width: 20px;
-            height: 20px;
-            vertical-align: middle;
-            margin: 0;
-            cursor: pointer;
-        }
-
-        .task-state-checkbox:disabled {
-            cursor: not-allowed;
-        }
-
-        .state {
-            display: inline-block;
-            width: 20px;
-            height: 20px;
-            margin-right: 3px;
-            background-repeat: no-repeat;
-            vertical-align: middle;
-
-            &.state_0 {
-                background-image: url("../pics/timeline/information.png");
-            }
-
-            &.state_1 {
-                cursor: pointer;
-                background-image: url("../pics/timeline/todo.png");
-            }
-
-            &.state_2 {
-                cursor: pointer;
-                background-image: url("../pics/timeline/done.png");
-            }
-        }
-    }
-
     @media (hover: hover) {
         // An enabled action (e.g. a translated content) stays visible.
         // Transparent rather than hidden: the actions stay focusable, so that :focus-within shows them to keyboard users.
@@ -494,193 +452,6 @@
     }
 }
 
-.timeline-todo-list {
-    .itil-left-side {
-        padding-right: 0.4rem !important;
-        transition: none;
-
-        .timeline-item {
-            &.ITILContent,
-            &.ITILSolution,
-            &.ITILFollowup,
-            &.ITILTask.info,
-            &.Document_Item,
-            &.Log,
-            &.ITILReminder {
-                display: none;
-            }
-
-            &.tasks-title {
-                order: 1;
-                display: block !important;
-            }
-
-            &.timeline_stats {
-                order: 2;
-            }
-
-            &.ITILTask {
-                order: 3;
-            }
-
-            &.validations-title {
-                order: 4;
-                display: block !important;
-            }
-
-            &.ITILValidation:not(.expanded) {
-                order: 5;
-                padding-left: 23px;
-
-                & ~ .ITILValidation {
-                    margin-top: 0;
-                }
-
-                &.validation-answer,
-                &.validation-accepted,
-                &.validation-refused {
-                    display: none;
-                }
-
-                hr,
-                .comment-part,
-                .validation-label {
-                    display: none;
-                }
-
-                .validation-footer {
-                    position: absolute;
-                    left: -45px;
-                    display: none;
-
-                    // Approve on top, it comes after Refuse in the form
-                    flex-direction: column-reverse;
-                    gap: 0;
-                    top: 3px;
-                    width: 30px;
-
-                    .btn {
-                        padding: 0.2rem 0.5rem;
-                        font-size: 0.75rem;
-                        border-radius: 2px;
-                        margin-bottom: 0.3rem;
-
-                        &:not(:hover) {
-                            border-color: transparent;
-                        }
-                    }
-                }
-            }
-
-            &:hover {
-                &.ITILValidation {
-                    .validation-footer {
-                        display: flex;
-                    }
-                }
-            }
-
-            margin-left: 0 !important;
-            margin-right: 0 !important;
-            margin-bottom: 0 !important;
-            width: 99.9%;
-            transition: all 200ms ease;
-
-            .todo-list-state {
-                margin-top: .8rem;
-                order: inherit !important;
-                margin-left: 0.5rem !important;
-            }
-
-            .creator,
-            .user-part,
-            .timeline-meta {
-                display: none !important;
-            }
-
-            .content-part {
-                flex-direction: row-reverse !important;
-                flex-wrap: wrap;
-
-                .timeline-item-buttons {
-                    flex-direction: column;
-                    margin-top: 1rem;
-                }
-
-                .timeline-private-badge {
-                    display: none;
-                }
-
-                .timeline-content {
-                    border-radius: 0;
-                    max-width: initial;
-
-                    .card-body {
-                        padding: 0.5rem;
-                        display: flex;
-                        flex-direction: row-reverse;
-                        justify-content: space-between;
-
-                        .timeline-header {
-                            margin-bottom: 0;
-
-                            .timeline-item-buttons {
-                                margin-top: 0;
-                            }
-                        }
-
-                        .read-only-content {
-                            // Not split into the grid of the cards
-                            display: block;
-
-                            .state {
-                                display: none;
-                            }
-
-                            .text-content {
-                                max-height: 1.2rem;
-                                text-overflow: ellipsis;
-                                overflow: hidden;
-                            }
-
-                            &.done {
-                                text-decoration: line-through;
-                            }
-
-                            .timeline-badges {
-                                display: none;
-                            }
-                        }
-                    }
-                }
-
-                .sub-documents {
-                    width: 100%;
-
-                    .list-group-item {
-                        width: max-content;
-                    }
-                }
-            }
-        }
-    }
-
-    .main-actions,
-    .open-timeline-filter-popover {
-        display: none;
-    }
-
-    .timeline_stats,
-    .todo-list-tooltip {
-        display: block;
-    }
-}
-
-.timeline_stats,
-.todo-list-tooltip {
-    display: none;
-}
-
 ul.legacy-timeline-actions {
     padding-left: 5px;
     list-style: none;
@@ -773,4 +544,450 @@ ul.legacy-timeline-actions {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
+}
+
+// Progress of the action plan, in its header and in the banner leading back to it
+.action-plan-count {
+    font-size: 0.75rem;
+    color: var(--tblr-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.action-plan-progress {
+    display: flex;
+    width: 160px;
+    max-width: 30%;
+    height: 6px;
+    background-color: color-mix(in srgb, var(--glpi-timeline-task-border-color) 60%, transparent);
+}
+
+// The timeline has a larger room on its right (.pe-2 .pe-lg-4, see layout.html.twig) than on its left (half the
+// gutter of its column): the action plan and its banner make up the difference, to keep the same room on both sides
+$action-plan-balance: calc(0.5rem - var(--tblr-gutter-x) * 0.5);
+$action-plan-balance-lg: calc(1.5rem - var(--tblr-gutter-x) * 0.5);
+
+// Radius of the description and of the block of the tasks, at the top of the timeline
+$timeline-top-block-radius: 6px;
+
+// The yellow of the tasks, lighter on the whole block of the tasks (and its banner), every other task lighter still
+$action-plan-bg: color-mix(in srgb, var(--glpi-timeline-task-bg) 65%, var(--tblr-bg-surface));
+$action-plan-bg-alternate: color-mix(in srgb, var(--glpi-timeline-task-bg) 30%, var(--tblr-bg-surface));
+
+// Description: as the action plan, on the whole width of the timeline, without picture (see main_description.html.twig)
+.itil-timeline > .timeline-item.ITILContent {
+    align-self: stretch;
+    margin-inline-start: $action-plan-balance;
+
+    @include media-breakpoint-up(lg) {
+        margin-inline-start: $action-plan-balance-lg;
+    }
+
+    > .row > .content-part {
+        flex: 1 1 auto;
+    }
+
+    .timeline-content {
+        --tblr-card-border-radius: #{$timeline-top-block-radius};
+        --tblr-card-inner-border-radius: calc(#{$timeline-top-block-radius} - 1px);
+
+        max-width: none;
+        border-radius: $timeline-top-block-radius;
+    }
+}
+
+// Title of the other entries, below the action plan, as the one of the action plan
+.itil-timeline > .timeline-section-title {
+    align-self: stretch;
+    margin-block: 0.25rem 0.75rem;
+    margin-inline-start: $action-plan-balance;
+    font-size: 1.125rem;
+    font-weight: 500;
+
+    @include media-breakpoint-up(lg) {
+        margin-inline-start: $action-plan-balance-lg;
+    }
+}
+
+// Action plan: the tasks in a single block below the description, separated by a line
+.timeline-item.action-plan {
+    // On the whole width of the timeline, with the same room on both sides
+    align-self: stretch;
+    margin-inline-start: $action-plan-balance;
+
+    @include media-breakpoint-up(lg) {
+        margin-inline-start: $action-plan-balance-lg;
+    }
+
+    // Title, arrow and progress bar above the block
+    .action-plan-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.75rem;
+        margin-block-end: 0.5rem;
+    }
+
+    .action-plan-title {
+        margin: 0;
+        font-size: 1.125rem;
+        font-weight: 500;
+
+        // The arrow follows the title (and the count of the tasks to do)
+        + .action-plan-toggle,
+        + .action-plan-remaining {
+            margin-inline-start: -0.375rem;
+        }
+    }
+
+    .action-plan-remaining {
+        background-color: var(--tblr-secondary);
+        color: var(--tblr-white);
+        font-variant-numeric: tabular-nums;
+
+        + .action-plan-toggle {
+            margin-inline-start: -0.5rem;
+        }
+    }
+
+    .action-plan-header .action-plan-progress {
+        width: 112px;
+        height: 5px;
+        border-radius: 3px;
+        background-color: var(--glpi-timeline-task-border-color);
+    }
+
+    .action-plan-card {
+        border: 1px solid var(--glpi-timeline-task-border-color);
+        border-radius: $timeline-top-block-radius;
+        background-color: $action-plan-bg;
+        color: var(--glpi-timeline-task-fg);
+    }
+
+    // A click on the line collapses it (see timeline.html.twig): the arrow is a button for the keyboard only
+    .action-plan-header,
+    .action-plan-task {
+        cursor: pointer;
+    }
+
+    .action-plan-toggle,
+    .action-plan-task-toggle {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.5rem;
+        height: 1.5rem;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: var(--tblr-secondary);
+
+        &:focus-visible {
+            outline: 2px solid var(--tblr-primary);
+            outline-offset: 1px;
+        }
+
+        .ti {
+            transition: transform 150ms ease;
+        }
+
+        &[aria-expanded="false"] .ti {
+            transform: rotate(-90deg);
+        }
+    }
+
+    .action-plan-task {
+        padding: 0.625rem 1rem 0.625rem 0.75rem;
+
+        // Alternate colors, in the corners of the block (not clipped by it: the menus of the tasks overflow it)
+        --action-plan-task-bg: #{$action-plan-bg};
+
+        &:nth-child(even) {
+            --action-plan-task-bg: #{$action-plan-bg-alternate};
+
+            background-color: var(--action-plan-task-bg);
+        }
+
+        &:first-child {
+            border-start-start-radius: calc(#{$timeline-top-block-radius} - 1px);
+            border-start-end-radius: calc(#{$timeline-top-block-radius} - 1px);
+        }
+
+        &:last-child {
+            border-end-start-radius: calc(#{$timeline-top-block-radius} - 1px);
+            border-end-end-radius: calc(#{$timeline-top-block-radius} - 1px);
+        }
+
+        // Everything is centered on a first line as high as the picture of the technician: the same room above and
+        // below a collapsed task, whatever is displayed on its line
+        $line-height: 26px;
+
+        .action-plan-task-toggle {
+            height: $line-height;
+            margin-inline-end: 0.375rem;
+        }
+
+        .action-plan-task-state {
+            flex: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 20px;
+            height: $line-height;
+            margin-inline-end: 0.75rem;
+
+            .task-state-checkbox {
+                width: 20px;
+                height: 20px;
+                margin: 0;
+                border-radius: 5px;
+                cursor: pointer;
+
+                &:disabled {
+                    cursor: not-allowed;
+                }
+            }
+
+            .ti {
+                // The square of the glyph fills 20 of its 24 units: drawn as large as the 20px checkbox
+                font-size: 24px;
+                line-height: 1;
+            }
+        }
+
+        .action-plan-task-dot {
+            flex: none;
+            width: 7px;
+            height: 7px;
+            margin-block-start: calc((#{$line-height} - 7px) / 2);
+            margin-inline-end: 0.625rem;
+            border-radius: 50%;
+
+            &.todo {
+                background-color: var(--tblr-blue);
+            }
+
+            &.planned {
+                background-color: var(--tblr-orange);
+            }
+
+            &.done {
+                background-color: var(--tblr-tertiary);
+            }
+
+            // Neither to do nor done: the information icon only, the text stays aligned with the others
+            &.info {
+                visibility: hidden;
+            }
+        }
+
+        // The technician in charge, at the end of the line: not repeated in the badges
+        .action-plan-task-tech {
+            flex: none;
+            display: flex;
+            margin-inline-start: 0.75rem;
+
+            .avatar {
+                width: $line-height;
+                height: $line-height;
+                border-radius: 6px;
+                font-size: 0.625rem;
+            }
+        }
+
+        .task-tech {
+            display: none;
+        }
+
+        // The block holds the colors: no card around each task
+        .timeline-content {
+            max-width: none;
+            background: transparent;
+            border: 0;
+            border-radius: 0;
+            box-shadow: none;
+            color: inherit;
+
+            // The text (20px high) centered on the first line
+            padding-block: calc((#{$line-height} - 20px) / 2);
+
+            > .card-body {
+                padding: 0;
+
+                // The menu of the task does not make the first line higher than the text
+                > .timeline-header {
+                    margin-block: -1px;
+                }
+            }
+        }
+
+        // Done: the title (first line of the text) struck through
+        .read-only-content.done .rich_text_container {
+            color: var(--tblr-secondary);
+
+            > :first-child,
+            &:not(:has(> *)) {
+                text-decoration: line-through;
+            }
+        }
+
+        .sub-documents {
+            min-width: 0;
+            margin-block-start: 0.5rem;
+        }
+
+        // Nothing else on the line of the badges (the technician is given by his picture): no room for it
+        .timeline-badges:not(:has(> :not(.task-tech))) {
+            margin-block-start: 0;
+        }
+
+        // Date of the task (see action_plan_task.html.twig): at the end of its first line, before its menu,
+        // over the end of the text, that fades out below it
+        .timeline-date {
+            position: absolute;
+            top: calc(#{$line-height} / 2);
+            right: var(--timeline-actions-room, 0);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25em;
+            padding-inline: 1.5rem 0.25rem;
+            background: linear-gradient(to right, transparent, var(--action-plan-task-bg) 1.25rem);
+            font-size: 0.75rem;
+            color: var(--tblr-secondary);
+            white-space: nowrap;
+            transform: translateY(-50%);
+            transition: opacity 150ms ease;
+
+            a {
+                color: inherit;
+            }
+
+            // Creator, before the creation time
+            .action-plan-task-author {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.25em;
+
+                &::after {
+                    content: "·";
+                }
+
+                .ti-user {
+                    display: none;
+                }
+            }
+
+            // Last update, as next to the creation time of the other entries
+            .timeline-meta-update {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.25em;
+
+                &::before {
+                    content: "·";
+                }
+
+                i {
+                    display: none;
+                }
+            }
+        }
+
+        // The block is a timeline item too: only the hovered task shows its actions, and its date
+        @media (hover: hover) {
+            &:not(:hover, :focus-within) {
+                .timeline-more-actions,
+                .timeline-item-action:not(.active),
+                .timeline-date {
+                    opacity: 0;
+                }
+            }
+        }
+
+        // Collapsed by the user: the first line of its text only (and its date)
+        &.action-plan-task-collapsed {
+            .rich_text_container {
+                max-height: 1lh;
+                overflow: hidden;
+
+                > :first-child {
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
+            }
+
+            .timeline-badges,
+            .sub-documents {
+                display: none;
+            }
+        }
+    }
+}
+
+// Banner leading back to the action plan: sticks to the top of the timeline once the tasks are scrolled out of view
+// (see timeline.html.twig). Its anchor takes no room, the banner floats over the entries.
+.action-plan-banner-anchor {
+    position: sticky;
+    top: 0.5rem;
+    z-index: 5;
+    align-self: stretch;
+    height: 0;
+}
+
+.action-plan-banner {
+    // As the action plan: on the whole width of the timeline, with the same room on both sides
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: calc(100% - #{$action-plan-balance});
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--glpi-timeline-task-border-color);
+    border-radius: 10px;
+    background-color: $action-plan-bg;
+    color: var(--glpi-timeline-task-fg);
+    box-shadow: 0 4px 12px rgb(16, 25, 35, 12%);
+    font-size: 0.8125rem;
+    text-align: start;
+    cursor: pointer;
+
+    // Hidden while the tasks are in view, out of the keyboard navigation too
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-0.5rem);
+    transition: opacity 150ms ease, transform 150ms ease, visibility 0s linear 150ms;
+
+    @include media-breakpoint-up(lg) {
+        width: calc(100% - #{$action-plan-balance-lg});
+    }
+
+    &.is-visible {
+        visibility: visible;
+        opacity: 1;
+        transform: none;
+        transition-delay: 0s;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--tblr-primary);
+        outline-offset: 2px;
+    }
+
+    .action-plan-banner-title {
+        flex: none;
+        font-weight: 600;
+    }
+
+    .action-plan-banner-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        flex: none;
+        margin-inline-start: auto;
+        font-weight: 600;
+    }
 }

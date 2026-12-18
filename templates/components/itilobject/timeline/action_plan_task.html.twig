@@ -1,0 +1,141 @@
+{#
+ # ---------------------------------------------------------------------
+ #
+ # GLPI - Gestionnaire Libre de Parc Informatique
+ #
+ # http://glpi-project.org
+ #
+ # @copyright 2015-2026 Teclib' and contributors.
+ # @licence   https://www.gnu.org/licenses/gpl-3.0.html
+ #
+ # ---------------------------------------------------------------------
+ #
+ # LICENSE
+ #
+ # This file is part of GLPI.
+ #
+ # This program is free software: you can redistribute it and/or modify
+ # it under the terms of the GNU General Public License as published by
+ # the Free Software Foundation, either version 3 of the License, or
+ # (at your option) any later version.
+ #
+ # This program is distributed in the hope that it will be useful,
+ # but WITHOUT ANY WARRANTY; without even the implied warranty of
+ # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ # GNU General Public License for more details.
+ #
+ # You should have received a copy of the GNU General Public License
+ # along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #
+ # ---------------------------------------------------------------------
+ #}
+
+{# A task of the action plan, rendered from the timeline loop (see timeline.html.twig) with the variables of its entry #}
+{# Done: collapsed to its first line by default #}
+{% set is_collapsed = entry_state is constant('Planning::DONE') %}
+<div id="{{ anchor }}" class="timeline-item action-plan-task {{ is_collapsed ? 'action-plan-task-collapsed' : '' }} {{ is_private_class }} {{ itiltype }} {{ state_class }} {{ entry['class'] ?? '' }}"
+     data-itemtype="{{ entry['type'] }}" data-items-id="{{ entry_i['id'] }}"
+     data-testid="timeline-{{ entry['type'] }}"
+     {% if entry['item_action'] is defined %}data-item-action="{{ entry['item_action'] }}"{% endif %}>
+
+    {{ call_plugin_hook(constant('Glpi\\Plugin\\Hooks::PRE_SHOW_ITEM'), {'item': entry_object, 'options': {'parent': item, 'rand': entry_rand}}) }}
+
+    <div class="d-flex align-items-start">
+        <button type="button" class="action-plan-task-toggle"
+                aria-expanded="{{ is_collapsed ? 'false' : 'true' }}"
+                title="{{ is_collapsed ? __('Expand') : __('Collapse') }}" aria-label="{{ is_collapsed ? __('Expand') : __('Collapse') }}"
+                data-label-collapse="{{ __('Collapse') }}" data-label-expand="{{ __('Expand') }}">
+            <i class="ti ti-chevron-down" aria-hidden="true"></i>
+        </button>
+
+        <div class="action-plan-task-state">
+            {% if entry_state is constant('Planning::TODO') or entry_state is constant('Planning::DONE') %}
+                {% set is_done = entry_state is constant('Planning::DONE') %}
+                <input
+                    type="checkbox"
+                    class="form-check-input task-state-checkbox"
+                    aria-label="{{ is_done ? __('Done') : __('To do') }}"
+                    title="{{ is_done ? __('Done') : __('To do') }}"
+                    {{ is_done ? 'checked' : '' }}
+                    {% if entry_i['can_change_state'] ?? can_edit_i %}
+                        data-glpi-task-id="{{ entry_i['id'] }}"
+                    {% else %}
+                        disabled
+                    {% endif %}
+                >
+            {% else %}
+                <i class="{{ call('Planning::getStatusClass', [constant('Planning::INFO')]) }} {{ call('Planning::getStatusColor', [constant('Planning::INFO')]) }}"
+                   title="{{ call('Planning::getState', [constant('Planning::INFO')]) }}" data-bs-toggle="tooltip"
+                   aria-hidden="true"></i>
+                <span class="visually-hidden">{{ call('Planning::getState', [constant('Planning::INFO')]) }}</span>
+            {% endif %}
+        </div>
+
+        {# Done, planned or to do: the state is given by the checkbox, the dot only colors it #}
+        {% set todo_class = (entry_i['begin'] ?? null) ? 'planned' : 'todo' %}
+        {% set dot_class = entry_state is constant('Planning::DONE') ? 'done' : (entry_state is constant('Planning::TODO') ? todo_class : 'info') %}
+        <span class="action-plan-task-dot {{ dot_class }}" data-todo-class="{{ todo_class }}" aria-hidden="true"></span>
+
+        {% set plugin_actions = item.getTimelineItemPluginActions(entry, entry_object) %}
+        {% import 'components/itilobject/timeline/timeline.html.twig' as timeline_macros %}
+        <div class="timeline-content flex-grow-1">
+            <div class="card-body" {% if plugin_actions['button'] is not empty %}style="--timeline-plugin-buttons: {{ plugin_actions['button']|length }}"{% endif %}>
+                <span class="timeline-date">
+                    {# The creator, who may not be the technician in charge (see below) #}
+                    {% if users_id > 0 %}
+                        <span class="action-plan-task-author">
+                            {{ include('components/user/link_with_tooltip.html.twig', {
+                                'users_id': users_id,
+                                'user_object': entry_user,
+                                'info_card': user_info_card,
+                                'enable_anonymization': anonym_user,
+                            }, with_context = false) }}
+                        </span>
+                    {% endif %}
+                    {{ timeline_macros.time_link(date_creation, anchor, '') }}
+                    {{ meta_last_update }}
+                </span>
+                {{ include('components/itilobject/timeline/timeline_item_header.html.twig', {
+                    'user_object': entry_user,
+                }) }}
+
+                {% set matching_types = timeline_itemtypes|filter((v) => v.type == itiltype) %}
+                {% if matching_types|length > 0 and (matching_types|first).template is defined %}
+                    {{ include((matching_types|first).template, {
+                        'form_mode': 'view',
+                        'subitem': (matching_types|first).item,
+                        'mention_options': mention_options,
+                    }) }}
+                {% endif %}
+                <div class="edit-content collapse">
+                    <div class="ajax-content"></div>
+                </div>
+            </div>
+
+            {% if entry['documents'] is defined %}
+                {{ include('components/itilobject/timeline/sub_documents.html.twig', {
+                    'item': item,
+                    'entry': entry
+                }) }}
+            {% endif %}
+        </div>
+
+        {# The technician in charge (also given by a badge of the task, hidden in the action plan) #}
+        {% if entry_i['users_id_tech'] %}
+            {% set is_current_tech = entry_i['users_id_tech'] == session('glpiID') %}
+            {% set anonym_tech = get_current_interface() == 'helpdesk' and not is_current_tech and entity_config('anonymize_support_agents', session('glpiactive_entity')) != constant('Entity::ANONYMIZE_DISABLED') %}
+            {% set tech = get_item('User', entry_i['users_id_tech']) %}
+            <span class="action-plan-task-tech"
+                  {% if tech is not null and not anonym_tech %}title="{{ tech.getFriendlyName() }}" data-bs-toggle="tooltip"{% endif %}>
+                {{ include('components/user/picture.html.twig', {
+                    'users_id': entry_i['users_id_tech'],
+                    'user_object': tech,
+                    'enable_anonymization': anonym_tech,
+                    'avatar_size': 'avatar-sm',
+                }, with_context = false) }}
+            </span>
+        {% endif %}
+    </div>
+
+    {{ call_plugin_hook(constant('Glpi\\Plugin\\Hooks::POST_SHOW_ITEM'), {'item': entry_object, 'options': {'parent': item, 'rand': entry_rand}}) }}
+</div>

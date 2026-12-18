@@ -119,17 +119,6 @@
          </div>
       </div>
    </div>
-
-   {% if get_current_interface() == 'central' %}
-      <div class="d-inline-block" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ __('View TODO list') }}">
-         <button type="button"
-               class="btn btn-icon btn-ghost-secondary view-timeline-todo-list me-1"
-               aria-label="{{ __('View TODO list') }}"
-               data-testid="view-todo-list">
-            <i class="ti ti-list-check" aria-hidden="true"></i>
-         </button>
-      </div>
-   {% endif %}
 </div>
 
 <script nonce="{{ csp_nonce() }}" type="text/javascript">
@@ -146,10 +135,7 @@ $(function() {
          var itemtype = $(this).data('itemtype');
          timeline_items.filter("."+itemtype).removeClass('d-none');
       });
-   });
-
-   $(document).on("click", ".view-timeline-todo-list", function() {
-      $('body').toggleClass('timeline-todo-list');
+      $(document).trigger('glpi:timeline:filtered');
    });
 
    $(document).mouseup(function(e) {

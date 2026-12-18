@@ -1,0 +1,99 @@
+{#
+ # ---------------------------------------------------------------------
+ #
+ # GLPI - Gestionnaire Libre de Parc Informatique
+ #
+ # http://glpi-project.org
+ #
+ # @copyright 2015-2026 Teclib' and contributors.
+ # @licence   https://www.gnu.org/licenses/gpl-3.0.html
+ #
+ # ---------------------------------------------------------------------
+ #
+ # LICENSE
+ #
+ # This file is part of GLPI.
+ #
+ # This program is free software: you can redistribute it and/or modify
+ # it under the terms of the GNU General Public License as published by
+ # the Free Software Foundation, either version 3 of the License, or
+ # (at your option) any later version.
+ #
+ # This program is distributed in the hope that it will be useful,
+ # but WITHOUT ANY WARRANTY; without even the implied warranty of
+ # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ # GNU General Public License for more details.
+ #
+ # You should have received a copy of the GNU General Public License
+ # along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #
+ # ---------------------------------------------------------------------
+ #}
+
+{% macro progress(done_count, total_count, percent_done, count_class = '') %}
+    <span class="action-plan-count {{ count_class }}" data-testid="action-plan-count">
+        <span class="action-plan-done">{{ done_count }}</span>/<span class="action-plan-total">{{ total_count }}</span>
+    </span>
+    <span class="progress action-plan-progress">
+        <span class="progress-bar bg-success" role="progressbar" style="width: {{ percent_done }}%;"
+              aria-label="{{ __('Done') }}"
+              aria-valuenow="{{ percent_done }}" aria-valuemin="0" aria-valuemax="100"></span>
+    </span>
+{% endmacro %}
+
+{# The tasks of the timeline, in a single block below the description (see timeline.html.twig) #}
+{% if plan_tasks is not empty %}
+    {% set itil_layout = user_pref('itil_layout', true) %}
+    {% set is_collapsed = (itil_layout['action_plan_collapsed'] ?? false) == "true" %}
+
+    {# To do tasks first (planned ones by date), then the done ones, then the information ones #}
+    {% set plan_tasks = plan_tasks|sort((a, b) => a.sort <=> b.sort) %}
+    {# Only the displayed tasks are counted, not the private ones the user cannot see #}
+    {% set checklist = plan_tasks|filter((t) => t.state is constant('Planning::TODO') or t.state is constant('Planning::DONE')) %}
+    {% set done_count = checklist|filter((t) => t.state is constant('Planning::DONE'))|length %}
+    {% set percent_done = checklist|length > 0 ? (100 * done_count / checklist|length)|round(0, 'floor') : 0 %}
+
+    {# Banner leading back to the tasks, displayed at the top of the timeline once they are scrolled out of view #}
+    <div class="action-plan-banner-anchor">
+        <button type="button" class="action-plan-banner" data-testid="action-plan-banner">
+            <span class="action-plan-banner-title">{{ _n('Task', 'Tasks', get_plural_number()) }}</span>
+            {% if checklist is not empty %}
+                {{ _self.progress(done_count, checklist|length, percent_done) }}
+            {% endif %}
+            <span class="action-plan-banner-back">
+                <i class="ti ti-arrow-up" aria-hidden="true"></i>
+                {{ __('Back to top') }}
+            </span>
+        </button>
+    </div>
+
+    {# On the whole width of the timeline, its title and progress above the block of the tasks #}
+    <div class="timeline-item action-plan ITILTask mb-3" data-testid="action-plan">
+        <div class="action-plan-header">
+            <h2 class="action-plan-title" id="itil-action-plan-title">{{ _n('Task', 'Tasks', get_plural_number()) }}</h2>
+            {# The tasks still to do, hidden once they are all done (see form_task.html.twig) #}
+            {% set todo_count = checklist|length - done_count %}
+            <span class="badge action-plan-remaining {{ todo_count == 0 ? 'd-none' : '' }}" data-testid="action-plan-remaining"
+                  title="{{ __('To do') }}">
+                <span class="action-plan-remaining-count">{{ todo_count }}</span>
+                <span class="visually-hidden">{{ __('To do') }}</span>
+            </span>
+            <button type="button" class="action-plan-toggle"
+                    aria-controls="itil-action-plan-tasks" aria-expanded="{{ is_collapsed ? 'false' : 'true' }}"
+                    title="{{ is_collapsed ? __('Expand') : __('Collapse') }}"
+                    aria-label="{{ is_collapsed ? __('Expand') : __('Collapse') }}"
+                    data-label-collapse="{{ __('Collapse') }}" data-label-expand="{{ __('Expand') }}">
+                <i class="ti ti-chevron-down" aria-hidden="true"></i>
+            </button>
+            {% if checklist is not empty %}
+                {# The bar only, the count is given to screen readers #}
+                {{ _self.progress(done_count, checklist|length, percent_done, 'visually-hidden') }}
+            {% endif %}
+        </div>
+        <div id="itil-action-plan-tasks" class="action-plan-card collapse {{ is_collapsed ? '' : 'show' }}" role="group" aria-labelledby="itil-action-plan-title">
+            {% for plan_task in plan_tasks %}
+                {{ plan_task.html }}
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}
