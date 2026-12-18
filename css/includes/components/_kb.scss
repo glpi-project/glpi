@@ -958,10 +958,11 @@ body.in_modal .kb-editor-reserved {
     }
 
     // Notion-like popup: text and background palettes side by side.
+    // Fixed (placed by ColorMenu) so the article's scroll container can't clip it.
     .kb-color-menu {
-        position: absolute;
-        top: calc(100% + 0.25rem);
+        position: fixed;
         display: flex;
+        overflow-y: auto;
         gap: 0.75rem;
         padding: 0.375rem 0.5rem 0.5rem;
         background: var(--tblr-bg-surface);
@@ -971,11 +972,6 @@ body.in_modal .kb-editor-reserved {
 
         &[hidden] {
             display: none;
-        }
-
-        &.opens-up {
-            top: auto;
-            bottom: calc(100% + 0.25rem);
         }
     }
 
@@ -1010,6 +1006,15 @@ body.in_modal .kb-editor-reserved {
         &:focus-visible {
             background: var(--tblr-bg-surface-secondary);
             outline: none;
+        }
+
+        &[aria-disabled="true"] {
+            color: var(--tblr-secondary);
+            cursor: default;
+
+            &:hover {
+                background: none;
+            }
         }
 
         &:focus-visible {

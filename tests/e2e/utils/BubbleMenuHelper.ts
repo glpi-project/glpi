@@ -132,9 +132,9 @@ export class BubbleMenuHelper {
         return option.locator('.kb-color-swatch');
     }
 
-    /** Reads "Last used", but its name includes the color it applies ("Last used: Blue"). */
+    /** Reads "Last used", but once a color has been applied its name includes it ("Last used: Blue"). */
     getLastUsedSwatch(name: ColorPaletteName): Locator {
-        return this.getPalette(name).getByRole('button', { name: /^Last used: / });
+        return this.getPalette(name).getByRole('button', { name: /^Last used/ });
     }
 
     getSelectedSwatch(name: ColorPaletteName): Locator {

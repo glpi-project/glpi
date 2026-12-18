@@ -754,10 +754,11 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.goto(id);
             await kb.editor.enterEditMode();
 
-            // Same default as TinyMCE before any pick.
+            // Nothing to re-apply before any pick.
             await kb.selectTextInEditMode('First words');
             await kb.bubbleMenu.openColorMenu();
-            await expect(kb.bubbleMenu.getLastUsedSwatch('Text color')).toHaveAccessibleName('Last used: #000000');
+            await expect(kb.bubbleMenu.getLastUsedSwatch('Text color')).toHaveAccessibleName('Last used');
+            await expect(kb.bubbleMenu.getLastUsedSwatch('Text color')).toHaveAttribute('aria-disabled', 'true');
             await kb.bubbleMenu.getSwatch('Text color', 'Blue').click();
 
             await kb.selectTextInEditMode('Second words');
@@ -799,7 +800,7 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             for (const name of ['Text color', 'Background color'] as const) {
                 const swatches = kb.bubbleMenu.getPalette(name).getByRole('button');
                 await expect(swatches).toHaveCount(11);
-                await expect(swatches.first()).toHaveAccessibleName(/^Last used: /);
+                await expect(swatches.first()).toHaveAccessibleName('Last used');
                 await expect(swatches.nth(1)).toHaveAccessibleName('Grey');
                 await expect(swatches.nth(8)).toHaveAccessibleName('Purple');
                 await expect(swatches.nth(9)).toHaveAccessibleName('Default');
@@ -857,16 +858,16 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await menu_button.focus();
 
             // Escape closes the menu only, back on its button.
+            // Focus starts on the first color: "last used" is disabled until a color has been applied.
             await page.keyboard.press('Enter');
-            await expect(last_used).toBeFocused();
+            await expect(kb.bubbleMenu.getSwatch('Text color', 'Grey')).toBeFocused();
             await page.keyboard.press('Escape');
             await expect(palette).toBeHidden();
             await expect(menu_button).toBeFocused();
             await kb.bubbleMenu.assertVisible();
 
-            // Up/Down wrap within a palette.
+            // Up/Down wrap within a palette, through the disabled "last used" row.
             await page.keyboard.press('Enter');
-            await page.keyboard.press('ArrowDown');
             await expect(kb.bubbleMenu.getSwatch('Text color', 'Grey')).toBeFocused();
             await page.keyboard.press('ArrowUp');
             await expect(last_used).toBeFocused();
@@ -884,6 +885,9 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await expect(kb.bubbleMenu.getSwatch('Background color', 'Color picker')).toBeFocused();
             await page.keyboard.press('Home');
             await expect(last_used).toBeFocused();
+            // Disabled: applies nothing.
+            await page.keyboard.press('Enter');
+            await expect(palette).toBeVisible();
             await page.keyboard.press('ArrowDown');
             await page.keyboard.press('Enter');
             await expect(palette).toBeHidden();
@@ -933,8 +937,7 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
 
             await kb.selectTextInEditMode('First words');
             await kb.bubbleMenu.openColorMenu();
-            // Not black like the text color's default, which would hide the (black) text.
-            await expect(kb.bubbleMenu.getLastUsedSwatch('Background color')).toHaveAccessibleName('Last used: #FFD877');
+            await expect(kb.bubbleMenu.getLastUsedSwatch('Background color')).toHaveAttribute('aria-disabled', 'true');
             await kb.bubbleMenu.getSwatch('Background color', 'Blue').click();
             await kb.bubbleMenu.pickColor('Text color', 'Purple');
 
@@ -1039,6 +1042,61 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await expect(kb.bubbleMenu.getPalette('Text color')).toBeHidden();
             await kb.bubbleMenu.assertVisible();
             await expect(kb.bubbleMenu.getButton('Bold')).toBeFocused();
+
+            await kb.editor.cancel();
+        });
+
+        test('Clicking a color in a menu opened with the keyboard keeps focus in the toolbar', async ({ page, profile, api }) => {
+            await profile.set(Profiles.SuperAdmin);
+            const kb = new KnowbaseItemPage(page);
+
+            const id = await api.createItem('KnowbaseItem', {
+                name: 'Test color menu focus after click',
+                entities_id: getWorkerEntityId(),
+                answer: '<p>Text to color</p>',
+            });
+
+            await kb.goto(id);
+            await kb.editor.enterEditMode();
+            await kb.bubbleMenu.selectAllContent();
+            const menu_button = kb.bubbleMenu.getButton('Color');
+            await menu_button.focus();
+            await page.keyboard.press('Enter');
+            await expect(kb.bubbleMenu.getSwatch('Text color', 'Grey')).toBeFocused();
+
+            await kb.bubbleMenu.getSwatch('Text color', 'Blue').click();
+            await expect(kb.bubbleMenu.getPalette('Text color')).toBeHidden();
+            await expect(menu_button).toBeFocused();
+
+            await kb.editor.cancel();
+        });
+
+        test('Color menu stays whole on a narrow screen', async ({ page, profile, api }) => {
+            await profile.set(Profiles.SuperAdmin);
+            const kb = new KnowbaseItemPage(page);
+            await page.setViewportSize({ width: 390, height: 844 });
+
+            const id = await api.createItem('KnowbaseItem', {
+                name: 'Test color menu on narrow screen',
+                entities_id: getWorkerEntityId(),
+                answer: '<p>Text to color</p>',
+            });
+
+            await kb.goto(id);
+            await kb.editor.enterEditMode();
+            await kb.bubbleMenu.selectAllContent();
+            await kb.bubbleMenu.openColorMenu();
+
+            for (const name of ['Text color', 'Background color'] as const) {
+                const picker = kb.bubbleMenu.getSwatch(name, 'Color picker');
+                await expect(picker).toBeInViewport({ ratio: 1 });
+                // Not clipped by the article's scroll container either: it is what is drawn there.
+                const hit = await picker.evaluate((element) => {
+                    const rect = element.getBoundingClientRect();
+                    return element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+                });
+                expect(hit).toBe(true);
+            }
 
             await kb.editor.cancel();
         });
