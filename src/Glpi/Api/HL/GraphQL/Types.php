@@ -87,6 +87,7 @@ class Types
                 'fields' => [
                     '_permissions' => [
                         'type' => self::getItemPermissionsObjectType(),
+                        'complexity' => static fn(int $children_complexity): int => $children_complexity + self::ITEM_PERMISSIONS_COMPLEXITY,
                     ],
                 ],
             ]);
@@ -153,7 +154,6 @@ class Types
                 'type' => self::load('_ItemPermissions', $api_version),
                 // Not backed by the OpenAPI schema or the database. Excluded from the field selection used to load objects.
                 'x-synthetic' => true,
-                // Resolving this field requires loading a full copy of the item, so weigh it more heavily than a regular field (default is 1).
                 'complexity' => static fn(int $children_complexity): int => $children_complexity + self::ITEM_PERMISSIONS_COMPLEXITY,
                 'resolve' => static function ($source, $args, $context, ResolveInfo $info) use ($item_permission_resolver, $itemtype) {
                     // The _permissions field is not automatically resolved by the default field resolver. We need to resolve it manually.
