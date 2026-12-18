@@ -37,6 +37,7 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryParam;
 use Glpi\DBAL\QuerySubQuery;
+use Glpi\DBAL\QueryUnion;
 use Glpi\Search\Provider\SQLProvider;
 
 /**
@@ -51,6 +52,20 @@ class UnreadItem extends CommonDBChild
 {
     public static string $itemtype = 'itemtype';
     public static string $items_id = 'items_id';
+
+    public const BELL_PAGE_SIZE = 15;
+
+    /** The badge shows "99+" above: counting stops there, whatever the size of the database */
+    public const BELL_MAX_COUNT = 99;
+
+    /** Number of ids of the user read at once by the bell, before checking the rights on them */
+    private const BELL_BATCH_SIZE = 50;
+
+    /** The bell stops looking for visible items after this number of batches */
+    private const BELL_MAX_BATCHES = 10;
+
+    /** Number of items marked as read by each query of "mark all as read" */
+    private const READ_ALL_BATCH_SIZE = 1000;
 
     public static function getTypeName($nb = 0)
     {
@@ -308,10 +323,7 @@ class UnreadItem extends CommonDBChild
      */
     public static function getVisibleCriteria(): array
     {
-        $users_ids = [Session::getLoginUserID()];
-        if (Session::getCurrentInterface() === 'central') {
-            $users_ids[] = 0;
-        }
+        $users_ids = self::getRecipientIds();
 
         $types_criteria = [];
         foreach (self::getSupportedTypes() as $itemtype) {
@@ -410,19 +422,20 @@ class UnreadItem extends CommonDBChild
      * mark the given unread items as read
      *
      * @param int[] $ids
-     * @return bool Whether items have been marked as read
+     * @return int Number of items marked as read: the items already read meanwhile, by another
+     *             browser tab for instance, are not counted
      */
-    public static function markAsRead(array $ids): bool
+    public static function markAsRead(array $ids): int
     {
         global $DB;
 
         // nothing can be written on a readonly replica, the parent must still be displayed
         if ($ids === [] || $DB->isReplica()) {
-            return false;
+            return 0;
         }
 
-        $DB->update(self::getTable(), ['is_read' => 1], ['id' => $ids]);
-        return true;
+        $DB->update(self::getTable(), ['is_read' => 1], ['id' => $ids, 'is_read' => 0]);
+        return $DB->getAffectedRows();
     }
 
     /**
@@ -455,6 +468,372 @@ class UnreadItem extends CommonDBChild
         }
 
         return $counts;
+    }
+
+    /**
+     * Parent of the given item, when the current user has no unread item left in it:
+     * its unread indicator can be removed from the lists
+     *
+     * @return array{itemtype: string, items_id: int}|null
+     */
+    public static function getParentWithoutUnread(int $id): ?array
+    {
+        $unread_item = new self();
+        if (!$unread_item->getFromDB($id)) {
+            return null;
+        }
+
+        $itemtype = $unread_item->fields['itemtype_parent'];
+        $items_id = (int) $unread_item->fields['items_id_parent'];
+        if (self::countUnreadForParents($itemtype, [$items_id]) !== []) {
+            return null;
+        }
+
+        return ['itemtype' => $itemtype, 'items_id' => $items_id];
+    }
+
+    /**
+     * Users whose items are shown to the current user: their own items, and the
+     * items shared by all the technicians (global mode) in the central interface
+     *
+     * @return int[]
+     */
+    private static function getRecipientIds(): array
+    {
+        $users_ids = [(int) Session::getLoginUserID()];
+        if (Session::getCurrentInterface() === 'central') {
+            $users_ids[] = 0;
+        }
+
+        return $users_ids;
+    }
+
+    /**
+     * Number of unread items the current user can see, for the bell badge.
+     * Counting stops above BELL_MAX_COUNT: the cost does not grow with the database.
+     */
+    public static function countUnread(): int
+    {
+        global $DB;
+
+        $criteria = self::getVisibleCriteria();
+        $criteria['SELECT'] = [self::getTableField('id')];
+        $criteria['WHERE'][self::getTableField('is_read')] = 0;
+        $criteria['LIMIT'] = self::BELL_MAX_COUNT + 1;
+
+        return (int) $DB->request([
+            'COUNT' => 'unread_count',
+            'FROM'  => new QuerySubQuery($criteria, 'unread_items'),
+        ])->current()['unread_count'];
+    }
+
+    /**
+     * One page of the bell: items read or not, newest first.
+     *
+     * Checking the rights on all the items of the user before keeping the newest ones is too slow
+     * on big databases: the newest ids of the user are read first with the "user" index, then
+     * the rights are only checked on them.
+     *
+     * @param int|null $before_id id of the last item already displayed, null for the first page
+     * @return array{rows: array<int, array<string, mixed>>, has_more: bool, last_id: ?int}
+     */
+    public static function getBellPage(?int $before_id = null): array
+    {
+        global $DB;
+
+        $rows = [];
+        $cursor = $before_id;
+        for ($batch = 0; $batch < self::BELL_MAX_BATCHES; $batch++) {
+            $candidates = self::getNewestIds($cursor);
+            if ($candidates === []) {
+                return ['rows' => $rows, 'has_more' => false, 'last_id' => $cursor];
+            }
+
+            $criteria = self::getVisibleCriteria();
+            $criteria['WHERE'][self::getTableField('id')] = $candidates;
+            $criteria['ORDER'] = [self::getTableField('id') . ' DESC'];
+            foreach ($DB->request($criteria) as $row) {
+                $rows[] = $row;
+                // one more row tells whether there is a next page
+                if (count($rows) > self::BELL_PAGE_SIZE) {
+                    $rows = array_slice($rows, 0, self::BELL_PAGE_SIZE);
+                    return ['rows' => $rows, 'has_more' => true, 'last_id' => (int) end($rows)['id']];
+                }
+            }
+
+            $cursor = min($candidates);
+            if (count($candidates) < self::BELL_BATCH_SIZE) {
+                return ['rows' => $rows, 'has_more' => false, 'last_id' => $cursor];
+            }
+        }
+
+        // many items the user can no longer see: the next page goes on from there
+        return ['rows' => $rows, 'has_more' => true, 'last_id' => $cursor];
+    }
+
+    /**
+     * Newest ids of the items of the current user, without checking the rights.
+     * One query per user and read state: each one reads the "user" index in the order of the ids.
+     *
+     * @return int[]
+     */
+    private static function getNewestIds(?int $before_id): array
+    {
+        global $DB;
+
+        // One query per recipient and read state, to use the "user" index, gathered in a single
+        // statement: an item changing state meanwhile cannot be missed by both selections
+        $selections = [];
+        foreach (self::getRecipientIds() as $users_id) {
+            foreach ([0, 1] as $is_read) {
+                $where = [
+                    'users_id' => $users_id,
+                    'is_read'  => $is_read,
+                ];
+                if ($before_id !== null) {
+                    $where['id'] = ['<', $before_id];
+                }
+                $selections[] = new QuerySubQuery([
+                    'SELECT' => 'id',
+                    'FROM'   => self::getTable(),
+                    'WHERE'  => $where,
+                    'ORDER'  => 'id DESC',
+                    'LIMIT'  => self::BELL_BATCH_SIZE,
+                ]);
+            }
+        }
+
+        $iterator = $DB->request([
+            'SELECT' => 'id',
+            'FROM'   => new QueryUnion($selections, false, 'newest_items'),
+            'ORDER'  => 'id DESC',
+            'LIMIT'  => self::BELL_BATCH_SIZE,
+        ]);
+
+        return array_map('intval', array_column(iterator_to_array($iterator, false), 'id'));
+    }
+
+    /**
+     * Fields of the items referenced by the rows, with one query per itemtype
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<string, array<int, array<string, mixed>>> fields per itemtype then id
+     */
+    private static function loadFields(array $rows, string $itemtype_key, string $id_key): array
+    {
+        $ids_per_type = [];
+        foreach ($rows as $row) {
+            $ids_per_type[$row[$itemtype_key]][] = $row[$id_key];
+        }
+
+        $fields = [];
+        foreach ($ids_per_type as $itemtype => $ids) {
+            $item = getItemForItemtype($itemtype);
+            // a type of a disabled plugin
+            if ($item === false) {
+                continue;
+            }
+            $fields[$itemtype] = $item->find(['id' => $ids]);
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Whether the unread items are enabled in one of the active entities of the current user.
+     * Checked on each page before showing the bell: the cheap checks come first, then the
+     * configuration of each entity, cached by Entity::getUsedConfig().
+     */
+    public static function isEnabledForActiveEntities(): bool
+    {
+        global $DB;
+
+        $active_entities = array_map('intval', Session::getActiveEntities());
+        if ($active_entities === []) {
+            return false;
+        }
+
+        $enabled_modes = [Entity::UNREAD_ITEMS_PER_USER, Entity::UNREAD_ITEMS_GLOBAL];
+
+        // Entities enabling the feature themselves: none on an updated instance until it is configured
+        $enabling_entities = array_map('intval', array_column(iterator_to_array($DB->request([
+            'SELECT' => 'id',
+            'FROM'   => Entity::getTable(),
+            'WHERE'  => ['unread_items_mode' => $enabled_modes],
+        ]), false), 'id'));
+        if ($enabling_entities === []) {
+            return false;
+        }
+        if (array_intersect($enabling_entities, $active_entities) !== []) {
+            return true;
+        }
+
+        // An active entity may inherit the feature from an ancestor that is not active
+        foreach ($active_entities as $entities_id) {
+            if (in_array((int) Entity::getUsedConfig('unread_items_mode', $entities_id), $enabled_modes, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * What the bell displays for each row of a page
+     * @param array<int, array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    public static function getBellEntries(array $rows): array
+    {
+        global $DB;
+
+        $items   = self::loadFields($rows, 'itemtype', 'items_id');
+        $parents = self::loadFields($rows, 'itemtype_parent', 'items_id_parent');
+
+        // the bell shows the file name of the documents, loaded with a single query
+        $documents = [];
+        $documents_ids = array_column($items[Document_Item::class] ?? [], 'documents_id');
+        if ($documents_ids !== []) {
+            $documents = (new Document())->find(['id' => $documents_ids]);
+        }
+
+        $entries = [];
+        foreach ($rows as $row) {
+            $item   = $items[$row['itemtype']][$row['items_id']] ?? null;
+            $parent = $parents[$row['itemtype_parent']][$row['items_id_parent']] ?? null;
+            // the item or its parent has been deleted in the meantime
+            if ($item === null || $parent === null) {
+                continue;
+            }
+
+            $entry_content = self::getBellContent($row['itemtype'], $item);
+            if ($row['itemtype'] === Document_Item::class) {
+                $entry_content['content'] = $documents[$item['documents_id']]['filename'] ?? '';
+            }
+
+            $entries[] = [
+                'id'              => (int) $row['id'],
+                'is_read'         => (bool) $row['is_read'],
+                'parent_itemtype' => $row['itemtype_parent'],
+                'parent_items_id' => (int) $row['items_id_parent'],
+                'title'           => $parent['name'],
+                'link'            => $row['itemtype_parent']::getFormURLWithID($row['items_id_parent']),
+                'type_name'       => $row['itemtype']::getTypeName(1),
+                'icon'            => $row['itemtype']::getIcon(),
+                ...$entry_content,
+            ];
+        }
+
+        // the authors, loaded with a single query instead of one per entry in the template
+        $authors = [];
+        $users_ids = array_values(array_unique(array_filter(array_column($entries, 'users_id'))));
+        if ($users_ids !== []) {
+            foreach ($DB->request(['FROM' => User::getTable(), 'WHERE' => ['id' => $users_ids]]) as $row) {
+                $author = new User();
+                $author->getFromResultSet($row);
+                $authors[(int) $row['id']] = $author;
+            }
+        }
+        foreach ($entries as &$entry) {
+            $entry['author'] = $authors[$entry['users_id']] ?? null;
+        }
+        unset($entry);
+
+        return $entries;
+    }
+
+    /**
+     * Among the given ids, the items (read or not) the current user is allowed to see
+     * @param int[] $ids
+     * @return int[]
+     */
+    public static function getVisibleIds(array $ids): array
+    {
+        global $DB;
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $criteria = self::getVisibleCriteria();
+        $criteria['SELECT'] = [self::getTableField('id')];
+        $criteria['WHERE'][self::getTableField('id')] = $ids;
+
+        return array_map('intval', array_column(iterator_to_array($DB->request($criteria), false), 'id'));
+    }
+
+    /**
+     * mark the given items as unread again
+     *
+     * @param int[] $ids
+     * @return bool Whether items have been marked as unread
+     */
+    public static function markAsUnread(array $ids): bool
+    {
+        global $DB;
+
+        if ($ids === [] || $DB->isReplica()) {
+            return false;
+        }
+
+        $DB->update(self::getTable(), ['is_read' => 0], ['id' => $ids]);
+        return true;
+    }
+
+    /**
+     * mark all the unread items the current user can see as read
+     *
+     * @return bool Whether items have been marked as read
+     */
+    public static function markAllAsRead(): bool
+    {
+        global $DB;
+
+        $criteria = self::getVisibleCriteria();
+        $criteria['SELECT'] = [self::getTableField('id')];
+        $criteria['WHERE'][self::getTableField('is_read')] = 0;
+        // by batches: the shared items of the global mode can be numerous
+        $criteria['LIMIT'] = self::READ_ALL_BATCH_SIZE;
+
+        $marked = false;
+        do {
+            $ids = array_map('intval', array_column(iterator_to_array($DB->request($criteria), false), 'id'));
+            // nothing marked (replica): the same ids would be read again
+            if (self::markAsRead($ids) === 0) {
+                break;
+            }
+            $marked = true;
+        } while (count($ids) === self::READ_ALL_BATCH_SIZE);
+
+        return $marked;
+    }
+
+    /**
+     * Text, author and date the bell shows for a timeline item
+     * @param class-string<CommonDBTM> $itemtype
+     * @param array<string, mixed> $fields
+     * @return array{content: string, users_id: int, date: ?string}
+     */
+    private static function getBellContent(string $itemtype, array $fields): array
+    {
+        if (is_a($itemtype, CommonITILValidation::class, true)) {
+            $answered = in_array(
+                (int) $fields['status'],
+                [CommonITILValidation::ACCEPTED, CommonITILValidation::REFUSED],
+                true
+            );
+
+            return [
+                'content'  => (string) ($answered ? $fields['comment_validation'] : $fields['comment_submission']),
+                'users_id' => (int) ($answered ? $fields['users_id_validate'] : $fields['users_id']),
+                'date'     => $answered ? $fields['validation_date'] : $fields['submission_date'],
+            ];
+        }
+
+        return [
+            'content'  => (string) ($fields['content'] ?? ''),
+            'users_id' => (int) ($fields['users_id'] ?? 0),
+            'date'     => $fields['date_creation'] ?? null,
+        ];
     }
 
     /**

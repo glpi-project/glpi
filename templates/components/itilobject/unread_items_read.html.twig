@@ -33,5 +33,5 @@
 {# Tells the other browser tabs that the unread items of this parent have been read #}
 <script nonce="{{ csp_nonce() }}" type="module">
     import { notifyRead } from '/js/modules/UnreadItems/UnreadItemsChannel.js';
-    notifyRead('{{ itemtype|e('js') }}', {{ items_id|e('js') }});
+    notifyRead('{{ itemtype|e('js') }}', {{ items_id|e('js') }}, {{ read_count|e('js') }});
 </script>

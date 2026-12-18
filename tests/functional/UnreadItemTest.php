@@ -47,9 +47,15 @@ use CronTask;
 use Document;
 use Document_Item;
 use Entity;
+use Glpi\Application\View\TemplateRenderer;
+use Glpi\Controller\UnreadItem\BellController;
+use Glpi\DBAL\QueryExpression;
+use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\HttpException;
 use Glpi\Tests\DbTestCase;
 use Group;
 use Group_User;
+use Html;
 use ITILFollowup;
 use ITILSolution;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -58,9 +64,11 @@ use Problem;
 use ProblemTask;
 use Profile;
 use ProfileRight;
+use ReflectionMethod;
 use Search;
 use Session;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 use Ticket;
 use TicketTask;
 use TicketValidation;
@@ -68,6 +76,7 @@ use UnreadItem;
 use User;
 
 use function Safe\date;
+use function Safe\json_decode;
 use function Safe\strtotime;
 
 class UnreadItemTest extends DbTestCase
@@ -913,6 +922,26 @@ class UnreadItemTest extends DbTestCase
         $this->assertFalse($this->isRead($message_id));
     }
 
+    public function testMarkAsReadReturnsTheNumberOfItemsActuallyMarked(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $other_followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearUnreadItems($ticket);
+        $first_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+        $second_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $other_followup->getID());
+
+        $this->login('tech', 'tech');
+        $unread_ids = UnreadItem::getUnreadIdsForParent($ticket);
+        // read meanwhile in another browser tab: the tabs must not take it off their badge twice
+        UnreadItem::markAsRead([$first_id]);
+
+        $this->assertSame(1, UnreadItem::markAsRead($unread_ids));
+        $this->assertTrue($this->isRead($second_id));
+        $this->assertSame(0, UnreadItem::markAsRead($unread_ids));
+    }
+
     public function testMarkAsReadKeepsItemsAddedAfterReadingTheIds(): void
     {
         $this->login();
@@ -1296,7 +1325,8 @@ class UnreadItemTest extends DbTestCase
             return (string) ob_get_clean();
         };
 
-        $this->assertStringContainsString("notifyRead('Ticket', {$ticket->getID()})", $display());
+        // the number of items read is taken off the badges, without counting again
+        $this->assertStringContainsString("notifyRead('Ticket', {$ticket->getID()}, 1)", $display());
         // Already read: nothing to tell
         $this->assertStringNotContainsString('notifyRead(', $display());
     }
@@ -1325,6 +1355,603 @@ class UnreadItemTest extends DbTestCase
      * Remove the unread items created automatically when adding the timeline entries,
      * so that each test controls its own items.
      */
+    public function testCountUnreadCountsOnlyTheVisibleUnreadItemsOfTheUser(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        $tech_id = $this->getUserId('tech');
+        $this->createMessage($tech_id, $ticket, ITILFollowup::class, $followup->getID());
+        $this->createMessage($tech_id, $ticket, ITILFollowup::class, $followup->getID(), true);
+        $this->createMessage($this->getUserId('normal'), $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $this->assertSame(1, UnreadItem::countUnread());
+    }
+
+    public function testCountUnreadStopsAboveTheMaximumOfTheBadge(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        for ($i = 0; $i < UnreadItem::BELL_MAX_COUNT + 5; $i++) {
+            $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+        }
+
+        $this->login('tech', 'tech');
+        $this->assertSame(UnreadItem::BELL_MAX_COUNT + 1, UnreadItem::countUnread());
+        $this->assertStringContainsString(
+            '>' . UnreadItem::BELL_MAX_COUNT . '+</span>',
+            TemplateRenderer::getInstance()->render('components/unread_items/bell.html.twig', ['unread_items_count' => UnreadItem::countUnread()])
+        );
+    }
+
+    public function testBellPageSkipsTheNewestItemsTheUserCanNoLongerSee(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $private_followup = $this->createPrivateItem(ITILFollowup::class, $ticket, '1');
+        $this->clearAllUnreadItems();
+        $post_only_id = $this->getUserId('post-only');
+        $visible_ids = [];
+        for ($i = 0; $i < 3; $i++) {
+            $visible_ids[] = $this->createMessage($post_only_id, $ticket, ITILFollowup::class, $followup->getID());
+        }
+        // more hidden items than in several batches, newer than the visible ones
+        for ($i = 0; $i < 120; $i++) {
+            $this->createMessage($post_only_id, $ticket, ITILFollowup::class, $private_followup->getID(), $i % 2 === 0);
+        }
+
+        $this->login('post-only', 'postonly');
+        $page = UnreadItem::getBellPage();
+        $this->assertSame(array_reverse($visible_ids), array_map('intval', array_column($page['rows'], 'id')));
+        $this->assertFalse($page['has_more']);
+    }
+
+    public function testBellPagesFollowEachOtherNewestFirst(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        $ids = [];
+        for ($i = 0; $i < UnreadItem::BELL_PAGE_SIZE + 2; $i++) {
+            // read and unread items are listed together
+            $ids[] = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID(), $i % 2 === 0);
+        }
+
+        $this->login('tech', 'tech');
+        $first_page = UnreadItem::getBellPage();
+        $this->assertCount(UnreadItem::BELL_PAGE_SIZE, $first_page['rows']);
+        $this->assertTrue($first_page['has_more']);
+
+        // an item read meanwhile keeps its place: the next page has no gap and no duplicate
+        UnreadItem::markAllAsRead();
+        $last_row = end($first_page['rows']);
+        $second_page = UnreadItem::getBellPage((int) $last_row['id']);
+        $this->assertCount(2, $second_page['rows']);
+        $this->assertFalse($second_page['has_more']);
+
+        $listed_ids = array_map('intval', array_column([...$first_page['rows'], ...$second_page['rows']], 'id'));
+        $this->assertSame(array_reverse($ids), $listed_ids);
+    }
+
+    public function testBellEntriesShowTheTextAuthorAndDateOfEachItem(): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket, ['content' => 'Followup text']);
+        $validation = $this->createTimelineItem(TicketValidation::class, $ticket, ['comment_submission' => 'Please approve']);
+        $this->updateItem(TicketValidation::class, $validation->getID(), [
+            'status'             => CommonITILValidation::REFUSED,
+            'comment_validation' => 'Refused because',
+            'users_id_validate'  => Session::getLoginUserID(),
+        ]);
+        $document = $this->createItem(Document::class, [
+            'name'        => 'Renamed document',
+            'entities_id' => $ticket->fields['entities_id'],
+        ]);
+        // the file name is only set by an upload
+        $DB->update(Document::getTable(), ['filename' => 'report.pdf'], ['id' => $document->getID()]);
+        $document_item = $this->createTimelineItem(Document_Item::class, $ticket, ['documents_id' => $document->getID()]);
+        $deleted_followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+
+        $tech_id = $this->getUserId('tech');
+        $followup_message = $this->createMessage($tech_id, $ticket, ITILFollowup::class, $followup->getID());
+        $validation_message = $this->createMessage($tech_id, $ticket, TicketValidation::class, $validation->getID());
+        $document_message = $this->createMessage($tech_id, $ticket, Document_Item::class, $document_item->getID(), true);
+        $this->createMessage($tech_id, $ticket, ITILFollowup::class, $deleted_followup->getID());
+        $this->assertTrue((new ITILFollowup())->delete(['id' => $deleted_followup->getID()], true));
+
+        $this->login('tech', 'tech');
+        $entries = array_column(UnreadItem::getBellEntries(UnreadItem::getBellPage()['rows']), null, 'id');
+
+        // the message of the deleted followup is left out
+        $this->assertSame([$document_message, $validation_message, $followup_message], array_keys($entries));
+
+        $this->assertSame('Followup text', $entries[$followup_message]['content']);
+        $this->assertSame(getItemByTypeName(User::class, TU_USER, true), $entries[$followup_message]['users_id']);
+        $this->assertSame($followup->fields['date_creation'], $entries[$followup_message]['date']);
+        $this->assertSame('ITIL object with actors', $entries[$followup_message]['title']);
+        $this->assertSame(Ticket::getFormURLWithID($ticket->getID()), $entries[$followup_message]['link']);
+        $this->assertFalse($entries[$followup_message]['is_read']);
+
+        // an answered approval shows its answer
+        $this->assertSame('Refused because', $entries[$validation_message]['content']);
+
+        // a document shows its file name, as the timeline does
+        $this->assertSame('report.pdf', $entries[$document_message]['content']);
+        $this->assertTrue($entries[$document_message]['is_read']);
+    }
+
+    /**
+     * The bell (pages, count, read action) shows exactly what the timeline of each parent shows to each profile
+     */
+    public function testBellMatchesTheTimelineOfEachProfile(): void
+    {
+        global $DB;
+
+        $this->login();
+        $tech_group = $this->createItem(Group::class, ['name' => __FUNCTION__ . ' tech', 'entities_id' => 0, 'is_recursive' => 1]);
+        $this->createItem(Group_User::class, ['groups_id' => $tech_group->getID(), 'users_id' => $this->getUserId('tech')]);
+        $requester_group = $this->createItem(Group::class, ['name' => __FUNCTION__ . ' requester', 'entities_id' => 0, 'is_recursive' => 1]);
+        $this->createItem(Group_User::class, ['groups_id' => $requester_group->getID(), 'users_id' => $this->getUserId('normal')]);
+
+        // Ticket with the 3 users as actors
+        $ticket = $this->createTicketWithActors();
+        $items = [
+            $this->createTimelineItem(ITILFollowup::class, $ticket, ['is_private' => 0]),
+            $this->createTimelineItem(ITILFollowup::class, $ticket, ['is_private' => 1]),
+            $this->createTimelineItem(TicketTask::class, $ticket, ['is_private' => 0]),
+            // private task of a group of the technician, written by another user
+            $this->createTimelineItem(TicketTask::class, $ticket, [
+                'is_private'     => 1,
+                'users_id'       => $this->getUserId('glpi'),
+                'users_id_tech'  => 0,
+                'groups_id_tech' => $tech_group->getID(),
+            ]),
+            $this->createTimelineItem(Document_Item::class, $ticket),
+            $this->createTimelineItem(Document_Item::class, $ticket, ['is_private' => 1]),
+        ];
+        $validation = $this->createTimelineItem(TicketValidation::class, $ticket);
+        $this->updateItem(TicketValidation::class, $validation->getID(), [
+            'status'            => CommonITILValidation::ACCEPTED,
+            'users_id_validate' => $this->getUserId('glpi'),
+        ]);
+        $items[] = $validation;
+        $items[] = $this->createTimelineItem(ITILSolution::class, $ticket);
+
+        // Ticket of a group of the normal user, ticket in another entity without these users, change
+        $group_ticket = $this->createItem(Ticket::class, [
+            'name'                 => __FUNCTION__ . ' group',
+            'content'              => 'Content',
+            'entities_id'          => $this->getTestRootEntity(true),
+            '_groups_id_requester' => $requester_group->getID(),
+        ]);
+        $items[] = $this->createTimelineItem(ITILFollowup::class, $group_ticket);
+        $other_ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__ . ' other',
+            'content'     => 'Content',
+            'entities_id' => getItemByTypeName(Entity::class, '_test_child_2', true),
+        ]);
+        $items[] = $this->createTimelineItem(ITILFollowup::class, $other_ticket);
+        $change = $this->createTicketWithActors(Change::class);
+        $items[] = $this->createTimelineItem(ChangeTask::class, $change, ['is_private' => 1]);
+
+        $parent_of = static function (CommonDBTM $item): CommonITILObject {
+            $parent = match (true) {
+                $item instanceof CommonITILTask       => $item->getItem(),
+                $item instanceof CommonITILValidation => $item->getItem(),
+                default                               => getItemForItemtype($item->fields['itemtype']),
+            };
+            if (!($item instanceof CommonITILTask) && !($item instanceof CommonITILValidation)) {
+                $parent->getFromDB($item->fields['items_id']);
+            }
+            return $parent;
+        };
+
+        $this->clearAllUnreadItems();
+        $rows = [];
+        foreach ([0, 'post-only', 'normal', 'tech', 'glpi'] as $user) {
+            $users_id = $user === 0 ? 0 : $this->getUserId($user);
+            foreach ($items as $item) {
+                $rows[$this->createMessage($users_id, $parent_of($item), $item::class, $item->getID())] = [$users_id, $item];
+            }
+        }
+
+        $cases = [
+            ['post-only', 'postonly', null],
+            ['normal', 'normal', null],
+            ['tech', 'tech', null],
+            ['glpi', 'glpi', null],
+            // the bell follows the active entity
+            ['tech', 'tech', '_test_child_2'],
+        ];
+        foreach ($cases as [$login, $password, $active_entity]) {
+            $this->login($login, $password);
+            if ($active_entity !== null) {
+                $this->setEntity($active_entity, false);
+                $login .= ' in ' . $active_entity;
+            }
+            $recipients = [Session::getLoginUserID()];
+            if (Session::getCurrentInterface() === 'central') {
+                $recipients[] = 0;
+            }
+
+            // Expected: the rows of the user whose item is shown in the timeline of its parent
+            $timelines = [];
+            $expected = [];
+            foreach ($rows as $id => [$users_id, $item]) {
+                $parent = $parent_of($item);
+                $key = $parent::class . $parent->getID();
+                $timelines[$key] ??= $parent->can($parent->getID(), READ) ? $this->getTimelineKeys($parent) : [];
+                if (in_array($users_id, $recipients, true) && in_array($item::class . ':' . $item->getID(), $timelines[$key], true)) {
+                    $expected[] = $id;
+                }
+            }
+
+            // Every page of the bell
+            $shown = [];
+            $before_id = null;
+            do {
+                $page = UnreadItem::getBellPage($before_id);
+                $shown = array_merge($shown, array_map(static fn(array $row): int => (int) $row['id'], $page['rows']));
+                $before_id = $page['last_id'];
+            } while ($page['has_more']);
+
+            $this->assertNotEmpty($expected, $login);
+            $this->assertEqualsCanonicalizing($expected, $shown, $login);
+            $this->assertSame(count($expected), UnreadItem::countUnread(), $login);
+
+            // The read action refuses the other rows
+            $controller = new BellController();
+            foreach (array_diff(array_keys($rows), $expected) as $id) {
+                try {
+                    $controller->read($id);
+                    $this->fail(sprintf('%s could read the item %d', $login, $id));
+                } catch (AccessDeniedHttpException) {
+                    $this->assertFalse($this->isRead($id));
+                }
+            }
+        }
+    }
+
+    /**
+     * @return string[] "itemtype:id" of the items shown in the timeline of the parent to the current user
+     */
+    private function getTimelineKeys(CommonITILObject $parent): array
+    {
+        $keys = [];
+        foreach ($parent->getTimelineItems(['with_logs' => false]) as $entry) {
+            $id = $entry['type'] === Document_Item::class ? $entry['item']['documents_item_id'] : $entry['item']['id'];
+            $keys[] = $entry['type'] . ':' . $id;
+        }
+
+        return $keys;
+    }
+
+    public static function bellVisibilityProvider(): iterable
+    {
+        // updated instance: disabled on the root entity, inherited everywhere
+        yield 'disabled everywhere' => [
+            'modes'           => [],
+            'active_entity'   => '_test_root_entity',
+            'expected'        => false,
+        ];
+        yield 'enabled in another entity only' => [
+            'modes'           => ['_test_child_2' => Entity::UNREAD_ITEMS_PER_USER],
+            'active_entity'   => '_test_child_1',
+            'expected'        => false,
+        ];
+        yield 'enabled in the active entity' => [
+            'modes'           => ['_test_child_2' => Entity::UNREAD_ITEMS_GLOBAL],
+            'active_entity'   => '_test_child_2',
+            'expected'        => true,
+        ];
+        yield 'inherited from an ancestor that is not active' => [
+            'modes'           => ['_test_root_entity' => Entity::UNREAD_ITEMS_PER_USER],
+            'active_entity'   => '_test_child_1',
+            'expected'        => true,
+        ];
+        yield 'disabled in the active entity, enabled in its parent' => [
+            'modes'           => [
+                '_test_root_entity' => Entity::UNREAD_ITEMS_PER_USER,
+                '_test_child_1'     => Entity::UNREAD_ITEMS_DISABLED,
+            ],
+            'active_entity'   => '_test_child_1',
+            'expected'        => false,
+        ];
+    }
+
+    /**
+     * @param array<string, int> $modes
+     */
+    #[DataProvider('bellVisibilityProvider')]
+    public function testBellIsHiddenWhenUnreadItemsAreDisabledInTheActiveEntities(
+        array $modes,
+        string $active_entity,
+        bool $expected,
+    ): void {
+        $this->login();
+        $this->updateItem(Entity::class, 0, ['unread_items_mode' => Entity::UNREAD_ITEMS_DISABLED]);
+        foreach ($modes as $name => $mode) {
+            $this->updateItem(Entity::class, getItemByTypeName(Entity::class, $name, true), ['unread_items_mode' => $mode]);
+        }
+        $this->setEntity($active_entity, false);
+
+        $this->assertSame($expected, UnreadItem::isEnabledForActiveEntities());
+
+        // no bell and no count query in the header when disabled
+        $header = new ReflectionMethod(Html::class, 'getPageHeaderTplVars');
+        $this->assertSame($expected ? 'int' : 'null', get_debug_type($header->invoke(null)['unread_items_count']));
+    }
+
+    public function testBellEntriesLoadTheAuthorsWithAConstantNumberOfQueries(): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $tech_id = $this->getUserId('tech');
+
+        // A followup of a different author for each entry
+        $followups = [];
+        for ($i = 0; $i < 5; $i++) {
+            $followup = $this->createTimelineItem(ITILFollowup::class, $ticket, ['content' => 'Followup ' . $i]);
+            $author = $this->createItem(User::class, ['name' => __FUNCTION__ . $i]);
+            $DB->update(ITILFollowup::getTable(), ['users_id' => $author->getID()], ['id' => $followup->getID()]);
+            $followups[] = $followup;
+        }
+        $this->clearAllUnreadItems();
+
+        $count_queries = function () use ($DB): int {
+            $get_count = static fn(): int => (int) $DB->doQuery("SHOW SESSION STATUS LIKE 'Com_stmt_execute'")->fetchAssoc()['Value'];
+            $before = $get_count();
+            $this->renderBellEntries();
+            return $get_count() - $before;
+        };
+
+        $this->login('tech', 'tech');
+        $this->createMessage($tech_id, $ticket, ITILFollowup::class, $followups[0]->getID());
+        $count_queries(); // warm the caches
+        $one_entry = $count_queries();
+
+        foreach (array_slice($followups, 1) as $followup) {
+            $this->createMessage($tech_id, $ticket, ITILFollowup::class, $followup->getID());
+        }
+        $five_entries = $count_queries();
+
+        $this->assertSame($one_entry, $five_entries);
+    }
+
+    public function testBellEscapesTheTitleAndTheContentOfTheItems(): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        // stored as is, as an import or a plugin could do, without the input sanitizer
+        $DB->update(Ticket::getTable(), ['name' => '<img src=x onerror=alert(1)>'], ['id' => $ticket->getID()]);
+        $DB->update(ITILFollowup::getTable(), ['content' => '<script>alert(2)</script>'], ['id' => $followup->getID()]);
+        $this->clearAllUnreadItems();
+        $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $html = json_decode((string) (new BellController())->entries(new Request())->getContent(), true)['html'];
+        $this->assertStringNotContainsString('<img src=x', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+        $this->assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
+    }
+
+    public function testBellHidesTheNameOfTheAgentsWhenTheEntityAnonymizesThem(): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        $this->createMessage($this->getUserId('post-only'), $ticket, ITILFollowup::class, $followup->getID());
+        $author_name = getItemByTypeName(User::class, TU_USER)->getFriendlyName();
+
+        // same rule as the timeline: the setting of the active entity
+        $this->login('post-only', 'postonly');
+        $DB->update(Entity::getTable(), ['anonymize_support_agents' => Entity::ANONYMIZE_USE_GENERIC], ['id' => Session::getActiveEntity()]);
+        $html = $this->renderBellEntries();
+        $this->assertStringContainsString(__('Helpdesk user'), $html);
+        $this->assertStringNotContainsString($author_name, $html);
+    }
+
+    public function testMarkAllAsReadOnlyMarksTheVisibleItemsOfTheUser(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        $own_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+        $other_id = $this->createMessage($this->getUserId('normal'), $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $this->assertTrue(UnreadItem::markAllAsRead());
+        $this->assertTrue($this->isRead($own_id));
+        $this->assertFalse($this->isRead($other_id));
+        // nothing left to mark
+        $this->assertFalse(UnreadItem::markAllAsRead());
+    }
+
+    public function testMarkAllAsReadMarksMoreItemsThanOneBatch(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        for ($i = 0; $i < 1005; $i++) {
+            $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+        }
+
+        $this->login('tech', 'tech');
+        $this->assertTrue(UnreadItem::markAllAsRead());
+        $this->assertSame(0, countElementsInTable(UnreadItem::getTable(), ['is_read' => 0]));
+    }
+
+    public function testBellControllerMarksAsReadAndUnreadAndReturnsTheCount(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        $message_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $controller = new BellController();
+        $this->assertSame(['count' => 1], json_decode((string) $controller->count()->getContent(), true));
+
+        // the parent has no unread item left: the lists can remove its indicator
+        $this->assertSame(
+            ['count' => 0, 'parent' => ['itemtype' => Ticket::class, 'items_id' => $ticket->getID()]],
+            json_decode((string) $controller->read($message_id)->getContent(), true)
+        );
+        $this->assertTrue($this->isRead($message_id));
+
+        $this->assertSame(['count' => 1], json_decode((string) $controller->unread($message_id)->getContent(), true));
+        $this->assertFalse($this->isRead($message_id));
+
+        $this->assertSame(['count' => 0], json_decode((string) $controller->readAll()->getContent(), true));
+        $this->assertTrue($this->isRead($message_id));
+    }
+
+    public function testBellControllerKeepsTheIndicatorOfAParentStillHavingUnreadItems(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        $first_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+        $second_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+
+        $this->login('tech', 'tech');
+        $controller = new BellController();
+        $this->assertSame(
+            ['count' => 1, 'parent' => null],
+            json_decode((string) $controller->read($first_id)->getContent(), true)
+        );
+        $this->assertSame(
+            ['count' => 0, 'parent' => ['itemtype' => Ticket::class, 'items_id' => $ticket->getID()]],
+            json_decode((string) $controller->read($second_id)->getContent(), true)
+        );
+    }
+
+    public static function bellWriteActionsProvider(): iterable
+    {
+        yield 'read' => ['read', false];
+        yield 'unread' => ['unread', true];
+        yield 'read all' => ['readAll', false];
+    }
+
+    #[DataProvider('bellWriteActionsProvider')]
+    public function testBellControllerRejectsWritesOnAReadOnlyReplica(string $action, bool $is_read): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        $message_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID(), $is_read);
+
+        $this->login('tech', 'tech');
+        $controller = new BellController();
+        $DB->replica = true;
+        try {
+            // nothing is written: the browser must not display the item as changed
+            $action === 'readAll' ? $controller->readAll() : $controller->$action($message_id);
+            $this->fail('A write on a read-only replica must be rejected');
+        } catch (HttpException $exception) {
+            $this->assertSame(503, $exception->getStatusCode());
+        } finally {
+            $DB->replica = false;
+        }
+        $this->assertSame($is_read, $this->isRead($message_id));
+    }
+
+    public function testBellControllerReturnsTheEntriesPageByPage(): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        $ids = [];
+        for ($i = 0; $i < UnreadItem::BELL_PAGE_SIZE + 1; $i++) {
+            $ids[] = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+        }
+
+        $this->login('tech', 'tech');
+        $controller = new BellController();
+        $first_page = json_decode((string) $controller->entries(new Request())->getContent(), true);
+        $this->assertTrue($first_page['has_more']);
+        $this->assertSame($ids[1], $first_page['last_id']);
+        $this->assertSame(UnreadItem::BELL_PAGE_SIZE + 1, $first_page['count']);
+        $this->assertCount(UnreadItem::BELL_PAGE_SIZE, (new Crawler($first_page['html']))->filter('[data-glpi-unread-bell-entry]'));
+
+        $second_page = json_decode((string) $controller->entries(new Request(['before' => (string) $ids[1]]))->getContent(), true);
+        $this->assertFalse($second_page['has_more']);
+        $this->assertSame($ids[0], $second_page['last_id']);
+        $entries = (new Crawler($second_page['html']))->filter('[data-glpi-unread-bell-entry]');
+        $this->assertCount(1, $entries);
+        $this->assertSame((string) $ids[0], $entries->attr('data-glpi-unread-bell-entry'));
+    }
+
+    public static function bellActionsProvider(): iterable
+    {
+        yield 'read' => ['read'];
+        yield 'unread' => ['unread'];
+    }
+
+    #[DataProvider('bellActionsProvider')]
+    public function testBellControllerRejectsAnItemTheUserCannotSee(string $action): void
+    {
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $private_followup = $this->createPrivateItem(ITILFollowup::class, $ticket, '1');
+        $this->clearAllUnreadItems();
+        // an item of another user, and an item of the user that has become private
+        $is_read = $action === 'unread';
+        $other_id = $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $private_followup->getID(), $is_read);
+        $private_id = $this->createMessage($this->getUserId('post-only'), $ticket, ITILFollowup::class, $private_followup->getID(), $is_read);
+
+        $this->login('post-only', 'postonly');
+        $controller = new BellController();
+        foreach ([$other_id, $private_id] as $id) {
+            try {
+                $controller->$action($id);
+                $this->fail("The {$action} action must be rejected");
+            } catch (AccessDeniedHttpException) {
+                $this->assertSame($is_read, $this->isRead($id));
+            }
+        }
+    }
+
+    private function clearAllUnreadItems(): void
+    {
+        global $DB;
+
+        $DB->delete(UnreadItem::getTable(), [new QueryExpression('1')]);
+    }
+
+    private function renderBellEntries(): string
+    {
+        return TemplateRenderer::getInstance()->render('components/unread_items/bell_entries.html.twig', [
+            'entries' => UnreadItem::getBellEntries(UnreadItem::getBellPage()['rows']),
+        ]);
+    }
+
     private function clearUnreadItems(CommonDBTM $parent): void
     {
         global $DB;

@@ -1,0 +1,60 @@
+{#
+ # ---------------------------------------------------------------------
+ #
+ # GLPI - Gestionnaire Libre de Parc Informatique
+ #
+ # http://glpi-project.org
+ #
+ # @copyright 2015-2026 Teclib' and contributors.
+ # @licence   https://www.gnu.org/licenses/gpl-3.0.html
+ #
+ # ---------------------------------------------------------------------
+ #
+ # LICENSE
+ #
+ # This file is part of GLPI.
+ #
+ # This program is free software: you can redistribute it and/or modify
+ # it under the terms of the GNU General Public License as published by
+ # the Free Software Foundation, either version 3 of the License, or
+ # (at your option) any later version.
+ #
+ # This program is distributed in the hope that it will be useful,
+ # but WITHOUT ANY WARRANTY; without even the implied warranty of
+ # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ # GNU General Public License for more details.
+ #
+ # You should have received a copy of the GNU General Public License
+ # along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #
+ # ---------------------------------------------------------------------
+ #}
+
+<div class="nav-item dropdown d-flex me-2" data-glpi-unread-bell data-testid="unread-bell"
+     data-glpi-unread-bell-value="{{ unread_items_count }}"
+     data-glpi-unread-bell-max="{{ constant('UnreadItem::BELL_MAX_COUNT') }}">
+    <button type="button" class="nav-link px-2 position-relative border-0 bg-transparent"
+            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+            title="{{ __('Unread items') }}">
+        <i class="ti ti-bell fs-2" aria-hidden="true"></i>
+        <span class="badge bg-red text-red-fg badge-pill position-absolute {{ unread_items_count > 0 ? '' : 'd-none' }}" style="inset-block-start: 0.15rem; inset-inline-end: -0.15rem; font-size: 0.6rem; padding: 0.15rem 0.3rem;"
+              data-glpi-unread-bell-count data-testid="unread-bell-count">{{ unread_items_count > constant('UnreadItem::BELL_MAX_COUNT') ? constant('UnreadItem::BELL_MAX_COUNT') ~ '+' : unread_items_count }}</span>
+        <span class="visually-hidden">{{ __('Unread items') }}</span>
+    </button>
+    <div class="dropdown-menu dropdown-menu-end dropdown-menu-card mt-1">
+        <div class="card" style="inline-size: 28rem; max-inline-size: 90vw;">
+            <div class="card-header d-flex align-items-center">
+                <h3 class="card-title">{{ __('Unread items') }}</h3>
+                <button type="button" class="btn btn-sm btn-ghost-secondary ms-auto"
+                        data-glpi-unread-bell-read-all data-testid="unread-bell-read-all">
+                    {{ __('Mark all as read') }}
+                </button>
+            </div>
+            <div class="list-group list-group-flush overflow-auto" style="max-block-size: 35rem;"
+                 data-glpi-unread-bell-list></div>
+            <div class="card-body text-secondary text-center d-none" data-glpi-unread-bell-empty>
+                {{ __('No unread items') }}
+            </div>
+        </div>
+    </div>
+</div>
