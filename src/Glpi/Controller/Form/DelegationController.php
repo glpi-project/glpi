@@ -35,6 +35,7 @@
 namespace Glpi\Controller\Form;
 
 use Glpi\Controller\AbstractController;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Http\Firewall;
@@ -54,9 +55,13 @@ final class DelegationController extends AbstractController
     #[SecurityStrategy(Firewall::STRATEGY_AUTHENTICATED)]
     public function __invoke(Request $request): Response
     {
-        $selected_user_id = $request->query->get('selected_user_id');
-        if (empty($selected_user_id)) {
+        $selected_user_id = $request->query->getInt('selected_user_id');
+        if ($selected_user_id === 0) {
             throw new BadRequestHttpException('Missing selected_user_id parameter');
+        }
+
+        if (!array_key_exists($selected_user_id, User::getUsersFromDelegatedGroups())) {
+            throw new AccessDeniedHttpException();
         }
 
         $selected_user = new User();

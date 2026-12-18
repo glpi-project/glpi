@@ -1736,7 +1736,8 @@ class User extends CommonDBTM implements TreeBrowseInterface
 
     /**
      * Force authorization assignment rules to be processed for this user
-     * @return void
+     *
+     * @return bool False if the user fields set by the rules could not be persisted
      */
     public function reapplyRightRules()
     {
@@ -1763,6 +1764,24 @@ class User extends CommonDBTM implements TreeBrowseInterface
         $this->syncDynamicEmails();
         $this->applyGroupsRules();
         $this->applyRightRules();
+
+        // Persist user fields set by rule actions (default profile, default entity, default group, ...).
+        // Done after dynamic rights are applied so that the default profile/entity security checks
+        // of `prepareInputForUpdate()` find the newly assigned authorizations.
+        $changes = [];
+        foreach ($result as $field => $value) {
+            if (
+                !str_starts_with((string) $field, '_')
+                && array_key_exists($field, $this->fields)
+                // Loose comparison on purpose: `isSameScalarValue()` considers NULL and '0' as equal, which would
+                // drop a rule setting the root entity as default entity for a user having a NULL `entities_id`.
+                && $value != $this->fields[$field]
+            ) {
+                $changes[$field] = $value;
+            }
+        }
+
+        return $changes === [] || $this->update(['id' => $this->getID()] + $changes);
     }
 
     /**
@@ -3680,8 +3699,11 @@ HTML;
                     }
 
                     if ($user->getFromDB($id)) {
-                        $user->reapplyRightRules();
-                        $ma->itemDone(self::class, $id, MassiveAction::ACTION_OK);
+                        $ma->itemDone(
+                            self::class,
+                            $id,
+                            $user->reapplyRightRules() ? MassiveAction::ACTION_OK : MassiveAction::ACTION_KO
+                        );
                     } else {
                         $ma->itemDone(self::class, $id, MassiveAction::ACTION_KO);
                     }
@@ -3710,6 +3732,8 @@ HTML;
             'datatype'           => 'itemlink',
             'forcegroupby'       => true,
             'massiveaction'      => false,
+            // Fields used to render the user picture without loading each user
+            'additionalfields'   => ['realname', 'firstname', 'picture'],
         ];
 
         $tab[] = [
@@ -4219,20 +4243,22 @@ HTML;
     /**
      * Get all users from groups where the current user have delegating, plus the current user.
      *
-     * @param int|string $entities_id ID of the entity to restrict
+     * Uses the same scope as Ticket::canDelegateeCreateTicket(), which validates the delegation.
+     *
+     * @param int|string $entities_id ID of the entity to restrict, the active entity if empty
      *
      * @return array<int, string> Array of user IDs mapped to their friendly names, sorted alphabetically, with "Myself" first.
      */
     public static function getUsersFromDelegatedGroups($entities_id = ''): array
     {
-        $groups_ids = self::getDelegateGroupsForUser($entities_id);
-        $users_data = [];
-        foreach ($groups_ids as $groups_id) {
-            $users_data = array_merge($users_data, Group_User::getGroupUsers($groups_id));
+        if ($entities_id === '') {
+            $entities_id = $_SESSION['glpiactive_entity'] ?? 0;
         }
 
-        // Get unique user IDs from the collected data
-        $user_ids = array_unique(array_column($users_data, 'id'));
+        $user_ids = array_column(
+            iterator_to_array(self::getSqlSearchResult(false, 'delegate', $entities_id), false),
+            'id'
+        );
 
         $formatted_users = [];
         foreach ($user_ids as $user_id) {
@@ -4928,10 +4954,12 @@ HTML;
             }
 
             if ($tooltip_content === '') {
-                $tooltip_content = Toolbox::ucfirst(
-                    sprintf(
-                        __s('Show %1$s'),
-                        self::getTypeName(Session::getPluralNumber())
+                $tooltip_content = htmlescape(
+                    Toolbox::ucfirst(
+                        sprintf(
+                            __('Show %1$s'),
+                            self::getTypeName(Session::getPluralNumber())
+                        )
                     )
                 );
             }
