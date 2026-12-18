@@ -297,7 +297,7 @@ class ITILFollowup extends CommonDBChild
         ];
         Log::history(
             $this->fields['items_id'],
-            get_class($parentitem),
+            $parentitem::class,
             $changes,
             static::class,
             Log::HISTORY_ADD_SUBITEM
@@ -338,6 +338,20 @@ class ITILFollowup extends CommonDBChild
         }
     }
 
+
+    public function cleanDBonPurge()
+    {
+        global $DB;
+
+        // Unlink the solution answered by this followup
+        $DB->update(
+            ITILSolution::getTable(),
+            ['itilfollowups_id' => null],
+            ['itilfollowups_id' => $this->getID()]
+        );
+
+        parent::cleanDBonPurge();
+    }
 
     public function post_deleteFromDB()
     {

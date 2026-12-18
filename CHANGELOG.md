@@ -25,9 +25,11 @@ The present file will list all changes made to the project; according to the
 ### API changes
 
 #### Added
+- `Hooks::TIMELINE_ITEM_ACTIONS`/`timeline_item_actions` plugin hook to add actions to the entries of the timeline of a Ticket, Change or Problem, as icon buttons next to their menu or as items of this menu.
 
 #### Changes
 - `NotificationEvent::raiseEvent()` has a new optional `$notifications_id` parameter to send only one notification of the event.
+- `DBmysqlIterator::fetchFields()` objects only provide the `name` and `table` properties, and `table` is always empty.
 
 #### Deprecated
 - `toogle()` JavaScript function.
@@ -59,6 +61,7 @@ The present file will list all changes made to the project; according to the
 ### Added
 
 ### Changed
+- New `is_body_disclosed` propery for `QueuedNotification` in High-Level API v3.0.0 to indicate if the body of the notification is disclosed. If undisclosed, the text and html content will be an empty string.
 
 ### Deprecated
 

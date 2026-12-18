@@ -42,6 +42,7 @@ use Glpi\Tests\DbTestCase;
 use Item_SoftwareVersion;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Software;
 use SoftwareVersion;
 
@@ -427,7 +428,7 @@ class TransferTest extends DbTestCase
                             $soft_id = $softwareversion->fields['softwares_id'];
 
                             //check SoftwareVersion exist from expected
-                            $this->assertTrue(in_array($softversion_id, $expected_softwares_version_after_transfer['Software'][$soft_id]));
+                            $this->assertContainsEquals($softversion_id, $expected_softwares_version_after_transfer['Software'][$soft_id]);
                             //check entity for SoftwareVersion
                             $this->assertEquals($entities_id_destination, $softwareversion->fields['entities_id']);
                         }
@@ -1010,10 +1011,10 @@ class TransferTest extends DbTestCase
 
         //Check contract items count before transfer
         $contract_item = new \Contract_Item();
-        $this->assertEquals(count($contract_item->find([
+        $this->assertCount(2, $contract_item->find([
             'contracts_id' => $contract->getID(),
             'itemtype' => Computer::class,
-        ])), 2);
+        ]));
 
         //transfer to another entity with keep contract option
         $this->updateItem(\Transfer::class, 1, [
@@ -1033,16 +1034,16 @@ class TransferTest extends DbTestCase
         $this->assertTrue($contract->getFromDB($contract->getID()));
 
         //Check that contract is still linked to computers after transfer
-        $this->assertEquals(count($contract_item->find([
+        $this->assertCount(2, $contract_item->find([
             'contracts_id' => $contract->getID(),
             'itemtype' => 'Computer',
-        ])), 2);
+        ]));
 
         //Check that contract is now in destination entity
-        $this->assertEquals(count($contract->find([
+        $this->assertCount(1, $contract->find([
             'id' => $contract->getID(),
             'entities_id' => $dentity,
-        ])), 1);
+        ]));
 
         /* Test the computer transfer and verify that contract link is kept */
 
@@ -1056,33 +1057,33 @@ class TransferTest extends DbTestCase
         $transfer->moveItems($item_to_transfer, $dentity, $transfer->fields);
 
         //Check that contract is still linked to computer after transfer
-        $this->assertEquals(count($contract_item->find([
+        $this->assertCount(2, $contract_item->find([
             'contracts_id' => $contract->getID(),
             'itemtype' => 'Computer',
-        ])), 2);
+        ]));
 
-        $this->assertEquals(count($contract_item->find([
+        $this->assertCount(1, $contract_item->find([
             'contracts_id' => $contract->getID(),
             'itemtype' => 'Computer',
             'items_id' => $computer->getID(),
-        ])), 1);
+        ]));
 
-        $this->assertEquals(count($contract_item->find([
+        $this->assertCount(1, $contract_item->find([
             'contracts_id' => $contract->getID(),
             'itemtype' => 'Computer',
             'items_id' => $computer_deleted->getID(),
-        ])), 1);
+        ]));
 
         //Check that computer is now in destination entity
-        $this->assertEquals(count($computer->find([
+        $this->assertCount(1, $computer->find([
             'id' => $computer->getID(),
             'entities_id' => $dentity,
-        ])), 1);
+        ]));
 
-        $this->assertEquals(count($computer_deleted->find([
+        $this->assertCount(1, $computer_deleted->find([
             'id' => $computer_deleted->getID(),
             'entities_id' => $fentity,
-        ])), 1);
+        ]));
     }
 
     public function testTransferSoftwareNoDuplicates(): void
@@ -1997,5 +1998,38 @@ class TransferTest extends DbTestCase
             ->getMock();
         $ma->method('getAction')->willReturn($action);
         return $ma;
+    }
+
+    /**
+     * A ticket linked to the transferred computer moves to the new entity with it, whether open or closed
+     * (closed items only accept an entity change as part of a transfer).
+     */
+    #[TestWith([\CommonITILObject::INCOMING], 'open ticket')]
+    #[TestWith([\CommonITILObject::CLOSED], 'closed ticket')]
+    public function testTransferComputerMovesLinkedTicket(int $status): void
+    {
+        // --- arrange ---
+        $this->login();
+        $initial_entity_id = getItemByTypeName(\Entity::class, '_test_child_1', true);
+        $new_entity_id = getItemByTypeName(\Entity::class, '_test_child_2', true);
+
+        $computer = $this->createItem(Computer::class, ['name' => __FUNCTION__, 'entities_id' => $initial_entity_id]);
+        $ticket = $this->createItem(\Ticket::class, ['name' => __FUNCTION__, 'content' => 'content', 'entities_id' => $initial_entity_id]);
+        // link before setting the status: a closed ticket may refuse new item links
+        $item_ticket = $this->createItem(\Item_Ticket::class, ['tickets_id' => $ticket->getID(), 'itemtype' => Computer::class, 'items_id' => $computer->getID()]);
+        $ticket = $this->updateItem(\Ticket::class, $ticket->getID(), ['status' => $status]);
+        assert((int) $ticket->fields['status'] === $status, 'The linked ticket must have the status of the tested case (open or closed) before the transfer.');
+
+        // --- act ---
+        // keep_ticket = 2: tickets linked to the transferred computer are transferred with it
+        (new \Transfer())->moveItems([Computer::class => [$computer->getID()]], $new_entity_id, ['keep_ticket' => 2]);
+
+        // --- assert ---
+        $computer->getFromDB($computer->getID());
+        $this->assertEquals($new_entity_id, $computer->fields['entities_id']);
+        $ticket->getFromDB($ticket->getID());
+        $this->assertEquals($new_entity_id, $ticket->fields['entities_id']);
+        $item_ticket->getFromDB($item_ticket->getID());
+        $this->assertEquals($computer->getID(), $item_ticket->fields['items_id']);
     }
 }

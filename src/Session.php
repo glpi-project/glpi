@@ -1315,7 +1315,7 @@ class Session
         // Close session and force the default language so the logged right name is standardized
         try {
             session_write_close();
-        } catch (SessionException $e) {
+        } catch (SessionException) {
             //empty catch; session may already be closed
         }
         $current_lang = $_SESSION['glpilanguage'];
@@ -2414,7 +2414,7 @@ class Session
     {
         try {
             $session_handler = ini_get('session.save_handler');
-        } catch (InfoException $e) {
+        } catch (InfoException) {
             $session_handler = false;
         }
         return $session_handler !== false
@@ -2489,6 +2489,12 @@ class Session
      */
     public static function callAsSystem(callable $fn)
     {
+        // Already bypassing right checks (e.g. this method was already called
+        // in the current stack), nothing to be done.
+        if (self::$bypass_right_checks) {
+            return $fn();
+        }
+
         $caught_throwable = null;
         try {
             self::$bypass_right_checks = true;

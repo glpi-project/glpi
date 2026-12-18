@@ -448,7 +448,7 @@ TWIG, $twig_params);
         if ($ID > 0) {
             $this->check($ID, READ);
         } else {
-            $options['itemtype'] = get_class($item);
+            $options['itemtype'] = $item::class;
             $options['items_id'] = $item->getID();
 
             $this->check(-1, CREATE, $options);
@@ -478,14 +478,14 @@ TWIG, $twig_params);
         global $DB;
 
         $options = [];
-        foreach (Search::getOptions(get_class($item)) as $id => $opt) {
+        foreach (Search::getOptions($item::class) as $id => $opt) {
             //Can only translate name, and fields whose datatype is text or string and only fields directly for this itemtype
             $field = $opt['field'] ?? null;
             $type  = $opt['datatype'] ?? '';
             if (
                 $field !== null
                 && ($field === 'name' || in_array($type, ['text', 'string']))
-                && $opt['table'] === getTableForItemType(get_class($item))
+                && $opt['table'] === getTableForItemType($item::class)
             ) {
                 $options[$field] = $opt['name'];
             }

@@ -327,7 +327,7 @@ abstract class CommonDBVisible extends CommonDBTM
     /**
      * Get dropdown parameters from showVisibility method
      *
-     * @return array{type: string, right: string, entity?: int, is_recursive?: bool}
+     * @return array{type: string, right: string, entity?: int, is_recursive?: bool, used: array{User: list<int|string>, Entity: list<int|string>}}
      */
     protected function getShowVisibilityDropdownParams()
     {
@@ -341,6 +341,72 @@ abstract class CommonDBVisible extends CommonDBTM
         if (isset($this->fields['is_recursive'])) {
             $params['is_recursive'] = $this->fields['is_recursive'];
         }
+        $params['used'] = [
+            'User'   => array_keys($this->users),
+            'Entity' => array_keys($this->entities),
+        ];
         return $params;
+    }
+
+    /**
+     * Get the visibility relation class for the given target itemtype.
+     *
+     * @return class-string<CommonDBRelation>|null
+     */
+    public static function getVisibilityTargetClass(string $type): ?string
+    {
+        $class = match ($type) {
+            User::class    => static::class . '_User',
+            Group::class   => 'Group_' . static::class,
+            Entity::class  => 'Entity_' . static::class,
+            Profile::class => static::class === KnowbaseItem::class
+                ? (static::class . '_Profile')
+                : ('Profile_' . static::class),
+            default => null,
+        };
+
+        if ($class === null || !is_a($class, CommonDBRelation::class, true)) {
+            return null;
+        }
+
+        return $class;
+    }
+
+    /**
+     * Validate and normalize input for adding a visibility target.
+     *
+     * @param array<string, mixed> $input
+     * @param string|null $type Target itemtype (defaults to $input['_type']).
+     * @return array<string, mixed>|null The normalized input, or null for an invalid selection.
+     */
+    public static function prepareVisibilityTargetInput(array $input, ?string $type = null): ?array
+    {
+        $type ??= is_string($input['_type'] ?? null) ? $input['_type'] : null;
+        $entities_id = $input['entities_id'] ?? null;
+        $validated_entities_id = (is_int($entities_id) || is_string($entities_id))
+            ? filter_var($entities_id, FILTER_VALIDATE_INT)
+            : false;
+        $valid = match ($type) {
+            User::class    => (int) ($input['users_id'] ?? 0) > 0,
+            Group::class   => (int) ($input['groups_id'] ?? 0) > 0,
+            Profile::class => (int) ($input['profiles_id'] ?? 0) > 0,
+            Entity::class  => $validated_entities_id !== false && $validated_entities_id >= 0,
+            default        => false,
+        };
+
+        if (!$valid) {
+            return null;
+        }
+
+        if (
+            in_array($type, [Group::class, Profile::class], true)
+            && $validated_entities_id === -1
+        ) {
+            // "No restriction" value selected
+            $input['entities_id'] = 'NULL';
+            $input['no_entity_restriction'] = 1;
+        }
+
+        return $input;
     }
 }

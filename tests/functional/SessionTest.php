@@ -1479,8 +1479,8 @@ class SessionTest extends DbTestCase
         restore_error_handler();
 
         $this->assertCount(2, $errors);
-        $this->assertEquals($errors[0], 'Unexpected value `foo` found in `$_SESSION[\'glpiactiveentities\']`.');
-        $this->assertEquals($errors[1], 'Unexpected value `null` found in `$_SESSION[\'glpiactiveentities\']`.');
+        $this->assertEquals('Unexpected value `foo` found in `$_SESSION[\'glpiactiveentities\']`.', $errors[0]);
+        $this->assertEquals('Unexpected value `null` found in `$_SESSION[\'glpiactiveentities\']`.', $errors[1]);
     }
 
     public function testShouldReloadActiveEntities(): void
@@ -1818,6 +1818,21 @@ class SessionTest extends DbTestCase
         $this->assertEquals('test', $exception->getMessage());
         $this->assertFalse(\Session::isRightChecksDisabled());
         $this->assertFalse(\Session::haveRight('_nonexistant_module', READ));
+    }
+
+    public function testNestedRightCheckBypass(): void
+    {
+        $this->login();
+
+        \Session::callAsSystem(function () {
+            $this->assertTrue(\Session::isRightChecksDisabled());
+
+            // Dummy nested call, bypass must still be active after it
+            \Session::callAsSystem(fn() => null);
+            $this->assertTrue(\Session::isRightChecksDisabled());
+        });
+
+        $this->assertFalse(\Session::isRightChecksDisabled());
     }
 
     public function testDropdownMenuIsNotAddedIfUserCantSeeAny(): void

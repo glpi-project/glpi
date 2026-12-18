@@ -56,6 +56,7 @@ use Glpi\Plugin\Hooks;
 use Glpi\Security\ContentSecurityPolicy\NonceContext;
 use Glpi\Security\SecurityConfig;
 use Glpi\System\Log\LogViewer;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\FrontEnd;
 use Glpi\Toolbox\URL;
 use Glpi\UI\ThemeManager;
@@ -755,6 +756,8 @@ TWIG,
         // Search
         $tpl_vars['js_modules'][] = ['path' => 'js/modules/Search/ResultsView.js'];
         $tpl_vars['js_modules'][] = ['path' => 'js/modules/Search/Table.js'];
+        // Removes the unread items indicators read in another browser tab
+        $tpl_vars['js_modules'][] = ['path' => 'js/modules/UnreadItems/UnreadItemsChannel.js'];
 
         if ($_SESSION['glpi_use_mode'] === Session::DEBUG_MODE) {
             $tpl_vars['glpi_request_id'] = DebugProfile::getCurrent()->getID();
@@ -1430,7 +1433,7 @@ TWIG,
         try {
             $ua = $parser->parse();
             $platform = $ua->platform();
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException) {
             // To avoid log overload, we suppress the InvalidArgumentException error.
             // Some non-standard clients, such as bots or simplified HTTP services,
             // don’t always send the User-Agent header,
@@ -2003,7 +2006,7 @@ TWIG,
         ) {
             $out .= "<span class='btn btn-sm border-danger text-danger me-1'>
                         <i class='ti ti-corner-left-down mt-1' style='margin-left: -2px;' aria-hidden='true'></i>"
-                        . __s('Selection too large, massive action disabled.')
+                        . "<span>" . __s('Selection too large, massive action disabled.') . "</span>"
                     . "</span>";
             if ($_SESSION['glpi_use_mode'] === Session::DEBUG_MODE) {
                 $out .= Html::showToolTip(
@@ -4133,7 +4136,9 @@ JS;
                     const $formVarName = $selectVarName.closest('form');
                     if ($formVarName) {
                         $formVarName.addEventListener("submit", (evt) => {
-                            if ($selectVarName.options[$selectVarName.selectedIndex].text === '$jsEmptyLabel') {
+                            // No selected option when the select is empty (e.g. a multiple dropdown without value)
+                            const selected_option = $selectVarName.options[$selectVarName.selectedIndex];
+                            if (selected_option === undefined || selected_option.text === '$jsEmptyLabel') {
                                 $selectVarName.setCustomValidity('$errorMessage');
                                 $selectVarName.reportValidity();
 
@@ -4953,11 +4958,13 @@ JS;
         $display = "<div id='" . htmlescape($p['filecontainer']) . "' class='fileupload_info'>";
         if (isset($p['uploads']['_' . $p['name']])) {
             foreach ($p['uploads']['_' . $p['name']] as $uploadId => $upload) {
-                $filepath = GLPI_TMP_DIR . '/' . $upload;
-                if (!file_exists($filepath)) {
-                    trigger_error(sprintf('Uploaded temp file %s not found, skipping.', $filepath), E_USER_WARNING);
+                $filepath = Filesystem::getPathIfInsideDirectory($upload, GLPI_TMP_DIR);
+                if ($filepath === null) {
+                    trigger_error(sprintf('Uploaded temp file %s not found, skipping.', $upload), E_USER_WARNING);
                     continue;
                 }
+
+                $upload = basename($filepath);
 
                 $prefix  = substr($upload, 0, 23);
                 $displayName = substr($upload, 23);
@@ -5291,8 +5298,8 @@ JS);
      * Get image html tag for image document.
      *
      * @param int    $document_id  identifier of the document
-     * @param int    $width        width of the final image
-     * @param int    $height       height of the final image
+     * @param ?int    $width       width of the final image
+     * @param ?int    $height      height of the final image
      * @param bool   $addLink      boolean, do we need to add an anchor link
      * @param string $more_link    append to the link (ex &test=true)
      *
@@ -5318,9 +5325,12 @@ JS);
         $ok   = false;
         $mime = '';
         if (isset($document->fields['filepath'])) {
-            $fullpath = GLPI_DOC_DIR . "/" . $document->fields['filepath'];
-            $mime = Toolbox::getMime($fullpath);
-            $ok   = Toolbox::getMime($fullpath, 'image');
+            $file = Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR);
+
+            if ($file !== null) {
+                $mime = Toolbox::getMime($file);
+                $ok   = Toolbox::getMime($file, 'image');
+            }
         }
 
         if (!($ok || empty($mime))) {
@@ -5338,8 +5348,10 @@ JS);
         if (isset($document->fields['tag'])) {
             $out .= 'alt="' . htmlescape($document->fields['tag']) . '" ';
         }
-        $out .= 'width="' . ((int) $width) . '" '
-              . 'src="' . htmlescape($base_path . '/front/document.send.php?docid=' . $document_id . $more_link) . '" '
+        if ($width > 0) {
+            $out .= 'width="' . ((int) $width) . '" ';
+        }
+        $out .= 'src="' . htmlescape($base_path . '/front/document.send.php?docid=' . $document_id . $more_link) . '" '
               . '/>';
         if ($addLink) {
             $out .= '</a>';
@@ -5584,13 +5596,39 @@ JS);
          && $_SESSION['glpi_use_mode'] == Session::DEBUG_MODE);
 
         $file_minpath = str_replace(['.css', '.js'], ['.min.css', '.min.js'], $file_path);
-        if (file_exists(GLPI_ROOT . '/' . $file_minpath)) {
-            if (!$debug || !file_exists(GLPI_ROOT . '/' . $file_path)) {
+        $fs_minpath = self::getPublicFilesystemPath($file_minpath);
+        if ($fs_minpath !== null && file_exists($fs_minpath)) {
+            $fs_path = self::getPublicFilesystemPath($file_path);
+            if (!$debug || $fs_path === null || !file_exists($fs_path)) {
                 return $file_minpath;
             }
         }
 
         return $file_path;
+    }
+
+    /**
+     * Return the filesystem path of a file served from a `public` directory,
+     * either the GLPI one or a plugin one.
+     *
+     * @param string $file_path Path of the file, relative to the GLPI root URL.
+     *
+     * @return string|null The filesystem path, or `null` if the file belongs to an unknown plugin.
+     */
+    private static function getPublicFilesystemPath(string $file_path): ?string
+    {
+        $file_path = '/' . ltrim($file_path, '/');
+
+        $path_matches = [];
+        if (preg_match(Plugin::PLUGIN_RESOURCE_PATTERN, $file_path, $path_matches) === 1) {
+            $plugin_dir = Plugin::getPhpDir($path_matches['plugin_key'] ?? '');
+            if ($plugin_dir === false) {
+                return null;
+            }
+            return $plugin_dir . '/public' . ($path_matches['plugin_resource'] ?? '');
+        }
+
+        return GLPI_ROOT . '/public' . $file_path;
     }
 
     /**
@@ -5821,7 +5859,7 @@ JS);
                 return '';
             }
 
-            if (!str_starts_with($path, realpath($plugin_dir))) {
+            if (!str_starts_with($path, realpath($plugin_dir) . DIRECTORY_SEPARATOR)) {
                 trigger_error(
                     sprintf(
                         'Requested SCSS file `%s` is outside the plugin public directory tree.',
@@ -5850,9 +5888,9 @@ JS);
             // Prevent import of a file from ouside GLPI dir
             $path = realpath($path);
             if (
-                !str_starts_with($path, realpath(GLPI_ROOT))
-                && !str_starts_with($path, realpath(GLPI_PLUGIN_DOC_DIR)) // Allow files generated by plugins
-                && !str_starts_with($path, realpath(GLPI_THEMES_DIR)) // Allow files in THEMES dir
+                !str_starts_with($path, realpath(GLPI_ROOT) . DIRECTORY_SEPARATOR)
+                && !str_starts_with($path, realpath(GLPI_PLUGIN_DOC_DIR) . DIRECTORY_SEPARATOR) // Allow files generated by plugins
+                && !str_starts_with($path, realpath(GLPI_THEMES_DIR) . DIRECTORY_SEPARATOR) // Allow files in THEMES dir
             ) {
                 trigger_error('Requested file ' . $path . ' is outside GLPI file tree.', E_USER_WARNING);
                 return '';

@@ -750,12 +750,25 @@ abstract class CommonDBRelation extends CommonDBConnexity
 
     public function prepareInputForAdd($input)
     {
-
         if (!is_array($input)) {
             return false;
         }
 
-        return $this->addNeededInfoToInput($input);
+        $input = $this->addNeededInfoToInput($input);
+
+        if (
+            static::$itemtype_1 !== null
+            && static::$itemtype_2 !== null
+            && is_a(static::$itemtype_1, CommonDBVisible::class, true)
+            && static::$itemtype_1::getVisibilityTargetClass(static::$itemtype_2) === static::class
+        ) {
+            $input = static::$itemtype_1::prepareVisibilityTargetInput($input, static::$itemtype_2);
+            if ($input === null) {
+                return false;
+            }
+        }
+
+        return $input;
     }
 
 

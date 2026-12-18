@@ -37,6 +37,7 @@ use DirectoryTree\ImapEngine\MailboxInterface;
 use Glpi\Api\Deprecated\DeprecatedInterface;
 use Glpi\Console\Application;
 use Glpi\DBAL\QueryParam;
+use Glpi\DBAL\Result;
 use Glpi\Error\ErrorUtils;
 use Glpi\Event;
 use Glpi\Exception\Database\StatementException;
@@ -51,6 +52,7 @@ use Glpi\OAuth\Server;
 use Glpi\Plugin\Hooks;
 use Glpi\Progress\AbstractProgressIndicator;
 use Glpi\Rules\RulesManager;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\HttpClient;
 use Glpi\Toolbox\URL;
 use Glpi\Toolbox\VersionParser;
@@ -107,7 +109,6 @@ use function Safe\parse_url;
 use function Safe\preg_match;
 use function Safe\preg_match_all;
 use function Safe\preg_replace;
-use function Safe\realpath;
 use function Safe\rename;
 use function Safe\rmdir;
 use function Safe\strtotime;
@@ -495,7 +496,7 @@ class Toolbox
         ) {
             try {
                 error_log(date("Y-m-d H:i:s") . "$user\n" . $text, 3, GLPI_LOG_DIR . "/" . $name . ".log");
-            } catch (ErrorfuncException $e) {
+            } catch (ErrorfuncException) {
                 $ok = false;
             }
         }
@@ -981,7 +982,7 @@ class Toolbox
                     imagejpeg($source_dest, $dest_path, 90);
                     break;
             }
-        } catch (ImageException $e) {
+        } catch (ImageException) {
             return false;
         }
         return true;
@@ -1065,13 +1066,13 @@ class Toolbox
 
         try {
             mkdir($sdir);
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return 4;
         }
 
         try {
             rmdir($sdir);
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return 3;
         }
 
@@ -1089,7 +1090,7 @@ class Toolbox
         try {
             unlink($path);
             return 0;
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return 1;
         }
     }
@@ -1344,7 +1345,7 @@ class Toolbox
             if (array_key_exists('path', $parsed_url) && $parsed_url['path'][0] === '/') {
                 return URL::isGLPIRelativeUrl($where) ? $CFG_GLPI["root_doc"] . $where : null;
             }
-        } catch (UrlException $e) {
+        } catch (UrlException) {
             //empty catch
         }
 
@@ -1401,6 +1402,12 @@ class Toolbox
 
                     case "reservation":
                         return Reservation::getFormURLWithID((int) $data[1]) . "&$forcetab";
+
+                    case "knowbaseitem":
+                        if (isset($data[1]) && is_numeric($data[1]) && ($data[1] > 0)) {
+                            return KnowbaseItem::getFormURLWithID((int) $data[1]) . "&$forcetab";
+                        }
+                        return null;
                 }
 
                 break;
@@ -1953,11 +1960,11 @@ class Toolbox
             // Enable NO_AUTO_VALUE_ON_ZERO for glpi_entities insertion (needed for id=0 root entity)
             $original_sql_mode = null;
             if ($table === 'glpi_entities') {
-                /** @var mysqli_result $request */
+                /** @var Result $request */
                 $request = $database->doQuery(
                     sprintf('SELECT @@sql_mode as %s', $database->quoteName('sql_mode'))
                 );
-                $original_sql_mode = $request->fetch_assoc()['sql_mode'] ?? '';
+                $original_sql_mode = $request->fetchAssoc()['sql_mode'] ?? '';
                 $new_sql_mode = $original_sql_mode !== ''
                     ? $original_sql_mode . ',NO_AUTO_VALUE_ON_ZERO'
                     : 'NO_AUTO_VALUE_ON_ZERO';
@@ -1981,7 +1988,7 @@ class Toolbox
                     try {
                         $database->executeStatement($stmt, $row);
                     } catch (StatementException $e) {
-                        $msg = $stmt->error;
+                        $msg = $e->getMessage();
                         $msg .= "\nError execution statement in table $table\n";
                         $msg .= json_encode($row);
                         throw new RuntimeException($msg, 0, $e);
@@ -2324,18 +2331,22 @@ class Toolbox
                             $attributes = [];
                             preg_match_all('/(width|height)="([^"]*)"/i', $match_img, $attributes);
                             if (isset($attributes[1][0])) {
-                                $width = $attributes[2][0];
+                                $width = (int) $attributes[2][0];
                             }
                             if (isset($attributes[1][1])) {
-                                $height = $attributes[2][1];
+                                $height = (int) $attributes[2][1];
                             }
 
                             // retrieve dimensions
                             if ($width == null || $height == null) {
-                                $path = GLPI_DOC_DIR . "/" . $image['filepath'];
-                                $img_infos  = getimagesize($path);
-                                $width = $img_infos[0];
-                                $height = $img_infos[1];
+                                $path = $image['filepath'] !== null
+                                    ? Filesystem::getPathIfInsideDirectory($image['filepath'], GLPI_DOC_DIR)
+                                    : null;
+                                if ($path !== null) {
+                                    $img_infos  = getimagesize($path);
+                                    $width = $img_infos[0];
+                                    $height = $img_infos[1];
+                                }
                             }
                             // Avoids creating a link within a link, when the image is already in an <a> tag
                             $add_link_tmp = $add_link;
@@ -2512,7 +2523,7 @@ class Toolbox
         try {
             json_decode($json);
             return true;
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }
@@ -2718,7 +2729,7 @@ class Toolbox
         if (!is_dir(GLPI_PICTURE_DIR . '/' . $subdirectory)) {
             try {
                 mkdir(GLPI_PICTURE_DIR . '/' . $subdirectory);
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 return false;
             }
         }
@@ -2726,13 +2737,13 @@ class Toolbox
         if (!$keep_src) {
             try {
                 rename($src, $dest);
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 return false;
             }
         } else {
             try {
                 copy($src, $dest);
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 return false;
             }
         }
@@ -2744,7 +2755,7 @@ class Toolbox
     /**
      * Delete a picture.
      *
-     * @param string $path
+     * @param string|null $path
      *
      * @return bool
      *
@@ -2753,22 +2764,18 @@ class Toolbox
     public static function deletePicture($path)
     {
 
-        $fullpath = GLPI_PICTURE_DIR . '/' . $path;
+        $fullpath = $path !== null
+            ? Filesystem::getPathIfInsideDirectory($path, GLPI_PICTURE_DIR)
+            : null;
 
-        if (!file_exists($fullpath)) {
-            return false;
-        }
-
-        $fullpath = realpath($fullpath);
-        if (!str_starts_with($fullpath, realpath(GLPI_PICTURE_DIR))) {
-            // Prevent deletion of a file outside pictures directory
+        if ($fullpath === null) {
             return false;
         }
 
         try {
             @unlink($fullpath);
             return true;
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return false;
         }
     }
@@ -3067,6 +3074,8 @@ class Toolbox
      * @param string $filename
      *
      * @return string
+     *
+     * @psalm-taint-escape file
      */
     public static function filename($filename): string
     {

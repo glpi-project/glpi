@@ -50,7 +50,7 @@ $group_user = new Group_User();
 if (isset($_POST["add"])) {
     try {
         $group_user->check(-1, CREATE, $_POST);
-    } catch (ItemLinkException $e) {
+    } catch (ItemLinkException) {
         Html::back();
     }
 

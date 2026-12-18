@@ -318,7 +318,7 @@ class ObjectLock extends CommonDBTM
                 continue;
             }
 
-            $itemtype = get_class($item);
+            $itemtype = $item::class;
             $lo       = new self();
             if ($lo->getLockedObjectInfo($itemtype, $items_id)) {
                 $lo->deleteFromDB();

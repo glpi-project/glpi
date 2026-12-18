@@ -93,10 +93,14 @@ if (
             if (!$token instanceof AccessToken) {
                 throw new RuntimeException("Unexpected token");
             }
-            $email         = $provider->getResourceOwner($token)->toArray()['email'] ?? null;
+            // The SMTP login may differ from the email address (e.g. Entra ID UPN vs primary SMTP address).
+            // Use the configured SMTP login, if any, and fallback to the email address provided by the token.
+            $username      = (string) $CFG_GLPI['smtp_username'] !== ''
+                ? $CFG_GLPI['smtp_username']
+                : ($provider->getResourceOwner($token)->toArray()['email'] ?? null);
 
-            $is_email_valid = !empty($email);
-            if (!$is_email_valid) {
+            $is_username_valid = !empty($username);
+            if (!$is_username_valid) {
                 Session::addMessageAfterRedirect(
                     _sx('oauth', 'Access token does not provide an email address, please verify token claims configuration.'),
                     false,
@@ -113,11 +117,11 @@ if (
                 );
             }
 
-            if ($is_email_valid && $is_token_valid) {
+            if ($is_username_valid && $is_token_valid) {
                 Config::setConfigurationValues(
                     'core',
                     [
-                        'smtp_username'            => $email,
+                        'smtp_username'            => $username,
                         'smtp_oauth_refresh_token' => $refresh_token,
                     ]
                 );

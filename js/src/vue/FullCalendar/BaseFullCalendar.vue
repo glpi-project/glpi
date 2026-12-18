@@ -26,7 +26,8 @@
     const calendar = useTemplateRef('calendar');
 
     const document_lang = document.documentElement.lang;
-    let matching_locales = allLocales.filter(locale => locale.code === document_lang);
+    // "fr-ca" and "es-us" locales use the "fr" and "es" codes and come first, keep the last match
+    let matching_locales = allLocales.filter(locale => locale.code === document_lang).slice(-1);
     if (matching_locales.length === 0) {
         // try to match only the language part of the locale
         const document_lang_short = document_lang.split('-')[0];

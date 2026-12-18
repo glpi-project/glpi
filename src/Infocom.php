@@ -448,7 +448,7 @@ class Infocom extends CommonDBChild
     public static function manageDateOnStatusChange(CommonDBTM $item, $action_add = true)
     {
         global $CFG_GLPI;
-        $itemtype = get_class($item);
+        $itemtype = $item::class;
         $changes  = $item->fields;
 
         //Autofill date on item's status change ?
@@ -1088,7 +1088,7 @@ HTML;
                 throw new RuntimeException('Empty date');
             }
             $fiscaldate = new DateTime($fiscaldate, new DateTimeZone($TZ));
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             Session::addMessageAfterRedirect(
                 __s('Please fill you fiscal year date in preferences.'),
                 false,
@@ -1107,7 +1107,7 @@ HTML;
             } else {
                 $usedate = new DateTime($buydate, new DateTimeZone($TZ));
             }
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             Session::addMessageAfterRedirect(
                 __s('Please fill either buy or use date in preferences.'),
                 false,
@@ -2014,28 +2014,33 @@ HTML;
             $interval = $start->diff($current);
             $months_elapsed = ($interval->y * 12) + $interval->m;
 
-            // For TACIT contracts: renewal is based on addwarranty, not periodicity
-            // For EXPRESS contracts: renewal is based on periodicity
-            $renewal_period = $auto_renew ? $addwarranty : $periodicity;
-            if ($renewal_period <= 0) {
-                return htmlescape(Html::convDate($from));
-            }
+            // Renewals are based on periodicity
+            $renewal_period = $periodicity;
 
-            // Find which period we are in
-            $current_period = floor($months_elapsed / $renewal_period);
-
-            // Calculate the end of the current period
-            $period_end_months = ($current_period + 1) * $renewal_period;
-
-            // Do not exceed the total duration of the contract
-            if ($period_end_months > $addwarranty && !$auto_renew) {
+            if ($auto_renew) {
+                if ($addwarranty <= 0) {
+                    return htmlescape(Html::convDate($from));
+                }
+                // tacit contracts: the first period ends after the initial duration
+                // following periods are renewed every periodicity months (see loop below)
                 $period_end_months = $addwarranty;
+            } else {
+                // Find which period we are in
+                $current_period = floor($months_elapsed / $renewal_period);
+
+                // Calculate the end of the current period
+                $period_end_months = ($current_period + 1) * $renewal_period;
+
+                // Do not exceed the total duration of the contract
+                if ($period_end_months > $addwarranty) {
+                    $period_end_months = $addwarranty;
+                }
             }
 
             // The notice is X months before the end of the period (without subtracting 1 day)
-            $notice_months = max(0, $period_end_months - $deletenotice);
+            $notice_months = $period_end_months - $deletenotice;
             $notice_date = new DateTime($from);
-            $notice_date->add(new DateInterval("P{$notice_months}M"));
+            $notice_date->add(new DateInterval('P' . max(0, $notice_months) . 'M'));
             $timestamp = $notice_date->getTimestamp();
 
             // For TACIT contracts with notice: find the current or next notice
@@ -2048,7 +2053,7 @@ HTML;
                 while ($notice_end_timestamp < $current_time) {
                     $notice_months += $renewal_period;
                     $notice_date = new DateTime($from);
-                    $notice_date->add(new DateInterval("P{$notice_months}M"));
+                    $notice_date->add(new DateInterval('P' . max(0, $notice_months) . 'M'));
                     $timestamp = $notice_date->getTimestamp();
                     $notice_end_date = clone $notice_date;
                     $notice_end_date->add(new DateInterval("P{$deletenotice}M"));
@@ -2102,11 +2107,11 @@ HTML;
         }
 
         if ($auto_renew && $periodicity > 0 && $deletenotice == 0) {
-            // Renewal occurs every addwarranty months (initial duration)
-            $renewal_period = ($periodicity != $addwarranty) ? $addwarranty : $periodicity;
-            if ($renewal_period <= 0) {
+            // First period ends after the initial duration, then renewal occurs every periodicity months
+            if ($addwarranty <= 0) {
                 return __s('Never');
             }
+            $renewal_period = $periodicity;
 
             while ($timestamp < strtotime(Session::getCurrentTime())) {
                 $datetime = new DateTime();

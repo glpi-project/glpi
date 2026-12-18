@@ -103,9 +103,11 @@ class GenericobjectPluginMigration extends AbstractPluginMigration
     private ?array $profiles_ids_cache = null;
 
     /**
-     * Generic objects types definitions iterator.
+     * Generic objects types definitions.
+     *
+     * @var array<int, array<string, mixed>>|null
      */
-    private ?iterable $types_iterator = null;
+    private ?array $types_data = null;
 
     /**
      * Imported asset definitions.
@@ -956,14 +958,19 @@ class GenericobjectPluginMigration extends AbstractPluginMigration
 
     /**
      * Get the generic object types iterator.
+     *
+     * The rows are kept in memory, as they are iterated over several times during the migration.
      */
     private function getGenericobjectTypesIterator(): iterable
     {
-        if ($this->types_iterator === null) {
-            $this->types_iterator = $this->db->request(['FROM' => 'glpi_plugin_genericobject_types']);
+        if ($this->types_data === null) {
+            $this->types_data = \iterator_to_array(
+                $this->db->request(['FROM' => 'glpi_plugin_genericobject_types']),
+                false
+            );
         }
 
-        return $this->types_iterator;
+        return $this->types_data;
     }
 
     /**

@@ -1608,7 +1608,7 @@ HTML;
     public static function getLanguageName($value)
     {
         $language = LanguageRegistry::tryGet($value);
-        return $language !== null ? $language->native_name : $value;
+        return $language->native_name ?? $value;
     }
 
 
@@ -3316,7 +3316,7 @@ HTML;
                             if ($prev >= 0) {
                                 if (count($datastoadd)) {
                                     $datas[] = [
-                                        'text'     => Dropdown::getDropdownName("glpi_entities", $prev),
+                                        'text'     => $prev == $firstitem_entity ? '' : Dropdown::getDropdownName("glpi_entities", $prev),
                                         'children' => $datastoadd,
                                         'itemtype' => "Entity",
                                     ];
@@ -3459,16 +3459,11 @@ HTML;
 
             if ($multi) {
                 if (count($datastoadd)) {
-                    // On paging mode do not add entity information each time
-                    if ($prev == $firstitem_entity) {
-                        $datas = array_merge($datas, $datastoadd);
-                    } else {
-                        $datas[] = [
-                            'text' => Dropdown::getDropdownName("glpi_entities", $prev),
-                            'children' => $datastoadd,
-                            'itemtype' => "Entity",
-                        ];
-                    }
+                    $datas[] = [
+                        'text'     => $prev == $firstitem_entity ? '' : Dropdown::getDropdownName("glpi_entities", $prev),
+                        'children' => $datastoadd,
+                        'itemtype' => "Entity",
+                    ];
                 }
             } else {
                 if (count($datastoadd)) {

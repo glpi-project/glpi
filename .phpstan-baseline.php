@@ -116,13 +116,13 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/install/migrations/update_9.1.x_to_9.2.0.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$result of method DBmysql\\:\\:fetchAssoc\\(\\) expects mysqli_result, mysqli_result\\|true given\\.$#',
+	'message' => '#^Parameter \\#1 \\$result of method DBmysql\\:\\:fetchAssoc\\(\\) expects Glpi\\\\DBAL\\\\Result, Glpi\\\\DBAL\\\\Result\\|true given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/install/migrations/update_9.1.x_to_9.2.0.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$result of method DBmysql\\:\\:numrows\\(\\) expects mysqli_result, mysqli_result\\|true given\\.$#',
+	'message' => '#^Parameter \\#1 \\$result of method DBmysql\\:\\:numrows\\(\\) expects Glpi\\\\DBAL\\\\Result, Glpi\\\\DBAL\\\\Result\\|true given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/install/migrations/update_9.1.x_to_9.2.0.php',
@@ -1712,6 +1712,12 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/CommonITILTask.php',
 ];
 $ignoreErrors[] = [
+	'message' => '#^Cannot access constant class on Sabre\\\\VObject\\\\Component\\|null\\.$#',
+	'identifier' => 'classConstant.nonObject',
+	'count' => 1,
+	'path' => __DIR__ . '/src/CommonITILTask.php',
+];
+$ignoreErrors[] = [
 	'message' => '#^Cannot access offset \'_job\' on array\\<string, mixed\\>\\|false\\.$#',
 	'identifier' => 'offsetAccess.nonOffsetAccessible',
 	'count' => 5,
@@ -1850,12 +1856,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/CommonITILTask.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$object of function get_class expects object, Sabre\\\\VObject\\\\Component\\|null given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/CommonITILTask.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$vcomponent of method CommonITILTask\\:\\:getCommonInputFromVcomponent\\(\\) expects Sabre\\\\VObject\\\\Component, Sabre\\\\VObject\\\\Component\\|null given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
@@ -1866,6 +1866,12 @@ $ignoreErrors[] = [
 	'identifier' => 'argument.type',
 	'count' => 2,
 	'path' => __DIR__ . '/src/CommonITILTask.php',
+];
+$ignoreErrors[] = [
+	'message' => '#^Cannot access constant class on ITIL_ValidationStep\\|null\\.$#',
+	'identifier' => 'classConstant.nonObject',
+	'count' => 1,
+	'path' => __DIR__ . '/src/CommonITILValidation.php',
 ];
 $ignoreErrors[] = [
 	'message' => '#^Cannot access property \\$fields on ITIL_ValidationStep\\|null\\.$#',
@@ -1959,12 +1965,6 @@ $ignoreErrors[] = [
 ];
 $ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$itemtype of function getTableForItemType expects class\\-string\\<CommonDBTM\\>, string given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/CommonITILValidation.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$object of function get_class expects object, ITIL_ValidationStep\\|null given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/CommonITILValidation.php',
@@ -2528,12 +2528,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/DBmysql.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Possibly invalid array key type float\\|int\\|string\\|null\\.$#',
-	'identifier' => 'offsetAccess.invalidOffset',
-	'count' => 1,
-	'path' => __DIR__ . '/src/DBmysql.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Cannot call method dataSeek\\(\\) on DBmysql\\|null\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 1,
@@ -2541,12 +2535,6 @@ $ignoreErrors[] = [
 ];
 $ignoreErrors[] = [
 	'message' => '#^Cannot call method fetchAssoc\\(\\) on DBmysql\\|null\\.$#',
-	'identifier' => 'method.nonObject',
-	'count' => 1,
-	'path' => __DIR__ . '/src/DBmysqlIterator.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Cannot call method fetch_fields\\(\\) on bool\\|mysqli_result\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/DBmysqlIterator.php',
@@ -2642,13 +2630,13 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/DbUtils.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$result of method DBmysql\\:\\:fetchAssoc\\(\\) expects mysqli_result, mysqli_result\\|true given\\.$#',
+	'message' => '#^Parameter \\#1 \\$result of method DBmysql\\:\\:fetchAssoc\\(\\) expects Glpi\\\\DBAL\\\\Result, Glpi\\\\DBAL\\\\Result\\|true given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/DbUtils.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$result of method DBmysql\\:\\:numrows\\(\\) expects mysqli_result, mysqli_result\\|true given\\.$#',
+	'message' => '#^Parameter \\#1 \\$result of method DBmysql\\:\\:numrows\\(\\) expects Glpi\\\\DBAL\\\\Result, Glpi\\\\DBAL\\\\Result\\|true given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/DbUtils.php',
@@ -2956,13 +2944,13 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Binary operation "\\." between non\\-falsy\\-string and array\\<string\\>\\|string results in an error\\.$#',
 	'identifier' => 'binaryOp.invalid',
-	'count' => 2,
+	'count' => 1,
 	'path' => __DIR__ . '/src/Document.php',
 ];
 $ignoreErrors[] = [
 	'message' => '#^Building a Glpi\\\\DBAL\\\\QueryExpression from a non\\-literal SQL string is forbidden\\. Use `QueryIdentifier` for an identifier, `QueryValue` for a value, `QueryFunction` or `QuerySubQuery` for a SQL fragment, or pass the dynamic parts through the `values\\:` argument to have them bound as statement parameters\\.$#',
 	'identifier' => 'glpi.forbidNonLiteralSqlExpression',
-	'count' => 2,
+	'count' => 1,
 	'path' => __DIR__ . '/src/Document.php',
 ];
 $ignoreErrors[] = [
@@ -3052,7 +3040,7 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Unable to resolve the template type TKey in call to function Safe\\\\preg_replace$#',
 	'identifier' => 'argument.templateType',
-	'count' => 2,
+	'count' => 1,
 	'path' => __DIR__ . '/src/Document.php',
 ];
 $ignoreErrors[] = [
@@ -3473,12 +3461,6 @@ $ignoreErrors[] = [
 	'message' => '#^Access to an undefined property object\\:\\:\\$filesize\\.$#',
 	'identifier' => 'property.notFound',
 	'count' => 1,
-	'path' => __DIR__ . '/src/GLPIUploadHandler.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Access to an undefined property object\\:\\:\\$name\\.$#',
-	'identifier' => 'property.notFound',
-	'count' => 2,
 	'path' => __DIR__ . '/src/GLPIUploadHandler.php',
 ];
 $ignoreErrors[] = [
@@ -6440,6 +6422,12 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Form/Question.php',
 ];
 $ignoreErrors[] = [
+	'message' => '#^Cannot access constant class on Glpi\\\\DBAL\\\\JsonFieldInterface\\|null\\.$#',
+	'identifier' => 'classConstant.nonObject',
+	'count' => 1,
+	'path' => __DIR__ . '/src/Glpi/Form/QuestionType/AbstractQuestionTypeActors.php',
+];
+$ignoreErrors[] = [
 	'message' => '#^Cannot call static method getById\\(\\) on class\\-string\\<CommonDBTM\\>\\|null\\.$#',
 	'identifier' => 'staticMethod.nonObject',
 	'count' => 1,
@@ -6447,12 +6435,6 @@ $ignoreErrors[] = [
 ];
 $ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$json of function Safe\\\\json_decode expects string, string\\|null given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Glpi/Form/QuestionType/AbstractQuestionTypeActors.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$object of function get_class expects object, Glpi\\\\DBAL\\\\JsonFieldInterface\\|null given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Form/QuestionType/AbstractQuestionTypeActors.php',
@@ -6564,6 +6546,12 @@ $ignoreErrors[] = [
 	'identifier' => 'method.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Form/ServiceCatalog/ServiceCatalogManager.php',
+];
+$ignoreErrors[] = [
+	'message' => '#^Unable to resolve the template type TKey in call to function Safe\\\\preg_replace$#',
+	'identifier' => 'argument.templateType',
+	'count' => 1,
+	'path' => __DIR__ . '/src/Glpi/Form/Tag/CommentDescriptionTagProvider.php',
 ];
 $ignoreErrors[] = [
 	'message' => '#^Unable to resolve the template type TKey in call to function Safe\\\\preg_replace$#',
@@ -7430,33 +7418,33 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkCard.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$cnt on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$cnt on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkCard.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$id on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$id on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 2,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkCard.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$items_id on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$items_id on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkCard.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$num_rows on mysqli_result\\|false\\.$#',
-	'identifier' => 'property.nonObject',
-	'count' => 3,
+	'message' => '#^Cannot call method fetchObject\\(\\) on Glpi\\\\DBAL\\\\Result\\|null\\.$#',
+	'identifier' => 'method.nonObject',
+	'count' => 4,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkCard.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot call method fetch_object\\(\\) on mysqli_result\\|false\\.$#',
+	'message' => '#^Cannot call method numRows\\(\\) on Glpi\\\\DBAL\\\\Result\\|null\\.$#',
 	'identifier' => 'method.nonObject',
-	'count' => 4,
+	'count' => 3,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkCard.php',
 ];
 $ignoreErrors[] = [
@@ -7544,13 +7532,13 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkPort.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$cnt on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$cnt on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkPort.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$id on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$id on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 2,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkPort.php',
@@ -7574,7 +7562,7 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkPort.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$items_id on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$items_id on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkPort.php',
@@ -7592,15 +7580,15 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkPort.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$num_rows on mysqli_result\\|false\\.$#',
-	'identifier' => 'property.nonObject',
-	'count' => 3,
+	'message' => '#^Cannot call method fetchObject\\(\\) on Glpi\\\\DBAL\\\\Result\\|null\\.$#',
+	'identifier' => 'method.nonObject',
+	'count' => 4,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkPort.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot call method fetch_object\\(\\) on mysqli_result\\|false\\.$#',
+	'message' => '#^Cannot call method numRows\\(\\) on Glpi\\\\DBAL\\\\Result\\|null\\.$#',
 	'identifier' => 'method.nonObject',
-	'count' => 4,
+	'count' => 3,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/NetworkPort.php',
 ];
 $ignoreErrors[] = [
@@ -8198,7 +8186,7 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/Software.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot call method fetch_object\\(\\) on mysqli_result\\|false\\.$#',
+	'message' => '#^Cannot call method fetchObject\\(\\) on Glpi\\\\DBAL\\\\Result\\|null\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 2,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/Software.php',
@@ -8372,7 +8360,7 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$cnt on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$cnt on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
@@ -8390,13 +8378,13 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$id on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$id on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 2,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$items_id on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$items_id on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
@@ -8411,12 +8399,6 @@ $ignoreErrors[] = [
 	'message' => '#^Cannot access property \\$networks on array\\<string\\>\\|float\\|stdClass\\|string\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 2,
-	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$num_rows on mysqli_result\\|false\\.$#',
-	'identifier' => 'property.nonObject',
-	'count' => 3,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
 ];
 $ignoreErrors[] = [
@@ -8438,7 +8420,7 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot call method fetch_object\\(\\) on mysqli_result\\|false\\.$#',
+	'message' => '#^Cannot call method fetchObject\\(\\) on Glpi\\\\DBAL\\\\Result\\|null\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 4,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
@@ -8447,6 +8429,12 @@ $ignoreErrors[] = [
 	'message' => '#^Cannot call method getEntityID\\(\\) on Glpi\\\\Inventory\\\\MainAsset\\\\MainAsset\\|null\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 1,
+	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
+];
+$ignoreErrors[] = [
+	'message' => '#^Cannot call method numRows\\(\\) on Glpi\\\\DBAL\\\\Result\\|null\\.$#',
+	'identifier' => 'method.nonObject',
+	'count' => 3,
 	'path' => __DIR__ . '/src/Glpi/Inventory/Asset/VirtualMachine.php',
 ];
 $ignoreErrors[] = [
@@ -8870,31 +8858,25 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Inventory/MainAsset/MainAsset.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$cnt on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$cnt on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Inventory/MainAsset/MainAsset.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$id on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$id on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 2,
 	'path' => __DIR__ . '/src/Glpi/Inventory/MainAsset/MainAsset.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$items_id on stdClass\\|false\\|null\\.$#',
+	'message' => '#^Cannot access property \\$items_id on stdClass\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Inventory/MainAsset/MainAsset.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access property \\$num_rows on mysqli_result\\|false\\.$#',
-	'identifier' => 'property.nonObject',
-	'count' => 3,
-	'path' => __DIR__ . '/src/Glpi/Inventory/MainAsset/MainAsset.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Cannot call method fetch_object\\(\\) on mysqli_result\\|false\\.$#',
+	'message' => '#^Cannot call method fetchObject\\(\\) on Glpi\\\\DBAL\\\\Result\\|null\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 4,
 	'path' => __DIR__ . '/src/Glpi/Inventory/MainAsset/MainAsset.php',
@@ -8903,6 +8885,12 @@ $ignoreErrors[] = [
 	'message' => '#^Cannot call method getAllActions\\(\\) on Rule\\|null\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 1,
+	'path' => __DIR__ . '/src/Glpi/Inventory/MainAsset/MainAsset.php',
+];
+$ignoreErrors[] = [
+	'message' => '#^Cannot call method numRows\\(\\) on Glpi\\\\DBAL\\\\Result\\|null\\.$#',
+	'identifier' => 'method.nonObject',
+	'count' => 3,
 	'path' => __DIR__ . '/src/Glpi/Inventory/MainAsset/MainAsset.php',
 ];
 $ignoreErrors[] = [
@@ -9898,7 +9886,7 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Building a Glpi\\\\DBAL\\\\QueryExpression from a non\\-literal SQL string is forbidden\\. Use `QueryIdentifier` for an identifier, `QueryValue` for a value, `QueryFunction` or `QuerySubQuery` for a SQL fragment, or pass the dynamic parts through the `values\\:` argument to have them bound as statement parameters\\.$#',
 	'identifier' => 'glpi.forbidNonLiteralSqlExpression',
-	'count' => 87,
+	'count' => 92,
 	'path' => __DIR__ . '/src/Glpi/Search/Provider/SQLProvider.php',
 ];
 $ignoreErrors[] = [
@@ -10316,27 +10304,15 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Stat/Data/Sglobal/StatDataTicketNumber.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot call method fetch_all\\(\\) on mysqli_result\\|true\\.$#',
+	'message' => '#^Cannot call method fetchAllAssoc\\(\\) on Glpi\\\\DBAL\\\\Result\\|true\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/System/Diagnostic/AbstractDatabaseChecker.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot call method fetch_assoc\\(\\) on mysqli_result\\|true\\.$#',
+	'message' => '#^Cannot call method fetchAssoc\\(\\) on Glpi\\\\DBAL\\\\Result\\|true\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 1,
-	'path' => __DIR__ . '/src/Glpi/System/Diagnostic/AbstractDatabaseChecker.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$key of function array_key_exists expects int\\|string, float\\|int\\|string\\|null given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Glpi/System/Diagnostic/AbstractDatabaseChecker.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Possibly invalid array key type float\\|int\\|string\\|null\\.$#',
-	'identifier' => 'offsetAccess.invalidOffset',
-	'count' => 2,
 	'path' => __DIR__ . '/src/Glpi/System/Diagnostic/AbstractDatabaseChecker.php',
 ];
 $ignoreErrors[] = [
@@ -10358,20 +10334,14 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/System/Diagnostic/DatabaseSchemaConsistencyChecker.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access offset \'Create Table\' on array\\<string, float\\|int\\|string\\|null\\>\\|false\\|null\\.$#',
-	'identifier' => 'offsetAccess.nonOffsetAccessible',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Glpi/System/Diagnostic/DatabaseSchemaIntegrityChecker.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Cannot call method fetch_assoc\\(\\) on mysqli_result\\|true\\.$#',
+	'message' => '#^Cannot call method fetchAssoc\\(\\) on Glpi\\\\DBAL\\\\Result\\|true\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/System/Diagnostic/DatabaseSchemaIntegrityChecker.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Method Glpi\\\\System\\\\Diagnostic\\\\DatabaseSchemaIntegrityChecker\\:\\:getEffectiveCreateTableSql\\(\\) should return string but returns float\\|int\\|string\\|null\\.$#',
-	'identifier' => 'return.type',
+	'message' => '#^Offset \'Create Table\' might not exist on array\\<string, mixed\\>\\|null\\.$#',
+	'identifier' => 'offsetAccess.notFound',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/System/Diagnostic/DatabaseSchemaIntegrityChecker.php',
 ];
@@ -10400,8 +10370,8 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/System/Log/LogParser.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Cannot access offset \'innodb_page_size\' on array\\<string, float\\|int\\|string\\|null\\>\\|false\\|null\\.$#',
-	'identifier' => 'offsetAccess.nonOffsetAccessible',
+	'message' => '#^Offset \'innodb_page_size\' might not exist on array\\<string, mixed\\>\\|null\\.$#',
+	'identifier' => 'offsetAccess.notFound',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/System/Requirement/DbConfiguration.php',
 ];
@@ -11031,12 +11001,6 @@ $ignoreErrors[] = [
 ];
 $ignoreErrors[] = [
 	'message' => '#^Parameter \\#2 \\$input of method ITILFollowup\\:\\:updateParentStatus\\(\\) expects array, array\\<string, mixed\\>\\|false given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/ITILFollowup.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#2 \\$itemtype of static method Log\\:\\:history\\(\\) expects class\\-string\\<CommonDBTM\\>, class\\-string\\|false given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/ITILFollowup.php',
@@ -11702,12 +11666,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Item_Rack.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$itemtype of static method Item_Rack\\:\\:getItemIcon\\(\\) expects string, class\\-string\\|false given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Item_Rack.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Parameter \\#3 \\$value of function getEntitiesRestrictCriteria expects \'\'\\|array\\<int\\>\\|int, int\\<min, \\-2\\>\\|int\\<0, max\\>\\|string given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
@@ -11867,12 +11825,6 @@ $ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$start of method Calendar\\:\\:computeEndDate\\(\\) expects string, bool\\|string given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 2,
-	'path' => __DIR__ . '/src/LevelAgreement.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Static property LevelAgreement\\:\\:\\$itemtype \\(string\\) does not accept class\\-string\\|false\\.$#',
-	'identifier' => 'assign.propertyType',
-	'count' => 1,
 	'path' => __DIR__ . '/src/LevelAgreement.php',
 ];
 $ignoreErrors[] = [
@@ -12660,6 +12612,12 @@ $ignoreErrors[] = [
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/NotificationMailing.php',
+];
+$ignoreErrors[] = [
+	'message' => '#^Call to an undefined method CommonGLPI\\:\\:showFormConfig\\(\\)\\.$#',
+	'identifier' => 'method.notFound',
+	'count' => 1,
+	'path' => __DIR__ . '/src/NotificationSetting.php',
 ];
 $ignoreErrors[] = [
 	'message' => '#^Cannot assign offset non\\-falsy\\-string to array\\<array\\|string\\>\\|string\\.$#',
@@ -13490,6 +13448,12 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/NotificationTargetUser.php',
 ];
 $ignoreErrors[] = [
+	'message' => '#^Cannot access constant class on CommonGLPI\\|null\\.$#',
+	'identifier' => 'classConstant.nonObject',
+	'count' => 1,
+	'path' => __DIR__ . '/src/NotificationTemplate.php',
+];
+$ignoreErrors[] = [
 	'message' => '#^Method NotificationTemplate\\:\\:getDataForHtml\\(\\) should return array\\<string, array\\<string\\>\\|string\\> but returns array\\<string, array\\<string, array\\<string\\>\\|string\\>\\|string\\>\\.$#',
 	'identifier' => 'return.type',
 	'count' => 1,
@@ -13514,13 +13478,7 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/NotificationTemplate.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$classname of function isPluginItemType expects string, class\\-string\\<CommonGLPI\\>\\|false given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/NotificationTemplate.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$object of function get_class expects object, CommonGLPI\\|null given\\.$#',
+	'message' => '#^Parameter \\#1 \\$classname of function isPluginItemType expects string, class\\-string\\<CommonGLPI\\>\\|null given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/NotificationTemplate.php',
@@ -13810,7 +13768,7 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Cannot call method getFromDB\\(\\) on CommonDBTM\\|false\\.$#',
 	'identifier' => 'method.nonObject',
-	'count' => 4,
+	'count' => 2,
 	'path' => __DIR__ . '/src/Planning.php',
 ];
 $ignoreErrors[] = [
@@ -13874,12 +13832,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Planning.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#2 \\$item2 of method CommonDBRelation\\:\\:getFromDBForItems\\(\\) expects CommonDBTM, CommonDBTM\\|false given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 2,
-	'path' => __DIR__ . '/src/Planning.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Parameter \\#2 \\$string of function explode expects string, int\\|string given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 2,
@@ -13906,6 +13858,12 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Call to an undefined method object\\:\\:add\\(\\)\\.$#',
 	'identifier' => 'method.notFound',
+	'count' => 1,
+	'path' => __DIR__ . '/src/PlanningExternalEvent.php',
+];
+$ignoreErrors[] = [
+	'message' => '#^Cannot access constant class on Sabre\\\\VObject\\\\Component\\|null\\.$#',
+	'identifier' => 'classConstant.nonObject',
 	'count' => 1,
 	'path' => __DIR__ . '/src/PlanningExternalEvent.php',
 ];
@@ -13955,12 +13913,6 @@ $ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$itemtype of function getForeignKeyFieldForItemType expects class\\-string\\<CommonDBTM\\>, string given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 2,
-	'path' => __DIR__ . '/src/PlanningExternalEvent.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$object of function get_class expects object, Sabre\\\\VObject\\\\Component\\|null given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
 	'path' => __DIR__ . '/src/PlanningExternalEvent.php',
 ];
 $ignoreErrors[] = [
@@ -14390,6 +14342,12 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/ProjectTask.php',
 ];
 $ignoreErrors[] = [
+	'message' => '#^Cannot access constant class on Sabre\\\\VObject\\\\Component\\|null\\.$#',
+	'identifier' => 'classConstant.nonObject',
+	'count' => 1,
+	'path' => __DIR__ . '/src/ProjectTask.php',
+];
+$ignoreErrors[] = [
 	'message' => '#^Cannot access property \\$DESCRIPTION on Sabre\\\\VObject\\\\Component\\|null\\.$#',
 	'identifier' => 'property.nonObject',
 	'count' => 2,
@@ -14487,12 +14445,6 @@ $ignoreErrors[] = [
 ];
 $ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$item of method Sabre\\\\VObject\\\\Component\\:\\:remove\\(\\) expects Sabre\\\\VObject\\\\Component\\|Sabre\\\\VObject\\\\Property\\|string, Sabre\\\\VObject\\\\Component\\|null given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/ProjectTask.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$object of function get_class expects object, Sabre\\\\VObject\\\\Component\\|null given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/ProjectTask.php',
@@ -14642,6 +14594,12 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Reminder.php',
 ];
 $ignoreErrors[] = [
+	'message' => '#^Cannot access constant class on Sabre\\\\VObject\\\\Component\\|null\\.$#',
+	'identifier' => 'classConstant.nonObject',
+	'count' => 1,
+	'path' => __DIR__ . '/src/Reminder.php',
+];
+$ignoreErrors[] = [
 	'message' => '#^Cannot call method getEntityID\\(\\) on CommonDBTM\\|false\\.$#',
 	'identifier' => 'method.nonObject',
 	'count' => 1,
@@ -14691,12 +14649,6 @@ $ignoreErrors[] = [
 ];
 $ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$itemtype of function getForeignKeyFieldForItemType expects class\\-string\\<CommonDBTM\\>, string given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Reminder.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$object of function get_class expects object, Sabre\\\\VObject\\\\Component\\|null given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Reminder.php',
@@ -15134,18 +15086,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/RuleAction.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#2 \\$sub_type of method RuleAction\\:\\:getAlreadyUsedForRuleID\\(\\) expects class\\-string\\<Rule\\>, class\\-string\\|false given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/RuleAction.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Static property RuleAction\\:\\:\\$itemtype \\(class\\-string\\<Rule\\>\\) does not accept class\\-string\\|false\\.$#',
-	'identifier' => 'assign.propertyType',
-	'count' => 1,
-	'path' => __DIR__ . '/src/RuleAction.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Argument of an invalid type array\\|null supplied for foreach, only iterables are supported\\.$#',
 	'identifier' => 'foreach.nonIterable',
 	'count' => 1,
@@ -15419,12 +15359,6 @@ $ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$itemtype of static method RuleCriteria\\:\\:getConditions\\(\\) expects class\\-string\\<Rule\\>, string given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 2,
-	'path' => __DIR__ . '/src/RuleCriteria.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Static property RuleCriteria\\:\\:\\$itemtype \\(class\\-string\\<Rule\\>\\) does not accept class\\-string\\|false\\.$#',
-	'identifier' => 'assign.propertyType',
-	'count' => 1,
 	'path' => __DIR__ . '/src/RuleCriteria.php',
 ];
 $ignoreErrors[] = [
@@ -15886,13 +15820,13 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Binary operation "\\." between non\\-falsy\\-string and array\\<string\\>\\|string results in an error\\.$#',
 	'identifier' => 'binaryOp.invalid',
-	'count' => 2,
+	'count' => 1,
 	'path' => __DIR__ . '/src/Software.php',
 ];
 $ignoreErrors[] = [
 	'message' => '#^Building a Glpi\\\\DBAL\\\\QueryExpression from a non\\-literal SQL string is forbidden\\. Use `QueryIdentifier` for an identifier, `QueryValue` for a value, `QueryFunction` or `QuerySubQuery` for a SQL fragment, or pass the dynamic parts through the `values\\:` argument to have them bound as statement parameters\\.$#',
 	'identifier' => 'glpi.forbidNonLiteralSqlExpression',
-	'count' => 2,
+	'count' => 1,
 	'path' => __DIR__ . '/src/Software.php',
 ];
 $ignoreErrors[] = [
@@ -15988,7 +15922,7 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Unable to resolve the template type TKey in call to function Safe\\\\preg_replace$#',
 	'identifier' => 'argument.templateType',
-	'count' => 2,
+	'count' => 1,
 	'path' => __DIR__ . '/src/Software.php',
 ];
 $ignoreErrors[] = [
@@ -16382,26 +16316,8 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Toolbox.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#2 \\$width of static method Html\\:\\:getImageHtmlTagForDocument\\(\\) expects int, int\\<0, max\\>\\|string given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Toolbox.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#3 \\$height of static method Html\\:\\:getImageHtmlTagForDocument\\(\\) expects int, int\\<0, max\\>\\|string given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Toolbox.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Cannot access offset \'cpt\' on array\\<string, float\\|int\\|string\\|null\\>\\|false\\|null\\.$#',
-	'identifier' => 'offsetAccess.nonOffsetAccessible',
-	'count' => 1,
-	'path' => __DIR__ . '/src/Transfer.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Cannot call method fetch_assoc\\(\\) on mysqli_result\\|false\\.$#',
-	'identifier' => 'method.nonObject',
+	'message' => '#^Offset \'cpt\' might not exist on array\\<string, mixed\\>\\|null\\.$#',
+	'identifier' => 'offsetAccess.notFound',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Transfer.php',
 ];
@@ -16576,13 +16492,13 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Binary operation "\\." between non\\-falsy\\-string and array\\<string\\>\\|string results in an error\\.$#',
 	'identifier' => 'binaryOp.invalid',
-	'count' => 2,
+	'count' => 1,
 	'path' => __DIR__ . '/src/User.php',
 ];
 $ignoreErrors[] = [
 	'message' => '#^Building a Glpi\\\\DBAL\\\\QueryExpression from a non\\-literal SQL string is forbidden\\. Use `QueryIdentifier` for an identifier, `QueryValue` for a value, `QueryFunction` or `QuerySubQuery` for a SQL fragment, or pass the dynamic parts through the `values\\:` argument to have them bound as statement parameters\\.$#',
 	'identifier' => 'glpi.forbidNonLiteralSqlExpression',
-	'count' => 2,
+	'count' => 1,
 	'path' => __DIR__ . '/src/User.php',
 ];
 $ignoreErrors[] = [
@@ -16694,18 +16610,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/User.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$filename of function Safe\\\\sha1_file expects string, string\\|null given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/User.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$filename of function file_exists expects string, string\\|null given\\.$#',
-	'identifier' => 'argument.type',
-	'count' => 1,
-	'path' => __DIR__ . '/src/User.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$itemtype of static method Search\\:\\:getDatas\\(\\) expects class\\-string\\<CommonDBTM\\>, string given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
@@ -16768,7 +16672,7 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Unable to resolve the template type TKey in call to function Safe\\\\preg_replace$#',
 	'identifier' => 'argument.templateType',
-	'count' => 2,
+	'count' => 1,
 	'path' => __DIR__ . '/src/User.php',
 ];
 $ignoreErrors[] = [

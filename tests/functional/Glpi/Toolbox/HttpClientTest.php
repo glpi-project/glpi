@@ -35,6 +35,7 @@
 namespace tests\units\Glpi\Toolbox;
 
 use Config;
+use Glpi\Tests\FakeHttpProxyTrait;
 use Glpi\Tests\GLPITestCase;
 use Glpi\Toolbox\HttpClient;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -42,8 +43,7 @@ use Symfony\Component\HttpClient\Exception\TransportException;
 
 class HttpClientTest extends GLPITestCase
 {
-    /** @var resource|null */
-    private $fake_proxy = null;
+    use FakeHttpProxyTrait;
 
     /** @return iterable<string, array{string}> */
     public static function proxiedRequestProvider(): iterable
@@ -58,7 +58,7 @@ class HttpClientTest extends GLPITestCase
     #[DataProvider('proxiedRequestProvider')]
     public function testRequestIsSentToProxy(string $url): void
     {
-        $this->setProxy($this->startFakeProxy());
+        $this->startFakeProxy("HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nproxied");
 
         $this->assertSame('proxied', (new HttpClient())->get($url)->getContent());
     }
@@ -95,7 +95,7 @@ class HttpClientTest extends GLPITestCase
         bool $bypass_proxy
     ): void {
         global $CFG_GLPI;
-        $this->setProxy($this->startFakeProxy());
+        $this->startFakeProxy("HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nproxied");
         $CFG_GLPI['proxy_name'] = $proxy_name;
         $CFG_GLPI['proxy_exclusions'] = [Config::class];
 
@@ -104,48 +104,5 @@ class HttpClientTest extends GLPITestCase
 
         (new HttpClient(context: $context, bypass_proxy: $bypass_proxy))
             ->get('http://glpi-test.invalid/');
-    }
-
-    public function tearDown(): void
-    {
-        if ($this->fake_proxy !== null) {
-            proc_terminate($this->fake_proxy);
-            $this->fake_proxy = null;
-        }
-        parent::tearDown();
-    }
-
-    /**
-     * Start a fake HTTP proxy that serves `proxied` for any request.
-     *
-     * @return int The proxy port.
-     */
-    private function startFakeProxy(): int
-    {
-        $process = proc_open(
-            [PHP_BINARY, '-r', <<<'PHP'
-                $server = stream_socket_server('tcp://127.0.0.2:0');
-                echo explode(':', stream_socket_get_name($server, false))[1], "\n";
-                while ($conn = stream_socket_accept($server, 10)) {
-                    while (($line = fgets($conn)) !== false && trim($line) !== '');
-                    fwrite($conn, "HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nproxied");
-                    fclose($conn);
-                }
-            PHP],
-            [1 => ['pipe', 'w']],
-            $pipes
-        );
-        $this->assertIsResource($process);
-        $this->fake_proxy = $process;
-
-        return (int) fgets($pipes[1]);
-    }
-
-    private function setProxy(int $port): void
-    {
-        global $CFG_GLPI;
-        $CFG_GLPI['proxy_name'] = '127.0.0.2';
-        $CFG_GLPI['proxy_port'] = $port;
-        $CFG_GLPI['proxy_user'] = '';
     }
 }

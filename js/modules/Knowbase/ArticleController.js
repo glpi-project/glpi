@@ -41,6 +41,7 @@ import { GlpiKnowbaseTableOfContentsController } from "/js/modules/Knowbase/Tabl
 import { GlpiKnowbaseServiceCatalogPanelController } from "/js/modules/Knowbase/ServiceCatalogPanelController.js";
 import { highlightComments } from "/js/modules/Knowbase/CommentHighlighter.js";
 import { ReadModeSelectionBubble } from "/js/modules/Knowbase/ReadModeSelectionBubble.js";
+import { watchMermaidBlocks } from "/js/modules/Mermaid/MermaidRenderer.js";
 import {
     EditorActionType,
     extractParamsFromDataset,
@@ -190,6 +191,11 @@ export class GlpiKnowbaseArticleController
         this.#initEditor();
         if (mode !== "add") {
             this.#initTableOfContents();
+        }
+
+        const content_element = this.#container.querySelector('#kb-tiptap-editor');
+        if (content_element) {
+            watchMermaidBlocks(content_element);
         }
         this.#initDiffListeners();
         this.#initIllustrationPicker();
@@ -1155,8 +1161,7 @@ export class GlpiKnowbaseArticleController
         if (this.#item_id === null) {
             return;
         }
-        await this.#side_panel.load(this.#item_id, 'comments');
-        this.#side_panel.setPendingCommentAnchor(anchor);
+        await this.#side_panel.load(this.#item_id, 'comments', anchor);
     }
 
     /**

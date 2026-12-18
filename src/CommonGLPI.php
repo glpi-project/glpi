@@ -771,8 +771,21 @@ class CommonGLPI implements CommonGLPIInterface
 
                 if ($tabnum == 'main') {
                     /** @var CommonDBTM $item */
+                    // read before the display : the timeline shows these items as unread
+                    // and the items added by someone else meanwhile will stay unread
+                    $unread_ids = !$item->isNewItem() && in_array($item::class, UnreadItem::getSupportedParentTypes(), true)
+                        ? UnreadItem::getUnreadIdsForParent($item)
+                        : [];
+
                     Plugin::doHook(Hooks::PRE_SHOW_ITEM, ['item' => $item, 'options' => &$options]);
                     $ret = $item->showForm($item->getID(), $options);
+
+                    if ($ret !== false && UnreadItem::markAsRead($unread_ids)) {
+                        TemplateRenderer::getInstance()->display('components/itilobject/unread_items_read.html.twig', [
+                            'itemtype' => $item::class,
+                            'items_id' => $item->getID(),
+                        ]);
+                    }
 
                     Plugin::doHook(Hooks::POST_SHOW_ITEM, ['item' => $item, 'options' => $options]);
                     return $ret;
@@ -782,9 +795,9 @@ class CommonGLPI implements CommonGLPIInterface
                     $options['tabnum'] = $tabnum;
                     $options['itemtype'] = $itemtype;
                     Plugin::doHook(Hooks::PRE_SHOW_TAB, [ 'item' => $item, 'options' => &$options]);
-                    Profiler::getInstance()->start(get_class($obj) . '::displayTabContentForItem');
+                    Profiler::getInstance()->start($obj::class . '::displayTabContentForItem');
                     $ret = $obj->displayTabContentForItem($item, (int) $tabnum, $withtemplate);
-                    Profiler::getInstance()->stop(get_class($obj) . '::displayTabContentForItem');
+                    Profiler::getInstance()->stop($obj::class . '::displayTabContentForItem');
 
                     Plugin::doHook(Hooks::POST_SHOW_TAB, ['item' => $item, 'options' => $options]);
                     return $ret;
@@ -1372,7 +1385,7 @@ class CommonGLPI implements CommonGLPIInterface
 
         // try to lock object
         // $options must contain the id of the object, and if locked by manageObjectLock will contain 'locked' => 1
-        ObjectLock::manageObjectLock(get_class($this), $options);
+        ObjectLock::manageObjectLock(static::class, $options);
 
         // manage custom options passed to tabs
         if (isset($_REQUEST['tab_params']) && is_array($_REQUEST['tab_params'])) {
@@ -1495,7 +1508,7 @@ class CommonGLPI implements CommonGLPIInterface
             $ret .= "<div class='faqadd_entries' style='position:relative;'>";
             if (count($found_kbitem) == 1) {
                 $ret .= "<div class='faqadd_block_content' id='faqadd_block_content$rand'>";
-                $ret .= $kbitem->showFull(['display' => false, 'embedded' => true]);
+                $ret .= $kbitem->showFull(['display' => false, 'embedded' => true, 'read_only' => true]);
                 $ret .= "</div>"; // .faqadd_block_content
             } else {
                 $ret .= Html::scriptBlock("
@@ -1521,7 +1534,7 @@ class CommonGLPI implements CommonGLPIInterface
                     'on_change' => "getKnowbaseItemAnswer$rand()",
                 ]);
                 $ret .= "<div class='faqadd_block_content' id='faqadd_block_content$rand'>";
-                $ret .= $kbitem->showFull(['display' => false, 'embedded' => true]);
+                $ret .= $kbitem->showFull(['display' => false, 'embedded' => true, 'read_only' => true]);
                 $ret .= "</div>"; // .faqadd_block_content
             }
             $ret .= "</div>"; // .faqadd_entries

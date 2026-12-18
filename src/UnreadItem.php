@@ -33,6 +33,7 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryParam;
 use Glpi\DBAL\QuerySubQuery;
@@ -387,5 +388,141 @@ class UnreadItem extends CommonDBChild
                 ['OR' => $parents_criteria],
             ],
         ];
+    }
+
+    /**
+     * ids of the unread items of the parent that the current user is allowed to see
+     * read them before displaying the parent then pass them to markAsRead : items added
+     * by someone else during the display stay unread
+     *
+     * @return int[]
+     */
+    public static function getUnreadIdsForParent(CommonDBTM $parent): array
+    {
+        global $DB;
+
+        $criteria = ['SELECT' => self::getTableField('id')] + self::getUnreadCriteriaForParent($parent);
+
+        return array_map('intval', array_column(iterator_to_array($DB->request($criteria), false), 'id'));
+    }
+
+    /**
+     * mark the given unread items as read
+     *
+     * @param int[] $ids
+     * @return bool Whether items have been marked as read
+     */
+    public static function markAsRead(array $ids): bool
+    {
+        global $DB;
+
+        // nothing can be written on a readonly replica, the parent must still be displayed
+        if ($ids === [] || $DB->isReplica()) {
+            return false;
+        }
+
+        $DB->update(self::getTable(), ['is_read' => 1], ['id' => $ids]);
+        return true;
+    }
+
+    /**
+     * Number of unread items of each given parent, with a single query
+     * @param class-string<CommonDBTM> $itemtype
+     * @param int[] $ids
+     * @return array<int, int> Count per parent id, parents without unread items are left out
+     */
+    public static function countUnreadForParents(string $itemtype, array $ids): array
+    {
+        global $DB;
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $criteria = self::getVisibleCriteria();
+        $criteria['SELECT'] = [self::getTableField('items_id_parent')];
+        $criteria['COUNT'] = 'unread_count';
+        $criteria['GROUPBY'] = [self::getTableField('items_id_parent')];
+        $criteria['WHERE'] += [
+            self::getTableField('itemtype_parent') => $itemtype,
+            self::getTableField('items_id_parent') => $ids,
+            self::getTableField('is_read')         => 0,
+        ];
+
+        $counts = [];
+        foreach ($DB->request($criteria) as $row) {
+            $counts[(int) $row['items_id_parent']] = (int) $row['unread_count'];
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Add the unread indicator after the title of the search results rows,
+     * with a single count for all the rows of the page
+     *
+     * @param array<string, mixed> $data Search data, as built by the search provider
+     */
+    public static function addIndicatorsToSearchData(array &$data): void
+    {
+        if (
+            !in_array((int) $data['display_type'], [Search::HTML_OUTPUT, Search::GLOBAL_SEARCH], true)
+            || !in_array($data['itemtype'], self::getSupportedParentTypes(), true)
+        ) {
+            return;
+        }
+
+        $title_key = $data['itemtype'] . '_1';
+        $counts = self::countUnreadForParents($data['itemtype'], array_map('intval', array_keys($data['data']['items'])));
+        foreach ($counts as $items_id => $count) {
+            $row_index = $data['data']['items'][$items_id];
+            if (isset($data['data']['rows'][$row_index][$title_key])) {
+                $data['data']['rows'][$row_index][$title_key]['displayname'] .= TemplateRenderer::getInstance()->render(
+                    'components/itilobject/unread_indicator.html.twig',
+                    [
+                        'count'    => $count,
+                        'itemtype' => $data['itemtype'],
+                        'items_id' => $items_id,
+                    ]
+                );
+            }
+        }
+    }
+
+    /**
+     * Keys ("itemtype_id" as in the timeline) of the parent items not read yet by the current user
+     * @return string[]
+     */
+    public static function getUnreadKeysForParent(CommonDBTM $parent): array
+    {
+        global $DB;
+
+        $criteria = [
+            'SELECT' => [self::getTableField('itemtype'), self::getTableField('items_id')],
+        ] + self::getUnreadCriteriaForParent($parent);
+
+        $keys = [];
+        foreach ($DB->request($criteria) as $row) {
+            $keys[] = $row['itemtype'] . '_' . $row['items_id'];
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Criteria returning the unread items of the parent that the current user is allowed to see.
+     *
+     * @return array<string, mixed>
+     */
+    private static function getUnreadCriteriaForParent(CommonDBTM $parent): array
+    {
+        $criteria = self::getVisibleCriteria();
+        $criteria['WHERE'] += [
+            self::getTableField('itemtype_parent') => $parent::class,
+            self::getTableField('items_id_parent') => $parent->getID(),
+            self::getTableField('is_read')         => 0,
+        ];
+
+        return $criteria;
     }
 }

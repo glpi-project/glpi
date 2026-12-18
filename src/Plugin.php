@@ -1808,7 +1808,7 @@ class Plugin extends CommonDBTM
 
         // Apply hook only for the item
         if (($param != null) && is_object($param)) {
-            $itemtype = get_class($param);
+            $itemtype = $param::class;
             if (isset($PLUGIN_HOOKS[$name]) && is_array($PLUGIN_HOOKS[$name])) {
                 foreach ($PLUGIN_HOOKS[$name] as $plugin_key => $tab) {
                     if (!Plugin::isPluginActive($plugin_key)) {
@@ -3104,9 +3104,16 @@ class Plugin extends CommonDBTM
      * @param bool $full true for absolute path
      *
      * @return false|string the path
+     *
+     * @psalm-taint-escape file (returned directory path is safe)
      */
     public static function getPhpDir(string $plugin_key = "", $full = true)
     {
+        if (preg_match(self::PLUGIN_KEY_PATTERN, $plugin_key) !== 1) {
+            // Invalid plugin key.
+            return false;
+        }
+
         $directory = false;
         foreach (static::getPluginDirectories() as $plugins_directory) {
             if (is_dir("$plugins_directory/$plugin_key")) {

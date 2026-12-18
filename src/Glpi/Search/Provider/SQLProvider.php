@@ -118,9 +118,11 @@ use TicketSatisfaction;
 use TicketTask;
 use TicketValidation;
 use Toolbox;
+use UnreadItem;
 use User;
 use ValidatorSubstitute;
 
+use function Safe\hex2bin;
 use function Safe\preg_match;
 use function Safe\preg_match_all;
 use function Safe\preg_replace;
@@ -424,6 +426,16 @@ final class SQLProvider implements SearchProviderInterface
                                 new QueryIdentifier("glpi_profiles_users{$addtable2}.is_recursive"),
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
                                 new QueryIdentifier("glpi_profiles_users{$addtable2}.is_dynamic"),
+                                new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
+                                // The profile name is hex-encoded so that it cannot contain the separators
+                                QueryFunction::ifnull(
+                                    new QueryExpression((string) new QuerySubQuery([
+                                        'SELECT' => [new QueryExpression('HEX(' . $DB::quoteName('glpi_profiles.name') . ')')],
+                                        'FROM'   => 'glpi_profiles',
+                                        'WHERE'  => ['glpi_profiles.id' => new QueryExpression($DB::quoteName("glpi_profiles_users{$addtable2}.profiles_id"))],
+                                    ])),
+                                    new QueryExpression($DB::quoteValue(''))
+                                ),
                             ]),
                             separator: Search::LONGSEP,
                             distinct: true,
@@ -1973,9 +1985,6 @@ final class SQLProvider implements SearchProviderInterface
                     if (preg_match("/^\s*([<>])(=?)(.+)$/", $val, $regs)) {
                         $numeric_matches = [];
                         if (preg_match('/^\s*(-?)\s*([0-9]+(.[0-9]+)?)\s*$/', $regs[3], $numeric_matches)) {
-                            if ($searchtype === "notcontains") {
-                                $nott = !$nott;
-                            }
                             if ($nott) {
                                 if ($regs[1] == '<') {
                                     $regs[1] = '>';
@@ -2074,7 +2083,8 @@ final class SQLProvider implements SearchProviderInterface
                     $decimal_contains = $searchopt[$ID]["datatype"] === 'decimal' && $searchtype === 'contains';
 
                     if (preg_match("/([<>])(=?)[[:space:]]*(-?)[[:space:]]*([0-9]+(\.[0-9]+)?)/", $val, $regs)) {
-                        if (in_array($searchtype, ["notequals", "notcontains"])) {
+                        // `notcontains` negation has already been applied
+                        if ($searchtype === 'notequals') {
                             $nott = !$nott;
                         }
                         if ($nott) {
@@ -2136,8 +2146,7 @@ final class SQLProvider implements SearchProviderInterface
                     if (is_numeric($val) && !$decimal_contains) {
                         $numeric_val = floatval($val);
 
-
-                        if (in_array($searchtype, ["notequals", "notcontains"])) {
+                        if ($searchtype === 'notequals') {
                             $nott = !$nott;
                         }
 
@@ -6140,7 +6149,7 @@ final class SQLProvider implements SearchProviderInterface
         $DBread->execution_time = true;
         $stmt = $DBread->prepare($data['sql']['search']->getQuery());
         $DBread->executeStatement($stmt, $data['sql']['search']->getParams());
-        $result = $DBread->getStatementResult($stmt);
+        $result = $stmt->getResult();
 
         if ($result) {
             $data['data']['execution_time'] = $DBread->execution_time;
@@ -6164,7 +6173,7 @@ final class SQLProvider implements SearchProviderInterface
                 foreach ($data['sql']['count'] as $sqlcount) {
                     $stmt = $DBread->prepare($sqlcount->getQuery());
                     $DBread->executeStatement($stmt, $sqlcount->getParams());
-                    if ($sqlcount_result = $DBread->getStatementResult($stmt)) {
+                    if ($sqlcount_result = $stmt->getResult()) {
                         $data['data']['totalcount'] += $DBread->result($sqlcount_result, 0, 0);
                     }
                 }
@@ -6186,7 +6195,7 @@ final class SQLProvider implements SearchProviderInterface
                     self::constructSQL($data);
                     $stmt = $DBread->prepare($data['sql']['search']->getQuery());
                     $DBread->executeStatement($stmt, $data['sql']['search']->getParams());
-                    if ($rebuilt_result = $DBread->getStatementResult($stmt)) {
+                    if ($rebuilt_result = $stmt->getResult()) {
                         $result = $rebuilt_result;
                     }
                 }
@@ -6355,6 +6364,7 @@ final class SQLProvider implements SearchProviderInterface
                                     $newrow[$j][0]["profiles_id"] = $split2[1];
                                     $newrow[$j][0]["is_recursive"] = $split2[2];
                                     $newrow[$j][0]["is_dynamic"] = $split2[3];
+                                    $newrow[$j][0]["profile_name"] = self::decodeProfileName($split2[4] ?? '');
                                     $handled = true;
                                 } elseif ($j == "User_20") {
                                     $newrow[$j][0][$fieldname] = $split2[0];
@@ -6391,6 +6401,7 @@ final class SQLProvider implements SearchProviderInterface
                                         $newrow[$j][$key2]["profiles_id"] = $split2[1];
                                         $newrow[$j][$key2]["is_recursive"] = $split2[2];
                                         $newrow[$j][$key2]["is_dynamic"] = $split2[3];
+                                        $newrow[$j][$key2]["profile_name"] = self::decodeProfileName($split2[4] ?? '');
                                         $handled = true;
                                     } elseif ($j == "User_20") {
                                         $newrow[$j][$key2][$fieldname] = $split2[0];
@@ -6444,6 +6455,8 @@ final class SQLProvider implements SearchProviderInterface
             Profiler::getInstance()->stop('SQLProvider::constructData - giveItem');
 
             $data['data']['count'] = count($data['data']['rows']);
+
+            UnreadItem::addIndicatorsToSearchData($data);
         } else {
             $error_no = $DBread->errno();
             if ($error_no == 1116) { // Too many tables; MySQL can only use 61 tables in a join
@@ -6946,7 +6959,25 @@ final class SQLProvider implements SearchProviderInterface
                     if ($html_output) {
                         $current_users_id = $data[$ID][0]['id'] ?? 0;
                         if ($current_users_id > 0) {
+                            // Build the user from the search data instead of loading it for each row,
+                            // when the search option selects the fields required to render the picture.
+                            // A null login means that the login could not be read unambiguously from the
+                            // search data (e.g. a login equal to the null placeholder), so the user is loaded.
+                            $user = null;
+                            $user_fields = ['name', 'realname', 'firstname', 'picture'];
+                            if (
+                                array_diff($user_fields, array_keys($data[$ID][0])) === []
+                                && $data[$ID][0]['name'] !== null
+                            ) {
+                                $user = new User();
+                                $user->fields = ['id' => $current_users_id];
+                                foreach ($user_fields as $user_field) {
+                                    $value = $data[$ID][0][$user_field];
+                                    $user->fields[$user_field] = $value === Search::NULLVALUE ? null : $value;
+                                }
+                            }
                             return TemplateRenderer::getInstance()->render('components/user/picture.html.twig', [
+                                'user_object'   => $user,
                                 'users_id'      => $current_users_id,
                                 'display_login' => true,
                                 'force_login'   => true,
@@ -7026,7 +7057,7 @@ final class SQLProvider implements SearchProviderInterface
                                 $text = sprintf(
                                     __s('%1$s - %2$s'),
                                     Entity::badgeCompletename($data[$ID][$k]['name']),
-                                    htmlescape(Dropdown::getDropdownName('glpi_profiles', $data[$ID][$k]['profiles_id']))
+                                    htmlescape($data[$ID][$k]['profile_name'] ?? Dropdown::getDropdownName('glpi_profiles', $data[$ID][$k]['profiles_id']))
                                 );
                                 $comp = '';
                                 if ($data[$ID][$k]['is_recursive']) {
@@ -8340,6 +8371,21 @@ final class SQLProvider implements SearchProviderInterface
         }
 
         return $out;
+    }
+
+    /**
+     * Decode a profile name selected as an hexadecimal string by the user entities search option.
+     *
+     * @param string $encoded_name
+     *
+     * @return string|null The profile name, or null if it was not found
+     */
+    private static function decodeProfileName(string $encoded_name): ?string
+    {
+        if (!ctype_xdigit($encoded_name) || strlen($encoded_name) % 2 !== 0) {
+            return null;
+        }
+        return hex2bin($encoded_name);
     }
 
     /**

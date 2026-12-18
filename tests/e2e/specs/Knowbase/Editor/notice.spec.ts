@@ -219,6 +219,86 @@ test.describe('Knowledge Base Editor - Notices', () => {
         await expect(notice.getByRole('paragraph')).toHaveText(['First', 'Last']);
     });
 
+    test('Diagram stored in a notice is drawn in edit mode', async ({ page, profile, api }) => {
+        await profile.set(Profiles.SuperAdmin);
+        const kb = new KnowbaseItemPage(page);
+        await kb.goto(await api.createItem('KnowbaseItem', {
+            name: 'Test diagram in notice',
+            entities_id: getWorkerEntityId(),
+            answer: '<div class="kb-notice kb-notice-info"><div class="kb-notice-content"><p>Before</p>'
+                + '<pre><code class="language-mermaid">flowchart TD\n    A[Start] --&gt; B[Finish]</code></pre>'
+                + '<p>After</p></div></div>',
+        }));
+
+        await expect(kb.info_notice_diagram).toContainText('Start');
+
+        await kb.editor.enterEditMode();
+        await expect(kb.info_notice_diagram).toContainText('Start');
+        await expect(kb.info_notice_diagram_tab).toHaveAttribute('aria-selected', 'true');
+        await expect(kb.info_notice).toContainText('Before');
+        await expect(kb.info_notice).toContainText('After');
+        await expect(kb.notices).toHaveCount(1);
+
+        await kb.doShowDiagramSource();
+        await kb.editor.typeText('\n    B --> C[Added]');
+        await kb.doShowDiagram();
+        await expect(kb.info_notice_diagram).toContainText('Added');
+
+        await kb.editor.save();
+        await expect(kb.info_notice_diagram).toContainText('Added');
+        await expect(kb.notices).toHaveCount(1);
+    });
+
+    test('Typing ```mermaid in a notice inserts a diagram in the notice', async ({ page, profile, api }) => {
+        const kb = await openEmptyEditor(page, profile, api, 'Test diagram input rule in notice');
+
+        await kb.slashMenu.insert('Info notice', 'click');
+        await kb.editor.typeText('```mermaid ');
+
+        await expect(kb.info_notice_diagram_source_tab).toHaveAttribute('aria-selected', 'true');
+        await kb.editor.typeText('flowchart TD\n    A --> Typed');
+        await kb.doShowDiagram();
+        await expect(kb.info_notice_diagram).toContainText('Typed');
+        await expect(kb.notices).toHaveCount(1);
+    });
+
+    const EMPTY_BLOCKS = [
+        {
+            block: 'diagram',
+            code: '<code class="language-mermaid"></code>',
+            placeCaret: (kb: KnowbaseItemPage) => kb.doPlaceCaretInDiagramSource(),
+        },
+        {
+            block: 'code block',
+            // An empty code block has no text to put the caret on.
+            code: '<code>x</code>',
+            placeCaret: (kb: KnowbaseItemPage) => kb.doEraseTextInEditMode('x'),
+        },
+    ];
+    for (const { block, code, placeCaret } of EMPTY_BLOCKS) {
+        for (const key of ['Backspace', 'Delete'] as const) {
+            test(`${key} in an empty ${block} of a notice keeps the notice in one piece`, async ({ page, profile, api }) => {
+                await profile.set(Profiles.SuperAdmin);
+                const kb = new KnowbaseItemPage(page);
+                await kb.goto(await api.createItem('KnowbaseItem', {
+                    name: `Test empty ${block} ${key} in notice`,
+                    entities_id: getWorkerEntityId(),
+                    answer: '<div class="kb-notice kb-notice-info"><div class="kb-notice-content"><p>Before</p>'
+                        + `<pre>${code}</pre><p>After</p></div></div>`,
+                }));
+                await kb.editor.enterEditMode();
+
+                await placeCaret(kb);
+                await kb.editor.pressKey(key);
+                await kb.editor.typeText('Middle');
+
+                await expect(kb.info_notice_paragraphs).toHaveText(['Before', 'Middle', 'After']);
+                await expect(kb.info_notice_code).toHaveCount(0);
+                await expect(kb.notices).toHaveCount(1);
+            });
+        }
+    }
+
     test('Pasting a table in a notice does not split it', async ({ page, profile, api }) => {
         const kb = await openEmptyEditor(page, profile, api, 'Test table paste in notice');
 

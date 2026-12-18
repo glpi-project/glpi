@@ -371,6 +371,15 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
                   && $this->haveAGroup(CommonITILActor::REQUESTER, $_SESSION["glpigroups"])));
     }
 
+    protected function canRecipientApprove(int $users_id): bool
+    {
+        if ($users_id === (int) Session::getLoginUserID()) {
+            // Active profile only, as in canApprove()
+            return Session::haveRight(self::$rightname, self::SURVEY);
+        }
+        return Profile::haveUserRight($users_id, self::$rightname, self::SURVEY, $this->getEntityID());
+    }
+
 
     public function canMassiveAction($action, $field, $value)
     {
@@ -719,7 +728,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
             $nb    = 0;
             $title = self::getTypeName(Session::getPluralNumber());
             if ($_SESSION['glpishow_count_on_tabs']) {
-                switch (get_class($item)) {
+                switch ($item::class) {
                     case User::class:
                         $nb = countElementsInTable(
                             ['glpi_tickets', 'glpi_tickets_users'],
@@ -811,7 +820,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case self::class:
                 switch ($tabnum) {
                     case 4:
@@ -3467,7 +3476,7 @@ JAVASCRIPT;
                 ],
             ],
             'WHERE'     => [
-                'glpi_items_tickets.itemtype' => get_class($item),
+                'glpi_items_tickets.itemtype' => $item::class,
                 'glpi_items_tickets.items_id' => $item->getID(),
                 'OR'                          => [
                     'glpi_ticketcosts.cost_time'     => ['>', 0],
@@ -4016,7 +4025,7 @@ JAVASCRIPT;
                         'last_solution.items_id'   => new QueryIdentifier('glpi_tickets.id'),
                         'last_solution.itemtype'   => self::class,
                     ],
-                    'ORDER'  => 'last_solution.id DESC',
+                    'ORDER'  => ['last_solution.date_creation DESC', 'last_solution.id DESC'],
                     'LIMIT'  => 1,
                 ]);
 
@@ -5575,7 +5584,7 @@ JAVASCRIPT;
         $safe_get_strtime = static function ($date_string): ?int {
             try {
                 return strtotime((string) $date_string);
-            } catch (DatetimeException $e) {
+            } catch (DatetimeException) {
                 return null;
             }
         };

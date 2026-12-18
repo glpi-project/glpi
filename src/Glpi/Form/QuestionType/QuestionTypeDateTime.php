@@ -168,7 +168,7 @@ class QuestionTypeDateTime extends AbstractQuestionType implements FormQuestionD
                 return false;
             }
             return $config->isDefaultValueCurrentTime();
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }
@@ -186,7 +186,7 @@ class QuestionTypeDateTime extends AbstractQuestionType implements FormQuestionD
                 return true;
             }
             return $config->isDateEnabled();
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return true;
         }
     }
@@ -204,7 +204,7 @@ class QuestionTypeDateTime extends AbstractQuestionType implements FormQuestionD
                 return false;
             }
             return $config->isTimeEnabled();
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }
@@ -269,7 +269,7 @@ TWIG;
         $twig = TemplateRenderer::getInstance();
         return $twig->renderFromStringTemplate($template, [
             'question'          => $question,
-            'question_type'     => $this::class,
+            'question_type'     => static::class,
             'default_value'     => $this->isDefaultValueCurrentTime($question)
                 ? '' : $question->fields['default_value'] ?? '',
             'input_type'        => $this->getInputType($question),

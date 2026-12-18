@@ -35,9 +35,27 @@
 namespace tests\units;
 
 use Glpi\Tests\DbTestCase;
+use Symfony\Component\DomCrawler\Crawler;
 
 class ContactTest extends DbTestCase
 {
+    public function testNameFieldsAreLimitedToTheColumnLength(): void
+    {
+        $this->login();
+
+        ob_start();
+        (new \Contact())->showForm(-1);
+        $crawler = new Crawler(ob_get_clean());
+
+        foreach (['name', 'firstname'] as $field) {
+            $this->assertSame(
+                '255',
+                $crawler->filter('input[name="' . $field . '"]')->attr('maxlength'),
+                $field,
+            );
+        }
+    }
+
     public function testClone()
     {
         $this->login();

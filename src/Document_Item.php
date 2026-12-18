@@ -138,22 +138,33 @@ class Document_Item extends CommonDBRelation
     }
 
     /**
-     * Returns criteria restricting a `glpi_documents_items` query to the links the current user
+     * Returns criteria restricting a `glpi_documents_items` query to the links the user
      * is allowed to see, i.e. excluding the private ones when the user does not hold the
      * `self::SEEPRIVATE` right and is not the author of the link.
      *
      * Mirrors the restriction enforced by `self::canViewItem()` on display.
      *
+     * @param ?User $user        User to check, the current session user when null
+     *                           (an empty `User` stands for an anonymous user)
+     * @param int   $entities_id Entity in which `$user` rights are checked
+     *
      * @return list<array<string, mixed>> Criteria to spread into a `WHERE` clause,
      *                                      empty when no restriction applies.
      */
-    public static function getPrivacyRestrictionCriteria(): array
+    public static function getPrivacyRestrictionCriteria(?User $user = null, int $entities_id = 0): array
     {
-        if (Session::haveRight(Document::$rightname, self::SEEPRIVATE)) {
+        if ($user === null) {
+            $can_see_private = Session::haveRight(Document::$rightname, self::SEEPRIVATE);
+            $users_id = Session::getLoginUserID();
+        } else {
+            $can_see_private = $user->hasRight(Document::$rightname, self::SEEPRIVATE, $entities_id);
+            $users_id = $user->isNewItem() ? false : $user->getID();
+        }
+
+        if ($can_see_private) {
             return [];
         }
 
-        $users_id = Session::getLoginUserID();
         if ($users_id === false) {
             // Anonymous access (public FAQ, share token): no link can belong to the current
             // user, and comparing `false` would match the ownerless links stored with a 0.

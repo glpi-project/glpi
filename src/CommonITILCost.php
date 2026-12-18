@@ -70,7 +70,7 @@ abstract class CommonITILCost extends CommonDBChild
     {
         // can exists for template
         if (
-            (get_class($item) == static::$itemtype)
+            ($item::class == static::$itemtype)
             && ($item instanceof CommonDBTM)
             && static::canView()
         ) {

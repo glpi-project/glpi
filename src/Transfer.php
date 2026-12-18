@@ -1732,8 +1732,7 @@ final class Transfer extends CommonDBTM
                         ],
                         ['s', 'i', 'i']
                     );
-                    $result = $DB->getStatementResult($stmt);
-                    $row = $result->fetch_assoc();
+                    $row = $stmt->getResult()?->fetchAssoc();
 
                     if ($row['cpt'] > 0) {
                         $DB->delete(Item_SoftwareVersion::getTable(), ['id' => $data['id']]);
@@ -3072,6 +3071,7 @@ final class Transfer extends CommonDBTM
                         $input                = $this->transferHelpdeskAdditionalInformations($data);
                         $input['id']          = $data['id'];
                         $input['entities_id'] = $this->to;
+                        $input['_transfer']   = 1;
 
                         $job->update($input);
 

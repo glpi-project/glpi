@@ -217,7 +217,7 @@ class UnsignedKeysCommand extends AbstractCommand implements ConfigurationComman
 
                 try {
                     $this->getDb()->doQuery($query);
-                } catch (QueryException $e) {
+                } catch (QueryException) {
                     $message = sprintf(
                         __('Migration of column "%s.%s" failed with message "(%s) %s".'),
                         $table_name,

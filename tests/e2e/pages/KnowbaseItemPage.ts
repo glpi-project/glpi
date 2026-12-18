@@ -31,6 +31,7 @@
  */
 
 import { expect, Locator, Page } from "@playwright/test";
+import type { Editor } from "@tiptap/core";
 import path from 'path';
 import { GlpiPage } from "./GlpiPage";
 import { TipTapEditorHelper } from "../utils/TipTapEditorHelper";
@@ -38,6 +39,8 @@ import { SlashMenuHelper } from "../utils/SlashMenuHelper";
 import { BubbleMenuHelper } from "../utils/BubbleMenuHelper";
 import { TableEditorHelper } from "../utils/TableEditorHelper";
 import { ReadModeCommentBubbleHelper } from "../utils/ReadModeCommentBubbleHelper";
+
+const PENDING_ANCHOR_QUOTE_TEST_ID = 'pending-anchor-quote';
 
 export class KnowbaseItemPage extends GlpiPage
 {
@@ -48,11 +51,43 @@ export class KnowbaseItemPage extends GlpiPage
     private _readModeCommentBubbleHelper: ReadModeCommentBubbleHelper | null = null;
 
     public readonly aside_resizer: Locator;
+    public readonly side_panel: Locator;
+    public readonly side_panel_close_button: Locator;
+    public readonly add_comment_button: Locator;
+    public readonly article: Locator;
+    public readonly diagrams: Locator;
+    public readonly diagram_tab: Locator;
+    public readonly diagram_source_tab: Locator;
+    public readonly diagram_panel: Locator;
+    public readonly diagram_source_panel: Locator;
+    public readonly notices: Locator;
+    public readonly info_notice: Locator;
+    public readonly info_notice_paragraphs: Locator;
+    public readonly info_notice_code: Locator;
+    public readonly info_notice_diagram: Locator;
+    public readonly info_notice_diagram_tab: Locator;
+    public readonly info_notice_diagram_source_tab: Locator;
 
     public constructor(page: Page)
     {
         super(page);
         this.aside_resizer = this.aside.getByRole('separator', { name: 'Resize articles list' });
+        this.side_panel = page.getByTestId('side-panel');
+        this.side_panel_close_button = this.side_panel.getByTestId('side-panel-close');
+        this.add_comment_button = this.getButton('Add comment');
+        this.article = page.getByRole('article');
+        this.diagrams = page.getByRole('figure', { name: 'Diagram' });
+        this.diagram_tab = page.getByRole('tab', { name: 'Diagram' });
+        this.diagram_source_tab = page.getByRole('tab', { name: 'Source' });
+        this.diagram_panel = page.getByRole('tabpanel', { name: 'Diagram' });
+        this.diagram_source_panel = page.getByRole('tabpanel', { name: 'Source' });
+        this.notices = page.getByRole('note');
+        this.info_notice = page.getByRole('note', { name: 'Info notice' });
+        this.info_notice_paragraphs = this.info_notice.getByRole('paragraph');
+        this.info_notice_code = this.info_notice.getByRole('code');
+        this.info_notice_diagram = this.info_notice.getByRole('figure', { name: 'Diagram' });
+        this.info_notice_diagram_tab = this.info_notice.getByRole('tab', { name: 'Diagram' });
+        this.info_notice_diagram_source_tab = this.info_notice.getByRole('tab', { name: 'Source' });
     }
 
     public get editor(): TipTapEditorHelper
@@ -440,6 +475,18 @@ export class KnowbaseItemPage extends GlpiPage
         await this.getButton('Comments').click();
     }
 
+    public async doCloseSidePanel(): Promise<void>
+    {
+        await this.side_panel_close_button.click();
+        await expect(this.side_panel).toBeHidden();
+    }
+
+    public async doAddComment(content: string): Promise<void>
+    {
+        await this.getNewCommentTextarea().fill(content);
+        await this.add_comment_button.click();
+    }
+
     /**
      * Wait for ArticleController's init, including highlight marks (same
      * `pe-none` readiness signal as doToggleChildEntities/waitForAsideReady).
@@ -509,21 +556,109 @@ export class KnowbaseItemPage extends GlpiPage
     public async selectTextInReadMode(text: string): Promise<void>
     {
         await this.waitForArticleReady();
-        await this.selectTextIn('[data-glpi-kb-content]', text, true);
+        await this.selectTextIn('[data-glpi-kb-content]', text);
     }
 
     /**
-     * Select `text` inside the editor so the next keystroke replaces exactly that
-     * run. Lets a test edit within a comment's quoted passage the way a user does,
-     * instead of replacing the whole document through setContent().
+     * Select `text` in TipTap's document so the next keystroke can use the selection
+     * immediately, even if the editor redraws its comment highlights.
      */
     public async selectTextInEditMode(text: string): Promise<void>
     {
-        // eslint-disable-next-line playwright/no-raw-locators -- ProseMirror's own root, as TipTapEditorHelper uses
-        const editor = this.page.locator('.ProseMirror[contenteditable="true"]');
-        await editor.waitFor();
-        await editor.focus();
-        await this.selectTextIn('.ProseMirror[contenteditable="true"]', text, false);
+        const editor = this.editor.getEditor();
+        await expect(editor).toHaveAttribute('contenteditable', 'true');
+
+        await editor.evaluate((element, needle) => {
+            const tiptap = (element as HTMLElement & { editor: Editor }).editor;
+            let from: number | undefined;
+            tiptap.state.doc.descendants((node, pos) => {
+                if (from !== undefined) {
+                    return false;
+                }
+                const index = node.text?.indexOf(needle) ?? -1;
+                if (index >= 0) {
+                    from = pos + index;
+                }
+                return true;
+            });
+            if (from === undefined) {
+                throw new Error(`Could not find "${needle}" in the editor`);
+            }
+
+            tiptap.view.focus();
+            tiptap.commands.setTextSelection({ from, to: from + needle.length });
+        }, text);
+    }
+
+    public async doShowDiagram(): Promise<void>
+    {
+        await this.diagram_tab.click();
+    }
+
+    public async doShowDiagramSource(): Promise<void>
+    {
+        await this.diagram_source_tab.click();
+    }
+
+    /**
+     * Show the diagram source and wait for the caret, which the editor moves
+     * into it on the next frame only.
+     */
+    public async doPlaceCaretInDiagramSource(): Promise<void>
+    {
+        await this.diagram_source_tab.click();
+        await expect(this.editor.getEditor()).toBeFocused();
+    }
+
+    /**
+     * Remove `text` with the keyboard, which leaves the caret in the block it was in.
+     */
+    public async doEraseTextInEditMode(text: string): Promise<void>
+    {
+        await this.doPlaceCaretInEditMode(text, 'end');
+        for (let i = 0; i < text.length; i++) {
+            await this.editor.pressKey('Backspace');
+        }
+    }
+
+    /**
+     * Put the caret at the start or the end of `text` inside the editor.
+     */
+    public async doPlaceCaretInEditMode(text: string, at: 'start' | 'end'): Promise<void>
+    {
+        await this.editor.contentContainer.getByRole('textbox').focus();
+        await this.selectTextIn('.ProseMirror[contenteditable="true"]', text, at);
+    }
+
+    /**
+     * Select from the start of `from` to the end of `to`, then copy with the keyboard.
+     * Requires the clipboard permissions on the browser context.
+     */
+    public async doCopyInReadMode(from: Locator, to: Locator): Promise<{ html: string, text: string }>
+    {
+        await this.waitForArticleReady();
+        await this.page.evaluate(() => navigator.clipboard.writeText(''));
+        const end = await to.elementHandle();
+        await from.evaluate((start, end_element) => {
+            const range = document.createRange();
+            range.setStart(start, 0);
+            range.setEnd(end_element!, end_element!.childNodes.length);
+            document.getSelection()?.removeAllRanges();
+            document.getSelection()?.addRange(range);
+        }, end);
+        await this.page.keyboard.press('ControlOrMeta+c');
+
+        return this.page.evaluate(async () => {
+            const [item] = await navigator.clipboard.read();
+            const read = async (type: string) => (item.types.includes(type) ? (await item.getType(type)).text() : '');
+            return { html: await read('text/html'), text: await read('text/plain') };
+        });
+    }
+
+    public async doPasteInEditMode(): Promise<void>
+    {
+        await this.editor.getEditor().focus();
+        await this.page.keyboard.press('ControlOrMeta+v');
     }
 
     /**
@@ -532,10 +667,10 @@ export class KnowbaseItemPage extends GlpiPage
     private async selectTextIn(
         container_selector: string,
         text: string,
-        dispatch_selectionchange: boolean,
+        collapse_to: 'start' | 'end' | null = null,
     ): Promise<void>
     {
-        await this.page.evaluate(({ selector, needle, dispatch }) => {
+        await this.page.evaluate(({ selector, needle, collapse }) => {
             const container = document.querySelector(selector);
             if (!container) {
                 return;
@@ -548,20 +683,21 @@ export class KnowbaseItemPage extends GlpiPage
                     const range = document.createRange();
                     range.setStart(node, idx);
                     range.setEnd(node, idx + needle.length);
+                    if (collapse !== null) {
+                        range.collapse(collapse === 'start');
+                    }
                     const selection = window.getSelection();
                     if (!selection) {
                         return;
                     }
                     selection.removeAllRanges();
                     selection.addRange(range);
-                    if (dispatch) {
-                        document.dispatchEvent(new Event('selectionchange'));
-                    }
+                    document.dispatchEvent(new Event('selectionchange'));
                     return;
                 }
                 node = walker.nextNode();
             }
-        }, { selector: container_selector, needle: text, dispatch: dispatch_selectionchange });
+        }, { selector: container_selector, needle: text, collapse: collapse_to });
     }
 
     /**
@@ -631,7 +767,21 @@ export class KnowbaseItemPage extends GlpiPage
 
     public getPendingAnchorQuote(): Locator
     {
-        return this.page.getByTestId('pending-anchor-quote').filter({ visible: true });
+        return this.page.getByTestId(PENDING_ANCHOR_QUOTE_TEST_ID).filter({ visible: true });
+    }
+
+    public async getPendingAnchorQuoteWhenPanelLoads(): Promise<string | null>
+    {
+        return this.page.evaluate((testId) => new Promise<string | null>((resolve) => {
+            document.addEventListener('glpi:kb:panel-loaded', (event) => {
+                const panel = event.target as HTMLElement;
+                // Read after the load listeners run, while the panel can still be opening.
+                queueMicrotask(() => {
+                    const quote = panel.querySelector(`[data-testid="${testId}"]`);
+                    resolve(quote?.textContent ?? null);
+                });
+            }, { once: true });
+        }), PENDING_ANCHOR_QUOTE_TEST_ID);
     }
 
     /**

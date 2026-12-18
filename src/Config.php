@@ -459,12 +459,19 @@ class Config extends CommonDBTM
             if ($has_oauth_settings_changed) {
                 // clean credentials, they will have to be replaced by new ones
                 $input['smtp_oauth_refresh_token'] = '';
-                $input['smtp_username']            = '';
+                if (!array_key_exists('smtp_username', $input)) {
+                    // SMTP login will be retrieved from the new token, unless explicitly defined
+                    $input['smtp_username'] = '';
+                }
             }
+
+            // an empty SMTP login has to be retrieved from a new token
+            $is_smtp_username_empty = array_key_exists('smtp_username', $input) && (string) $input['smtp_username'] === '';
 
             // remember whether the SMTP Oauth flow has to be triggered
             $_SESSION['redirect_to_smtp_oauth'] = (bool) ($input['_force_redirect_to_smtp_oauth'] ?? false) === true
                 || $has_oauth_settings_changed
+                || $is_smtp_username_empty
                 || (string) $CFG_GLPI['smtp_oauth_refresh_token'] === '';
 
             // ensure value is not saved in DB
@@ -789,11 +796,11 @@ class Config extends CommonDBTM
         $opcache_version = $opcache_enabled ? phpversion($opcache_ext) : '';
 
         $cache_manager = new CacheManager();
-        $user_cache_ext = strtolower(get_class($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_CORE)));
+        $user_cache_ext = strtolower($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_CORE)::class);
         $user_cache_ext = preg_replace('/^.*\\\([a-z]+?)(?:adapter)?$/', '$1', $user_cache_ext);
         $user_cache_version = phpversion($user_cache_ext);
 
-        $trans_cache_adapter = strtolower(get_class($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_TRANSLATIONS)));
+        $trans_cache_adapter = strtolower($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_TRANSLATIONS)::class);
         $trans_cache_adapter = preg_replace('/^.*\\\([a-z]+?)(?:adapter)?$/', '$1', $trans_cache_adapter);
 
         TemplateRenderer::getInstance()->display('pages/setup/general/performance.html.twig', [
@@ -1031,7 +1038,7 @@ class Config extends CommonDBTM
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
     {
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case Preference::class:
                 return self::createTabEntry(text: __('Personalization'), icon: 'ti ti-adjustments');
 

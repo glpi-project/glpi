@@ -130,7 +130,7 @@ class DropdownFormController extends AbstractController
 
                 Event::log(
                     $input["id"],
-                    \get_class($dropdown),
+                    $dropdown::class,
                     4,
                     "setup",
                     //TRANS: %s is the user login
@@ -147,7 +147,7 @@ class DropdownFormController extends AbstractController
 
             Event::log(
                 $input["id"],
-                \get_class($dropdown),
+                $dropdown::class,
                 4,
                 "setup",
                 //TRANS: %s is the user login
@@ -163,7 +163,7 @@ class DropdownFormController extends AbstractController
 
             Event::log(
                 $input["id"],
-                \get_class($dropdown),
+                $dropdown::class,
                 4,
                 "setup",
                 //TRANS: %s is the user login

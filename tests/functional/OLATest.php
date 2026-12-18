@@ -863,14 +863,11 @@ class OLATest extends DbTestCase
             '_olas_id' => [$ola_tto->getID()],
         ]);
 
-        ['user' => $other_user] = $this->createAssignableUserInGroup();
-
         $ola_data = $ticket->getOlasData()[0];
         assert(null === $ola_data['end_time'], 'End time should not be set when OLA is assigned to ticket.');
-        \Session::checkCentralAccess(); // ensure user can update ticket
 
-        // --- act - login as other user, wait 10 minutes, assign ticket to a user in dedicated group
-        $this->login($other_user->fields['name']);
+        // --- act - wait 10 minutes, assign ticket to a user in dedicated group
+        \assert(\Session::getLoginUserID() !== $user_in_ola_group->getID(), 'Must be logged as another user');
         $this->setCurrentTime('2025-06-10 09:10:00');
         $ticket = $this->updateItem(Ticket::class, $ticket->getID(), ['_users_id_assign' => $user_in_ola_group->getID()]);
         assert($ticket->isUser(CommonITILActor::ASSIGN, $user_in_ola_group->getID()), 'Ticket should be assigned to a user of ola dedicated group.');
@@ -910,7 +907,7 @@ class OLATest extends DbTestCase
         $ticket = $this->createTicket(['_la_update' => true, '_olas_id' => [$ola_tto->getID()]]);
 
         $group = getItemByTypeName(Group::class, '_test_group_2');
-        $user = $this->createItem(User::class, ['name' => $this->getUniqueString() ]);
+        $user = $this->createItem(User::class, ['name' => $this->getUniqueString(), '_profiles_id' => \getItemByTypeName(\Profile::class, 'Technician', true)]);
         $user_group = new Group_User();
         $user_group->add(['users_id' => $user->getID(), 'groups_id' => $group->getID()]);
         assert($group->fields['is_assign'] == 1, 'Group should be assignable to tickets.');
@@ -934,7 +931,7 @@ class OLATest extends DbTestCase
         // create ticket with OLA TTO not completed
         $this->login();
         $group_desk = $this->createItem(Group::class, ['name' => 'G_desk', 'is_assign' => 1]);
-        $group_n1 = $this->createItem(Group::class, ['name' => 'N1', 'is_assign' => 1]);
+        $group_n1 = $this->createItem(Group::class, ['name' => 'N1', 'is_assign' => 1, 'entities_id' => \getItemByTypeName(\Entity::class, '_test_root_entity', true)]);
         $ola_tto_n1 = $this->createOLA(ola_type: SLM::TTO, group: $group_n1)['ola'];
 
         // Ticket assigned to group_desk and ola
@@ -952,6 +949,7 @@ class OLATest extends DbTestCase
                 '_groups_id_assign' => $group_n1->getID(),
             ]
         );
+        assert(true === $ticket->isGroup(CommonITILActor::ASSIGN, $group_n1->getID()), 'Group N1 should be assigned to ticket');
         // check OLA TTO is added to ticket
         $fetched_ola_data = $ticket->getOlasTTOData()[0] ?? throw new \Exception('OLA TTO should be added to ticket');
         assert($fetched_ola_data['olas_id'] === $ola_tto_n1->getID(), 'OLA TTO should be added to ticket');
@@ -1348,7 +1346,7 @@ class OLATest extends DbTestCase
         // create ticket with OLA TTR not completed
         $this->login();
         $g_desk = $this->createItem(Group::class, ['name' => 'G_desk', 'is_assign' => 1]);
-        $g_n1 = $this->createItem(Group::class, ['name' => 'N1', 'is_assign' => 1]);
+        $g_n1 = $this->createItem(Group::class, ['name' => 'N1', 'is_assign' => 1, 'entities_id' => \getItemByTypeName(\Entity::class, '_test_root_entity', true)]);
         $ola_ttr_n1 = $this->createOLA(ola_type: SLM::TTR, group: $g_n1)['ola'];
 
         // Ticket assigned to group g_desk
@@ -2290,6 +2288,8 @@ class OLATest extends DbTestCase
      */
     private function createAssignableUserInGroup(): array
     {
+        $tech_profile_id = \getItemByTypeName(\Profile::class, 'Technician', true);
+
         $group = $this->createItem(Group::class, [
             'name' => 'Ola_group', 'is_assign' => 1,
             'entities_id' => $this->getTestRootEntity(true),
@@ -2301,17 +2301,14 @@ class OLATest extends DbTestCase
             User::class,
             [
                 'name' => $new_user_name,
-                'entities_id' => $this->getTestRootEntity(true)]
+                '_profiles_id' => $tech_profile_id,
+            ]
         );
         $user_group = new Group_User();
         $user_group->add(['users_id' => $user->getID(), 'groups_id' => $group->getID()]);
         assert(Group_User::isUserInGroup($user->getID(), $group->getID()), 'User should be in the group of the OLA.');
 
-        $pu = new \Profile_User();
-        $profile_user_ids = $pu->find(['users_id' => $user->getID()]);
-        $profile_user_id = array_pop($profile_user_ids)['id'] ?? throw new \Exception('Profile_User not found');
-        // assign user to profile Technician, to allow ticket update
-        assert(true === $pu->update(['id' => $profile_user_id, 'profiles_id' => getItemByTypeName(\Profile::class, 'Technician', true)]));
+        assert(\Profile_User::getUserProfiles($user->getID()) === [$tech_profile_id => $tech_profile_id], 'User should have the Technician profile.');
 
         return ['user' => $user, 'group' => $group];
     }
