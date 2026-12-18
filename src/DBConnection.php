@@ -36,7 +36,6 @@
 use Doctrine\DBAL\Connection;
 use Glpi\DBAL\Result;
 use Safe\Exceptions\FilesystemException;
-use SensitiveParameter;
 
 use function Safe\file_get_contents;
 use function Safe\preg_match;

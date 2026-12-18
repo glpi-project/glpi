@@ -83,7 +83,7 @@ It is distributed under the GNU GENERAL PUBLIC LICENSE Version 3 - please consul
     - gd (pictures handling)
     - intl (internationalization)
     - mbstring (multibyte chars support and charset conversion)
-    - mysqli (communication with database server)
+    - pdo_mysql (communication with database server)
     - openssl (email sending using SSL/TLS, encrypted communication with inventory agents and OAuth 2.0 authentication)
     - zlib (handling of compressed communication with inventory agents, installation of gzip packages from marketplace, PDF generation)
 * Suggested PHP extensions

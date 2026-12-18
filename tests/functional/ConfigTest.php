@@ -186,7 +186,7 @@ class ConfigTest extends DbTestCase
         $expected = [
             'error'     => 0,
             'good'      => [
-                'mysqli' => 'mysqli extension is installed',
+                'json' => 'json extension is installed',
             ],
             'missing'   => [],
             'may'       => [],
@@ -194,9 +194,9 @@ class ConfigTest extends DbTestCase
 
         //check extension from class name
         $list = [
-            'mysqli' => [
+            'json' => [
                 'required'  => true,
-                'class'     => 'mysqli',
+                'class'     => 'JsonException',
             ],
         ];
         $report = Config::checkExtensions($list);
@@ -204,9 +204,9 @@ class ConfigTest extends DbTestCase
 
         //check extension from method name
         $list = [
-            'mysqli' => [
+            'json' => [
                 'required'  => true,
-                'function'  => 'mysqli_commit',
+                'function'  => 'json_encode',
             ],
         ];
         $report = Config::checkExtensions($list);
@@ -214,7 +214,7 @@ class ConfigTest extends DbTestCase
 
         //check extension from its name
         $list = [
-            'mysqli' => [
+            'json' => [
                 'required'  => true,
             ],
         ];
@@ -229,7 +229,7 @@ class ConfigTest extends DbTestCase
         $expected = [
             'error'     => 2,
             'good'      => [
-                'mysqli' => 'mysqli extension is installed',
+                'json' => 'json extension is installed',
             ],
             'missing'   => [
                 'notantext' => 'notantext extension is missing',
@@ -245,7 +245,7 @@ class ConfigTest extends DbTestCase
         $expected = [
             'error'     => 1,
             'good'      => [
-                'mysqli' => 'mysqli extension is installed',
+                'json' => 'json extension is installed',
             ],
             'missing'   => [],
             'may'       => [

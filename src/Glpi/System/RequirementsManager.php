@@ -93,7 +93,7 @@ class RequirementsManager
 
         // Mandatory PHP extensions that are NOT enabled per default
         $requirements[] = new Extension(
-            'mysqli',
+            'pdo_mysql',
             false,
             __('Required for database access.')
         );

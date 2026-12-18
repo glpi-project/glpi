@@ -37,9 +37,7 @@ namespace Glpi\DBAL\Doctrine;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
-use Glpi\DBAL\Doctrine\Driver\NativeMysqliDriver;
 use Glpi\DBAL\Doctrine\Middleware\SessionInitializationMiddleware;
-use mysqli;
 use SensitiveParameter;
 
 /**
@@ -82,16 +80,8 @@ final class ConnectionFactory
     public static function createDisconnected(): Connection
     {
         return DriverManager::getConnection([
-            'driver'        => 'mysqli',
+            'driver'        => 'pdo_mysql',
             'serverVersion' => self::DISCONNECTED_SERVER_VERSION,
         ]);
-    }
-
-    /**
-     * Create a connection that uses an already established `mysqli` connection.
-     */
-    public static function createFromNativeConnection(mysqli $native_connection): Connection
-    {
-        return new Connection([], new NativeMysqliDriver($native_connection));
     }
 }
