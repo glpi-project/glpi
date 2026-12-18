@@ -2203,7 +2203,7 @@ HTML;
      **/
     public function canUpdateItem(): bool
     {
-        return Session::haveRight(static::$rightname, UPDATE);
+        return Session::haveRight(static::$rightname, UPDATE) && $this->canViewParentItem();
     }
 
 
@@ -2213,7 +2213,7 @@ HTML;
      **/
     public function canPurgeItem(): bool
     {
-        return Session::haveRight(static::$rightname, PURGE);
+        return Session::haveRight(static::$rightname, PURGE) && $this->canViewParentItem();
     }
 
 
@@ -2223,7 +2223,27 @@ HTML;
      **/
     public function canCreateItem(): bool
     {
-        return Session::haveRight(static::$rightname, CREATE);
+        return Session::haveRight(static::$rightname, CREATE) && $this->canViewParentItem();
+    }
+
+    /**
+     * Check that the parent item is visible by the current user (entity included).
+     * The `infocom` right is enough to write financial information,
+     * the UPDATE right on the parent item is not required.
+     */
+    private function canViewParentItem(): bool
+    {
+        try {
+            return $this->canConnexityItem(
+                'canViewItem',
+                'canView',
+                self::HAVE_VIEW_RIGHT_ON_ITEM,
+                static::$itemtype,
+                static::$items_id
+            );
+        } catch (CommonDBConnexityItemNotFound $e) {
+            return !static::$mustBeAttached;
+        }
     }
 
     /**
