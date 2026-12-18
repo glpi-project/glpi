@@ -435,6 +435,9 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         if (!isset($input['url']) || !isset($input['type'])) {
             return false;
         }
+        if (array_key_exists('itemtype', $input) && !self::canViewSearchedItemtype($input['itemtype'])) {
+            return false;
+        }
 
         $input = $this->prepareSearchUrlForDB($input);
         return $input;
@@ -445,10 +448,27 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         if (isset($input['is_private']) && (int) $input['is_private'] === 0 && !Session::haveRight(self::$rightname, UPDATE)) {
             return false;
         }
+        if (array_key_exists('itemtype', $input) && !self::canViewSearchedItemtype($input['itemtype'])) {
+            return false;
+        }
         if (isset($input['url']) && $input['type']) {
             $input = $this->prepareSearchUrlForDB($input);
         }
         return $input;
+    }
+
+    /**
+     * Check that the current session can view the itemtype targeted by a saved search.
+     *
+     * @param mixed $itemtype
+     *
+     * @return bool
+     */
+    private static function canViewSearchedItemtype(mixed $itemtype): bool
+    {
+        return is_string($itemtype)
+            && is_a($itemtype, CommonGLPI::class, true)
+            && $itemtype::canView();
     }
 
     public function pre_updateInDB()
@@ -1140,6 +1160,15 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
     public function execute($force = false)
     {
         global $CFG_GLPI;
+
+        // Do not run (nor count) a search on an itemtype the current session cannot view.
+        // Unknown classes are left to the "broken saved search" error below.
+        // The system cron context has no profile (e.g. `AllAssets::canView()` needs the central interface),
+        // and only uses the search to compute its execution time.
+        $itemtype = $this->getField('itemtype');
+        if (!Session::isCron() && class_exists($itemtype) && !self::canViewSearchedItemtype($itemtype)) {
+            return null;
+        }
 
         if (
             ($force === true)
