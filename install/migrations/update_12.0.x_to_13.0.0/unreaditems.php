@@ -72,3 +72,5 @@ $migration->addCrontask(
         'logs_lifetime' => 30,
     ]
 );
+
+$migration->addConfig(['glpi_13_unread_items_migration' => 0]);
