@@ -79,6 +79,23 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         return ['tools', self::class];
     }
 
+    public function can($ID, int $right, ?array &$input = null): bool
+    {
+        if (parent::can($ID, $right, $input)) {
+            return true;
+        }
+
+        // Check access to own private searches, whatever the `bookmark_public` right.
+        $loaded = static::isNewID($ID) || (!$this->isNewItem() && $this->fields['id'] == $ID);
+        $users_id = Session::getLoginUserID();
+
+        return in_array($right, [READ, UPDATE, DELETE, PURGE, CREATE], true)
+            && $loaded
+            && (bool) ($this->fields['is_private'] ?? false)
+            && $users_id !== false
+            && (int) ($this->fields['users_id'] ?? 0) === (int) $users_id;
+    }
+
     public function canUpdateItem(): bool
     {
         return Session::haveRight(self::$rightname, UPDATE)
