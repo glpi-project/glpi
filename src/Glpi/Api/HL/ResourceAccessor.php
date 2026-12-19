@@ -942,7 +942,7 @@ final class ResourceAccessor
                 if (!FileManager::isDocumentUploadAllowed($document_file->getClientMediaType(), pathinfo($document_file->getClientFilename(), PATHINFO_EXTENSION))) {
                     throw new FileUploadException('file', 'File upload failed: Document could not be created', UPLOAD_ERR_CANT_WRITE);
                 }
-                $document = FileManager::uploadAsDocument($document_file, max(0, $parent->getEntityID()), $parent->isRecursive(), $rollback_journal);
+                $document = FileManager::uploadAsDocument($document_file, max(0, $parent->getEntityID()), $parent->isRecursive(), $rollback_journal, $item::class);
                 if (is_int($document)) {
                     throw new FileUploadException('file', 'File upload failed with error code ' . $document, $document);
                 }
