@@ -919,7 +919,7 @@ final class ResourceAccessor
         $item = self::getItemFromSchema($schema);
         // A Document_Item created from an uploaded file has no document yet. The upload is handled before the item is added
         // and the full permission check is done once the document exists.
-        $document_file = $item instanceof Document_Item && empty($input['documents_id'])
+        $document_file = $item instanceof Document_Item && empty($input['documents_id']) && !empty($schema['properties']['file'])
             ? (Router::getInstance()->getFinalRequest()?->getUploadedFiles()['file'][0] ?? null)
             : null;
         $uploads_document = $document_file !== null;
