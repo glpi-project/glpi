@@ -34,6 +34,7 @@
 
 namespace Glpi\Api\HL\FileUpload;
 
+use CommonDBTM;
 use Document;
 use DocumentType;
 use DOMDocument;
@@ -176,9 +177,10 @@ final class FileManager
      * @param int $entities_id The ID of the entity to associate with the Document
      * @param bool $recursive Whether to apply the entity association recursively to child entities
      * @param RollbackJournal $rollback_journal
+     * @param class-string<CommonDBTM>|null $itemtype The itemtype the document is being created from, if applicable. It could be used to change the Document fields like category.
      * @return Document|int The created Document or an upload error status
      */
-    public static function uploadAsDocument(HashedUploadedFile $uploaded_file, int $entities_id, bool $recursive, array &$rollback_journal): Document|int
+    public static function uploadAsDocument(HashedUploadedFile $uploaded_file, int $entities_id, bool $recursive, array &$rollback_journal, ?string $itemtype = null): Document|int
     {
         $result = self::uploadFile($uploaded_file, $rollback_journal);
         if (is_int($result)) {
@@ -189,6 +191,9 @@ final class FileManager
         $input['filepath'] = $result['filepath'];
         $input['entities_id'] = $entities_id;
         $input['is_recursive'] = $recursive ? 1 : 0;
+        if ($itemtype !== null) {
+            $input['itemtype'] = $itemtype;
+        }
         $document = new Document();
         $documents_id = $document->add($input);
         if ($documents_id === false) {
