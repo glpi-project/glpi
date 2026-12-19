@@ -563,20 +563,8 @@ final class AssetController extends AbstractController
                 'is_deleted' => ['type' => Doc\Schema::TYPE_BOOLEAN],
                 'location' => self::getDropdownTypeSchema(class: Location::class, full_schema: 'Location'),
                 'datacenter' => self::getDropdownTypeSchema(class: Datacenter::class, full_schema: 'DataCenter'),
-                'rows' => [
-                    'x-field' => 'vis_rows',
-                    'type' => Doc\Schema::TYPE_INTEGER,
-                    'format' => Doc\Schema::FORMAT_INTEGER_INT32,
-                    'minimum' => 1,
-                    'maximum' => 100,
-                ],
-                'cols' => [
-                    'x-field' => 'vis_cols',
-                    'type' => Doc\Schema::TYPE_INTEGER,
-                    'format' => Doc\Schema::FORMAT_INTEGER_INT32,
-                    'minimum' => 1,
-                    'maximum' => 100,
-                ],
+                'rows' => ['x-field' => 'vis_rows', 'type' => Doc\Schema::TYPE_INTEGER],
+                'cols' => ['x-field' => 'vis_cols', 'type' => Doc\Schema::TYPE_INTEGER],
                 'date_creation' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_DATE_TIME],
                 'date_mod' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_DATE_TIME],
                 'cell_width' => [

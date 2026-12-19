@@ -5792,12 +5792,16 @@
                 "cell_width": {
                     "type": "integer",
                     "format": "int32",
-                    "default": 40
+                    "default": 40,
+                    "minimum": 10,
+                    "maximum": 200
                 },
                 "cell_height": {
                     "type": "integer",
                     "format": "int32",
-                    "default": 40
+                    "default": 40,
+                    "minimum": 10,
+                    "maximum": 200
                 },
                 "blueprint_upload": {
                     "type": "string",
