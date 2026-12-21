@@ -280,7 +280,7 @@ TWIG;
      *
      * @return array<string, true>
      */
-    private function getSelectableDevicesKeys(): array
+    public function getSelectableDevicesKeys(): array
     {
         $users_id = Session::getLoginUserID();
         if (!is_numeric($users_id)) {

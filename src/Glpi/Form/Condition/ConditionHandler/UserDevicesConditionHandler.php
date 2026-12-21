@@ -37,6 +37,7 @@ namespace Glpi\Form\Condition\ConditionHandler;
 use CommonDBTM;
 use Glpi\Form\Condition\ConditionData;
 use Glpi\Form\Condition\ValueOperator;
+use Glpi\Form\QuestionType\QuestionTypeUserDevice;
 use Override;
 
 use function Safe\preg_match;
@@ -87,11 +88,32 @@ final class UserDevicesConditionHandler implements ConditionHandlerInterface
         ValueOperator $operator,
         mixed $b,
     ): bool {
+        // Only the devices offered by the question dropdown can be selected.
+        $a = $this->filterSelectableDevices($a);
+
         if ($this->is_multiple_devices) {
             return $this->applyMultipleDevicesValueOperator($a, $operator, $b);
         } else {
             return $this->applySingleDeviceValueOperator($a, $operator, $b);
         }
+    }
+
+    private function filterSelectableDevices(mixed $devices): mixed
+    {
+        if (is_string($devices) && $devices !== '') {
+            $selectable_devices = (new QuestionTypeUserDevice())->getSelectableDevicesKeys();
+            return isset($selectable_devices[$devices]) ? $devices : '';
+        }
+
+        if (is_array($devices) && $devices !== []) {
+            $selectable_devices = (new QuestionTypeUserDevice())->getSelectableDevicesKeys();
+            return array_values(array_filter(
+                $devices,
+                fn($device) => is_string($device) && isset($selectable_devices[$device])
+            ));
+        }
+
+        return $devices;
     }
 
     private function applyMultipleDevicesValueOperator(

@@ -40,9 +40,18 @@ use Glpi\Form\QuestionType\QuestionTypeUserDevice;
 use Glpi\Form\QuestionType\QuestionTypeUserDevicesConfig;
 use Glpi\Tests\AbstractConditionHandlerTest;
 use Override;
+use Phone;
+use Printer;
 
 final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
 {
+    #[Override]
+    public function setUp(): void
+    {
+        parent::setUp();
+        $this->assignTestDevicesToTestUser();
+    }
+
     public static function getConditionHandler(): array
     {
         return [
@@ -58,12 +67,55 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
         $single_config = new QuestionTypeUserDevicesConfig(false);
         $multiple_config = new QuestionTypeUserDevicesConfig(true);
 
+        // Devices assigned to the test user, see `assignTestDevicesToTestUser()`
+        $computer_1 = 'Computer_' . getItemByTypeName(Computer::class, '_test_pc01', true);
+        $computer_2 = 'Computer_' . getItemByTypeName(Computer::class, '_test_pc02', true);
+        $printer_1 = 'Printer_' . getItemByTypeName(Printer::class, '_test_printer_ent0', true);
+        $printer_2 = 'Printer_' . getItemByTypeName(Printer::class, '_test_printer_all', true);
+        $phone = 'Phone_' . getItemByTypeName(Phone::class, '_test_phone_1', true);
+
+        // Device of another user, that cannot be selected by the test user
+        $other_user_computer = 'Computer_' . getItemByTypeName(Computer::class, '_test_pc03', true);
+
+        yield "IS_ITEMTYPE check - device of another user for $type" => [
+            'question_type'       => $type,
+            'condition_operator'  => ValueOperator::IS_ITEMTYPE,
+            'condition_value'     => Computer::class,
+            'submitted_answer'    => $other_user_computer,
+            'expected_result'     => false,
+            'question_extra_data' => $single_config,
+        ];
+        yield "IS_NOT_ITEMTYPE check - device of another user for $type" => [
+            'question_type'       => $type,
+            'condition_operator'  => ValueOperator::IS_NOT_ITEMTYPE,
+            'condition_value'     => Computer::class,
+            'submitted_answer'    => $other_user_computer,
+            'expected_result'     => true,
+            'question_extra_data' => $single_config,
+        ];
+        yield "AT_LEAST_ONE_ITEM_OF_ITEMTYPE check - device of another user for $type" => [
+            'question_type'       => $type,
+            'condition_operator'  => ValueOperator::AT_LEAST_ONE_ITEM_OF_ITEMTYPE,
+            'condition_value'     => [Computer::class],
+            'submitted_answer'    => [$other_user_computer, $printer_1],
+            'expected_result'     => false,
+            'question_extra_data' => $multiple_config,
+        ];
+        yield "ALL_ITEMS_OF_ITEMTYPE check - device of another user for $type" => [
+            'question_type'       => $type,
+            'condition_operator'  => ValueOperator::ALL_ITEMS_OF_ITEMTYPE,
+            'condition_value'     => [Computer::class],
+            'submitted_answer'    => [$other_user_computer],
+            'expected_result'     => false,
+            'question_extra_data' => $multiple_config,
+        ];
+
         // Test user device answers with the IS_ITEMTYPE operator (Computer)
         yield "IS_ITEMTYPE check - case 1 for $type (Computer)" => [
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::IS_ITEMTYPE,
             'condition_value'     => Computer::class,
-            'submitted_answer'    => "Computer_42",
+            'submitted_answer'    => $computer_1,
             'expected_result'     => true,
             'question_extra_data' => $single_config,
         ];
@@ -71,7 +123,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::IS_ITEMTYPE,
             'condition_value'     => Computer::class,
-            'submitted_answer'    => "Printer_42",
+            'submitted_answer'    => $printer_1,
             'expected_result'     => false,
             'question_extra_data' => $single_config,
         ];
@@ -79,7 +131,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::IS_ITEMTYPE,
             'condition_value'     => Computer::class,
-            'submitted_answer'    => "Phone_42",
+            'submitted_answer'    => $phone,
             'expected_result'     => false,
             'question_extra_data' => $single_config,
         ];
@@ -89,7 +141,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::IS_NOT_ITEMTYPE,
             'condition_value'     => Computer::class,
-            'submitted_answer'    => "Computer_42",
+            'submitted_answer'    => $computer_1,
             'expected_result'     => false,
             'question_extra_data' => $single_config,
         ];
@@ -97,7 +149,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::IS_NOT_ITEMTYPE,
             'condition_value'     => Computer::class,
-            'submitted_answer'    => "Printer_42",
+            'submitted_answer'    => $printer_1,
             'expected_result'     => true,
             'question_extra_data' => $single_config,
         ];
@@ -105,7 +157,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::IS_NOT_ITEMTYPE,
             'condition_value'     => Computer::class,
-            'submitted_answer'    => "Phone_42",
+            'submitted_answer'    => $phone,
             'expected_result'     => true,
             'question_extra_data' => $single_config,
         ];
@@ -149,7 +201,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::AT_LEAST_ONE_ITEM_OF_ITEMTYPE,
             'condition_value'     => [Computer::class],
-            'submitted_answer'    => ["Computer_42", "Printer_23"],
+            'submitted_answer'    => [$computer_1, $printer_2],
             'expected_result'     => true,
             'question_extra_data' => $multiple_config,
         ];
@@ -157,7 +209,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::AT_LEAST_ONE_ITEM_OF_ITEMTYPE,
             'condition_value'     => [Computer::class],
-            'submitted_answer'    => ["Printer_23", "Phone_42"],
+            'submitted_answer'    => [$printer_2, $phone],
             'expected_result'     => false,
             'question_extra_data' => $multiple_config,
         ];
@@ -165,7 +217,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::AT_LEAST_ONE_ITEM_OF_ITEMTYPE,
             'condition_value'     => [Computer::class, "Phone"],
-            'submitted_answer'    => ["Printer_23", "Phone_42"],
+            'submitted_answer'    => [$printer_2, $phone],
             'expected_result'     => true,
             'question_extra_data' => $multiple_config,
         ];
@@ -183,7 +235,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::ALL_ITEMS_OF_ITEMTYPE,
             'condition_value'     => [Computer::class],
-            'submitted_answer'    => ["Computer_42", "Computer_23"],
+            'submitted_answer'    => [$computer_1, $computer_2],
             'expected_result'     => true,
             'question_extra_data' => $multiple_config,
         ];
@@ -191,7 +243,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::ALL_ITEMS_OF_ITEMTYPE,
             'condition_value'     => [Computer::class],
-            'submitted_answer'    => ["Computer_42", "Printer_23"],
+            'submitted_answer'    => [$computer_1, $printer_2],
             'expected_result'     => false,
             'question_extra_data' => $multiple_config,
         ];
@@ -199,7 +251,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::ALL_ITEMS_OF_ITEMTYPE,
             'condition_value'     => [Computer::class, "Printer"],
-            'submitted_answer'    => ["Computer_42", "Printer_23"],
+            'submitted_answer'    => [$computer_1, $printer_2],
             'expected_result'     => true,
             'question_extra_data' => $multiple_config,
         ];
@@ -215,7 +267,7 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'question_type'       => $type,
             'condition_operator'  => ValueOperator::ALL_ITEMS_OF_ITEMTYPE,
             'condition_value'     => [Computer::class],
-            'submitted_answer'    => ["invalid_format", "Computer_42"],
+            'submitted_answer'    => ["invalid_format", $computer_1],
             'expected_result'     => true,
             'question_extra_data' => $multiple_config,
         ];

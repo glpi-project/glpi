@@ -46,7 +46,9 @@ use Glpi\Form\Condition\VisibilityStrategy;
 use Glpi\Form\Form;
 use Glpi\Form\QuestionType\QuestionTypeShortText;
 use Monitor;
+use Phone;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Printer;
 use User;
 
 abstract class AbstractConditionHandlerTest extends DbTestCase
@@ -150,6 +152,8 @@ abstract class AbstractConditionHandlerTest extends DbTestCase
         $devices = [
             Computer::class => ['_test_pc01', '_test_pc02'],
             Monitor::class  => ['_test_monitor_1'],
+            Printer::class  => ['_test_printer_all', '_test_printer_ent0'],
+            Phone::class    => ['_test_phone_1'],
         ];
         foreach ($devices as $itemtype => $names) {
             foreach ($names as $name) {
