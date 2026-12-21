@@ -3200,7 +3200,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
             }
 
             // Unknown and non-visible users get the same answer
-            if (!$user->can($user_id, READ)) {
+            if ($user_id <= 0 || !$user->can($user_id, READ)) {
                 $this->returnError("Bad request: user with id '$user_id' not found");
             }
         }
