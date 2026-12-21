@@ -239,28 +239,11 @@ class Controller extends CommonGLPI
 
         // clean dir in case of update
         $plugin_dir = GLPI_MARKETPLACE_DIR . "/{$this->plugin_key}";
-        $opcache_files = [];
-
-        // If OPCache is enabled, we must invalidate the cache for the affected plugin files before deleting them.
-        // Otherwise, a removed file may remain cached between the deletion and extraction steps,
-        // causing the application to execute an outdated version of the code.
-        if (function_exists('opcache_invalidate') && is_dir($plugin_dir)) {
-            $iterator = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($plugin_dir, \RecursiveDirectoryIterator::SKIP_DOTS)
-            );
-            foreach ($iterator as $file) {
-                if ($file->isFile() && $file->getExtension() === 'php') {
-                    $opcache_files[] = $file->getRealPath();
-                }
-            }
-        }
+        $opcache_files = self::getOpcacheFilesToInvalidate($plugin_dir);
 
         Toolbox::deleteDir($plugin_dir);
 
-        // Invalidate the cache for the affected files.
-        foreach ($opcache_files as $cached_file) {
-            opcache_invalidate($cached_file, true);
-        }
+        self::invalidateOpcacheFiles($opcache_files);
 
         $archive = new $driver($dest, $format);
         try {
@@ -648,6 +631,43 @@ class Controller extends CommonGLPI
 
 
     /**
+     * Returns the PHP files of a plugin directory that must be invalidated in OPcache once the directory is deleted.
+     * Paths must be collected before the deletion, otherwise a removed file may remain cached and an outdated
+     * version of the code may be executed.
+     *
+     * @return string[]
+     */
+    public static function getOpcacheFilesToInvalidate(string $plugin_dir): array
+    {
+        $opcache_files = [];
+
+        if (function_exists('opcache_invalidate') && is_dir($plugin_dir)) {
+            $iterator = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($plugin_dir, \RecursiveDirectoryIterator::SKIP_DOTS)
+            );
+            foreach ($iterator as $file) {
+                if ($file->isFile() && $file->getExtension() === 'php') {
+                    $opcache_files[] = $file->getRealPath();
+                }
+            }
+        }
+
+        return $opcache_files;
+    }
+
+    /**
+     * Invalidates the given files in OPcache.
+     *
+     * @param string[] $opcache_files
+     */
+    public static function invalidateOpcacheFiles(array $opcache_files): void
+    {
+        foreach ($opcache_files as $cached_file) {
+            opcache_invalidate($cached_file, true);
+        }
+    }
+
+    /**
      * Clean (remove database data) current plugin
      *
      * @return bool
@@ -664,6 +684,21 @@ class Controller extends CommonGLPI
         }
 
         return false;
+    }
+
+    /**
+     * Remove the files of the plugin and its database entry.
+     *
+     * @return bool true when the plugin has been removed
+     */
+    public function removePlugin(): bool
+    {
+        $plugin = new Plugin();
+        if (!$plugin->getFromDBbyDir($this->plugin_key)) {
+            return false;
+        }
+
+        return $plugin->remove($plugin->getID());
     }
 
     /**

@@ -58,6 +58,11 @@ if (isset($_POST['key']) && isset($_POST["action"])) {
             echo "cleaned";
         }
     }
+    if ($_POST["action"] == "remove_plugin") {
+        if ($marketplace_ctrl->removePlugin()) {
+            echo "cleaned";
+        }
+    }
     if ($_POST["action"] == "install_plugin") {
         $marketplace_ctrl->installPlugin();
     }

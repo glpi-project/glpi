@@ -14,6 +14,7 @@ The present file will list all changes made to the project; according to the
 - SLA status dropdown on tickets, assignable by SLA escalation levels.
 - Unread items of tickets, changes and problems: separator in the timeline, indicator in the lists and notification bell in the header, configurable by entity.
 - `migration:unread_plugin_to_core` command to migrate the entities settings and the unread messages of the Unread plugin.
+- Remove action deleting the files of a not installed plugin, in Setup > Plugins, Marketplace > Installed and through the `plugin:remove` console command.
 
 ### Changes
 - Mails receivers now rely on the `directorytree/imapengine` library to connect to IMAP servers.
@@ -28,6 +29,7 @@ The present file will list all changes made to the project; according to the
 
 #### Added
 - `Hooks::TIMELINE_ITEM_ACTIONS`/`timeline_item_actions` plugin hook to add actions to the entries of the timeline of a Ticket, Change or Problem, as icon buttons next to their menu or as items of this menu.
+- `Hooks::POST_PLUGIN_REMOVE`/`post_plugin_remove` plugin hook called with the plugin key when the files of another plugin are removed.
 
 #### Changes
 - `NotificationEvent::raiseEvent()` has a new optional `$notifications_id` parameter to send only one notification of the event.

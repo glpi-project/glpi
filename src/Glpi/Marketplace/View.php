@@ -832,6 +832,28 @@ JS;
             }
         }
 
+        // Displayed even when version checks or prerequisites fail, as incompatible plugins are the main use case.
+        if ($exists && $plugin_inst->canBeRemoved($plugin_key)) {
+            $buttons .= '
+                <button class="add_tooltip" data-bs-toggle="modal"
+                        data-bs-target="#removeModal' . htmlescape($plugin_key) . '"
+                        title="' . _sx('button', 'Remove') . '"
+                        aria-label="' . _sx('button', 'Remove') . '">
+                    <i class="ti ti-trash text-danger" aria-hidden="true"></i>
+                </button>
+            ';
+
+            $buttons .= TemplateRenderer::getInstance()->render('components/danger_modal.html.twig', [
+                'modal_id' => 'removeModal' . $plugin_key,
+                'confirm_btn' => '<a href="#" class="btn btn-danger w-100 modify_plugin"
+                                       data-action="remove_plugin"
+                                       data-bs-dismiss="modal">
+                                       ' . _sx('button', 'Remove') . '
+                                   </a>',
+                'content' => $plugin_inst->getRemovalConfirmationMessage($plugin_key),
+            ]);
+        }
+
         if ($buttons === '' && $is_execution_suspended) {
             // Add a tooltip to indicate why no action is available.
             return \sprintf(
