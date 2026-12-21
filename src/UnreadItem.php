@@ -797,11 +797,11 @@ class UnreadItem extends CommonDBChild
         $marked = false;
         do {
             $ids = array_map('intval', array_column(iterator_to_array($DB->request($criteria), false), 'id'));
-            // nothing marked (replica): the same ids would be read again
-            if (self::markAsRead($ids) === 0) {
+            // nothing can be marked on a replica: the same ids would be read again
+            if ($ids === [] || $DB->isReplica()) {
                 break;
             }
-            $marked = true;
+            $marked = self::markAsRead($ids) > 0 || $marked;
         } while (count($ids) === self::READ_ALL_BATCH_SIZE);
 
         return $marked;

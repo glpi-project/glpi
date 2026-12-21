@@ -44,6 +44,8 @@ use CommonITILTask;
 use CommonITILValidation;
 use Computer;
 use CronTask;
+use DB;
+use DBmysql;
 use Document;
 use Document_Item;
 use Entity;
@@ -64,6 +66,7 @@ use Problem;
 use ProblemTask;
 use Profile;
 use ProfileRight;
+use ReflectionClass;
 use ReflectionMethod;
 use Search;
 use Session;
@@ -1798,6 +1801,52 @@ class UnreadItemTest extends DbTestCase
 
         $this->login('tech', 'tech');
         $this->assertTrue(UnreadItem::markAllAsRead());
+        $this->assertSame(0, countElementsInTable(UnreadItem::getTable(), ['is_read' => 0]));
+    }
+
+    public function testMarkAllAsReadGoesOnWhenABatchIsReadMeanwhileBySomeoneElse(): void
+    {
+        global $DB;
+
+        $this->login();
+        $ticket = $this->createTicketWithActors();
+        $followup = $this->createTimelineItem(ITILFollowup::class, $ticket);
+        $this->clearAllUnreadItems();
+        for ($i = 0; $i < 1005; $i++) {
+            $this->createMessage($this->getUserId('tech'), $ticket, ITILFollowup::class, $followup->getID());
+        }
+
+        // Same connection, but the first batch is marked as read by another reader just before the update
+        $racy_db = (new ReflectionClass(new class extends DB {
+            public bool $read_meanwhile = false;
+
+            public function update($table, $params, $where, array $joins = [])
+            {
+                if (!$this->read_meanwhile && $table === UnreadItem::getTable()) {
+                    $this->read_meanwhile = true;
+                    parent::update($table, $params, $where, $joins);
+                }
+                return parent::update($table, $params, $where, $joins);
+            }
+        }))->newInstanceWithoutConstructor();
+        foreach ([DBmysql::class, DB::class] as $class) {
+            foreach ((new ReflectionClass($class))->getProperties() as $property) {
+                if (!$property->isStatic() && $property->getDeclaringClass()->getName() === $class && $property->isInitialized($DB)) {
+                    $property->setValue($racy_db, $property->getValue($DB));
+                }
+            }
+        }
+
+        $this->login('tech', 'tech');
+        $original_db = $DB;
+        $DB = $racy_db;
+        try {
+            UnreadItem::markAllAsRead();
+        } finally {
+            $DB = $original_db;
+        }
+
+        $this->assertTrue($racy_db->read_meanwhile);
         $this->assertSame(0, countElementsInTable(UnreadItem::getTable(), ['is_read' => 0]));
     }
 
