@@ -80,6 +80,21 @@ class AuthMailFormControllerTest extends DbTestCase
         $this->assertFalse($controller->test_called);
     }
 
+    public function testConnectionTestDeniedWithReadOnlyConfigRight(): void
+    {
+        $this->login('glpi', 'glpi');
+        $_SESSION['glpiactiveprofile']['config'] = READ;
+
+        $controller = $this->makeController();
+        try {
+            $controller($this->makeTestRequest());
+            $this->fail('Connection test must require the config UPDATE right.');
+        } catch (AccessDeniedHttpException) {
+            // expected
+        }
+        $this->assertFalse($controller->test_called);
+    }
+
     public function testConnectionTestAllowedWithConfigUpdateRight(): void
     {
         $this->login('glpi', 'glpi');
