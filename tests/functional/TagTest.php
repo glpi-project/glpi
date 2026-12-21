@@ -927,13 +927,17 @@ class TagTest extends DbTestCase
             'entities_id' => $this->getTestRootEntity(true),
         ]);
 
+        $root_entity_name = Dropdown::getDropdownName(Entity::getTable(), $this->getTestRootEntity(true));
+
         // A single itemtype: tags restricted to Computer plus the unrestricted tag
         $this->assertEquals(
             [
                 'tag_names'   => [
-                    $computer_tag->getID()   => $computer_tag->fields['name'],
-                    $all_assets_tag->getID() => $all_assets_tag->fields['name'],
-                    $computer_printer_tag->getID() => $computer_printer_tag->fields['name'],
+                    $root_entity_name => [
+                        $computer_tag->getID()   => $computer_tag->fields['name'],
+                        $all_assets_tag->getID() => $all_assets_tag->fields['name'],
+                        $computer_printer_tag->getID() => $computer_printer_tag->fields['name'],
+                    ],
                 ],
                 'bg_colors'   => [
                     $computer_tag->getID()   => '#222222',
@@ -953,8 +957,10 @@ class TagTest extends DbTestCase
         $this->assertEquals(
             [
                 'tag_names'   => [
-                    $all_assets_tag->getID() => $all_assets_tag->fields['name'],
-                    $computer_printer_tag->getID() => $computer_printer_tag->fields['name'],
+                    $root_entity_name => [
+                        $all_assets_tag->getID() => $all_assets_tag->fields['name'],
+                        $computer_printer_tag->getID() => $computer_printer_tag->fields['name'],
+                    ],
                 ],
                 'bg_colors'   => [
                     $all_assets_tag->getID() => '#666666',
@@ -976,6 +982,35 @@ class TagTest extends DbTestCase
                 'text_colors' => [],
             ],
             Tag::getTagsDropdownData(null)
+        );
+    }
+
+    public function testTagsDropdownIsGroupedByEntity(): void
+    {
+        $this->login();
+
+        $root_entity = $this->getTestRootEntity(true);
+        $child_entity = getItemByTypeName('Entity', '_test_child_1', true);
+
+        $child_tag = $this->createTag(['name' => 'Child entity tag', 'entities_id' => $child_entity]);
+        $root_tag_b = $this->createTag(['name' => 'Root tag B', 'entities_id' => $root_entity, 'is_recursive' => 1]);
+        $root_tag_a = $this->createTag(['name' => 'Root tag A', 'entities_id' => $root_entity, 'is_recursive' => 1]);
+
+        $computer = $this->createItem(Computer::class, ['name' => 'Computer for grouped tags', 'entities_id' => $child_entity]);
+        $tag_names = Tag::getTagsDropdownData(Computer::class, Tag::getTagsEntityID($computer))['tag_names'];
+
+        // One group per entity, ordered as the entities, then the tags ordered by name
+        $this->assertSame(
+            [
+                Dropdown::getDropdownName(Entity::getTable(), $root_entity) => [
+                    $root_tag_a->getID() => 'Root tag A',
+                    $root_tag_b->getID() => 'Root tag B',
+                ],
+                Dropdown::getDropdownName(Entity::getTable(), $child_entity) => [
+                    $child_tag->getID() => 'Child entity tag',
+                ],
+            ],
+            $tag_names
         );
     }
 

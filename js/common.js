@@ -1024,7 +1024,8 @@ var templateItilStatus = function(option) {
  * Function that renders tag select2 results.
  */
 const templateTagResult = function(option) {
-    if (option.loading || !option.element) {
+    // Entity optgroups are rendered as in the locations dropdown
+    if (option.loading || !option.element || option.children) {
         return templateResult(option);
     }
 

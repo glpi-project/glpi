@@ -548,11 +548,12 @@ class Tag extends CommonDropdown
      *                                    Use null to get no tag (e.g. for the "All assets" search).
      * @param int|null $entities_id Also restrict to the tags visible from this entity (e.g. the entity of the item to tag).
      *
-     * @return array{tag_names: array<int, string>, bg_colors: array<int, string>, text_colors: array<int, string>}
+     * @return array{tag_names: array<string, array<int, string>>, bg_colors: array<int, string>, text_colors: array<int, string>}
+     *         The tag names are grouped by entity, as in the locations dropdown.
      */
     public static function getTagsDropdownData(string|array|null $itemtype, ?int $entities_id = null): array
     {
-        $tag_names = [];
+        $tags_by_entity = [];
         $bg_colors = [];
         $text_colors = [];
 
@@ -566,10 +567,17 @@ class Tag extends CommonDropdown
         }
 
         foreach ($tags as $tag) {
-            $tag_names[$tag->getID()] = $tag->fields['name'];
+            $tags_by_entity[$tag->getEntityID()][$tag->getID()] = $tag->fields['name'];
             $bg_colors[$tag->getID()] = $tag->getBackgroundColor();
             $text_colors[$tag->getID()] = $tag->getTextColor();
         }
+
+        $tag_names = [];
+        foreach ($tags_by_entity as $tags_entities_id => $names) {
+            natcasesort($names);
+            $tag_names[Dropdown::getDropdownName(Entity::getTable(), $tags_entities_id)] = $names;
+        }
+        ksort($tag_names, SORT_NATURAL | SORT_FLAG_CASE);
 
         return ['tag_names' => $tag_names, 'bg_colors' => $bg_colors, 'text_colors' => $text_colors];
     }
