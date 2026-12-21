@@ -220,11 +220,16 @@ TWIG;
             $answer = [$answer];
         }
 
+        // Only the devices offered by the question dropdown can be selected.
+        $selectable_devices = $this->getSelectableDevicesKeys();
+
         $devices = [];
         foreach ($answer as $device) {
             $device_parts = [];
             if (
-                preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $device, $device_parts) !== 1
+                !is_string($device)
+                || !isset($selectable_devices[$device])
+                || preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $device, $device_parts) !== 1
                 || !is_a($device_parts['itemtype'], CommonDBTM::class, true)
                 || $device_parts['itemtype']::getById((int) $device_parts['id']) === false
             ) {
@@ -240,15 +245,53 @@ TWIG;
         return $devices;
     }
 
+    /**
+     * Get the keys (`<itemtype>_<id>`) of the devices offered to the current user
+     * by the question dropdown.
+     *
+     * @return array<string, true>
+     */
+    private function getSelectableDevicesKeys(): array
+    {
+        $users_id = Session::getLoginUserID();
+        if (!is_numeric($users_id)) {
+            return [];
+        }
+
+        $keys = [];
+        $grouped_devices = CommonItilObject_Item::getMyDevices((int) $users_id, Session::getActiveEntities());
+        foreach ($grouped_devices as $devices) {
+            foreach (array_keys($devices) as $key) {
+                $keys[$key] = true;
+            }
+        }
+
+        return $keys;
+    }
+
     #[Override]
     public function formatRawAnswer(mixed $answer, Question $question): string
     {
+        global $CFG_GLPI;
+
         if (is_string($answer)) {
             $answer = [$answer];
         }
 
+        // Only devices types that can be linked to an assistance object can be selected.
+        $allowed_itemtypes = array_merge($CFG_GLPI['ticket_types'], $CFG_GLPI['assignable_types']);
+
         $formatted_devices = [];
         foreach ($answer as $device) {
+            if (
+                !is_array($device)
+                || !isset($device['itemtype'], $device['items_id'])
+                || !in_array($device['itemtype'], $allowed_itemtypes, true)
+                || !is_a($device['itemtype'], CommonDBTM::class, true)
+            ) {
+                continue;
+            }
+
             $item = $device['itemtype']::getById($device['items_id']);
             if ($item !== false) {
                 $formatted_devices[] = $item->getName();
