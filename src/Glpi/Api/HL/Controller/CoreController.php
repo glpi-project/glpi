@@ -275,6 +275,16 @@ EOT,
                             'clean_certificate'   => $transfer_clean_option,
                             'lock_updated_fields' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => false],
                             'keep_location'       => $transfer_keep_option,
+                            'keep_tag'            => [
+                                'x-version-introduced' => '3.0.0',
+                                'type' => Doc\Schema::TYPE_INTEGER,
+                                'default' => 1,
+                                'enum' => [0, 1],
+                                'description' => <<<EOT
+                                    - 0: Remove the tags
+                                    - 1: Keep
+                                    EOT,
+                            ],
                         ],
                     ],
                 ],

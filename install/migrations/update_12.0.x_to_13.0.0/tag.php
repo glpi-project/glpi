@@ -53,7 +53,7 @@ if (!$DB->tableExists('glpi_tags')) {
         `date_creation` timestamp NULL DEFAULT NULL,
         `date_mod` timestamp NULL DEFAULT NULL,
         PRIMARY KEY (`id`),
-        UNIQUE KEY `name` (`name`),
+        UNIQUE KEY `unicity` (`name`, `entities_id`),
         KEY `entities_id` (`entities_id`),
         KEY `is_recursive` (`is_recursive`),
         KEY `is_active` (`is_active`),
@@ -89,3 +89,5 @@ if (!$DB->tableExists('glpi_tags_items')) {
 }
 
 $migration->addRight('tag', ALLSTANDARDRIGHT, ['dropdown' => UPDATE]);
+
+$migration->addField('glpi_transfers', 'keep_tag', 'int', ['value' => 1, 'after' => 'keep_location']);

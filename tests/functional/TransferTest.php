@@ -38,15 +38,24 @@ use Certificate;
 use Certificate_Item;
 use Computer;
 use Glpi\Tests\DbTestCase;
+use Glpi\Tests\Glpi\TagTrait;
+use Item_SoftwareLicense;
 use Item_SoftwareVersion;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Printer;
 use Software;
+use SoftwareLicense;
 use SoftwareVersion;
+use Tag;
+use Tag_Item;
 
 /* Test for inc/transfer.class.php */
 
 class TransferTest extends DbTestCase
 {
+    use TagTrait;
+
     #[AllowMockObjectsWithoutExpectations]
     public function testTransfer()
     {
@@ -744,6 +753,521 @@ class TransferTest extends DbTestCase
         //reload ticket
         $this->assertTrue($ticket->getFromDB($ticket_id));
         $this->assertEquals(0, $ticket->fields['locations_id']);
+    }
+
+    /**
+     * Get the item with the given name in the given entity.
+     *
+     * @template T of \CommonDBTM
+     * @param class-string<T> $itemtype
+     *
+     * @return T
+     */
+    private function getItemInEntity(string $itemtype, string $name, int $entities_id): \CommonDBTM
+    {
+        $item = getItemForItemtype($itemtype);
+        $this->assertInstanceOf($itemtype, $item);
+        $this->assertTrue($item->getFromDBByCrit([
+            'name'        => $name,
+            'entities_id' => $entities_id,
+        ]));
+
+        return $item;
+    }
+
+    /**
+     * Check that the item and its tag have been copied, and that the original keeps its tag.
+     */
+    private function assertTagCopied(\CommonDBTM $item, Tag $tag, int $destination_entity): void
+    {
+        $item_copy = $this->getItemInEntity($item::class, $item->fields['name'], $destination_entity);
+        $this->assertNotEquals($item->getID(), $item_copy->getID());
+        $copied_tag = $this->getItemInEntity(Tag::class, $tag->fields['name'], $destination_entity);
+
+        $this->assertSame([$copied_tag->getID()], Tag_Item::getTagIdsForItem($item_copy));
+        $this->assertSame([$tag->getID()], Tag_Item::getTagIdsForItem($item));
+    }
+
+    public function testKeepTagTransfer(): void
+    {
+        $this->login();
+
+        $source_entity = getItemByTypeName('Entity', '_test_root_entity', true);
+        $destination_entity = getItemByTypeName('Entity', '_test_child_2', true);
+
+        // Visible from the destination entity: kept as is
+        $recursive_tag = $this->createTag([
+            'name'         => 'Recursive tag to transfer',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 1,
+        ]);
+        // Not visible from the destination entity: copied
+        $root_tag = $this->createTag([
+            'name'         => 'Root tag to transfer',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+            'comment'      => 'Root tag comment',
+            'color'        => '#111111',
+            'bg_color'     => '#222222',
+            '_itemtypes'   => [Computer::class, Printer::class],
+        ]);
+        // Inactive: copied as inactive
+        $inactive_tag = $this->createTag([
+            'name'         => 'Inactive tag to transfer',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer with tags to transfer',
+            'entities_id' => $source_entity,
+        ]);
+        $other_computer = $this->createItem(Computer::class, [
+            'name'        => 'Other computer with tags to transfer',
+            'entities_id' => $source_entity,
+        ]);
+        foreach ([$recursive_tag, $root_tag, $inactive_tag] as $tag) {
+            $this->assertTrue(Tag_Item::addTag($computer, $tag->getID()));
+        }
+        $this->assertTrue(Tag_Item::addTag($other_computer, $root_tag->getID()));
+        $this->updateTag($inactive_tag, ['is_active' => 0]);
+
+        $transfer = new \Transfer();
+        $transfer->moveItems([Computer::class => [$computer->getID()]], $destination_entity, ['keep_tag' => 1]);
+
+        $copied_tag = $this->getItemInEntity(Tag::class, 'Root tag to transfer', $destination_entity);
+        $this->assertNotEquals($root_tag->getID(), $copied_tag->getID());
+        $this->assertSame(0, $copied_tag->fields['is_recursive']);
+        $this->assertSame(1, $copied_tag->fields['is_active']);
+        $this->assertSame('Root tag comment', $copied_tag->fields['comment']);
+        $this->assertSame('#111111', $copied_tag->fields['color']);
+        $this->assertSame('#222222', $copied_tag->fields['bg_color']);
+        $this->assertEqualsCanonicalizing([Computer::class, Printer::class], $copied_tag->getItemtypes(false));
+
+        $copied_inactive_tag = $this->getItemInEntity(Tag::class, 'Inactive tag to transfer', $destination_entity);
+        $this->assertSame(0, $copied_inactive_tag->fields['is_active']);
+
+        $this->assertEqualsCanonicalizing(
+            [$recursive_tag->getID(), $copied_tag->getID(), $copied_inactive_tag->getID()],
+            Tag_Item::getTagIdsForItem($computer)
+        );
+
+        // The original tags are unchanged
+        $this->assertTrue($root_tag->getFromDB($root_tag->getID()));
+        $this->assertSame($source_entity, $root_tag->fields['entities_id']);
+        $this->assertSame([$root_tag->getID()], Tag_Item::getTagIdsForItem($other_computer));
+
+        // A second transfer reuses the copied tag
+        $transfer = new \Transfer();
+        $transfer->moveItems([Computer::class => [$other_computer->getID()]], $destination_entity, ['keep_tag' => 1]);
+        $this->assertSame([$copied_tag->getID()], Tag_Item::getTagIdsForItem($other_computer));
+        $this->assertSame(1, countElementsInTable(Tag::getTable(), [
+            'name'        => 'Root tag to transfer',
+            'entities_id' => $destination_entity,
+        ]));
+    }
+
+    public function testKeepTagTransferOutsideActiveEntities(): void
+    {
+        $this->login();
+
+        $source_entity = getItemByTypeName('Entity', '_test_child_1', true);
+        $destination_entity = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $tag = $this->createTag([
+            'name'        => 'Tag to transfer outside active entities',
+            'entities_id' => $source_entity,
+        ]);
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer transferred outside active entities',
+            'entities_id' => $source_entity,
+        ]);
+        $this->assertTrue(Tag_Item::addTag($computer, $tag->getID()));
+
+        // The destination entity is not one of the active entities
+        $this->setEntity('_test_child_1', false);
+
+        $transfer = new \Transfer();
+        $transfer->moveItems([Computer::class => [$computer->getID()]], $destination_entity, ['keep_tag' => 1]);
+
+        $copied_tag = $this->getItemInEntity(Tag::class, 'Tag to transfer outside active entities', $destination_entity);
+        $this->assertSame([$copied_tag->getID()], Tag_Item::getTagIdsForItem($computer));
+    }
+
+    public function testEmptyTagTransfer(): void
+    {
+        $this->login();
+
+        $source_entity = getItemByTypeName('Entity', '_test_root_entity', true);
+        $destination_entity = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $recursive_tag = $this->createTag([
+            'name'         => 'Recursive tag to remove',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 1,
+        ]);
+        $root_tag = $this->createTag([
+            'name'         => 'Root tag to remove',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer with tags to remove',
+            'entities_id' => $source_entity,
+        ]);
+        $this->assertTrue(Tag_Item::addTag($computer, $recursive_tag->getID()));
+        $this->assertTrue(Tag_Item::addTag($computer, $root_tag->getID()));
+
+        $transfer = new \Transfer();
+        $transfer->moveItems([Computer::class => [$computer->getID()]], $destination_entity, ['keep_tag' => 0]);
+
+        $this->assertTrue($computer->getFromDB($computer->getID()));
+        $this->assertSame($destination_entity, $computer->fields['entities_id']);
+        $this->assertSame([], Tag_Item::getTagIdsForItem($computer));
+
+        // No tag has been created in the destination entity
+        $this->assertSame(0, countElementsInTable(Tag::getTable(), ['entities_id' => $destination_entity]));
+    }
+
+    public function testKeepTagTransferWithSameNameTags(): void
+    {
+        $this->login();
+
+        $source_entity = getItemByTypeName('Entity', '_test_root_entity', true);
+        $destination_entity = getItemByTypeName('Entity', '_test_child_2', true);
+
+        // Not visible from the destination entity: replaced by the tag with the same name
+        $source_tags = [];
+        foreach (['Active same name tag', 'Inactive same name tag', 'Printer same name tag'] as $name) {
+            $source_tags[] = $this->createTag([
+                'name'         => $name,
+                'entities_id'  => $source_entity,
+                'is_recursive' => 0,
+            ]);
+        }
+        $active_destination_tag = $this->createTag([
+            'name'        => 'Active same name tag',
+            'entities_id' => $destination_entity,
+        ]);
+        $inactive_destination_tag = $this->createTag([
+            'name'        => 'Inactive same name tag',
+            'entities_id' => $destination_entity,
+            'is_active'   => 0,
+        ]);
+        // Restricted to printers: not transferred
+        $printer_destination_tag = $this->createTag([
+            'name'        => 'Printer same name tag',
+            'entities_id' => $destination_entity,
+            '_itemtypes'  => [Printer::class],
+        ]);
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer with same name tags to transfer',
+            'entities_id' => $source_entity,
+        ]);
+        foreach ($source_tags as $tag) {
+            $this->assertTrue(Tag_Item::addTag($computer, $tag->getID()));
+        }
+
+        $transfer = new \Transfer();
+        $transfer->moveItems([Computer::class => [$computer->getID()]], $destination_entity, ['keep_tag' => 1]);
+
+        $this->assertEqualsCanonicalizing(
+            [$active_destination_tag->getID(), $inactive_destination_tag->getID()],
+            Tag_Item::getTagIdsForItem($computer)
+        );
+        // The destination tag itemtypes are unchanged
+        $this->assertSame([Printer::class], $printer_destination_tag->getItemtypes(false));
+    }
+
+    public function testKeepTagTransferOnCopy(): void
+    {
+        $this->login();
+
+        $source_entity = getItemByTypeName('Entity', '_test_root_entity', true);
+        $destination_entity = getItemByTypeName('Entity', '_test_child_2', true);
+
+        // Inactive and visible from the destination entity
+        $recursive_tag = $this->createTag([
+            'name'         => 'Recursive tag of a copied contract',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 1,
+        ]);
+        $root_tag = $this->createTag([
+            'name'         => 'Root tag of a copied contract',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+
+        // Also linked to a computer not transferred: copied
+        $contract = $this->createItem(\Contract::class, [
+            'name'        => 'Contract with tags to copy',
+            'entities_id' => $source_entity,
+        ]);
+        $this->assertTrue(Tag_Item::addTag($contract, $recursive_tag->getID()));
+        $this->assertTrue(Tag_Item::addTag($contract, $root_tag->getID()));
+        $this->updateTag($recursive_tag, ['is_active' => 0]);
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Transferred computer with a contract',
+            'entities_id' => $source_entity,
+        ]);
+        $other_computer = $this->createItem(Computer::class, [
+            'name'        => 'Not transferred computer with a contract',
+            'entities_id' => $source_entity,
+        ]);
+        foreach ([$computer, $other_computer] as $linked_computer) {
+            $this->createItem(\Contract_Item::class, [
+                'contracts_id' => $contract->getID(),
+                'itemtype'     => Computer::class,
+                'items_id'     => $linked_computer->getID(),
+            ]);
+        }
+
+        $transfer = new \Transfer();
+        $transfer->moveItems(
+            [Computer::class => [$computer->getID()]],
+            $destination_entity,
+            ['keep_contract' => 1, 'keep_tag' => 1]
+        );
+
+        $contract_copy = $this->getItemInEntity(\Contract::class, 'Contract with tags to copy', $destination_entity);
+        $this->assertNotEquals($contract->getID(), $contract_copy->getID());
+
+        $copied_tag = $this->getItemInEntity(Tag::class, 'Root tag of a copied contract', $destination_entity);
+
+        $this->assertEqualsCanonicalizing(
+            [$recursive_tag->getID(), $copied_tag->getID()],
+            Tag_Item::getTagIdsForItem($contract_copy)
+        );
+        // The original contract keeps its tags
+        $this->assertEqualsCanonicalizing(
+            [$recursive_tag->getID(), $root_tag->getID()],
+            Tag_Item::getTagIdsForItem($contract)
+        );
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function linkedTicketTagTransferProvider(): iterable
+    {
+        yield 'keep tags' => [1];
+        yield 'remove tags' => [0];
+    }
+
+    #[DataProvider('linkedTicketTagTransferProvider')]
+    public function testLinkedTicketTagTransfer(int $keep_tag): void
+    {
+        $this->login();
+
+        $source_entity = getItemByTypeName('Entity', '_test_root_entity', true);
+        $destination_entity = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $tag = $this->createTag([
+            'name'         => 'Tag of a linked ticket',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer with a tagged ticket',
+            'entities_id' => $source_entity,
+        ]);
+        $ticket = $this->createItem(\Ticket::class, [
+            'name'        => 'Tagged ticket linked to a transferred computer',
+            'content'     => 'content',
+            'entities_id' => $source_entity,
+        ]);
+        $this->createItem(\Item_Ticket::class, [
+            'tickets_id' => $ticket->getID(),
+            'itemtype'   => Computer::class,
+            'items_id'   => $computer->getID(),
+        ]);
+        $this->assertTrue(Tag_Item::addTag($ticket, $tag->getID()));
+
+        $transfer = new \Transfer();
+        $transfer->moveItems(
+            [Computer::class => [$computer->getID()]],
+            $destination_entity,
+            ['keep_ticket' => 2, 'keep_tag' => $keep_tag]
+        );
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertSame($destination_entity, $ticket->fields['entities_id']);
+
+        if ($keep_tag) {
+            $copied_tag = $this->getItemInEntity(Tag::class, 'Tag of a linked ticket', $destination_entity);
+            $this->assertSame([$copied_tag->getID()], Tag_Item::getTagIdsForItem($ticket));
+        } else {
+            $this->assertSame([], Tag_Item::getTagIdsForItem($ticket));
+        }
+    }
+
+    public function testTagsOfItemNotMovedAreKept(): void
+    {
+        $this->login();
+
+        $source_entity = getItemByTypeName('Entity', '_test_root_entity', true);
+        $destination_entity = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $tag = $this->createTag([
+            'name'         => 'Tag of an item not moved',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer not moved',
+            'entities_id' => $source_entity,
+        ]);
+        $this->assertTrue(Tag_Item::addTag($computer, $tag->getID()));
+
+        // As if the item update had been refused
+        foreach ([1, 0] as $keep_tag) {
+            $transfer = new \Transfer();
+            $transfer->to = $destination_entity;
+            $transfer->options = ['keep_tag' => $keep_tag];
+            (new \ReflectionMethod($transfer, 'transferTags'))->invoke($transfer, $computer, $computer->getID(), $computer->getID());
+
+            $this->assertSame([$tag->getID()], Tag_Item::getTagIdsForItem($computer));
+        }
+    }
+
+    public function testKeepTagTransferOnSoftwareCopy(): void
+    {
+        $this->login();
+
+        $source_entity = getItemByTypeName('Entity', '_test_root_entity', true);
+        $destination_entity = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $tag = $this->createTag([
+            'name'         => 'Tag of a copied software',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $software = $this->createItem(Software::class, [
+            'name'        => 'Software with a tag to copy',
+            'entities_id' => $source_entity,
+        ]);
+        $this->assertTrue(Tag_Item::addTag($software, $tag->getID()));
+        $version = $this->createItem(SoftwareVersion::class, [
+            'name'         => '1.0',
+            'softwares_id' => $software->getID(),
+            'entities_id'  => $source_entity,
+        ]);
+
+        // Also installed on a computer not transferred: copied
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Transferred computer with a software',
+            'entities_id' => $source_entity,
+        ]);
+        $other_computer = $this->createItem(Computer::class, [
+            'name'        => 'Not transferred computer with a software',
+            'entities_id' => $source_entity,
+        ]);
+        foreach ([$computer, $other_computer] as $linked_computer) {
+            $this->createItem(Item_SoftwareVersion::class, [
+                'items_id'            => $linked_computer->getID(),
+                'itemtype'            => Computer::class,
+                'softwareversions_id' => $version->getID(),
+                'entities_id'         => $source_entity,
+            ]);
+        }
+
+        $transfer = new \Transfer();
+        $transfer->moveItems(
+            [Computer::class => [$computer->getID()]],
+            $destination_entity,
+            ['keep_software' => 1, 'keep_tag' => 1]
+        );
+
+        $this->assertTagCopied($software, $tag, $destination_entity);
+    }
+
+    public function testKeepTagTransferOnLicenseCopy(): void
+    {
+        $this->login();
+
+        $source_entity = getItemByTypeName('Entity', '_test_root_entity', true);
+        $destination_entity = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $tag = $this->createTag([
+            'name'         => 'Tag of a copied license',
+            'entities_id'  => $source_entity,
+            'is_recursive' => 0,
+        ]);
+        $software = $this->createItem(Software::class, [
+            'name'        => 'Software with a license to copy',
+            'entities_id' => $source_entity,
+        ]);
+        // Used by two computers, only one is transferred: copied
+        $license = $this->createItem(SoftwareLicense::class, [
+            'name'         => 'License with a tag to copy',
+            'softwares_id' => $software->getID(),
+            'entities_id'  => $source_entity,
+            'number'       => 2,
+        ]);
+        $this->assertTrue(Tag_Item::addTag($license, $tag->getID()));
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Transferred computer with a license',
+            'entities_id' => $source_entity,
+        ]);
+        $other_computer = $this->createItem(Computer::class, [
+            'name'        => 'Not transferred computer with a license',
+            'entities_id' => $source_entity,
+        ]);
+        foreach ([$computer, $other_computer] as $linked_computer) {
+            $this->createItem(Item_SoftwareLicense::class, [
+                'items_id'            => $linked_computer->getID(),
+                'itemtype'            => Computer::class,
+                'softwarelicenses_id' => $license->getID(),
+            ]);
+        }
+
+        $transfer = new \Transfer();
+        $transfer->moveItems(
+            [Computer::class => [$computer->getID()]],
+            $destination_entity,
+            ['keep_software' => 1, 'keep_tag' => 1]
+        );
+
+        $this->assertTagCopied($license, $tag, $destination_entity);
+    }
+
+    public function testKeepTagTransferOnLinkedSupplierCopy(): void
+    {
+        $this->login();
+
+        $source_entity = getItemByTypeName('Entity', '_test_child_1', true);
+        $destination_entity = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $tag = $this->createTag([
+            'name'        => 'Tag of a copied supplier',
+            'entities_id' => $source_entity,
+        ]);
+        $supplier = $this->createItem(\Supplier::class, [
+            'name'        => 'Supplier with a tag to copy',
+            'entities_id' => $source_entity,
+        ]);
+        $this->assertTrue(Tag_Item::addTag($supplier, $tag->getID()));
+
+        $ticket = $this->createItem(\Ticket::class, [
+            'name'        => 'Ticket with a tagged supplier',
+            'content'     => 'content',
+            'entities_id' => $source_entity,
+        ]);
+        $this->createItem(\Supplier_Ticket::class, [
+            'tickets_id'   => $ticket->getID(),
+            'suppliers_id' => $supplier->getID(),
+            'type'         => \CommonITILActor::ASSIGN,
+        ]);
+
+        $transfer = new \Transfer();
+        $transfer->moveItems([\Ticket::class => [$ticket->getID()]], $destination_entity, ['keep_tag' => 1]);
+
+        $this->assertTagCopied($supplier, $tag, $destination_entity);
     }
 
     public function testTransferLinkedSuppliers()

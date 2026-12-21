@@ -32,6 +32,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\DBAL\QuerySubQuery;
+
 class Tag_Item extends CommonDBRelation
 {
     public static ?string $itemtype_1 = Tag::class;
@@ -41,6 +43,14 @@ class Tag_Item extends CommonDBRelation
     public static ?string $itemtype_2 = 'itemtype';
     public static ?string $items_id_2 = 'items_id';
     public static bool $take_entity_2 = false;
+
+    /** Set only by addTagForTransfer(). */
+    private bool $transfer_mode = false;
+
+    public static function canUpdate(): bool
+    {
+        return false;
+    }
 
     /**
      * Attach a tag to an item.
@@ -52,11 +62,27 @@ class Tag_Item extends CommonDBRelation
      */
     public static function addTag(CommonDBTM $asset, int $tag_id): bool
     {
-        if (!$asset->isTaggable() || $asset->isNewItem() || self::hasTag($asset, $tag_id)) {
-            return false;
-        }
-
         return (bool) (new self())->add([
+            'tags_id'  => $tag_id,
+            'itemtype' => $asset::class,
+            'items_id' => $asset->getID(),
+        ]);
+    }
+
+    /**
+     * Attach a tag to a transferred item.
+     *
+     * @param CommonDBTM $asset The transferred item.
+     * @param int $tag_id The ID of the tag to attach.
+     *
+     * @return bool True if the tag was successfully attached, false otherwise.
+     */
+    public static function addTagForTransfer(CommonDBTM $asset, int $tag_id): bool
+    {
+        $tag_item = new self();
+        $tag_item->transfer_mode = true;
+
+        return (bool) $tag_item->add([
             'tags_id'  => $tag_id,
             'itemtype' => $asset::class,
             'items_id' => $asset->getID(),
@@ -71,7 +97,7 @@ class Tag_Item extends CommonDBRelation
     {
         $input = parent::prepareInputForAdd($input);
 
-        if (!is_array($input) || !self::checkTagCanBeAttached($input)) {
+        if (!is_array($input) || !$this->checkTagCanBeAttached($input)) {
             return false;
         }
 
@@ -80,49 +106,37 @@ class Tag_Item extends CommonDBRelation
 
     /**
      * @param array<string, mixed> $input
-     * @return false|array<string, mixed>
+     * @return false
      */
     public function prepareInputForUpdate($input)
     {
-        $input = parent::prepareInputForUpdate($input);
-
-        if (!is_array($input) || !self::checkTagCanBeAttached(array_merge($this->fields, $input))) {
-            return false;
-        }
-
-        return $input;
+        return false;
     }
 
     /**
-     * Check that the tag can be attached to the item. The item must be taggable,
-     * the tag must allow the item's itemtype and be visible from the item's entity.
+     * Check that the tag can be attached to the item.
      *
      * @param array<string, mixed> $input
      */
-    private static function checkTagCanBeAttached(array $input): bool
+    private function checkTagCanBeAttached(array $input): bool
     {
-        $itemtype = $input['itemtype'] ?? null;
-        if (!is_string($itemtype) || !Tag_Itemtype::isTaggableItemtype($itemtype)) {
+        $item = self::getItemFromArray('itemtype', 'items_id', $input);
+        $tag_id = (int) ($input['tags_id'] ?? 0);
+        if (
+            !$item instanceof CommonDBTM
+            || !$item->isTaggable()
+            || self::hasTag($item, $tag_id)
+        ) {
             return false;
         }
 
-        $item = getItemForItemtype($itemtype);
-        if (!$item instanceof CommonDBTM || !$item->getFromDB((int) ($input['items_id'] ?? 0))) {
-            return false;
-        }
-
-        $tag = new Tag();
-        if (!$tag->getFromDB((int) ($input['tags_id'] ?? 0)) || !$tag->checkEntity(true)) {
-            return false;
-        }
-
-        // The tag must be visible from the item's entity
         $entities_id = Tag::getTagsEntityID($item);
-        if ($entities_id !== null && !$tag->isAccessibleFromEntities([$entities_id])) {
-            return false;
-        }
+        $available_tags = $this->transfer_mode && $entities_id !== null
+            // A transfer keeps inactive tags and ignores the active entities
+            ? Tag_Itemtype::getTagIdsByItemtype($item::class, $entities_id)
+            : $item->getTagsAvailable();
 
-        return in_array($itemtype, $tag->getItemtypes(), true);
+        return in_array($tag_id, $available_tags, true);
     }
 
     /**
@@ -224,7 +238,7 @@ class Tag_Item extends CommonDBRelation
      *
      * @return list<int>
      */
-    public static function getTagsForItem(CommonDBTM $item): array
+    public static function getTagIdsForItem(CommonDBTM $item): array
     {
         if (!$item->isTaggable() || $item->isNewItem()) {
             return [];
@@ -237,6 +251,59 @@ class Tag_Item extends CommonDBRelation
             ]),
             'tags_id'
         ));
+    }
+
+    /**
+     * Check whether the tag itemtypes can be restricted to the given list.
+     *
+     * @param int $tag_id The ID of the tag.
+     * @param list<class-string<CommonDBTM>> $itemtypes The allowed itemtypes.
+     *
+     * @return bool
+     */
+    public static function canRestrictTagItemtypes(int $tag_id, array $itemtypes): bool
+    {
+        return countElementsInTable(self::getTable(), [
+            'tags_id' => $tag_id,
+            'NOT'     => ['itemtype' => $itemtypes],
+        ]) === 0;
+    }
+
+    /**
+     * Check whether the tag can be moved to the given entity with the given recursion.
+     *
+     * @param int $tag_id The ID of the tag.
+     * @param int $entities_id The new entity of the tag.
+     * @param bool $is_recursive The new recursion of the tag.
+     *
+     * @return bool
+     */
+    public static function canChangeTagScope(int $tag_id, int $entities_id, bool $is_recursive): bool
+    {
+        $allowed_entities = $is_recursive
+            ? array_values(array_map('intval', getSonsOf(Entity::getTable(), $entities_id)))
+            : [$entities_id];
+
+        $outside_conditions = [];
+        foreach (self::getDistinctTypes($tag_id) as $row) {
+            $item = getItemForItemtype($row['itemtype']);
+            if (!$item instanceof CommonDBTM || !$item->isEntityAssign()) {
+                continue;
+            }
+            $outside_conditions[] = [
+                'itemtype' => $item::class,
+                'items_id' => new QuerySubQuery([
+                    'SELECT' => 'id',
+                    'FROM'   => $item::getTable(),
+                    'WHERE'  => ['NOT' => getEntitiesRestrictCriteria($item::getTable(), '', $allowed_entities)],
+                ]),
+            ];
+        }
+
+        return $outside_conditions === [] || countElementsInTable(self::getTable(), [
+            'tags_id' => $tag_id,
+            'OR'      => $outside_conditions,
+        ]) === 0;
     }
 
     /**
