@@ -34,26 +34,30 @@
 
 namespace tests\units;
 
+use CommonDBTM;
 use Computer;
+use DeviceHardDrive;
 use DeviceProcessor;
 use Entity;
-use DeviceHardDrive;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\HasDevicesCapacity;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Features\Clonable;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\DbTestCase;
-use Item_DeviceProcessor;
 use Item_DeviceHardDrive;
+use Item_DeviceProcessor;
 use Item_Devices;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Session;
 use Toolbox;
 
+use function Safe\ob_get_clean;
+use function Safe\ob_start;
+
 class Item_DevicesTest extends DbTestCase
 {
-    public function testRelatedItemHasTab()
+    public function testRelatedItemHasTab(): void
     {
         global $CFG_GLPI;
 
@@ -61,6 +65,7 @@ class Item_DevicesTest extends DbTestCase
 
         $this->login(); // tab will be available only if corresponding right is available in the current session
 
+        /** @var class-string<CommonDBTM> $itemtype */
         foreach ($CFG_GLPI['itemdevices_types'] as $itemtype) {
             $item = $this->createItem(
                 $itemtype,
@@ -72,7 +77,7 @@ class Item_DevicesTest extends DbTestCase
         }
     }
 
-    public function testRelatedItemCloneRelations()
+    public function testRelatedItemCloneRelations(): void
     {
         global $CFG_GLPI;
 
@@ -84,10 +89,16 @@ class Item_DevicesTest extends DbTestCase
             }
 
             $item = \getItemForItemtype($itemtype);
+            if (!$item instanceof CommonDBTM || !method_exists($item, 'getCloneRelations')) {
+                $this->fail("$itemtype should be clonable.");
+            }
             $this->assertContains(Item_Devices::class, $item->getCloneRelations(), $itemtype);
         }
     }
 
+    /**
+     * @return iterable<string, array{itemtype: string, expected: list<string>}>
+     */
     public static function itemAffinitiesProvider(): iterable
     {
         yield 'Computer' => [
@@ -136,8 +147,11 @@ class Item_DevicesTest extends DbTestCase
         ];
     }
 
+    /**
+     * @param list<string> $expected
+     */
     #[DataProvider('itemAffinitiesProvider')]
-    public function testGetItemAffinities(string $itemtype, array $expected)
+    public function testGetItemAffinities(string $itemtype, array $expected): void
     {
         $this->assertEqualsCanonicalizing($expected, Item_Devices::getItemAffinities($itemtype));
     }
@@ -166,7 +180,7 @@ class Item_DevicesTest extends DbTestCase
         }
     }
 
-    public function testDeviceItemsTabCounterMatchesVisibleItems()
+    public function testDeviceItemsTabCounterMatchesVisibleItems(): void
     {
         $this->login();
         $_SESSION['glpishow_count_on_tabs'] = 1;
