@@ -277,6 +277,34 @@ class GraphQLControllerTest extends HLAPITestCase
         });
     }
 
+    public function testGetTicketTeam()
+    {
+        $this->login();
+
+        $ticket = $this->createItem(\Ticket::class, [
+            'name' => __FUNCTION__,
+            'content' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItems(\Ticket_User::class, [
+            ['tickets_id' => $ticket->getID(), 'users_id' => getItemByTypeName(\User::class, 'glpi', true), 'type' => \CommonITILActor::REQUESTER],
+            ['tickets_id' => $ticket->getID(), 'users_id' => getItemByTypeName(\User::class, 'tech', true), 'type' => \CommonITILActor::ASSIGN],
+        ]);
+
+        $this->graphql->call('query { Ticket(id: ' . $ticket->getID() . ') { id name team { id name type role } } }', function ($call) {
+            $call->response
+                ->isOK()
+                ->data('Ticket', function ($tickets) {
+                    $this->assertCount(1, $tickets);
+                    $team = $tickets[0]['team'];
+                    $this->assertCount(2, $team);
+                    $members = array_map(static fn($m) => $m['role'] . ':' . $m['name'], $team);
+                    $this->assertContains('requester:glpi', $members);
+                    $this->assertContains('assigned:tech', $members);
+                });
+        });
+    }
+
     public function testGraphQLScope()
     {
         $this->login(api_options: ['scope' => 'api']);
