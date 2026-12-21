@@ -61,7 +61,12 @@ trait TimelineItemAuthor
      */
     protected function removeUntrustedAuthorFields(array $input): array
     {
-        if ($this->keep_input_author || Session::getLoginUserID() === false) {
+        if (
+            $this->keep_input_author
+            // Internal code run with right checks disabled (user purge, form destinations, ...)
+            || Session::isRightChecksDisabled()
+            || Session::getLoginUserID() === false
+        ) {
             return $input;
         }
 

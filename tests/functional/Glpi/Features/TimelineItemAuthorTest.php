@@ -42,6 +42,7 @@ use ITILFollowup;
 use ITILSolution;
 use Ticket;
 use TicketTask;
+use User;
 
 class TimelineItemAuthorTest extends DbTestCase
 {
@@ -161,5 +162,28 @@ class TimelineItemAuthorTest extends DbTestCase
         $this->assertTrue($solution->update(['id' => $solution_id, 'users_id' => $other_user_id]));
         $this->assertTrue($solution->getFromDB($solution_id));
         $this->assertSame($current_user_id, $solution->fields['users_id']);
+    }
+
+    public function testAuthorIsResetWhenUserIsPurged(): void
+    {
+        $this->login();
+
+        $user = $this->createItem(User::class, ['name' => __FUNCTION__]);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $fup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => 'test',
+            'users_id' => $user->getID(),
+        ]);
+
+        $this->assertTrue($user->delete(['id' => $user->getID()], true));
+
+        $this->assertTrue($fup->getFromDB($fup->getID()));
+        $this->assertSame(0, $fup->fields['users_id']);
     }
 }

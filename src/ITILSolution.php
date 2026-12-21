@@ -265,7 +265,7 @@ class ITILSolution extends CommonDBChild
                 return false;
             }
             $template_fields = $template->fields;
-            unset($template_fields['id']);
+            unset($template_fields['id'], $template_fields['date_creation'], $template_fields['date_mod']);
             if (isset($template_fields['content'])) {
                 $parent_item->getFromDB($input['items_id']);
                 $template_fields['content'] = $template->getRenderedContent($parent_item);

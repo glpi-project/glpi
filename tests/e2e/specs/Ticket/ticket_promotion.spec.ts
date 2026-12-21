@@ -33,10 +33,9 @@
 import { expect, test } from '../../fixtures/glpi_fixture';
 import { TicketPage } from '../../pages/TicketPage';
 import { Profiles } from '../../utils/Profiles';
-import { getWorkerEntityId } from '../../utils/WorkerEntities';
+import { getWorkerEntityId, getWorkerUserId } from '../../utils/WorkerEntities';
 
 const content = 'Ticket content';
-const requester_id = 2;
 const tech_id = 4;
 const project_task_name = 'Project Name';
 const category_name = 'CatName';
@@ -44,6 +43,8 @@ const category_name = 'CatName';
 test('promote followup and change category', async ({ page, api, profile }) => {
     await profile.set(Profiles.SuperAdmin);
     const entity_id = getWorkerEntityId();
+    // The followup author, who becomes the requester, is the user of the API session
+    const requester_id = getWorkerUserId();
 
     const ticket_id = await api.createItem('Ticket', {
         name: 'Test ticket',
@@ -54,7 +55,6 @@ test('promote followup and change category', async ({ page, api, profile }) => {
         content,
         items_id: ticket_id,
         itemtype: 'Ticket',
-        users_id: requester_id,
     });
     await api.createItem('ITILCategory', {
         name: `${category_name}-${ticket_id}`,
@@ -78,6 +78,8 @@ test('promote followup and change category', async ({ page, api, profile }) => {
 test('promote task and change category', async ({ page, api, profile }) => {
     await profile.set(Profiles.SuperAdmin);
     const entity_id = getWorkerEntityId();
+    // The task author, who becomes the requester, is the user of the API session
+    const requester_id = getWorkerUserId();
 
     const ticket_id = await api.createItem('Ticket', {
         name: 'Test ticket',
@@ -91,7 +93,6 @@ test('promote task and change category', async ({ page, api, profile }) => {
     const task_id = await api.createItem('TicketTask', {
         content,
         tickets_id: ticket_id,
-        users_id: requester_id,
         users_id_tech: tech_id,
         groups_id_tech: group_id,
     });
