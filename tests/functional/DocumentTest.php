@@ -502,6 +502,88 @@ class DocumentTest extends DbTestCase
         $this->assertSame($expected, \Document::isImage($file));
     }
 
+    public function testMenuAddLinkRequiresDocumentCreateRight(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $_SESSION['glpiactiveprofile'][\Document::$rightname] = READ | UPDATE;
+        $_SESSION['glpiactiveprofile'][\ITILFollowup::$rightname] = \ITILFollowup::ADDMY;
+
+        // --- act + assert ---
+        $this->assertArrayNotHasKey('add', \Document::getMenuContent()['links']);
+
+        $_SESSION['glpiactiveprofile'][\Document::$rightname] = READ | UPDATE | CREATE;
+        $this->assertArrayHasKey('add', \Document::getMenuContent()['links']);
+    }
+
+    public function testCanCreateStandaloneDocumentRequiresDocumentRight(): void
+    {
+        $entity_id = $this->getTestRootEntity(true);
+        $post_only_id = getItemByTypeName('User', 'post-only', true);
+
+        $this->login();
+        $closed_ticket = $this->createItem(\Ticket::class, [
+            'name'                => __FUNCTION__ . ' closed',
+            'content'             => __FUNCTION__,
+            'entities_id'         => $entity_id,
+            'status'              => \CommonITILObject::CLOSED,
+            '_users_id_requester' => $post_only_id,
+        ]);
+
+        // post-only has the followup right but no document right
+        $this->login('post-only', 'postonly');
+        $this->assertFalse((bool) \Session::haveRight('document', CREATE));
+        $this->assertTrue((bool) \Session::haveRight('followup', \ITILFollowup::ADDMY));
+
+        $ticket = $this->createItem(\Ticket::class, [
+            'name'                => __FUNCTION__,
+            'content'             => __FUNCTION__,
+            'entities_id'         => $entity_id,
+            '_users_id_requester' => $post_only_id,
+        ]);
+
+        // A document attached to nothing is refused
+        $doc = new \Document();
+        $input = ['name' => 'standalone', 'entities_id' => $entity_id];
+        $this->assertFalse($doc->can(-1, CREATE, $input));
+
+        // The legacy `tickets_id` field links the document to nothing: refused as well
+        $doc = new \Document();
+        $input = ['name' => 'standalone', 'tickets_id' => $ticket->getID(), 'entities_id' => $entity_id];
+        $this->assertFalse($doc->can(-1, CREATE, $input));
+
+        // Attaching a document to its own ticket is still allowed (ticket "Documents" tab request)
+        $doc = new \Document();
+        $input = [
+            'name'        => 'attached',
+            'itemtype'    => \Ticket::class,
+            'items_id'    => $ticket->getID(),
+            'tickets_id'  => $ticket->getID(),
+            'entities_id' => $entity_id,
+        ];
+        $this->assertTrue($doc->can(-1, CREATE, $input));
+
+        // ... but not to its own closed ticket
+        $doc = new \Document();
+        $input = [
+            'name'        => 'attached',
+            'itemtype'    => \Ticket::class,
+            'items_id'    => $closed_ticket->getID(),
+            'entities_id' => $entity_id,
+        ];
+        $this->assertFalse($doc->can(-1, CREATE, $input));
+        $doc = new \Document();
+        $input = ['name' => 'standalone', 'tickets_id' => $closed_ticket->getID(), 'entities_id' => $entity_id];
+        $this->assertFalse($doc->can(-1, CREATE, $input));
+
+        // A profile with the document right can still create a standalone document
+        $this->login('tech', 'tech');
+        $this->assertTrue((bool) \Session::haveRight('document', CREATE));
+        $doc = new \Document();
+        $input = ['name' => 'standalone', 'entities_id' => $entity_id];
+        $this->assertTrue($doc->can(-1, CREATE, $input));
+    }
+
     /**
      * Check visibility of documents files that are not attached to anything.
      */
@@ -797,6 +879,47 @@ class DocumentTest extends DbTestCase
         $this->assertTrue($basicDocument->canViewFile());
         $this->assertTrue($inlinedDocument->canViewFile());
         $this->assertFalse($unrelatedDocument->canViewFile());
+    }
+
+    public function testCannotViewFileOfAnExpiredFaqItem(): void
+    {
+        global $CFG_GLPI;
+
+        $this->login();
+        $kb_item = $this->createItem(\KnowbaseItem::class, [
+            'name'     => __FUNCTION__,
+            'answer'   => '<p>Text</p>',
+            'is_faq'   => 1,
+            'users_id' => getItemByTypeName(User::class, 'glpi', true),
+            'end_date' => date('Y-m-d H:i:s', strtotime('-1 day')),
+        ]);
+        $this->createItem(\Entity_KnowbaseItem::class, [
+            'knowbaseitems_id' => $kb_item->getID(),
+            'entities_id'      => 0,
+            'is_recursive'     => 1,
+        ]);
+        $document = $this->createItem(\Document::class, [
+            'name'     => __FUNCTION__,
+            'filename' => 'doc.xls',
+        ], ['filename']);
+        $this->createItem(\Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'items_id'     => $kb_item->getID(),
+            'itemtype'     => \KnowbaseItem::class,
+        ]);
+
+        $this->login('post-only', 'postonly');
+        $this->assertFalse($document->canViewFile());
+
+        $this->logOut();
+        $CFG_GLPI['use_public_faq'] = 1;
+        $this->assertFalse($document->canViewFile());
+
+        // Back in the publication window, the file is readable again.
+        $this->login();
+        $this->updateItem(\KnowbaseItem::class, $kb_item->getID(), ['end_date' => null]);
+        $this->logOut();
+        $this->assertTrue($document->canViewFile());
     }
 
     /**
@@ -1937,8 +2060,9 @@ class DocumentTest extends DbTestCase
             [EntityFieldStrategy::FORM_FILLER, '_test_root_entity', 'Root entity'],
             [EntityFieldStrategy::FROM_FORM, '_test_child_1', '_test_child_1'],
             [EntityFieldStrategy::SPECIFIC_VALUE, '_test_child_2', '_test_child_2'],
-            [EntityFieldStrategy::SPECIFIC_ANSWER, '_test_child_2', '_test_child_2'],
-            [EntityFieldStrategy::LAST_VALID_ANSWER, '_test_child_2', '_test_child_2'],
+            // Anonymous users have no access to any entity: their entity answer is ignored
+            [EntityFieldStrategy::SPECIFIC_ANSWER, '_test_child_2', 'Root entity'],
+            [EntityFieldStrategy::LAST_VALID_ANSWER, '_test_child_2', 'Root entity'],
             [EntityFieldStrategy::REQUESTER_ENTITY, '_test_child_3', '_test_child_3'],
         ];
 
@@ -2013,7 +2137,8 @@ class DocumentTest extends DbTestCase
         if ($anonymous) {
             $this->logOut();
         } else {
-            $this->assertTrue(\Session::changeActiveEntities($root_entities_id, false));
+            // Recursive, so the answered child entity is accessible to the form filler
+            $this->assertTrue(\Session::changeActiveEntities($root_entities_id, true));
         }
 
         // Copy the test file

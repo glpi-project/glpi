@@ -1649,7 +1649,8 @@ abstract class NotificationTargetCommonITILObject extends NotificationTarget
                 $tmp["##$objettype.log.date##"]    = Html::convDateTime($log['date_mod']);
                 $tmp["##$objettype.log.user##"]    = $log['user_name'];
                 $tmp["##$objettype.log.field##"]   = $log['field'];
-                $tmp["##$objettype.log.content##"] = $log['change'];
+                // `change` is HTML, wrap it so that it is not detected as plain text
+                $tmp["##$objettype.log.content##"] = '<span>' . $log['change'] . '</span>';
                 $data['log'][]                    = $tmp;
             }
 

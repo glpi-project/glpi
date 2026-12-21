@@ -41,6 +41,7 @@ use DateTime;
 use DBmysql;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Exception\ForgetPasswordException;
+use Glpi\Exception\TooManyResultsException;
 use Glpi\Tests\DbTestCase;
 use Group;
 use Group_User;
@@ -760,6 +761,8 @@ class UserTest extends DbTestCase
     {
         global $DB;
 
+        $this->expectOutputString(str_repeat('An error occurred during password update' . PHP_EOL, 10));
+
         $target_user = \getItemByTypeName(User::class, 'glpi');
         $token = \bin2hex(\random_bytes(16));
         $this->assertTrue(
@@ -881,6 +884,85 @@ class UserTest extends DbTestCase
         $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT;
         $output = $target_user->prepareInputForUpdate(['id' => $target_user->getID(), 'authtype' => \Auth::EXTERNAL]);
         $this->assertArrayNotHasKey('authtype', $output);
+    }
+
+    public function testUpdateOwnMfaEnforcement(): void
+    {
+        $user = \getItemByTypeName(User::class, 'post-only');
+
+        $this->login('post-only', 'postonly');
+
+        $this->assertFalse($user->update(['id' => $user->getID(), '2fa_unenforced' => 1]));
+        $this->hasSessionMessages(ERROR, ['You are not allowed to update the following fields: 2fa_unenforced']);
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertSame(0, $user->fields['2fa_unenforced']);
+
+        // Unchanged values are ignored and do not prevent the update of other fields
+        $this->assertTrue($user->update([
+            'id'             => $user->getID(),
+            '2fa_unenforced' => 0,
+            'realname'       => 'Self-Service',
+        ]));
+        $this->assertSame('Self-Service', $user->fields['realname']);
+
+        // A user allowed to manage users authentication can still update it on their own account
+        $admin = \getItemByTypeName(User::class, 'glpi');
+        $this->login();
+        $this->assertTrue($admin->update(['id' => $admin->getID(), '2fa_unenforced' => 1]));
+        $this->assertSame(1, $admin->fields['2fa_unenforced']);
+
+        // Updates resulting from an authentication process (e.g. LDAP synchronisation at login) are not filtered,
+        // even if a session of the same user is still open
+        $this->login('post-only', 'postonly');
+        $user->willProcessRuleRight();
+        $this->assertTrue($user->update(['id' => $user->getID(), '2fa_unenforced' => 1]));
+        $this->assertSame(1, $user->fields['2fa_unenforced']);
+    }
+
+    public function testUpdateWithAuthorizationRulesInput(): void
+    {
+        global $DB;
+
+        $group = $this->createItem(Group::class, ['name' => __FUNCTION__, 'entities_id' => 0, 'is_recursive' => 1]);
+        $user = \getItemByTypeName(User::class, 'post-only');
+
+        // Make the user a directory user, so the `_groups` input would reach the directory groups synchronisation
+        $ldap = $this->createItem(AuthLDAP::class, [
+            'name'        => __FUNCTION__,
+            'is_active'   => 1,
+            'basedn'      => 'ou=people,dc=example,dc=org',
+            'login_field' => 'uid',
+        ]);
+        $this->login('post-only', 'postonly');
+
+        $this->assertTrue($DB->update(
+            User::getTable(),
+            ['authtype' => \Auth::LDAP, 'auths_id' => $ldap->getID()],
+            ['id' => $user->getID()]
+        ));
+        $this->assertTrue($user->getFromDB($user->getID()));
+
+        // Groups that authorization rules or directory would assign must not be accepted from a user input
+        // (`_blank_picture` only prevents an attempt to fetch the picture from the directory)
+        $this->assertTrue($user->update([
+            'id'             => $user->getID(),
+            '_ldap_rules'    => ['groups_id' => [$group->getID()]],
+            '_groups'        => [$group->getID()],
+            'groups_id'      => $group->getID(),
+            '_blank_picture' => 1,
+        ]));
+        $this->assertFalse(Group_User::isUserInGroup($user->getID(), $group->getID()));
+        $this->assertSame(0, $user->fields['groups_id']);
+
+        // Groups resulting from the authorization rules processing are still applied
+        $this->logout();
+        $user->willProcessRuleRight();
+        $this->assertTrue($user->update([
+            'id'             => $user->getID(),
+            '_ldap_rules'    => ['groups_id' => [$group->getID()]],
+            '_blank_picture' => 1,
+        ]));
+        $this->assertTrue(Group_User::isUserInGroup($user->getID(), $group->getID()));
     }
 
     public function testPrepareInputForUpdateAuthLinkFields(): void
@@ -2344,6 +2426,65 @@ class UserTest extends DbTestCase
         $this->assertEmpty($retrievedUser->fields['user_dn']);
     }
 
+    public static function getFromDBbyDnWithDuplicateDnProvider(): iterable
+    {
+        yield 'getFromDBbyDn' => ['with_auth' => false];
+        yield 'getFromDBbyDnAndAuth' => ['with_auth' => true];
+    }
+
+    #[DataProvider('getFromDBbyDnWithDuplicateDnProvider')]
+    public function testGetFromDBbyDnWithDuplicateDn(bool $with_auth): void
+    {
+        global $DB;
+
+        $dn = 'cn=' . __FUNCTION__ . ',dc=glpi-project,dc=org';
+        $auths_id = $this->createItem(AuthLDAP::class, ['name' => __FUNCTION__])->getID();
+
+        // Two accounts sharing the same DN, e.g. a user renamed in the directory
+        $old_user = $this->createItem(User::class, ['name' => __FUNCTION__ . '_old']);
+        $new_user = $this->createItem(User::class, ['name' => __FUNCTION__ . '_new']);
+        $DB->update(
+            User::getTable(),
+            [
+                'authtype'     => \Auth::LDAP,
+                'auths_id'     => $auths_id,
+                'user_dn'      => $dn,
+                'user_dn_hash' => md5($dn),
+            ],
+            ['id' => [$old_user->getID(), $new_user->getID()]]
+        );
+
+        $find = static function (User $user) use ($with_auth, $dn, $auths_id): bool {
+            return $with_auth ? $user->getFromDBbyDnAndAuth($dn, $auths_id) : $user->getFromDBbyDn($dn);
+        };
+
+        // The inactive account is ignored
+        $DB->update(User::getTable(), ['is_active' => 0], ['id' => $old_user->getID()]);
+        $user = new User();
+        $this->assertTrue($find($user));
+        $this->assertSame($new_user->getID(), $user->getID());
+
+        // The account in the trash is ignored
+        $DB->update(User::getTable(), ['is_active' => 1, 'is_deleted' => 1], ['id' => $old_user->getID()]);
+        $user = new User();
+        $this->assertTrue($find($user));
+        $this->assertSame($new_user->getID(), $user->getID());
+
+        // Several active accounts: no account is identified, so that the login cannot create another one
+        $DB->update(User::getTable(), ['is_deleted' => 0], ['id' => $old_user->getID()]);
+        $exception = null;
+        try {
+            $find(new User());
+        } catch (TooManyResultsException $exception) {
+        }
+        $this->assertInstanceOf(TooManyResultsException::class, $exception);
+
+        // No active account: same, inactive accounts must not lead to a new one
+        $DB->update(User::getTable(), ['is_active' => 0], ['id' => [$old_user->getID(), $new_user->getID()]]);
+        $this->expectException(TooManyResultsException::class);
+        $find(new User());
+    }
+
     public static function toggleSavedSearchPinProvider(): iterable
     {
         foreach (['', '[]', '{}'] as $initial_db_value) {
@@ -2567,6 +2708,154 @@ class UserTest extends DbTestCase
         $this->assertNotContains($profiles_id, Profile_User::getUserProfiles($user->getID()));
     }
 
+    /**
+     * Create a user member of a new group, and an authorization rule matching this group.
+     *
+     * @param array<string, mixed> $user_input   Additional input of the created user
+     * @param array<string, mixed> $rule_actions Rule actions, as `field => value`
+     */
+    private function createUserMatchingRightRule(string $name, array $user_input, array $rule_actions): User
+    {
+        $root_entity_id = $this->getTestRootEntity(true);
+
+        $group = $this->createItem(Group::class, [
+            'name'        => $name,
+            'entities_id' => $root_entity_id,
+        ]);
+        $user = $this->createItem(User::class, ['name' => $name] + $user_input);
+        $this->createItem(Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $user->getID(),
+        ]);
+
+        $rule = $this->createItem(\RuleRight::class, [
+            'name'        => $name,
+            'entities_id' => $root_entity_id,
+            'match'       => 'AND',
+            'sub_type'    => \RuleRight::class,
+            'is_active'   => 1,
+        ]);
+        $this->createItem(\RuleCriteria::class, [
+            'rules_id'  => $rule->getID(),
+            'criteria'  => '_groups_id',
+            'condition' => \Rule::PATTERN_IS,
+            'pattern'   => $group->getID(),
+        ]);
+        foreach ($rule_actions as $field => $value) {
+            $this->createItem(\RuleAction::class, [
+                'rules_id'    => $rule->getID(),
+                'action_type' => 'assign',
+                'field'       => $field,
+                'value'       => $value,
+            ]);
+        }
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+
+        return $user;
+    }
+
+    public function testReapplyRightRulesSetsDefaultProfileAndEntity()
+    {
+        $this->login();
+        $root_entity_id  = $this->getTestRootEntity(true);
+        $child_entity_id = getItemByTypeName(\Entity::class, '_test_child_1', true);
+        $profile         = $this->createItem(\Profile::class, ['name' => __FUNCTION__]);
+
+        // Rule that assigns the profile on the child entity, and uses them as default profile and entity
+        $user = $this->createUserMatchingRightRule(
+            __FUNCTION__,
+            ['entities_id' => $root_entity_id],
+            [
+                'profiles_id'          => $profile->getID(),
+                'entities_id'          => $child_entity_id,
+                '_profiles_id_default' => $profile->getID(),
+                '_entities_id_default' => $child_entity_id,
+            ]
+        );
+        $this->assertNotEquals($profile->getID(), $user->fields['profiles_id']);
+        $this->assertNotEquals($child_entity_id, $user->fields['entities_id']);
+
+        $this->assertTrue($user->reapplyRightRules());
+
+        $this->assertContains($profile->getID(), Profile_User::getUserProfiles($user->getID()));
+
+        // Default profile and entity set by the rule must be persisted
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertEquals($profile->getID(), $user->fields['profiles_id']);
+        $this->assertEquals($child_entity_id, $user->fields['entities_id']);
+
+        // Nothing left to change: reapplying the rules again is still a success
+        $this->assertTrue($user->reapplyRightRules());
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertEquals($profile->getID(), $user->fields['profiles_id']);
+        $this->assertEquals($child_entity_id, $user->fields['entities_id']);
+    }
+
+    public function testReapplyRightRulesSetsRootEntityAsDefaultEntityOfFullStructureUser()
+    {
+        $this->login();
+        $profile = $this->createItem(\Profile::class, ['name' => __FUNCTION__]);
+
+        // Rule that assigns the profile on the root entity, and uses it as default entity
+        $user = $this->createUserMatchingRightRule(
+            __FUNCTION__,
+            [],
+            [
+                'profiles_id'          => $profile->getID(),
+                'entities_id'          => 0,
+                'is_recursive'         => 1,
+                '_entities_id_default' => 0,
+            ]
+        );
+
+        // "Full structure" default entity is stored as NULL
+        $this->updateItem(User::class, $user->getID(), ['entities_id' => -1], ['entities_id']);
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertNull($user->fields['entities_id']);
+
+        $this->assertTrue($user->reapplyRightRules());
+
+        // NULL and 0 must not be considered as equal: the root entity must be persisted as default entity
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertSame(0, $user->fields['entities_id']);
+    }
+
+    public function testReapplyRightRulesReportsRejectedUpdate()
+    {
+        $this->login();
+        $root_entity_id = $this->getTestRootEntity(true);
+        $profile        = $this->createItem(\Profile::class, ['name' => __FUNCTION__]);
+
+        // Rule that sets a default profile and disables the user
+        $user = $this->createUserMatchingRightRule(
+            __FUNCTION__,
+            [
+                'is_active' => 1,
+                // Target user has more rights than the acting user
+                '_profiles_id' => getItemByTypeName(\Profile::class, 'Super-Admin', true),
+                '_entities_id' => $root_entity_id,
+                '_is_recursive' => 1,
+            ],
+            [
+                'profiles_id'          => $profile->getID(),
+                'entities_id'          => $root_entity_id,
+                '_profiles_id_default' => $profile->getID(),
+                'is_active'            => 0,
+            ]
+        );
+        $profiles_id = $user->fields['profiles_id'];
+
+        // `is_active` is protected, the acting user is not allowed to change it: the whole update is rejected
+        $this->login('tech', 'tech');
+        $this->assertFalse($user->reapplyRightRules());
+        $this->hasSessionMessages(ERROR, ['You are not allowed to update the following fields: is_active']);
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertEquals(1, $user->fields['is_active']);
+        $this->assertEquals($profiles_id, $user->fields['profiles_id']);
+    }
+
     public static function getFriendlyNameFieldsProvider()
     {
         return [
@@ -2766,6 +3055,44 @@ class UserTest extends DbTestCase
             $can_toggle_debug_mode,
             $_SESSION['glpi_use_mode'] === \Session::DEBUG_MODE
         );
+    }
+
+    public static function ssoEmailsProvider(): iterable
+    {
+        yield 'first email contains count' => [
+            ['accounting@example.com'],
+            ['accounting@example.com'],
+        ];
+
+        yield 'later email contains count and is duplicated' => [
+            ['alice@example.com', 'accounting@example.com', 'accounting@example.com'],
+            ['alice@example.com', 'accounting@example.com'],
+        ];
+    }
+
+    #[DataProvider('ssoEmailsProvider')]
+    public function testGetFromSSOPreservesEmailAddresses(array $emails, array $expected_emails): void
+    {
+        global $CFG_GLPI;
+
+        $this->login();
+        $user = $this->createItem(User::class, [
+            'name'     => $this->getUniqueString(),
+            'authtype' => \Auth::EXTERNAL,
+        ]);
+
+        foreach ($emails as $index => $email) {
+            $slot = $index + 1;
+            $server_key = "HTTP_SSO_TEST_EMAIL{$slot}";
+            $CFG_GLPI["email{$slot}_ssofield"] = $server_key;
+            $_SERVER[$server_key] = $email;
+        }
+
+        $sso_user = new User();
+        $sso_user->fields['name'] = $user->fields['name'];
+
+        $this->assertTrue($sso_user->getFromSSO());
+        $this->assertEqualsCanonicalizing($expected_emails, $sso_user->fields['_emails']);
     }
 
     // Test rule rights apply when user logs in from SSO
@@ -3263,6 +3590,85 @@ class UserTest extends DbTestCase
         $this->assertStringNotContainsString('HiddenUserRealname', $output);
     }
 
+    public function testShowItemsForUserWithoutAuthorization(): void
+    {
+        $this->login();
+
+        $user = $this->createItem(User::class, [
+            'name'      => $this->getUniqueString(),
+            'is_active' => 0,
+        ]);
+        $this->assertTrue((new Profile_User())->deleteByCriteria(['users_id' => $user->getID()], true));
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertSame([], Profile_User::getUserEntities($user->getID()));
+
+        $child1_entity_id = getItemByTypeName('Entity', '_test_child_1', true);
+        $child2_entity_id = getItemByTypeName('Entity', '_test_child_2', true);
+        foreach ([$child1_entity_id => 'Computer in child 1', $child2_entity_id => 'Computer in child 2'] as $entity_id => $name) {
+            $this->createItem(Computer::class, [
+                'name'          => $name,
+                'entities_id'   => $entity_id,
+                'users_id'      => $user->getID(),
+                'users_id_tech' => $user->getID(),
+            ]);
+        }
+        $this->createItem(Computer::class, [
+            'name'         => 'Recursive computer in parent entity',
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 1,
+            'users_id'     => $user->getID(),
+        ]);
+
+        $render = function (bool $tech, array $get = []) use ($user): string {
+            $_GET = $get;
+            ob_start();
+            $user->showItems($tech);
+            $output = ob_get_clean();
+            $_GET = [];
+            return $output;
+        };
+
+        // Items assigned to the user are displayed, as in the search engine, whatever the user authorizations
+        foreach ([false, true] as $tech) {
+            $output = $render($tech);
+            $this->assertStringContainsString('Computer in child 1', $output);
+            $this->assertStringContainsString('Computer in child 2', $output);
+        }
+
+        // Entity filter lists the entities of the found items and is applied
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$child1_entity_id]]]);
+        $this->assertStringContainsString('Computer in child 1', $output);
+        $this->assertStringNotContainsString('Computer in child 2', $output);
+        $this->assertStringContainsString('_test_child_2', $output);
+
+        // Selected entity remains in the filter choices when other filters exclude its items
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$child1_entity_id], 'name' => 'Computer in child 2']]);
+        $this->assertStringNotContainsString('Computer in child 1', $output);
+        $this->assertStringNotContainsString('Computer in child 2</a>', $output);
+        $this->assertStringContainsString('_test_child_1', $output);
+
+        // Items are restricted to the entities of the viewer
+        $this->setEntity('_test_child_1', false);
+        foreach ([false, true] as $tech) {
+            $output = $render($tech);
+            $this->assertStringContainsString('Computer in child 1', $output);
+            $this->assertStringNotContainsString('Computer in child 2', $output);
+            $this->assertStringNotContainsString('_test_child_2', $output);
+        }
+
+        // Entity filter on an entity the viewer cannot access is ignored
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$child2_entity_id]]]);
+        $this->assertStringContainsString('Computer in child 1', $output);
+        $this->assertStringNotContainsString('Computer in child 2', $output);
+
+        // Recursive item of a parent entity is visible, and its entity can be used as filter
+        $output = $render(false);
+        $this->assertStringContainsString('Recursive computer in parent entity', $output);
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$this->getTestRootEntity(true)]]]);
+        $this->assertStringContainsString('Recursive computer in parent entity', $output);
+        $this->assertStringNotContainsString('Computer in child 1', $output);
+    }
+
     public static function canUpdateOwnPasswordProvider(): iterable
     {
         yield 'Administrator can\'t update his own password without filling the current password' => [
@@ -3362,6 +3768,53 @@ class UserTest extends DbTestCase
         $this->assertEquals($expected, $password_match);
         if ($expected_session_message !== null) {
             $this->hasSessionMessageThatContains($expected_session_message, ERROR);
+        }
+    }
+
+    public function testDefaultProfileHavingMoreRightsIsNotGrantedOnCreation(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $super_admin_id = getItemByTypeName(\Profile::class, 'Super-Admin', true);
+        $this->updateItem(\Profile::class, $super_admin_id, ['is_default' => 1]);
+        $this->restrictActiveProfileRights(['profile' => READ | UPDATE, 'user' => READ | CREATE]);
+        assert(!\Profile::currentUserHaveMoreRightThan([$super_admin_id]), 'The delegated profile manager must have fewer rights than the Super-Admin default profile.');
+
+        // --- act ---
+        $user = $this->createItem(User::class, ['name' => __FUNCTION__]);
+
+        // --- assert ---
+        $this->hasSessionMessages(WARNING, ['The default profile has more rights than yours, it has not been assigned.']);
+        $this->assertSame(0, countElementsInTable(Profile_User::getTable(), ['users_id' => $user->getID(), 'profiles_id' => $super_admin_id]));
+    }
+
+    public function testDefaultProfileHavingLessRightsIsGrantedOnCreation(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $self_service_id = getItemByTypeName(\Profile::class, 'Self-Service', true);
+        $this->updateItem(\Profile::class, $self_service_id, ['is_default' => 1]);
+        $this->restrictActiveProfileRights(['profile' => READ | UPDATE, 'user' => READ | CREATE]);
+        assert(\Profile::currentUserHaveMoreRightThan([$self_service_id]), 'The delegated profile manager must have more rights than the Self-Service default profile.');
+
+        // --- act ---
+        $user = $this->createItem(User::class, ['name' => __FUNCTION__]);
+
+        // --- assert ---
+        // Exactly one authorization (Profile_User row) links the new user to Self-Service: the default-profile fallback still grants a profile with fewer rights than the creator's.
+        $this->assertSame(1, countElementsInTable(Profile_User::getTable(), ['users_id' => $user->getID(), 'profiles_id' => $self_service_id]));
+    }
+
+    /**
+     * Turn the active profile into a delegated profile manager: only the given rights, nothing else (no `config`).
+     * No `profile` CREATE should be given: its holders are considered above all profiles.
+     *
+     * @param array<string, int> $rights
+     */
+    private function restrictActiveProfileRights(array $rights): void
+    {
+        foreach (array_keys(\ProfileRight::getAllPossibleRights()) as $name) {
+            $_SESSION['glpiactiveprofile'][$name] = $rights[$name] ?? 0;
         }
     }
 }

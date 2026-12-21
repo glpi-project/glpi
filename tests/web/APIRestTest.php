@@ -38,6 +38,7 @@ use APIClient;
 use Auth;
 use Computer;
 use Config;
+use Document;
 use Glpi\Api\API;
 use Glpi\Api\APIRest;
 use Glpi\Form\Form;
@@ -2215,6 +2216,92 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('session_token', $data);
     }
 
+    public function testInitSessionCredentialsFailIf2FALoginRefused()
+    {
+        Config::setConfigurationValues(
+            'core',
+            [
+                'enable_api_login_credentials' => true,
+                '2fa_enforced' => true,
+                'refuse_password_login_for_2fa_users' => true,
+            ]
+        );
+
+        try {
+            $this->query(
+                'initSession',
+                ['query' => ['login' => TU_USER, 'password' => TU_PASS]],
+                401,
+                'ERROR_GLPI_LOGIN'
+            );
+        } finally {
+            Config::setConfigurationValues(
+                'core',
+                [
+                    'enable_api_login_credentials' => false,
+                    '2fa_enforced' => false,
+                    'refuse_password_login_for_2fa_users' => true,
+                ]
+            );
+        }
+    }
+
+    public function testInitSessionCredentialsSuccessIf2FALoginNotRefused()
+    {
+        Config::setConfigurationValues(
+            'core',
+            [
+                'enable_api_login_credentials' => true,
+                '2fa_enforced' => true,
+                'refuse_password_login_for_2fa_users' => false,
+            ]
+        );
+
+        try {
+            $data = $this->query(
+                'initSession',
+                ['query' => ['login' => TU_USER, 'password' => TU_PASS]],
+                200,
+            );
+
+            $this->assertIsArray($data);
+            $this->assertArrayHasKey('session_token', $data);
+        } finally {
+            Config::setConfigurationValues(
+                'core',
+                [
+                    'enable_api_login_credentials' => false,
+                    '2fa_enforced' => false,
+                    'refuse_password_login_for_2fa_users' => true,
+                ]
+            );
+        }
+    }
+
+    public function testFrontDocumentWithApiSessionToken()
+    {
+        $filename = bin2hex(random_bytes(32)) . '.txt';
+        $document = new Document();
+        $input = [
+            'name'      => __FUNCTION__,
+            '_filename' => [$filename],
+            'users_id'  => \getItemByTypeName(User::class, TU_USER, true),
+        ];
+        copy(FIXTURE_DIR . '/uploads/foo.txt', GLPI_TMP_DIR . '/' . $filename);
+        $this->assertGreaterThan(0, $document->add($input));
+
+        $response = $this->http_client->request(
+            'GET',
+            trim(GLPI_URI, '/') . '/front/document.send.php?docid=' . $document->getID(),
+            [
+                'headers' => [
+                    'Session-Token' => $this->session_token,
+                ],
+            ]
+        );
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertEquals(\file_get_contents(FIXTURE_DIR . '/uploads/foo.txt'), $response->getBody()->__toString());
+    }
 
     public function testBadEndpoint()
     {
@@ -2326,7 +2413,7 @@ class APIRestTest extends TestCase
         $this->assertTrue(is_numeric($documents_id));
         $this->assertGreaterThan(0, (int) $documents_id);
 
-        $document = new \Document();
+        $document = new Document();
         $this->assertTrue((bool) $document->getFromDB($documents_id));
 
         $this->assertIsArray($document->fields);

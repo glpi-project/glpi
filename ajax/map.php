@@ -33,7 +33,9 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
+use Glpi\Search\SearchEngine;
 
 use function Safe\json_encode;
 
@@ -41,15 +43,31 @@ header("Content-Type: application/json; charset=UTF-8");
 Html::header_nocache();
 
 $result = [];
-if (!isset($_POST['itemtype']) || !isset($_POST['params'])) {
+if (
+    !isset($_POST['itemtype'], $_POST['params'])
+    || !is_string($_POST['itemtype'])
+    || !is_array($_POST['params'])
+    || !is_a($_POST['itemtype'], CommonGLPI::class, true)
+    || (new ReflectionClass($_POST['itemtype']))->isAbstract()
+) {
     throw new BadRequestHttpException();
 } else {
+    /** @var class-string<CommonGLPI> $itemtype */
     $itemtype = $_POST['itemtype'];
+    if (!$itemtype::canView()) {
+        throw new AccessDeniedHttpException();
+    }
+    if ($itemtype !== AllAssets::class) {
+        $item = getItemForItemtype($itemtype);
+        if (!$item instanceof CommonDBTM || !$item->maybeLocated()) {
+            throw new BadRequestHttpException();
+        }
+    }
     $params   = $_POST['params'];
 
-    $data = Search::prepareDatasForSearch($itemtype, $params);
+    $data = SearchEngine::prepareDataForSearch($itemtype, $params);
     if ((int) ($params['as_map'] ?? 0) === 1 && (int) ($data['search']['as_map'] ?? 0) !== 1) {
-        // The map is not available for this itemtype (e.g. the location is hidden for the active profile)
+        // The map is not available (e.g. the location is hidden for the active profile)
         echo json_encode(['points' => []]);
         return;
     }

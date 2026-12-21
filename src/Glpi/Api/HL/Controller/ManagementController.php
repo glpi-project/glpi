@@ -73,6 +73,7 @@ use Glpi\Api\HL\RouteVersion;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
+use Glpi\Toolbox\Filesystem;
 use Group_Item;
 use Item_Line;
 use Line;
@@ -1186,10 +1187,16 @@ EOT,
     {
         $document = new Document();
         if ($document->getFromDB($request->getAttribute('id'))) {
-            if ($document->canViewFile()) {
-                return $this->downloadFile($request, GLPI_DOC_DIR . "/" . $document->fields['filepath'], $document->fields['filename'], $document->fields['mime']);
+            if (!$document->canViewFile()) {
+                return self::getAccessDeniedErrorResponse();
             }
-            return self::getAccessDeniedErrorResponse();
+
+            $file = $document->fields['filepath'] !== null
+                ? Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR)
+                : null;
+            if ($file !== null) {
+                return $this->downloadFile($request, $file, $document->fields['filename'], $document->fields['mime']);
+            }
         }
         return self::getNotFoundErrorResponse();
     }

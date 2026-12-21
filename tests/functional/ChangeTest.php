@@ -45,6 +45,7 @@ use Glpi\Tests\DbTestCase;
 use Item_Ticket;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Session;
+use Symfony\Component\DomCrawler\Crawler;
 use Ticket;
 use User;
 
@@ -471,6 +472,11 @@ class ChangeTest extends DbTestCase
 
         // Assert: make sure some html was generated
         $this->assertNotEmpty($html);
+
+        // Assert: the approval request field is displayed
+        $crawler = new Crawler($html);
+        $this->assertCount(1, $crawler->filter('#itil-data input[name="_add_validation"]'));
+        $this->assertCount(1, $crawler->filter('#itil-data select[name="_validation_targets[0][validatortype]"]'));
     }
 
     public function testShowFormFromItemUsesItemEntity(): void
@@ -561,6 +567,29 @@ class ChangeTest extends DbTestCase
 
         // Assert: make sure some html was generated and no errors were thrown
         $this->assertNotEmpty($html);
+    }
+
+    public function testShowFormWithoutUpdateRight(): void
+    {
+        $this->login();
+        $change = $this->createItem(Change::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+
+        // Observer profile: READALL without UPDATE, any input would be dropped on save
+        $this->login('normal', 'normal');
+        $this->assertFalse($change->can($change->getID(), UPDATE));
+        $this->assertTrue($change->can($change->getID(), READ));
+
+        ob_start();
+        $change->showForm($change->getID());
+        $crawler = new Crawler(ob_get_clean());
+
+        $this->assertNotNull($crawler->filter('#itil-data select[name=itilcategories_id]')->attr('disabled'));
+        $this->assertNotNull($crawler->filter('#itil-data select[name=urgency]')->attr('disabled'));
+        $this->assertCount(0, $crawler->filter('.edit-timeline-item'));
     }
 
     public static function canAddDocumentProvider(): iterable

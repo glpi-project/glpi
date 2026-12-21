@@ -183,7 +183,12 @@ switch ($_GET['action'] ?? null) {
 }
 
 Profiler::getInstance()->start('Grid::construct');
-$grid = new Grid($_REQUEST['dashboard'] ?? "");
+// use the grid size of the calling dashboard (e.g. the mini dashboard grid is smaller than the default one)
+$grid_size = array_filter([
+    'grid_cols' => (int) ($_REQUEST['cols'] ?? 0),
+    'grid_rows' => (int) ($_REQUEST['rows'] ?? 0),
+], static fn(int $size) => $size > 0);
+$grid = new Grid($_REQUEST['dashboard'] ?? "", ...$grid_size);
 if ($is_embed_request) {
     $grid->initEmbed($request_data);
 }

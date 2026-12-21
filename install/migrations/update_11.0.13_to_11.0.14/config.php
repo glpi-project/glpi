@@ -37,7 +37,10 @@
  * @var Migration $migration
  */
 
-$migration->addConfig(['cas_certificate_filepath' => '']);
+$migration->addConfig([
+    'cas_certificate_filepath' => '',
+    'refuse_password_login_for_2fa_users' => 0,
+]);
 
 // Delete unsafe SSO variables.
 $sso_variables_data = getAllDataFromTable('glpi_ssovariables');

@@ -155,8 +155,6 @@ class Change_Problem extends CommonITILObject_CommonITILObject
                 'link_types' => $link_types,
                 'target_itemtype' => Change::class,
                 'dropdown_options' => [
-                    'entity'      => $problem->getEntityID(),
-                    'entity_sons' => $problem->isRecursive(),
                     'used'        => $used,
                     'displaywith' => ['id'],
                     'condition'   => Change::getOpenCriteria(),
@@ -256,8 +254,6 @@ class Change_Problem extends CommonITILObject_CommonITILObject
                 'link_types' => $link_types,
                 'target_itemtype' => Problem::class,
                 'dropdown_options' => [
-                    'entity'      => $change->getEntityID(),
-                    'entity_sons' => $change->isRecursive(),
                     'used'        => $used,
                     'displaywith' => ['id'],
                 ],

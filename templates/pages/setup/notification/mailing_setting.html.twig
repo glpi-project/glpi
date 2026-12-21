@@ -149,7 +149,7 @@
                 __('Way of sending emails'),
                 field_options|merge(extra_options)
             ) }}
-            <script type="text/javascript">
+            <script nonce="{{ csp_nonce() }}" type="text/javascript">
                 $(function() {
                     $('[name=smtp_mode]').on('change', function() {
                         const value = $(this).find('option:selected').val();
@@ -161,7 +161,6 @@
                         // show/hide elements not related to Oauth
                         $('#dropdown_smtp_check_certificate{{ rand }}').closest('.form-field').toggle(!is_oauth);
                         $('#smtp_passwd_{{ rand }}').closest('.form-field').toggle(!is_oauth);
-                        $('#smtp_username_{{ rand }}').closest('.form-field').toggle(!is_oauth);
 
                         // show/hide elements related to Oauth
                         $('#oauth_redirect_alert_{{ rand }}').toggleClass('d-none', !is_oauth);
@@ -271,7 +270,7 @@
                     <div class="w-100"></div>
                 {% endfor %}
             {% endfor %}
-            <script type='text/javascript'>
+            <script nonce="{{ csp_nonce() }}" type='text/javascript'>
                 $(function() {
                     $('[name=smtp_oauth_provider]').on('change', function() {
                         const value = $(this).find('option:selected').val();
@@ -331,7 +330,9 @@
                 'smtp_username',
                 config('smtp_username'),
                 __('SMTP login (optional)'),
-                field_options,
+                field_options|merge({
+                    'helper': __('With SMTP+OAUTH, if not set, it is filled with the email address provided by the OAuth provider. Empty it before authorizing another account.')
+                }),
             ) }}
 
             {{ fields.passwordField(
@@ -378,7 +379,7 @@
                 </div>
             </div>
 
-            <script>
+            <script nonce="{{ csp_nonce() }}">
                 $('#test-email-btn').on('click', function () {
                     const $modal = $('#mailTestLogModal');
 

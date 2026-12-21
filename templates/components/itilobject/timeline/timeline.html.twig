@@ -128,7 +128,7 @@
                      aria-label="{{ __('To do') }}"
                      title="{{ __('To do') }}"
                      {% if entry_i['can_change_state'] ?? can_edit_i %}
-                        onclick="change_task_state({{ entry_i['id']|json_encode|raw }}, this)"
+                        data-glpi-task-id="{{ entry_i['id'] }}"
                      {% else %}
                         disabled
                      {% endif %}
@@ -141,7 +141,7 @@
                      title="{{ __('Done') }}"
                      checked
                      {% if entry_i['can_change_state'] ?? can_edit_i %}
-                        onclick="change_task_state({{ entry_i['id']|json_encode|raw }}, this)"
+                        data-glpi-task-id="{{ entry_i['id'] }}"
                      {% else %}
                         disabled
                      {% endif %}
@@ -153,12 +153,6 @@
                     {% set avatar_rand = random() %}
                     {# log entries have no users_id #}
                     {% if entry_user is not null %}
-                        {% set user_fields = entry_user.fields %}
-                        {% set user_fields = user_fields|merge({user_name: entry_user.getFriendlyName()}) %}
-                        {% set user_fields = user_fields|merge({email: entry_user.getDefaultEmail()}) %}
-                        {% if has_profile_right('user', constant('READ')) %}
-                            {% set user_fields = user_fields|merge({login: entry_user.fields['name']}) %}
-                        {% endif %}
                         <span id="timeline-avatar{{ avatar_rand }}">
                      {{ include('components/user/picture.html.twig', {
                          'users_id': users_id,
@@ -166,7 +160,11 @@
                          'enable_anonymization': anonym_user
                      }, with_context = false) }}
                   </span>
-                        {% if not anonym_user and entry_user.canView() %}
+                        {% if not anonym_user and entry_user.can(entry_user.getID(), constant('READ')) %}
+                            {% set user_fields = entry_user.fields %}
+                            {% set user_fields = user_fields|merge({user_name: entry_user.getFriendlyName()}) %}
+                            {% set user_fields = user_fields|merge({email: entry_user.getDefaultEmail()}) %}
+                            {% set user_fields = user_fields|merge({login: entry_user.fields['name']}) %}
                             {% do call('Html::showToolTip', [
                                 include('components/user/info_card.html.twig', {
                                     'user': user_fields,
@@ -248,7 +246,7 @@
     {% endif %}
 </div>
 
-    <script type="text/javascript">
+    <script nonce="{{ csp_nonce() }}" type="text/javascript">
             $(function() {
                 $(document).on("click", ".edit-timeline-item", function() {
                     var timeline_item = $(this).closest(".timeline-item");
@@ -292,6 +290,20 @@
 
                     $("#itil-footer .main-actions").show();
                     $("#right-actions").show();
+                });
+
+                document.addEventListener('click', (e) => {
+                    const target = e.target.closest('[data-glpi-task-id]');
+                    if (target !== null) {
+                        change_task_state(target.dataset.glpiTaskId, target);
+                    }
+                });
+
+                document.addEventListener('change', (e) => {
+                    const toggle = e.target.closest('[data-glpi-timeline-private-toggle]');
+                    if (toggle !== null) {
+                        toggleTimelinePrivate(toggle.checked, toggle);
+                    }
                 });
             });
 

@@ -1103,6 +1103,108 @@ class CustomFieldDefinitionTest extends DbTestCase
     }
 
     /**
+     * Searching on a multiple dropdown custom field must match the exact linked item ID,
+     * and not every item whose concatenated linked values contain the ID as a substring.
+     */
+    public function testSearchEqualsOnMultipleDropdownFieldOnCustomAsset(): void
+    {
+        global $DB;
+
+        $linked_itemtype  = 'Glpi\\CustomAsset\\Test02Asset';
+        $asset_definition = $this->initAssetDefinition();
+        $asset_classname  = $asset_definition->getAssetClassName();
+
+        $field = $this->createItem(CustomFieldDefinition::class, [
+            'assets_assetdefinitions_id' => $asset_definition->getID(),
+            'system_name' => 'multilinkedasset',
+            'label' => 'Multiple linked assets',
+            'type' => DropdownType::class,
+            'itemtype' => $linked_itemtype,
+            'field_options' => ['multiple' => '1'],
+        ], ['field_options']); // JSON encoded field cannot be automatically checked
+
+        // Login after the definition creation to get the corresponding rights in the session
+        $this->login();
+
+        $multiple_dropdown_opt = null;
+        foreach (SearchOption::getOptionsForItemtype($asset_classname) as $num => $opt) {
+            if (is_array($opt) && ($opt['name'] ?? null) === 'Multiple linked assets') {
+                $multiple_dropdown_opt = $num;
+            }
+        }
+        $this->assertNotNull($multiple_dropdown_opt);
+
+        $linked_a = getItemByTypeName($linked_itemtype, 'Test02 A', true);
+        $linked_b = getItemByTypeName($linked_itemtype, 'Test02 B', true);
+        // Name containing the ID of `Test02 A`, to check that it is not matched as a substring
+        $linked_c = $this->createItem($linked_itemtype, [
+            'entities_id' => $this->getTestRootEntity(true),
+            'name' => 'Linked ' . $linked_a,
+        ])->getID();
+
+        $this->createItem($asset_classname, [
+            'entities_id' => $this->getTestRootEntity(true),
+            'name' => 'With A and B',
+            'custom_multilinkedasset' => [$linked_a, $linked_b],
+        ], ['custom_multilinkedasset']);
+        $this->createItem($asset_classname, [
+            'entities_id' => $this->getTestRootEntity(true),
+            'name' => 'With B and C',
+            'custom_multilinkedasset' => [$linked_b, $linked_c],
+        ], ['custom_multilinkedasset']);
+        $this->createItem($asset_classname, [
+            'entities_id' => $this->getTestRootEntity(true),
+            'name' => 'Without value',
+        ]);
+        // A value stored before the field accepted multiple values is a scalar, not an array.
+        // The field definition update does not migrate it, so the value is written directly in DB.
+        $scalar_asset = $this->createItem($asset_classname, [
+            'entities_id' => $this->getTestRootEntity(true),
+            'name' => 'With A as scalar',
+        ]);
+        $DB->update(
+            $asset_classname::getTable(),
+            ['custom_fields' => json_encode([$field->getID() => $linked_a])],
+            ['id' => $scalar_asset->getID()]
+        );
+        // An empty single value is stored as an empty string.
+        $empty_scalar_asset = $this->createItem($asset_classname, [
+            'entities_id' => $this->getTestRootEntity(true),
+            'name' => 'With empty scalar',
+        ]);
+        $DB->update(
+            $asset_classname::getTable(),
+            ['custom_fields' => json_encode([$field->getID() => ''])],
+            ['id' => $empty_scalar_asset->getID()]
+        );
+
+        $search = function (string $searchtype, int $value) use ($asset_classname, $multiple_dropdown_opt): array {
+            $data = SearchEngine::getData($asset_classname, [
+                'criteria' => [
+                    [
+                        'link' => 'AND',
+                        'field' => $multiple_dropdown_opt,
+                        'searchtype' => $searchtype,
+                        'value' => $value,
+                    ],
+                ],
+            ], [1, $multiple_dropdown_opt]);
+            $names = array_map(
+                static fn(array $row) => $row['raw']['ITEM_' . $asset_classname . '_1'],
+                $data['data']['rows']
+            );
+            sort($names);
+            return $names;
+        };
+
+        $this->assertEquals(['With A and B', 'With A as scalar'], $search('equals', $linked_a));
+        $this->assertEquals(['With A and B', 'With B and C'], $search('equals', $linked_b));
+        $this->assertEquals(['With B and C'], $search('equals', $linked_c));
+        $this->assertEquals(['With B and C', 'With empty scalar', 'Without value'], $search('notequals', $linked_a));
+        $this->assertEquals(['With A as scalar', 'With empty scalar', 'Without value'], $search('notequals', $linked_b));
+    }
+
+    /**
      * A dropdown custom field may target the custom asset's own itemtype (self-reference).
      * In this case, the joined table alias is the same for the JOIN, SELECT, WHERE and
      * ORDER BY clauses, and they must all be computed the same way.

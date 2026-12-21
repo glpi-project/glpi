@@ -45,12 +45,12 @@ use Glpi\Helpdesk\Tile\TilesManager;
 use Glpi\ItemTranslation\Context\ProvideTranslationsInterface;
 use Glpi\ItemTranslation\Context\TranslationHandler;
 use Glpi\Search\DefaultSearchRequestInterface;
+use Glpi\Toolbox\Filesystem;
 use Glpi\UI\IllustrationManager;
 use Ramsey\Uuid\Uuid;
 
 use function Safe\preg_match;
 use function Safe\preg_replace;
-use function Safe\realpath;
 
 /**
  * Entity class
@@ -558,8 +558,8 @@ class Entity extends CommonTreeDropdown implements
     private function handleCustomScenesSubmittedFile(string $file): ?string
     {
         // Read file path
-        $path = realpath(GLPI_TMP_DIR . "/$file");
-        if (!$path || !str_starts_with($path, realpath(GLPI_TMP_DIR))) {
+        $path = Filesystem::getPathIfInsideDirectory($file, GLPI_TMP_DIR);
+        if ($path === null) {
             // File doest not exist or is outside upload directory
             $message = __s("An unexpected error occurred");
             Session::addMessageAfterRedirect($message);

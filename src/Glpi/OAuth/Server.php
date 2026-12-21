@@ -50,6 +50,7 @@ use League\OAuth2\Server\ResourceServer;
 use RuntimeException;
 use Safe\Exceptions\FilesystemException;
 use Safe\Exceptions\OpensslException;
+use Symfony\Component\HttpFoundation\IpUtils;
 use Throwable;
 
 use function Safe\chmod;
@@ -186,6 +187,46 @@ final class Server
     }
 
     /**
+     * Check that the given IP matches an OAuth client's allowed IPs.
+     * @param string|null $allowed_ips Comma separated list of IPs or CIDR ranges; empty means no restriction
+     * @param string $ip The IP to check
+     * @return bool
+     */
+    public static function isIPAllowed(?string $allowed_ips, string $ip): bool
+    {
+        if (empty($allowed_ips)) {
+            return true;
+        }
+
+        $allowed_ip_array = array_map('trim', explode(',', $allowed_ips));
+        foreach ($allowed_ip_array as $allowed_ip) {
+            if (self::isValidAllowedIP($allowed_ip) && IpUtils::checkIp($ip, $allowed_ip)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Check that the given value is a valid IP address or CIDR range.
+     * IpUtils throws on a range with extra "/" parts, and stored values may bypass save validation.
+     * @param string $allowed_ip
+     * @return bool
+     */
+    public static function isValidAllowedIP(string $allowed_ip): bool
+    {
+        $parts = explode('/', $allowed_ip);
+        if (count($parts) > 2 || filter_var($parts[0], FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+        if (count($parts) === 1) {
+            return true;
+        }
+        $max_mask = str_contains($parts[0], ':') ? 128 : 32;
+        return filter_var($parts[1], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => $max_mask]]) !== false;
+    }
+
+    /**
      * Get all scopes available for clients.
      * @return array
      */
@@ -198,6 +239,7 @@ final class Server
             'inventory' => 'inventory',
             'status' => 'status',
             'graphql' => 'graphql',
+            'mcp' => 'mcp',
         ];
     }
 
@@ -210,6 +252,7 @@ final class Server
             'inventory' => __('Access to submit inventory from an agent'),
             'status' => __('Access to the status endpoint'),
             'graphql' => __('Access to the GraphQL endpoint'),
+            'mcp' => __('Access to the MCP server (AI clients)'),
         ];
     }
 

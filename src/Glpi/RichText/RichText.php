@@ -36,6 +36,7 @@
 namespace Glpi\RichText;
 
 use Document;
+use Glpi\Toolbox\Filesystem;
 use Html;
 use Html2Text\Html2Text;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
@@ -414,8 +415,10 @@ HTML;
 
             $document = new Document();
             if ($document->getFromDB($docid)) {
-                $docpath = GLPI_DOC_DIR . '/' . $document->fields['filepath'];
-                if (Document::isImage($docpath)) {
+                $docpath = $document->fields['filepath'] != null
+                    ? Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR)
+                    : null;
+                if ($docpath !== null && Document::isImage($docpath)) {
                     //find width / height define by user
                     $width = null;
                     if (preg_match("/width=[\"|'](\d+)(\.\d+)?[\"|']/", $img_tag, $wmatches)) {

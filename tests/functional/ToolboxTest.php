@@ -40,6 +40,8 @@ use Glpi\Features\Clonable;
 use Glpi\Features\DCBreadcrumb;
 use Glpi\Features\Kanban;
 use Glpi\Features\PlanningEvent;
+use Glpi\Security\ContentSecurityPolicy\CspState;
+use Glpi\Tests\CspTesterTrait;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -51,7 +53,30 @@ use Ticket;
 
 class ToolboxTest extends DbTestCase
 {
+    use CspTesterTrait;
+
     private const TEST_CUSTOM_LOG_FILE_NAME = 'test_log_file';
+
+    public function testDeprecatedCspIncompatibleUsageWhenCspIsEnabled(): void
+    {
+        $this->assertTrue(CspState::isEnabled());
+
+        \Toolbox::deprecatedCspIncompatibleUsage('The `foo` option is deprecated.');
+
+        $this->hasPhpLogRecordThatContains(
+            'The `foo` option is deprecated. This usage is ignored because the Content Security Policy (CSP) is enabled.',
+            LogLevel::WARNING
+        );
+    }
+
+    public function testDeprecatedCspIncompatibleUsageWhenCspIsDisabled(): void
+    {
+        $this->disableCsp();
+
+        \Toolbox::deprecatedCspIncompatibleUsage('The `foo` option is deprecated.');
+
+        $this->hasPhpLogRecordThatContains('User Deprecated: The `foo` option is deprecated.', LogLevel::INFO);
+    }
 
     public function testGetRandomString()
     {
@@ -854,6 +879,77 @@ class ToolboxTest extends DbTestCase
 
         $this->assertEquals(
             $expected_result,
+            \Toolbox::convertTagToImage($content_text, $item, [$doc_id => ['tag' => $img_tag]])
+        );
+    }
+
+    public function testConvertTagToImageWithLargeBase64Src()
+    {
+        $img_tag = uniqid('', true);
+
+        $item = new Ticket();
+        $item->fields['id'] = mt_rand(1, 50);
+
+        $doc_id = $this->createDocumentWithFilename([
+            'name'     => 'img 1',
+            'filename' => 'img.png',
+            'mime'     => 'image/png',
+            'tag'      => $img_tag,
+        ])->getID();
+
+        // Pasted image still inlined as a large data URI, serialized after the tag id
+        $content_text = '<p>text</p><img id="' . $img_tag . '" src="data:image/png;base64,' . str_repeat('A', 2_500_000) . '" width="10" height="10" />';
+
+        // JIT does not enforce the backtrack limit
+        $save_pcre_jit = ini_get('pcre.jit');
+        ini_set('pcre.jit', '0');
+        try {
+            $result = \Toolbox::convertTagToImage($content_text, $item, [$doc_id => ['tag' => $img_tag]]);
+        } finally {
+            ini_set('pcre.jit', $save_pcre_jit);
+        }
+
+        $expected_url = '/front/document.send.php?docid=' . $doc_id . '&itemtype=' . $item->getType() . '&items_id=' . $item->fields['id'];
+        $this->assertEquals(
+            '<p>text</p><a href="' . htmlescape($expected_url) . '" target="_blank" ><img alt="' . $img_tag . '" width="10" src="' . htmlescape($expected_url) . '" /></a>',
+            $result
+        );
+    }
+
+    public static function convertTagToImageWholeTagProvider(): iterable
+    {
+        yield 'greater-than sign in quoted attribute' => [
+            'img_template' => '<img id="%s" title="a > b" width="10" height="10" />',
+        ];
+        yield 'tag in different case' => [
+            'img_template' => '<img id="%s" width="10" height="10" />',
+            'uppercase_tag' => true,
+        ];
+        yield 'apostrophe in unquoted attribute' => [
+            'img_template' => '<img id="%s" alt=it\'s width="10" height="10" />',
+        ];
+    }
+
+    #[DataProvider('convertTagToImageWholeTagProvider')]
+    public function testConvertTagToImageReplacesWholeImgTag(string $img_template, bool $uppercase_tag = false)
+    {
+        $img_tag = uniqid('', true);
+
+        $item = new Ticket();
+        $item->fields['id'] = mt_rand(1, 50);
+
+        $doc_id = $this->createDocumentWithFilename([
+            'name'     => 'img 1',
+            'filename' => 'img.png',
+            'mime'     => 'image/png',
+            'tag'      => $img_tag,
+        ])->getID();
+
+        $content_text = '<p>text</p>' . sprintf($img_template, $uppercase_tag ? strtoupper($img_tag) : $img_tag) . "<p>don't</p>";
+
+        $expected_url = '/front/document.send.php?docid=' . $doc_id . '&itemtype=' . $item->getType() . '&items_id=' . $item->fields['id'];
+        $this->assertEquals(
+            '<p>text</p><a href="' . htmlescape($expected_url) . '" target="_blank" ><img alt="' . $img_tag . '" width="10" src="' . htmlescape($expected_url) . '" /></a>' . "<p>don't</p>",
             \Toolbox::convertTagToImage($content_text, $item, [$doc_id => ['tag' => $img_tag]])
         );
     }
@@ -2059,5 +2155,22 @@ HTML;
     private function getCustomLogFilePath(): string
     {
         return GLPI_LOG_DIR . "/" . self::TEST_CUSTOM_LOG_FILE_NAME . ".log";
+    }
+
+    public static function removeLatinDiacriticsProvider(): iterable
+    {
+        yield 'accented latin letters' => ['école für ÉCÔLE', 'ecole fur ECOLE'];
+        yield 'decomposed latin letters' => ["e\u{0301}cole", 'ecole'];
+        yield 'casing is untouched' => ['Été', 'Ete'];
+        yield 'cyrillic marks are kept' => ['чай ёж', 'чай ёж'];
+        yield 'decomposed cyrillic is recomposed' => ["чаи\u{0306}", 'чай'];
+        yield 'plain ascii' => ['plain text 123', 'plain text 123'];
+        yield 'empty string' => ['', ''];
+    }
+
+    #[DataProvider('removeLatinDiacriticsProvider')]
+    public function testRemoveLatinDiacritics(string $value, string $expected): void
+    {
+        $this->assertSame($expected, \Toolbox::removeLatinDiacritics($value));
     }
 }

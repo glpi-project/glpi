@@ -229,8 +229,6 @@ class Problem_Ticket extends CommonITILObject_CommonITILObject
                 'link_types' => $link_types,
                 'target_itemtype' => Ticket::class,
                 'dropdown_options' => [
-                    'entity'      => $problem->getEntityID(),
-                    'entity_sons' => $problem->isRecursive(),
                     'used'        => $used,
                     'displaywith' => ['id'],
                 ],
@@ -311,8 +309,6 @@ class Problem_Ticket extends CommonITILObject_CommonITILObject
                 'link_types' => $link_types,
                 'target_itemtype' => Problem::class,
                 'dropdown_options' => [
-                    'entity'      => $ticket->getEntityID(),
-                    'entity_sons' => $ticket->isRecursive(),
                     'condition'   => Problem::getOpenCriteria(),
                     'used'        => $used,
                     'displaywith' => ['id'],
