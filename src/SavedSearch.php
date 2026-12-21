@@ -448,7 +448,11 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         if (isset($input['is_private']) && (int) $input['is_private'] === 0 && !Session::haveRight(self::$rightname, UPDATE)) {
             return false;
         }
-        if (array_key_exists('itemtype', $input) && !self::canViewSearchedItemtype($input['itemtype'])) {
+        // Changing the search itself (criteria or itemtype) requires to view its itemtype, submitted or current one
+        if (
+            (array_key_exists('itemtype', $input) || array_key_exists('url', $input) || array_key_exists('query', $input))
+            && !self::canViewSearchedItemtype($input['itemtype'] ?? $this->fields['itemtype'] ?? null)
+        ) {
             return false;
         }
         if (isset($input['url']) && $input['type']) {
@@ -1163,11 +1167,8 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
     {
         // Do not run (nor count) a search on an itemtype the current session cannot view.
         // Unknown classes are left to the "broken saved search" error of `executeSearch()`.
-        // A cron task without user profile (e.g. alerts in internal cron mode) has no user to check the right for:
-        // rights are not checked there (`Session::haveRight()`), and `AllAssets::canView()` would always be false.
         $itemtype = $this->getField('itemtype');
-        $is_system_context = Session::isCron() && Session::getCurrentInterface() === false;
-        if (!$is_system_context && class_exists($itemtype) && !self::canViewSearchedItemtype($itemtype)) {
+        if (class_exists($itemtype) && !self::canViewSearchedItemtype($itemtype)) {
             return null;
         }
 

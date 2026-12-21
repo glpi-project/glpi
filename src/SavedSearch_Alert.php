@@ -347,15 +347,15 @@ class SavedSearch_Alert extends CommonDBChild
                 //execute saved search to get results
                 try {
                     $savedsearch->getFromDB($row['savedsearches_id']);
-                    if (isCommandLine()) {
-                        //search requires a logged in user...
-                        $user = new User();
-                        $user->getFromDB($savedsearch->fields['users_id']);
-                        $auth = new Auth();
-                        $auth->user = $user;
-                        $auth->auth_succeded = true;
-                        Session::init($auth);
-                    }
+                    // Run the search with its owner rights, in command line as in internal cron mode
+                    // (the cron endpoint is stateless, the session of the user browsing GLPI is not affected).
+                    // An owner that cannot log in has no profile: the search is then not executed.
+                    $user = new User();
+                    $user->getFromDB($savedsearch->fields['users_id']);
+                    $auth = new Auth();
+                    $auth->user = $user;
+                    $auth->auth_succeded = true;
+                    Session::init($auth);
 
                     $count = null;
                     if ($data = $savedsearch->execute(true)) {
