@@ -32,10 +32,19 @@
 
 {% set users_id = item.getRecipientUserID() %}
 {% set entry_rand = random() %}
+{# Author anonymized as in the other entries (not inherited from the entries loop, depending on the timeline order) #}
+{% set anonym_user = get_current_interface() == 'helpdesk' and users_id != session('glpiID') and entity_config('anonymize_support_agents', session('glpiactive_entity')) != constant('Entity::ANONYMIZE_DISABLED') %}
+{# Same author key as the other entries: anonymized authors are grouped by their displayed name, never by their ID #}
+{% set author_key = users_id ? users_id : '' %}
+{% if users_id and anonym_user %}
+    {% set author = get_item('User', users_id) %}
+    {% set anonymized_name = author is not null ? author.getAnonymizedName() : null %}
+    {% set author_key = anonymized_name is not empty ? 'anonymous:' ~ anonymized_name : '' %}
+{% endif %}
 
 <div class="timeline-item mb-3 ITILContent"
      data-itemtype="{{ item.getType() }}" data-items-id="{{ item.fields['id'] }}"
-     data-timeline-author="{{ users_id ?: '' }}"
+     data-timeline-author="{{ author_key }}"
      data-testid="timeline-ITILContent">
    <div class="row">
       <div class="col-auto d-flex flex-column user-part">
@@ -51,7 +60,7 @@
          {% import 'components/itilobject/timeline/timeline_item_plugin_actions.html.twig' as plugin_actions_macros %}
          {# The date of the description (editable) and its last update, compared to its creation as before #}
          <div class="timeline-content left card"
-              style="{{ timeline_macros.entry_date_room(item.fields['date'], item.fields['date_creation'] != item.fields['date_mod'] ? item.fields['date_mod'] : item.fields['date'], item.fields['users_id_lastupdater']) }}">
+              style="{{ timeline_macros.entry_date_room(item.fields['date'], item.fields['date_mod'], item.fields['users_id_lastupdater'], item.fields['date_creation'], true) }}">
             <div class="card-body px-1 px-xxl-3">
                <div class="d-flex timeline-header">
                   <div class="d-flex creator">
@@ -113,8 +122,10 @@
                      {{ timeline_macros.entry_date(
                         item.fields['date'],
                         get_class(item) ~ '_' ~ item.getID(),
-                        item.fields['date_creation'] != item.fields['date_mod'] ? item.fields['date_mod'] : item.fields['date'],
-                        item.fields['users_id_lastupdater']
+                        item.fields['date_mod'],
+                        item.fields['users_id_lastupdater'],
+                        item.fields['date_creation'],
+                        true
                      ) }}
                   </div>
                </div>

@@ -58,26 +58,33 @@
     {{- session('glpitimeline_date_format') == constant('Config::TIMELINE_RELATIVE_DATE') ? date|relative_datetime : date|formatted_datetime -}}
 {% endmacro %}
 
-{% macro edited_label(date_mod) %}
-    {{- __('Edited %s')|format(_self.date_label(date_mod)) -}}
+{# "Updated" rather than "Edited" for the description: date_mod of the item moves with its followups, tasks and status #}
+{% macro edited_label(date_mod, item_update = false) %}
+    {{- (item_update ? __('Updated %s') : __('Edited %s'))|format(_self.date_label(date_mod)) -}}
 {% endmacro %}
 
 {# Date of an entry, at the end of the last line of its card (see entry_date_room()) #}
-{% macro entry_date(date, anchor, date_mod = null, users_id_editor = 0) %}
+{# date_creation: real creation date compared to date_mod to know if the entry was edited, when it differs from the displayed date #}
+{# item_update: date_mod is the last update of the whole item (description), not an edit of the entry #}
+{% macro entry_date(date, anchor, date_mod = null, users_id_editor = 0, date_creation = null, item_update = false) %}
     {% if date %}
     <span class="timeline-date">
         {{ _self.time_link(date, anchor, '') }}
-        {% if _self.is_edited(date, date_mod, users_id_editor)|trim %}
+        {% if _self.is_edited(date_creation ?? date, date_mod, users_id_editor)|trim %}
             {% set editor_name = get_item_name('User', users_id_editor) %}
-            {% if get_current_interface() == 'helpdesk' and users_id_editor != session('glpiID') %}
+            {% set anonymize_editor = get_current_interface() == 'helpdesk' and users_id_editor != session('glpiID') %}
+            {% if anonymize_editor %}
                 {% set editor_name = call('User::getAnonymizedNameForUser', [users_id_editor, session('glpiactive_entity')]) ?? editor_name %}
             {% endif %}
             {% set last_update = __('Last update: %1$s by %2$s')|format(date_mod|formatted_datetime, editor_name) %}
+            {# Link to the editor (not anonymized) in the text read by screen readers, the tooltip being plain text #}
+            {% set editor_link = anonymize_editor ? editor_name|e : get_item_link('User', users_id_editor, {'tooltip': false}) %}
+            {% set last_update_html = __('Last update: %1$s by %2$s')|format(date_mod|formatted_datetime|e, editor_link)|raw %}
             <span aria-hidden="true">·</span>
             {# Focusable to display its tooltip (full date and editor) with the keyboard, read in full by screen readers #}
             <span class="timeline-date-edited" tabindex="0" title="{{ last_update }}" data-bs-toggle="tooltip">
-                <span aria-hidden="true">{{ _self.edited_label(date_mod) }}</span>
-                <span class="visually-hidden">{{ last_update }}</span>
+                <span aria-hidden="true">{{ _self.edited_label(date_mod, item_update) }}</span>
+                <span class="visually-hidden">{{ last_update_html }}</span>
             </span>
         {% endif %}
     </span>
@@ -85,11 +92,11 @@
 {% endmacro %}
 
 {# Room kept for the date at the end of the last line of the text, as an invisible copy of its label #}
-{% macro entry_date_room(date, date_mod = null, users_id_editor = 0) %}
+{% macro entry_date_room(date, date_mod = null, users_id_editor = 0, date_creation = null, item_update = false) %}
     {%- if date -%}
         {%- set label = _self.date_label(date) ~ '' -%}
-        {%- if _self.is_edited(date, date_mod, users_id_editor)|trim -%}
-            {%- set label = label ~ ' · ' ~ _self.edited_label(date_mod) -%}
+        {%- if _self.is_edited(date_creation ?? date, date_mod, users_id_editor)|trim -%}
+            {%- set label = label ~ ' · ' ~ _self.edited_label(date_mod, item_update) -%}
         {%- endif -%}
         --timeline-date-text: {{ label|json_encode(constant('JSON_UNESCAPED_UNICODE') b-or constant('JSON_UNESCAPED_SLASHES')) }};
     {%- endif -%}
@@ -304,13 +311,12 @@
         {% endif %}
         {# Date and last update at the end of the badges line of the entries that have one, or of their own line #}
         {% set entry_date = _self.entry_date(date_creation, anchor, date_mod, entry_i['users_id_editor'] ?? 0) %}
-        {# Consecutive entries of the same author are grouped, anonymized authors by their displayed name (e.g. a nickname) #}
+        {# Consecutive entries of the same author are grouped, anonymized authors by their displayed name (e.g. a nickname),
+           never by their ID, which would identify them across tickets #}
         {% set author_key = entry_user is not null ? users_id : '' %}
         {% if entry_user is not null and anonym_user %}
             {% set anonymized_name = entry_user.getAnonymizedName() %}
-            {% if anonymized_name is not null %}
-                {% set author_key = 'anonymous:' ~ anonymized_name %}
-            {% endif %}
+            {% set author_key = anonymized_name is not empty ? 'anonymous:' ~ anonymized_name : '' %}
         {% endif %}
         <div id="{{ anchor }}" class="timeline-item mb-3 {{ is_private_class }} {{ itiltype }} {{ state_class }} {{ entry['class'] ?? '' }} {{ 'right' in item_position ? 'ms-auto' : '' }}"
              data-itemtype="{{ entry['type'] }}" data-items-id="{{ entry_i['id'] }}"

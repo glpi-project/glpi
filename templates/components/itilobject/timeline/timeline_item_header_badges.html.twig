@@ -93,7 +93,7 @@
 {% endif %}
 
 {% if (show_last_update ?? true) and users_id_editor > 0 and date_creation != date_mod %}
-   <span class="{{ last_update_class ?? 'badge user-select-auto text-wrap ms-1 d-none d-md-flex align-items-center flex-wrap' }}">
+   <span class="badge user-select-auto text-wrap ms-1 d-none d-md-flex align-items-center flex-wrap">
       {% set date_span %}
          <span class="d-inline-flex align-items-center"
             {% if timeline_display_date == constant('Config::TIMELINE_RELATIVE_DATE') %}

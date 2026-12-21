@@ -13214,6 +13214,62 @@ HTML,
         $this->assertStringContainsString('Agent B', $crawler->filter('#ITILFollowup_' . $followups[2]->getID() . ' .timeline-author')->text());
     }
 
+    public function testTimelineDescriptionOfAnAnonymizedAgent(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $entity_id = $this->getTestRootEntity(only_id: true);
+        $this->updateItem(Entity::class, $entity_id, ['anonymize_support_agents' => Entity::ANONYMIZE_USE_NICKNAME]);
+        $tech   = $this->updateItem(User::class, getItemByTypeName(User::class, 'tech', true), ['nickname' => 'Agent A']);
+        $normal = $this->updateItem(User::class, getItemByTypeName(User::class, 'normal', true), ['nickname' => '']);
+
+        // Opened by the agent: the description is his
+        $this->login('tech', 'tech');
+        $this->setEntity($entity_id, true);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                => 'Timeline description',
+            'content'             => 'Timeline description',
+            'entities_id'         => $entity_id,
+            '_users_id_requester' => getItemByTypeName(User::class, 'post-only', true),
+        ]);
+        $this->assertSame($tech->getID(), $ticket->fields['users_id_recipient']);
+        // Created a day ago, its date_mod then moves with the followups
+        $this->assertTrue($DB->update(
+            Ticket::getTable(),
+            ['date_creation' => date('Y-m-d H:i:s', strtotime('-1 day')), 'date' => date('Y-m-d H:i:s', strtotime('-1 day'))],
+            ['id' => $ticket->getID()]
+        ));
+        $followups = [];
+        foreach ([$tech, $normal] as $author) {
+            $followups[] = $this->createItem(ITILFollowup::class, [
+                'itemtype' => Ticket::class,
+                'items_id' => $ticket->getID(),
+                'content'  => 'Followup of ' . $author->fields['name'],
+                'users_id' => $author->getID(),
+            ]);
+        }
+
+        $this->login('post-only', 'postonly');
+        $this->setEntity($entity_id, true);
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        ob_start();
+        $ticket->showForm($ticket->getID());
+        $crawler = new Crawler('<!DOCTYPE html>' . ob_get_clean());
+
+        // The description and the followup of the same anonymized agent are grouped
+        $description_key = $crawler->filter('.ITILContent')->attr('data-timeline-author');
+        $this->assertSame('anonymous:Agent A', $description_key);
+        $this->assertSame($description_key, $crawler->filter('#ITILFollowup_' . $followups[0]->getID())->attr('data-timeline-author'));
+        // Without a nickname to display, the agent ID is not given to group the entries
+        $this->assertSame('', $crawler->filter('#ITILFollowup_' . $followups[1]->getID())->attr('data-timeline-author'));
+        // The last update of the ticket is not an edit of its description
+        $edited = $crawler->filter('.ITILContent .timeline-date-edited');
+        $this->assertCount(1, $edited);
+        $this->assertStringStartsWith('Updated ', $edited->filter('[aria-hidden="true"]')->text());
+    }
+
     public function testTimelineQueriesOnAuthorsDoNotDependOnEntriesCount(): void
     {
         $this->login();
