@@ -7852,7 +7852,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     'OR' => [
                         'is_private' => 0,
                         'users_id'   => Session::getCurrentInterface() === "central" ? (int) Session::getLoginUserID() : 0,
-                    ],
+                    ] + ITILFollowup::getPrivateOfMyGroupsCriteria(),
                 ];
             }
         }
@@ -8910,7 +8910,9 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
                     if (!$can_seeprivate) {
                         $fup_crits[] = [
-                            'OR' => ['is_private' => 0, 'users_id' => $user_id],
+                            'OR' => ['is_private' => 0, 'users_id' => $user_id]
+                                // groups right is evaluated on the session, only for the current user
+                                + ($user === null ? ITILFollowup::getPrivateOfMyGroupsCriteria() : []),
                         ];
                     }
                 }

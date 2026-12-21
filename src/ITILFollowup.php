@@ -110,6 +110,38 @@ class ITILFollowup extends CommonDBChild
         return true;
     }
 
+    /**
+     * Check if the current user has the "See private of my groups" right and belongs to at least one group.
+     *
+     * @return bool
+     */
+    private static function hasPrivateOfMyGroupsRight(): bool
+    {
+        return Session::haveRight(self::$rightname, self::SEEPRIVATEGROUPS)
+            && !empty($_SESSION['glpigroups']);
+    }
+
+    /**
+     * Get the criteria matching the private followups the current user can see
+     * with the "See private of my groups" right: followups written by a member of one of their groups.
+     *
+     * @return array<string, QuerySubQuery> Empty array if the right does not apply.
+     */
+    public static function getPrivateOfMyGroupsCriteria(): array
+    {
+        if (!self::hasPrivateOfMyGroupsRight()) {
+            return [];
+        }
+
+        return [
+            self::getTableField('users_id') => new QuerySubQuery([
+                'SELECT' => 'users_id',
+                'FROM'   => Group_User::getTable(),
+                'WHERE'  => ['groups_id' => $_SESSION['glpigroups']],
+            ]),
+        ];
+    }
+
     public static function canView(): bool
     {
         global $CFG_GLPI;
@@ -175,6 +207,16 @@ class ITILFollowup extends CommonDBChild
         }
         if ($itilobject instanceof Ticket) {
             if ($this->fields["users_id"] === Session::getLoginUserID()) {
+                return true;
+            }
+            if (
+                $this->fields['is_private']
+                && self::hasPrivateOfMyGroupsRight()
+                && countElementsInTable(Group_User::getTable(), [
+                    'users_id'  => $this->fields['users_id'],
+                    'groups_id' => $_SESSION['glpigroups'],
+                ]) > 0
+            ) {
                 return true;
             }
         } else {
