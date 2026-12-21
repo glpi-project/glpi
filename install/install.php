@@ -198,10 +198,14 @@ function step3(string $host, string $user, string $password, string $update): vo
         // get databases
         if ($engine_requirement->isValidated() && $config_requirement->isValidated()) {
             $databases = array_values(array_diff(
-                $db->getConnection()->fetchFirstColumn('SHOW DATABASES'),
-                ['information_schema', 'mysql', 'performance_schema']
-            ));
-        }
+            try {
+                $databases = array_values(array_diff(
+                    $db->getConnection()->fetchFirstColumn('SHOW DATABASES'),
+                    ['information_schema', 'mysql', 'performance_schema']
+                ));
+            } catch (DBALException) {
+                // Listing may be denied (`skip_show_database`), a database name can still be typed.
+            }
     }
 
     // display html
