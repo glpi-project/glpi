@@ -365,6 +365,76 @@ class AdministrationControllerTest extends HLAPITestCase
         });
     }
 
+    public function testGetUserPictureOfUnknownUser(): void
+    {
+        $this->login();
+
+        $this->api->call(new Request('GET', '/Administration/User/999999999/Picture'), function ($call) {
+            $call->response->isNotFoundError();
+        });
+        $this->api->call(new Request('GET', '/Administration/User/username/unknownuser999/Picture'), function ($call) {
+            $call->response->isNotFoundError();
+        });
+    }
+
+    public function testGetUserPictureWithoutUserReadRight(): void
+    {
+        // Self-Service profile cannot read users
+        $this->login('post-only', 'postonly');
+
+        $glpi_id = getItemByTypeName('User', 'glpi', true);
+        $this->api->call(new Request('GET', '/Administration/User/' . $glpi_id . '/Picture'), function ($call) {
+            $call->response->isAccessDenied();
+        });
+        $this->api->call(new Request('GET', '/Administration/User/username/glpi/Picture'), function ($call) {
+            $call->response->isAccessDenied();
+        });
+
+        // But can still get its own picture
+        $own_id = getItemByTypeName('User', 'post-only', true);
+        $this->api->call(new Request('GET', '/Administration/User/' . $own_id . '/Picture'), function ($call) {
+            $call->response->isOK();
+        });
+    }
+
+    public function testGetUserPictureOfUserFromNonVisibleEntity(): void
+    {
+        $this->loginWeb();
+        $create_user = fn(string $name, string $entity) => $this->createItem(\User::class, [
+            'name'          => $name,
+            'password'      => 'P4ssw0rd!',
+            'password2'     => 'P4ssw0rd!',
+            '_profiles_id'  => getItemByTypeName(\Profile::class, 'Observer', true),
+            '_entities_id'  => getItemByTypeName(\Entity::class, $entity, true),
+            '_is_recursive' => 0,
+        ], ['password', 'password2'])->getID();
+        $create_user('picturecaller', '_test_child_1');
+        $visible_id = $create_user('picturevisible', '_test_child_1');
+        $hidden_id  = $create_user('picturehidden', '_test_child_2');
+
+        $this->login('picturecaller', 'P4ssw0rd!');
+
+        // isCommandLine() makes Session::canViewAllEntities() true under PHPUnit:
+        // simulate a web request so that the entity restriction applies
+        $GLOBALS['GLPI_IS_COMMAND_LINE'] = false;
+        try {
+            $this->api->call(new Request('GET', '/Administration/User/' . $visible_id . '/Picture'), function ($call) {
+                $call->response->isOK();
+            });
+            $this->api->call(new Request('GET', '/Administration/User/username/picturevisible/Picture'), function ($call) {
+                $call->response->isOK();
+            });
+            $this->api->call(new Request('GET', '/Administration/User/' . $hidden_id . '/Picture'), function ($call) {
+                $call->response->isNotFoundError();
+            });
+            $this->api->call(new Request('GET', '/Administration/User/username/picturehidden/Picture'), function ($call) {
+                $call->response->isNotFoundError();
+            });
+        } finally {
+            unset($GLOBALS['GLPI_IS_COMMAND_LINE']);
+        }
+    }
+
     public function testCreateUpdateDeleteUser()
     {
         $this->api
