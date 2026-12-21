@@ -1163,8 +1163,11 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
     {
         // Do not run (nor count) a search on an itemtype the current session cannot view.
         // Unknown classes are left to the "broken saved search" error of `executeSearch()`.
+        // A cron task without user profile (e.g. alerts in internal cron mode) has no user to check the right for:
+        // rights are not checked there (`Session::haveRight()`), and `AllAssets::canView()` would always be false.
         $itemtype = $this->getField('itemtype');
-        if (class_exists($itemtype) && !self::canViewSearchedItemtype($itemtype)) {
+        $is_system_context = Session::isCron() && Session::getCurrentInterface() === false;
+        if (!$is_system_context && class_exists($itemtype) && !self::canViewSearchedItemtype($itemtype)) {
             return null;
         }
 

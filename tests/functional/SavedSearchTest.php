@@ -614,4 +614,32 @@ class SavedSearchTest extends DbTestCase
         $this->assertNotNull($saved_search->fields['last_execution_time']);
         $this->assertNotSame('2000-01-01 00:00:00', $saved_search->fields['last_execution_date']);
     }
+
+    public function testSearchIsExecutedInCronContextWithoutProfile(): void
+    {
+        // Alerts in internal cron mode run without any user profile
+        $this->login();
+        $saved_search = $this->createItem(SavedSearch::class, [
+            'name'       => 'all assets',
+            'type'       => SavedSearch::SEARCH,
+            'itemtype'   => \AllAssets::class,
+            'is_private' => 1,
+            'users_id'   => getItemByTypeName(\User::class, TU_USER, true),
+            'url'        => 'front/allassets.php?criteria[0][field]=1&criteria[0][searchtype]=contains&criteria[0][value]=',
+        ], ['url']);
+
+        $active_profile = $_SESSION['glpiactiveprofile'];
+        unset($_SESSION['glpiactiveprofile']);
+
+        // Without profile outside of a cron task, the itemtype is not viewable
+        $this->assertNull($saved_search->execute(true));
+
+        $_SESSION['glpicronuserrunning'] = 'cron_phpunit';
+        $data = $saved_search->execute(true);
+        unset($_SESSION['glpicronuserrunning']);
+        $_SESSION['glpiactiveprofile'] = $active_profile;
+
+        $this->assertIsArray($data);
+        $this->assertArrayHasKey('totalcount', $data['data']);
+    }
 }
