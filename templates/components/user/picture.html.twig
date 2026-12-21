@@ -54,7 +54,7 @@
 {% set bg_color = user ? user.getUserInitialsBgColor() : '#cccccc' %}
 {% set fg_color = call('Toolbox::getFgColor', [bg_color, 60]) %}
 <span class="avatar {{ avatar_size }} rounded{{ circle ? '-circle' : '' }} {{ extra_class }}"
-      style="{% if user_thumbnail is not null %}background-image: url({{ user_thumbnail }}); background-color: inherit; {% else %} background-color: {{ bg_color }};{% endif %} aspect-ratio: 1;">
+      style="{% if user_thumbnail is not null %}background-image: url({{ user_thumbnail }}); background-color: inherit; {% else %} background-color: {{ bg_color }}; color: {{ fg_color }};{% endif %} aspect-ratio: 1;">
    {% if user_thumbnail is null %}
       {% if user is not null %}
          {{ user.getUserInitials(enable_anonymization) }}
