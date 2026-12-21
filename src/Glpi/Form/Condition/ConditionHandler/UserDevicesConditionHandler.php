@@ -128,7 +128,7 @@ final class UserDevicesConditionHandler implements ConditionHandlerInterface
         // Format follows this pattern: "Computer_1"
         $actual_itemtypes = array_filter(
             array_map(
-                fn(string $item) => preg_match('/^([A-Za-z]+)_\d+$/', $item, $matches) ? $matches[1] : null,
+                fn(string $item) => preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $item, $matches) ? $matches['itemtype'] : null,
                 $a
             )
         );
@@ -168,8 +168,8 @@ final class UserDevicesConditionHandler implements ConditionHandlerInterface
         }
 
         // Format follows this pattern: "Computer_1"
-        if (preg_match('/^([A-Za-z]+)_\d+$/', $a, $matches)) {
-            $actual_itemtype = $matches[1];
+        if (preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $a, $matches)) {
+            $actual_itemtype = $matches['itemtype'];
         }
 
         return match ($operator) {

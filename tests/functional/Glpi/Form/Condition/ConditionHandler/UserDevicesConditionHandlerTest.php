@@ -42,6 +42,7 @@ use Glpi\Tests\AbstractConditionHandlerTest;
 use Override;
 use Phone;
 use Printer;
+use Session;
 
 final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
 {
@@ -279,5 +280,46 @@ final class UserDevicesConditionHandlerTest extends AbstractConditionHandlerTest
             'expected_result'     => false,
             'question_extra_data' => $multiple_config,
         ];
+    }
+
+    public function testCustomAssetItemtypeIsMatched(): void
+    {
+        $this->login();
+
+        $asset_class = $this->initAssetDefinition()->getAssetClassName();
+        // The asset must be allowed for the helpdesk to be offered as a user device
+        $_SESSION['glpiactiveprofile']['helpdesk_item_type'][] = $asset_class;
+        $asset = $this->createItem($asset_class, [
+            'name'        => 'My custom asset',
+            'entities_id' => $this->getTestRootEntity(true),
+            'users_id'    => Session::getLoginUserID(),
+        ]);
+        $asset_key = $asset_class . '_' . $asset->getID();
+        $computer_key = 'Computer_' . getItemByTypeName(Computer::class, '_test_pc01', true);
+
+        // Single device
+        $handler = new UserDevicesConditionHandler(is_multiple_devices: false);
+        $this->assertTrue($handler->applyValueOperator($asset_key, ValueOperator::IS_ITEMTYPE, $asset_class));
+        $this->assertFalse($handler->applyValueOperator($asset_key, ValueOperator::IS_NOT_ITEMTYPE, $asset_class));
+        $this->assertFalse($handler->applyValueOperator($asset_key, ValueOperator::IS_ITEMTYPE, Computer::class));
+
+        // Multiple devices
+        $handler = new UserDevicesConditionHandler(is_multiple_devices: true);
+        $devices = [$computer_key, $asset_key];
+        $this->assertTrue($handler->applyValueOperator(
+            $devices,
+            ValueOperator::AT_LEAST_ONE_ITEM_OF_ITEMTYPE,
+            [$asset_class]
+        ));
+        $this->assertFalse($handler->applyValueOperator(
+            $devices,
+            ValueOperator::ALL_ITEMS_OF_ITEMTYPE,
+            [Computer::class]
+        ));
+        $this->assertTrue($handler->applyValueOperator(
+            $devices,
+            ValueOperator::ALL_ITEMS_OF_ITEMTYPE,
+            [Computer::class, $asset_class]
+        ));
     }
 }
