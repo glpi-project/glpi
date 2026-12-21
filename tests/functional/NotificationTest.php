@@ -995,7 +995,23 @@ HTML,
         $this->assertCount(1, $email->getAttachments());
     }
 
-    public function testInlineImageWithUnreadableSizeIsSent(): void
+    public static function unreadableImageSizeProvider(): iterable
+    {
+        // JPEG truncated after its APP0 segment: detected as an image, but getimagesize() fails
+        $truncated_jpeg = base64_decode('/9j/4AAQSkZJRgABAQAAAQABAAA=');
+        // PNG header declaring a 0x0 size: getimagesize() returns zero dimensions
+        $zero_size_png = "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NN', 0, 0) . "\x08\x02\x00\x00\x00" . pack('N', 0);
+
+        // A single dimension triggers the computation of the other one from the image size
+        yield 'width only' => ['width="10"', $truncated_jpeg];
+        // Both dimensions trigger a resize, which reads the image size
+        yield 'width and height' => ['width="10" height="10"', $truncated_jpeg];
+        yield 'width only, zero size' => ['width="10"', $zero_size_png];
+        yield 'height only, zero size' => ['height="10"', $zero_size_png];
+    }
+
+    #[DataProvider('unreadableImageSizeProvider')]
+    public function testInlineImageWithUnreadableSizeIsEmbedded(string $dimensions, string $image_contents): void
     {
         $this->login();
 
@@ -1005,19 +1021,15 @@ HTML,
         ]);
         $document = $this->createImageDocument();
 
-        // JPEG truncated after its APP0 segment: detected as an image, but getimagesize() fails
-        file_put_contents(
-            GLPI_DOC_DIR . '/' . $document->fields['filepath'],
-            base64_decode('/9j/4AAQSkZJRgABAQAAAQABAAA=')
-        );
+        file_put_contents(GLPI_DOC_DIR . '/' . $document->fields['filepath'], $image_contents);
 
-        // A single dimension triggers the computation of the other one from the image size
         $email = $this->sendHtmlNotification(
             $computer,
-            '<p><img src="/front/document.send.php?docid=' . $document->getID() . '" width="10" /></p>'
+            '<p><img src="/front/document.send.php?docid=' . $document->getID() . '" ' . $dimensions . ' /></p>'
         );
 
-        $this->assertInstanceOf(Email::class, $email);
+        $this->assertCount(1, $email->getAttachments());
+        $this->assertStringContainsString('src="cid:', $email->getHtmlBody());
     }
 
     /**
