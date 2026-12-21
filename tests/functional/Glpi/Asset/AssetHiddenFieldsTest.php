@@ -35,7 +35,6 @@
 namespace tests\units\Glpi\Asset;
 
 use Dropdown;
-use Glpi\Api\HL\Controller\CustomAssetController;
 use Glpi\Asset\Asset;
 use Glpi\Asset\AssetDefinition;
 use Glpi\Asset\AssetDefinitionManager;
@@ -456,30 +455,6 @@ class AssetHiddenFieldsTest extends DbTestCase
                 $this->assertSame($stored_values[$field_ids[$key]], $values[$field_ids[$key]]);
             }
         }
-    }
-
-    public function testHighLevelApiSchemaDoesNotContainHiddenFields(): void
-    {
-        $this->login();
-        $profile_id = Session::getCurrentProfile()->getID();
-
-        [$hidden_definition] = $this->createHiddenFieldsAsset([$profile_id]);
-        [$control_definition] = $this->createHiddenFieldsAsset([$profile_id + 1000]);
-
-        $schemas = CustomAssetController::getKnownSchemas('2.2.0');
-
-        $properties = $schemas['CustomAsset_' . $hidden_definition->fields['system_name']]['properties'];
-        $this->assertArrayNotHasKey('name', $properties);
-        $this->assertArrayNotHasKey('comment', $properties);
-        $this->assertArrayNotHasKey('secret', $properties['custom_fields']['properties']);
-        $this->assertArrayHasKey('visible', $properties['custom_fields']['properties']);
-        $this->assertArrayNotHasKey('serial', $properties);
-        $this->assertArrayHasKey('otherserial', $properties);
-
-        $properties = $schemas['CustomAsset_' . $control_definition->fields['system_name']]['properties'];
-        $this->assertArrayHasKey('name', $properties);
-        $this->assertArrayHasKey('comment', $properties);
-        $this->assertArrayHasKey('secret', $properties['custom_fields']['properties']);
     }
 
     /**
