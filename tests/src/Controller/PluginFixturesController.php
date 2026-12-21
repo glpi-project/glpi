@@ -46,7 +46,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Test-only endpoints to create and delete not installed plugins in `tests/fixtures/plugins`,
+ * Test-only endpoints to create and delete not installed plugins in `GLPI_MARKETPLACE_DIR`,
  * so E2E tests can cover the plugin files removal.
  *
  * These routes are only exposed in test environments (see routes/testing.php and routes/e2e_testing.php).
@@ -103,6 +103,6 @@ PHP
 
     private static function getPluginPath(string $key): string
     {
-        return GLPI_ROOT . '/tests/fixtures/plugins/' . $key;
+        return GLPI_MARKETPLACE_DIR . '/' . $key;
     }
 }

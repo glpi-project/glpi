@@ -330,6 +330,15 @@ class Plugin extends CommonDBTM
     }
 
     /**
+     * Mockable method to get the marketplace directory.
+     * @see GLPI_MARKETPLACE_DIR
+     */
+    protected static function getMarketplaceDirectory(): string
+    {
+        return GLPI_MARKETPLACE_DIR;
+    }
+
+    /**
      * Boot active plugins.
      */
     public function bootPlugins(): void
@@ -1595,20 +1604,16 @@ class Plugin extends CommonDBTM
             return $blockers;
         }
 
-        $is_contained = false;
+        // Plugins outside the marketplace directory are managed by deployment or packaging.
+        $marketplace_dir = static::getMarketplaceDirectory();
         try {
-            $real_plugin_dir = realpath($plugin_dir);
-            foreach (static::getPluginDirectories() as $plugins_directory) {
-                if (is_dir($plugins_directory) && str_starts_with($real_plugin_dir, realpath($plugins_directory) . DIRECTORY_SEPARATOR)) {
-                    $is_contained = true;
-                    break;
-                }
-            }
+            $is_contained = is_dir($marketplace_dir)
+                && str_starts_with(realpath($plugin_dir), realpath($marketplace_dir) . DIRECTORY_SEPARATOR);
         } catch (FilesystemException) {
             $is_contained = false;
         }
         if (!$is_contained) {
-            $blockers[] = sprintf(__('"%s" is not located in a plugins directory.'), $plugin_dir);
+            $blockers[] = sprintf(__('"%s" is not located in the marketplace directory.'), $plugin_dir);
             return $blockers;
         }
 
@@ -1718,6 +1723,11 @@ class Plugin extends CommonDBTM
         return $copies;
     }
 
+    protected function getFilesystem(): Filesystem
+    {
+        return new Filesystem();
+    }
+
     /**
      * Remove the files of a not installed plugin and its database entry.
      *
@@ -1743,11 +1753,12 @@ class Plugin extends CommonDBTM
             return false;
         }
 
+        $has_other_copies = $this->getOtherCopies($directory) !== [];
         $this->unload($directory);
         $opcache_files = MarketplaceController::getOpcacheFilesToInvalidate($plugin_dir);
 
         // The rename is atomic, so the plugin can no longer be loaded even if the deletion fails halfway.
-        $filesystem = new Filesystem();
+        $filesystem = $this->getFilesystem();
         $removing_dir = dirname($plugin_dir) . '/.' . $directory . '.removing-' . bin2hex(random_bytes(8));
         try {
             $filesystem->rename($plugin_dir, $removing_dir);
@@ -1767,21 +1778,35 @@ class Plugin extends CommonDBTM
                 sprintf('Unable to delete the "%s" directory: %s', $removing_dir, $e->getMessage()),
                 E_USER_WARNING
             );
-            Session::addMessageAfterRedirect(
-                htmlescape(sprintf(
-                    __('The "%1$s" plugin has been removed, but some of its files could not be deleted: %2$s'),
+            MarketplaceController::invalidateOpcacheFiles($opcache_files);
+
+            // Restoring the original name lets the administrator retry the removal on the remaining files.
+            try {
+                $filesystem->rename($removing_dir, $plugin_dir);
+                $message = sprintf(__('Unable to delete the files of the "%s" plugin.'), $directory);
+            } catch (IOException) {
+                $message = sprintf(
+                    __('Unable to delete the files of the "%1$s" plugin, the remaining files are in the "%2$s" directory.'),
                     $directory,
                     $removing_dir
-                )),
-                false,
-                WARNING
-            );
+                );
+            }
+            Session::addMessageAfterRedirect(htmlescape($message), false, ERROR);
+            return false;
         }
 
         MarketplaceController::invalidateOpcacheFiles($opcache_files);
 
+        if (!$this->delete(['id' => $id])) {
+            // A remaining copy keeps the plugin loadable, so the Clean action is not offered.
+            $message = $has_other_copies
+                ? __('The files of the "%s" plugin have been deleted, but its database entry could not be removed.')
+                : __('The files of the "%s" plugin have been deleted, but its database entry could not be removed; use the "Clean" action.');
+            Session::addMessageAfterRedirect(htmlescape(sprintf($message, $directory)), false, ERROR);
+            return false;
+        }
+
         self::doHook(Hooks::POST_PLUGIN_REMOVE, $directory);
-        $this->delete(['id' => $id]);
 
         Event::log(
             '',
@@ -3268,12 +3293,13 @@ class Plugin extends CommonDBTM
                 if ($plugin->canBeRemoved($directory)) {
                     $remove_label = _sx('button', 'Remove');
                     $output .= '
-                        <a class="pointer"><span class="ti ti-trash text-danger fs-2x me-1"
+                        <button type="button" class="btn btn-link p-0 me-1"
                             data-bs-toggle="modal"
                             data-bs-target="#removeModal' . htmlescape($directory) . '"
-                            title="' . $remove_label . '">
-                            <span class="visually-hidden">' . $remove_label . '</span>
-                        </span></a>
+                            title="' . $remove_label . '"
+                            aria-label="' . $remove_label . '">
+                            <i class="ti ti-trash text-danger fs-2x" aria-hidden="true"></i>
+                        </button>
                     ';
 
                     $output .= TemplateRenderer::getInstance()->render('components/danger_modal.html.twig', [

@@ -181,8 +181,10 @@ enum Environment: string
                 'GLPI_VAR_DIR'             => $root_dir . '/tests/e2e/glpi_files',
                 'GLPI_LOG_LVL'             => LogLevel::DEBUG,
                 'GLPI_STRICT_ENV'          => true,
+                'GLPI_MARKETPLACE_DIR'     => $root_dir . '/tests/e2e/glpi_marketplace',
                 'GLPI_PLUGINS_DIRECTORIES' => [
                     $root_dir . '/plugins',
+                    '{GLPI_MARKETPLACE_DIR}',
                     $root_dir . '/tests/fixtures/plugins',
                 ],
             ],

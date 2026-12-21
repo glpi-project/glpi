@@ -32,6 +32,7 @@
  *
  * ---------------------------------------------------------------------
  */
+
 namespace tests\units\Glpi\Console\Plugin;
 
 use Glpi\Console\Exception\EarlyExitException;
@@ -116,6 +117,11 @@ PHP
             {
                 return static::$directories;
             }
+
+            protected static function getMarketplaceDirectory(): string
+            {
+                return static::$directories[0];
+            }
         };
         $plugin::$directories = [$this->getPluginsDirectory('marketplace'), $this->getPluginsDirectory('plugins')];
 
@@ -140,7 +146,7 @@ PHP
     public function testRemoveWithForce(): void
     {
         $key = $this->getRandomPluginKey();
-        $plugin_path = $this->createPlugin('plugins', $key);
+        $plugin_path = $this->createPlugin('marketplace', $key);
 
         $tester = $this->getCommandTester();
         $exit_code = $tester->execute(['directory' => [$key], '--force' => true]);
@@ -154,7 +160,7 @@ PHP
     public function testRemoveAfterConfirmation(): void
     {
         $key = $this->getRandomPluginKey();
-        $plugin_path = $this->createPlugin('plugins', $key);
+        $plugin_path = $this->createPlugin('marketplace', $key);
 
         $tester = $this->getCommandTester();
         $tester->setInputs(['yes']);
@@ -168,7 +174,7 @@ PHP
     public function testConfirmationDefaultsToNo(): void
     {
         $key = $this->getRandomPluginKey();
-        $plugin_path = $this->createPlugin('plugins', $key);
+        $plugin_path = $this->createPlugin('marketplace', $key);
 
         $tester = $this->getCommandTester();
         $tester->setInputs(['']);
@@ -186,7 +192,7 @@ PHP
     public function testNoInteractionWithoutForceAborts(): void
     {
         $key = $this->getRandomPluginKey();
-        $plugin_path = $this->createPlugin('plugins', $key);
+        $plugin_path = $this->createPlugin('marketplace', $key);
 
         $tester = $this->getCommandTester();
         $exit_code = $tester->execute(['directory' => [$key], '--no-interaction' => true], ['interactive' => false]);
@@ -200,7 +206,7 @@ PHP
     public function testInstalledPluginIsRefusedEvenWithForce(): void
     {
         $key = $this->getRandomPluginKey();
-        $plugin_path = $this->createPlugin('plugins', $key, Plugin::NOTACTIVATED);
+        $plugin_path = $this->createPlugin('marketplace', $key, Plugin::NOTACTIVATED);
 
         $tester = $this->getCommandTester();
         $exit_code = $tester->execute(['directory' => [$key], '--force' => true]);
@@ -217,9 +223,9 @@ PHP
     public function testExitCodeIsNonZeroWhenOnePluginFails(): void
     {
         $removable_key = $this->getRandomPluginKey();
-        $removable_path = $this->createPlugin('plugins', $removable_key);
+        $removable_path = $this->createPlugin('marketplace', $removable_key);
         $installed_key = $this->getRandomPluginKey();
-        $installed_path = $this->createPlugin('plugins', $installed_key, Plugin::NOTACTIVATED);
+        $installed_path = $this->createPlugin('marketplace', $installed_key, Plugin::NOTACTIVATED);
 
         $tester = $this->getCommandTester();
         $exit_code = $tester->execute(['directory' => [$installed_key, $removable_key], '--force' => true]);
@@ -250,7 +256,7 @@ PHP
     public function testRefusedWhenPluginsExecutionIsSuspended(): void
     {
         $key = $this->getRandomPluginKey();
-        $plugin_path = $this->createPlugin('plugins', $key);
+        $plugin_path = $this->createPlugin('marketplace', $key);
         $plugin = new Plugin();
 
         $plugin->suspendAllPluginsExecution();

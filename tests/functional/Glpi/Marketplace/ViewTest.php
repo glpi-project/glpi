@@ -32,6 +32,7 @@
  *
  * ---------------------------------------------------------------------
  */
+
 namespace tests\units\Glpi\Marketplace;
 
 use Glpi\Marketplace\View;

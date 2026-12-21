@@ -44,9 +44,11 @@ namespace tests\units {
     use PHPUnit\Framework\Attributes\DataProvider;
     use PHPUnit\Framework\Attributes\RunInSeparateProcess;
     use Plugin;
+    use Psr\Log\LogLevel;
     use Random\RandomException;
     use RecursiveDirectoryIterator;
     use RecursiveIteratorIterator;
+    use Symfony\Component\Filesystem\Exception\IOException;
     use Symfony\Component\Filesystem\Filesystem;
 
     class PluginTest extends DbTestCase
@@ -1219,22 +1221,46 @@ PHP
 
         /**
          * Returns a `Plugin` instance that uses the temporary `marketplace` and `plugins` directories.
+         *
+         * @param Filesystem|null $filesystem     Filesystem used by the removal
+         * @param bool            $refuse_delete  Make the deletion of the database entry fail
          */
-        private function getPluginForRemoval(): Plugin
+        private function getPluginForRemoval(?Filesystem $filesystem = null, bool $refuse_delete = false): Plugin
         {
             $plugin = new class extends Plugin {
                 /** @var string[] */
                 public static array $directories = [];
+                public static string $marketplace_directory = '';
+                public static ?Filesystem $filesystem = null;
+                public static bool $refuse_delete = false;
 
                 protected static function getPluginDirectories(): array
                 {
                     return static::$directories;
+                }
+
+                protected static function getMarketplaceDirectory(): string
+                {
+                    return static::$marketplace_directory;
+                }
+
+                protected function getFilesystem(): Filesystem
+                {
+                    return static::$filesystem ?? parent::getFilesystem();
+                }
+
+                public function pre_deleteItem()
+                {
+                    return !static::$refuse_delete && parent::pre_deleteItem();
                 }
             };
             $plugin::$directories = [
                 $this->getRemovalPluginsDirectory('marketplace'),
                 $this->getRemovalPluginsDirectory('plugins'),
             ];
+            $plugin::$marketplace_directory = $this->getRemovalPluginsDirectory('marketplace');
+            $plugin::$filesystem = $filesystem;
+            $plugin::$refuse_delete = $refuse_delete;
 
             return $plugin;
         }
@@ -1293,20 +1319,18 @@ PHP
 
         public static function removablePluginProvider(): iterable
         {
-            foreach (['marketplace', 'plugins'] as $plugins_directory) {
-                foreach ([Plugin::ANEW, Plugin::NOTINSTALLED] as $state) {
-                    yield "{$plugins_directory}, state {$state}" => [$plugins_directory, $state];
-                }
+            foreach ([Plugin::ANEW, Plugin::NOTINSTALLED] as $state) {
+                yield "state {$state}" => [$state];
             }
         }
 
         #[DataProvider('removablePluginProvider')]
-        public function testRemove(string $plugins_directory, int $state): void
+        public function testRemove(int $state): void
         {
             global $PLUGIN_HOOKS;
 
             $key = $this->getRandomPluginName();
-            $id = $this->createRemovablePlugin($plugins_directory, $key, $state);
+            $id = $this->createRemovablePlugin('marketplace', $key, $state);
             $plugin = $this->getPluginForRemoval();
 
             $this->assertTrue($plugin->canBeRemoved($key));
@@ -1328,7 +1352,7 @@ PHP
                 }
             }
 
-            $base_dir = $this->getRemovalPluginsDirectory($plugins_directory);
+            $base_dir = $this->getRemovalPluginsDirectory('marketplace');
             $this->assertDirectoryDoesNotExist($base_dir . '/' . $key);
             $this->assertSame([], array_values(array_diff(scandir($base_dir), ['.', '..'])), 'No leftover must remain after a successful removal.');
             $this->assertSame(0, countElementsInTable(Plugin::getTable(), ['id' => $id]));
@@ -1338,6 +1362,98 @@ PHP
                 'service' => 'setup',
                 'message' => ['LIKE', '%' . $key . '%'],
             ]));
+        }
+
+        public function testRemoveKeepsRowAndRestoresDirectoryWhenDeletionFails(): void
+        {
+            global $PLUGIN_HOOKS;
+
+            $key = $this->getRandomPluginName();
+            $id = $this->createRemovablePlugin('marketplace', $key);
+            $base_dir = $this->getRemovalPluginsDirectory('marketplace');
+            $plugin = $this->getPluginForRemoval(new class extends Filesystem {
+                public function remove(string|iterable $files): void
+                {
+                    throw new IOException('Simulated failure');
+                }
+            });
+
+            $hook_calls = [];
+            $hooks_backup = $PLUGIN_HOOKS[Hooks::POST_PLUGIN_REMOVE] ?? null;
+            $PLUGIN_HOOKS[Hooks::POST_PLUGIN_REMOVE]['tester'] = static function ($param) use (&$hook_calls) {
+                $hook_calls[] = $param;
+            };
+
+            try {
+                $this->assertFalse($plugin->remove($id));
+            } finally {
+                if ($hooks_backup === null) {
+                    unset($PLUGIN_HOOKS[Hooks::POST_PLUGIN_REMOVE]);
+                } else {
+                    $PLUGIN_HOOKS[Hooks::POST_PLUGIN_REMOVE] = $hooks_backup;
+                }
+            }
+
+            $this->assertTrue(file_exists($base_dir . '/' . $key . '/setup.php'));
+            $this->assertSame([$key], array_values(array_diff(scandir($base_dir), ['.', '..'])));
+            $this->assertSame(1, countElementsInTable(Plugin::getTable(), ['id' => $id]));
+            $this->assertSame([], $hook_calls);
+            $this->hasPhpLogRecordThatContains('Simulated failure', LogLevel::WARNING);
+            $this->hasSessionMessages(ERROR, [
+                htmlescape(sprintf('Unable to delete the files of the "%s" plugin.', $key)),
+            ]);
+        }
+
+        public function testRemoveReportsFailureWhenDatabaseDeletionFails(): void
+        {
+            global $PLUGIN_HOOKS;
+
+            $key = $this->getRandomPluginName();
+            $id = $this->createRemovablePlugin('marketplace', $key);
+            $base_dir = $this->getRemovalPluginsDirectory('marketplace');
+            $plugin = $this->getPluginForRemoval(refuse_delete: true);
+
+            $hook_calls = [];
+            $hooks_backup = $PLUGIN_HOOKS[Hooks::POST_PLUGIN_REMOVE] ?? null;
+            $PLUGIN_HOOKS[Hooks::POST_PLUGIN_REMOVE]['tester'] = static function ($param) use (&$hook_calls) {
+                $hook_calls[] = $param;
+            };
+
+            try {
+                $this->assertFalse($plugin->remove($id));
+            } finally {
+                if ($hooks_backup === null) {
+                    unset($PLUGIN_HOOKS[Hooks::POST_PLUGIN_REMOVE]);
+                } else {
+                    $PLUGIN_HOOKS[Hooks::POST_PLUGIN_REMOVE] = $hooks_backup;
+                }
+            }
+
+            $this->assertDirectoryDoesNotExist($base_dir . '/' . $key);
+            $this->assertSame(1, countElementsInTable(Plugin::getTable(), ['id' => $id]));
+            $this->assertSame([], $hook_calls);
+            $this->hasSessionMessages(ERROR, [
+                htmlescape(sprintf('The files of the "%s" plugin have been deleted, but its database entry could not be removed; use the "Clean" action.', $key)),
+            ]);
+        }
+
+        /**
+         * The remaining copy keeps the plugin loadable, so the Clean action is not available.
+         */
+        public function testRemoveDoesNotSuggestCleanWhenAnotherCopyRemains(): void
+        {
+            $key = $this->getRandomPluginName();
+            $id = $this->createRemovablePlugin('marketplace', $key);
+            $other_copy = $this->createRemovablePluginFiles('plugins', $key);
+            $plugin = $this->getPluginForRemoval(refuse_delete: true);
+
+            $this->assertFalse($plugin->remove($id));
+
+            $this->assertFileExists($other_copy . '/setup.php');
+            $this->assertSame(1, countElementsInTable(Plugin::getTable(), ['id' => $id]));
+            $this->hasSessionMessages(ERROR, [
+                htmlescape(sprintf('The files of the "%s" plugin have been deleted, but its database entry could not be removed.', $key)),
+            ]);
         }
 
         public static function installedStateProvider(): iterable
@@ -1350,18 +1466,36 @@ PHP
         }
 
         /**
+         * Plugins outside `GLPI_MARKETPLACE_DIR` are managed by deployment or packaging.
+         */
+        public function testRemoveRefusesPluginOutsideMarketplaceDirectory(): void
+        {
+            $key = $this->getRandomPluginName();
+            $id = $this->createRemovablePlugin('plugins', $key);
+            $plugin_path = $this->getRemovalPluginsDirectory('plugins') . '/' . $key;
+            $plugin = $this->getPluginForRemoval();
+
+            $this->assertFalse($plugin->canBeRemoved($key));
+            $this->assertSame(
+                [sprintf('"%s" is not located in the marketplace directory.', $plugin_path)],
+                $plugin->getRemovalBlockers($key, true)
+            );
+            $this->assertRemovalRefused($plugin, $id, $key, $plugin_path);
+        }
+
+        /**
          * R1: only `ANEW`, `NOTINSTALLED` and `REPLACED` plugins can be removed.
          */
         #[DataProvider('installedStateProvider')]
         public function testRemoveRefusesPluginInState(int $state): void
         {
             $key = $this->getRandomPluginName();
-            $id = $this->createRemovablePlugin('plugins', $key, $state);
+            $id = $this->createRemovablePlugin('marketplace', $key, $state);
             $plugin = $this->getPluginForRemoval();
 
             $this->assertFalse($plugin->canBeRemoved($key));
             $this->assertCount(1, $plugin->getRemovalBlockers($key, true));
-            $this->assertRemovalRefused($plugin, $id, $key, $this->getRemovalPluginsDirectory('plugins') . '/' . $key);
+            $this->assertRemovalRefused($plugin, $id, $key, $this->getRemovalPluginsDirectory('marketplace') . '/' . $key);
         }
 
         /**
@@ -1471,8 +1605,8 @@ PHP
         public function testRemoveRefusesVcsCheckout(string $vcs_directory): void
         {
             $key = $this->getRandomPluginName();
-            $id = $this->createRemovablePlugin('plugins', $key);
-            $plugin_path = $this->getRemovalPluginsDirectory('plugins') . '/' . $key;
+            $id = $this->createRemovablePlugin('marketplace', $key);
+            $plugin_path = $this->getRemovalPluginsDirectory('marketplace') . '/' . $key;
             $this->assertTrue(mkdir($plugin_path . '/' . $vcs_directory));
             $plugin = $this->getPluginForRemoval();
 
@@ -1492,8 +1626,8 @@ PHP
             }
 
             $key = $this->getRandomPluginName();
-            $id = $this->createRemovablePlugin('plugins', $key);
-            $base_dir = $this->getRemovalPluginsDirectory('plugins');
+            $id = $this->createRemovablePlugin('marketplace', $key);
+            $base_dir = $this->getRemovalPluginsDirectory('marketplace');
             $this->assertTrue(chmod($base_dir, 0o500));
             $plugin = $this->getPluginForRemoval();
 
@@ -1512,8 +1646,8 @@ PHP
             }
 
             $key = $this->getRandomPluginName();
-            $id = $this->createRemovablePlugin('plugins', $key);
-            $plugin_path = $this->getRemovalPluginsDirectory('plugins') . '/' . $key;
+            $id = $this->createRemovablePlugin('marketplace', $key);
+            $plugin_path = $this->getRemovalPluginsDirectory('marketplace') . '/' . $key;
             $this->assertTrue(chmod($plugin_path . '/src', 0o500));
             $plugin = $this->getPluginForRemoval();
 
@@ -1530,7 +1664,7 @@ PHP
         public function testRemoveRefusedWhenPluginsExecutionIsSuspended(): void
         {
             $key = $this->getRandomPluginName();
-            $id = $this->createRemovablePlugin('plugins', $key);
+            $id = $this->createRemovablePlugin('marketplace', $key);
             $plugin = $this->getPluginForRemoval();
 
             $plugin->suspendAllPluginsExecution();
@@ -1540,7 +1674,7 @@ PHP
                     ['Plugins execution is suspended. Resume it before removing a plugin.'],
                     $plugin->getRemovalBlockers($key, true)
                 );
-                $this->assertRemovalRefused($plugin, $id, $key, $this->getRemovalPluginsDirectory('plugins') . '/' . $key);
+                $this->assertRemovalRefused($plugin, $id, $key, $this->getRemovalPluginsDirectory('marketplace') . '/' . $key);
             } finally {
                 $plugin->resumeAllPluginsExecution();
             }
@@ -1658,16 +1792,16 @@ PHP
         public function testRemoveDoesNotFollowInnerSymlink(): void
         {
             $key = $this->getRandomPluginName();
-            $id = $this->createRemovablePlugin('plugins', $key);
+            $id = $this->createRemovablePlugin('marketplace', $key);
             $target = $this->getRemovalPluginsDirectory('outside') . '/target';
             $this->assertTrue(mkdir($target));
             $this->assertNotFalse(file_put_contents($target . '/keep.txt', 'keep'));
-            $this->assertTrue(symlink($target, $this->getRemovalPluginsDirectory('plugins') . '/' . $key . '/linked'));
+            $this->assertTrue(symlink($target, $this->getRemovalPluginsDirectory('marketplace') . '/' . $key . '/linked'));
             $plugin = $this->getPluginForRemoval();
 
             $this->assertTrue($plugin->remove($id));
 
-            $this->assertDirectoryDoesNotExist($this->getRemovalPluginsDirectory('plugins') . '/' . $key);
+            $this->assertDirectoryDoesNotExist($this->getRemovalPluginsDirectory('marketplace') . '/' . $key);
             $this->assertFileExists($target . '/keep.txt');
         }
 
