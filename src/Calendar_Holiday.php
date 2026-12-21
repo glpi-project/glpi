@@ -34,6 +34,7 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\DBAL\QuerySubQuery;
 
 class Calendar_Holiday extends CommonDBRelation
 {
@@ -99,16 +100,14 @@ class Calendar_Holiday extends CommonDBRelation
         ]);
 
         $holidays = [];
-        $used     = [];
         foreach ($iterator as $data) {
             $holidays[$data['id']] = $data;
-            $used[$data['id']]     = $data['id'];
         }
 
         if ($canedit) {
             TemplateRenderer::getInstance()->display('pages/setup/calendar_holiday.html.twig', [
                 'calendar' => $calendar,
-                'used' => $used,
+                'available' => self::getAvailableHolidaysForCalendar($calendar),
                 'params' => [
                     'canedit' => true,
                 ],
@@ -153,6 +152,59 @@ class Calendar_Holiday extends CommonDBRelation
                 'container'     => 'mass' . self::class . $rand,
             ],
         ]);
+    }
+
+    /**
+     * Get the close times that can be linked to the given calendar:
+     * close times visible from the calendar entity that are not already linked to it.
+     *
+     * @param Calendar $calendar
+     *
+     * @return array<string, array<int, string>> Close times names, indexed by entity complete name and close time ID
+     */
+    public static function getAvailableHolidaysForCalendar(Calendar $calendar): array
+    {
+        global $DB;
+
+        $holidays_table = Holiday::getTable();
+        $entities_table = Entity::getTable();
+
+        $where = getEntitiesRestrictCriteria($holidays_table, '', $calendar->getEntityID(), true);
+        $where[] = [
+            'NOT' => [
+                "$holidays_table.id" => new QuerySubQuery([
+                    'SELECT' => Holiday::getForeignKeyField(),
+                    'FROM'   => self::getTable(),
+                    'WHERE'  => [Calendar::getForeignKeyField() => $calendar->getID()],
+                ]),
+            ],
+        ];
+
+        $iterator = $DB->request([
+            'SELECT'    => [
+                "$holidays_table.id",
+                "$holidays_table.name",
+                "$entities_table.completename AS entity_name",
+            ],
+            'FROM'      => $holidays_table,
+            'LEFT JOIN' => [
+                $entities_table => [
+                    'ON' => [
+                        $entities_table => 'id',
+                        $holidays_table => Entity::getForeignKeyField(),
+                    ],
+                ],
+            ],
+            'WHERE'     => $where,
+            'ORDER'     => ["$entities_table.completename", "$holidays_table.name"],
+        ]);
+
+        $available = [];
+        foreach ($iterator as $data) {
+            $available[(string) $data['entity_name']][(int) $data['id']] = (string) $data['name'];
+        }
+
+        return $available;
     }
 
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)

@@ -35,6 +35,8 @@
 namespace tests\units;
 
 use Calendar;
+use Calendar_Holiday;
+use Entity;
 use Glpi\Tests\DbTestCase;
 use Holiday;
 use PHPUnit\Framework\Attributes\Group;
@@ -46,7 +48,7 @@ class Calendar_HolidayTest extends DbTestCase
     public function testGetHolidaysForCalendar()
     {
 
-        $calendar_holiday = new \Calendar_Holiday();
+        $calendar_holiday = new Calendar_Holiday();
 
         $default_calendar_id = getItemByTypeName('Calendar', 'Default', true);
 
@@ -84,7 +86,7 @@ class Calendar_HolidayTest extends DbTestCase
         global $GLPI_CACHE;
 
         $holiday = new Holiday();
-        $calendar_holiday = new \Calendar_Holiday();
+        $calendar_holiday = new Calendar_Holiday();
 
         $default_calendar_id = getItemByTypeName('Calendar', 'Default', true);
         $cache_key = sprintf('calendar-%s-holidays', $default_calendar_id);
@@ -152,6 +154,66 @@ class Calendar_HolidayTest extends DbTestCase
         */
     }
 
+    public function testGetAvailableHolidaysForCalendar(): void
+    {
+        $this->login();
+
+        $root_entity  = $this->getTestRootEntity();
+        $child_entity = getItemByTypeName(Entity::class, '_test_child_1');
+        $other_entity = getItemByTypeName(Entity::class, '_test_child_2');
+
+        $calendar = $this->createItem(Calendar::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $child_entity->getID(),
+        ]);
+
+        $holiday_inputs = [
+            'recursive_parent'     => ['entities_id' => $root_entity->getID(), 'is_recursive' => 1],
+            'non_recursive_parent' => ['entities_id' => $root_entity->getID(), 'is_recursive' => 0],
+            'local'                => ['entities_id' => $child_entity->getID(), 'is_recursive' => 0],
+            'already_linked'       => ['entities_id' => $child_entity->getID(), 'is_recursive' => 0],
+            'other_entity'         => ['entities_id' => $other_entity->getID(), 'is_recursive' => 1],
+        ];
+        $holidays_ids = [];
+        foreach ($holiday_inputs as $key => $input) {
+            $holidays_ids[$key] = $this->createItem(Holiday::class, $input + [
+                'name'         => __FUNCTION__ . ' ' . $key,
+                'begin_date'   => '2026-05-01',
+                'end_date'     => '2026-05-01',
+                'is_perpetual' => 1,
+            ])->getID();
+        }
+
+        $this->createItem(Calendar_Holiday::class, [
+            'calendars_id' => $calendar->getID(),
+            'holidays_id'  => $holidays_ids['already_linked'],
+        ]);
+
+        $available = Calendar_Holiday::getAvailableHolidaysForCalendar($calendar);
+
+        // Close times visible from the calendar entity are available, grouped by entity
+        $this->assertArrayHasKey($root_entity->fields['completename'], $available);
+        $this->assertArrayHasKey($child_entity->fields['completename'], $available);
+        $this->assertSame(
+            __FUNCTION__ . ' recursive_parent',
+            $available[$root_entity->fields['completename']][$holidays_ids['recursive_parent']] ?? null
+        );
+        $this->assertSame(
+            __FUNCTION__ . ' local',
+            $available[$child_entity->fields['completename']][$holidays_ids['local']] ?? null
+        );
+
+        // Already linked close times and close times not visible from the calendar entity are excluded
+        $available_ids = [];
+        foreach ($available as $entity_holidays) {
+            $available_ids = [...$available_ids, ...array_keys($entity_holidays)];
+        }
+        $this->assertNotContains($holidays_ids['non_recursive_parent'], $available_ids);
+        $this->assertNotContains($holidays_ids['already_linked'], $available_ids);
+        $this->assertNotContains($holidays_ids['other_entity'], $available_ids);
+        $this->assertArrayNotHasKey($other_entity->fields['completename'], $available);
+    }
+
     /**
      * Add some holidays on given calendar.
      *
@@ -162,7 +224,7 @@ class Calendar_HolidayTest extends DbTestCase
     private function addHolidaysToCalendar(int $calendar_id): void
     {
         $holiday = new Holiday();
-        $calendar_holiday = new \Calendar_Holiday();
+        $calendar_holiday = new Calendar_Holiday();
 
         $holiday_id = (int) $holiday->add(
             [
@@ -252,7 +314,7 @@ class Calendar_HolidayTest extends DbTestCase
     {
         global $GLPI_CACHE;
 
-        $calendar_holiday = new \Calendar_Holiday();
+        $calendar_holiday = new Calendar_Holiday();
         $cache_key = sprintf('calendar-%s-holidays', $calendar_id);
 
         $holidays = $calendar_holiday->getHolidaysForCalendar($calendar_id);
