@@ -1598,10 +1598,6 @@ class PendingReasonTest extends DbTestCase
         $this->assertTrue($DB->update(PendingReason_Item::getTable(), ['last_bump_date' => null], ['id' => $pending_item->getID()]));
         $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
 
-        // Neither last bump nor waiting start date: current time is the reference
-        $this->assertTrue($DB->update(Ticket::getTable(), ['begin_waiting_date' => null], ['id' => $ticket->getID()]));
-        $this->assertEquals('2025-02-03 12:00:00', $pending_item->getNextFollowupDate());
-
         $this->assertTrue($DB->update(Ticket::getTable(), ['begin_waiting_date' => '2025-01-27 12:00:00'], ['id' => $ticket->getID()]));
         $this->assertEquals('2025-01-28 12:00:00', $pending_item->getNextFollowupDate());
 
@@ -1610,6 +1606,30 @@ class PendingReasonTest extends DbTestCase
         $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
         $this->assertEquals(1, $pending_item->fields['bump_count']);
         $this->assertEquals('2025-01-31 12:00:00', $pending_item->fields['last_bump_date']);
+
+        // Neither last bump nor waiting start date: current time becomes the stored reference
+        $this->assertTrue($DB->update(PendingReason_Item::getTable(), ['last_bump_date' => null], ['id' => $pending_item->getID()]));
+        $this->assertTrue($DB->update(Ticket::getTable(), ['begin_waiting_date' => null], ['id' => $ticket->getID()]));
+        $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
+        $this->assertEquals('2025-02-03 12:00:00', $pending_item->getNextFollowupDate());
+
+        $_SESSION['glpi_currenttime'] = '2025-02-03 13:00:00';
+        \PendingReasonCron::cronPendingreason_autobump_autosolve(new \CronTask());
+
+        $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
+        $this->assertEquals(2, $pending_item->fields['bump_count']);
+        $this->assertEquals('2025-02-03 13:00:00', $pending_item->fields['last_bump_date']);
+
+        // A caller loaded before another one stored the reference must reuse it instead of overwriting it
+        $this->assertTrue($DB->update(PendingReason_Item::getTable(), ['last_bump_date' => null], ['id' => $pending_item->getID()]));
+        $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
+        $stale_item = PendingReason_Item::getById($pending_item->getID());
+        $this->assertEquals('2025-02-04 13:00:00', $pending_item->getNextFollowupDate());
+
+        $_SESSION['glpi_currenttime'] = '2025-02-03 14:00:00';
+        $this->assertEquals('2025-02-04 13:00:00', $stale_item->getNextFollowupDate());
+        $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
+        $this->assertEquals('2025-02-03 13:00:00', $pending_item->fields['last_bump_date']);
     }
 
     public function testAddPendingItemSetsLastBumpDate(): void

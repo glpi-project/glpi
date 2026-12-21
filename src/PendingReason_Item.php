@@ -192,10 +192,13 @@ class PendingReason_Item extends CommonDBRelation
     }
 
     /**
-     * Get the reference date for bump computations, falling back on the parent waiting start date when none was stored.
+     * Get the reference date for bump computations, falling back on the parent waiting start date when none was stored,
+     * else on the current time, which is then stored to keep deadlines from moving forward on each cron run.
      */
     private function getLastBumpDate(): string
     {
+        global $DB;
+
         if (!empty($this->fields['last_bump_date'])) {
             return $this->fields['last_bump_date'];
         }
@@ -209,7 +212,15 @@ class PendingReason_Item extends CommonDBRelation
             return $item->fields['begin_waiting_date'];
         }
 
-        return $_SESSION['glpi_currenttime'];
+        $DB->update(
+            self::getTable(),
+            ['last_bump_date' => $_SESSION['glpi_currenttime']],
+            ['id' => $this->getID(), 'last_bump_date' => null]
+        );
+        // Another caller may have stored its reference since this item was loaded
+        $this->getFromDB($this->getID());
+
+        return $this->fields['last_bump_date'];
     }
 
     /**
