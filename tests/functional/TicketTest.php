@@ -587,6 +587,7 @@ class TicketTest extends DbTestCase
         );
 
         $followup = new ITILFollowup();
+        $followup->keep_input_author = true;
         $followup->add([
             'itemtype'  => $ticket::getType(),
             'items_id' => $ticket_id,
@@ -630,6 +631,7 @@ class TicketTest extends DbTestCase
         );
 
         $solution = new ITILSolution();
+        $solution->keep_input_author = true;
         $this->assertGreaterThan(
             0,
             (int) $solution->add([

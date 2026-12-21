@@ -35,12 +35,21 @@
 
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\ContentTemplates\TemplateManager;
+use Glpi\Features\TimelineItemAuthor;
 
 /**
  * ITILSolution Class
  **/
 class ITILSolution extends CommonDBChild
 {
+    use TimelineItemAuthor;
+
+    /**
+     * Author fields that cannot be set from user input.
+     * @see TimelineItemAuthor
+     */
+    protected const AUTHOR_FIELDS = ['users_id', 'users_id_editor', 'date_creation'];
+
     // From CommonDBTM
     public $dohistory                   = true;
     private ?CommonITILObject $item = null;
@@ -207,6 +216,8 @@ class ITILSolution extends CommonDBChild
 
     public function prepareInputForAdd($input)
     {
+        $input = $this->removeUntrustedAuthorFields($input);
+
         if (!isset($input['users_id']) && !(Session::isCron() || str_contains($_SERVER['REQUEST_URI'] ?? '', 'crontask.form.php'))) {
             $input['users_id'] = Session::getLoginUserID();
         }
@@ -387,6 +398,8 @@ class ITILSolution extends CommonDBChild
         if (!$input["_job"]->getFromDB($this->fields["items_id"])) {
             return false;
         }
+
+        $input = $this->removeUntrustedAuthorFields($input);
 
         if (isset($input['_update']) && ($uid = Session::getLoginUserID())) {
             $input["users_id_editor"] = $uid;

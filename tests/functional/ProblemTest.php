@@ -201,6 +201,7 @@ class ProblemTest extends DbTestCase
         );
 
         $followup = new \ITILFollowup();
+        $followup->keep_input_author = true;
         $followup->add([
             'itemtype'  => $problem::getType(),
             'items_id' => $problem_id,
@@ -244,6 +245,7 @@ class ProblemTest extends DbTestCase
         );
 
         $solution = new \ITILSolution();
+        $solution->keep_input_author = true;
         $this->assertGreaterThan(
             0,
             (int) $solution->add([

@@ -5933,6 +5933,10 @@ JAVASCRIPT;
         $fup = new ITILFollowup();
         $document_item = new Document_Item();
         $task = new TicketTask();
+        // Merged items keep their original author
+        $fup->keep_input_author = true;
+        $document_item->keep_input_author = true;
+        $task->keep_input_author = true;
 
         if (!$merge_target->canAddFollowups()) {
             foreach ($ticket_ids as $id) {

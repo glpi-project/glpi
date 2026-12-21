@@ -37,6 +37,7 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Features\ParentStatus;
+use Glpi\Features\TimelineItemAuthor;
 
 /**
  * @since 9.4.0
@@ -45,6 +46,13 @@ class ITILFollowup extends CommonDBChild
 {
     use ParentStatus;
     use ITILSubItemRights;
+    use TimelineItemAuthor;
+
+    /**
+     * Author fields that cannot be set from user input.
+     * @see TimelineItemAuthor
+     */
+    protected const AUTHOR_FIELDS = ['users_id', 'users_id_editor', 'date', 'date_creation', 'timeline_position'];
 
     // From CommonDBTM
     public $auto_message_on_action = false;
@@ -346,6 +354,8 @@ class ITILFollowup extends CommonDBChild
             $input['sourceitems_id'] = $this->fields['items_id'];
 
             $followup = new self();
+            // Input has already been checked when adding the source followup
+            $followup->keep_input_author = true;
             $followup->add($input);
         }
     }
@@ -397,6 +407,8 @@ class ITILFollowup extends CommonDBChild
 
     public function prepareInputForAdd($input)
     {
+        $input = $this->removeUntrustedAuthorFields($input);
+
         $parent_item = isset($input['itemtype']) ? getItemForItemtype($input['itemtype']) : null;
         if (
             !($parent_item instanceof CommonITILObject)
@@ -528,6 +540,8 @@ class ITILFollowup extends CommonDBChild
         if (!$input["_job"]->getFromDB($this->fields["items_id"])) {
             return false;
         }
+
+        $input = $this->removeUntrustedAuthorFields($input);
 
         // update last editor if content change
         if (

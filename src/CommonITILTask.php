@@ -41,6 +41,7 @@ use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Features\ParentStatus;
 use Glpi\Features\PlanningEvent;
+use Glpi\Features\TimelineItemAuthor;
 use Glpi\RichText\RichText;
 use Ramsey\Uuid\Uuid;
 use Sabre\VObject\Component\VCalendar;
@@ -55,6 +56,13 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
     use PlanningEvent;
     use VobjectConverterTrait;
     use ITILSubItemRights;
+    use TimelineItemAuthor;
+
+    /**
+     * Author fields that cannot be set from user input.
+     * @see TimelineItemAuthor
+     */
+    protected const AUTHOR_FIELDS = ['users_id', 'users_id_editor', 'date_creation', 'timeline_position'];
 
     // From CommonDBTM
     public $auto_message_on_action = false;
@@ -544,6 +552,8 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
 
     public function prepareInputForUpdate($input)
     {
+        $input = $this->removeUntrustedAuthorFields($input);
+
         if (array_key_exists('content', $input) && empty($input['content'])) {
             Session::addMessageAfterRedirect(
                 __s("You can't remove description of a task."),
@@ -720,6 +730,7 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
 
     public function prepareInputForAdd($input)
     {
+        $input = $this->removeUntrustedAuthorFields($input);
 
         // Handle template
         if (isset($input['_tasktemplates_id'])) {
@@ -933,6 +944,8 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
             $input['uuid'] = Uuid::uuid4();
 
             $task = new static();
+            // Input comes from the source task, which has already been checked
+            $task->keep_input_author = true;
             $task->add($input);
         }
     }

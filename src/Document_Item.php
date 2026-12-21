@@ -37,6 +37,7 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
+use Glpi\Features\TimelineItemAuthor;
 
 /**
  * Document_Item Class
@@ -45,6 +46,14 @@ use Glpi\DBAL\QueryUnion;
  **/
 class Document_Item extends CommonDBRelation
 {
+    use TimelineItemAuthor;
+
+    /**
+     * Author fields that cannot be set from user input.
+     * @see TimelineItemAuthor
+     */
+    protected const AUTHOR_FIELDS = ['users_id', 'date', 'date_creation'];
+
     // From CommonDBRelation
     public static $itemtype_1 = Document::class;
     public static $items_id_1    = 'documents_id';
@@ -82,8 +91,15 @@ class Document_Item extends CommonDBRelation
         return parent::canCreateItem();
     }
 
+    public function prepareInputForUpdate($input)
+    {
+        return parent::prepareInputForUpdate($this->removeUntrustedAuthorFields($input));
+    }
+
     public function prepareInputForAdd($input)
     {
+        $input = $this->removeUntrustedAuthorFields($input);
+
         if (empty($input['itemtype'])) {
             trigger_error('Item type is mandatory', E_USER_WARNING);
             return false;
