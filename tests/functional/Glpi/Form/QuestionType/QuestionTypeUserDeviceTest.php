@@ -41,6 +41,7 @@ use Glpi\Form\AnswersSet;
 use Glpi\Form\Form;
 use Glpi\Form\Question;
 use Glpi\Form\QuestionType\QuestionTypeUserDevice;
+use Glpi\Form\QuestionType\QuestionTypeUserDevicesConfig;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
@@ -83,6 +84,8 @@ final class QuestionTypeUserDeviceTest extends DbTestCase
 
         $definition = $this->initAssetDefinition();
         $asset_class = $definition->getAssetClassName();
+        // The asset must be allowed for the helpdesk to be offered as a user device
+        $_SESSION['glpiactiveprofile']['helpdesk_item_type'][] = $asset_class;
         $asset = $this->createItem($asset_class, [
             'name'       => 'My custom asset',
             'entities_id' => Session::getActiveEntity(),
@@ -183,6 +186,68 @@ final class QuestionTypeUserDeviceTest extends DbTestCase
                 ['itemtype' => User::class, 'items_id' => $user->getID()],
                 ['itemtype' => Computer::class, 'items_id' => $computer->getID()],
             ], $question),
+        );
+    }
+
+    public function testValidationRejectsDeviceOfAnotherUser(): void
+    {
+        $this->login();
+        $own_computer = $this->createItem(Computer::class, [
+            'name'        => 'My computer',
+            'entities_id' => $this->getTestRootEntity(true),
+            'users_id'    => Session::getLoginUserID(),
+        ]);
+        $other_computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer of another user',
+            'entities_id' => $this->getTestRootEntity(true),
+            'users_id'    => getItemByTypeName(User::class, 'tech', true),
+        ]);
+
+        foreach ([true, false] as $is_mandatory) {
+            $builder = new FormBuilder();
+            $builder->addQuestion("Device", QuestionTypeUserDevice::class, is_mandatory: $is_mandatory);
+            $form = $this->createForm($builder);
+            $question_id = $this->getQuestionId($form, "Device");
+            $handler = AnswersHandler::getInstance();
+
+            $this->assertTrue($handler->validateAnswers($form, [
+                $question_id => Computer::class . '_' . $own_computer->getID(),
+            ])->isValid());
+            $this->assertFalse($handler->validateAnswers($form, [
+                $question_id => Computer::class . '_' . $other_computer->getID(),
+            ])->isValid());
+            $this->assertFalse($handler->validateAnswers($form, [
+                $question_id => [
+                    Computer::class . '_' . $own_computer->getID(),
+                    Computer::class . '_' . $other_computer->getID(),
+                ],
+            ])->isValid());
+        }
+    }
+
+    public function testConditionValueIgnoresDeviceOfAnotherUser(): void
+    {
+        $this->login();
+        $own_computer = $this->createItem(Computer::class, [
+            'name'        => 'My computer',
+            'entities_id' => $this->getTestRootEntity(true),
+            'users_id'    => Session::getLoginUserID(),
+        ]);
+        $other_computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer of another user',
+            'entities_id' => $this->getTestRootEntity(true),
+            'users_id'    => getItemByTypeName(User::class, 'tech', true),
+        ]);
+        $user = getItemByTypeName(User::class, 'tech');
+
+        $this->assertEquals(
+            ['My computer'],
+            (new QuestionTypeUserDevice())->transformConditionValueForComparisons([
+                Computer::class . '_' . $own_computer->getID(),
+                Computer::class . '_' . $other_computer->getID(),
+                User::class . '_' . $user->getID(),
+                [Computer::class, $other_computer->getID()],
+            ], new QuestionTypeUserDevicesConfig(true)),
         );
     }
 

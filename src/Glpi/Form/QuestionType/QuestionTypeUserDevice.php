@@ -44,6 +44,7 @@ use Glpi\Form\Condition\ConditionHandler\UserDevicesConditionHandler;
 use Glpi\Form\Condition\ConditionValueTransformerInterface;
 use Glpi\Form\Condition\UsedAsCriteriaInterface;
 use Glpi\Form\Question;
+use Glpi\Form\ValidationResult;
 use InvalidArgumentException;
 use Override;
 use Safe\Exceptions\JsonException;
@@ -54,7 +55,8 @@ use function Safe\preg_match;
 
 final class QuestionTypeUserDevice extends AbstractQuestionType implements
     UsedAsCriteriaInterface,
-    ConditionValueTransformerInterface
+    ConditionValueTransformerInterface,
+    QuestionTypeValidationInterface
 {
     #[Override]
     public function validateExtraDataInput(array $input): bool
@@ -245,6 +247,33 @@ TWIG;
         return $devices;
     }
 
+    #[Override]
+    public function validateAnswer(Question $question, mixed $answer): ValidationResult
+    {
+        $result = new ValidationResult(true);
+
+        if (!is_array($answer)) {
+            $answer = [$answer];
+        }
+
+        // The submitted values must be devices offered by the question dropdown.
+        $selectable_devices = null;
+        foreach ($answer as $device) {
+            // Empty choice of the dropdown
+            if ($device === '' || $device === '0' || $device === 0 || $device === null) {
+                continue;
+            }
+
+            $selectable_devices ??= $this->getSelectableDevicesKeys();
+            if (!is_string($device) || !isset($selectable_devices[$device])) {
+                $result->addError($question, __('Item not found'));
+                break;
+            }
+        }
+
+        return $result;
+    }
+
     /**
      * Get the keys (`<itemtype>_<id>`) of the devices offered to the current user
      * by the question dropdown.
@@ -355,6 +384,8 @@ TWIG;
             $value = [$value];
         }
 
+        $selectable_devices = null;
+
         $devices = [];
         foreach ($value as $device) {
             if (\is_array($device) && isset($device[0]) && isset($device[1]) && count($device) == 2) {
@@ -369,8 +400,18 @@ TWIG;
                 continue;
             }
 
+            // Only the devices offered by the question dropdown can be selected.
+            $selectable_devices ??= $this->getSelectableDevicesKeys();
+            if (
+                !\is_string($itemtype)
+                || !is_numeric($item_id)
+                || !isset($selectable_devices[$itemtype . '_' . $item_id])
+            ) {
+                continue;
+            }
+
             $item = getItemForItemtype($itemtype);
-            if ($item instanceof CommonDBTM && $item->getFromDB($item_id)) {
+            if ($item instanceof CommonDBTM && $item->getFromDB((int) $item_id)) {
                 $devices[] = $item->getName();
             }
         }
