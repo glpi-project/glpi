@@ -147,28 +147,30 @@ class InventoryControllerTest extends HLAPITestCase
         }
         file_put_contents($file_name, '{"content":"' . __FUNCTION__ . '"}');
 
-        $this->login();
+        try {
+            $this->login();
 
-        // Linked item visible: inventory file is returned
-        $this->api->call(new Request('GET', "/Inventory/Agent/{$agent->getID()}/InventoryFile"), function ($call) {
-            $call->response->isOK();
-        });
-
-        // Only the agent entity is visible: linked item is not readable
-        $headers = ['GLPI-Entity' => (string) $child_1, 'GLPI-Entity-Recursive' => 'false'];
-        foreach (
-            [
-                new Request('GET', "/Inventory/Agent/{$agent->getID()}/InventoryFile", $headers),
-                new Request('POST', "/Inventory/Agent/{$agent->getID()}/InventoryRequest", $headers),
-                new Request('POST', "/Inventory/Agent/{$agent->getID()}/StatusRequest", $headers),
-            ] as $request
-        ) {
-            $this->api->call($request, function ($call) {
-                $call->response->isAccessDenied();
+            // Linked item visible: inventory file is returned
+            $this->api->call(new Request('GET', "/Inventory/Agent/{$agent->getID()}/InventoryFile"), function ($call) {
+                $call->response->isOK();
             });
-        }
 
-        unlink($file_name);
+            // Only the agent entity is visible: linked item is not readable
+            $headers = ['GLPI-Entity' => (string) $child_1, 'GLPI-Entity-Recursive' => 'false'];
+            foreach (
+                [
+                    new Request('GET', "/Inventory/Agent/{$agent->getID()}/InventoryFile", $headers),
+                    new Request('POST', "/Inventory/Agent/{$agent->getID()}/InventoryRequest", $headers),
+                    new Request('POST', "/Inventory/Agent/{$agent->getID()}/StatusRequest", $headers),
+                ] as $request
+            ) {
+                $this->api->call($request, function ($call) {
+                    $call->response->isAccessDenied();
+                });
+            }
+        } finally {
+            unlink($file_name);
+        }
     }
 
     public function testAutoTestCRUDNoRights()

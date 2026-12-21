@@ -1058,6 +1058,9 @@ XML;
             [
                 ['items_id' => (string) $foreign_computer->getID()],
                 ['itemtype' => \Phone::class, 'items_id' => $foreign_phone->getID()],
+                // Decimal ids are truncated by the check but rounded by the database
+                ['items_id' => $own_computer->getID() . '.9'],
+                ['items_id' => 'abc'],
             ] as $input
         ) {
             $this->assertFalse($agent->update(['id' => $agent->getID()] + $input));
@@ -1089,6 +1092,15 @@ XML;
             'entities_id'   => $child_1,
             'itemtype'      => Computer::class,
             'items_id'      => (string) $foreign_computer->getID(),
+            'agenttypes_id' => $agenttype['id'],
+        ]));
+        $this->hasSessionMessages(ERROR, ['You are not allowed to link this agent to the selected item.']);
+        $this->assertFalse($agent->add([
+            'name'          => 'agent link test add decimal',
+            'deviceid'      => 'agent link test add decimal',
+            'entities_id'   => $child_1,
+            'itemtype'      => Computer::class,
+            'items_id'      => $own_computer->getID() . '.9',
             'agenttypes_id' => $agenttype['id'],
         ]));
         $this->hasSessionMessages(ERROR, ['You are not allowed to link this agent to the selected item.']);

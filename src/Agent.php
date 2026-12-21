@@ -594,7 +594,10 @@ class Agent extends CommonDBTM
         $current_itemtype = $current_fields['itemtype'] ?? null;
         $current_items_id = (int) ($current_fields['items_id'] ?? 0);
         $itemtype = $input['itemtype'] ?? $current_itemtype;
-        $items_id = (int) ($input['items_id'] ?? $current_items_id);
+        $items_id = filter_var($input['items_id'] ?? $current_items_id, FILTER_VALIDATE_INT);
+        if ($items_id === false) {
+            return false;
+        }
 
         if (
             $current_fields !== []
