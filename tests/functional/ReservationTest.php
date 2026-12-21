@@ -35,6 +35,7 @@
 namespace tests\units;
 
 use Computer;
+use Entity;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\IsReservableCapacity;
 use Glpi\Tests\DbTestCase;
@@ -1152,5 +1153,115 @@ class ReservationTest extends DbTestCase
         $this->assertTrue($reservation1->canPurgeItem(), "Users with RESERVEANITEM should be able to purge own reservations");
         $this->assertFalse($reservation2->canUpdateItem(), "Users with only RESERVEANITEM should not be able to update others' reservations");
         $this->assertFalse($reservation2->canPurgeItem(), "Users with only RESERVEANITEM should not be able to purge others' reservations");
+    }
+
+    public function testUpdateEventRequiresTheRightToUpdateTheReservation(): void
+    {
+        $this->login();
+        $root_entity_id = getItemByTypeName("Entity", "_test_root_entity", true);
+
+        $computer = $this->createItem("Computer", ["name" => "test computer", "entities_id" => $root_entity_id]);
+        $res_item = $this->createItem("ReservationItem", [
+            "itemtype"    => "Computer",
+            "items_id"    => $computer->getID(),
+            "is_active"   => true,
+            "entities_id" => $root_entity_id,
+        ]);
+        $reservation = $this->createItem('Reservation', [
+            'begin'               => '2024-01-01 10:00:00',
+            'end'                 => '2024-01-01 12:00:00',
+            'reservationitems_id' => $res_item->getID(),
+            'users_id'            => Session::getLoginUserID(),
+        ]);
+
+        $event = [
+            'id'    => $reservation->getID(),
+            'start' => '2024-02-01T10:00:00',
+            'end'   => '2024-02-01T12:00:00',
+        ];
+
+        // A user that can reserve items but did not make this reservation cannot move it
+        $this->login('post-only', 'postonly');
+        $_SESSION['glpiactiveprofile']['reservation'] = ReservationItem::RESERVEANITEM;
+        $this->assertFalse(\Reservation::updateEvent($event));
+        $this->assertTrue($reservation->getFromDB($reservation->getID()));
+        $this->assertSame('2024-01-01 10:00:00', $reservation->fields['begin']);
+
+        // The owner of the reservation can move it
+        $this->login();
+        $this->assertTrue(\Reservation::updateEvent($event));
+        $this->assertTrue($reservation->getFromDB($reservation->getID()));
+        $this->assertSame('2024-02-01 10:00:00', $reservation->fields['begin']);
+    }
+
+    public function testGetResourcesIsRestrictedToActiveEntities(): void
+    {
+        $this->login();
+
+        $resource_ids = [];
+        foreach (['_test_child_1', '_test_child_2'] as $entity_name) {
+            $entity_id = getItemByTypeName(Entity::class, $entity_name, true);
+            $computer = $this->createItem(Computer::class, [
+                'name'        => 'Reservable computer of ' . $entity_name,
+                'entities_id' => $entity_id,
+            ]);
+            $this->createItem(ReservationItem::class, [
+                'itemtype'    => Computer::class,
+                'items_id'    => $computer->getID(),
+                'is_active'   => true,
+                'entities_id' => $entity_id,
+            ]);
+            $resource_ids[$entity_name] = Computer::class . '-' . $computer->getID();
+        }
+
+        $this->assertTrue(Session::changeActiveEntities(getItemByTypeName(Entity::class, '_test_child_1', true)));
+        $returned_ids = array_column(\Reservation::getResources(), 'id');
+        $this->assertContains($resource_ids['_test_child_1'], $returned_ids);
+        $this->assertNotContains($resource_ids['_test_child_2'], $returned_ids);
+
+        $this->assertTrue(Session::changeActiveEntities(getItemByTypeName(Entity::class, '_test_root_entity', true), true));
+        $returned_ids = array_column(\Reservation::getResources(), 'id');
+        $this->assertContains($resource_ids['_test_child_1'], $returned_ids);
+        $this->assertContains($resource_ids['_test_child_2'], $returned_ids);
+    }
+
+    public function testGetResourcesUsesAssetEntityOverReservationRow(): void
+    {
+        $this->login();
+
+        $root_id = getItemByTypeName(Entity::class, '_test_root_entity', true);
+        $child_1_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $child_2_id = getItemByTypeName(Entity::class, '_test_child_2', true);
+
+        // Recursive asset whose reservation row is not recursive
+        $recursive_computer = $this->createItem(Computer::class, [
+            'name'         => 'Recursive reservable computer',
+            'entities_id'  => $root_id,
+            'is_recursive' => 1,
+        ]);
+        $this->createItem(ReservationItem::class, [
+            'itemtype'     => Computer::class,
+            'items_id'     => $recursive_computer->getID(),
+            'is_active'    => true,
+            'entities_id'  => $root_id,
+            'is_recursive' => 0,
+        ]);
+
+        // Inaccessible asset whose reservation row points to an active entity
+        $hidden_computer = $this->createItem(Computer::class, [
+            'name'        => 'Hidden reservable computer',
+            'entities_id' => $child_2_id,
+        ]);
+        $this->createItem(ReservationItem::class, [
+            'itemtype'    => Computer::class,
+            'items_id'    => $hidden_computer->getID(),
+            'is_active'   => true,
+            'entities_id' => $child_1_id,
+        ]);
+
+        $this->assertTrue(Session::changeActiveEntities($child_1_id));
+        $returned_ids = array_column(\Reservation::getResources(), 'id');
+        $this->assertContains(Computer::class . '-' . $recursive_computer->getID(), $returned_ids);
+        $this->assertNotContains(Computer::class . '-' . $hidden_computer->getID(), $returned_ids);
     }
 }

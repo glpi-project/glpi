@@ -13,13 +13,22 @@
     const input_text = ref(null);
     const all_menus = ref([]);
 
+    // Highlight markers are inserted in the raw title and replaced by HTML tags after escaping,
+    // to prevent them from being inserted inside an HTML entity (e.g. `&<b>g</b>t;`)
+    const highlight_pre = '\u0002';
+    const highlight_post = '\u0003';
     const results = computed(() => {
         return fuzzy.filter(input_text.value, all_menus.value, {
-            pre: '<b>',
-            post: '</b>',
+            pre: highlight_pre,
+            post: highlight_post,
             extract: (el) => {
                 return el.title;
             }
+        }).map((result) => {
+            result.string = _.escape(result.string)
+                .replaceAll(highlight_pre, '<b>')
+                .replaceAll(highlight_post, '</b>');
+            return result;
         });
     });
     // Allow using arrow keys to navigate results and make the li active
@@ -85,7 +94,8 @@
     // eslint-disable-next-line vue/no-setup-props-destructure
     $(document).on('click', '.trigger-fuzzy', trigger_fuzzy);
     $(document).on('keydown', (e) => {
-        if (e.key === 'g') {
+        // On macOS, Option alters the produced character, so rely on the physical key there.
+        if (e.key === 'g' || (e.metaKey && e.code === 'KeyG')) {
             if ((e.ctrlKey || e.metaKey) && e.altKey) {
                 e.preventDefault();
                 trigger_fuzzy();

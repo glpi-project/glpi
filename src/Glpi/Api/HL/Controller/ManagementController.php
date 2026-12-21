@@ -73,6 +73,7 @@ use Glpi\Api\HL\RouteVersion;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
+use Glpi\Toolbox\Filesystem;
 use Group_Item;
 use Item_Line;
 use Line;
@@ -652,7 +653,7 @@ EOT,
                     'date_creation' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_DATE_TIME],
                     'date_mod' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_DATE_TIME],
                     'is_deleted' => ['type' => Doc\Schema::TYPE_BOOLEAN],
-                    'filename' => ['type' => Doc\Schema::TYPE_STRING],
+                    'filename' => ['type' => Doc\Schema::TYPE_STRING, 'readOnly' => true],
                     'filepath' => [
                         'type' => Doc\Schema::TYPE_STRING,
                         'x-mapped-from' => 'id',
@@ -666,8 +667,8 @@ EOT,
                         'x-mapper' => static fn($v) => '/Management/Document/' . $v . '/Download',
                         'readOnly' => true,
                     ],
-                    'mime' => ['type' => Doc\Schema::TYPE_STRING],
-                    'sha1sum' => ['type' => Doc\Schema::TYPE_STRING],
+                    'mime' => ['type' => Doc\Schema::TYPE_STRING, 'readOnly' => true],
+                    'sha1sum' => ['type' => Doc\Schema::TYPE_STRING, 'readOnly' => true],
                     'category' => self::getDropdownTypeSchema(class: DocumentCategory::class, full_schema: 'DocumentCategory') + ['x-version-introduced' => '2.3.0'],
                     'link' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'x-version-introduced' => '2.3.0'],
                     'user' => self::getDropdownTypeSchema(class: User::class, full_schema: 'User') + ['x-version-introduced' => '2.3.0'],
@@ -1186,10 +1187,16 @@ EOT,
     {
         $document = new Document();
         if ($document->getFromDB($request->getAttribute('id'))) {
-            if ($document->canViewFile()) {
-                return $this->downloadFile($request, GLPI_DOC_DIR . "/" . $document->fields['filepath'], $document->fields['filename'], $document->fields['mime']);
+            if (!$document->canViewFile()) {
+                return self::getAccessDeniedErrorResponse();
             }
-            return self::getAccessDeniedErrorResponse();
+
+            $file = $document->fields['filepath'] !== null
+                ? Filesystem::getPathIfInsideDirectory($document->fields['filepath'], GLPI_DOC_DIR)
+                : null;
+            if ($file !== null) {
+                return $this->downloadFile($request, $file, $document->fields['filename'], $document->fields['mime']);
+            }
         }
         return self::getNotFoundErrorResponse();
     }

@@ -353,6 +353,11 @@ class Software extends CommonDBTM implements TreeBrowseInterface, AssignableItem
                         $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
                     }
                 }
+                if (count($allowed_ids) === 0) {
+                    // Passing an empty array would trigger the rules replay on the whole DB.
+                    return;
+                }
+
                 if ($softdictionnayrule->replayRulesOnExistingDB(0, 0, $allowed_ids) > 0) {
                     $ma->itemDone($item->getType(), $allowed_ids, MassiveAction::ACTION_OK);
                 } else {

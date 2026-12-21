@@ -185,21 +185,21 @@ class KnowbaseItem_Revision extends CommonDBTM
                 <input type="radio" name="diff" value="' . htmlescape($revision['id']) . '"/>
             ';
 
-            if ($item::class === KnowbaseItem::class) {
-                $form = KnowbaseItem::getFormURLWithID($revision['knowbaseitems_id']);
-            } else {
-                $form = KnowbaseItemTranslation::getFormURLWithID($revision['knowbaseitems_id']);
-            }
             $actions = '
-                <a href="#"
+                <button type="button"
+                   class="btn btn-sm show_rev"
                    data-rev="' . htmlescape($revision['revision']) . '"
                    data-revid="' . htmlescape($revision['id']) . '"
-                   class="show_rev">
+                >
                     ' . $show_msg . '
-                </a>
-                - <a href="' . htmlescape("{$form}&to_rev={$revision['id']}") . '" class="restore_rev">
-                    ' . $restore_msg . '
-                </a>
+                </button>
+                -
+                <form action="' . htmlescape($item::getFormURL()) . '" method="post" class="d-inline">
+                    <input type="hidden" name="_glpi_csrf_token" value="' . htmlescape(Session::getNewCSRFToken()) . '"/>
+                    <input type="hidden" name="id" value="' . htmlescape($item->getID()) . '" />
+                    <input type="hidden" name="to_rev" value="' . htmlescape($revision['id']) . '" />
+                    <button type="submit" class="btn btn-sm restore_rev">' . $restore_msg . '</button>
+                </form>
             ';
 
             $entries[] = [

@@ -40,18 +40,27 @@ use Computer;
 use DisplayPreference;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Asset\Capacity\CapacityInterface;
+use Glpi\Asset\Capacity\IsInventoriableCapacity;
 use Glpi\Asset\CustomFieldType\DropdownType;
+use Glpi\Asset\CustomFieldType\NumberType;
 use Glpi\Asset\CustomFieldType\RawType;
 use Glpi\Asset\CustomFieldType\StringType;
 use Glpi\Asset\CustomFieldType\TextType;
+use Glpi\Asset\CustomFieldType\TypeInterface;
 use Glpi\CustomObject\AbstractDefinition;
+use Glpi\Dropdown\DropdownDefinitionManager;
 use Glpi\Features\AssetImage;
+use Glpi\Inventory\MainAsset\GenericAsset;
+use Glpi\Inventory\MainAsset\MainAsset;
+use Glpi\Inventory\MainAsset\NetworkEquipment as NetworkEquipmentMainAsset;
+use Glpi\Inventory\MainAsset\Printer as PrinterMainAsset;
 use Group;
 use Location;
 use LogicException;
 use Manufacturer;
 use Profile;
 use Session;
+use SNMPCredential;
 use User;
 
 use function Safe\json_decode;
@@ -346,6 +355,28 @@ TWIG, $twig_params);
                     'order' => $field_order,
                     'field_options' => $field_options,
                 ];
+            }
+            if (!$this->isNewItem()) {
+                // Fields linked to an inactive custom asset or dropdown are not displayed in the layout editor,
+                // keep their stored entry so they get back their place and options once reactivated.
+                // When the layout has never been customized, all the fields are displayed, hidden ones included.
+                $submitted_keys = array_column($formatted_fields_display, 'key');
+                $stored_fields = json_decode($this->fields['fields_display'] ?? '[]', associative: true) ?: [];
+                $stored_fields = array_column($stored_fields, null, 'key');
+                foreach ($this->getCustomFieldKeysLinkedToInactiveObjects() as $hidden_key) {
+                    if (in_array($hidden_key, $submitted_keys, true)) {
+                        continue;
+                    }
+                    if (array_key_exists($hidden_key, $stored_fields)) {
+                        $formatted_fields_display[] = [...$stored_fields[$hidden_key], 'order' => count($formatted_fields_display)];
+                    } elseif ($stored_fields === []) {
+                        $formatted_fields_display[] = [
+                            'key'           => $hidden_key,
+                            'order'         => count($formatted_fields_display),
+                            'field_options' => [],
+                        ];
+                    }
+                }
             }
             $input['fields_display'] = json_encode($formatted_fields_display);
         }
@@ -791,11 +822,81 @@ TWIG, $twig_params);
             ],
         ];
 
+        $fields += $this->getInventoryFields();
+
         foreach ($this->getCustomFieldDefinitions() as $custom_field_def) {
             $fields['custom_' . $custom_field_def->fields['system_name']] = [
                 'customfields_id'    => $custom_field_def->getID(),
                 'text' => $custom_field_def->computeFriendlyName(),
                 'type' => $custom_field_def->fields['type'],
+            ];
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Get the inventory main asset class used for the assets of this definition.
+     *
+     * @return class-string<MainAsset>|null `null` if the assets are not inventoriable.
+     */
+    public function getInventoryMainAsset(): ?string
+    {
+        if (!$this->hasCapacityEnabled(new IsInventoriableCapacity())) {
+            return null;
+        }
+
+        $main_asset = $this->getCapacityConfiguration(IsInventoriableCapacity::class)->getValue('inventory_mainasset');
+        if (!is_string($main_asset) || !is_a($main_asset, MainAsset::class, true)) {
+            // Default main asset, see `Glpi\Inventory\Inventory::getMainClass()`
+            return GenericAsset::class;
+        }
+
+        return $main_asset;
+    }
+
+    /**
+     * Get the fields filled by the inventory, depending on the inventory main asset type.
+     *
+     * @return array<string, array{text: string, type: class-string<TypeInterface>}>
+     */
+    private function getInventoryFields(): array
+    {
+        $main_asset = $this->getInventoryMainAsset();
+        if ($main_asset === null) {
+            return [];
+        }
+
+        if (!is_a($main_asset, NetworkEquipmentMainAsset::class, true)) {
+            // Computer like assets
+            return [
+                'last_boot' => [
+                    'text' => __('Last boot date'),
+                    'type' => RawType::class,
+                ],
+            ];
+        }
+
+        // Network equipment like assets (including printers)
+        $fields = [
+            'sysdescr' => [
+                'text' => __('Sysdescr'),
+                'type' => TextType::class,
+            ],
+            'snmpcredentials_id' => [
+                'text' => SNMPCredential::getTypeName(1),
+                'type' => DropdownType::class,
+            ],
+            'ram' => [
+                'text' => sprintf(__('%1$s (%2$s)'), _n('Memory', 'Memories', 1), __('Mio')),
+                'type' => NumberType::class,
+            ],
+        ];
+
+        if (is_a($main_asset, PrinterMainAsset::class, true)) {
+            $fields['last_pages_counter'] = [
+                'text' => __('Current counter of pages'),
+                'type' => NumberType::class,
             ];
         }
 
@@ -906,8 +1007,17 @@ TWIG, $twig_params);
             ]);
 
             $available_types = AssetDefinitionManager::getInstance()->getCustomFieldTypes();
+            $inactive_itemtypes = $this->getInactiveCustomObjectClassNames();
             foreach ($it as $field) {
                 if (!in_array($field['type'], $available_types, true)) {
+                    continue;
+                }
+                if ($field['itemtype'] !== null && !class_exists($field['itemtype'])) {
+                    // Field is linked to a class that does not exist anymore (e.g. a purged custom dropdown).
+                    continue;
+                }
+                if (in_array($field['itemtype'], $inactive_itemtypes, true)) {
+                    // Field is linked to a custom asset or dropdown that has been disabled.
                     continue;
                 }
                 $custom_field = new CustomFieldDefinition();
@@ -918,6 +1028,55 @@ TWIG, $twig_params);
         }
 
         return $this->custom_field_definitions;
+    }
+
+    /**
+     * Get the keys of the custom fields that are linked to an inactive custom asset or dropdown.
+     *
+     * @return string[]
+     */
+    private function getCustomFieldKeysLinkedToInactiveObjects(): array
+    {
+        global $DB;
+
+        $inactive_itemtypes = $this->getInactiveCustomObjectClassNames();
+        if ($inactive_itemtypes === []) {
+            return [];
+        }
+
+        $it = $DB->request([
+            'SELECT' => ['system_name'],
+            'FROM'   => CustomFieldDefinition::getTable(),
+            'WHERE'  => [
+                self::getForeignKeyField() => $this->getID(),
+                'itemtype'                 => $inactive_itemtypes,
+            ],
+        ]);
+
+        $keys = [];
+        foreach ($it as $field) {
+            $keys[] = 'custom_' . $field['system_name'];
+        }
+        return $keys;
+    }
+
+    /**
+     * Get the class names of the inactive custom assets and custom dropdowns.
+     *
+     * @return class-string[]
+     */
+    private function getInactiveCustomObjectClassNames(): array
+    {
+        $class_names = [];
+        $managers = [AssetDefinitionManager::getInstance(), DropdownDefinitionManager::getInstance()];
+        foreach ($managers as $manager) {
+            foreach ($manager->getDefinitions() as $definition) {
+                if (!$definition->isActive()) {
+                    $class_names[] = $definition->getCustomObjectClassName();
+                }
+            }
+        }
+        return $class_names;
     }
 
     protected function getExtraProfilesFields(array $profile_data): string

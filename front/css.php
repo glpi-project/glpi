@@ -73,4 +73,7 @@ if ($is_cacheable) {
     header('Expires: ' . gmdate('D, d M Y H:i:s \G\M\T', time() + $max_age));
 }
 
+/**
+ * @psalm-suppress TaintedInput (`text/css` prevents output be rendered as an HTML page)
+ */
 echo $css;

@@ -740,7 +740,10 @@ class Reservation extends CommonDBChild
         }
         foreach ($iterator as $data) {
             $item = getItemForItemtype($data['itemtype']);
-            if (!$item->getFromDB($data['items_id'])) {
+            if (!$item instanceof CommonDBTM || !$item->getFromDB($data['items_id'])) {
+                continue;
+            }
+            if (!Session::haveAccessToEntity($item->getEntityID(), $item->isRecursive())) {
                 continue;
             }
 
@@ -768,7 +771,7 @@ class Reservation extends CommonDBChild
     public static function updateEvent(array $event): bool
     {
         $reservation = new static();
-        if (!$reservation->getFromDB((int) $event['id'])) {
+        if (!$reservation->getFromDB((int) $event['id']) || !$reservation->can((int) $event['id'], UPDATE)) {
             return false;
         }
 

@@ -47,7 +47,6 @@ use Safe\DateTime;
 use function Safe\json_decode;
 use function Safe\json_encode;
 use function Safe\preg_match;
-use function Safe\preg_replace;
 
 /**
  * @since 10.0.0
@@ -70,8 +69,12 @@ class Agent extends CommonDBTM
     public static $rightname = 'agent';
     //static $rightname = 'inventory';
 
-    /** @var bool */
-    private static $found_address = false;
+    /**
+     * Addresses that successfully answered, indexed by agent ID.
+     *
+     * @var array<int, string>
+     */
+    private static array $found_addresses = [];
 
     public $history_blacklist = ['last_contact'];
 
@@ -567,12 +570,14 @@ class Agent extends CommonDBTM
         $item = $this->getLinkedItem();
         if ((int) $item->getID() > 0) {
             $item_name = $item->getFriendlyName();
-            $addresses[] = $item_name;
+            if (self::isValidHostname($item_name)) {
+                $addresses[] = $item_name;
+            }
 
             //deviceid should contains machines name
             $matches = [];
             preg_match('/^(\s)+-\d{4}(-\d{2}){5}$/', $this->fields['deviceid'], $matches);
-            if (isset($matches[1])) {
+            if (isset($matches[1]) && self::isValidHostname($matches[1])) {
                 if (!in_array($matches[1], $addresses)) {
                     $addresses[] = $matches[1];
                 }
@@ -650,11 +655,28 @@ class Agent extends CommonDBTM
             ]);
 
             foreach ($iterator as $row) {
-                $addresses[] = sprintf('%s.%s', $item_name, $row['name']);
+                $fqdn = sprintf('%s.%s', $item_name, $row['name']);
+                if (self::isValidHostname($fqdn)) {
+                    $addresses[] = $fqdn;
+                }
             }
         }
 
         return $addresses;
+    }
+
+    /**
+     * Check that a name taken from inventory data can only be used as a host name.
+     * Characters that would change the URL built from it (port, path, user info, query, fragment) are refused.
+     *
+     * @param string $name Name to check
+     *
+     * @return bool
+     */
+    private static function isValidHostname(string $name): bool
+    {
+        // A single terminal dot (absolute host name) is allowed.
+        return preg_match('/^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?\z/i', $name) === 1;
     }
 
     /**
@@ -697,8 +719,9 @@ class Agent extends CommonDBTM
     {
         global $CFG_GLPI;
 
-        if (self::$found_address !== false) {
-            $addresses = [self::$found_address];
+        $agents_id = (int) $this->getID();
+        if (isset(self::$found_addresses[$agents_id])) {
+            $addresses = [self::$found_addresses[$agents_id]];
         } else {
             $addresses = $this->getAgentURLs();
         }
@@ -708,6 +731,8 @@ class Agent extends CommonDBTM
         foreach ($addresses as $address) {
             $options = [
                 'base_uri'        => $address,
+                // Agent addresses come from inventory data: never follow a redirection to another location.
+                'allow_redirects' => false,
             ];
 
             if (in_array(self::class, $CFG_GLPI['proxy_exclusions'])) {
@@ -718,7 +743,13 @@ class Agent extends CommonDBTM
                 // init guzzle client with base options
                 $httpClient = Toolbox::getGuzzleClient($options);
                 $response = $httpClient->request('GET', $endpoint, []);
-                self::$found_address = $address;
+                if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
+                    // Redirections are not followed: an address that does not answer directly is not the agent.
+                    $exception = new RuntimeException(sprintf('Agent answered with HTTP status %d', $response->getStatusCode()));
+                    $response = null;
+                    continue;
+                }
+                self::$found_addresses[$agents_id] = $address;
                 break;
             } catch (Throwable $exception) {
                 // many addresses will be incorrect
@@ -791,7 +822,13 @@ class Agent extends CommonDBTM
 
         switch ($request) {
             case self::ACTION_STATUS:
-                $data['answer'] = preg_replace('/status: /', '', $raw_content);
+                // Only keep the agent status line, never the rest of the response body.
+                $matches = [];
+                preg_match('/\Astatus: *([^\r\n]*)/', $raw_content, $matches);
+                $status = trim($matches[1] ?? '');
+                $data['answer'] = $status !== ''
+                    ? mb_substr($status, 0, 255)
+                    : __('Unknown');
                 break;
             case self::ACTION_INVENTORY:
                 $now = new DateTime();

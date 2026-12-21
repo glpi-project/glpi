@@ -1714,6 +1714,16 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
             );
         }
 
+        if (
+            !isset($input[TicketTemplate::getForeignKeyField()])
+            && (int) $input['itilcategories_id'] > 0
+        ) {
+            $tt = $this->getITILTemplateFromInput($input);
+            if ($tt !== null && $tt->getID() > 0) {
+                $input[TicketTemplate::getForeignKeyField()] = $tt->getID();
+            }
+        }
+
         return $input;
     }
 
@@ -3374,7 +3384,7 @@ JAVASCRIPT;
      * @param array  $options  Array of options:
      *    - value     : integer / preselected value (default 0)
      *    - toadd     : array / array of specific values to add at the beginning
-     *    - on_change : string / value to transmit to "onChange"
+     *    - on_change : string / value to transmit to "onChange" (deprecated, ignored when the CSP is enabled)
      *    - display   : boolean / display or get string (default true)
      *
      * @return string id of the select
@@ -3850,10 +3860,12 @@ JAVASCRIPT;
         $predefined_fields = $this->setPredefinedFields($tt, $options, self::getDefaultValues());
 
         // check right used for this ticket
+        // without UPDATE right, only initial fields are saved (see prepareInputForUpdate())
         $canupdate     = !$ID
                         || (Session::getCurrentInterface() == "central"
+                            && Session::haveRight(self::$rightname, UPDATE)
                             && $this->canUpdateItem());
-        $can_requester = $this->canRequesterUpdateItem();
+        $can_requester = $ID && $this->canUpdateItem();
         $canpriority   = (bool) Session::haveRight(self::$rightname, self::CHANGEPRIORITY);
         $canassign     = $this->canAssign();
         $canassigntome = $this->canAssignToMe();
@@ -3871,6 +3883,7 @@ JAVASCRIPT;
 
         if ($ID && in_array($this->fields['status'], static::getClosedStatusArray())) {
             $canupdate = false;
+            $can_requester = false;
             // No update for actors
             $options['_noupdate'] = true;
             $canpriority = false;

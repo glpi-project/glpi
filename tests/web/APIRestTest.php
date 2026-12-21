@@ -38,6 +38,7 @@ use APIClient;
 use Auth;
 use Computer;
 use Config;
+use Document;
 use Glpi\Api\API;
 use Glpi\Api\APIRest;
 use Glpi\Form\Form;
@@ -1221,6 +1222,152 @@ class APIRestTest extends TestCase
         }
     }
 
+    public function testUpdateOwnPasswordRequiresCurrentPassword()
+    {
+        $user = getItemByTypeName('User', TU_USER);
+        $users_id = $user->getID();
+
+        try {
+            // Be sure to be on the right entity
+            $this->query(
+                'changeActiveEntities',
+                ['verb'    => 'POST',
+                    'headers' => ['Session-Token' => $this->session_token],
+                    'json'    => [
+                        'entities_id'   => 'all',
+                        'is_recursive'  => true,
+                    ],
+                ],
+                200
+            );
+
+            // Missing current password: refused
+            $data = $this->query(
+                'updateItems',
+                [
+                    'itemtype' => 'User',
+                    'verb'     => 'PUT',
+                    'headers'  => ['Session-Token' => $this->session_token],
+                    'json'     => [
+                        'input' => [
+                            'id'        => $users_id,
+                            'password'  => 'a new password',
+                            'password2' => 'a new password',
+                        ],
+                    ],
+                ],
+                400,
+                'ERROR_GLPI_UPDATE'
+            );
+            $this->assertSame('You must input your current password.', $data[1]);
+            $this->assertTrue($user->getFromDB($users_id));
+            $this->assertTrue(Auth::checkPassword(TU_PASS, $user->fields['password']));
+
+            // Invalid current password: refused
+            $data = $this->query(
+                'updateItems',
+                [
+                    'itemtype' => 'User',
+                    'verb'     => 'PUT',
+                    'headers'  => ['Session-Token' => $this->session_token],
+                    'json'     => [
+                        'input' => [
+                            'id'               => $users_id,
+                            'current_password' => 'not the current password',
+                            'password'         => 'a new password',
+                            'password2'        => 'a new password',
+                        ],
+                    ],
+                ],
+                400,
+                'ERROR_GLPI_UPDATE'
+            );
+            $this->assertSame('The current password does not match.', $data[1]);
+            $this->assertTrue($user->getFromDB($users_id));
+            $this->assertTrue(Auth::checkPassword(TU_PASS, $user->fields['password']));
+
+            // Valid current password: accepted
+            $this->query(
+                'updateItems',
+                [
+                    'itemtype' => 'User',
+                    'verb'     => 'PUT',
+                    'headers'  => ['Session-Token' => $this->session_token],
+                    'json'     => [
+                        'input' => [
+                            'id'               => $users_id,
+                            'current_password' => TU_PASS,
+                            'password'         => 'a new password',
+                            'password2'        => 'a new password',
+                        ],
+                    ],
+                ]
+            );
+            $this->assertTrue($user->getFromDB($users_id));
+            $this->assertTrue(Auth::checkPassword('a new password', $user->fields['password']));
+        } finally {
+            // Restore the initial password in the DB (this test is not transactional)
+            global $DB;
+            $updateSuccess = $DB->update(
+                User::getTable(),
+                ['password' => Auth::getPasswordHash(TU_PASS)],
+                ['id'       => $users_id]
+            );
+            $this->assertNotFalse($updateSuccess, 'password restore failed');
+        }
+    }
+
+    public function testUpdateOtherUserPasswordWithoutCurrentPassword()
+    {
+        // An administrator must still be able to update the password of
+        // another user without having to supply any current password.
+        $data = $this->query(
+            'createItems',
+            [
+                'verb'     => 'POST',
+                'itemtype' => 'User',
+                'headers'  => ['Session-Token' => $this->session_token],
+                'json'     => [
+                    'input' => [
+                        'name'      => \bin2hex(\random_bytes(12)),
+                        'password'  => 'initial password',
+                        'password2' => 'initial password',
+                    ],
+                ],
+            ],
+            201
+        );
+
+        $this->assertIsArray($data);
+        $this->assertArrayHasKey('id', $data);
+        $other_users_id = $data['id'];
+
+        $user = new User();
+        $this->assertTrue((bool) $user->getFromDB($other_users_id));
+
+        try {
+            $this->query(
+                'updateItems',
+                [
+                    'itemtype' => 'User',
+                    'verb'     => 'PUT',
+                    'headers'  => ['Session-Token' => $this->session_token],
+                    'json'     => [
+                        'input' => [
+                            'id'        => $other_users_id,
+                            'password'  => 'a new password',
+                            'password2' => 'a new password',
+                        ],
+                    ],
+                ]
+            );
+            $this->assertTrue($user->getFromDB($other_users_id));
+            $this->assertTrue(Auth::checkPassword('a new password', $user->fields['password']));
+        } finally {
+            // Clean up (this test is not transactional)
+            $this->assertTrue($user->delete(['id' => $other_users_id], true));
+        }
+    }
 
     public function testDeleteItem()
     {
@@ -2069,6 +2216,92 @@ class APIRestTest extends TestCase
         $this->assertArrayHasKey('session_token', $data);
     }
 
+    public function testInitSessionCredentialsFailIf2FALoginRefused()
+    {
+        Config::setConfigurationValues(
+            'core',
+            [
+                'enable_api_login_credentials' => true,
+                '2fa_enforced' => true,
+                'refuse_password_login_for_2fa_users' => true,
+            ]
+        );
+
+        try {
+            $this->query(
+                'initSession',
+                ['query' => ['login' => TU_USER, 'password' => TU_PASS]],
+                401,
+                'ERROR_GLPI_LOGIN'
+            );
+        } finally {
+            Config::setConfigurationValues(
+                'core',
+                [
+                    'enable_api_login_credentials' => false,
+                    '2fa_enforced' => false,
+                    'refuse_password_login_for_2fa_users' => true,
+                ]
+            );
+        }
+    }
+
+    public function testInitSessionCredentialsSuccessIf2FALoginNotRefused()
+    {
+        Config::setConfigurationValues(
+            'core',
+            [
+                'enable_api_login_credentials' => true,
+                '2fa_enforced' => true,
+                'refuse_password_login_for_2fa_users' => false,
+            ]
+        );
+
+        try {
+            $data = $this->query(
+                'initSession',
+                ['query' => ['login' => TU_USER, 'password' => TU_PASS]],
+                200,
+            );
+
+            $this->assertIsArray($data);
+            $this->assertArrayHasKey('session_token', $data);
+        } finally {
+            Config::setConfigurationValues(
+                'core',
+                [
+                    'enable_api_login_credentials' => false,
+                    '2fa_enforced' => false,
+                    'refuse_password_login_for_2fa_users' => true,
+                ]
+            );
+        }
+    }
+
+    public function testFrontDocumentWithApiSessionToken()
+    {
+        $filename = bin2hex(random_bytes(32)) . '.txt';
+        $document = new Document();
+        $input = [
+            'name'      => __FUNCTION__,
+            '_filename' => [$filename],
+            'users_id'  => \getItemByTypeName(User::class, TU_USER, true),
+        ];
+        copy(FIXTURE_DIR . '/uploads/foo.txt', GLPI_TMP_DIR . '/' . $filename);
+        $this->assertGreaterThan(0, $document->add($input));
+
+        $response = $this->http_client->request(
+            'GET',
+            trim(GLPI_URI, '/') . '/front/document.send.php?docid=' . $document->getID(),
+            [
+                'headers' => [
+                    'Session-Token' => $this->session_token,
+                ],
+            ]
+        );
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertEquals(\file_get_contents(FIXTURE_DIR . '/uploads/foo.txt'), $response->getBody()->__toString());
+    }
 
     public function testBadEndpoint()
     {
@@ -2180,7 +2413,7 @@ class APIRestTest extends TestCase
         $this->assertTrue(is_numeric($documents_id));
         $this->assertGreaterThan(0, (int) $documents_id);
 
-        $document = new \Document();
+        $document = new Document();
         $this->assertTrue((bool) $document->getFromDB($documents_id));
 
         $this->assertIsArray($document->fields);
@@ -3539,8 +3772,6 @@ class APIRestTest extends TestCase
     /**
      * Test different input types for PUT/PATCH requests to ensure the fix for
      * "Attempt to assign property 'id' on array" error works correctly
-     *
-     * @covers API::updateItems
      */
     public function testUpdateItemsWithDifferentInputTypes()
     {

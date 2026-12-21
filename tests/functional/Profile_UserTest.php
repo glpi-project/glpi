@@ -144,6 +144,141 @@ class Profile_UserTest extends DbTestCase
         $this->assertTrue($inside_entity_auth->canPurgeItem());
     }
 
+    public function testCannotUpdateAuthorizationOutsideAccessibleScope(): void
+    {
+        $root_entity     = getItemByTypeName(\Entity::class, '_test_root_entity');
+        $child_entity    = getItemByTypeName(\Entity::class, '_test_child_1');
+        $post_only_id    = getItemByTypeName('User', 'post-only', true);
+        $self_service_id = getItemByTypeName('Profile', 'Self-Service', true);
+        $technician_id   = getItemByTypeName('Profile', 'Technician', true);
+
+        // Delegated admin: non-recursive authorization on the child entity only.
+        $this->login('glpi', 'glpi');
+        $this->createItem(User::class, [
+            'name'          => 'delegated_admin',
+            'password'      => 'delegated_admin',
+            'password2'     => 'delegated_admin',
+            '_profiles_id'  => $technician_id,
+            '_entities_id'  => $child_entity->getID(),
+            '_is_recursive' => 0,
+        ], ['password', 'password2']);
+        $auth = $this->createItem(Profile_User::class, [
+            'users_id'     => $post_only_id,
+            'profiles_id'  => $self_service_id,
+            'entities_id'  => $child_entity->getID(),
+            'is_recursive' => 0,
+        ]);
+
+        $this->login('delegated_admin', 'delegated_admin');
+        $this->setEntity($child_entity->getID(), false);
+
+        // Entity out of scope
+        $this->assertFalse($auth->update([
+            'id'          => $auth->getID(),
+            'entities_id' => $root_entity->getID(),
+        ]));
+        $this->assertTrue($auth->getFromDB($auth->getID()));
+        $this->assertSame($child_entity->getID(), (int) $auth->fields['entities_id']);
+
+        // Recursion without recursive access
+        $this->assertFalse($auth->update([
+            'id'           => $auth->getID(),
+            'is_recursive' => 1,
+        ]));
+        $this->assertTrue($auth->getFromDB($auth->getID()));
+        $this->assertSame(0, (int) $auth->fields['is_recursive']);
+
+        // Allowed for a super-admin
+        $this->login('glpi', 'glpi');
+        $this->assertTrue($auth->update([
+            'id'           => $auth->getID(),
+            'is_recursive' => 1,
+        ]));
+        $this->assertTrue($auth->update([
+            'id'          => $auth->getID(),
+            'entities_id' => $root_entity->getID(),
+        ]));
+    }
+
+    public function testCanUpdateAuthorizationInsideAccessibleScope(): void
+    {
+        global $DB;
+
+        $root_entity     = getItemByTypeName(\Entity::class, '_test_root_entity');
+        $child_entity    = getItemByTypeName(\Entity::class, '_test_child_1');
+        $post_only_id    = getItemByTypeName('User', 'post-only', true);
+        $self_service_id = getItemByTypeName('Profile', 'Self-Service', true);
+        $technician_id   = getItemByTypeName('Profile', 'Technician', true);
+
+        // Recursive on root, no user DELETE/PURGE right: not needed for a scope change.
+        $DB->update('glpi_profilerights', ['rights' => READ | CREATE | UPDATE], [
+            'profiles_id' => $technician_id,
+            'name'        => 'user',
+        ]);
+        $this->login('glpi', 'glpi');
+        $this->createItem(User::class, [
+            'name'          => 'delegated_admin',
+            'password'      => 'delegated_admin',
+            'password2'     => 'delegated_admin',
+            '_profiles_id'  => $technician_id,
+            '_entities_id'  => $root_entity->getID(),
+            '_is_recursive' => 1,
+        ], ['password', 'password2']);
+        $auth = $this->createItem(Profile_User::class, [
+            'users_id'     => $post_only_id,
+            'profiles_id'  => $self_service_id,
+            'entities_id'  => $child_entity->getID(),
+            'is_recursive' => 0,
+        ]);
+
+        $this->login('delegated_admin', 'delegated_admin');
+        $this->setEntity($root_entity->getID(), true);
+
+        $this->assertTrue($auth->update([
+            'id'           => $auth->getID(),
+            'is_recursive' => 1,
+        ]));
+        $this->assertTrue($auth->update([
+            'id'          => $auth->getID(),
+            'entities_id' => $root_entity->getID(),
+        ]));
+        $this->assertTrue($auth->getFromDB($auth->getID()));
+        $this->assertSame($root_entity->getID(), (int) $auth->fields['entities_id']);
+        $this->assertSame(1, (int) $auth->fields['is_recursive']);
+    }
+
+    public function testCanUpdateScopeOfLastSuperAdminAuthorization(): void
+    {
+        $this->login('glpi', 'glpi');
+        $super_admin_id = getItemByTypeName('Profile', 'Super-Admin', true);
+
+        // Leave glpi's as the last super-admin authorization.
+        foreach (['jsmith123', TU_USER] as $name) {
+            $other = new Profile_User();
+            $this->assertTrue($other->getFromDBByCrit([
+                'users_id'    => getItemByTypeName('User', $name, true),
+                'profiles_id' => $super_admin_id,
+            ]));
+            $this->assertTrue($other->delete(['id' => $other->getID()], 1));
+        }
+        $auth = new Profile_User();
+        $this->assertTrue($auth->getFromDBByCrit([
+            'users_id'    => getItemByTypeName('User', 'glpi', true),
+            'profiles_id' => $super_admin_id,
+        ]));
+        $this->assertFalse($auth->canPurgeItem());
+
+        $is_recursive = (int) $auth->fields['is_recursive'];
+        $this->assertTrue($auth->update([
+            'id'           => $auth->getID(),
+            'is_recursive' => $is_recursive ? 0 : 1,
+        ]));
+        $this->assertTrue($auth->update([
+            'id'           => $auth->getID(),
+            'is_recursive' => $is_recursive,
+        ]));
+    }
+
     public function testLogOperationOnAddAndDelete(): void
     {
         global $DB;

@@ -44,6 +44,9 @@ abstract class CommonITILObject_CommonITILObject extends CommonDBRelation
     public const SON_OF         = 3;
     public const PARENT_OF      = 4;
 
+    // ITIL objects cannot be recursive, so entity coherency would forbid any link across entities
+    public static $check_entity_coherency = false;
+
     public static function getTypeName($nb = 0)
     {
         return _n('Linked assistance object', 'Linked assistance objects', $nb);
@@ -119,7 +122,6 @@ abstract class CommonITILObject_CommonITILObject extends CommonDBRelation
                     'itemtype_name'   => 'itemtype_2',
                     'itemtypes'       => $CFG_GLPI['itil_types'],
                     'checkright'      => true,
-                    'entity_restrict' => $_SESSION['glpiactive_entity'],
                 ]);
                 self::dropdownLinks('link');
                 echo "<br><input type='submit' name='add' value=\"" . _sx('button', 'Add') . "\" class='btn btn-primary'>";
@@ -130,7 +132,6 @@ abstract class CommonITILObject_CommonITILObject extends CommonDBRelation
                     'itemtype_name'   => 'itemtype_2',
                     'itemtypes'       => $CFG_GLPI['itil_types'],
                     'checkright'      => true,
-                    'entity_restrict' => $_SESSION['glpiactive_entity'],
                 ]);
                 echo "<br><input type='submit' name='delete' value=\"" . _sx('button', 'Delete permanently') . "\" class='btn btn-primary'>";
                 return true;

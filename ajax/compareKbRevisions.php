@@ -37,6 +37,9 @@
  * @since 9.1
  */
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\BadRequestHttpException;
+use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\RichText\RichText;
 
 use function Safe\json_encode;
@@ -50,27 +53,45 @@ if (!isset($_POST['kbid']) || !isset($_POST['oldid']) || !isset($_POST['diffid']
     throw new RuntimeException('Required argument missing!');
 }
 
-$item = new KnowbaseItem();
-if (!$item->getFromDB($_POST['kbid']) || !$item->can($_POST['kbid'], READ)) {
-    return;
+$kb_item_id = (int) $_POST['kbid'];
+$old_rev_id = (int) $_POST['oldid'];
+$new_rev_id = (int) $_POST['diffid'];
+
+$kb_item      = new KnowbaseItem();
+$new_revision = new KnowbaseItem_Revision();
+$old_revision = new KnowbaseItem_Revision();
+
+if (
+    !$kb_item->getFromDB($kb_item_id)
+    || ($new_rev_id !== 0 && !$new_revision->getFromDB($new_rev_id))
+    || !$old_revision->getFromDB($old_rev_id)
+) {
+    throw new NotFoundHttpException();
 }
 
-$oldid = $_POST['oldid'];
-$diffid = $_POST['diffid'];
-$kbid = $_POST['kbid'];
+if (!$kb_item->can($kb_item_id, READ)) {
+    throw new AccessDeniedHttpException();
+}
 
-$revision = new KnowbaseItem_Revision();
-$revision->getFromDB($oldid);
+if (
+    ($new_rev_id !== 0 && $new_revision->fields['knowbaseitems_id'] !== $kb_item_id)
+    || $old_revision->fields['knowbaseitems_id'] !== $kb_item_id
+) {
+    throw new BadRequestHttpException();
+}
+
+if ($new_rev_id === 0) {
+    $new_revision = $kb_item;
+}
+
 $old = [
-    'name'   => $revision->fields['name'],
-    'answer' => KnowbaseItem::normalizeKbRevisionDiffHtml(RichText::getSafeHtml($revision->fields['answer'])),
+    'name'   => $old_revision->fields['name'],
+    'answer' => KnowbaseItem::normalizeKbRevisionDiffHtml(RichText::getSafeHtml($old_revision->fields['answer'])),
 ];
 
-$revision = $diffid == 0 ? new KnowbaseItem() : new KnowbaseItem_Revision();
-$revision->getFromDB($diffid == 0 ? $kbid : $diffid);
 $diff = [
-    'name'   => $revision->fields['name'],
-    'answer' => KnowbaseItem::normalizeKbRevisionDiffHtml(RichText::getSafeHtml($revision->fields['answer'])),
+    'name'   => $new_revision->fields['name'],
+    'answer' => KnowbaseItem::normalizeKbRevisionDiffHtml(RichText::getSafeHtml($new_revision->fields['answer'])),
 ];
 
 echo json_encode([

@@ -45,9 +45,11 @@ use Glpi\Helpdesk\HelpdeskTranslation;
 use Glpi\Kernel\Kernel;
 use Glpi\Mail\SMTP\OauthConfig;
 use Glpi\Plugin\Hooks;
+use Glpi\Security\TOTPManager;
 use Glpi\System\Diagnostic\SourceCodeIntegrityChecker;
 use Glpi\System\RequirementsManager;
 use Glpi\Toolbox\ArrayNormalizer;
+use Glpi\Toolbox\Filesystem;
 use Glpi\UI\ThemeManager;
 use Safe\Exceptions\OpcacheException;
 
@@ -211,6 +213,24 @@ class Config extends CommonDBTM
                 Session::addMessageAfterRedirect(__s('Invalid base URL!'), false, ERROR);
                 return false;
             }
+        }
+
+        // Check CAS certificate file path validity.
+        if (
+            isset($input['cas_certificate_filepath'])
+            && $input['cas_certificate_filepath'] !== ''
+            && (
+                !Filesystem::isFilepathSafe($input['cas_certificate_filepath'])
+                || !is_file($input['cas_certificate_filepath'])
+                || !is_readable($input['cas_certificate_filepath'])
+            )
+        ) {
+            Session::addMessageAfterRedirect(
+                __s('The CAS certificate file path is not valid.'),
+                false,
+                ERROR
+            );
+            return false;
         }
 
         if (isset($input['ssologout_url']) && !empty($input['ssologout_url'])) {
@@ -443,12 +463,19 @@ class Config extends CommonDBTM
             if ($has_oauth_settings_changed) {
                 // clean credentials, they will have to be replaced by new ones
                 $input['smtp_oauth_refresh_token'] = '';
-                $input['smtp_username']            = '';
+                if (!array_key_exists('smtp_username', $input)) {
+                    // SMTP login will be retrieved from the new token, unless explicitly defined
+                    $input['smtp_username'] = '';
+                }
             }
+
+            // an empty SMTP login has to be retrieved from a new token
+            $is_smtp_username_empty = array_key_exists('smtp_username', $input) && (string) $input['smtp_username'] === '';
 
             // remember whether the SMTP Oauth flow has to be triggered
             $_SESSION['redirect_to_smtp_oauth'] = (bool) ($input['_force_redirect_to_smtp_oauth'] ?? false) === true
                 || $has_oauth_settings_changed
+                || $is_smtp_username_empty
                 || (string) $CFG_GLPI['smtp_oauth_refresh_token'] === '';
 
             // ensure value is not saved in DB
@@ -602,6 +629,8 @@ class Config extends CommonDBTM
             return;
         }
 
+        $is_2fa_used = (new TOTPManager())->is2FAUsed();
+
         // Options just for new API
         $api_versions = Router::getAPIVersions();
         $legacy_version = array_filter($api_versions, static fn($version) => $version['api_version'] === '1');
@@ -615,6 +644,7 @@ class Config extends CommonDBTM
             'config_object' => new Config(),
             'config' => $CFG_GLPI,
             'canedit' => static::canUpdate(),
+            'is_2fa_used' => $is_2fa_used,
             'getting_started_doc_url' => $getting_started_doc,
             'endpoint_doc_url' => $endpoint_doc,
             'api_url' => $current_version['endpoint'],

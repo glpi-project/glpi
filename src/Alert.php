@@ -33,6 +33,9 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QueryFunction;
+
 /**
  * Alert class
  **/
@@ -53,6 +56,41 @@ class Alert extends CommonDBTM
             $input['date'] = $_SESSION['glpi_currenttime'];
         }
         return $input;
+    }
+
+    /**
+     * Get the criteria matching items never alerted, or whose last alert (joined as `glpi_alerts`) is old enough to be repeated.
+     *
+     * The alert date is truncated to the minute like the automatic actions `lastrun` date,
+     * otherwise an action run every `$repeat` seconds skips the alert when started a few seconds early.
+     *
+     * @param int|QueryExpression $repeat Repeat interval, in seconds
+     *
+     * @return array<string, mixed>
+     */
+    public static function getRepeatCriteria(int|QueryExpression $repeat): array
+    {
+        global $DB;
+
+        return [
+            'OR' => [
+                ['glpi_alerts.date' => null],
+                [
+                    new QueryExpression(
+                        QueryFunction::dateFormat(
+                            expression: 'glpi_alerts.date',
+                            format: '%Y-%m-%d %H:%i:00'
+                        )
+                        . ' <= '
+                        . QueryFunction::dateSub(
+                            date: new QueryExpression($DB::quoteValue(date('Y-m-d H:i:s'))),
+                            interval: $repeat,
+                            interval_unit: 'SECOND'
+                        )
+                    ),
+                ],
+            ],
+        ];
     }
 
 

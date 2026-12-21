@@ -552,7 +552,9 @@ class RuleCollection extends CommonDBTM
                 {% import 'components/form/fields_macros.html.twig' as fields %}
                 <div class="d-flex justify-content-center">
                     {{ fields.dropdownArrayField('condition', p.condition, conditions, label, {
-                        on_change: 'reloadTab("start=0&inherited=' ~ p.inherited ~ '&childrens=' ~ p.childrens ~ '&condition=" + this.value)'
+                        add_data_attributes: {
+                            'glpi-reload-tab-on-change': 'start=0&inherited=' ~ p.inherited ~ '&childrens=' ~ p.childrens ~ '&condition=%value%',
+                        }
                     }) }}
                 </div>
 TWIG, $twig_params);
@@ -635,30 +637,28 @@ TWIG, $twig_params);
             ],
         ]);
         $collection_classname = jsescape(static::class);
-        echo <<<HTML
-            <script>
-                $(() => {
-                    sortable('#rulelist tbody', {
-                        handle: '.grip-rule',
-                        placeholder: '<tr><td colspan="8" class="sortable-placeholder">&nbsp;</td></tr>'
-                    })[0].addEventListener('sortupdate', (e) => {
-                       const sort_detail = e.detail;
-                       const new_index = sort_detail.destination.index;
-                       const old_index = sort_detail.origin.index;
+        echo Html::scriptBlock(<<<JAVASCRIPT
+            $(() => {
+                sortable('#rulelist tbody', {
+                    handle: '.grip-rule',
+                    placeholder: '<tr><td colspan="8" class="sortable-placeholder">&nbsp;</td></tr>'
+                })[0].addEventListener('sortupdate', (e) => {
+                    const sort_detail = e.detail;
+                    const new_index = sort_detail.destination.index;
+                    const old_index = sort_detail.origin.index;
 
-                       $.post(CFG_GLPI['root_doc'] + '/ajax/rule.php', {
-                          'action': 'move_rule',
-                          'rule_id': sort_detail.item.dataset.id,
-                          'collection_classname':  "{$collection_classname}",
-                          'sort_action': (old_index > new_index) ? 'before' : 'after',
-                          'ref_id': sort_detail.destination.itemsBeforeUpdate[new_index].dataset.id,
-                       });
-
-                       displayAjaxMessageAfterRedirect();
+                    $.post(CFG_GLPI['root_doc'] + '/ajax/rule.php', {
+                        'action': 'move_rule',
+                        'rule_id': sort_detail.item.dataset.id,
+                        'collection_classname':  "{$collection_classname}",
+                        'sort_action': (old_index > new_index) ? 'before' : 'after',
+                        'ref_id': sort_detail.destination.itemsBeforeUpdate[new_index].dataset.id,
                     });
+
+                    displayAjaxMessageAfterRedirect();
                 });
-            </script>
-HTML;
+            });
+        JAVASCRIPT);
 
         $url = $CFG_GLPI["root_doc"];
         $url .= static::getRulesTestURL();
@@ -683,9 +683,12 @@ HTML;
                     </button>
 
                     {% set reset_btn %}
-                        <a class="btn btn-danger w-100" role="button" href="{{ rule_class|itemtype_search_path }}?reinit=true&amp;subtype={{ rule_class|url_encode }}">
-                            {{ reset_label }}
-                        </a>
+                        <form action="{{ rule_class|itemtype_search_path }}" method="post" class="d-inline">
+                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}"/>
+                            <input type="hidden" name="subtype" value="{{ rule_class }}" />
+                            <input type="hidden" name="reinit" value="1" />
+                            <button type="submit" class="btn btn-danger w-100">{{ reset_label }}</button>
+                        </form>
                     {% endset %}
 
                     {{ include('components/danger_modal.html.twig', {
@@ -1145,7 +1148,7 @@ TWIG, $twig_params);
      * @since 0.85
      *
      * @param array   $available_criteria available criteria for this rule
-     * @param int $condition          the rulecriteria condition
+     * @param int|string $condition   the rulecriteria condition
      * @param string  $criterion          the criterion
      *
      * @return bool true if a criterion is a dropdown, false otherwise
@@ -1153,7 +1156,8 @@ TWIG, $twig_params);
     public static function isCriteraADropdown($available_criteria, $condition, $criterion)
     {
         $type = $available_criteria[$criterion]['type'] ?? false;
-        return (in_array($condition, [Rule::PATTERN_IS, Rule::PATTERN_IS_NOT, Rule::PATTERN_UNDER], true)
+        return (is_numeric($condition)
+              && in_array((int) $condition, [Rule::PATTERN_IS, Rule::PATTERN_IS_NOT, Rule::PATTERN_UNDER], true)
               && ($type === 'dropdown'));
     }
 
@@ -1264,7 +1268,7 @@ TWIG, $twig_params);
                             $refused_rule['reasons']['criteria'][] = [
                                 'id' => $k_crit,
                                 'name' => $tmprule->getCriteriaName($criteria["criteria"]),
-                                'label' => RuleCriteria::getConditionByID($criteria["condition"], $item::class, $criteria["criteria"]),
+                                'label' => RuleCriteria::getConditionByID($criteria["condition"], $tmprule::class, $criteria["criteria"]),
                                 'pattern' => $criteria["pattern"],
                             ];
                         } else {
@@ -2019,7 +2023,7 @@ TWIG, $twig_params);
                     )
                 );
             }
-            $title = $item->getMainTabLabel();
+            $title = self::createTabEntry($item->getMainTabLabel());
             if ($item->isRuleRecursive()) {
                 $title = self::createTabEntry(
                     sprintf(

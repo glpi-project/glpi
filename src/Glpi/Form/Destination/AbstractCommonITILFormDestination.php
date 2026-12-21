@@ -233,6 +233,8 @@ abstract class AbstractCommonITILFormDestination implements FormDestinationInter
             $itil_object->getForeignKeyField() => $itil_object->getID(),
             'itemtype'                         => $form::class,
             'items_id'                         => $form->getID(),
+            // Creation already notified recipients, don't send an extra "update" notif
+            '_disablenotif'                    => true,
         ];
         if (!$link->add($input)) {
             throw new Exception(
@@ -427,6 +429,11 @@ abstract class AbstractCommonITILFormDestination implements FormDestinationInter
             $reflection = new ReflectionClass($field);
             $attributes = $reflection->getAttributes(HasFormTags::class);
             if (!count($attributes)) {
+                continue;
+            }
+
+            // The value may be missing, e.g. for a strategy that doesn't use it
+            if (!is_string($config[$field_key]['value'] ?? null)) {
                 continue;
             }
 

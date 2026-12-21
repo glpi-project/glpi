@@ -180,4 +180,57 @@ class GridTest extends DbTestCase
         $result = Grid::getDefaultDashboardForMenu('mini_ticket', false);
         $this->assertSame('mini_tickets', $result);
     }
+
+    public function testGetGridItemsHtmlAutopositionsItemsOutOfGrid(): void
+    {
+        // mini dashboard grid (33 x 2) with positions stored for a larger grid
+        $dashboard = $this->createItem(Dashboard::class, [
+            'key'     => 'test_mini',
+            'name'    => 'Test mini',
+            'context' => 'mini_core',
+        ]);
+        Item::addForDashboard($dashboard->getID(), [
+            ['gridstack_id' => 'below_grid', 'card_id' => 'bn_count_Ticket', 'x' => 22, 'y' => 4, 'width' => 4, 'height' => 2],
+            ['gridstack_id' => 'in_grid', 'card_id' => 'bn_count_Ticket', 'x' => 29, 'y' => 0, 'width' => 4, 'height' => 2],
+            ['gridstack_id' => 'too_high', 'card_id' => 'bn_count_Ticket', 'x' => 0, 'y' => 1, 'width' => 4, 'height' => 2],
+            ['gridstack_id' => 'right_of_grid', 'card_id' => 'bn_count_Ticket', 'x' => 30, 'y' => 0, 'width' => 4, 'height' => 2],
+        ]);
+
+        $html = (new Grid('test_mini', 33, 2))->getGridItemsHtml(false);
+
+        $this->assertMatchesRegularExpression('/gs-id="in_grid"[^>]*gs-x=\'29\' gs-y=\'0\'/', $html);
+        foreach (['below_grid', 'too_high', 'right_of_grid'] as $gridstack_id) {
+            $this->assertMatchesRegularExpression(
+                '/gs-id="' . $gridstack_id . '"[^>]*gs-auto-position="true"/',
+                $html
+            );
+            $this->assertDoesNotMatchRegularExpression('/gs-id="' . $gridstack_id . '"[^>]*gs-x=/', $html);
+            // autopositioned items must be added after the positioned ones
+            $this->assertGreaterThan(strpos($html, 'gs-id="in_grid"'), strpos($html, 'gs-id="' . $gridstack_id . '"'));
+        }
+    }
+
+    public function testGetDefaultDashboardForMenuRestoresTheLastDashboardOfAControllerPage(): void
+    {
+        global $CFG_GLPI;
+
+        $default_for_target = static function (string $target): string {
+            $_REQUEST['_target'] = $target;
+            return Grid::getDefaultDashboardForMenu('central');
+        };
+
+        // `/front/central.php` is served by a controller, there is no such file.
+        $_SESSION['last_dashboards']['/front/central.php'] = 'assistance';
+        $this->assertSame('assistance', $default_for_target($CFG_GLPI['root_doc'] . '/front/central.php'));
+        $this->assertSame('assistance', $default_for_target($CFG_GLPI['root_doc'] . '/front/central.php?forcetab=Central$1'));
+
+        // A private dashboard of another user is not restored.
+        $this->createItem(Dashboard::class, [
+            'key'      => 'private_of_another_user',
+            'name'     => __FUNCTION__,
+            'users_id' => getItemByTypeName(\User::class, 'tech', true),
+        ]);
+        $_SESSION['last_dashboards']['/front/central.php'] = 'private_of_another_user';
+        $this->assertSame('central', $default_for_target($CFG_GLPI['root_doc'] . '/front/central.php'));
+    }
 }

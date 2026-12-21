@@ -105,6 +105,11 @@ describe('Dashboard', () => {
         expect(dashboard.current_name).toBe('current_dashboard');
     });
 
+    test('Init with an empty dashboard select', () => {
+        $('#dashboard-12345 .dashboard_select').empty();
+        expect(() => new GLPIDashboard({'rand': '12345'})).not.toThrow();
+    });
+
     test('saveMarkdown', () => {
         const dashboard = new GLPIDashboard({'rand': '12345'});
         $('body').find('.grid-stack-item').first().append(`<textarea name="markdown">test</textarea>`);
@@ -143,7 +148,6 @@ describe('Dashboard', () => {
                 limit: 7,
                 card_id: undefined,
                 gridstack_id: 'undefined_12345678-1234-1234-1234-123456789012',
-                force: true,
                 apply_filters: {},
             },
             gridstack_id: 'undefined_12345678-1234-1234-1234-123456789012',
@@ -198,7 +202,6 @@ describe('Dashboard', () => {
                 legend: 1,
                 limit: 10,
                 gridstack_id: 'mycard_12345678-1234-1234-1234-123456789012',
-                force: true,
                 apply_filters: {'1': 'test'},
             },
             // TODO These duplicated values probably shouldn't be here
@@ -321,7 +324,6 @@ describe('Dashboard', () => {
             action: 'get_card',
             dashboard: 'current_dashboard',
             card_id: undefined,
-            cache_key: '',
             args: {
                 color: null,
                 widgettype: null,
@@ -332,7 +334,6 @@ describe('Dashboard', () => {
                 limit: 7,
                 card_id: undefined,
                 gridstack_id: 'undefined_12345678-1234-1234-1234-123456789012',
-                force: true,
                 apply_filters: {'1': 'test'},
             }
         }, () => {
@@ -619,6 +620,51 @@ describe('Dashboard', () => {
         });
         expect(window.sortable).toHaveBeenCalledWith('#filter-selector', 'reload');
         expect(dashboard.refreshCardsImpactedByFilter).toHaveBeenCalledWith('filter2');
+    });
+
+    test('getFiltersFromDB caches filters per dashboard', () => {
+        const dashboard = new GLPIDashboard({'rand': '12345'});
+        const fetched = [];
+
+        window.AjaxMock.start();
+        // persistent, so an unexpected extra request would be counted instead of throwing
+        window.AjaxMock.addMockResponse(new window.AjaxMockResponse('//ajax/dashboard.php', 'GET', {
+            action: 'get_filter_data',
+        }, (data) => {
+            fetched.push(data.dashboard);
+            return {filter: `${data.dashboard}_value`};
+        }, true));
+
+        expect(dashboard.getFiltersFromDB()).toEqual({filter: 'current_dashboard_value'});
+        expect(dashboard.getFiltersFromDB()).toEqual({filter: 'current_dashboard_value'});
+
+        // switching dashboard must not reuse the previous dashboard's filters
+        dashboard.current_name = 'other_dashboard_1';
+        expect(dashboard.getFiltersFromDB()).toEqual({filter: 'other_dashboard_1_value'});
+
+        dashboard.current_name = 'current_dashboard';
+        expect(dashboard.getFiltersFromDB()).toEqual({filter: 'current_dashboard_value'});
+
+        expect(fetched).toEqual(['current_dashboard', 'other_dashboard_1']);
+    });
+
+    test('setFiltersInDB updates only the current dashboard cache', () => {
+        const dashboard = new GLPIDashboard({'rand': '12345'});
+        dashboard._filters_cache = {other_dashboard_1: {filter: 'other_value'}};
+
+        window.AjaxMock.start();
+        window.AjaxMock.addMockResponse(new window.AjaxMockResponse('//ajax/dashboard.php', 'POST', {
+            action: 'save_filter_data',
+            dashboard: 'current_dashboard',
+        }, () => true));
+
+        dashboard.setFiltersInDB({filter: 'new_value'});
+        expect(window.AjaxMock.isResponseStackEmpty()).toBeTrue();
+
+        // served from cache, no GET mock registered
+        expect(dashboard.getFiltersFromDB()).toEqual({filter: 'new_value'});
+        dashboard.current_name = 'other_dashboard_1';
+        expect(dashboard.getFiltersFromDB()).toEqual({filter: 'other_value'});
     });
 
     test('refreshCardsImpactedByFilter', () => {
@@ -1249,12 +1295,10 @@ describe('Dashboard', () => {
         });
         window.AjaxMock.start();
         const data = {
-            "force": 0,
-            "d_cache_key": "",
             "cards": [
-                {"card_id":"1","force":0,"args":{"gridstack_id":"1","apply_filters":{"filter1":"value1","filter2":"value2"}},"c_cache_key":""},
-                {"card_id":"2","force":0,"args":{"gridstack_id":"2","apply_filters":{"filter1":"value1","filter2":"value2"}},"c_cache_key":""},
-                {"card_id":"3","force":0,"args":{"gridstack_id":"3","apply_filters":{"filter1":"value1","filter2":"value2"}},"c_cache_key":""}
+                {"card_id":"1","args":{"gridstack_id":"1","apply_filters":{"filter1":"value1","filter2":"value2"}}},
+                {"card_id":"2","args":{"gridstack_id":"2","apply_filters":{"filter1":"value1","filter2":"value2"}}},
+                {"card_id":"3","args":{"gridstack_id":"3","apply_filters":{"filter1":"value1","filter2":"value2"}}}
             ],
             "embed": 1,
             "token": "mytoken",

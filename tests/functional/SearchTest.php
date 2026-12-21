@@ -38,18 +38,21 @@ use Appliance;
 use Appliance_Item;
 use Change;
 use CommonDBTM;
+use CommonITILActor;
 use Computer;
 use DBConnection;
 use Document;
 use Document_Item;
 use DropdownTranslation;
 use Entity;
+use Glpi\Application\View\Extension\SessionExtension;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\HasDocumentsCapacity;
 use Glpi\DBAL\QueryExpression;
 use Glpi\Form\AnswersSet;
 use Glpi\Form\Destination\AnswersSet_FormDestinationItem;
 use Glpi\Form\Form;
+use Glpi\Search\Provider\SQLProvider;
 use Glpi\Search\SearchEngine;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\DbTestCase;
@@ -58,6 +61,7 @@ use Group_Item;
 use Group_User;
 use ITILFollowup;
 use Location;
+use MailCollector;
 use Peripheral;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
@@ -65,6 +69,7 @@ use Psr\Log\LogLevel;
 use Session;
 use Software;
 use Supplier;
+use Supplier_Ticket;
 use TaskCategory;
 use Ticket;
 use User;
@@ -282,29 +287,47 @@ class SearchTest extends DbTestCase
         );
     }
 
-    public function testNestedMetaCriteriaWithoutMatch(): void
+    public function testNestedMetaCriteria(): void
     {
         $this->login();
         $entity_id = $this->getTestRootEntity(only_id: true);
 
-        // Followup on a ticket that has no supplier assigned
         $supplier = $this->createItem(Supplier::class, [
             'name'        => __FUNCTION__,
             'entities_id' => $entity_id,
         ]);
-        $ticket = $this->createItem(Ticket::class, [
+
+        // Followup on a ticket that has the supplier assigned
+        $ticket_with_supplier = $this->createItem(Ticket::class, [
             'name'        => __FUNCTION__,
             'content'     => __FUNCTION__,
             'entities_id' => $entity_id,
         ]);
-        $followup = $this->createItem(ITILFollowup::class, [
+        $this->createItem(Supplier_Ticket::class, [
+            'tickets_id'   => $ticket_with_supplier->getID(),
+            'suppliers_id' => $supplier->getID(),
+            'type'         => CommonITILActor::ASSIGN,
+        ]);
+        $followup_with_supplier = $this->createItem(ITILFollowup::class, [
             'itemtype' => Ticket::class,
-            'items_id' => $ticket->getID(),
+            'items_id' => $ticket_with_supplier->getID(),
+            'content'  => __FUNCTION__,
+        ]);
+
+        // Followup on a ticket that has no supplier assigned
+        $ticket_without_supplier = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $entity_id,
+        ]);
+        $followup_without_supplier = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket_without_supplier->getID(),
             'content'  => __FUNCTION__,
         ]);
 
         // Meta criterion inside a nested group, as built by `FilterableTrait::itemMatchFilter()`
-        $data = SearchEngine::getData(ITILFollowup::class, [
+        $search_followup = static fn(ITILFollowup $followup): array => SearchEngine::getData(ITILFollowup::class, [
             'criteria' => [
                 [
                     'link'     => 'AND',
@@ -330,8 +353,68 @@ class SearchTest extends DbTestCase
 
         // The meta criterion adds an aggregated column, so a GROUP BY is required
         // to avoid a single row full of NULL values when nothing matches
-        $this->assertStringContainsString('GROUP BY', $data['sql']['search']);
+        $data = $search_followup($followup_without_supplier);
+        $this->assertStringContainsString('GROUP BY', $data['sql']['raw']['GROUPBY']);
         $this->assertSame(0, $data['data']['totalcount']);
+
+        $data = $search_followup($followup_with_supplier);
+        $this->assertStringContainsString('GROUP BY', $data['sql']['raw']['GROUPBY']);
+        $this->assertSame(1, $data['data']['totalcount']);
+        $this->assertEquals($followup_with_supplier->getID(), $data['data']['rows'][0]['id']);
+    }
+
+    public function testRowWithoutIdIsNotListedInFoundItems(): void
+    {
+        $this->login();
+        $entity_id = $this->getTestRootEntity(only_id: true);
+
+        // Followup on a ticket that has no supplier assigned
+        $supplier = $this->createItem(Supplier::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $entity_id,
+        ]);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $entity_id,
+        ]);
+        $followup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => __FUNCTION__,
+        ]);
+
+        $data = SearchEngine::prepareDataForSearch(ITILFollowup::class, [
+            'criteria' => [
+                [
+                    'link'       => 'AND',
+                    'itemtype'   => Ticket::class,
+                    'meta'       => true,
+                    'field'      => 6, // Assigned to a supplier
+                    'searchtype' => 'equals',
+                    'value'      => $supplier->getID(),
+                ],
+                [
+                    'link'       => 'AND',
+                    'field'      => 7, // ID
+                    'searchtype' => 'contains',
+                    'value'      => $followup->getID(),
+                ],
+            ],
+        ]);
+        SQLProvider::constructSQL($data);
+
+        // Drop the GROUP BY so the aggregated meta column yields a single row full of NULL values
+        $this->assertNotEmpty($data['sql']['raw']['GROUPBY']);
+        $raw = $data['sql']['raw'];
+        $data['sql']['search'] = $raw['SELECT'] . $raw['FROM'] . $raw['WHERE']
+            . $raw['HAVING'] . $raw['ORDER'] . $raw['LIMIT'];
+        SQLProvider::constructData($data);
+
+        // The row exists but must not be listed as a found item
+        $this->assertCount(1, $data['data']['rows']);
+        $this->assertNull($data['data']['rows'][0]['id']);
+        $this->assertSame([], $data['data']['items']);
     }
 
     public function testMetaToviewNotLeakedAcrossIndependentCalls()
@@ -2626,9 +2709,9 @@ class SearchTest extends DbTestCase
 
         // update the right of tech profile
         // to have only the right of display their own tickets and tickets with incoming status
-        \ProfileRight::updateProfileRights(getItemByTypeName('Profile', "Technician", true), [
+        Session::callAsSystem(fn() => \ProfileRight::updateProfileRights(getItemByTypeName('Profile', "Technician", true), [
             'Ticket' => (Ticket::READMY + Ticket::READNEWTICKET),
-        ]);
+        ]));
 
         // reload current profile to take into account the new rights
         $this->login('tech', 'tech');
@@ -2651,6 +2734,9 @@ class SearchTest extends DbTestCase
 
     public function testProblems()
     {
+        // actors are only set with a session that has the right to set them
+        $this->login();
+
         $tech_users_id = getItemByTypeName('User', "tech", true);
 
         // reduce the right of tech profile
@@ -2707,6 +2793,9 @@ class SearchTest extends DbTestCase
 
     public function testChanges()
     {
+        // actors are only set with a session that has the right to set them
+        $this->login();
+
         $tech_users_id = getItemByTypeName('User', "tech", true);
 
         // reduce the right of tech profile
@@ -3393,6 +3482,272 @@ class SearchTest extends DbTestCase
         }
     }
 
+    public function testUserListDoesNotLoadEachDisplayedUser(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $users_count = 30;
+        for ($i = 0; $i < $users_count; $i++) {
+            $user = $this->createItem(User::class, [
+                'name'      => 'user_list_n1_' . $i,
+                'firstname' => $i === 0 ? null : 'Synthetic',
+                'realname'  => $i === 0 ? null : 'Person' . $i,
+            ]);
+            if ($i === 1) {
+                // The picture field is not accepted as input, it is set by the uploaded file handling
+                $DB->update(User::getTable(), ['picture' => 'aa/user_list_n1.png'], ['id' => $user->getID()]);
+            }
+        }
+
+        $count_selects = function () use ($DB): int {
+            $result = $DB->doQuery("SHOW SESSION STATUS LIKE 'Com_select'");
+            $this->assertInstanceOf(\mysqli_result::class, $result);
+            $row = $result->fetch_assoc();
+            $this->assertIsArray($row);
+            return (int) $row['Value'];
+        };
+
+        $selects_before = $count_selects();
+        ob_start();
+        \Search::showList(User::class, [
+            'display_type' => \Search::HTML_OUTPUT,
+            'as_map'       => 0,
+            'list_limit'   => $users_count,
+            'criteria'     => [
+                [
+                    'field'      => 1,
+                    'searchtype' => 'contains',
+                    'value'      => '^user_list_n1_',
+                ],
+            ],
+        ]);
+        $html = ob_get_clean();
+        $selects = $count_selects() - $selects_before;
+
+        // The number of queries must not depend on the number of displayed users
+        $this->assertLessThan($users_count, $selects);
+
+        // The user pictures are still rendered from the search data
+        $this->assertStringContainsString('>user_list_n1_0</span>', $html);
+        $this->assertMatchesRegularExpression('/>\s*SP\s*<\/span>/', $html); // initials of "Synthetic Person"
+        $this->assertMatchesRegularExpression('/>\s*US\s*<\/span>/', $html); // initials from the login, without first and real names
+        $this->assertStringContainsString(User::getThumbnailURLForPicture('aa/user_list_n1.png'), $html);
+    }
+
+    public function testUserListSupervisorColumnKeepsPicture(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $supervisor = $this->createItem(User::class, [
+            'name'      => 'user_list_supervisor',
+            'firstname' => 'Synthetic',
+            'realname'  => 'Supervisor',
+        ]);
+        // The picture field is not accepted as input, it is set by the uploaded file handling
+        $DB->update(User::getTable(), ['picture' => 'bb/user_list_supervisor.png'], ['id' => $supervisor->getID()]);
+        $this->createItem(User::class, [
+            'name'                => 'user_list_supervised',
+            'users_id_supervisor' => $supervisor->getID(),
+        ]);
+
+        ob_start();
+        \Search::showList(User::class, [
+            'display_type' => \Search::HTML_OUTPUT,
+            'as_map'       => 0,
+            'criteria'     => [
+                [
+                    'field'      => 1,
+                    'searchtype' => 'contains',
+                    'value'      => '^user_list_supervised$',
+                ],
+            ],
+        ], [99]);
+        $html = ob_get_clean();
+
+        // The supervisor column only selects the supervisor name and ID, its picture must still be displayed
+        $this->assertStringContainsString('>user_list_supervisor</span>', $html);
+        $this->assertStringContainsString(User::getThumbnailURLForPicture('bb/user_list_supervisor.png'), $html);
+    }
+
+    public function testUserListEntitiesColumnDoesNotLoadEachProfile(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $profile = $this->createItem(\Profile::class, ['name' => 'user_list_entities_profile']);
+        $users_count = 30;
+        for ($i = 0; $i < $users_count; $i++) {
+            $user = $this->createItem(User::class, ['name' => 'user_list_n1_profiles_' . $i]);
+            $this->createItem(\Profile_User::class, [
+                'users_id'    => $user->getID(),
+                'profiles_id' => $profile->getID(),
+                'entities_id' => $this->getTestRootEntity(true),
+            ]);
+        }
+
+        $count_selects = function () use ($DB): int {
+            $result = $DB->doQuery("SHOW SESSION STATUS LIKE 'Com_select'");
+            $this->assertInstanceOf(\mysqli_result::class, $result);
+            $row = $result->fetch_assoc();
+            $this->assertIsArray($row);
+            return (int) $row['Value'];
+        };
+
+        $selects_before = $count_selects();
+        ob_start();
+        \Search::showList(User::class, [
+            'display_type' => \Search::HTML_OUTPUT,
+            'as_map'       => 0,
+            'list_limit'   => $users_count,
+            'criteria'     => [
+                [
+                    'field'      => 1,
+                    'searchtype' => 'contains',
+                    'value'      => '^user_list_n1_profiles_',
+                ],
+            ],
+        ], [80]);
+        $html = ob_get_clean();
+        $selects = $count_selects() - $selects_before;
+
+        $this->assertLessThan($users_count, $selects);
+        $this->assertStringContainsString(' - user_list_entities_profile', $html);
+    }
+
+    public function testUserListEntitiesColumnKeepsProfileNamesWithSeparators(): void
+    {
+        $this->login();
+
+        // A profile name containing the separators used to aggregate the search data
+        $profile_name = 'user_list_profile' . \Search::SHORTSEP . 'Tier2' . \Search::LONGSEP . 'Night';
+        $profile = $this->createItem(\Profile::class, ['name' => $profile_name]);
+        $user = $this->createItem(User::class, ['name' => 'user_list_profile_separators']);
+        // Two authorizations, so that the column aggregates several values
+        foreach (['_test_root_entity', '_test_child_1'] as $entity_name) {
+            $this->createItem(\Profile_User::class, [
+                'users_id'    => $user->getID(),
+                'profiles_id' => $profile->getID(),
+                'entities_id' => getItemByTypeName(Entity::class, $entity_name, true),
+            ]);
+        }
+
+        ob_start();
+        \Search::showList(User::class, [
+            'display_type' => \Search::HTML_OUTPUT,
+            'as_map'       => 0,
+            'criteria'     => [
+                [
+                    'field'      => 1,
+                    'searchtype' => 'contains',
+                    'value'      => '^user_list_profile_separators$',
+                ],
+            ],
+        ], [80]);
+        $html = ob_get_clean();
+
+        // Each authorization is displayed with the full profile name. The cell is long enough to be
+        // cut, so its values are displayed again in a tooltip: check each entity line, not a count.
+        $profile_text = ' - ' . htmlescape($profile_name);
+        foreach (['_test_root_entity', '_test_child_1'] as $entity_name) {
+            $this->assertStringContainsString('>' . $entity_name . '</span></span>' . $profile_text, $html);
+        }
+        // The separators must not split the profile name into several values
+        $this->assertSame(substr_count($html, 'Tier2'), substr_count($html, $profile_text));
+    }
+
+    public function testUserListMassiveActionsDoNotCheckEachUserEntities(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $root_entity_id  = $this->getTestRootEntity(true);
+        $child_entity_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+
+        $users_count = 30;
+        $users_ids = [];
+        for ($i = 0; $i < $users_count; $i++) {
+            // Half of the users have an authorization in the child entity.
+            // The other half only have a recursive authorization in its parent entity: they are listed
+            // from the child entity, but their entities are not accessible from it.
+            $user = $this->createItem(User::class, [
+                'name'          => 'user_list_n1_restricted_' . $i,
+                '_entities_id'  => $i % 2 === 0 ? $child_entity_id : $root_entity_id,
+                '_is_recursive' => $i % 2 === 0 ? 0 : 1,
+            ]);
+            $users_ids[] = $user->getID();
+        }
+
+        // isCommandLine() makes Session::canViewAllEntities() true under PHPUnit:
+        // simulate a web request so that the entity restriction applies
+        $GLOBALS['GLPI_IS_COMMAND_LINE'] = false;
+        try {
+            // Restrict the session to a sub-entity, so that the user cannot view all entities
+            $this->setEntity('_test_child_1', false);
+            $this->assertFalse(Session::canViewAllEntities());
+
+            // Expected massive action checkboxes, as computed by the per-user check
+            $session_extension = new SessionExtension();
+            $expected_checkboxes = [];
+            foreach ($users_ids as $users_id) {
+                $expected_checkboxes[$users_id] = $session_extension->hasAccessToUserEntities($users_id);
+            }
+            $this->assertContains(true, $expected_checkboxes);
+            $this->assertContains(false, $expected_checkboxes);
+
+            $show_list = function (int $list_limit): string {
+                ob_start();
+                \Search::showList(User::class, [
+                    'display_type' => \Search::HTML_OUTPUT,
+                    'as_map'       => 0,
+                    'list_limit'   => $list_limit,
+                    'criteria'     => [
+                        [
+                            'field'      => 1,
+                            'searchtype' => 'contains',
+                            'value'      => '^user_list_n1_restricted_',
+                        ],
+                    ],
+                ]);
+                return ob_get_clean();
+            };
+            $count_selects = function () use ($DB): int {
+                $result = $DB->doQuery("SHOW SESSION STATUS LIKE 'Com_select'");
+                $this->assertInstanceOf(\mysqli_result::class, $result);
+                $row = $result->fetch_assoc();
+                $this->assertIsArray($row);
+                return (int) $row['Value'];
+            };
+
+            // Warm up the caches that do not depend on the displayed users
+            $show_list(1);
+
+            $selects_before = $count_selects();
+            $html = $show_list($users_count);
+            $selects = $count_selects() - $selects_before;
+
+            // The number of queries must not depend on the number of displayed users
+            $this->assertLessThan($users_count, $selects);
+
+            // The massive action checkboxes are unchanged
+            foreach ($users_ids as $i => $users_id) {
+                $this->assertStringContainsString('>user_list_n1_restricted_' . $i . '</span>', $html);
+                if ($expected_checkboxes[$users_id]) {
+                    $this->assertStringContainsString('name="item[User][' . $users_id . ']"', $html);
+                } else {
+                    $this->assertStringNotContainsString('name="item[User][' . $users_id . ']"', $html);
+                }
+            }
+        } finally {
+            unset($GLOBALS['GLPI_IS_COMMAND_LINE']);
+        }
+    }
+
     protected function testMyselfSearchCriteriaProvider(): array
     {
         $TU_USER_users_id = getItemByTypeName('User', TU_USER, true);
@@ -3429,7 +3784,7 @@ class SearchTest extends DbTestCase
             ]);
             $this->assertGreaterThan(0, $tickets_id);
             $actors = $ticket->getITILActors();
-            $this->assertEquals(\CommonITILActor::OBSERVER, $actors[$params['observer']][0]);
+            $this->assertEquals(CommonITILActor::OBSERVER, $actors[$params['observer']][0]);
         }
 
         return [
@@ -4954,6 +5309,88 @@ class SearchTest extends DbTestCase
                 $this->cleanSQL($data['sql']['search'])
             );
         }
+    }
+
+    /**
+     * @return iterable<array{0: string, 1: string, 2: string, 3: string}>
+     */
+    public static function integerNegatedCriterionProvider(): iterable
+    {
+        $errors = '`glpi_mailcollectors`.`errors`';
+
+        yield ['AND', 'contains', '0', "{$errors} = 0"];
+        yield ['AND', 'notcontains', '0', "{$errors} <> 0"];
+        yield ['AND NOT', 'contains', '0', "{$errors} <> 0"];
+        yield ['AND NOT', 'notcontains', '0', "{$errors} = 0"];
+        yield ['AND', 'contains', '>2', "{$errors} > '2'"];
+        yield ['AND', 'notcontains', '>2', "{$errors} < '2'"];
+        yield ['AND NOT', 'notcontains', '>2', "{$errors} > '2'"];
+    }
+
+    #[DataProvider('integerNegatedCriterionProvider')]
+    public function testIntegerNegatedCriterion(
+        string $link,
+        string $searchtype,
+        string $value,
+        string $expected_where
+    ): void {
+        $data = $this->doSearch(MailCollector::class, [
+            'is_deleted' => 0,
+            'start'      => 0,
+            'criteria'   => [
+                [
+                    'link'       => $link,
+                    'field'      => 22, // errors
+                    'searchtype' => $searchtype,
+                    'value'      => $value,
+                ],
+            ],
+        ]);
+
+        $this->assertStringContainsString(
+            "WHERE {$expected_where}",
+            $this->cleanSQL($data['sql']['search'])
+        );
+    }
+
+    /**
+     * @return iterable<array{0: string, 1: string, 2: string}>
+     */
+    public static function relativeDateNegatedCriterionProvider(): iterable
+    {
+        $charset = DBConnection::getDefaultCharset();
+        $date = "CONVERT(`glpi_tickets`.`date` USING {$charset})";
+        $two_months_ago = 'DATE_ADD(NOW(), INTERVAL -2 MONTH)';
+
+        yield ['AND', 'contains', "{$date} < {$two_months_ago}"];
+        yield ['AND', 'notcontains', "{$date} > {$two_months_ago}"];
+        yield ['AND NOT', 'contains', "{$date} > {$two_months_ago}"];
+        yield ['AND NOT', 'notcontains', "{$date} < {$two_months_ago}"];
+    }
+
+    #[DataProvider('relativeDateNegatedCriterionProvider')]
+    public function testRelativeDateNegatedCriterion(
+        string $link,
+        string $searchtype,
+        string $expected_where
+    ): void {
+        $data = $this->doSearch(Ticket::class, [
+            'is_deleted' => 0,
+            'start'      => 0,
+            'criteria'   => [
+                [
+                    'link'       => $link,
+                    'field'      => 15, // date
+                    'searchtype' => $searchtype,
+                    'value'      => '<-2',
+                ],
+            ],
+        ]);
+
+        $this->assertStringContainsString(
+            $expected_where,
+            $this->cleanSQL($data['sql']['search'])
+        );
     }
 
     protected function customAssetsProvider(): iterable

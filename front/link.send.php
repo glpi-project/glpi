@@ -84,6 +84,9 @@ if (isset($_GET["lID"])) {
                 header('Expires: 0');
 
                 // May have several values due to network datas : use only first one
+                /**
+                 * @psalm-suppress TaintedInput (`application/scriptfile` prevents output be rendered as an HTML page)
+                 */
                 echo $data;
             }
         }

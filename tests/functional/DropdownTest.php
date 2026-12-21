@@ -64,6 +64,7 @@ use Phone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Printer;
 use Profile;
+use Profile_User;
 use Project;
 use ProjectTask;
 use Session;
@@ -164,6 +165,23 @@ class DropdownTest extends DbTestCase
         } else {
             $this->assertLessThanOrEqual(0, (int) $id);
         }
+    }
+
+    public function testImportFindsLegacyEncodedValue(): void
+    {
+        global $DB;
+
+        // Simulate GLPI 10.0.x encoded data
+        $manufacturer = $this->createItem(\Manufacturer::class, ['name' => __FUNCTION__ . ' AT&#38;T']);
+        $DB->setMustUnsanitizeData(true);
+
+        $count_before = countElementsInTable(\Manufacturer::getTable());
+
+        $this->assertSame(
+            $manufacturer->getID(),
+            (int) Dropdown::import(\Manufacturer::class, ['name' => __FUNCTION__ . ' AT&T'])
+        );
+        $this->assertSame($count_before, countElementsInTable(\Manufacturer::getTable()));
     }
 
     public function testGetDropdownNameAndComment()
@@ -448,6 +466,33 @@ HTML;
 
         $ret = Dropdown::getDropdownComments('glpi_locations', $location_id, tooltip: false);
         $this->assertSame($expected_comments, $ret);
+    }
+
+    public static function locationAddressCommentProvider(): iterable
+    {
+        $full = ['address' => '1 rue X', 'postcode' => '75001', 'town' => 'Paris', 'country' => 'France'];
+
+        yield 'full address' => [$full, "1 rue X<br />\n75001 - Paris - France"];
+        yield 'postcode only' => [['postcode' => '75001'], '75001'];
+        yield 'address and postcode' => [['address' => '1 rue X', 'postcode' => '75001'], "1 rue X<br />\n75001"];
+        yield 'postcode and town' => [['postcode' => '75001', 'town' => 'Paris'], '75001 - Paris'];
+        yield 'without postcode' => [['address' => '1 rue X', 'town' => 'Paris', 'country' => 'France'], "1 rue X<br />\nParis - France"];
+        yield 'postcode and country' => [['postcode' => '75001', 'country' => 'France'], '75001 - France'];
+    }
+
+    #[DataProvider('locationAddressCommentProvider')]
+    public function testLocationAddressComment(array $fields, string $expected_address): void
+    {
+        $location = $this->createItem(Location::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ] + $fields);
+
+        $ret = Dropdown::getDropdownComments('glpi_locations', $location->getID());
+        $this->assertStringContainsString(
+            '<span class="b">Address: </span>' . $expected_address . '<br />',
+            $ret
+        );
     }
 
     public function testEmptyDropdownComments(): void
@@ -796,19 +841,20 @@ HTML;
                     'itemtype'              => TaskCategory::class,
                     'searchText'            => 'subcat',
                     'toadd'                 => [
-                        'key'  => 'value',
-                        'key2' => "value with unescaped \t and escaped \\t",
+                        'key'  => 'subcat value',
+                        'key2' => "subcat value with unescaped \t and escaped \\t",
+                        'key3' => 'not matching the search',
                     ],
                 ],
                 'expected'  => [
                     'results' => [
                         [
                             'id'     => 'key',
-                            'text'   => 'value',
+                            'text'   => 'subcat value',
                         ],
                         [
                             'id'     => 'key2',
-                            'text'   => "value with unescaped \t and escaped \\t",
+                            'text'   => "subcat value with unescaped \t and escaped \\t",
                         ],
                         [
                             'text'      => 'Root entity',
@@ -1221,6 +1267,57 @@ HTML;
         }
 
         $this->assertSame($expected, $result);
+    }
+
+    public static function getDropdownValueToAddWithSearchTextProvider(): iterable
+    {
+        $toadd = [
+            -1 => Dropdown::EMPTY_VALUE,
+            -2 => 'Inheritance of the parent entity',
+            -3 => 'Special VALUE',
+        ];
+
+        foreach ([Entity::class, Location::class, Computer::class] as $itemtype) {
+            yield "$itemtype - no search" => [$itemtype, $toadd, '', [-1, -2, -3]];
+            yield "$itemtype - search matching no added value" => [$itemtype, $toadd, '_test', []];
+            yield "$itemtype - search is case insensitive" => [$itemtype, $toadd, 'special value', [-3]];
+            yield "$itemtype - search contains" => [$itemtype, $toadd, 'parent', [-2]];
+            yield "$itemtype - search starts with" => [$itemtype, $toadd, '^inheritance', [-2]];
+            yield "$itemtype - search starts with, not matching" => [$itemtype, $toadd, '^parent', []];
+            yield "$itemtype - search ends with" => [$itemtype, $toadd, 'value$', [-3]];
+            yield "$itemtype - search with regex chars" => [$itemtype, $toadd, '-----', [-1]];
+            yield "$itemtype - search is accent insensitive" => [$itemtype, [-4 => 'Toutes les catégories'], 'categorie', [-4]];
+        }
+    }
+
+    #[DataProvider('getDropdownValueToAddWithSearchTextProvider')]
+    public function testGetDropdownValueFiltersToAddWithSearchText(
+        string $itemtype,
+        array $toadd,
+        string $search_text,
+        array $expected_toadd_ids
+    ): void {
+        $this->login();
+
+        $params = [
+            'itemtype'            => $itemtype,
+            'display_emptychoice' => 0,
+            'searchText'          => $search_text,
+            'toadd'               => $toadd,
+        ];
+        $params['_idor_token'] = $this->generateIdor($params);
+
+        $result = Dropdown::getDropdownValue($params, false);
+
+        // Added values are listed at the top level, before the items
+        $toadd_ids = array_values(array_filter(
+            array_column($result['results'], 'id'),
+            static fn($id) => array_key_exists($id, $toadd)
+        ));
+        $this->assertSame($expected_toadd_ids, $toadd_ids);
+        if ($expected_toadd_ids !== []) {
+            $this->assertSame($expected_toadd_ids[0], $result['results'][0]['id']);
+        }
     }
 
     public static function getDropdownConnectProvider()
@@ -1736,7 +1833,13 @@ HTML;
 
         $this->assertEquals(10, $values['count']);
 
-        $this->assertCount(10, $values['results']);
+        $this->assertCount(1, $values['results']);
+        $list_results = (array) $values['results'][0];
+        $this->assertSame('', $list_results['text']);
+        $this->assertSame(Entity::class, $list_results['itemtype']);
+
+        $children = (array) $list_results['children'];
+        $this->assertCount(10, $children);
         $this->assertSame(
             [
                 'id',
@@ -1745,7 +1848,7 @@ HTML;
                 'title',
                 'selection_text',
             ],
-            array_keys((array) $values['results'][0])
+            array_keys((array) $children[0])
         );
 
         //use a string condition
@@ -1786,6 +1889,62 @@ HTML;
 
         $this->assertEquals(10, $values['count']);
         $this->assertCount(2, $values['results']);
+    }
+
+    /**
+     * On paging mode, the entity name of the previous page must not be displayed again,
+     * even when the entity changes in the middle of the next page.
+     */
+    public function testGetDropdownValuePaginateDoesNotRepeatEntityName(): void
+    {
+        $this->login();
+
+        $entity_a = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $entity_b = getItemByTypeName(Entity::class, '_test_child_2', true);
+        $this->createItems(Location::class, array_merge(
+            array_map(fn(int $i) => ['name' => "Location A$i", 'entities_id' => $entity_a], range(1, 7)),
+            array_map(fn(int $i) => ['name' => "Location B$i", 'entities_id' => $entity_b], range(1, 5)),
+        ));
+
+        $restrict = [$entity_a, $entity_b];
+        $post = [
+            'itemtype'            => Location::class,
+            'display_emptychoice' => false,
+            'entity_restrict'     => $restrict,
+            'page_limit'          => 5,
+            '_idor_token'         => Session::getNewIDORToken(Location::class, ['entity_restrict' => $restrict]),
+        ];
+
+        // Page 1: entity A
+        $this->assertSame(
+            [['Root entity > _test_root_entity > _test_child_1' => ['Location A1', 'Location A2', 'Location A3', 'Location A4', 'Location A5']]],
+            $this->getDropdownValueGroups($post, 1)
+        );
+        // Page 2: end of entity A (name not displayed again), then entity B in the middle of the page
+        $this->assertSame(
+            [
+                ['' => ['Location A6', 'Location A7']],
+                ['Root entity > _test_root_entity > _test_child_2' => ['Location B1', 'Location B2', 'Location B3']],
+            ],
+            $this->getDropdownValueGroups($post, 2)
+        );
+        // Page 3: end of entity B (name not displayed again)
+        $this->assertSame(
+            [['' => ['Location B4', 'Location B5']]],
+            $this->getDropdownValueGroups($post, 3)
+        );
+    }
+
+    /**
+     * Returns, for each entity group of the given dropdown page, its displayed name and the names of its items.
+     */
+    private function getDropdownValueGroups(array $post, int $page): array
+    {
+        $values = json_decode(Dropdown::getDropdownValue($post + ['page' => $page]), true);
+        return array_map(
+            fn(array $group) => [$group['text'] => array_column($group['children'], 'text')],
+            $values['results']
+        );
     }
 
     private function generateIdor(array $params = [])
@@ -2417,9 +2576,8 @@ HTML;
 
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2433,9 +2591,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = READ_ASSIGNED;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2448,9 +2605,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = READ_OWNED;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
 
@@ -2464,9 +2620,8 @@ HTML;
         $_SESSION['glpiactiveprofile'][$itemtype::$rightname] = 0;
         $results = Dropdown::getDropdownFindNum([
             'itemtype' => $itemtype,
-            'table' => $itemtype::getTable(),
             '_idor_token' => Session::getNewIDORToken($itemtype, [
-                'table' => $itemtype::getTable(),
+                'itemtype' => $itemtype,
             ]),
         ], false)['results'];
         $this->assertNotContains(__FUNCTION__ . '1', array_column($results, 'text'));
@@ -2616,6 +2771,104 @@ HTML;
         }));
     }
 
+    /**
+     * Test that `getDropdownActors` uses the `is_notif_enable_default` config of the item's entity,
+     * not the one of the session's active entity.
+     *
+     * @return void
+     */
+    public function testGetDropdownActorsUsesItemEntityNotifDefault()
+    {
+        $this->login();
+        $_SESSION['glpiactive_entity'] = 0; // root entity: different from the item's entities below
+
+        $root_id = getItemByTypeName('Entity', 'Root entity', true);
+
+        $notif_entity = $this->createItem(Entity::class, [
+            'name'                   => __FUNCTION__ . '_notif',
+            'entities_id'            => $root_id,
+            'is_notif_enable_default' => 1,
+        ]);
+        $no_notif_entity = $this->createItem(Entity::class, [
+            'name'                   => __FUNCTION__ . '_no_notif',
+            'entities_id'            => $root_id,
+            'is_notif_enable_default' => 0,
+        ]);
+
+        // A user with a default email, visible in the dropdown
+        $user = $this->createItem(User::class, [
+            'name'        => __FUNCTION__,
+            '_useremails' => [
+                -1 => 'user-default-email@example.com',
+            ],
+            '_default_email' => -1,
+        ]);
+        $this->createItem(Profile_User::class, [
+            'users_id'     => $user->getID(),
+            'profiles_id'  => getItemByTypeName(Profile::class, 'Technician', true),
+            'entities_id'  => $root_id,
+            'is_recursive' => 1,
+        ]);
+
+        // A supplier with an email, visible in the assignee dropdown
+        $supplier = $this->createItem(Supplier::class, [
+            'name'        => __FUNCTION__ . '_supplier',
+            'email'       => 'supplier-default-email@example.com',
+            'is_active'   => 1,
+            'entities_id' => $root_id,
+            'is_recursive' => 1,
+        ]);
+
+        $base_post = [
+            'itemtype'           => Ticket::class,
+            'actortype'          => 'requester',
+            'returned_itemtypes' => [User::class],
+            'searchText'         => '',
+        ];
+
+        $results = Dropdown::getDropdownActors($base_post + [
+            'item'        => ['entities_id' => $notif_entity->getID()],
+            '_idor_token' => Session::getNewIDORToken(Ticket::class, $base_post),
+        ], false);
+        $this->assertNotEmpty($results['results']);
+        $user_result = array_filter($results['results'], static fn($r) => $r['id'] === 'User_' . $user->getID());
+        $this->assertNotEmpty($user_result);
+        $this->assertSame(1, (int) reset($user_result)['use_notification']);
+
+        $results = Dropdown::getDropdownActors($base_post + [
+            'item'        => ['entities_id' => $no_notif_entity->getID()],
+            '_idor_token' => Session::getNewIDORToken(Ticket::class, $base_post),
+        ], false);
+        $this->assertNotEmpty($results['results']);
+        $user_result = array_filter($results['results'], static fn($r) => $r['id'] === 'User_' . $user->getID());
+        $this->assertNotEmpty($user_result);
+        $this->assertSame(0, (int) reset($user_result)['use_notification']);
+
+        // Same behavior for suppliers (assignee dropdown): use_notification follows the item's entity
+        $assign_post = [
+            'itemtype'           => Ticket::class,
+            'actortype'          => 'assign',
+            'returned_itemtypes' => [Supplier::class],
+            'searchText'         => '',
+        ];
+
+        $results = Dropdown::getDropdownActors($assign_post + [
+            'item'        => ['entities_id' => $notif_entity->getID()],
+            '_idor_token' => Session::getNewIDORToken(Ticket::class, $assign_post),
+        ], false);
+        $supplier_result = array_filter($results['results'][0]['children'] ?? [], static fn($r) => $r['id'] === 'Supplier_' . $supplier->getID());
+        $this->assertNotEmpty($supplier_result);
+        $this->assertSame(1, (int) reset($supplier_result)['use_notification']);
+
+        $results = Dropdown::getDropdownActors($assign_post + [
+            'item'        => ['entities_id' => $no_notif_entity->getID()],
+            '_idor_token' => Session::getNewIDORToken(Ticket::class, $assign_post),
+        ], false);
+        $supplier_result = array_filter($results['results'][0]['children'] ?? [], static fn($r) => $r['id'] === 'Supplier_' . $supplier->getID());
+        $this->assertNotEmpty($supplier_result);
+        $this->assertSame(0, (int) reset($supplier_result)['use_notification']);
+    }
+
     public function testGetDeviceItemTypes()
     {
         $this->login();
@@ -2663,6 +2916,68 @@ HTML;
                 $this->assertMatchesRegularExpression('/h\d{2}$/', $text);
             }
         }
+    }
+
+    public static function getDurationDropdownProvider(): iterable
+    {
+        yield 'step 5' => [5, [10, 15, 20, 25, 30, 595], [11]];
+        yield 'step 15' => [15, [15, 30, 45, 60, 585], [10, 20]];
+        yield 'step 30' => [30, [30, 60, 90, 570], [10, 15, 20, 45]];
+        yield 'step 60' => [60, [60, 120, 540], [10, 30, 90]];
+    }
+
+    #[DataProvider('getDurationDropdownProvider')]
+    public function testGetDurationDropdownUsesTimeStep(int $step, array $expected, array $unexpected): void
+    {
+        global $CFG_GLPI;
+        $CFG_GLPI['time_step'] = $step;
+
+        $values = Dropdown::getDurationDropdown();
+
+        // 1 to 9 minutes are always available, whatever the step
+        for ($i = 1; $i <= 9; $i++) {
+            $this->assertArrayHasKey($i * MINUTE_TIMESTAMP, $values);
+        }
+        foreach ($expected as $minutes) {
+            $this->assertArrayHasKey($minutes * MINUTE_TIMESTAMP, $values);
+        }
+        foreach ($unexpected as $minutes) {
+            $this->assertArrayNotHasKey($minutes * MINUTE_TIMESTAMP, $values);
+        }
+        $this->assertSame('0h09', $values[9 * MINUTE_TIMESTAMP]);
+        $this->assertSame('10h00', $values[10 * HOUR_TIMESTAMP]);
+        $this->assertSame('5 days', $values[5 * DAY_TIMESTAMP]);
+    }
+
+    public function testGetDurationDropdownKeepsCurrentValue(): void
+    {
+        global $CFG_GLPI;
+        $CFG_GLPI['time_step'] = 30;
+
+        // Duration saved with a previous step must remain selectable
+        $values = Dropdown::getDurationDropdown(45 * MINUTE_TIMESTAMP);
+        $this->assertSame('0h45', $values[45 * MINUTE_TIMESTAMP]);
+        $keys = array_keys($values);
+        $this->assertSame($keys, array_values(array_unique($keys)));
+        $sorted = $keys;
+        sort($sorted);
+        $this->assertSame($sorted, $keys);
+
+        // Value matching an existing entry is not duplicated nor relabelled
+        $this->assertSame(Dropdown::getDurationDropdown(), Dropdown::getDurationDropdown(HOUR_TIMESTAMP));
+    }
+
+    public function testGetDurationDropdownAcceptsFieldValues(): void
+    {
+        global $CFG_GLPI;
+        $CFG_GLPI['time_step'] = 30;
+
+        // Values are passed as raw DB fields from the task form
+        $default = Dropdown::getDurationDropdown();
+        $this->assertSame($default, Dropdown::getDurationDropdown(''));
+        $this->assertSame($default, Dropdown::getDurationDropdown(null));
+        $this->assertSame($default, Dropdown::getDurationDropdown('0'));
+        $this->assertSame('0h45', Dropdown::getDurationDropdown('2700')[45 * MINUTE_TIMESTAMP]);
     }
 
     public function testGetLanguages()

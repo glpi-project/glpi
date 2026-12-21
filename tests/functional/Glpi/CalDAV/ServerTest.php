@@ -53,6 +53,74 @@ use Sabre\VObject\Reader;
 
 class ServerTest extends DbTestCase
 {
+    public function testAuthenticationSuccessWithValidCredentials()
+    {
+        $login = TU_USER;
+        $pass  = TU_PASS;
+
+        $server = $this->getServerInstance('GET', 'calendars/users/' . TU_USER . '/calendar');
+        $server->httpRequest->addHeader('Authorization', 'Basic ' . base64_encode($login . ':' . $pass));
+
+        $response = new Response();
+        $server->invokeMethod($server->httpRequest, $response, false);
+
+        $this->validateResponseIsOk($response, 200, 'text/html'); // 200 'OK' on the debug page
+    }
+
+    public function testAuthenticationFailedWithInvalidCredentials()
+    {
+        $login = TU_USER;
+        $pass  = 'invalid';
+
+        $server = $this->getServerInstance('GET', 'calendars/users/' . TU_USER . '/calendar');
+        $server->httpRequest->addHeader('Authorization', 'Basic ' . base64_encode($login . ':' . $pass));
+
+        $this->expectException(NotAuthenticated::class);
+        $this->expectExceptionMessage('Username or password was incorrect');
+
+        $response = new Response();
+        $server->invokeMethod($server->httpRequest, $response, false);
+    }
+
+    public function testAuthenticationSuccessWithValidCredentialsWhen2FALoginIsNotRefused()
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['2fa_enforced'] = 1;
+        $CFG_GLPI['refuse_password_login_for_2fa_users'] = 0;
+
+        $login = TU_USER;
+        $pass  = TU_PASS;
+
+        $server = $this->getServerInstance('GET', 'calendars/users/' . TU_USER . '/calendar');
+        $server->httpRequest->addHeader('Authorization', 'Basic ' . base64_encode($login . ':' . $pass));
+
+        $response = new Response();
+        $server->invokeMethod($server->httpRequest, $response, false);
+
+        $this->validateResponseIsOk($response, 200, 'text/html'); // 200 'OK' on the debug page
+    }
+
+    public function testAuthenticationFailedWhen2FALoginIsRefused()
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['2fa_enforced'] = 1;
+        $CFG_GLPI['refuse_password_login_for_2fa_users'] = 1;
+
+        $login = TU_USER;
+        $pass  = TU_PASS;
+
+        $server = $this->getServerInstance('GET', 'calendars/users/' . TU_USER . '/calendar');
+        $server->httpRequest->addHeader('Authorization', 'Basic ' . base64_encode($login . ':' . $pass));
+
+        $this->expectException(NotAuthenticated::class);
+        $this->expectExceptionMessage('Username or password was incorrect');
+
+        $response = new Response();
+        $server->invokeMethod($server->httpRequest, $response, false);
+    }
+
     protected function propfindMainEndpointsProvider()
     {
         $dataset = [];

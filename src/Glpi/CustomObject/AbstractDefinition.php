@@ -42,6 +42,7 @@ use Gettext\Languages\CldrData as Language_CldrData;
 use Gettext\Languages\Language;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Asset\CustomFieldDefinition;
+use Glpi\Dashboard\Grid;
 use LogicException;
 use Profile;
 use ProfileRight;
@@ -219,15 +220,17 @@ abstract class AbstractDefinition extends CommonDBTM
                 table: static::getCustomObjectBaseClass()::getTable(),
                 condition: $count_conditions
             );
-            $options['addbuttons'] = [
-                'purge' => [
-                    'title' => _x('button', 'Delete permanently'),
-                    'add_class' => 'btn-outline-danger',
-                    'icon' => 'ti ti-trash',
-                    'text' => _x('button', 'Delete permanently'),
-                    'type' => 'submit',
-                ],
-            ];
+            if ($this->can($ID, PURGE)) {
+                $options['addbuttons'] = [
+                    'purge' => [
+                        'title' => _x('button', 'Delete permanently'),
+                        'add_class' => 'btn-outline-danger',
+                        'icon' => 'ti ti-trash',
+                        'text' => _x('button', 'Delete permanently'),
+                        'type' => 'submit',
+                    ],
+                ];
+            }
         }
 
         $definition_manager = static::getDefinitionManagerClass()::getInstance();
@@ -557,6 +560,8 @@ abstract class AbstractDefinition extends CommonDBTM
             $this->syncProfilesRights();
             unset($_SESSION['menu']);
         }
+
+        $this->resetDashboardCardsCache();
     }
 
     public function post_updateItem($history = true)
@@ -576,6 +581,27 @@ abstract class AbstractDefinition extends CommonDBTM
         ) {
             $this->syncProfilesRights();
         }
+
+        $this->resetDashboardCardsCache();
+    }
+
+    public function post_purgeItem()
+    {
+        $this->resetDashboardCardsCache();
+    }
+
+    /**
+     * Reset the dashboard cards catalog cache, as it contains cards related to the custom objects.
+     */
+    private function resetDashboardCardsCache(): void
+    {
+        global $CFG_GLPI, $GLPI_CACHE;
+
+        $cache_keys = [];
+        foreach (array_keys($CFG_GLPI['languages']) as $language) {
+            $cache_keys[] = Grid::getAllDashboardCardsCacheKey((string) $language);
+        }
+        $GLPI_CACHE->deleteMultiple($cache_keys);
     }
 
     private function registerAndBootstrapDefinition(): void
@@ -609,6 +635,12 @@ abstract class AbstractDefinition extends CommonDBTM
             history: false
         );
         (new DisplayPreference())->deleteByCriteria(['itemtype' => $concrete_classname]);
+        // Custom fields of assets that are linked to the purged class.
+        (new CustomFieldDefinition())->deleteByCriteria(
+            ['itemtype' => $concrete_classname],
+            force: true,
+            history: false
+        );
     }
 
     /**

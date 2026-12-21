@@ -43,6 +43,7 @@ use Glpi\Features\AssignableItem;
 use Glpi\Form\Category;
 use Glpi\Plugin\Hooks;
 use Glpi\Search\Provider\SQLProvider;
+use Glpi\Security\ContentSecurityPolicy\CspState;
 use Glpi\SocketModel;
 
 use function Safe\json_encode;
@@ -424,9 +425,9 @@ class Dropdown
 
             // Location icon
             if ($itemtype === 'Location' && Location::canView()) {
-                $location_icon = "<div role='button' class='btn btn-outline-secondary' onclick='showMapForLocation(this)'
+                $location_icon = "<button type='button' class='btn btn-outline-secondary' data-glpi-show-location-map
                                        data-fid='" . htmlescape($field_id) . "' title='" . __s('Display on map') . "' data-bs-toggle='tooltip' data-bs-placement='bottom'>";
-                $location_icon .= "<i class='ti ti-map'></i></div>";
+                $location_icon .= "<i class='ti ti-map'></i></button>";
                 $icon_array[] = $location_icon;
             }
 
@@ -804,17 +805,24 @@ class Dropdown
                     $address = $data['address'];
                     $town    = $data['town'];
                     $country = $data['country'];
+                    $postcode = $data['postcode'];
                     if (!empty($address)) {
                         $address_comment .= $address;
                     }
-                    if (!empty($address) && (!empty($town) || !empty($country))) {
+                    if (!empty($address) && (!empty($town) || !empty($country) || !empty($postcode))) {
                         $address_comment .= "\n";
                     }
+                    if ($postcode != null && $postcode != '') {
+                        $address_comment .= $postcode;
+                    }
                     if (!empty($town)) {
+                        if ($postcode != null && $postcode != '') {
+                            $address_comment .= ' - ';
+                        }
                         $address_comment .= $town;
                     }
                     if (!empty($country)) {
-                        if (!empty($town)) {
+                        if (!empty($town) || ($postcode != null && $postcode != '')) {
                             $address_comment .= ' - ';
                         }
                         $address_comment .= $country;
@@ -1482,7 +1490,7 @@ HTML;
     {
         Toolbox::deprecated(version: '11.1.0');
         $params = [
-            'on_change'             => "var _value = this.options[this.selectedIndex].value; if (_value != 0) {window.location.href=_value;}",
+            'on_change'             => '',
             'width'                 => '300px',
             'display_emptychoice'   => true,
         ];
@@ -1509,6 +1517,7 @@ HTML;
         echo "<div class='col-sm-11'>";
         Dropdown::showFromArray('dpmenu', $values, [
             'on_change'           => $params['on_change'],
+            'add_data_attributes' => $params['on_change'] === '' ? ['glpi-navigate-on-change' => ''] : '',
             'value'               => $selected,
             'display_emptychoice' => $params['display_emptychoice'],
             'width'               => $params['width'],
@@ -2273,7 +2282,7 @@ HTML;
      *    - value               : integer / preselected value (default 0)
      *    - used                : array / Already used items ID: not to display in dropdown (default empty)
      *    - readonly            : boolean / used as a readonly item (default false)
-     *    - on_change           : string / value to transmit to "onChange"
+     *    - on_change           : string / value to transmit to "onChange" (deprecated, ignored when the CSP is enabled)
      *    - multiple            : boolean / can select several values (default false)
      *    - size                : integer / number of rows for the select (default = 1)
      *    - display             : boolean / display or return string
@@ -2342,9 +2351,14 @@ HTML;
             }
         }
 
+        if (!empty($param['on_change'])) {
+            Toolbox::deprecatedCspIncompatibleUsage('The `on_change` option of `Dropdown::showFromArray()` is deprecated.');
+        }
+
         $other_select_option = $name . '_other_value';
         if ($param['other'] !== false) {
-            $param['on_change'] .= "displayOtherSelectOptions(this, \"" . jsescape($other_select_option) . "\");";
+            $param['add_data_attributes'] = (is_array($param['add_data_attributes']) ? $param['add_data_attributes'] : [])
+                + ['glpi-other-option' => $other_select_option];
 
             // If $param['other'] is a string, then we must highlight "other" option
             if (is_string($param['other'])) {
@@ -2402,7 +2416,7 @@ HTML;
                 $output .= ' class="' . htmlescape($param['class']) . '"';
             }
 
-            if (!empty($param["on_change"])) {
+            if (!empty($param["on_change"]) && !CspState::isEnabled()) {
                 $output .= " onChange='" . htmlescape($param["on_change"]) . "'";
             }
 
@@ -2543,11 +2557,8 @@ HTML;
             $deselect = __s('None');
             $output  .= "<div class='invisible' id='selectallbuttons_" . htmlescape($field_id) . "'>";
             $output  .= "<div class='d-flex justify-content-around p-1'>";
-            $output  .= "<a class='btn btn-sm' "
-                      . "onclick=\"selectAll('" . htmlescape(jsescape($field_id)) . "');$('#" . htmlescape(jsescape($field_id)) . "').select2('close');\">$select"
-                     . "</a> ";
-            $output  .= "<a class='btn btn-sm' onclick=\"deselectAll('" . htmlescape(jsescape($field_id)) . "');\">$deselect"
-                     . "</a>";
+            $output  .= "<button type='button' class='btn btn-sm' data-glpi-select-all>$select</button> ";
+            $output  .= "<button type='button' class='btn btn-sm' data-glpi-deselect-all>$deselect</button>";
             $output  .= "</div></div>";
 
             $multichecksappend_varname = "multichecksappend" . preg_replace('/[^\w]/', '_', $field_id);
@@ -2555,7 +2566,13 @@ HTML;
                 var $multichecksappend_varname = false;
                 $('#" . jsescape($field_id) . "').on('select2:open', function(e) {
                     if (!$multichecksappend_varname) {
-                        $('#select2-" . jsescape($field_id) . "-results').parent().append($('#selectallbuttons_" . jsescape($field_id) . "').html());
+                        const buttons = $($('#selectallbuttons_" . jsescape($field_id) . "').html());
+                        buttons.find('[data-glpi-select-all]').on('click', () => {
+                            selectAll('" . jsescape($field_id) . "');
+                            $('#" . jsescape($field_id) . "').select2('close');
+                        });
+                        buttons.find('[data-glpi-deselect-all]').on('click', () => deselectAll('" . jsescape($field_id) . "'));
+                        $('#select2-" . jsescape($field_id) . "-results').parent().append(buttons);
                         $multichecksappend_varname = true;
                     }
                 });
@@ -2819,14 +2836,19 @@ HTML;
     /**
      * show dropdown to select list limit
      *
-     * @param string $onchange  Optional, for ajax (default '')
+     * @param string $onchange  Deprecated, ignored when the CSP is enabled (default '')
      * @param bool $display
+     * @param array<string, mixed> $options Additional options passed to Dropdown::showFromArray()
      *
      * @return ($display is true ? int : string)
      */
-    public static function showListLimit($onchange = '', $display = true)
+    public static function showListLimit($onchange = '', $display = true, array $options = [])
     {
         global $CFG_GLPI;
+
+        if ($onchange !== '') {
+            Toolbox::deprecatedCspIncompatibleUsage('The `$onchange` parameter of `Dropdown::showListLimit()` is deprecated.');
+        }
 
         if (isset($_SESSION['glpilist_limit'])) {
             $list_limit = $_SESSION['glpilist_limit'];
@@ -2864,10 +2886,42 @@ HTML;
         return self::showFromArray(
             'glpilist_limit',
             $values,
-            ['on_change' => $onchange,
+            array_merge([
+                'on_change' => $onchange,
                 'value'     => $list_limit,
                 'display'   => $display,
-            ]
+            ], $options)
+        );
+    }
+
+    /**
+     * Filter values whose label matches a search text, case-insensitively.
+     * Follows the dropdown SQL search: "contains" by default, `^` and `$` anchor the start and end.
+     *
+     * @param array<int|string, mixed> $values      Values to filter (key => label)
+     * @param string                   $search_text Search text
+     *
+     * @return array<int|string, mixed>
+     */
+    private static function filterValuesBySearchText(array $values, string $search_text): array
+    {
+        $search_text = trim($search_text);
+        if ($search_text === '' || $search_text === '^') {
+            return $values;
+        }
+
+        //Search may be a regex
+        $starts_with = str_starts_with($search_text, '^');
+        $ends_with   = str_ends_with($search_text, '$');
+        $search_text = trim(substr($search_text, $starts_with ? 1 : 0, $ends_with ? -1 : null));
+
+        // Ignore accents, as the SQL collation does
+        $remove_accents = static fn(string $value): string => (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', $value);
+        $pattern = '/' . ($starts_with ? '^' : '') . preg_quote($remove_accents($search_text), '/') . ($ends_with ? '$' : '') . '/iu';
+
+        return array_filter(
+            $values,
+            static fn($label) => is_scalar($label) && preg_match($pattern, $remove_accents((string) $label))
         );
     }
 
@@ -2969,6 +3023,10 @@ HTML;
             $toadd = $post['toadd'];
         } else {
             $toadd = [];
+        }
+        // Keep only the added values matching the search, otherwise they are listed (and highlighted) first
+        if (!empty($post['searchText']) && is_array($toadd)) {
+            $toadd = self::filterValuesBySearchText($toadd, (string) $post['searchText']);
         }
 
         $ljoin = [];
@@ -3247,7 +3305,7 @@ HTML;
                             if ($prev >= 0) {
                                 if (count($datastoadd)) {
                                     $datas[] = [
-                                        'text'     => Dropdown::getDropdownName("glpi_entities", $prev),
+                                        'text'     => $prev == $firstitem_entity ? '' : Dropdown::getDropdownName("glpi_entities", $prev),
                                         'children' => $datastoadd,
                                         'itemtype' => "Entity",
                                     ];
@@ -3390,16 +3448,11 @@ HTML;
 
             if ($multi) {
                 if (count($datastoadd)) {
-                    // On paging mode do not add entity information each time
-                    if ($prev == $firstitem_entity) {
-                        $datas = array_merge($datas, $datastoadd);
-                    } else {
-                        $datas[] = [
-                            'text' => Dropdown::getDropdownName("glpi_entities", $prev),
-                            'children' => $datastoadd,
-                            'itemtype' => "Entity",
-                        ];
-                    }
+                    $datas[] = [
+                        'text'     => $prev == $firstitem_entity ? '' : Dropdown::getDropdownName("glpi_entities", $prev),
+                        'children' => $datastoadd,
+                        'itemtype' => "Entity",
+                    ];
                 }
             } else {
                 if (count($datastoadd)) {
@@ -4016,11 +4069,6 @@ HTML;
     {
         global $CFG_GLPI, $DB;
 
-        // Security
-        if (!$DB->tableExists($post['table'])) {
-            return false;
-        }
-
         // check if asked itemtype is the one originally requested by the form
         if (!Session::validateIDOR($post)) {
             return false;
@@ -4029,6 +4077,8 @@ HTML;
         if (!$item = getItemForItemtype($post['itemtype'])) {
             return false;
         }
+
+        $table = $item->getTable();
 
         $where = $item->getSystemSQLCriteria();
 
@@ -4064,13 +4114,13 @@ HTML;
                 $orwhere[] = ['id' => $post['searchText']];
             }
 
-            if ($DB->fieldExists($post['table'], "contact")) {
+            if ($DB->fieldExists($table, "contact")) {
                 $orwhere['contact'] = $search;
             }
-            if ($DB->fieldExists($post['table'], "serial")) {
+            if ($DB->fieldExists($table, "serial")) {
                 $orwhere['serial'] = $search;
             }
-            if ($DB->fieldExists($post['table'], "otherserial")) {
+            if ($DB->fieldExists($table, "otherserial")) {
                 $orwhere['otherserial'] = $search;
             }
             $where[] = ['OR' => $orwhere];
@@ -4078,14 +4128,6 @@ HTML;
 
         // If software or plugins : filter to display only the objects that are allowed to be visible in Helpdesk
         $filterHelpdesk = in_array($post['itemtype'], $CFG_GLPI["helpdesk_visible_types"]);
-
-        if (
-            isset($post['context'])
-            && $post['context'] == "impact"
-            && Impact::isEnabled($post['itemtype'])
-        ) {
-            $filterHelpdesk = false;
-        }
 
         if ($filterHelpdesk) {
             $where['is_helpdesk_visible'] = 1;
@@ -4100,7 +4142,7 @@ HTML;
 
             // allow opening ticket on recursive object (printer, software, ...)
             $recursive = $item->maybeRecursive();
-            $where += getEntitiesRestrictCriteria($post['table'], '', $entity, $recursive);
+            $where += getEntitiesRestrictCriteria($table, '', $entity, $recursive);
         }
 
         if (!isset($post['page'])) {
@@ -4112,7 +4154,7 @@ HTML;
         $limit = (int) $post['page_limit'];
 
         $iterator = $DB->request([
-            'FROM'   => $post['table'],
+            'FROM'   => $table,
             'WHERE'  => $where,
             'ORDER'  => $item->getNameField(),
             'LIMIT'  => $limit,
@@ -4255,7 +4297,7 @@ HTML;
                     if (is_numeric($post['searchText'])) {
                         $orwhere['id'] = $post['searchText'];
                     }
-                    if (!empty($orwhere)) {
+                    if ($orwhere !== []) {
                         $criteria['WHERE'][] = ['OR' => $orwhere];
                     }
                 }
@@ -4384,7 +4426,7 @@ HTML;
                             if (is_numeric($post['searchText'])) {
                                 $orwhere['id'] = $post['searchText'];
                             }
-                            if (!empty($orwhere)) {
+                            if ($orwhere !== []) {
                                 $criteria['WHERE'][] = ['OR' => $orwhere];
                             }
                         }
@@ -4999,6 +5041,12 @@ HTML;
             $entity_restrict = Toolbox::jsonDecode($post['entity_restrict']);
             $entity_restrict = Session::getMatchingActiveEntities($entity_restrict);
         }
+        $default_use_notif = Entity::getUsedConfig(
+            'is_notif_enable_default',
+            $post['item']['entities_id'] ?? $_SESSION['glpiactive_entity'],
+            '',
+            1
+        );
 
         // prevent instanciation of bad classes
         if (!is_subclass_of($post['itiltemplate_class'], ITILTemplate::class)) {
@@ -5033,7 +5081,7 @@ HTML;
                     'title'             => sprintf(__('%1$s - %2$s'), $text, $user['name']),
                     'itemtype'          => "User",
                     'items_id'          => $ID,
-                    'use_notification'  => (string) ($user['default_email'] ?? "") !== '' ? 1 : 0,
+                    'use_notification'  => ($default_use_notif && (string) ($user['default_email'] ?? "") !== '') ? 1 : 0,
                     'default_email'     => $user['default_email'],
                     'alternative_email' => '',
                 ];
@@ -5107,7 +5155,7 @@ HTML;
                         $children['items_id']          = $children['id'];
                         $children['id']                = "Supplier_" . $children['id'];
                         $children['itemtype']          = "Supplier";
-                        $children['use_notification']  = (string) ($supplier_obj->fields['email'] ?? '') !== '' ? 1 : 0;
+                        $children['use_notification']  = ($default_use_notif && (string) ($supplier_obj->fields['email'] ?? '') !== '') ? 1 : 0;
                         $children['default_email']     = $supplier_obj->fields['email'];
                         $children['alternative_email'] = '';
                     }
@@ -5159,8 +5207,20 @@ HTML;
         self::$standard_itemtypes_options = null;
     }
 
-    public static function getDurationDropdown(): array
+    /**
+     * Get the values of the task duration dropdown.
+     *
+     * @param int|string|null $value Current duration, added to the list if it does not match any step
+     *
+     * @return array<int, string>
+     */
+    public static function getDurationDropdown(int|string|null $value = 0): array
     {
+        global $CFG_GLPI;
+
+        // Value comes from DB fields, it can be an empty string for a new task
+        $value = (int) $value;
+        $step = max(1, (int) $CFG_GLPI['time_step']);
         $durationDropdown = [];
 
         // 1..9 minutes
@@ -5169,8 +5229,8 @@ HTML;
             $durationDropdown[$key] = sprintf('%dh%02d', 0, $i);
         }
 
-        // 10..595 step 5 (minutes)
-        for ($i = 10; $i < 595; $i += 5) {
+        // From 10 minutes to 10 hours, using the configured time step
+        for ($i = (int) ceil(10 / $step) * $step; $i < 600; $i += $step) {
             $minutes = $i % 60;
             $hours = intdiv($i, 60);
             $key = $i * MINUTE_TIMESTAMP;
@@ -5187,6 +5247,16 @@ HTML;
         for ($i = 5; $i <= 366; $i++) {
             $key = $i * DAY_TIMESTAMP;
             $durationDropdown[$key] = sprintf(_n('%s day', '%s days', $i), $i);
+        }
+
+        // Keep a duration saved with a previous time step
+        if ($value > 0 && !isset($durationDropdown[$value])) {
+            $durationDropdown[$value] = sprintf(
+                '%dh%02d',
+                intdiv($value, HOUR_TIMESTAMP),
+                intdiv($value % HOUR_TIMESTAMP, MINUTE_TIMESTAMP)
+            );
+            ksort($durationDropdown);
         }
 
         return $durationDropdown;

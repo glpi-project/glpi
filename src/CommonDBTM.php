@@ -53,6 +53,7 @@ use Glpi\RichText\UserMention;
 use Glpi\Search\FilterableInterface;
 use Glpi\Search\SearchOption;
 use Glpi\Socket;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\UuidStore;
 use Glpi\UI\IllustrationManager;
 
@@ -995,7 +996,8 @@ class CommonDBTM extends CommonGLPI
                             $input['is_dynamic'] = $data['is_dynamic'];
                         }
 
-                        $item->update($input);
+                        // cleanup done by GLPI: the related items must be updated whatever the rights of the current user
+                        Session::callAsSystem(fn() => $item->update($input));
                     }
                 }
             }
@@ -1491,7 +1493,7 @@ class CommonDBTM extends CommonGLPI
 
         $label = $this->getNameID(['complete' => $p['complete'], 'additional' => $p['additional']]);
 
-        $comment = $p['comments']
+        $comment = $p['comments'] && $this->can($this->fields['id'], READ)
             ? $this->getComments()
             : '';
 
@@ -1502,7 +1504,6 @@ class CommonDBTM extends CommonGLPI
         $link_title = $link_url !== ''
             ? $this->getName(['complete' => true])
             : '';
-
 
         $icon = $p['icon']
             ? static::getIcon()
@@ -2868,7 +2869,8 @@ class CommonDBTM extends CommonGLPI
             && !static::isNewID($ID)
         ) {
             // Create item from template
-            // Check read right on the template
+            // Check right to create an item and read right on the template
+            $this->checkGlobal(CREATE);
             $this->check($ID, READ);
 
             // Restore saved input or template data
@@ -2879,19 +2881,48 @@ class CommonDBTM extends CommonGLPI
                 $input['entities_id'] = $_SESSION['glpiactive_entity'];
             }
 
-            // Check create right
-            $this->check(-1, CREATE, $input);
+            $input = $this->initObjectOnCreation($input);
         } elseif (static::isNewID($ID)) {
+            // Check create right
+            $this->checkGlobal(CREATE);
+
             // Restore saved input if available
             $input = $this->restoreInput($options);
-            // Create item
-            $this->check(-1, CREATE, $input);
+
+            $input = $this->initObjectOnCreation($input);
         } else {
             // Existing item
             $this->check($ID, READ);
         }
 
         return ($options['withtemplate'] ?? '');
+    }
+
+    /**
+     * Init object fields and fill default input fields.
+     *
+     * @param array<string, mixed>|null $input
+     * @return array<string, mixed>|null
+     */
+    public function initObjectOnCreation(?array $input): ?array
+    {
+        if (!isset($this->fields['id'])) {
+            // Only once
+            $this->getEmpty();
+        }
+
+        if (is_array($input)) {
+            $input = $this->addNeededInfoToInput($input);
+            // Copy input field to allow getEntityID() to work
+            // from entites_id field or from parent item ref
+            foreach ($input as $key => $val) {
+                if (isset($this->fields[$key])) {
+                    $this->fields[$key] = $val;
+                }
+            }
+        }
+
+        return $input;
     }
 
 
@@ -2940,6 +2971,11 @@ class CommonDBTM extends CommonGLPI
             $this->fields['entities_id']  = $_SESSION['glpiactive_entity'];
         }
 
+        // `header_toolbar` contains raw HTML and must only be provided by code.
+        // Ignore it when the request carries it as $options is built from it.
+        if (isset($_GET['header_toolbar']) || isset($_POST['header_toolbar'])) {
+            $params['header_toolbar'] = [];
+        }
         $header_toolbar = $params['header_toolbar'];
         unset($params['header_toolbar']);
 
@@ -2979,21 +3015,10 @@ class CommonDBTM extends CommonGLPI
 
         // Create process
         if (static::isNewID($ID)) {
-            if (!isset($this->fields['id'])) {
-                // Only once
-                $this->getEmpty();
-            }
+            $input = $this->initObjectOnCreation($input);
 
+            // Store to be available for others functions
             if (is_array($input)) {
-                $input = $this->addNeededInfoToInput($input);
-                // Copy input field to allow getEntityID() to work
-                // from entites_id field or from parent item ref
-                foreach ($input as $key => $val) {
-                    if (isset($this->fields[$key])) {
-                        $this->fields[$key] = $val;
-                    }
-                }
-                // Store to be available for others functions
                 $this->input = $input;
             }
 
@@ -4425,7 +4450,7 @@ class CommonDBTM extends CommonGLPI
      */
     public function getUnallowedFieldsForUnicity()
     {
-        return ['alert', 'comment', 'date_mod', 'id', 'is_recursive', 'items_id'];
+        return ['alert', 'comment', 'date_mod', 'entities_id', 'id', 'is_recursive', 'items_id'];
     }
 
 
@@ -4443,13 +4468,12 @@ class CommonDBTM extends CommonGLPI
 
         $message = [];
         foreach ($msgs as $field => $value) {
+            $searchOption = FieldUnicity::getSearchOptionForField($this, $field);
             $table = getTableNameForForeignKeyField($field);
-            if ($table != '') {
-                $searchOption = $this->getSearchOptionByField('field', 'name', $table);
-            } else {
-                $searchOption = $this->getSearchOptionByField('field', $field);
+            if ($table !== '') {
+                $value = Dropdown::getDropdownName($table, $value);
             }
-            $message[] = sprintf(__('%1$s = %2$s'), $searchOption['name'], $value);
+            $message[] = sprintf(__('%1$s = %2$s'), $searchOption['name'] ?? $field, $value);
         }
 
         if ($unicity['action_refuse']) {
@@ -4660,16 +4684,11 @@ class CommonDBTM extends CommonGLPI
 
                                 $message_text = $this->getUnicityErrorMessage($message, $fields, $doubles);
                                 if ($p['unicity_error_message']) {
-                                    if (!$fields['action_refuse']) {
-                                        $show_other_messages = ((bool) $fields['action_refuse']);
-                                    } else {
-                                        $show_other_messages = true;
-                                    }
                                     Session::addMessageAfterRedirect(
                                         $message_text,
                                         true,
-                                        ERROR,
-                                        $show_other_messages
+                                        $fields['action_refuse'] ? ERROR : WARNING,
+                                        (bool) $fields['action_refuse']
                                     );
                                 }
                                 if ($p['add_event_on_duplicate']) {
@@ -5553,10 +5572,15 @@ class CommonDBTM extends CommonGLPI
         $disablenotif = $input['_disablenotif'] ?? 0;
 
         foreach ($input[$uploadName] as $key => $file) {
+            $filename = is_string($file) ? Filesystem::getPathIfInsideDirectory($file, GLPI_TMP_DIR) : null;
+            if ($filename === null) {
+                trigger_error(sprintf('Unexpected value found in `$input["%s"]`.', $key), E_USER_WARNING);
+                continue;
+            }
+
             $doc      = new Document();
             $docitem  = new Document_Item();
             $docID    = 0;
-            $filename = GLPI_TMP_DIR . "/" . $file;
             $input2   = [];
 
             //If file tag is present
@@ -5579,9 +5603,7 @@ class CommonDBTM extends CommonGLPI
                 && !str_contains($input[$options['content_field']], $input['_tag'][$key])
             ) {
                 // Pasted image was deleted from editor before save - skip it
-                if (file_exists($filename)) {
-                    unlink($filename);
-                }
+                unlink($filename);
                 continue;
             }
 
@@ -5638,18 +5660,16 @@ class CommonDBTM extends CommonGLPI
                     );
                     $docadded[$docID]['tag'] = $doc->fields["tag"];
                 }
-                if (!$doc->checkAvailability($filename)) {
-                    $input2 = [
-                        'id'                      => $docID,
-                        '_only_if_upload_succeed' => 1,
-                        '_filename'               => [$file],
-                        'current_filepath'        => $filename,
-                    ];
-                    if (isset($this->input[$prefixUploadName][$key])) {
-                        $input2[$prefixUploadName]  = [$this->input[$prefixUploadName][$key]];
-                    }
-                    $doc->update($input2);
+                $input2 = [
+                    'id'                      => $docID,
+                    '_only_if_upload_succeed' => 1,
+                    '_filename'               => [$file],
+                    'current_filepath'        => $filename,
+                ];
+                if (isset($this->input[$prefixUploadName][$key])) {
+                    $input2[$prefixUploadName]  = [$this->input[$prefixUploadName][$key]];
                 }
+                $doc->update($input2);
             } else {
                 if ($this instanceof Ticket || (isset($input['_job']) && $input['_job'] instanceof Ticket)) {
                     if (isset($input['_job']) && $input['_job'] instanceof Ticket) {
@@ -6305,8 +6325,8 @@ class CommonDBTM extends CommonGLPI
         foreach ($urls as $url) {
             if (!empty($url)) {
                 $resolved_url = Toolbox::getPictureUrl($url);
-                $src_file = GLPI_PICTURE_DIR . '/' . $url;
-                if (file_exists($src_file)) {
+                $src_file = Filesystem::getPathIfInsideDirectory($url, GLPI_PICTURE_DIR);
+                if ($src_file !== null) {
                     $size = getimagesize($src_file);
                     $pictures[] = [
                         'src'             => $resolved_url,

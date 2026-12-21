@@ -54,6 +54,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Ticket;
 
 final class SubmitAnswerController extends AbstractController
 {
@@ -91,6 +92,7 @@ final class SubmitAnswerController extends AbstractController
 
             return new JsonResponse([
                 'links_to_created_items' => $links,
+                'has_created_items'      => $created_items !== [],
                 'redirect_url'           => $this->getRedirectUrl($created_items),
             ]);
         } catch (\Throwable $th) {
@@ -164,6 +166,12 @@ final class SubmitAnswerController extends AbstractController
         $provider = new EndUserInputNameProvider();
 
         $delegated_users_id = $request->request->getInt('delegation_users_id', 0) ?: null;
+        if (
+            $delegated_users_id !== null
+            && (Session::getLoginUserID() === false || !Ticket::canDelegateeCreateTicket($delegated_users_id))
+        ) {
+            $delegated_users_id = null;
+        }
         $delegation = new DelegationData(
             $delegated_users_id,
             $delegated_users_id !== null

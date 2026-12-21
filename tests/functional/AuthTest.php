@@ -387,13 +387,50 @@ class AuthTest extends DbTestCase
         $this->assertSame($hash, $user->fields['password']);
     }
 
+    public static function emptyPasswordHashProvider(): iterable
+    {
+        yield 'null' => [null];
+        yield 'empty string' => [''];
+    }
+
+    #[DataProvider('emptyPasswordHashProvider')]
+    public function testLoginWithEmptyPasswordHashIsRejected(?string $hash): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $this->login();
+
+        $username = 'test_empty_password_' . mt_rand();
+        $user = new User();
+        $user_id = (int) $user->add([
+            'name'         => $username,
+            '_profiles_id' => 1,
+        ]);
+        $this->assertGreaterThan(0, $user_id);
+
+        $this->assertTrue(
+            $DB->update(
+                User::getTable(),
+                ['password' => $hash],
+                ['id' => $user_id]
+            )
+        );
+
+        $this->logOut();
+
+        $auth = new Auth();
+        $this->assertFalse($auth->login($username, 'anypassword', true));
+        $this->assertContains(__('Incorrect username or password'), $auth->getErrors());
+    }
+
     public function testRememberMeLastLogin(): void
     {
         $user = getItemByTypeName(User::class, 'post-only');
         $token = $user->getAuthToken('cookie_token', true);
         $this->assertnull($user->fields['last_login']);
 
-        $_COOKIE[session_name() . '_rememberme'] = json_encode([
+        $_COOKIE[Auth::getRememberMeCookieName()] = json_encode([
             $user->getID(),
             $token,
         ]);
@@ -431,7 +468,7 @@ class AuthTest extends DbTestCase
 
         $ssovariable_row = $DB->request([
             'FROM'  => 'glpi_ssovariables',
-            'WHERE' => ['name' => 'HTTP_AUTH_USER'],
+            'WHERE' => ['name' => 'REMOTE_USER'],
         ])->current();
         $this->assertNotEmpty($ssovariable_row);
 
@@ -441,13 +478,13 @@ class AuthTest extends DbTestCase
 
         // Simulate what the oauthsso plugin (or any external auth) does:
         // it sets the SSO server variable and calls login() with an empty login_name.
-        $_SERVER['HTTP_AUTH_USER'] = $username;
+        $_SERVER['REMOTE_USER'] = $username;
 
         $auth = new Auth();
         $logged_in = $auth->login('', '', false);
 
         $CFG_GLPI = $cfg_backup;
-        unset($_SERVER['HTTP_AUTH_USER']);
+        unset($_SERVER['REMOTE_USER']);
 
         $this->assertTrue($logged_in);
 
@@ -480,7 +517,7 @@ class AuthTest extends DbTestCase
 
         $ssovariable_row = $DB->request([
             'FROM'  => 'glpi_ssovariables',
-            'WHERE' => ['name' => 'HTTP_AUTH_USER'],
+            'WHERE' => ['name' => 'REMOTE_USER'],
         ])->current();
         $this->assertNotEmpty($ssovariable_row);
 
@@ -489,7 +526,7 @@ class AuthTest extends DbTestCase
         $CFG_GLPI['existing_auth_server_field_clean_domain'] = 0;
         $CFG_GLPI['is_users_auto_add'] = $auto_add ? 1 : 0;
 
-        $_SERVER['HTTP_AUTH_USER'] = $username;
+        $_SERVER['REMOTE_USER'] = $username;
 
         return $cfg_backup;
     }
@@ -518,7 +555,7 @@ class AuthTest extends DbTestCase
         $applied = $auth->applyValidatedLogin();
 
         $CFG_GLPI = $cfg_backup;
-        unset($_SERVER['HTTP_AUTH_USER']);
+        unset($_SERVER['REMOTE_USER']);
 
         $this->assertTrue($validated, implode(' ', $auth->getErrors()));
         $this->assertNull($user_id_after_validation, 'validateLogin() must not create the user');
@@ -550,7 +587,7 @@ class AuthTest extends DbTestCase
         $applied = $auth->applyValidatedLogin();
 
         $CFG_GLPI = $cfg_backup;
-        unset($_SERVER['HTTP_AUTH_USER']);
+        unset($_SERVER['REMOTE_USER']);
 
         $this->assertTrue($validated);
         $this->assertFalse($applied);
@@ -577,7 +614,7 @@ class AuthTest extends DbTestCase
         $_SERVER['SSL_CLIENT_S_DN'] = 'CN=Forged/Email=attacker@example.com/';
 
         try {
-            unset($_COOKIE[session_name() . '_rememberme']);
+            unset($_COOKIE[Auth::getRememberMeCookieName()]);
 
             // No verification performed at all: forged DN must not select X509.
             unset($_SERVER['SSL_CLIENT_VERIFY']);

@@ -222,7 +222,7 @@ class Session
                     // Use default profile if exist
                     if (isset($_SESSION['glpiprofiles'][$auth->user->fields['profiles_id']])) {
                         self::changeProfile($auth->user->fields['profiles_id']);
-                    } else { // Else use first
+                    } elseif ($_SESSION['glpiprofiles'] !== []) { // Else use first
                         self::changeProfile(key($_SESSION['glpiprofiles']));
                     }
 
@@ -629,9 +629,21 @@ class Session
                 Plugin::doHook(Hooks::CHANGE_PROFILE);
             }
         }
+        self::resetDebugModeWithoutConfigRight();
         // Clean specific datas
         if (isset($_SESSION['glpimenu'])) {
             unset($_SESSION['glpimenu']);
+        }
+    }
+
+    private static function resetDebugModeWithoutConfigRight(): void
+    {
+        // The impersonator's mode is intentionally kept, see startImpersonating()
+        if (self::isImpersonateActive()) {
+            return;
+        }
+        if ((int) ($_SESSION['glpi_use_mode'] ?? self::NORMAL_MODE) === self::DEBUG_MODE && !Config::canUpdate()) {
+            $_SESSION['glpi_use_mode'] = self::NORMAL_MODE;
         }
     }
 
@@ -1904,24 +1916,59 @@ class Session
                 }
             }
 
-            // check all stored data for the IDOR token are present (and identical) in the posted data
+            // Only check data already present in the IDOR token data.
+            $checked_data = array_filter(
+                $data,
+                static fn($key) => in_array($key, array_keys($idor_data), true),
+                ARRAY_FILTER_USE_KEY
+            );
+
+            // Check that data stored in IDOR token has not be altered in the posted data.
             $match_expected = function ($expected, $given) use (&$match_expected) {
                 if (is_array($expected)) {
                     if (!is_array($given)) {
                         return false;
                     }
+
+                    if (count($expected) !== count($given)) {
+                        return false;
+                    }
+
                     foreach ($expected as $key => $value) {
                         if (!array_key_exists($key, $given) || !$match_expected($value, $given[$key])) {
                             return false;
                         }
                     }
                     return true;
-                } else {
-                    return $expected == $given;
                 }
+
+                if ($expected === null) {
+                    return $given === null;
+                }
+
+                if (!is_scalar($given)) {
+                    // non scalar values are not expected
+                    return false;
+                }
+
+                if (in_array($expected, [true, false, 1, 0, "1", "0"], true)) {
+                    return in_array($given, [true, false, 1, 0, "1", "0"], true)
+                        && (bool) $expected === (bool) $given;
+                }
+
+                if (is_int($expected)) {
+                    return (is_int($given) || (is_string($given) && preg_match('/^-?\d+$/', $given) === 1))
+                        && $expected === (int) $given;
+                }
+
+                if (is_float($expected)) {
+                    return is_numeric($given)
+                        && $expected === floatval($given);
+                }
+                return $expected === (string) $given;
             };
 
-            return $match_expected($idor_data, $data);
+            return $match_expected($idor_data, $checked_data);
         }
 
         return false;
@@ -2304,6 +2351,11 @@ class Session
         $auth->user = $user;
         Session::init($auth);
 
+        if (!$auth->auth_succeded) {
+            Session::destroy();
+            return false;
+        }
+
         if (!is_null($entities_id) && !is_null($is_recursive)) {
             self::loadEntity($entities_id, $is_recursive);
         }
@@ -2417,6 +2469,7 @@ class Session
                 $profile->fields
             );
         }
+        self::resetDebugModeWithoutConfigRight();
     }
 
     public static function isAuthenticated(): bool
@@ -2467,6 +2520,12 @@ class Session
      */
     public static function callAsSystem(callable $fn)
     {
+        // Already bypassing right checks (e.g. this method was already called
+        // in the current stack), nothing to be done.
+        if (self::$bypass_right_checks) {
+            return $fn();
+        }
+
         $caught_throwable = null;
         try {
             self::$bypass_right_checks = true;

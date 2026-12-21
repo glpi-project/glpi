@@ -234,7 +234,11 @@ class InstallCommand extends AbstractConfigureCommand implements ConfigurationCo
 
         mysqli_report(MYSQLI_REPORT_OFF);
         $mysqli = new mysqli();
+        // `ssl_set()` alone only enables SSL when at least one of its parameters is set,
+        // `MYSQLI_CLIENT_SSL` must be passed to `real_connect()` to enforce it.
+        $flags = 0;
         if ($this->db->dbssl) {
+            $flags = MYSQLI_CLIENT_SSL;
             // set ssl config
             $mysqli->ssl_set(
                 $this->db->dbsslkey,
@@ -246,10 +250,10 @@ class InstallCommand extends AbstractConfigureCommand implements ConfigurationCo
         }
         if (intval($db_port) > 0) {
             // Network port
-            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, $db_port);
+            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, $db_port, null, $flags);
         } else {
             // Unix Domain Socket
-            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, 0, $db_port);
+            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, 0, $db_port, $flags);
         }
 
         if (0 !== $mysqli->connect_errno) {

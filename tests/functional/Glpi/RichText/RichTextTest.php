@@ -104,6 +104,79 @@ PLAINTEXT,
 HTML,
         ];
 
+        // Misplaced table content is wrapped in a cell, to prevent browsers from closing the parent table early
+        yield [
+            'content'                => '<table><tr><td>a</td></tr><table><tr><td>b</td></tr></table></td></tr></table>'
+                . '<table><tbody><tr><div>c</div></tr></tbody></table>',
+            'encode_output_entities' => false,
+            'expected_result'        => '<table><tr><td>a</td></tr><tr><td><table><tr><td>b</td></tr></table></td></tr></table>'
+                . '<table><tbody><tr><td><div>c</div></td></tr></tbody></table>',
+        ];
+
+        // Cells outside a row are moved into a row, without being nested in another cell
+        yield [
+            'content'                => '<table><td>a</td><td>b</td></table><table><tbody><th>c</th></tbody></table>',
+            'encode_output_entities' => false,
+            'expected_result'        => '<table><tr><td>a</td><td>b</td></tr></table><table><tbody><tr><th>c</th></tr></tbody></table>',
+        ];
+
+        // Content of a column group that follows its columns is moved after it, as browsers do
+        yield [
+            'content'                => '<table><colgroup><col><table><tr><td>a</td></tr></table></colgroup><tr><td>b</td></tr></table>',
+            'encode_output_entities' => false,
+            'expected_result'        => '<table><colgroup><col /></colgroup><tr><td><table><tr><td>a</td></tr></table></td></tr><tr><td>b</td></tr></table>',
+        ];
+        yield [
+            'content'                => '<table><colgroup><col><tbody><tr><td>a</td><td>b</td></tr></tbody></table>'
+                . '<table><colgroup><col><tr><td>c</td></tr></table>',
+            'encode_output_entities' => false,
+            'expected_result'        => '<table><colgroup><col /></colgroup><tbody><tr><td>a</td><td>b</td></tr></tbody></table>'
+                . '<table><colgroup><col /></colgroup><tr><td>c</td></tr></table>',
+        ];
+
+        // Scripts, styles and form feeds between columns do not close the column group
+        yield [
+            'content'                => "<table><colgroup><col><script>x()</script><col>\f<col></colgroup><tr><td>a</td></tr></table>",
+            'encode_output_entities' => false,
+            'expected_result'        => "<table><colgroup><col /><col />\f<col /></colgroup><tr><td>a</td></tr></table>",
+        ];
+
+        // Scripts and styles between cells outside a row do not split the implicit row
+        yield [
+            'content'                => '<table><td>a</td><script>x()</script><td>b</td></table>',
+            'encode_output_entities' => false,
+            'expected_result'        => '<table><tr><td>a</td><td>b</td></tr></table>',
+        ];
+
+        // Table elements outside a table are removed, but their content is kept
+        yield [
+            'content'                => '<div><td>a</td></div><p><caption>b</caption></p><span><th>c</th></span>'
+                . '<tr><table><tr><td>d</td></tr></table></tr>',
+            'encode_output_entities' => false,
+            'expected_result'        => '<div>a</div><p>b</p><span>c</span><table><tr><td>d</td></tr></table>',
+        ];
+
+        // Table elements that are not in their expected parent inside a table are removed too
+        yield [
+            'content'                => '<table><tr><td><div><td>a</td></div><table><tr><td>b</td></tr></table></td></tr></table>',
+            'encode_output_entities' => false,
+            'expected_result'        => '<table><tr><td><div>a</div><table><tr><td>b</td></tr></table></td></tr></table>',
+        ];
+
+        // Scripts and styles inside a table are dropped without leaving an empty row
+        yield [
+            'content'                => '<table><tr><td>a</td></tr><style>p{}</style><tr><script>x()</script><td>b</td></tr></table>',
+            'encode_output_entities' => false,
+            'expected_result'        => '<table><tr><td>a</td></tr><tr><td>b</td></tr></table>',
+        ];
+
+        // Elements dropped by the sanitizer inside a table do not leave an empty cell or row
+        yield [
+            'content'                => '<table><tr><td>a</td></tr><iframe src="x"></iframe><tr><td>b</td><form><input></form><td>c</td></tr></table>',
+            'encode_output_entities' => false,
+            'expected_result'        => '<table><tr><td>a</td></tr><tr><td>b</td><td>c</td></tr></table>',
+        ];
+
         // Cleaning of HTML structure
         yield [
             'content'                => <<<HTML
@@ -783,11 +856,14 @@ HTML,
 
         $save_pcre_backtrack_limit = ini_get('pcre.backtrack_limit');
         ini_set('pcre.backtrack_limit', 100); // Lower limit to ensure the effectiveness of regex
-        $this->assertEquals(100, ini_get('pcre.backtrack_limit'));
+        try {
+            $this->assertEquals(100, ini_get('pcre.backtrack_limit'));
 
-        $result = $richtext->getEnhancedHtml($content, ['text_maxsize' => 0]);
-
-        ini_set('pcre.backtrack_limit', $save_pcre_backtrack_limit);
+            $result = $richtext->getEnhancedHtml($content, ['text_maxsize' => 0]);
+        } finally {
+            // Restore the limit even if an error occurs, to not affect other tests
+            ini_set('pcre.backtrack_limit', $save_pcre_backtrack_limit);
+        }
 
         $this->assertEquals(
             $expected_result,

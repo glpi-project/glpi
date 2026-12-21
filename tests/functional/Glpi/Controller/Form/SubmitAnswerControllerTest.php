@@ -34,19 +34,30 @@
 
 namespace tests\units\Glpi\Controller\Form;
 
+use CommonITILActor;
 use Glpi\Altcha\AltchaManager;
 use Glpi\Controller\Form\SubmitAnswerController;
 use Glpi\Form\AccessControl\ControlType\DirectAccess;
 use Glpi\Form\AccessControl\ControlType\DirectAccessConfig;
+use Glpi\Form\Condition\CreationStrategy;
+use Glpi\Form\Condition\LogicOperator;
+use Glpi\Form\Condition\Type;
+use Glpi\Form\Condition\ValueOperator;
+use Glpi\Form\Destination\CommonITILField\ITILActorFieldStrategy;
+use Glpi\Form\Destination\CommonITILField\ObserverField;
+use Glpi\Form\Destination\CommonITILField\ObserverFieldConfig;
 use Glpi\Form\Destination\FormDestinationTicket;
 use Glpi\Form\Form;
 use Glpi\Form\QuestionType\QuestionTypeShortText;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
+use Group;
+use Group_User;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
 use Ticket;
+use User;
 
 final class SubmitAnswerControllerTest extends DbTestCase
 {
@@ -135,6 +146,136 @@ final class SubmitAnswerControllerTest extends DbTestCase
 
         $this->assertSame($tickets_count + 1, countElementsInTable(Ticket::getTable()));
         $this->assertNull($response['redirect_url']);
+    }
+
+    public function testHasCreatedItemsWhenTicketIsCreated(): void
+    {
+        $this->login();
+
+        $form = $this->createSimpleForm();
+        $response = $this->submitForm($form);
+
+        $this->assertTrue($response['has_created_items']);
+    }
+
+    public function testHasNoCreatedItemsWhenNoDestinationConditionMatches(): void
+    {
+        $this->login();
+        $_SESSION['glpibackcreated'] = 1;
+
+        $builder = new FormBuilder("Test form with conditional destination");
+        $builder->addQuestion("Name", QuestionTypeShortText::class);
+        $builder->setShouldInitDestinations(false);
+        $builder->addDestination(FormDestinationTicket::class, "Conditional ticket");
+        $builder->setDestinationCondition(
+            "Conditional ticket",
+            CreationStrategy::CREATED_IF,
+            [
+                [
+                    'logic_operator' => LogicOperator::AND,
+                    'item_name'      => "Name",
+                    'item_type'      => Type::QUESTION,
+                    'value_operator' => ValueOperator::EQUALS,
+                    'value'          => "GLPI",
+                ],
+            ],
+        );
+        $form = $this->createForm($builder);
+        $tickets_count = countElementsInTable(Ticket::getTable());
+
+        // Submitted answer is "John", the condition is not met
+        $response = $this->submitForm($form);
+
+        $this->assertSame($tickets_count, countElementsInTable(Ticket::getTable()));
+        $this->assertFalse($response['has_created_items']);
+        $this->assertNull($response['redirect_url']);
+    }
+
+    public function testDelegationToUserInScopeIsApplied(): void
+    {
+        $form = $this->createFormWithSupervisorObserver();
+        $delegated_user = $this->createUserWithSupervisor();
+        $group = $this->createItem(Group::class, ['name' => 'Delegation group']);
+        $this->createItem(Group_User::class, [
+            'groups_id'       => $group->getID(),
+            'users_id'        => getItemByTypeName(User::class, 'post-only', true),
+            'is_userdelegate' => 1,
+        ]);
+        $this->createItem(Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $delegated_user->getID(),
+        ]);
+
+        $this->login('post-only', 'postonly');
+        $this->submitForm($form, [], ['delegation_users_id' => $delegated_user->getID()]);
+
+        $this->assertSame(
+            [$delegated_user->getID()],
+            $this->getLastTicketUserActors(CommonITILActor::REQUESTER)
+        );
+        $this->assertSame(
+            [$delegated_user->fields['users_id_supervisor']],
+            $this->getLastTicketUserActors(CommonITILActor::OBSERVER)
+        );
+    }
+
+    public function testDelegationToUserOutsideScopeIsIgnored(): void
+    {
+        $form = $this->createFormWithSupervisorObserver();
+        $other_user = $this->createUserWithSupervisor();
+
+        // post-only is not a delegate of any group
+        $this->login('post-only', 'postonly');
+        $this->submitForm($form, [], ['delegation_users_id' => $other_user->getID()]);
+
+        $this->assertSame(
+            [getItemByTypeName(User::class, 'post-only', true)],
+            $this->getLastTicketUserActors(CommonITILActor::REQUESTER)
+        );
+        // The supervisor of the other user must not be added
+        $this->assertSame([], $this->getLastTicketUserActors(CommonITILActor::OBSERVER));
+    }
+
+    private function createFormWithSupervisorObserver(): Form
+    {
+        $form = $this->createSimpleForm();
+        $destination = current($form->getDestinations());
+        $this->updateItem(
+            $destination::getType(),
+            $destination->getID(),
+            ['config' => [
+                (new ObserverField())->getKey() => (new ObserverFieldConfig(
+                    [ITILActorFieldStrategy::FORM_FILLER_SUPERVISOR]
+                ))->jsonSerialize(),
+            ]],
+            ['config'],
+        );
+
+        return $form;
+    }
+
+    private function createUserWithSupervisor(): User
+    {
+        $supervisor = $this->createItem(User::class, ['name' => 'Supervisor']);
+        return $this->createItem(User::class, [
+            'name'                => 'Supervised user',
+            'users_id_supervisor' => $supervisor->getID(),
+        ]);
+    }
+
+    /** @return int[] */
+    private function getLastTicketUserActors(int $type): array
+    {
+        $tickets = (new Ticket())->find([], ['id DESC'], 1);
+        $ticket = Ticket::getById(current($tickets)['id']);
+
+        return array_values(array_map(
+            static fn(array $actor) => (int) $actor['items_id'],
+            array_filter(
+                $ticket->getActorsForType($type),
+                static fn(array $actor) => $actor['itemtype'] === User::class
+            )
+        ));
     }
 
     private function createSimpleForm(): Form

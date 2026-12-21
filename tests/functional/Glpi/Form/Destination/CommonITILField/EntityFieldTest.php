@@ -190,6 +190,63 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
         );
     }
 
+    public function testEntityFromSpecificAnswerIsIgnoredWhenNotAccessible()
+    {
+        $form = $this->createAndGetFormWithMultipleEntityAndRequesterQuestions();
+        $answers = $this->getAnswers();
+
+        // Restrict the session to the first entity, the second one is not accessible
+        $this->setEntity($answers['entities'][0]->getName(), false);
+        $this->sendFormAndAssertTicketEntity(
+            form: $form,
+            config: new EntityFieldConfig(
+                EntityFieldStrategy::SPECIFIC_ANSWER,
+                specific_question_id: $this->getQuestionId($form, "Entity 2")
+            ),
+            answers: $answers['answers'],
+            expected_entity_id: $answers['entities'][0]->getId()
+        );
+    }
+
+    public function testEntityFromLastValidAnswerIsIgnoredWhenNotAccessible()
+    {
+        $form = $this->createAndGetFormWithMultipleEntityAndRequesterQuestions();
+        $answers = $this->getAnswers();
+
+        // The first answer is a child of the active entity: it is accessible
+        // without being the form filler's entity
+        $child = $this->createItem(Entity::class, [
+            'name'        => 'Entity 1 child',
+            'entities_id' => $answers['entities'][0]->getId(),
+        ]);
+        $answers['answers']["Entity 1"]['items_id'] = $child->getId();
+
+        // Restrict the session to the first entity and its children, the
+        // second one is not accessible
+        $this->setEntity($answers['entities'][0]->getName(), true);
+
+        // The last answer is skipped, the previous accessible one is used
+        $this->sendFormAndAssertTicketEntity(
+            form: $form,
+            config: new EntityFieldConfig(
+                EntityFieldStrategy::LAST_VALID_ANSWER
+            ),
+            answers: $answers['answers'],
+            expected_entity_id: $child->getId()
+        );
+
+        // Without any accessible answer, the form filler's entity is used
+        unset($answers['answers']["Entity 1"]);
+        $this->sendFormAndAssertTicketEntity(
+            form: $form,
+            config: new EntityFieldConfig(
+                EntityFieldStrategy::LAST_VALID_ANSWER
+            ),
+            answers: $answers['answers'],
+            expected_entity_id: $answers['entities'][0]->getId()
+        );
+    }
+
     public function testEntityFromLastValidAnswer()
     {
         $form = $this->createAndGetFormWithMultipleEntityAndRequesterQuestions();

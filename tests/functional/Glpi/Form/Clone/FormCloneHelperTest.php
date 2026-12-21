@@ -62,6 +62,9 @@ use Glpi\Form\Destination\CommonITILField\ITILActorFieldStrategy;
 use Glpi\Form\Destination\CommonITILField\ITILCategoryField;
 use Glpi\Form\Destination\CommonITILField\ITILCategoryFieldConfig;
 use Glpi\Form\Destination\CommonITILField\ITILCategoryFieldStrategy;
+use Glpi\Form\Destination\CommonITILField\ITILFollowupField;
+use Glpi\Form\Destination\CommonITILField\ITILFollowupFieldConfig;
+use Glpi\Form\Destination\CommonITILField\ITILFollowupFieldStrategy;
 use Glpi\Form\Destination\CommonITILField\LinkedITILObjectsField;
 use Glpi\Form\Destination\CommonITILField\LinkedITILObjectsFieldConfig;
 use Glpi\Form\Destination\CommonITILField\LinkedITILObjectsFieldStrategy;
@@ -96,7 +99,9 @@ use Glpi\Form\QuestionType\QuestionTypeItemDropdown;
 use Glpi\Form\QuestionType\QuestionTypeItemDropdownExtraDataConfig;
 use Glpi\Form\QuestionType\QuestionTypeItemExtraDataConfig;
 use Glpi\Form\QuestionType\QuestionTypeObserver;
+use Glpi\Form\QuestionType\QuestionTypeRadio;
 use Glpi\Form\QuestionType\QuestionTypeRequester;
+use Glpi\Form\QuestionType\QuestionTypeSelectableExtraDataConfig;
 use Glpi\Form\QuestionType\QuestionTypeShortText;
 use Glpi\Form\QuestionType\QuestionTypeUrgency;
 use Glpi\Form\RenderLayout;
@@ -586,6 +591,41 @@ final class FormCloneHelperTest extends DbTestCase
         $this->assertEquals(
             "question-" . $cloned_question->fields['uuid'],
             $cloned_condition->getItemDropdownKey(),
+        );
+    }
+
+    public function testCloneFormWithQuestionWhoseTypeWasChanged(): void
+    {
+        // Arrange: create a radio question then change it to a short text
+        // question without sending extra data, like the form editor does.
+        $builder = new FormBuilder("My form");
+        $builder->addQuestion(
+            name: "My question",
+            type: QuestionTypeRadio::class,
+            extra_data: json_encode(new QuestionTypeSelectableExtraDataConfig([
+                'yes' => 'Yes',
+                'no'  => 'No',
+            ])),
+        );
+        $form = $this->createForm($builder);
+        $this->updateItem(
+            Question::class,
+            $this->getQuestionId($form, "My question"),
+            ['type' => QuestionTypeShortText::class],
+        );
+
+        // Act: clone form and get the cloned question
+        $form_id = $form->clone();
+        $clone = Form::getById($form_id);
+
+        $cloned_questions = $clone->getQuestions();
+        $this->assertCount(1, $cloned_questions);
+        $cloned_question = array_pop($cloned_questions);
+
+        // Assert: the question should be cloned as a short text question
+        $this->assertEquals(
+            QuestionTypeShortText::class,
+            $cloned_question->fields['type'],
         );
     }
 
@@ -1203,6 +1243,11 @@ final class FormCloneHelperTest extends DbTestCase
                 . $description_tag_provider->getTags($form)[0]->html
                 . $description_tag_provider->getTags($form)[1]->html
             ))->jsonSerialize(),
+            // Use answer data in the followup content
+            ITILFollowupField::getKey() => (new ITILFollowupFieldConfig(
+                strategy: ITILFollowupFieldStrategy::SPECIFIC_CONTENT,
+                specific_content: $answers_tag_provider->getTags($form)[0]->html,
+            ))->jsonSerialize(),
         ];
         $this->updateItem(
             $destination::class,
@@ -1263,6 +1308,40 @@ final class FormCloneHelperTest extends DbTestCase
         $this->assertStringContainsString(
             "data-form-tag-value=\"{$cloned_comment_2->getID()}\" data-form-tag-provider=\"Glpi\Form\Tag\CommentDescriptionTagProvider\"",
             $cloned_destination->getConfig()[ContentField::getKey()]['value'],
+        );
+        $this->assertStringContainsString(
+            "data-form-tag-value=\"{$cloned_question->getID()}\" data-form-tag-provider=\"Glpi\Form\Tag\AnswerTagProvider\"",
+            $cloned_destination->getConfig()[ITILFollowupField::getKey()][ITILFollowupFieldConfig::SPECIFIC_CONTENT],
+        );
+    }
+
+    public function testFollowupConfigWithoutContentIsClonedAsIs(): void
+    {
+        // Arrange: create a form with a followup config that has no content,
+        // like configs saved before the "specific content" strategy existed
+        // or saved with another strategy (the hidden editor is not submitted)
+        $form = $this->createForm(new FormBuilder("My form"));
+        $destinations = $form->getDestinations();
+        $destination = array_pop($destinations);
+        $legacy_config = [
+            ITILFollowupFieldConfig::STRATEGY => ITILFollowupFieldStrategy::NO_FOLLOWUP->value,
+        ];
+        $this->updateItem(
+            $destination::class,
+            $destination->getId(),
+            ['config' => [ITILFollowupField::getKey() => $legacy_config]],
+            ["config"],
+        );
+
+        // Act: clone form
+        $clone = Form::getById($form->clone());
+        $cloned_destinations = $clone->getDestinations();
+        $cloned_destination = array_pop($cloned_destinations);
+
+        // Assert: the followup config is unchanged
+        $this->assertEquals(
+            $legacy_config,
+            $cloned_destination->getConfig()[ITILFollowupField::getKey()],
         );
     }
 
