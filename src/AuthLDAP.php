@@ -2782,8 +2782,8 @@ TWIG, $twig_params);
                         }
                         // Get the ID by user name
                         if (!($id = User::getIdByfield($params['user_field'], $login))) {
-                            //In case user id as changed : get id by dn
-                            $id = User::getIdByfield('user_dn', $user_dn);
+                            //In case user id as changed : use the user found by sync field or dn
+                            $id = $user_found ? $searched_user->getID() : false;
                         }
                         $input['id'] = $id;
 

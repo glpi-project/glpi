@@ -3688,4 +3688,52 @@ class AuthLdapTest extends DbTestCase
         $this->assertSame(1, (int) $user->fields['is_active']);
         $this->assertSame(0, (int) $user->fields['is_deleted_ldap']);
     }
+
+    /**
+     * An SSO plugin created an external user with the same login and DN as the imported LDAP user.
+     */
+    #[RequiresPhpExtension('ldap')]
+    public function testSynchronizeUserSharingDnWithExternalUser(): void
+    {
+        $dn     = 'uid=ecuador0,ou=people,ou=R&D,dc=glpi,dc=org';
+        $import = AuthLDAP::ldapImportUserByServerId(
+            ['method' => AuthLDAP::IDENTIFIER_LOGIN, 'value' => 'ecuador0'],
+            AuthLDAP::ACTION_IMPORT,
+            $this->ldap->getID(),
+            true
+        );
+        $this->assertSame(AuthLDAP::USER_IMPORTED, $import['action']);
+        $external = $this->createItem(\User::class, [
+            'name'     => 'ecuador0',
+            'user_dn'  => $dn,
+            'authtype' => \Auth::EXTERNAL,
+        ]);
+
+        // Synchronization list
+        $results = [];
+        $limit   = false;
+        $users   = AuthLDAP::getAllUsers([
+            'authldaps_id' => $this->ldap->getID(),
+            'ldap_filter'  => '(&(uid=ecuador0)(objectclass=inetOrgPerson))',
+            'mode'         => AuthLDAP::ACTION_ALL,
+        ], $results, $limit);
+        $this->assertSame([$import['id']], array_map('intval', array_column($users, 'id')));
+
+        // Synchronization updates the LDAP user
+        $result = AuthLDAP::ldapImportUserByServerId(
+            ['method' => AuthLDAP::IDENTIFIER_LOGIN, 'value' => 'ecuador0'],
+            AuthLDAP::ACTION_SYNCHRONIZE,
+            $this->ldap->getID(),
+            true
+        );
+        $this->assertSame(['action' => AuthLDAP::USER_SYNCHRONIZED, 'id' => $import['id']], $result);
+
+        // Login uses the LDAP user, even if its login has changed in the directory
+        $this->updateItem(\User::class, $import['id'], ['name' => 'ecuador0-old']);
+        $auth = new \Auth();
+        $this->assertTrue($auth->login('ecuador0', 'password', false, false, 'ldap-' . $this->ldap->getID()));
+        $this->assertSame($import['id'], $auth->user->getID());
+        $this->assertTrue($external->getFromDB($external->getID()));
+        $this->assertSame(\Auth::EXTERNAL, (int) $external->fields['authtype']);
+    }
 }

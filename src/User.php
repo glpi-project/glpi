@@ -655,7 +655,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
      */
     public function getFromDBbySyncField($value)
     {
-        return $this->getFromDBByCrit(['sync_field' => $value]);
+        return $this->getFromDBForLdapEntry(['sync_field' => $value]);
     }
 
     /**
@@ -672,7 +672,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
          * The 'user_dn_hash' field is a hashed version of the 'user_dn' field
          * and is indexed in the database, making it faster to search.
          */
-        return $this->getFromDBByCrit([
+        return $this->getFromDBForLdapEntry([
             'user_dn_hash' => md5($user_dn),
         ]);
     }
@@ -692,10 +692,45 @@ class User extends CommonDBTM implements TreeBrowseInterface
          * The 'user_dn_hash' field is a hashed version of the 'user_dn' field
          * and is indexed in the database, making it faster to search.
          */
-        return $this->getFromDBByCrit([
+        return $this->getFromDBForLdapEntry([
             'user_dn_hash' => md5($user_dn),
             'auths_id'     => $auths_id,
         ]);
+    }
+
+    /**
+     * Retrieve the user linked to an LDAP entry.
+     *
+     * Several users may be linked to the same LDAP entry (e.g. a user in the trash bin, or a user created
+     * by an external authentication next to the one imported from the directory). In this case, a user that
+     * is not in the trash bin is preferred, then a user authenticated by LDAP.
+     *
+     * @param array<string, mixed> $criteria
+     *
+     * @return bool false if no user, or several users, match
+     */
+    private function getFromDBForLdapEntry(array $criteria): bool
+    {
+        $users = $this->find($criteria);
+
+        foreach (['is_deleted' => 0, 'authtype' => Auth::LDAP] as $field => $value) {
+            $preferred = array_filter($users, static fn(array $user): bool => (int) $user[$field] === $value);
+            if ($preferred !== []) {
+                $users = $preferred;
+            }
+        }
+
+        if (count($users) !== 1) {
+            if ($users !== []) {
+                trigger_error(
+                    sprintf('Users %s are linked to the same LDAP entry, none of them can be used.', implode(', ', array_keys($users))),
+                    E_USER_WARNING
+                );
+            }
+            return false;
+        }
+
+        return $this->getFromDB(array_key_first($users));
     }
 
     /**

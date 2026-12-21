@@ -2423,6 +2423,36 @@ class UserTest extends DbTestCase
         $this->assertEmpty($retrievedUser->fields['user_dn']);
     }
 
+    public function testGetFromDBbyDnWithDuplicatedUsers(): void
+    {
+        $dn     = 'uid=duplicated,ou=people,dc=glpi,dc=org';
+        $create = fn(string $name, array $fields = []): User => $this->createItem(User::class, $fields + [
+            'name'       => $name,
+            'user_dn'    => $dn,
+            'sync_field' => 'dup-sync',
+            'authtype'   => \Auth::LDAP,
+        ]);
+        $create('dup-trashed', ['is_deleted' => 1]);
+        $external  = $create('dup-external', ['authtype' => \Auth::EXTERNAL]);
+        $ldap_user = $create('dup-ldap');
+
+        // A user that is not in the trash bin is preferred, then a user authenticated by LDAP
+        $user = new User();
+        $this->assertTrue($user->getFromDBbyDn($dn));
+        $this->assertSame($ldap_user->getID(), $user->getID());
+        $this->assertTrue($user->getFromDBbySyncField('dup-sync'));
+        $this->assertSame($ldap_user->getID(), $user->getID());
+        $this->updateItem(User::class, $ldap_user->getID(), ['is_deleted' => 1]);
+        $this->assertTrue($user->getFromDBbyDn($dn));
+        $this->assertSame($external->getID(), $user->getID());
+
+        // Two active LDAP users: none of them is used
+        $this->updateItem(User::class, $ldap_user->getID(), ['is_deleted' => 0]);
+        $create('dup-ldap-2');
+        $this->assertFalse((new User())->getFromDBbyDn($dn));
+        $this->hasPhpLogRecordThatContains('are linked to the same LDAP entry', LogLevel::WARNING);
+    }
+
     public static function toggleSavedSearchPinProvider(): iterable
     {
         foreach (['', '[]', '{}'] as $initial_db_value) {
