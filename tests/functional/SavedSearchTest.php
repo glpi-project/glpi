@@ -34,10 +34,15 @@
 
 namespace tests\units;
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Tests\DbTestCase;
 use MassiveAction;
 use SavedSearch;
 use Ticket;
+
+use function Safe\ob_end_clean;
+use function Safe\ob_get_clean;
+use function Safe\ob_start;
 
 /* Test for inc/savedsearch.class.php */
 
@@ -476,5 +481,127 @@ class SavedSearchTest extends DbTestCase
         ], $saved_search->prepareInputForUpdate([
             'is_private' => 1,
         ]));
+    }
+
+    public function testPrivateSearchFormRequiresReadRight(): void
+    {
+        $glpi_id = getItemByTypeName(\User::class, 'glpi', true);
+        $root_entity_id = getItemByTypeName('Entity', '_test_root_entity', true);
+
+        $this->login();
+        $private_other = $this->createItem(SavedSearch::class, [
+            'name' => 'private search of another user',
+            'users_id' => $glpi_id,
+            'is_private' => 1,
+            'type' => SavedSearch::SEARCH,
+            'itemtype' => Ticket::class,
+            'entities_id' => $root_entity_id,
+            'url' => 'front/ticket.php?itemtype=Ticket',
+        ], ['url']);
+
+        // Profiles without the `bookmark_public` right rely on the ownership of
+        // their private searches only.
+        $this->login('normal', 'normal');
+        $_SESSION['glpiactiveprofile'][SavedSearch::$rightname] = 0;
+
+        $this->expectException(AccessDeniedHttpException::class);
+        try {
+            ob_start();
+            (new SavedSearch())->showForm($private_other->getID(), ['ajax' => true]);
+        } finally {
+            ob_end_clean();
+        }
+    }
+
+    public function testAjaxCreateReplacesUnreadableSearchWithCreationForm(): void
+    {
+        $glpi_id = getItemByTypeName(\User::class, 'glpi', true);
+        $entity_a_id = getItemByTypeName('Entity', '_test_child_1', true);
+        $entity_b_id = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $this->login();
+        $private_other = $this->createItem(SavedSearch::class, [
+            'name' => 'private search of another user',
+            'users_id' => $glpi_id,
+            'is_private' => 1,
+            'type' => SavedSearch::SEARCH,
+            'itemtype' => Ticket::class,
+            'entities_id' => $entity_a_id,
+            'url' => 'front/ticket.php?itemtype=Ticket',
+        ], ['url']);
+        // Public search updatable by the `bookmark_public` right, but located in
+        // an entity that is not active for the current session.
+        $public_other_entity = $this->createItem(SavedSearch::class, [
+            'name' => 'public search of another entity',
+            'users_id' => $glpi_id,
+            'is_private' => 0,
+            'type' => SavedSearch::SEARCH,
+            'itemtype' => Ticket::class,
+            'entities_id' => $entity_b_id,
+            'url' => 'front/ticket.php?itemtype=Ticket',
+        ], ['url']);
+
+        $this->login('normal', 'normal');
+        $_SESSION['glpiactiveprofile'][SavedSearch::$rightname] = READ | UPDATE;
+        $this->setEntity($entity_a_id, false);
+
+        foreach ([$private_other, $public_other_entity] as $unreadable_search) {
+            $_GET = $_REQUEST = [
+                'action' => 'create',
+                'id' => $unreadable_search->getID(),
+                'type' => SavedSearch::SEARCH,
+                'url' => 'front/ticket.php?itemtype=Ticket',
+                'itemtype' => Ticket::class,
+            ];
+            $level = ob_get_level();
+            ob_start();
+            try {
+                include GLPI_ROOT . '/ajax/savedsearch.php';
+                $html = ob_get_clean();
+            } finally {
+                while (ob_get_level() > $level) {
+                    ob_end_clean();
+                }
+                $_GET = $_REQUEST = [];
+            }
+
+            $this->assertStringNotContainsString($unreadable_search->fields['name'], $html);
+            // The creation form is returned: it has an "Add" submit button and
+            // no hidden id pointing to the record that could not be read.
+            $this->assertStringContainsString('name="add"', $html);
+            $this->assertStringNotContainsString('name="id"', $html);
+        }
+    }
+
+    public function testOwnerCanStillOpenOwnPrivateSearchForm(): void
+    {
+        $normal_id = getItemByTypeName(\User::class, 'normal', true);
+        $root_entity_id = getItemByTypeName('Entity', '_test_root_entity', true);
+
+        $this->login();
+        $private_own = $this->createItem(SavedSearch::class, [
+            'name' => 'private search of the current user',
+            'users_id' => $normal_id,
+            'is_private' => 1,
+            'type' => SavedSearch::SEARCH,
+            'itemtype' => Ticket::class,
+            'entities_id' => $root_entity_id,
+            'url' => 'front/ticket.php?itemtype=Ticket',
+        ], ['url']);
+
+        $this->login('normal', 'normal');
+        $_SESSION['glpiactiveprofile'][SavedSearch::$rightname] = 0;
+
+        $level = ob_get_level();
+        ob_start();
+        try {
+            $this->assertTrue((new SavedSearch())->showForm($private_own->getID(), ['ajax' => true]));
+            $html = ob_get_clean();
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+        }
+        $this->assertStringContainsString($private_own->fields['name'], $html);
     }
 }
