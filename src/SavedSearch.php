@@ -1117,7 +1117,9 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
                 foreach ($iterator as $row) {
                     try {
                         $self->fields = $row;
-                        if ($data = $self->execute(true)) {
+                        // Only measures the execution time, no count is displayed nor sent:
+                        // the system context has no profile (e.g. `AllAssets::canView()` needs the central interface).
+                        if ($data = $self->executeSearch(true)) {
                             $execution_time = $data['data']['execution_time'];
 
                             $DB->executeStatement(
@@ -1159,16 +1161,28 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
      **/
     public function execute($force = false)
     {
-        global $CFG_GLPI;
-
         // Do not run (nor count) a search on an itemtype the current session cannot view.
-        // Unknown classes are left to the "broken saved search" error below.
-        // The system cron context has no profile (e.g. `AllAssets::canView()` needs the central interface),
-        // and only uses the search to compute its execution time.
+        // Unknown classes are left to the "broken saved search" error of `executeSearch()`.
         $itemtype = $this->getField('itemtype');
-        if (!Session::isCron() && class_exists($itemtype) && !self::canViewSearchedItemtype($itemtype)) {
+        if (class_exists($itemtype) && !self::canViewSearchedItemtype($itemtype)) {
             return null;
         }
+
+        return $this->executeSearch($force === true);
+    }
+
+    /**
+     * Execute current saved search and return results, without checking the itemtype view right.
+     *
+     * @param bool $force Force query execution even if it should not be executed
+     *
+     * @throws RuntimeException
+     *
+     * @return array<string, mixed>|null
+     **/
+    private function executeSearch(bool $force): ?array
+    {
+        global $CFG_GLPI;
 
         if (
             ($force === true)

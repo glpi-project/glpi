@@ -602,6 +602,8 @@ class SavedSearchTest extends DbTestCase
 
         // The system cron context has no profile, but still refreshes the execution time
         $_SESSION['glpicronuserrunning'] = 'cron_phpunit';
+        // Other cron callers (e.g. alerts) still check the itemtype view right
+        $this->assertNull($saved_search->execute(true));
         $task = new CronTask();
         $this->assertTrue($task->getFromDBbyName(SavedSearch::class, 'countAll'));
         $task->fields['lastrun'] = $_SESSION['glpi_currenttime'];
