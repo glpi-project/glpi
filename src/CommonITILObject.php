@@ -3352,12 +3352,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         }
         // category template used only if the category is visible in the entity of the item
         $itilcategories_id = (int) ($input['itilcategories_id'] ?? 0);
+        $conditions = ['id' => $itilcategories_id] + getEntitiesRestrictCriteria(ITILCategory::getTable(), '', $entities_id, true);
+        if (Session::getCurrentInterface() === 'helpdesk') {
+            $conditions['is_helpdeskvisible'] = 1;
+        }
         if (
             $itilcategories_id > 0
-            && countElementsInTable(
-                ITILCategory::getTable(),
-                ['id' => $itilcategories_id] + getEntitiesRestrictCriteria(ITILCategory::getTable(), '', $entities_id, true)
-            ) === 0
+            && countElementsInTable(ITILCategory::getTable(), $conditions) === 0
         ) {
             $itilcategories_id = 0;
         }
