@@ -106,7 +106,12 @@ class User extends CommonDBTM implements TreeBrowseInterface
         '2fa',
     ];
 
-    private ?array $entities = null;
+    /**
+     * Entities of the users loaded by this object, indexed by user ID.
+     *
+     * @var array<int, int[]>
+     */
+    private array $entities = [];
 
     public function getCloneRelations(): array
     {
@@ -6619,11 +6624,10 @@ HTML;
      */
     private function getEntities()
     {
-        //get user entities
-        if ($this->entities == null) {
-            $this->entities = Profile_User::getUserEntities($this->fields['id'], true);
-        }
-        return $this->entities;
+        // Cache by user ID, as the same object may be used to load several users
+        $users_id = (int) $this->fields['id'];
+        $this->entities[$users_id] ??= Profile_User::getUserEntities($users_id, true);
+        return $this->entities[$users_id];
     }
 
 
