@@ -966,6 +966,7 @@ class MailCollectorTest extends DbTestCase
                     '53 - Large HTML Email Test',
                     '54 - Invalid charset',
                     '55 - Invalid UTF-8 body',
+                    '56 - Corrupt inline image', // requester is added after inline images processing
                     $long_subject_expected,
                 ],
             ],
@@ -1170,6 +1171,7 @@ HTML,
             '1234567890_3' => 'text/plain',
             '37-red-dot.png' => 'image/png',
             '41-blue-dot.png' => 'image/png',
+            '56-corrupt.jpg' => 'image/jpeg',
         ];
 
         $iterator = $DB->request(

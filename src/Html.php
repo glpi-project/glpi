@@ -2533,9 +2533,11 @@ TWIG,
                 || (isset($p['forcecreate']) && $p['forcecreate'])
             ) {
                 if (!empty($p['tag_to_send'])) {
-                    $js_modal_fields  = "var items = $('";
+                    $js_modal_fields  = "var items = $(";
                     if (!empty($p['container'])) {
-                        $js_modal_fields .= '#' . jsescape($p['container']) . ' ';
+                        $js_modal_fields .= "'#' + CSS.escape('" . jsescape($p['container']) . "') + ' ";
+                    } else {
+                        $js_modal_fields .= "'";
                     }
                     $js_modal_fields .= "[data-glpicore-ma-tags~=" . jsescape($p['tag_to_send']) . "]').each(function( index ) {
                   fields[$(this).attr('name')] = $(this).val();

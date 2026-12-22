@@ -379,4 +379,45 @@ class InfocomTest extends DbTestCase
         $results = Infocom::getDataForOtherInfocomReport(SoftwareLicense::class, '', '');
         $this->assertContains($license->getID(), array_column($results, 'items_id'));
     }
+
+    public function testCannotWriteInfocomOfItemInAnotherEntity(): void
+    {
+        $this->login();
+
+        $entity_1 = getItemByTypeName('Entity', '_test_child_1', true);
+        $entity_2 = getItemByTypeName('Entity', '_test_child_2', true);
+
+        $own_computer = $this->createItem(Computer::class, [
+            'name'        => __FUNCTION__ . ' own',
+            'entities_id' => $entity_1,
+        ]);
+        $foreign_computer = $this->createItem(Computer::class, [
+            'name'        => __FUNCTION__ . ' foreign',
+            'entities_id' => $entity_2,
+        ]);
+        $foreign_infocom = $this->createItem(Infocom::class, [
+            'itemtype' => Computer::class,
+            'items_id' => $foreign_computer->getID(),
+            'value'    => 100,
+        ]);
+
+        // Restrict the session to the first entity
+        $this->setEntity('_test_child_1', false);
+
+        $infocom = new Infocom();
+        $own_input = [
+            'itemtype' => Computer::class,
+            'items_id' => $own_computer->getID(),
+        ];
+        $this->assertTrue($infocom->can(-1, CREATE, $own_input));
+        $foreign_input = [
+            'itemtype' => Computer::class,
+            'items_id' => $foreign_computer->getID(),
+        ];
+        $this->assertFalse($infocom->can(-1, CREATE, $foreign_input));
+
+        $this->assertTrue($infocom->getFromDB($foreign_infocom->getID()));
+        $this->assertFalse($infocom->canUpdateItem());
+        $this->assertFalse($infocom->canPurgeItem());
+    }
 }

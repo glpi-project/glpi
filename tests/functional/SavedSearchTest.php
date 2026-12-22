@@ -34,9 +34,12 @@
 
 namespace tests\units;
 
+use Alert;
+use CronTask;
 use Glpi\Tests\DbTestCase;
 use MassiveAction;
 use SavedSearch;
+use SavedSearch_Alert;
 use Ticket;
 
 /* Test for inc/savedsearch.class.php */
@@ -475,6 +478,251 @@ class SavedSearchTest extends DbTestCase
             'is_private' => 1,
         ], $saved_search->prepareInputForUpdate([
             'is_private' => 1,
+        ]));
+    }
+
+    public function testCannotSaveSearchOnNotViewableItemtype(): void
+    {
+        $this->login('post-only', 'postonly');
+        $postonly_id = getItemByTypeName(\User::class, 'post-only', true);
+
+        $input = [
+            'name'       => 'private search',
+            'type'       => SavedSearch::SEARCH,
+            'is_private' => 1,
+            'users_id'   => $postonly_id,
+            'url'        => 'front/user.php?criteria[0][field]=5&criteria[0][searchtype]=contains&criteria[0][value]=^a',
+        ];
+
+        // Self-Service profile has no right on users
+        $saved_search = new SavedSearch();
+        $this->assertFalse($saved_search->add($input + ['itemtype' => \User::class]));
+        $this->assertFalse($saved_search->add($input + ['itemtype' => 'NotAnItemtype']));
+
+        // Allowed on a viewable itemtype
+        $saved_search = $this->createItem(SavedSearch::class, $input + ['itemtype' => Ticket::class], ['url']);
+
+        // Cannot switch an existing saved search to a not viewable itemtype
+        $this->assertFalse($saved_search->update([
+            'id'       => $saved_search->getID(),
+            'itemtype' => \User::class,
+        ]));
+        // An explicitly submitted empty itemtype is checked too, not replaced by the current one
+        $this->assertFalse($saved_search->update([
+            'id'       => $saved_search->getID(),
+            'itemtype' => null,
+        ]));
+        $this->assertTrue($saved_search->getFromDB($saved_search->getID()));
+        $this->assertSame(Ticket::class, $saved_search->fields['itemtype']);
+    }
+
+    public function testCannotChangeCriteriaOfSearchOnNotViewableItemtype(): void
+    {
+        $postonly_id = getItemByTypeName(\User::class, 'post-only', true);
+        $url = 'front/user.php?criteria[0][field]=1&criteria[0][searchtype]=contains&criteria[0][value]=^' . TU_USER . '$';
+
+        // Saved search created by an administrator for a user without right on users
+        $this->login();
+        $saved_search = $this->createItem(SavedSearch::class, [
+            'name'       => 'private user search',
+            'type'       => SavedSearch::SEARCH,
+            'itemtype'   => \User::class,
+            'is_private' => 1,
+            'users_id'   => $postonly_id,
+            'url'        => $url,
+        ], ['url']);
+        $query = $saved_search->fields['query'];
+
+        $this->login('post-only', 'postonly');
+
+        // Criteria cannot be changed, even without submitting the itemtype
+        $this->assertFalse($saved_search->update([
+            'id'   => $saved_search->getID(),
+            'type' => SavedSearch::SEARCH,
+            'url'  => 'front/user.php?criteria[0][field]=5&criteria[0][searchtype]=contains&criteria[0][value]=^a',
+        ]));
+        $this->assertFalse($saved_search->update([
+            'id'    => $saved_search->getID(),
+            'query' => 'criteria[0][field]=5&criteria[0][searchtype]=contains&criteria[0][value]=^a',
+        ]));
+        $this->assertTrue($saved_search->getFromDB($saved_search->getID()));
+        $this->assertSame($query, $saved_search->fields['query']);
+
+        // Other fields can still be changed
+        $this->updateItem(SavedSearch::class, $saved_search->getID(), ['name' => 'renamed search']);
+    }
+
+    public function testSearchOnNotViewableItemtypeIsNotExecuted(): void
+    {
+        $postonly_id = getItemByTypeName(\User::class, 'post-only', true);
+
+        // Saved search created by an administrator for a user without right on users
+        // (or created before the user lost this right)
+        $this->login();
+        $saved_search = $this->createItem(SavedSearch::class, [
+            'name'       => 'private user search',
+            'type'       => SavedSearch::SEARCH,
+            'itemtype'   => \User::class,
+            'is_private' => 1,
+            'users_id'   => $postonly_id,
+            'do_count'   => SavedSearch::COUNT_YES,
+            'url'        => 'front/user.php?criteria[0][field]=1&criteria[0][searchtype]=contains&criteria[0][value]=^' . TU_USER . '$',
+        ], ['url']);
+        $data = $saved_search->execute(true);
+        $this->assertIsArray($data);
+        $this->assertSame(1, $data['data']['totalcount']);
+
+        $this->login('post-only', 'postonly');
+        $this->assertTrue($saved_search->getFromDB($saved_search->getID()));
+        $this->assertNull($saved_search->execute(true));
+
+        // No count in the saved searches list
+        $mine = (new SavedSearch())->getMine(\User::class);
+        $this->assertArrayHasKey($saved_search->getID(), $mine);
+        $this->assertFalse($mine[$saved_search->getID()]['_error']);
+        $this->assertIsNotInt($mine[$saved_search->getID()]['count']);
+    }
+
+    public function testAlertIsNotRaisedWhenSearchIsNotExecuted(): void
+    {
+        $postonly_id = getItemByTypeName(\User::class, 'post-only', true);
+
+        $this->login();
+        $saved_search = $this->createItem(SavedSearch::class, [
+            'name'       => 'private user search',
+            'type'       => SavedSearch::SEARCH,
+            'itemtype'   => \User::class,
+            'is_private' => 1,
+            'users_id'   => $postonly_id,
+            'url'        => 'front/user.php?criteria[0][field]=1&criteria[0][searchtype]=contains&criteria[0][value]=^' . TU_USER . '$',
+        ], ['url']);
+        // "count < 5" would be true if a missing count was compared
+        $alert = $this->createItem(SavedSearch_Alert::class, [
+            'savedsearches_id' => $saved_search->getID(),
+            'name'             => 'alert',
+            'is_active'        => 1,
+            'operator'         => SavedSearch_Alert::OP_LESS,
+            'value'            => 5,
+            'frequency'        => 60,
+        ]);
+
+        // In CLI, the cron runs the search with its owner rights
+        $task = new CronTask();
+        $this->assertTrue($task->getFromDBbyName(SavedSearch_Alert::class, 'savedsearchesalerts'));
+        SavedSearch_Alert::cronSavedSearchesAlerts($task);
+
+        $this->assertSame(0, countElementsInTable(Alert::getTable(), [
+            'itemtype' => SavedSearch_Alert::class,
+            'items_id' => $alert->getID(),
+        ]));
+    }
+
+    public function testCountCronStillMeasuresNotViewableItemtype(): void
+    {
+        global $DB;
+
+        $this->login();
+        $saved_search = $this->createItem(SavedSearch::class, [
+            'name'       => 'all assets',
+            'type'       => SavedSearch::SEARCH,
+            'itemtype'   => \AllAssets::class,
+            'is_private' => 1,
+            'users_id'   => getItemByTypeName(\User::class, 'post-only', true),
+            'url'        => 'front/allassets.php?criteria[0][field]=1&criteria[0][searchtype]=contains&criteria[0][value]=',
+        ], ['url']);
+        $this->assertTrue($DB->update(
+            SavedSearch::getTable(),
+            ['last_execution_date' => '2000-01-01 00:00:00'],
+            ['id' => $saved_search->getID()]
+        ));
+
+        // `AllAssets` is only viewable from the central interface
+        $this->login('post-only', 'postonly');
+        $this->assertTrue($saved_search->getFromDB($saved_search->getID()));
+        $this->assertNull($saved_search->execute(true));
+
+        // The count cron only measures the execution time: it refreshes it even if the itemtype is not viewable
+        $_SESSION['glpicronuserrunning'] = 'cron_phpunit';
+        $this->assertNull($saved_search->execute(true));
+        $task = new CronTask();
+        $this->assertTrue($task->getFromDBbyName(SavedSearch::class, 'countAll'));
+        $task->fields['lastrun'] = $_SESSION['glpi_currenttime'];
+        SavedSearch::croncountAll($task);
+        unset($_SESSION['glpicronuserrunning']);
+
+        $this->assertTrue($saved_search->getFromDB($saved_search->getID()));
+        $this->assertNotNull($saved_search->fields['last_execution_time']);
+        $this->assertNotSame('2000-01-01 00:00:00', $saved_search->fields['last_execution_date']);
+    }
+
+    public function testSearchIsNotExecutedInCronContextWithoutProfile(): void
+    {
+        $this->login();
+        $saved_search = $this->createItem(SavedSearch::class, [
+            'name'       => 'all assets',
+            'type'       => SavedSearch::SEARCH,
+            'itemtype'   => \AllAssets::class,
+            'is_private' => 1,
+            'users_id'   => getItemByTypeName(\User::class, TU_USER, true),
+            'url'        => 'front/allassets.php?criteria[0][field]=1&criteria[0][searchtype]=contains&criteria[0][value]=',
+        ], ['url']);
+
+        $active_profile = $_SESSION['glpiactiveprofile'];
+        unset($_SESSION['glpiactiveprofile']);
+
+        // No user to check the right for: the search is not executed, cron task or not
+        $this->assertNull($saved_search->execute(true));
+        $_SESSION['glpicronuserrunning'] = 'cron_phpunit';
+        $this->assertNull($saved_search->execute(true));
+
+        unset($_SESSION['glpicronuserrunning']);
+        $_SESSION['glpiactiveprofile'] = $active_profile;
+    }
+
+    public function testAlertsRunWithOwnerRightsInInternalCronMode(): void
+    {
+        $url = 'front/user.php?criteria[0][field]=1&criteria[0][searchtype]=contains&criteria[0][value]=^' . TU_USER . '$';
+
+        $this->login();
+        $alerts_ids = [];
+        foreach ([TU_USER, 'post-only'] as $owner) {
+            $saved_search = $this->createItem(SavedSearch::class, [
+                'name'       => 'user search of ' . $owner,
+                'type'       => SavedSearch::SEARCH,
+                'itemtype'   => \User::class,
+                'is_private' => 1,
+                'users_id'   => getItemByTypeName(\User::class, $owner, true),
+                'url'        => $url,
+            ], ['url']);
+            // 1 result: "count < 5" is true when the search is executed
+            $alerts_ids[$owner] = $this->createItem(SavedSearch_Alert::class, [
+                'savedsearches_id' => $saved_search->getID(),
+                'name'             => 'alert of ' . $owner,
+                'is_active'        => 1,
+                'operator'         => SavedSearch_Alert::OP_LESS,
+                'value'            => 5,
+                'frequency'        => 60,
+            ])->getID();
+        }
+
+        // Internal cron mode: run from the web endpoint, without user profile
+        $GLOBALS['GLPI_IS_COMMAND_LINE'] = false;
+        try {
+            $task = new CronTask();
+            $this->assertTrue($task->getFromDBbyName(SavedSearch_Alert::class, 'savedsearchesalerts'));
+            SavedSearch_Alert::cronSavedSearchesAlerts($task);
+        } finally {
+            unset($GLOBALS['GLPI_IS_COMMAND_LINE']);
+        }
+
+        // The owner who can view users is alerted, the one who cannot is not
+        $this->assertSame(1, countElementsInTable(Alert::getTable(), [
+            'itemtype' => SavedSearch_Alert::class,
+            'items_id' => $alerts_ids[TU_USER],
+        ]));
+        $this->assertSame(0, countElementsInTable(Alert::getTable(), [
+            'itemtype' => SavedSearch_Alert::class,
+            'items_id' => $alerts_ids['post-only'],
         ]));
     }
 }

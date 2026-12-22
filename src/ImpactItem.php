@@ -85,18 +85,16 @@ class ImpactItem extends CommonDBTM
         return $impact_item;
     }
 
-    public function prepareInputForUpdate($input)
+    /**
+     * Check that the current user can update the asset linked to this impact item
+     *
+     * @return bool
+     */
+    public function canUpdateAsset(): bool
     {
-        $max_depth = $input['max_depth'] ?? 0;
+        $asset = getItemForItemtype($this->fields['itemtype'] ?? '');
 
-        if (intval($max_depth) <= 0) {
-            // If value is not valid, reset to default
-            $input['max_depth'] = Impact::DEFAULT_DEPTH;
-        } elseif ($max_depth >= Impact::MAX_DEPTH && $max_depth != Impact::NO_DEPTH_LIMIT) {
-            // Set to no limit if greater than max
-            $input['max_depth'] = Impact::NO_DEPTH_LIMIT;
-        }
-
-        return $input;
+        return $asset instanceof CommonDBTM
+            && $asset->can((int) $this->fields['items_id'], UPDATE);
     }
 }

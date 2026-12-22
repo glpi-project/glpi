@@ -51,6 +51,7 @@ class AuthMailFormController extends GenericFormController
         $request->attributes->set('class', AuthMail::class);
 
         if ($request->request->has('test')) {
+            Session::checkRight(AuthMail::$rightname, UPDATE);
             return $this->handleTestAction($request);
         }
 

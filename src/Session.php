@@ -116,11 +116,13 @@ class Session
     /**
      * Init session for the user is defined
      *
-     * @param Auth $auth Auth object to init session
+     * @param Auth $auth                Auth object to init session
+     * @param bool $restart_php_session Whether the PHP session is restarted, otherwise the session data is
+     *                                  only initialized in memory (the PHP session is neither started nor changed)
      *
      * @return void
      **/
-    public static function init(Auth $auth)
+    public static function init(Auth $auth, bool $restart_php_session = true)
     {
         global $CFG_GLPI;
 
@@ -136,11 +138,13 @@ class Session
                     $save[$t] = $_SESSION[$t];
                 }
             }
-            self::destroy();
-            if (!defined('TU_USER')) { //FIXME: no idea why this fails with phpunit... :(
-                session_regenerate_id();
+            if ($restart_php_session) {
+                self::destroy();
+                if (!defined('TU_USER')) { //FIXME: no idea why this fails with phpunit... :(
+                    session_regenerate_id();
+                }
+                self::start();
             }
-            self::start();
             $_SESSION = $save;
             $_SESSION['valid_id'] = session_id();
             // Define default time :

@@ -246,7 +246,15 @@ class KnowbaseItem_Comment extends CommonDBTM
         $content = '';
         if ($edit !== false) {
             $comment = new KnowbaseItem_Comment();
-            $comment->getFromDB($edit);
+            if (
+                !$comment->getFromDB($edit)
+                || (int) $comment->fields['knowbaseitems_id'] !== (int) $kbitem_id
+                || !$comment->can($comment->getID(), UPDATE)
+            ) {
+                // The comment must belong to the given knowbase item, which is the one the rights were checked on,
+                // and the current user must be allowed to edit it.
+                return '';
+            }
             $content = $comment->fields['comment'];
         }
         return TemplateRenderer::getInstance()->render('pages/tools/kb/comment_form.html.twig', [
@@ -261,11 +269,28 @@ class KnowbaseItem_Comment extends CommonDBTM
 
     public function prepareInputForAdd($input)
     {
-        if (!isset($input["users_id"])) {
-            $input["users_id"] = 0;
-            if ($uid = Session::getLoginUserID()) {
-                $input["users_id"] = $uid;
-            }
+        $uid = Session::getLoginUserID();
+        if ($uid !== false && !Session::haveRight(KnowbaseItem::$rightname, KnowbaseItem::KNOWBASEADMIN)) {
+            // Only knowledge base administrators can post a comment on behalf of another user
+            $input['users_id'] = $uid;
+        } elseif (!isset($input['users_id'])) {
+            $input['users_id'] = $uid ?: 0;
+        }
+
+        return $input;
+    }
+
+    public function prepareInputForUpdate($input)
+    {
+        // Rights are checked against the stored knowbase item and thread: a comment cannot be moved elsewhere
+        unset($input['knowbaseitems_id'], $input['language'], $input['parent_comment_id']);
+
+        if (
+            Session::getLoginUserID() !== false
+            && !Session::haveRight(KnowbaseItem::$rightname, KnowbaseItem::KNOWBASEADMIN)
+        ) {
+            // Only knowledge base administrators can change the author of a comment
+            unset($input['users_id']);
         }
 
         return $input;

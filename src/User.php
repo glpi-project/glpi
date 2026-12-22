@@ -42,6 +42,7 @@ use Glpi\DBAL\QuerySubQuery;
 use Glpi\Exception\AuthenticationFailedException;
 use Glpi\Exception\ForgetPasswordException;
 use Glpi\Exception\PasswordTooWeakException;
+use Glpi\Exception\TooManyResultsException;
 use Glpi\Features\Clonable;
 use Glpi\Features\TreeBrowse;
 use Glpi\Features\TreeBrowseInterface;
@@ -105,7 +106,12 @@ class User extends CommonDBTM implements TreeBrowseInterface
         '2fa',
     ];
 
-    private ?array $entities = null;
+    /**
+     * Entities of the users loaded by this object, indexed by user ID.
+     *
+     * @var array<int, int[]>
+     */
+    private array $entities = [];
 
     public function getCloneRelations(): array
     {
@@ -666,14 +672,7 @@ class User extends CommonDBTM implements TreeBrowseInterface
      */
     public function getFromDBbyDn($user_dn)
     {
-        /**
-         * We use the 'user_dn_hash' field instead of 'user_dn' for performance reasons.
-         * The 'user_dn_hash' field is a hashed version of the 'user_dn' field
-         * and is indexed in the database, making it faster to search.
-         */
-        return $this->getFromDBByCrit([
-            'user_dn_hash' => md5($user_dn),
-        ]);
+        return $this->getFromDBbyDnCriteria((string) $user_dn, []);
     }
 
     /**
@@ -686,15 +685,38 @@ class User extends CommonDBTM implements TreeBrowseInterface
      */
     public function getFromDBbyDnAndAuth(string $user_dn, int $auths_id): bool
     {
+        return $this->getFromDBbyDnCriteria($user_dn, ['auths_id' => $auths_id]);
+    }
+
+    /**
+     * Retrieve a user from the database using its DN.
+     * When several accounts share this DN, only the active one not in the trash is retrieved.
+     *
+     * @param string $user_dn
+     * @param array<string, mixed> $criteria Extra criteria
+     *
+     * @return bool
+     *
+     * @throws TooManyResultsException When several accounts share this DN and none or several of them are active
+     */
+    private function getFromDBbyDnCriteria(string $user_dn, array $criteria): bool
+    {
         /**
          * We use the 'user_dn_hash' field instead of 'user_dn' for performance reasons.
          * The 'user_dn_hash' field is a hashed version of the 'user_dn' field
          * and is indexed in the database, making it faster to search.
          */
-        return $this->getFromDBByCrit([
-            'user_dn_hash' => md5($user_dn),
-            'auths_id'     => $auths_id,
-        ]);
+        $criteria['user_dn_hash'] = md5($user_dn);
+
+        try {
+            return $this->getFromDBByCrit($criteria);
+        } catch (TooManyResultsException $e) {
+            // Returning false would let the LDAP login create one more account with this DN
+            if ($this->getFromDBByCrit($criteria + ['is_active' => 1, 'is_deleted' => 0])) {
+                return true;
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -6602,11 +6624,10 @@ HTML;
      */
     private function getEntities()
     {
-        //get user entities
-        if ($this->entities == null) {
-            $this->entities = Profile_User::getUserEntities($this->fields['id'], true);
-        }
-        return $this->entities;
+        // Cache by user ID, as the same object may be used to load several users
+        $users_id = (int) $this->fields['id'];
+        $this->entities[$users_id] ??= Profile_User::getUserEntities($users_id, true);
+        return $this->entities[$users_id];
     }
 
 

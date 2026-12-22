@@ -3189,10 +3189,20 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
      */
     protected function userPicture($user_id)
     {
-        // Try to load target user
+        $user_id = (int) $user_id;
         $user = new User();
-        if (!$user->getFromDB($user_id)) {
-            $this->returnError("Bad request: user with id '$user_id' not found");
+
+        // The current user can always get their own picture
+        if ($user_id !== (int) Session::getLoginUserID() || !$user->getFromDB($user_id)) {
+            // Checked before the existence of the user, so that the response does not disclose it
+            if (!User::canView()) {
+                $this->messageRightError();
+            }
+
+            // Unknown and non-visible users get the same answer
+            if ($user_id <= 0 || !$user->can($user_id, READ)) {
+                $this->returnError("Bad request: user with id '$user_id' not found");
+            }
         }
 
         if (!empty($user->fields['picture'])) {

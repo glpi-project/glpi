@@ -903,11 +903,13 @@ EOT,
                     'x-version-introduced' => '2.3.0',
                     'type' => Doc\Schema::TYPE_STRING,
                     'format' => Doc\Schema::FORMAT_STRING_DATE_TIME,
+                    'readOnly' => true,
                 ],
                 'date' => [
                     'x-version-introduced' => '2.3.0',
                     'type' => Doc\Schema::TYPE_STRING,
                     'format' => Doc\Schema::FORMAT_STRING_DATE_TIME,
+                    'readOnly' => true,
                 ],
             ],
         ];

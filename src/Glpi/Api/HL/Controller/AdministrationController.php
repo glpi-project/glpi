@@ -1367,6 +1367,54 @@ EOT,
         return $this->downloadFile($request, $picture_path, $username);
     }
 
+    /**
+     * Get the picture of the user matching the given criteria, if the current user is allowed to see it.
+     *
+     * The criteria may match several users, as user names are only unique for a given authentication source.
+     * In this case, the current user is preferred, then the first visible user (lowest ID).
+     *
+     * @param array<string, int|string> $criteria The criteria to find the user.
+     * @return Response The picture, a 403 error if the current user cannot view users at all
+     *                  (whether the requested user exists or not), or a 404 error if no matching user is visible.
+     */
+    private function getVisibleUserPictureResponse(Request $request, array $criteria): Response
+    {
+        global $DB;
+
+        $users_ids = [];
+        $iterator = $DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => User::getTable(),
+            'WHERE'  => $criteria,
+            'ORDER'  => 'id',
+        ]);
+        foreach ($iterator as $row) {
+            $users_ids[] = (int) $row['id'];
+        }
+
+        // The current user can always get their own picture
+        $my_user_id = $this->getMyUserID();
+        $user = new User();
+        if (in_array($my_user_id, $users_ids, true) && $user->getFromDB($my_user_id)) {
+            return $this->getUserPictureResponse($request, $user->fields['name'], $user->fields['picture']);
+        }
+
+        // Checked before the existence of the user, so that the response does not disclose it
+        if (!User::canView()) {
+            return self::getAccessDeniedErrorResponse();
+        }
+
+        foreach ($users_ids as $users_id) {
+            $user = new User();
+            if ($user->can($users_id, READ)) {
+                return $this->getUserPictureResponse($request, $user->fields['name'], $user->fields['picture']);
+            }
+        }
+
+        // Unknown and non-visible users get the same answer
+        return self::getNotFoundErrorResponse();
+    }
+
     #[Route(path: '/User/Me/Picture', methods: ['GET'], scopes: ['user'])]
     #[RouteVersion(introduced: '2.0')]
     #[Doc\Route(
@@ -1417,16 +1465,7 @@ EOT,
     )]
     public function getUserPictureByID(Request $request): Response
     {
-        global $DB;
-        $it = $DB->request([
-            'SELECT' => ['name', 'picture'],
-            'FROM' => User::getTable(),
-            'WHERE' => [
-                'id' => $request->getAttribute('id'),
-            ],
-        ]);
-        $data = $it->current();
-        return $this->getUserPictureResponse($request, $data['name'], $data['picture']);
+        return $this->getVisibleUserPictureResponse($request, ['id' => (int) $request->getAttribute('id')]);
     }
 
     #[Route(path: '/User/username/{username}/Picture', methods: ['GET'], requirements: ['username' => '[a-zA-Z0-9_]+'])]
@@ -1436,16 +1475,7 @@ EOT,
     )]
     public function getUserPictureByUsername(Request $request): Response
     {
-        global $DB;
-        $it = $DB->request([
-            'SELECT' => ['name', 'picture'],
-            'FROM' => User::getTable(),
-            'WHERE' => [
-                'name' => $request->getAttribute('username'),
-            ],
-        ]);
-        $data = $it->current();
-        return $this->getUserPictureResponse($request, $data['name'], $data['picture']);
+        return $this->getVisibleUserPictureResponse($request, ['name' => (string) $request->getAttribute('username')]);
     }
 
     #[Route(path: '/User/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]

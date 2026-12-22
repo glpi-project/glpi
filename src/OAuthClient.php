@@ -179,17 +179,7 @@ final class OAuthClient extends CommonDBTM
         }
         $allowed_ip_array = array_map('trim', explode(',', $allowed_ips));
         foreach ($allowed_ip_array as $allowed_ip) {
-            $ipv6 = str_contains($allowed_ip, ':');
-            $max_mask = $ipv6 ? 128 : 32;
-            if (str_contains($allowed_ip, '/')) {
-                [$ip, $mask] = explode('/', $allowed_ip);
-                if (filter_var($mask, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => $max_mask]]) === false) {
-                    return false;
-                }
-            } else {
-                $ip = $allowed_ip;
-            }
-            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_IPV6) === false) {
+            if (!Server::isValidAllowedIP($allowed_ip)) {
                 return false;
             }
         }

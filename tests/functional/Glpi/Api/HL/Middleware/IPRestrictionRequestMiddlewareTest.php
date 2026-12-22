@@ -46,51 +46,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 class IPRestrictionRequestMiddlewareTest extends DbTestCase
 {
-    public static function isIPAllowedProvider()
-    {
-        return [
-            ['ip' => '127.0.0.1', 'allowed_ips' => '127.0.0.1', 'expected' => true],
-            ['ip' => '127.0.0.1', 'allowed_ips' => '::1', 'expected' => false],
-            ['ip' => '127.0.0.1', 'allowed_ips' => '::1,127.0.0.1', 'expected' => true],
-            ['ip' => '10.10.13.5', 'allowed_ips' => '10.10.13.0/24', 'expected' => true],
-            ['ip' => '10.10.13.5', 'allowed_ips' => '10.10.13.0/16', 'expected' => true],
-            ['ip' => '10.10.13.5', 'allowed_ips' => '10.10.13.0/32', 'expected' => false],
-            ['ip' => '10.10.13.5', 'allowed_ips' => '10.10.13.5/32', 'expected' => true],
-            ['ip' => '2001:4860:4860::8888', 'allowed_ips' => '2001:4860:4860::8888/32', 'expected' => true],
-            ['ip' => '2001:4860:4860::8888', 'allowed_ips' => '2001:4860:4860::8888/64', 'expected' => true],
-            ['ip' => '2001:4860:4860::8888', 'allowed_ips' => '2001:4860:4860::8888/128', 'expected' => true],
-            ['ip' => '2001:4861:4860::8888', 'allowed_ips' => '2001:4860:4860::8888/32', 'expected' => false],
-            ['ip' => '::1', 'allowed_ips' => '2001:4860:4860::8888/64,::1', 'expected' => true],
-        ];
-    }
-
-    #[DataProvider('isIPAllowedProvider')]
-    public function testIsIPAllowed($ip, $allowed_ips, $expected)
-    {
-        $middleware = new IPRestrictionRequestMiddleware();
-        $this->assertEquals($expected, $this->callPrivateMethod($middleware, 'isIPAllowed', $ip, $allowed_ips));
-    }
-
-    public static function isCidrMatchProvider()
-    {
-        return [
-            ['ip' => '10.10.13.5', 'range' => '10.10.13.0/24', 'expected' => true],
-            ['ip' => '10.10.13.5', 'range' => '10.10.13.0/16', 'expected' => true],
-            ['ip' => '10.10.13.5', 'range' => '10.10.13.0/32', 'expected' => false],
-            ['ip' => '10.10.13.5', 'range' => '10.10.13.5/32', 'expected' => true],
-            ['ip' => '2001:4860:4860::8888', 'range' => '2001:4860:4860::8888/32', 'expected' => true],
-            ['ip' => '2001:4860:4860::8888', 'range' => '2001:4860:4860::8888/64', 'expected' => true],
-            ['ip' => '2001:4861:4860::8888', 'range' => '2001:4860:4860::8888/32', 'expected' => false],
-        ];
-    }
-
-    #[DataProvider('isCidrMatchProvider')]
-    public function testIsCidrMatch($ip, $range, $expected)
-    {
-        $middleware = new IPRestrictionRequestMiddleware();
-        $this->assertEquals($expected, $this->callPrivateMethod($middleware, 'isCidrMatch', $ip, $range));
-    }
-
     /**
      * @return array<string, array<string, mixed>>
      */

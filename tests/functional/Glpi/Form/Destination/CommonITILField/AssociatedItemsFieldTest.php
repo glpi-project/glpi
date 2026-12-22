@@ -48,6 +48,7 @@ use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
 use Monitor;
 use Override;
+use Session;
 
 final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
 {
@@ -223,7 +224,7 @@ final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
         // is language dependant
 
         $this->login();
-        \Session::loadLanguage('fr_FR');
+        Session::loadLanguage('fr_FR');
 
         // Create computers and monitors
         $computers = $this->createComputers(2);
@@ -759,7 +760,11 @@ final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
     {
         $computers = [];
         for ($i = 1; $i <= $count; $i++) {
-            $computers[] = $this->createItem(Computer::class, ['name' => "Computer $i", 'entities_id' => 0]);
+            $computers[] = $this->createItem(Computer::class, [
+                'name'        => "Computer $i",
+                'entities_id' => $this->getTestRootEntity(true),
+                'users_id'    => Session::getLoginUserID(),
+            ]);
         }
         return $computers;
     }
@@ -768,7 +773,11 @@ final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
     {
         $monitors = [];
         for ($i = 1; $i <= $count; $i++) {
-            $monitors[] = $this->createItem(Monitor::class, ['name' => "Monitor $i", 'entities_id' => 0]);
+            $monitors[] = $this->createItem(Monitor::class, [
+                'name'        => "Monitor $i",
+                'entities_id' => $this->getTestRootEntity(true),
+                'users_id'    => Session::getLoginUserID(),
+            ]);
         }
         return $monitors;
     }

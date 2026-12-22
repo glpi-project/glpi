@@ -50,6 +50,10 @@ if (!isset($_REQUEST['action'])) {
     throw new BadRequestHttpException("Missing action parameter");
 }
 $action = $_REQUEST['action'];
+if (isset($_POST['action']) && $_POST['action'] !== $action) {
+    // Rights are checked on `$action`, it must match the action used to process the request
+    throw new BadRequestHttpException("Invalid action parameter");
+}
 
 $nonkanban_actions = ['update', 'bulk_add_item', 'add_item', 'move_item', 'delete_item', 'load_item_panel',
     'add_teammember', 'delete_teammember', 'restore_item', 'load_teammember_form',
@@ -67,8 +71,15 @@ if (isset($_REQUEST['itemtype'])) {
     $item = getItemForItemtype($itemtype);
 }
 
+// Normalize IDs, so rights are checked on the processed items
 if (isset($_REQUEST['items_id'])) {
     $_REQUEST['items_id'] = (int) $_REQUEST['items_id'];
+}
+if (isset($_POST['items_id'])) {
+    $_POST['items_id'] = (int) $_POST['items_id'];
+}
+if (isset($_POST['kanban']['items_id'])) {
+    $_POST['kanban']['items_id'] = (int) $_POST['kanban']['items_id'];
 }
 
 // Rights Checks
@@ -112,6 +123,30 @@ if ($item !== null) {
             // Missing rights
             throw new AccessDeniedHttpException();
         }
+    }
+}
+
+// Rights checks for the Kanban state (columns layout)
+$column_actions = ['show_column', 'hide_column', 'collapse_column', 'expand_column', 'move_column'];
+if (in_array($action, ['load_column_state', 'save_column_state', 'clear_column_state', ...$column_actions], true)) {
+    // Use the same parameters as the action itself
+    $kanban = match (true) {
+        in_array($action, $column_actions, true) => $_POST['kanban'] ?? null,
+        $action === 'load_column_state'          => $_REQUEST,
+        default                                  => $_POST,
+    };
+    $kanban_itemtype = $kanban['itemtype'] ?? null;
+    if (!is_string($kanban_itemtype) || !is_a($kanban_itemtype, KanbanInterface::class, true)) {
+        throw new BadRequestHttpException("Invalid itemtype parameter");
+    }
+    $kanban_item = Item_Kanban::getKanbanItemForItemtype($kanban_itemtype);
+    $kanban_id = (int) ($kanban['items_id'] ?? 0);
+    if (
+        !($kanban_id > 0 ? $kanban_item->can($kanban_id, READ) : $kanban_item::canView())
+        // A shared state can only be modified by allowed users
+        || ($action !== 'load_column_state' && $kanban_item->forceGlobalState() && !$kanban_item->canModifyGlobalState())
+    ) {
+        throw new AccessDeniedHttpException();
     }
 }
 
@@ -268,9 +303,9 @@ if (($_POST['action'] ?? null) === 'update') {
         'timestamp' => $_SESSION['glpi_currenttime'],
     ];
     echo json_encode($response, JSON_FORCE_OBJECT);
-} elseif ($_REQUEST['action'] === 'clear_column_state') {
+} elseif (($_POST['action'] ?? null) === 'clear_column_state') {
     $checkParams(['items_id']);
-    $result = Item_Kanban::clearStateForItem($_REQUEST['itemtype'], $_REQUEST['items_id']);
+    $result = Item_Kanban::clearStateForItem($_POST['itemtype'], $_POST['items_id']);
     if (!$result) {
         throw new HttpException(500);
     }

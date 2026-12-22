@@ -954,6 +954,41 @@ class ToolboxTest extends DbTestCase
         );
     }
 
+    public function testConvertTagToImageWithUnreadableImage()
+    {
+        $img_tag = uniqid('', true);
+
+        $item = new Ticket();
+        $item->fields['id'] = mt_rand(1, 50);
+
+        $doc_id = $this->createDocumentWithFilename([
+            'name'     => 'img 1',
+            'filename' => 'img.jpg',
+            'mime'     => 'image/jpeg',
+            'tag'      => $img_tag,
+        ])->getID();
+
+        // Image without width/height attributes, whose file is a JPEG truncated after its APP0 segment
+        $filepath = '_tmp/' . uniqid('corrupt_', true) . '.jpg';
+        file_put_contents(GLPI_DOC_DIR . '/' . $filepath, base64_decode('/9j/4AAQSkZJRgABAQAAAQABAAA='));
+
+        try {
+            $result = \Toolbox::convertTagToImage(
+                '<img id="' . $img_tag . '" />',
+                $item,
+                [$doc_id => ['tag' => $img_tag, 'filepath' => $filepath]]
+            );
+        } finally {
+            unlink(GLPI_DOC_DIR . '/' . $filepath);
+        }
+
+        $expected_url = '/front/document.send.php?docid=' . $doc_id . '&itemtype=' . $item->getType() . '&items_id=' . $item->fields['id'];
+        $this->assertEquals(
+            '<a href="' . htmlescape($expected_url) . '" target="_blank" ><img alt="' . $img_tag . '" src="' . htmlescape($expected_url) . '" /></a>',
+            $result
+        );
+    }
+
     public function testConvertTagToImageAlreadyInLink()
     {
         $img_1_tag = uniqid('', true);

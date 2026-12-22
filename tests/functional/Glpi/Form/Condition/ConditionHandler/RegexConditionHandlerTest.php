@@ -69,6 +69,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 final class RegexConditionHandlerTest extends AbstractConditionHandlerTest
 {
+    #[Override]
+    public function setUp(): void
+    {
+        parent::setUp();
+        $this->assignTestDevicesToTestUser();
+    }
+
     public static function getConditionHandler(): ConditionHandlerInterface
     {
         return new RegexConditionHandler(new QuestionTypeShortText(), null);

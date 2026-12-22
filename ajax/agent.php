@@ -48,7 +48,7 @@ if (isset($_POST['action']) && isset($_POST['id'])) {
     if (!$agent->getFromDB($id)) {
         throw new NotFoundHttpException('Unable to load agent #' . $id);
     }
-    if (!$agent->can($id, READ)) {
+    if (!$agent->can($id, READ) || !$agent->canViewLinkedItem()) {
         throw new AccessDeniedHttpException();
     }
     $answer = [];
