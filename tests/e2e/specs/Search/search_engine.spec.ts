@@ -92,9 +92,7 @@ test('Typing the saved search name keeps the focus in the save dialog', async ({
 
     // The filters panel must not stay open behind the dialog, then close on the first click in it
     await expect(search_engine_page.search_filters_panel).toBeHidden();
-    const name_field = search_engine_page.save_search_dialog.getByRole('textbox', { name: 'Name' });
-    await name_field.click();
-    await page.keyboard.type('My saved search');
-    await expect(name_field).toBeFocused();
-    await expect(name_field).toHaveValue('My saved search');
+    await search_engine_page.doTypeSaveSearchName('My saved search');
+    await expect(search_engine_page.save_search_name_field).toBeFocused();
+    await expect(search_engine_page.save_search_name_field).toHaveValue('My saved search');
 });
