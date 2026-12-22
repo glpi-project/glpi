@@ -12847,4 +12847,27 @@ HTML,
             $this->assertCount(1, array_keys($recipients, $user->fields['name'] . '@several.test'));
         }
     }
+
+    public static function browserTabNameProvider(): iterable
+    {
+        yield [Ticket::class];
+        yield [Change::class];
+        yield [\Problem::class];
+    }
+
+    #[DataProvider('browserTabNameProvider')]
+    public function testBrowserTabNameStartsWithId(string $itemtype): void
+    {
+        $this->login();
+        $item = $this->createItem($itemtype, [
+            'name'        => 'Tab name test',
+            'content'     => 'Tab name test',
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+
+        $this->assertSame(
+            sprintf('%s (#%d) - Tab name test', $itemtype::getTypeName(1), $item->getID()),
+            $item->getBrowserTabName()
+        );
+    }
 }
