@@ -45,6 +45,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Software;
 use SoftwareLicense;
+use SoftwareLicense_User;
 use SoftwareVersion;
 
 /* Test for inc/transfer.class.php */
@@ -2262,5 +2263,97 @@ class TransferTest extends DbTestCase
         $this->assertEquals($destination_entity, $new_license->fields['entities_id']);
         $this->assertEquals($software->getID(), $new_license->fields['softwares_id']);
         $this->assertEquals(1, $new_license->fields['number']);
+    }
+
+    public function testTransferKeepsLicenseAssignedToUser(): void
+    {
+        $this->login();
+
+        $source_entity = $this->getTestRootEntity(only_id: true);
+        $destination_entity = (int) getItemByTypeName('Entity', '_test_child_1', true);
+        [, $license] = $this->createAssignedLicense($source_entity, false, 1, []);
+        // User first: a user cannot take a seat on a full license, unlike an item
+        $license_user = $this->createItem(SoftwareLicense_User::class, [
+            'softwarelicenses_id' => $license->getID(),
+            'users_id'            => getItemByTypeName('User', TU_USER, true),
+        ]);
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Computer 1',
+            'entities_id' => $source_entity,
+        ]);
+        $this->createItem(Item_SoftwareLicense::class, [
+            'items_id'            => $computer->getID(),
+            'itemtype'            => Computer::class,
+            'softwarelicenses_id' => $license->getID(),
+        ]);
+
+        (new \Transfer())->moveItems([Computer::class => [$computer->getID()]], $destination_entity, ['keep_software' => 1]);
+
+        $this->assertTrue($license->getFromDB($license->getID()));
+        $this->assertEquals($source_entity, $license->fields['entities_id']);
+        $this->assertTrue($license_user->getFromDB($license_user->getID()));
+        $this->assertEquals($license->getID(), $license_user->fields['softwarelicenses_id']);
+        $this->assertNotEquals($license->getID(), $this->getAssignedLicenseId($computer));
+    }
+
+    public function testTransferMovedLicenseRefreshesSoftwareValidity(): void
+    {
+        $this->login();
+
+        $source_entity = $this->getTestRootEntity(only_id: true);
+        $destination_entity = (int) getItemByTypeName('Entity', '_test_child_1', true);
+        // Two assignments on a single seat: the license is invalid
+        [$software, $license, $computers] = $this->createAssignedLicense($source_entity, false, 1, ['Computer 1', 'Computer 2']);
+        $destination_software = $this->createItem(Software::class, [
+            'name'        => 'Transferred software',
+            'entities_id' => $destination_entity,
+        ]);
+        $this->assertTrue($software->getFromDB($software->getID()));
+        $this->assertEquals(0, $software->fields['is_valid']);
+        $this->assertEquals(1, $destination_software->fields['is_valid']);
+
+        (new \Transfer())->moveItems(
+            [Computer::class => array_map(static fn(Computer $computer) => $computer->getID(), $computers)],
+            $destination_entity,
+            ['keep_software' => 1]
+        );
+
+        $this->assertTrue($license->getFromDB($license->getID()));
+        $this->assertEquals($destination_software->getID(), $license->fields['softwares_id']);
+        $this->assertTrue($destination_software->getFromDB($destination_software->getID()));
+        $this->assertEquals(0, $destination_software->fields['is_valid']);
+        $this->assertTrue($software->getFromDB($software->getID()));
+        $this->assertEquals(1, $software->fields['is_valid']);
+    }
+
+    public function testTransferWithSeveralMatchingDestinationLicenses(): void
+    {
+        $this->login();
+
+        $source_entity = $this->getTestRootEntity(only_id: true);
+        $destination_entity = (int) getItemByTypeName('Entity', '_test_child_1', true);
+        [, $license, [$computer]] = $this->createAssignedLicense($source_entity, false, 1, ['Computer 1', 'Computer 2']);
+        $destination_software = $this->createItem(Software::class, [
+            'name'        => 'Transferred software',
+            'entities_id' => $destination_entity,
+        ]);
+        $destination_licenses = [];
+        foreach ([1, 2] as $i) {
+            $destination_licenses[] = $this->createItem(SoftwareLicense::class, [
+                'name'         => $license->fields['name'],
+                'serial'       => $license->fields['serial'],
+                'softwares_id' => $destination_software->getID(),
+                'entities_id'  => $destination_entity,
+                'number'       => 1,
+            ]);
+        }
+
+        (new \Transfer())->moveItems([Computer::class => [$computer->getID()]], $destination_entity, ['keep_software' => 1]);
+
+        $this->assertTrue($computer->getFromDB($computer->getID()));
+        $this->assertEquals($destination_entity, $computer->fields['entities_id']);
+        $this->assertEquals($destination_licenses[0]->getID(), $this->getAssignedLicenseId($computer));
+        $this->assertTrue($destination_licenses[0]->getFromDB($destination_licenses[0]->getID()));
+        $this->assertEquals(2, $destination_licenses[0]->fields['number']);
     }
 }

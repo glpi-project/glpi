@@ -515,7 +515,8 @@ final class Transfer extends CommonDBTM
         }
 
         foreach ($licenses as $licenses_id => $license) {
-            $assignments = countElementsInTable(Item_SoftwareLicense::getTable(), ['softwarelicenses_id' => $licenses_id]);
+            $assignments = countElementsInTable(Item_SoftwareLicense::getTable(), ['softwarelicenses_id' => $licenses_id])
+                + countElementsInTable(SoftwareLicense_User::getTable(), ['softwarelicenses_id' => $licenses_id]);
             if (
                 !$this->isLicenseVisibleFromDestination($license)
                 && $transferred_assignments[$licenses_id] === $assignments
@@ -1868,21 +1869,30 @@ final class Transfer extends CommonDBTM
         if (isset($this->movable_licenses[$license->getID()])) {
             // Move the license itself, so its infocom, documents and contracts follow it
             $this->transferItem(SoftwareLicense::class, $license->getID(), $license->getID());
+            $oldsoftID = $license->fields['softwares_id'];
             $license->update(['id' => $license->getID(), 'softwares_id' => $newsoftID] + $new_versions);
+            // Validity is only refreshed by SoftwareLicense when is_valid changes
+            Software::updateValidityIndicator($oldsoftID);
+            Software::updateValidityIndicator($newsoftID);
             return;
         }
 
         // Use one seat of a matching license in destination, or create it
         $new_license = new SoftwareLicense();
-        if (
-            $new_license->getFromDBByCrit([
+        $matching_license = $DB->request([
+            'SELECT' => 'id',
+            'FROM'   => SoftwareLicense::getTable(),
+            'WHERE'  => [
                 'softwares_id' => $newsoftID,
                 'entities_id'  => $this->to,
                 'is_deleted'   => 0,
                 'name'         => $license->fields['name'],
                 'serial'       => $license->fields['serial'],
-            ])
-        ) {
+            ],
+            'ORDER'  => 'id',
+            'LIMIT'  => 1,
+        ])->current();
+        if ($matching_license !== null && $new_license->getFromDB($matching_license['id'])) {
             $newlicID = $new_license->getID();
             if ($new_license->fields['number'] > 0) {
                 $new_license->update([
