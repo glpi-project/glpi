@@ -3026,12 +3026,6 @@ class CommonDBTM extends CommonGLPI
                 $this->input = $input;
             }
 
-            if (
-                $this->isPrivate()
-                && ($this->fields['users_id'] == Session::getLoginUserID())
-            ) {
-                return true;
-            }
             return (static::canCreate() && $this->canCreateItem());
         }
         // else : Get item if not already loaded
@@ -3052,53 +3046,18 @@ class CommonDBTM extends CommonGLPI
 
         switch ($right) {
             case READ:
-                // Personal item
-                if (
-                    $this->isPrivate()
-                    && ($this->fields['users_id'] === Session::getLoginUserID())
-                ) {
-                    return true;
-                }
                 return (static::canView() && $this->canViewItem());
 
             case UPDATE:
-                // Personal item
-                if (
-                    $this->isPrivate()
-                    && ($this->fields['users_id'] === Session::getLoginUserID())
-                ) {
-                    return true;
-                }
                 return (static::canUpdate() && $this->canUpdateItem());
 
             case DELETE:
-                // Personal item
-                if (
-                    $this->isPrivate()
-                    && ($this->fields['users_id'] === Session::getLoginUserID())
-                ) {
-                    return true;
-                }
                 return (static::canDelete() && $this->canDeleteItem());
 
             case PURGE:
-                // Personal item
-                if (
-                    $this->isPrivate()
-                    && ($this->fields['users_id'] === Session::getLoginUserID())
-                ) {
-                    return true;
-                }
                 return (static::canPurge() && $this->canPurgeItem());
 
             case CREATE:
-                // Personal item
-                if (
-                    $this->isPrivate()
-                    && ($this->fields['users_id'] === Session::getLoginUserID())
-                ) {
-                    return true;
-                }
                 return (static::canCreate() && $this->canCreateItem());
         }
         return false;
