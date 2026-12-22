@@ -2159,68 +2159,95 @@ abstract class RuleCommonITILObjectTest extends DbTestCase
         ]);
         $this->checkInput($ruleaction, $action_id, $action_input);
 
-        //create ITIL Object to match rule on create
-        $itilCreate = $this->getITILObjectInstance();
-        $itil_fk = $itilCreate::getForeignKeyField();
+        $control = $this->getITILObjectInstance();
+        $itil_fk = $control::getForeignKeyField();
         $itil_item_table = $this->getITILLinkClass('Item')::getTable();
-        $itilCreate_id = $itilCreate->add($itilCreate_input = [
-            'name'              => 'test appliance',
-            'content'           => 'test appliance',
+        $this->assertTrue($applianceTest1->can($appliancetest1_id, READ));
+        $control_id = $control->add([
+            'name'     => 'Direct selection',
+            'content'  => 'Direct selection',
+            'items_id' => [$applianceTest1::getType() => [$appliancetest1_id]],
         ]);
-        $this->checkInput($itilCreate, $itilCreate_id, $itilCreate_input);
+        $this->assertGreaterThan(0, $control_id);
+        $this->assertEquals(1, countElementsInTable($itil_item_table, [
+            'itemtype' => $applianceTest1::getType(),
+            'items_id' => $appliancetest1_id,
+            $itil_fk   => $control_id,
+        ]));
 
-        //check for one associated element
-        $this->assertEquals(
-            1,
-            countElementsInTable(
-                $itil_item_table,
-                ['itemtype'  =>  \Appliance::getType(),
-                    'items_id'   => $appliancetest1_id,
-                    $itil_fk => $itilCreate_id,
+        $profile = $_SESSION['glpiactiveprofile'];
+        try {
+            // The rule can assign this appliance even when the submitting user cannot select it.
+            $_SESSION['glpiactiveprofile']['appliance'] = 0;
+            $_SESSION['glpiactiveprofile']['helpdesk_hardware'] = 0;
+            $this->assertFalse($applianceTest1->can($appliancetest1_id, READ));
+
+            //create ITIL Object to match rule on create
+            $itilCreate = $this->getITILObjectInstance();
+            $itilCreate_id = $itilCreate->add($itilCreate_input = [
+                'name'              => 'test appliance',
+                'content'           => 'test appliance',
+            ]);
+            $this->checkInput($itilCreate, $itilCreate_id, $itilCreate_input);
+
+            //check for one associated element
+            $this->assertEquals(
+                1,
+                countElementsInTable(
+                    $itil_item_table,
+                    ['itemtype'  =>  \Appliance::getType(),
+                        'items_id'   => $appliancetest1_id,
+                        $itil_fk => $itilCreate_id,
+                    ]
+                )
+            );
+
+            //create ITIL Object to match rule on update
+            $itilUpdate = $this->getITILObjectInstance();
+            $itilUpdate_input = [
+                'name'              => 'test',
+                'content'           => 'test',
+            ];
+            $itilUpdate_id = $itilUpdate->add($itilUpdate_input + [
+                'items_id' => [$applianceTest1::getType() => [$appliancetest1_id]],
+            ]);
+            $this->checkInput($itilUpdate, $itilUpdate_id, $itilUpdate_input);
+
+            //no appliance associated
+            $this->assertEquals(
+                0,
+                countElementsInTable(
+                    $itil_item_table,
+                    ['itemtype'  =>  \Appliance::getType(),
+                        'items_id'   => $appliancetest1_id,
+                        $itil_fk => $itilUpdate_id,
+                    ]
+                )
+            );
+
+            //update ITIL Object content to match rule
+            $itilUpdate->update(
+                [
+                    'id'      => $itilUpdate_id,
+                    'name'    => 'test erp',
+                    'content' => 'appliance',
                 ]
-            )
-        );
+            );
 
-        //create ITIL Object to match rule on update
-        $itilUpdate = $this->getITILObjectInstance();
-        $itilUpdate_id = $itilUpdate->add($itilUpdate_input = [
-            'name'              => 'test',
-            'content'           => 'test',
-        ]);
-        $this->checkInput($itilUpdate, $itilUpdate_id, $itilUpdate_input);
-
-        //no appliance associated
-        $this->assertEquals(
-            0,
-            countElementsInTable(
-                $itil_item_table,
-                ['itemtype'  =>  \Appliance::getType(),
-                    'items_id'   => $appliancetest1_id,
-                    $itil_fk => $itilUpdate_id,
-                ]
-            )
-        );
-
-        //update ITIL Object content to match rule
-        $itilUpdate->update(
-            [
-                'id'      => $itilUpdate_id,
-                'name'    => 'test erp',
-                'content' => 'appliance',
-            ]
-        );
-
-        //check for one associated element
-        $this->assertEquals(
-            1,
-            countElementsInTable(
-                $itil_item_table,
-                ['itemtype'  =>  \Appliance::getType(),
-                    'items_id'   => $appliancetest1_id,
-                    $itil_fk => $itilUpdate_id,
-                ]
-            )
-        );
+            //check for one associated element
+            $this->assertEquals(
+                1,
+                countElementsInTable(
+                    $itil_item_table,
+                    ['itemtype'  =>  \Appliance::getType(),
+                        'items_id'   => $appliancetest1_id,
+                        $itil_fk => $itilUpdate_id,
+                    ]
+                )
+            );
+        } finally {
+            $_SESSION['glpiactiveprofile'] = $profile;
+        }
     }
 
     public function testRegexAppliance()
