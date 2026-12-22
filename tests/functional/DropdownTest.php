@@ -3596,21 +3596,39 @@ HTML;
 
     public static function showWithInactiveEntityProvider(): iterable
     {
-        yield 'active entity' => ['_test_child_1', ['Type of ancestor', 'Type of active entity']];
-        yield 'ancestor of the active entity' => ['_test_root_entity', ['Type of ancestor']];
+        yield 'active entity' => ['_test_child_1', ['Type of root entity', 'Type of ancestor', 'Type of ancestor, not for changes', 'Type of active entity']];
+        yield 'ancestor of the active entity' => ['_test_root_entity', ['Type of root entity', 'Type of ancestor', 'Type of ancestor, not for changes']];
         yield 'sibling of the active entity' => ['_test_child_2', []];
-        yield 'ancestor with a WHERE condition' => ['_test_root_entity', ['Type of ancestor'], ['WHERE' => ['is_change' => 1]]];
+        yield 'non numeric entity' => ['', []];
+        yield 'ancestor with a WHERE condition' => ['_test_root_entity', ['Type of root entity', 'Type of ancestor'], ['WHERE' => ['is_change' => 1]]];
+        yield 'ancestor with a condition on the same field' => ['_test_root_entity', [], ['glpi_solutiontypes.is_recursive' => 0]];
+        yield 'ancestor, active entity changed after display' => ['_test_root_entity', ['Type of root entity'], [], 'Root entity'];
     }
 
     #[DataProvider('showWithInactiveEntityProvider')]
-    public function testShowWithInactiveEntity(string $entity_name, array $expected, array $condition = []): void
-    {
+    public function testShowWithInactiveEntity(
+        string $entity_name,
+        array $expected,
+        array $condition = [],
+        ?string $entity_after_display = null
+    ): void {
         $this->login();
         $this->createItems(SolutionType::class, [
+            [
+                'name'         => 'Type of root entity',
+                'entities_id'  => 0,
+                'is_recursive' => 1,
+            ],
             [
                 'name'         => 'Type of ancestor',
                 'entities_id'  => getItemByTypeName(Entity::class, '_test_root_entity', true),
                 'is_recursive' => 1,
+            ],
+            [
+                'name'         => 'Type of ancestor, not for changes',
+                'entities_id'  => getItemByTypeName(Entity::class, '_test_root_entity', true),
+                'is_recursive' => 1,
+                'is_change'    => 0,
             ],
             [
                 'name'         => 'Type of ancestor, not recursive',
@@ -3632,12 +3650,15 @@ HTML;
 
         // Same call as the solution form of an ITIL object belonging to the given entity
         $out = Dropdown::show(SolutionType::class, [
-            'entity'              => getItemByTypeName(Entity::class, $entity_name, true),
+            'entity'              => $entity_name === '' ? '' : getItemByTypeName(Entity::class, $entity_name, true),
             'condition'           => $condition,
             'display_emptychoice' => false,
             'display'             => false,
         ]);
         $this->assertSame(1, preg_match('/params: (\{.*\})/', $out, $matches));
+        if ($entity_after_display !== null) {
+            $this->setEntity($entity_after_display, false);
+        }
         $result = Dropdown::getDropdownValue(json_decode($matches[1], true), false);
 
         $names = [];

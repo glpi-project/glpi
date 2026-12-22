@@ -265,7 +265,7 @@ class Dropdown
             $requested_entities = $params['entity'];
             $params['entity'] = Session::getMatchingActiveEntities($requested_entities);
             $ancestor_entities = array_values(array_intersect(
-                array_map('intval', (array) $requested_entities),
+                array_map('intval', array_filter((array) $requested_entities, static fn($id) => is_int($id) || (is_string($id) && ctype_digit($id)))),
                 array_map('intval', $_SESSION['glpiparententities'] ?? [])
             ));
             if (
@@ -283,10 +283,11 @@ class Dropdown
                         array_values(getAncestorsOf('glpi_entities', $ancestor_entities))
                     ),
                 ];
+                // Numeric key: intersect with caller criteria on the same fields instead of overriding them
                 if (isset($params['condition']['WHERE'])) {
-                    $params['condition']['WHERE'] = array_merge($params['condition']['WHERE'], $ancestors_criteria);
+                    $params['condition']['WHERE'][] = $ancestors_criteria;
                 } else {
-                    $params['condition'] = array_merge($params['condition'], $ancestors_criteria);
+                    $params['condition'][] = $ancestors_criteria;
                 }
             }
         }
