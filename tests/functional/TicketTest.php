@@ -12856,21 +12856,36 @@ HTML,
     }
 
     /**
-     * @return iterable<string, array{login: array{string, string}, expected_status: int, expected_approval: int}>
+     * @return iterable<string, array{login: array{string, string}, ticket_right: ?int, expected_status: int, expected_approval: int}>
      */
     public static function protectedFieldsOnAddProvider(): iterable
     {
         // Self-Service user (no UPDATE right): values are ignored
         yield 'post-only' => [
             'login'             => ['post-only', 'postonly'],
+            'ticket_right'      => null,
             'expected_status'   => CommonITILObject::INCOMING,
             'expected_approval' => CommonITILValidation::NONE,
         ];
         // Technician (UPDATE right): values are kept, as for an update
         yield 'tech' => [
             'login'             => ['tech', 'tech'],
+            'ticket_right'      => null,
             'expected_status'   => CommonITILObject::SOLVED,
             'expected_approval' => CommonITILValidation::ACCEPTED,
+        ];
+        // assign rights without UPDATE right: status is kept, approval is ignored, as for an update
+        yield 'assign without update' => [
+            'login'             => ['post-only', 'postonly'],
+            'ticket_right'      => CREATE | Ticket::READMY | Ticket::ASSIGN,
+            'expected_status'   => CommonITILObject::SOLVED,
+            'expected_approval' => CommonITILValidation::NONE,
+        ];
+        yield 'own without update' => [
+            'login'             => ['post-only', 'postonly'],
+            'ticket_right'      => CREATE | Ticket::READMY | Ticket::OWN,
+            'expected_status'   => CommonITILObject::SOLVED,
+            'expected_approval' => CommonITILValidation::NONE,
         ];
     }
 
@@ -12878,9 +12893,12 @@ HTML,
      * @param array{string, string} $login
      */
     #[DataProvider('protectedFieldsOnAddProvider')]
-    public function testCannotForceProtectedFieldsOnAdd(array $login, int $expected_status, int $expected_approval): void
+    public function testCannotForceProtectedFieldsOnAdd(array $login, ?int $ticket_right, int $expected_status, int $expected_approval): void
     {
         $this->login(...$login);
+        if ($ticket_right !== null) {
+            $_SESSION['glpiactiveprofile'][Ticket::$rightname] = $ticket_right;
+        }
 
         $ticket = $this->createItem(
             Ticket::class,
@@ -12935,6 +12953,14 @@ HTML,
             'tickettemplates_id_incident' => $template->getID(),
             'tickettemplates_id_demand'   => $template->getID(),
         ]);
+        $hidden_category = $this->createItem(ITILCategory::class, [
+            'name'                        => __FUNCTION__ . ' hidden',
+            'entities_id'                 => $entity_id,
+            'is_recursive'                => 1,
+            'is_helpdeskvisible'          => 0,
+            'tickettemplates_id_incident' => $template->getID(),
+            'tickettemplates_id_demand'   => $template->getID(),
+        ]);
 
         $this->login('post-only', 'postonly');
 
@@ -12964,6 +12990,11 @@ HTML,
             // the template of a category not visible in the entity of the ticket is not used
             [
                 'input'    => ['entities_id' => $child_1_id, 'itilcategories_id' => $other_entity_category->getID()] + $predefined,
+                'expected' => $ignored,
+            ],
+            // the template of a category hidden in the helpdesk is not used in the simplified interface
+            [
+                'input'    => ['entities_id' => $entity_id, 'itilcategories_id' => $hidden_category->getID()] + $predefined,
                 'expected' => $ignored,
             ],
         ];
