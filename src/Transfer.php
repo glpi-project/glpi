@@ -80,6 +80,12 @@ final class Transfer extends CommonDBTM
 
     private ?array $to_entity_ancestors = null;
 
+    /**
+     * Affected licenses moved as a whole with their items, decided once before any change
+     * @var array<int, int>
+     */
+    private array $movable_licenses = [];
+
     public static $rightname = 'transfer';
 
     public static function getTypeName($nb = 0)
@@ -453,10 +459,9 @@ final class Transfer extends CommonDBTM
 
     private function simulateSoftwareLicenses(): void
     {
-        global $DB;
+        global $CFG_GLPI, $DB;
         if ($this->haveItemsToTransfer(Software::class)) {
             // Move license of software
-            // TODO : should we transfer "affected license" ?
             $iterator = $DB->request([
                 'SELECT' => ['id', 'softwareversions_id_buy', 'softwareversions_id_use'],
                 'FROM'   => 'glpi_softwarelicenses',
@@ -473,6 +478,52 @@ final class Transfer extends CommonDBTM
                 if ($lic['softwareversions_id_use'] > 0) {
                     $this->addToBeTransfer(SoftwareVersion::class, $lic['softwareversions_id_use']);
                 }
+            }
+        }
+
+        $this->movable_licenses = [];
+        if (!$this->options['keep_software']) {
+            return;
+        }
+        // An affected license moves when all its assignments do and it has no free seat to leave in source
+        $licenses = [];
+        $transferred_assignments = [];
+        foreach ($CFG_GLPI['software_types'] as $itemtype) {
+            if (!$this->haveItemsToTransfer($itemtype)) {
+                continue;
+            }
+            $iterator = $DB->request([
+                'SELECT'     => 'glpi_softwarelicenses.*',
+                'FROM'       => 'glpi_items_softwarelicenses',
+                'INNER JOIN' => [
+                    'glpi_softwarelicenses' => [
+                        'ON' => [
+                            'glpi_items_softwarelicenses' => 'softwarelicenses_id',
+                            'glpi_softwarelicenses'       => 'id',
+                        ],
+                    ],
+                ],
+                'WHERE'      => [
+                    'glpi_items_softwarelicenses.items_id' => $this->needtobe_transfer[$itemtype],
+                    'glpi_items_softwarelicenses.itemtype' => $itemtype,
+                ],
+            ]);
+            foreach ($iterator as $license) {
+                $licenses[$license['id']] = $license;
+                $transferred_assignments[$license['id']] = ($transferred_assignments[$license['id']] ?? 0) + 1;
+            }
+        }
+
+        foreach ($licenses as $licenses_id => $license) {
+            $assignments = countElementsInTable(Item_SoftwareLicense::getTable(), ['softwarelicenses_id' => $licenses_id]);
+            if (
+                !$this->isLicenseVisibleFromDestination($license)
+                && $transferred_assignments[$licenses_id] === $assignments
+                && $license['number'] > 0
+                && $license['number'] <= $assignments
+            ) {
+                $this->movable_licenses[$licenses_id] = $licenses_id;
+                $this->addToBeTransfer(SoftwareLicense::class, $licenses_id);
             }
         }
     }
@@ -1789,80 +1840,93 @@ final class Transfer extends CommonDBTM
         global $DB;
 
         $item_softwarelicense = new Item_SoftwareLicense();
-        $license                  = new SoftwareLicense();
+        $license              = new SoftwareLicense();
 
-        if ($item_softwarelicense->getFromDB($ID)) {
-            if ($license->getFromDB($item_softwarelicense->getField('softwarelicenses_id'))) {
-                //// Update current : decrement number by 1 if valid
-                if ($license->getField('number') > 1) {
-                    $license->update([
-                        'id'     => $license->getID(),
-                        'number' => ($license->getField('number') - 1),
-                    ]);
-                } elseif ($license->getField('number') == 1) {
-                    // Drop license
-                    $license->delete(['id' => $license->getID()]);
-                }
+        if (
+            !$item_softwarelicense->getFromDB($ID)
+            || !$license->getFromDB($item_softwarelicense->fields['softwarelicenses_id'])
+            || $this->isLicenseVisibleFromDestination($license->fields)
+        ) {
+            return;
+        }
 
-                // Create new license : need to transfer softwre and versions before
-                $input     = [];
-                $newsoftID = $this->copySingleSoftware($license->fields['softwares_id']);
+        $newsoftID = $this->copySingleSoftware($license->fields['softwares_id']);
+        if ($newsoftID <= 0) {
+            return;
+        }
 
-                if ($newsoftID > 0) {
-                    //// If license already exists : increment number by one
-                    $iterator = $DB->request([
-                        'SELECT' => ['id', 'number'],
-                        'FROM'   => 'glpi_softwarelicenses',
-                        'WHERE'  => [
-                            'softwares_id' => $newsoftID,
-                            'name'         => $license->fields['name'],
-                            'serial'       => $license->fields['serial'],
-                        ],
-                    ]);
-
-                    $newlicID = -1;
-                    //// If exists : increment number by 1
-                    if (count($iterator)) {
-                        $data     = $iterator->current();
-                        $newlicID = $data['id'];
-                        $license->update(['id'     => $data['id'],
-                            'number' => $data['number'] + 1,
-                        ]);
-                    } else {
-                        //// If not exists : create with number = 1
-                        $input = $license->fields;
-                        foreach (
-                            ['softwareversions_id_buy',
-                                'softwareversions_id_use',
-                            ] as $field
-                        ) {
-                            if ($license->fields[$field] > 0) {
-                                $newversID = $this->copySingleVersion($license->fields[$field]);
-                                if (
-                                    ($newversID > 0)
-                                    && ($newversID != $license->fields[$field])
-                                ) {
-                                    $input[$field] = $newversID;
-                                }
-                            }
-                        }
-
-                        unset($input['id']);
-                        $input['number']       = 1;
-                        $input['entities_id']  = $this->to;
-                        $input['softwares_id'] = $newsoftID;
-                        $newlicID              = $license->add($input);
-                    }
-
-                    if ($newlicID > 0) {
-                        $input = ['id'                  => $ID,
-                            'softwarelicenses_id' => $newlicID,
-                        ];
-                        $item_softwarelicense->update($input);
-                    }
+        $new_versions = [];
+        foreach (['softwareversions_id_buy', 'softwareversions_id_use'] as $field) {
+            if ($license->fields[$field] > 0) {
+                $newversID = $this->copySingleVersion($license->fields[$field]);
+                if ($newversID > 0) {
+                    $new_versions[$field] = $newversID;
                 }
             }
         }
+
+        if (isset($this->movable_licenses[$license->getID()])) {
+            // Move the license itself, so its infocom, documents and contracts follow it
+            $this->transferItem(SoftwareLicense::class, $license->getID(), $license->getID());
+            $license->update(['id' => $license->getID(), 'softwares_id' => $newsoftID] + $new_versions);
+            return;
+        }
+
+        // Use one seat of a matching license in destination, or create it
+        $new_license = new SoftwareLicense();
+        if (
+            $new_license->getFromDBByCrit([
+                'softwares_id' => $newsoftID,
+                'entities_id'  => $this->to,
+                'is_deleted'   => 0,
+                'name'         => $license->fields['name'],
+                'serial'       => $license->fields['serial'],
+            ])
+        ) {
+            $newlicID = $new_license->getID();
+            if ($new_license->fields['number'] > 0) {
+                $new_license->update([
+                    'id'     => $newlicID,
+                    'number' => $new_license->fields['number'] + 1,
+                ]);
+            }
+        } else {
+            $input = $new_versions + $license->fields;
+            unset($input['id']);
+            $input['number']       = 1;
+            $input['entities_id']  = $this->to;
+            $input['softwares_id'] = $newsoftID;
+            $newlicID              = $new_license->add($input);
+        }
+
+        if ($newlicID <= 0) {
+            return;
+        }
+
+        // Release the seat; a single seat license stays as is, still used by other items
+        if ($license->fields['number'] > 1) {
+            $license->update([
+                'id'     => $license->getID(),
+                'number' => $license->fields['number'] - 1,
+            ]);
+        }
+
+        $item_softwarelicense->update([
+            'id'                  => $ID,
+            'softwarelicenses_id' => $newlicID,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $license Fields of the license
+     */
+    private function isLicenseVisibleFromDestination(array $license): bool
+    {
+        return (int) $license['entities_id'] === $this->to
+            || (
+                $license['is_recursive']
+                && in_array((int) $license['entities_id'], $this->getDestinationEntityAncestors(), true)
+            );
     }
 
     /**
