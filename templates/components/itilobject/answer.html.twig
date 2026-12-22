@@ -38,7 +38,6 @@
         id="new-{{ timeline_itemtype.class }}-block" data-bs-parent="#new-itilobject-form"
         data-testid="new-{{ timeline_itemtype.class }}-block">
          <div class="row">
-            <div class="col-auto todo-list-state"></div>
             <div class="col-auto d-flex flex-column user-part ms-0 order-sm-last">
                {{ include('components/user/picture.html.twig', {'users_id': session('glpiID')}, with_context = false) }}
             </div>

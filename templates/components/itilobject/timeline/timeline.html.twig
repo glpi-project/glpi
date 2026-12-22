@@ -96,17 +96,6 @@
 {% endif %}
 
 <div class="itil-timeline d-flex flex-column align-items-start mb-auto {{ is_helpdesk ? "px-3 py-2" : '' }}">
-    {% if is_timeline_reversed %}
-        {{ include('components/itilobject/timeline/satisfaction_survey.html.twig') }}
-    {% endif %}
-
-    {% if not is_timeline_reversed %}
-        {{ include('components/itilobject/timeline/main_description.html.twig') }}
-    {% else %}
-        {{ standalone_approval_form }}
-        {{ include('components/itilobject/answer.html.twig') }}
-    {% endif %}
-
     {% set status_closed = (item.fields['status'] in item.getClosedStatusArray()) %}
 
     {# Keep track of loaded user to avoid reloading them from database if they appear multiple time in a ticket #}
@@ -129,6 +118,11 @@
         {% endif %}
     {% endfor %}
 
+    {# The tasks are rendered in the action plan, below the description, instead of between the other entries #}
+    {% set plan_tasks = [] %}
+
+    {# Rendered first to collect the tasks of the action plan, displayed above #}
+    {% set timeline_entries %}
     {% for entry in timeline %}
         {% set entry_i = entry['item'] %}
         {% set entry_object = entry['object'] ?? get_item(entry['type'], entry_i['id']) %}
@@ -273,6 +267,16 @@
                 }, with_context = false) }}
             {% endset %}
         {% endif %}
+        {% if itiltype == 'ITILTask' %}
+            {# To do tasks first (planned ones by date), then the done ones, then the information ones #}
+            {% set state_rank = entry_state is constant('Planning::TODO') ? 0 : (entry_state is constant('Planning::DONE') ? 1 : 2) %}
+            {% set planned_on = state_rank == 0 ? (entry_i['begin'] ?? null) : null %}
+            {% set plan_tasks = plan_tasks|merge([{
+                'sort': state_rank ~ '|' ~ (planned_on ?: '~') ~ '|' ~ date_creation ~ '|' ~ '%010d'|format(entry_i['id']),
+                'state': entry_state,
+                'html': include('components/itilobject/timeline/action_plan_task.html.twig'),
+            }]) %}
+        {% else %}
         <div id="{{ anchor }}" class="timeline-item mb-3 {{ is_private_class }} {{ itiltype }} {{ state_class }} {{ entry['class'] ?? '' }} {{ 'right' in item_position ? 'ms-auto' : '' }}"
              data-itemtype="{{ entry['type'] }}" data-items-id="{{ entry_i['id'] }}"
              data-testid="timeline-{{ entry['type'] }}"
@@ -281,35 +285,6 @@
             {{ call_plugin_hook(constant('Glpi\\Plugin\\Hooks::PRE_SHOW_ITEM'), {'item': entry_object, 'options': {'parent': item, 'rand': entry_rand}}) }}
 
          <div class="row">
-            <div class="col-auto todo-list-state {{ 'left' in item_position ? 'ms-auto order-sm-last' : '' }}">
-               {% if entry_state is constant('Planning::TODO') %}
-                  <input
-                     type="checkbox"
-                     class="form-check-input task-state-checkbox"
-                     aria-label="{{ __('To do') }}"
-                     title="{{ __('To do') }}"
-                     {% if entry_i['can_change_state'] ?? can_edit_i %}
-                        data-glpi-task-id="{{ entry_i['id'] }}"
-                     {% else %}
-                        disabled
-                     {% endif %}
-                  >
-               {% elseif entry_state is constant('Planning::DONE') %}
-                  <input
-                     type="checkbox"
-                     class="form-check-input task-state-checkbox"
-                     aria-label="{{ __('Done') }}"
-                     title="{{ __('Done') }}"
-                     checked
-                     {% if entry_i['can_change_state'] ?? can_edit_i %}
-                        data-glpi-task-id="{{ entry_i['id'] }}"
-                     {% else %}
-                        disabled
-                     {% endif %}
-                  >
-               {% endif %}
-            </div>
-
                 <div class="col-auto d-flex flex-column user-part {{ 'right' in item_position ? 'ms-auto ms-0 order-sm-last' : 'order-first' }}">
                     {% set avatar_rand = random() %}
                     {# log entries have no users_id #}
@@ -380,24 +355,29 @@
             {{ call_plugin_hook(constant('Glpi\\Plugin\\Hooks::POST_SHOW_ITEM'), {'item': entry_object, 'options': {'parent': item, 'rand': entry_rand}}) }}
         </div>
         {% endif %}
+        {% endif %}
         {% if loop.index0 is same as(first_unread_index) and is_timeline_reversed %}
             {{ new_messages_line }}
         {% endif %}
     {% endfor %}
+    {% endset %}
 
-    {% if is_timeline_reversed %}
-        {{ include('components/itilobject/timeline/main_description.html.twig') }}
+    {# The description and the action plan stay at the top, whatever the order of the timeline #}
+    {{ include('components/itilobject/timeline/main_description.html.twig') }}
+    {{ include('components/itilobject/timeline/action_plan.html.twig') }}
+
+    {# Title of the other entries, below the action plan #}
+    {% if timeline_entries|trim is not empty %}
+        <h2 class="timeline-section-title" data-testid="timeline-activity-title">{{ __('Activity') }}</h2>
     {% endif %}
 
-    <div class="timeline-item tasks-title d-none">
-        <h3>{{ _n('Task', 'Tasks', get_plural_number()) }}</h3>
-    </div>
+    {% if is_timeline_reversed %}
+        {{ include('components/itilobject/timeline/satisfaction_survey.html.twig') }}
+        {{ standalone_approval_form }}
+        {{ include('components/itilobject/answer.html.twig') }}
+    {% endif %}
 
-    {{ include('components/itilobject/timeline/todo-list-summary.html.twig') }}
-
-    <div class="timeline-item validations-title d-none mt-4">
-        <h3>{{ 'CommonITILValidation'|itemtype_name(get_plural_number()) }}</h3>
-    </div>
+    {{ timeline_entries }}
 
     {% if not is_timeline_reversed %}
         {{ standalone_approval_form }}
@@ -464,6 +444,117 @@
             if (toggle !== null) {
                 toggleTimelinePrivate(toggle.checked, toggle);
             }
+        });
+    });
+
+    // Collapse or expand a part of the action plan, keeping the clicked line in place: the timeline is anchored at its
+    // bottom (column-reverse), the entries above would otherwise move. Instantly, as the scroll position corrected at
+    // each frame of a height animation makes them shake.
+    function getTimelineScroller(element) {
+        let scroller = element.parentElement;
+        while (scroller !== document.body && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {
+            scroller = scroller.parentElement;
+        }
+        return scroller === document.body ? document.scrollingElement : scroller;
+    }
+
+    function toggleActionPlanPart(toggle, collapse) {
+        const line = toggle.closest('.action-plan-header, .action-plan-task');
+        const scroller = getTimelineScroller(line);
+        const top = line.getBoundingClientRect().top;
+
+        const collapsed = collapse();
+        const label = collapsed ? toggle.dataset.labelExpand : toggle.dataset.labelCollapse;
+        toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        toggle.setAttribute('aria-label', label);
+        toggle.setAttribute('title', label);
+
+        scroller.scrollTop += line.getBoundingClientRect().top - top;
+    }
+
+    $(document)
+        .off('click.actionPlan')
+        // The whole action plan, kept collapsed on the next items (saved with the ITIL layout, see layout.html.twig)
+        .on('click.actionPlan', '.action-plan-toggle', function() {
+            const tasks = document.getElementById(this.getAttribute('aria-controls'));
+            delete tasks.dataset.revealed;
+            toggleActionPlanPart(this, () => !tasks.classList.toggle('show'));
+            this.dispatchEvent(new CustomEvent('glpi:action-plan:toggled', {bubbles: true}));
+        })
+        // A task, to its first line, for the current page only
+        .on('click.actionPlan', '.action-plan-task-toggle', function() {
+            toggleActionPlanPart(this, () => this.closest('.action-plan-task').classList.toggle('action-plan-task-collapsed'));
+        })
+        // A click on the line of the block or of a task collapses it, as its arrow (that stays the button for the keyboard),
+        // except on its own controls (checkbox, actions, links...), while editing the task or selecting its text
+        .on('click.actionPlan', '.action-plan-header, .action-plan-task', function(e) {
+            if (
+                $(e.target).closest('a, button, input, select, textarea, label, [contenteditable], .dropdown-menu, .edit-content, .sub-documents').length > 0
+                || $(this).find('.edit-content.show, .edit-content.collapsing').length > 0
+                || String(window.getSelection()) !== ''
+            ) {
+                return;
+            }
+            $(this).find('.action-plan-toggle, .action-plan-task-toggle').first().trigger('click');
+        });
+
+    // A link to a task (e.g. #TicketTask_123) expands the action plan, without changing its saved state
+    // (see layout.html.twig): the tab restores its anchor once loaded, the timeline can also be followed from a link
+    function revealActionPlanTarget(scroll) {
+        const hash = window.location.hash;
+        if (!/^#[A-Za-z0-9_]+$/.test(hash)) {
+            return;
+        }
+        const target = document.getElementById(hash.substring(1));
+        const tasks = target?.closest('#itil-action-plan-tasks');
+        if (!tasks || tasks.classList.contains('show')) {
+            return;
+        }
+        tasks.classList.add('show');
+        tasks.dataset.revealed = 'true';
+        const toggle = document.querySelector('.action-plan-toggle[aria-controls="itil-action-plan-tasks"]');
+        if (toggle !== null) {
+            toggle.setAttribute('aria-expanded', 'true');
+            toggle.setAttribute('aria-label', toggle.dataset.labelCollapse);
+            toggle.setAttribute('title', toggle.dataset.labelCollapse);
+        }
+        if (scroll) {
+            target.scrollIntoView({block: 'start'});
+        }
+    }
+    revealActionPlanTarget(false);
+    $(window).off('hashchange.actionPlan').on('hashchange.actionPlan', () => revealActionPlanTarget(true));
+
+    // Banner leading back to the action plan, displayed once the tasks are scrolled out of view, above,
+    // while some of them are still to do
+    document.querySelectorAll('.action-plan-banner').forEach((banner) => {
+        const plan = banner.closest('.itil-timeline').querySelector('.action-plan');
+        const scroller = getTimelineScroller(plan);
+
+        let scrolled_out = false;
+        const updateBanner = () => {
+            // Not when the tasks are hidden by the filter of the timeline (see filter_timeline.html.twig)
+            const is_shown = !plan.classList.contains('d-none');
+            const has_todo = plan.querySelector('.task-state-checkbox:not(:checked)') !== null;
+            banner.classList.toggle('is-visible', is_shown && scrolled_out && has_todo);
+        };
+        // The state of a task is changed from its checkbox (see form_task.html.twig)
+        $(document)
+            .off('glpi:action-plan:progress.banner glpi:timeline:filtered.banner')
+            .on('glpi:action-plan:progress.banner glpi:timeline:filtered.banner', updateBanner);
+
+        new IntersectionObserver((entries) => {
+            const entry = entries[entries.length - 1];
+            const root_top = entry.rootBounds ? entry.rootBounds.top : 0;
+            scrolled_out = !entry.isIntersecting && entry.boundingClientRect.bottom <= root_top;
+            updateBanner();
+        }, {
+            root: scroller === document.scrollingElement ? null : scroller,
+        }).observe(plan);
+
+        banner.addEventListener('click', () => {
+            plan.scrollIntoView({behavior: 'smooth', block: 'start'});
+            plan.querySelector('.action-plan-toggle').focus({preventScroll: true});
         });
     });
 
