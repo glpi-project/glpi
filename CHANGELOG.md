@@ -19,6 +19,8 @@ The present file will list all changes made to the project; according to the
 - `Alert::getRepeatCriteria()` method to get the criteria matching items whose alert is due again.
 
 #### Changes
+- The `config_context` value submitted to the general setup form must now start with `plugin:` or be the key of an active plugin. Any other context is rejected.
+- `Config::update()` no longer accepts a raw configuration row (`context`, `name` and `value`). Use `Config::setConfigurationValues()` instead.
 
 #### Deprecated
 - `Html::printCleanArray()`. Use Symfony `dump()` or `dd()` functions instead.
