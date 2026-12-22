@@ -50,6 +50,7 @@ switch ($action) {
     case 'unactivate':
     case 'uninstall':
     case 'clean':
+    case 'remove':
         if (!$id) {
             throw new BadRequestHttpException();
         }

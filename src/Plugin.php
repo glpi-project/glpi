@@ -50,6 +50,9 @@ use Glpi\Marketplace\Controller as MarketplaceController;
 use Glpi\Marketplace\View as MarketplaceView;
 use Glpi\Plugin\Hooks;
 use Glpi\Toolbox\VersionParser;
+use Safe\Exceptions\FilesystemException;
+use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 use function Safe\ini_get;
@@ -57,6 +60,8 @@ use function Safe\ob_end_clean;
 use function Safe\ob_start;
 use function Safe\preg_grep;
 use function Safe\preg_match;
+use function Safe\realpath;
+use function Safe\rename;
 use function Safe\scandir;
 
 class Plugin extends CommonDBTM
@@ -323,6 +328,15 @@ class Plugin extends CommonDBTM
     protected static function getPluginDirectories(): array
     {
         return GLPI_PLUGINS_DIRECTORIES;
+    }
+
+    /**
+     * Mockable method to get the marketplace directory.
+     * @see GLPI_MARKETPLACE_DIR
+     */
+    protected static function getMarketplaceDirectory(): string
+    {
+        return GLPI_MARKETPLACE_DIR;
     }
 
     /**
@@ -1543,6 +1557,289 @@ class Plugin extends CommonDBTM
                 $log_message
             );
         }
+    }
+
+    /**
+     * Returns the reasons that prevent the files of a plugin from being removed.
+     *
+     * @param string $directory  Plugin key
+     * @param bool   $deep_check Check the write permission of every directory of the plugin tree,
+     *                           otherwise only the plugin directory and its parent are checked.
+     *
+     * @return string[] Translated reasons, empty when the plugin can be removed
+     */
+    public function getRemovalBlockers(string $directory, bool $deep_check): array
+    {
+        return $this->getRemovalBlockersForPath($directory, static::getPhpDir($directory), $deep_check);
+    }
+
+    /**
+     * Returns the plugin row, reusing the current one when it is already loaded.
+     *
+     * @param string $directory Plugin key
+     *
+     * @return array<string, mixed>|null
+     */
+    private function getFieldsByDirectory(string $directory): ?array
+    {
+        if (($this->fields['directory'] ?? null) === $directory) {
+            return $this->fields;
+        }
+
+        $plugin = new self();
+        return $plugin->getFromDBbyDir($directory) ? $plugin->fields : null;
+    }
+
+    /**
+     * @param string       $directory  Plugin key
+     * @param string|false $plugin_dir Resolved plugin path, checked as is so that the removal acts on the checked copy
+     * @param bool         $deep_check See getRemovalBlockers()
+     *
+     * @return string[]
+     */
+    private function getRemovalBlockersForPath(string $directory, string|false $plugin_dir, bool $deep_check): array
+    {
+        if ($this->isPluginsExecutionSuspended()) {
+            return [__('Plugins execution is suspended. Resume it before removing a plugin.')];
+        }
+
+        $blockers = [];
+
+        $fields = $this->getFieldsByDirectory($directory);
+        if ($fields === null) {
+            $blockers[] = __('The plugin is not known.');
+        } else {
+            switch ((int) $fields['state']) {
+                case self::ANEW:
+                case self::NOTINSTALLED:
+                case self::REPLACED:
+                    break;
+                case self::TOBECLEANED:
+                    $blockers[] = __('The plugin is to be cleaned. Use the Clean action instead.');
+                    break;
+                default:
+                    $blockers[] = __('The plugin is installed. Uninstall it first.');
+                    break;
+            }
+        }
+
+        if ($plugin_dir === false) {
+            $blockers[] = sprintf(__('The "%s" plugin directory cannot be found.'), $directory);
+            return $blockers;
+        }
+
+        if (is_link($plugin_dir)) {
+            $blockers[] = sprintf(__('"%s" is a symbolic link.'), $plugin_dir);
+            return $blockers;
+        }
+
+        // Plugins outside the marketplace directory are managed by deployment or packaging.
+        $marketplace_dir = static::getMarketplaceDirectory();
+        try {
+            $is_contained = is_dir($marketplace_dir)
+                && str_starts_with(realpath($plugin_dir), realpath($marketplace_dir) . DIRECTORY_SEPARATOR);
+        } catch (FilesystemException) {
+            $is_contained = false;
+        }
+        if (!$is_contained) {
+            $blockers[] = sprintf(__('"%s" is not located in the marketplace directory.'), $plugin_dir);
+            return $blockers;
+        }
+
+        foreach (['.git', '.hg', '.svn'] as $vcs_directory) {
+            if (file_exists($plugin_dir . '/' . $vcs_directory)) {
+                $blockers[] = sprintf(__('"%s" is a version control checkout.'), $plugin_dir);
+                break;
+            }
+        }
+
+        $directories_to_check = [dirname($plugin_dir), $plugin_dir];
+        if ($deep_check) {
+            try {
+                $iterator = new RecursiveIteratorIterator(
+                    new RecursiveDirectoryIterator($plugin_dir, FilesystemIterator::SKIP_DOTS),
+                    RecursiveIteratorIterator::SELF_FIRST
+                );
+                foreach ($iterator as $file) {
+                    // Symlinks are unlinked without being followed, only their parent directory must be writable.
+                    if ($file->isDir() && !$file->isLink()) {
+                        $directories_to_check[] = $file->getPathname();
+                    }
+                }
+            } catch (UnexpectedValueException) {
+                $blockers[] = sprintf(__('"%s" cannot be read.'), $plugin_dir);
+            }
+        }
+        foreach ($directories_to_check as $directory_to_check) {
+            if (!is_writable($directory_to_check)) {
+                $blockers[] = sprintf(__('"%s" is not writable.'), $directory_to_check);
+            }
+        }
+
+        return $blockers;
+    }
+
+    /**
+     * Indicates whether the files of a plugin can be removed, using the fast check suitable for list pages.
+     *
+     * @param string $directory Plugin key
+     */
+    public function canBeRemoved(string $directory): bool
+    {
+        return $this->getRemovalBlockers($directory, false) === [];
+    }
+
+    /**
+     * Returns the confirmation message displayed before removing the files of a plugin.
+     *
+     * @param string $directory Plugin key
+     */
+    public function getRemovalConfirmationMessage(string $directory): string
+    {
+        $fields = $this->getFieldsByDirectory($directory);
+
+        $messages = [
+            sprintf(
+                __('"%1$s" plugin will be permanently deleted from the server and the plugin will no longer be listed. This action cannot be undone.'),
+                $fields['name'] ?? $directory
+            ),
+        ];
+
+        if ((int) ($fields['state'] ?? self::UNKNOWN) === self::REPLACED) {
+            $new_specs = $this->getNewInfoAndDirBasedOnOldName($directory);
+            if ($new_specs !== null) {
+                $messages[] = sprintf(
+                    __('This plugin has been replaced by "%s". Its data, if any, is handled by the new plugin.'),
+                    $new_specs['information']['name'] ?? $new_specs['directory']
+                );
+            }
+        }
+
+        foreach ($this->getOtherCopies($directory) as $other_copy) {
+            $messages[] = sprintf(
+                __('Another copy of this plugin exists in "%s". It will be listed as not installed after this removal.'),
+                $other_copy
+            );
+        }
+
+        return implode(' ', $messages);
+    }
+
+    /**
+     * Returns the copies of a plugin that are not loaded by GLPI, because a copy exists in a plugins directory
+     * having a higher priority.
+     *
+     * @param string $directory Plugin key
+     *
+     * @return string[]
+     */
+    public function getOtherCopies(string $directory): array
+    {
+        $plugin_dir = static::getPhpDir($directory);
+        if ($plugin_dir === false) {
+            return [];
+        }
+
+        $copies = [];
+        foreach (static::getPluginDirectories() as $plugins_directory) {
+            $copy = str_replace('\\', '/', "$plugins_directory/$directory");
+            if ($copy !== $plugin_dir && is_dir($copy)) {
+                $copies[] = $copy;
+            }
+        }
+
+        return $copies;
+    }
+
+    protected function getFilesystem(): Filesystem
+    {
+        return new Filesystem();
+    }
+
+    /**
+     * Remove the files of a not installed plugin and its database entry.
+     *
+     * @param int $id ID of the plugin
+     */
+    public function remove(int $id): bool
+    {
+        if (!$this->getFromDB($id)) {
+            return false;
+        }
+
+        $directory = $this->fields['directory'];
+        $plugin_dir = static::getPhpDir($directory);
+        $blockers = $this->getRemovalBlockersForPath($directory, $plugin_dir, true);
+        if ($plugin_dir === false || $blockers !== []) {
+            foreach ($blockers as $blocker) {
+                Session::addMessageAfterRedirect(htmlescape($blocker), false, ERROR);
+            }
+            return false;
+        }
+
+        $has_other_copies = $this->getOtherCopies($directory) !== [];
+        $this->unload($directory);
+        $opcache_files = MarketplaceController::getOpcacheFilesToInvalidate($plugin_dir);
+
+        // Native rename is atomic, so the plugin can no longer be loaded even if the deletion fails halfway;
+        // Symfony's rename() is not, it falls back to copy and delete.
+        $removing_dir = dirname($plugin_dir) . '/.' . $directory . '.removing-' . bin2hex(random_bytes(8));
+        try {
+            rename($plugin_dir, $removing_dir);
+        } catch (FilesystemException) {
+            Session::addMessageAfterRedirect(
+                htmlescape(sprintf(__('Unable to remove the "%s" plugin directory.'), $plugin_dir)),
+                false,
+                ERROR
+            );
+            return false;
+        }
+
+        try {
+            $this->getFilesystem()->remove($removing_dir);
+        } catch (IOException $e) {
+            trigger_error(
+                sprintf('Unable to delete the "%s" directory: %s', $removing_dir, $e->getMessage()),
+                E_USER_WARNING
+            );
+            MarketplaceController::invalidateOpcacheFiles($opcache_files);
+
+            // Not restored: a surviving setup.php would be loaded while files it requires are gone.
+            Session::addMessageAfterRedirect(
+                htmlescape(sprintf(
+                    __('Unable to delete the files of the "%1$s" plugin, the remaining files are in the "%2$s" directory.'),
+                    $directory,
+                    $removing_dir
+                )),
+                false,
+                ERROR
+            );
+            return false;
+        }
+
+        MarketplaceController::invalidateOpcacheFiles($opcache_files);
+
+        if (!$this->delete(['id' => $id])) {
+            // A remaining copy keeps the plugin loadable, so the Clean action is not offered.
+            $message = $has_other_copies
+                ? __('The files of the "%s" plugin have been deleted, but its database entry could not be removed.')
+                : __('The files of the "%s" plugin have been deleted, but its database entry could not be removed; use the "Clean" action.');
+            Session::addMessageAfterRedirect(htmlescape(sprintf($message, $directory)), false, ERROR);
+            return false;
+        }
+
+        self::doHook(Hooks::POST_PLUGIN_REMOVE, $directory);
+
+        Event::log(
+            '',
+            Plugin::class,
+            3,
+            "setup",
+            sprintf(__('Plugin %1$s removed (%2$s).'), $directory, $plugin_dir)
+        );
+        Session::addMessageAfterRedirect(htmlescape(sprintf(__('Plugin "%s" has been removed.'), $directory)));
+
+        return true;
     }
 
 
@@ -3012,6 +3309,33 @@ class Plugin extends CommonDBTM
                         ['id' => $ID],
                         'fa-broom fs-2x'
                     );
+                }
+
+                // Displayed even when version checks or prerequisites fail, as incompatible plugins are the main use case.
+                if ($plugin->canBeRemoved($directory)) {
+                    $remove_label = _sx('button', 'Remove');
+                    $output .= '
+                        <button type="button" class="btn btn-link p-0 me-1"
+                            data-bs-toggle="modal"
+                            data-bs-target="#removeModal' . htmlescape($directory) . '"
+                            title="' . $remove_label . '"
+                            aria-label="' . $remove_label . '">
+                            <i class="ti ti-trash text-danger fs-2x" aria-hidden="true"></i>
+                        </button>
+                    ';
+
+                    $output .= TemplateRenderer::getInstance()->render('components/danger_modal.html.twig', [
+                        'modal_id' => 'removeModal' . $directory,
+                        'confirm_btn' => Html::getSimpleForm(
+                            static::getFormURL(),
+                            ['action' => 'remove'],
+                            _x('button', 'Remove'),
+                            ['id' => $ID],
+                            '',
+                            'class="btn btn-danger w-100"'
+                        ),
+                        'content' => $plugin->getRemovalConfirmationMessage($directory),
+                    ]);
                 }
 
                 return "<div style='text-align:right'>$output</div>";
