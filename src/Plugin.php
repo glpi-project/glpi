@@ -61,6 +61,7 @@ use function Safe\ob_start;
 use function Safe\preg_grep;
 use function Safe\preg_match;
 use function Safe\realpath;
+use function Safe\rename;
 use function Safe\scandir;
 
 class Plugin extends CommonDBTM
@@ -1569,17 +1570,46 @@ class Plugin extends CommonDBTM
      */
     public function getRemovalBlockers(string $directory, bool $deep_check): array
     {
+        return $this->getRemovalBlockersForPath($directory, static::getPhpDir($directory), $deep_check);
+    }
+
+    /**
+     * Returns the plugin row, reusing the current one when it is already loaded.
+     *
+     * @param string $directory Plugin key
+     *
+     * @return array<string, mixed>|null
+     */
+    private function getFieldsByDirectory(string $directory): ?array
+    {
+        if (($this->fields['directory'] ?? null) === $directory) {
+            return $this->fields;
+        }
+
+        $plugin = new self();
+        return $plugin->getFromDBbyDir($directory) ? $plugin->fields : null;
+    }
+
+    /**
+     * @param string       $directory  Plugin key
+     * @param string|false $plugin_dir Resolved plugin path, checked as is so that the removal acts on the checked copy
+     * @param bool         $deep_check See getRemovalBlockers()
+     *
+     * @return string[]
+     */
+    private function getRemovalBlockersForPath(string $directory, string|false $plugin_dir, bool $deep_check): array
+    {
         if ($this->isPluginsExecutionSuspended()) {
             return [__('Plugins execution is suspended. Resume it before removing a plugin.')];
         }
 
         $blockers = [];
 
-        $plugin = new self();
-        if (!$plugin->getFromDBbyDir($directory)) {
+        $fields = $this->getFieldsByDirectory($directory);
+        if ($fields === null) {
             $blockers[] = __('The plugin is not known.');
         } else {
-            switch ((int) $plugin->fields['state']) {
+            switch ((int) $fields['state']) {
                 case self::ANEW:
                 case self::NOTINSTALLED:
                 case self::REPLACED:
@@ -1593,7 +1623,6 @@ class Plugin extends CommonDBTM
             }
         }
 
-        $plugin_dir = static::getPhpDir($directory);
         if ($plugin_dir === false) {
             $blockers[] = sprintf(__('The "%s" plugin directory cannot be found.'), $directory);
             return $blockers;
@@ -1667,17 +1696,16 @@ class Plugin extends CommonDBTM
      */
     public function getRemovalConfirmationMessage(string $directory): string
     {
-        $plugin = new self();
-        $name = $plugin->getFromDBbyDir($directory) ? $plugin->fields['name'] : $directory;
+        $fields = $this->getFieldsByDirectory($directory);
 
         $messages = [
             sprintf(
                 __('"%1$s" plugin will be permanently deleted from the server and the plugin will no longer be listed. This action cannot be undone.'),
-                $name
+                $fields['name'] ?? $directory
             ),
         ];
 
-        if ((int) ($plugin->fields['state'] ?? self::UNKNOWN) === self::REPLACED) {
+        if ((int) ($fields['state'] ?? self::UNKNOWN) === self::REPLACED) {
             $new_specs = $this->getNewInfoAndDirBasedOnOldName($directory);
             if ($new_specs !== null) {
                 $messages[] = sprintf(
@@ -1740,16 +1768,12 @@ class Plugin extends CommonDBTM
         }
 
         $directory = $this->fields['directory'];
-        $blockers = $this->getRemovalBlockers($directory, true);
-        if ($blockers !== []) {
+        $plugin_dir = static::getPhpDir($directory);
+        $blockers = $this->getRemovalBlockersForPath($directory, $plugin_dir, true);
+        if ($plugin_dir === false || $blockers !== []) {
             foreach ($blockers as $blocker) {
                 Session::addMessageAfterRedirect(htmlescape($blocker), false, ERROR);
             }
-            return false;
-        }
-
-        $plugin_dir = static::getPhpDir($directory);
-        if ($plugin_dir === false) {
             return false;
         }
 
@@ -1757,12 +1781,12 @@ class Plugin extends CommonDBTM
         $this->unload($directory);
         $opcache_files = MarketplaceController::getOpcacheFilesToInvalidate($plugin_dir);
 
-        // The rename is atomic, so the plugin can no longer be loaded even if the deletion fails halfway.
-        $filesystem = $this->getFilesystem();
+        // Native rename is atomic, so the plugin can no longer be loaded even if the deletion fails halfway;
+        // Symfony's rename() is not, it falls back to copy and delete.
         $removing_dir = dirname($plugin_dir) . '/.' . $directory . '.removing-' . bin2hex(random_bytes(8));
         try {
-            $filesystem->rename($plugin_dir, $removing_dir);
-        } catch (IOException) {
+            rename($plugin_dir, $removing_dir);
+        } catch (FilesystemException) {
             Session::addMessageAfterRedirect(
                 htmlescape(sprintf(__('Unable to remove the "%s" plugin directory.'), $plugin_dir)),
                 false,
@@ -1772,7 +1796,7 @@ class Plugin extends CommonDBTM
         }
 
         try {
-            $filesystem->remove($removing_dir);
+            $this->getFilesystem()->remove($removing_dir);
         } catch (IOException $e) {
             trigger_error(
                 sprintf('Unable to delete the "%s" directory: %s', $removing_dir, $e->getMessage()),
@@ -1780,18 +1804,16 @@ class Plugin extends CommonDBTM
             );
             MarketplaceController::invalidateOpcacheFiles($opcache_files);
 
-            // Restoring the original name lets the administrator retry the removal on the remaining files.
-            try {
-                $filesystem->rename($removing_dir, $plugin_dir);
-                $message = sprintf(__('Unable to delete the files of the "%s" plugin.'), $directory);
-            } catch (IOException) {
-                $message = sprintf(
+            // Not restored: a surviving setup.php would be loaded while files it requires are gone.
+            Session::addMessageAfterRedirect(
+                htmlescape(sprintf(
                     __('Unable to delete the files of the "%1$s" plugin, the remaining files are in the "%2$s" directory.'),
                     $directory,
                     $removing_dir
-                );
-            }
-            Session::addMessageAfterRedirect(htmlescape($message), false, ERROR);
+                )),
+                false,
+                ERROR
+            );
             return false;
         }
 

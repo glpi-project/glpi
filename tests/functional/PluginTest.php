@@ -35,6 +35,7 @@
 namespace tests\units {
 
     use AppendIterator;
+    use Closure;
     use DirectoryIterator;
     use Error;
     use Glpi\Plugin\Hooks;
@@ -1233,10 +1234,19 @@ PHP
                 public static string $marketplace_directory = '';
                 public static ?Filesystem $filesystem = null;
                 public static bool $refuse_delete = false;
+                public static ?Closure $on_get_php_dir = null;
 
                 protected static function getPluginDirectories(): array
                 {
                     return static::$directories;
+                }
+
+                public static function getPhpDir(string $plugin_key = "", $full = true)
+                {
+                    if (static::$on_get_php_dir !== null) {
+                        (static::$on_get_php_dir)();
+                    }
+                    return parent::getPhpDir($plugin_key, $full);
                 }
 
                 protected static function getMarketplaceDirectory(): string
@@ -1261,6 +1271,7 @@ PHP
             $plugin::$marketplace_directory = $this->getRemovalPluginsDirectory('marketplace');
             $plugin::$filesystem = $filesystem;
             $plugin::$refuse_delete = $refuse_delete;
+            $plugin::$on_get_php_dir = null;
 
             return $plugin;
         }
@@ -1364,7 +1375,10 @@ PHP
             ]));
         }
 
-        public function testRemoveKeepsRowAndRestoresDirectoryWhenDeletionFails(): void
+        /**
+         * A partially deleted tree is not restored, as a surviving `setup.php` would be loaded with missing files.
+         */
+        public function testRemoveKeepsRowAndHiddenDirectoryWhenDeletionFails(): void
         {
             global $PLUGIN_HOOKS;
 
@@ -1394,13 +1408,15 @@ PHP
                 }
             }
 
-            $this->assertTrue(file_exists($base_dir . '/' . $key . '/setup.php'));
-            $this->assertSame([$key], array_values(array_diff(scandir($base_dir), ['.', '..'])));
+            $this->assertDirectoryDoesNotExist($base_dir . '/' . $key);
+            $leftovers = glob($base_dir . '/.' . $key . '.removing-*');
+            $this->assertCount(1, $leftovers);
+            $this->assertFileExists($leftovers[0] . '/setup.php');
             $this->assertSame(1, countElementsInTable(Plugin::getTable(), ['id' => $id]));
             $this->assertSame([], $hook_calls);
             $this->hasPhpLogRecordThatContains('Simulated failure', LogLevel::WARNING);
             $this->hasSessionMessages(ERROR, [
-                htmlescape(sprintf('Unable to delete the files of the "%s" plugin.', $key)),
+                htmlescape(sprintf('Unable to delete the files of the "%1$s" plugin, the remaining files are in the "%2$s" directory.', $key, $leftovers[0])),
             ]);
         }
 
@@ -1454,6 +1470,35 @@ PHP
             $this->hasSessionMessages(ERROR, [
                 htmlescape(sprintf('The files of the "%s" plugin have been deleted, but its database entry could not be removed.', $key)),
             ]);
+        }
+
+        /**
+         * The checked copy disappearing after the checks must not lead to the removal of another, unchecked, copy.
+         */
+        public function testRemoveDoesNotRemoveUncheckedCopy(): void
+        {
+            $key = $this->getRandomPluginName();
+            $id = $this->createRemovablePlugin('marketplace', $key);
+            $checked_copy = $this->getRemovalPluginsDirectory('marketplace') . '/' . $key;
+            $other_copy = $this->createRemovablePluginFiles('plugins', $key);
+            $plugin = $this->getPluginForRemoval();
+
+            $calls = 0;
+            $plugin::$on_get_php_dir = static function () use (&$calls, $checked_copy) {
+                if (++$calls === 2) {
+                    (new Filesystem())->remove($checked_copy);
+                }
+            };
+
+            $this->assertFalse($plugin->remove($id));
+            $this->hasPhpLogRecordThatContains('No such file or directory', LogLevel::WARNING);
+            $this->hasSessionMessages(ERROR, [
+                htmlescape(sprintf('Unable to remove the "%s" plugin directory.', $checked_copy)),
+            ]);
+
+            $this->assertFileExists($other_copy . '/setup.php');
+            $this->assertFileExists($other_copy . '/src/Foo.php');
+            $this->assertSame(1, countElementsInTable(Plugin::getTable(), ['id' => $id]));
         }
 
         public static function installedStateProvider(): iterable
