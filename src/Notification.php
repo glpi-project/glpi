@@ -654,7 +654,7 @@ class Notification extends CommonDBTM implements FilterableInterface
      *
      * @param array $options Options
      *
-     * @return void
+     * @return bool Whether the notification mode accepted the message
      **/
     public static function send($options)
     {
@@ -665,7 +665,7 @@ class Notification extends CommonDBTM implements FilterableInterface
         }
 
         $notif = new $classname();
-        $notif->sendNotification($options);
+        return $notif->sendNotification($options);
     }
 
     /**
