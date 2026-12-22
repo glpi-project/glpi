@@ -140,6 +140,28 @@ class BudgetTest extends DbTestCase
         $this->assertTrue($budget->getFromDB($budgets_id));
         $count = $this->callPrivateMethod(new Budget(), 'countForBudget', $budget);
         $this->assertEquals(2, $count);
+
+        // Add software infocom to ensure it is counted (it was historically excluded)
+        $software = new \Software();
+        $softwares_id = $software->add([
+            'name'        => 'Test Software ' . $this->getUniqueString(),
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->assertGreaterThan(0, $softwares_id);
+
+        $infocoms_id3 = $infocom->add([
+            'itemtype'    => 'Software',
+            'items_id'    => $softwares_id,
+            'budgets_id'  => $budgets_id,
+            'buy_date'    => date('Y-m-d'),
+            'value'       => 3000,
+        ]);
+        $this->assertGreaterThan(0, $infocoms_id3);
+
+        // Now there should be 3 items
+        $this->assertTrue($budget->getFromDB($budgets_id));
+        $count = $this->callPrivateMethod(new Budget(), 'countForBudget', $budget);
+        $this->assertEquals(3, $count);
     }
 
     /**
