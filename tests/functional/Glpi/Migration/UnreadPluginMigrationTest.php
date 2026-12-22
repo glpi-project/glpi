@@ -203,7 +203,8 @@ class UnreadPluginMigrationTest extends DbTestCase
         $parent_id = getItemByTypeName(Entity::class, '_test_child_1', true);
         $disabled = $this->createItem(Entity::class, ['name' => 'disabled', 'entities_id' => $parent_id]);
         $unknown  = $this->createItem(Entity::class, ['name' => 'unknown mode', 'entities_id' => $parent_id]);
-        $DB->insert('glpi_plugin_unread_models_entityconfigs', ['entities_id' => $disabled->getID(), 'mode' => 1, 'actor_types' => '[3]']);
+        // the plugin does not validate the values on save: a fractional value must not become a requester
+        $DB->insert('glpi_plugin_unread_models_entityconfigs', ['entities_id' => $disabled->getID(), 'mode' => 1, 'actor_types' => '["3","1.9",1.9]']);
         $DB->insert('glpi_plugin_unread_models_entityconfigs', ['entities_id' => $unknown->getID(), 'mode' => 99, 'actor_types' => '[1]']);
         $inherited_actor_types = $this->getEntitiesConfig(['_test_root_entity'])['_test_root_entity']['actor_types'];
         // The command runs without a user session

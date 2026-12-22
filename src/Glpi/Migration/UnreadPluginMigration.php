@@ -216,8 +216,14 @@ class UnreadPluginMigration extends AbstractPluginMigration
             $actor_types = null;
         }
 
-        // The plugin form saves strings (["1","3"]). Like the plugin, an empty or invalid value notifies nobody
-        return is_array($actor_types) ? array_map(intval(...), array_values(array_filter($actor_types, is_numeric(...)))) : [];
+        // The plugin form saves strings (["1","3"]) and the plugin does not validate the values on save:
+        // validated like Entity::handleUnreadItemsFields() does. Like the plugin, an empty or invalid value notifies nobody
+        return is_array($actor_types)
+            ? array_values(array_filter(
+                array_map(static fn($actor_type) => filter_var($actor_type, FILTER_VALIDATE_INT), $actor_types),
+                is_int(...)
+            ))
+            : [];
     }
 
     private function importUnreadItems(): bool
