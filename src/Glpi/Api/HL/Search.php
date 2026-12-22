@@ -92,6 +92,7 @@ final class Search
     private Parser $rsql_parser;
     private SearchContext $context;
     private DBmysql $db_read;
+    private ?QueryExpression $joined_rsql_filter = null;
     /** @var array<string, string> */
     private array $sql_field_cache = [];
 
@@ -415,6 +416,7 @@ final class Search
     {
         $where = [];
         $having = [];
+        $this->joined_rsql_filter = null;
 
         // Wrap each parsed filter in its own parentheses before ANDing it in. The RSQL parser
         // only parenthesizes individual comparisons, not the whole expression, so a top-level OR
@@ -451,6 +453,9 @@ final class Search
             }
 
             $add_expression($where, $filter_result->getSQLWhereCriteria());
+            if ($filter_result->filters_joined_property) {
+                $this->joined_rsql_filter = $where[0];
+            }
             $add_expression($having, $filter_result->getSQLHavingCriteria());
         }
 
@@ -781,10 +786,16 @@ final class Search
             }
 
             Profiler::getInstance()->start('Fetch full records for joined filters', Profiler::CATEGORY_HLAPI);
-            if ($this->criteriaHasJoinFilter($criteria['WHERE'] ?? [])) {
+            $has_joined_rsql_filter = !$this->context->isUnionSearchMode() && $this->joined_rsql_filter !== null;
+            if ($records !== [] && ($has_joined_rsql_filter || $this->criteriaHasJoinFilter($criteria['WHERE'] ?? []))) {
                 // There was a filter on joined data, so the IDs we got are only the ones that match the filter.
                 // We want to get all related items in the result and not just the ones that match the filter.
-                $criteria['WHERE'] = [];
+                // IDs already identify the requested page. Keep mandatory and visibility restrictions
+                // when removing the user filter to load the other related rows.
+                $criteria['WHERE'] = $has_joined_rsql_filter
+                    ? array_filter($criteria['WHERE'], fn($condition) => $condition !== $this->joined_rsql_filter)
+                    : [];
+                unset($criteria['START'], $criteria['LIMIT']);
                 if ($this->context->isUnionSearchMode()) {
                     foreach ($records as $schema_name => $type_records) {
                         if (!isset($criteria['WHERE']['OR'])) {
@@ -797,7 +808,7 @@ final class Search
                     }
                 } else {
                     $type_records = $records[$this->context->getSchemaItemtype()];
-                    $criteria['WHERE'] = [
+                    $criteria['WHERE'][] = [
                         '_.id' => array_column($type_records, 'id'),
                     ];
                 }
