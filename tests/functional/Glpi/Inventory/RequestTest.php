@@ -146,6 +146,26 @@ class RequestTest extends GLPITestCase
         $this->assertSame("<?xml version=\"1.0\"?>\n<REPLY><ERROR><![CDATA[Query '$query' is not supported.]]></ERROR></REPLY>", $request->getResponse());
     }
 
+    public static function handleMessagesProvider(): iterable
+    {
+        yield 'info' => [INFO, 200];
+        yield 'warning' => [WARNING, 200];
+        yield 'error' => [ERROR, 500];
+    }
+
+    #[DataProvider('handleMessagesProvider')]
+    public function testHandleMessages(int $level, int $expected_code): void
+    {
+        $request = new Request();
+        $request->handleContentType('application/xml');
+        \Session::addMessageAfterRedirect('A message', false, $level);
+
+        $request->handleMessages();
+
+        $this->assertSame($expected_code, $request->getHttpResponseCode());
+        $this->assertSame([], $_SESSION['MESSAGE_AFTER_REDIRECT']);
+    }
+
     public function testAddError()
     {
         $request = new Request();

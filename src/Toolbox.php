@@ -2658,9 +2658,14 @@ class Toolbox
                         );
 
                         // 2 - Replace img with tag in id attribute by the image
-                        $regex = '/<img[^>]+' . preg_quote($image['tag'], '/') . '[^<]+>/im';
-                        preg_match_all($regex, $content_text, $matches);
-                        foreach ($matches[0] as $match_img) {
+                        // Possessive quantifiers prevent hitting the backtrack limit on large inlined base64 sources;
+                        // quotes delimit a value only right after "=", a stray quote is a plain character
+                        preg_match_all('/<img\b(?:[^>"\'=]++|=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s>]*+)|["\'])*+>/i', $content_text, $matches);
+                        $matches_with_tag = array_filter(
+                            $matches[0],
+                            static fn(string $match_img): bool => stripos($match_img, (string) $image['tag']) !== false
+                        );
+                        foreach ($matches_with_tag as $match_img) {
                             $width = $height = null;
 
                             $attributes = [];
@@ -2678,9 +2683,13 @@ class Toolbox
                                     ? Filesystem::getPathIfInsideDirectory($image['filepath'], GLPI_DOC_DIR)
                                     : null;
                                 if ($path !== null) {
-                                    $img_infos  = getimagesize($path);
-                                    $width = $img_infos[0];
-                                    $height = $img_infos[1];
+                                    try {
+                                        $img_infos  = getimagesize($path);
+                                        $width = $img_infos[0];
+                                        $height = $img_infos[1];
+                                    } catch (ImageException) {
+                                        // Unreadable image (e.g. corrupt JPEG): render it without dimensions
+                                    }
                                 }
                             }
                             // Avoids creating a link within a link, when the image is already in an <a> tag
@@ -2761,7 +2770,10 @@ class Toolbox
     public static function cleanTagOrImage($content, array $tags)
     {
         foreach ($tags as $tag) {
-            $content = preg_replace("/<img.*alt=['|\"]" . $tag . "['|\"][^>]*\>/", "<p></p>", $content);
+            /**
+             * @psalm-suppress TaintedInput (false positive)
+             */
+            $content = preg_replace("/<img.*alt=['|\"]" . preg_quote($tag, '/') . "['|\"][^>]*\>/", "<p></p>", $content);
         }
 
         return $content;

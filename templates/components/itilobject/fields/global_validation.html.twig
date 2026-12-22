@@ -86,7 +86,8 @@
             'ValidationStep'|itemtype_name,
             {
                'rand': rand,
-               'value': call('ValidationStep::getDefault').id,
+               'value': params['_validationsteps_id'] ?? params['_saved']['_validationsteps_id'] ?? call('ValidationStep::getDefault').id,
+               'display_emptychoice': false,
             }|merge(field_options)
          ) }}
 
@@ -94,17 +95,14 @@
             // --- show/hide validation step field depending on validation type seleted
             $(
                 () => {
-                    const validationstep_wrapper = $('#dropdown__validationsteps_id{{ rand }}').closest('.form-field');
-                    validationstep_wrapper.hide();
-                }
-            );
+                    const validatortype_select = $("#dropdown__validation_targets_0__validatortype_{{ rand }}");
+                    const toggle_validationstep = () => {
+                        const validationstep_wrapper = $('#dropdown__validationsteps_id{{ rand }}').closest('.form-field');
+                        validationstep_wrapper.toggle((validatortype_select.val() ?? '0') !== '0');
+                    };
 
-            $("#dropdown__validation_targets_0__validatortype_{{ rand }}").on(
-                'change',
-                function() {
-                   const validationstep_wrapper = $('#dropdown__validationsteps_id{{ rand }}').closest('.form-field');
-                   const validation_activated = $(this).val() !== '0';
-                   validationstep_wrapper.toggle(validation_activated);
+                    toggle_validationstep();
+                    validatortype_select.on('change', toggle_validationstep);
                 }
             );
          </script>

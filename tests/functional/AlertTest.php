@@ -34,7 +34,9 @@
 
 namespace tests\units;
 
+use Glpi\DBAL\QueryExpression;
 use Glpi\Tests\DbTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /* Test for inc/alert.class.php */
 
@@ -74,5 +76,58 @@ class AlertTest extends DbTestCase
 
         // Still true, nothing to delete but no error
         $this->assertTrue($alert->clear($comp->getType(), $comp->getID(), \Alert::END));
+    }
+
+    public static function getRepeatCriteriaProvider(): iterable
+    {
+        // Alert dates are given as a format and an offset from the test run time, providers being evaluated before the whole suite runs.
+        foreach ([DAY_TIMESTAMP, new QueryExpression((string) DAY_TIMESTAMP)] as $repeat) {
+            $label = $repeat instanceof QueryExpression ? 'expression' : 'int';
+            yield "never alerted ($label)" => [null, 0, $repeat, true];
+            yield "alerted two days ago ($label)" => ['Y-m-d H:i:s', -2 * DAY_TIMESTAMP, $repeat, true];
+            // An automatic action run every day starts at the same minute, not necessarily at the same second.
+            yield "alerted yesterday later in the same minute ($label)" => ['Y-m-d H:i:59', -DAY_TIMESTAMP, $repeat, true];
+            yield "alerted yesterday two minutes later ($label)" => ['Y-m-d H:i:s', -DAY_TIMESTAMP + 2 * MINUTE_TIMESTAMP, $repeat, false];
+            yield "alerted one hour ago ($label)" => ['Y-m-d H:i:s', -HOUR_TIMESTAMP, $repeat, false];
+        }
+    }
+
+    #[DataProvider('getRepeatCriteriaProvider')]
+    public function testGetRepeatCriteria(?string $alert_date_format, int $alert_date_offset, int|QueryExpression $repeat, bool $expected): void
+    {
+        global $DB;
+
+        $computer = $this->createItem(\Computer::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        if ($alert_date_format !== null) {
+            $this->createItem(\Alert::class, [
+                'itemtype' => \Computer::class,
+                'items_id' => $computer->getID(),
+                'type'     => \Alert::END,
+                'date'     => date($alert_date_format, time() + $alert_date_offset),
+            ]);
+        }
+
+        $iterator = $DB->request([
+            'SELECT'    => ['glpi_computers.id'],
+            'FROM'      => \Computer::getTable(),
+            'LEFT JOIN' => [
+                'glpi_alerts' => [
+                    'FKEY' => [
+                        'glpi_alerts'    => 'items_id',
+                        'glpi_computers' => 'id',
+                        ['AND' => ['glpi_alerts.itemtype' => \Computer::class]],
+                    ],
+                ],
+            ],
+            'WHERE'     => [
+                'glpi_computers.id' => $computer->getID(),
+                \Alert::getRepeatCriteria($repeat),
+            ],
+        ]);
+        $this->assertSame($expected ? 1 : 0, count($iterator));
     }
 }

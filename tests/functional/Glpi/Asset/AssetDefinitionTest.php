@@ -52,6 +52,7 @@ use Glpi\Inventory\MainAsset\GenericPrinterAsset;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Profile;
+use Symfony\Component\DomCrawler\Crawler;
 
 class AssetDefinitionTest extends DbTestCase
 {
@@ -1246,5 +1247,31 @@ class AssetDefinitionTest extends DbTestCase
 
         $search_options = getItemForItemtype($asset_definition->getAssetClassName())->rawSearchOptions();
         $this->assertContains('Computer', array_column($search_options, 'itemtype'));
+    }
+
+    public function testPurgeButtonRequiresConfigUpdateRight(): void
+    {
+        $this->login();
+        $definition = $this->initAssetDefinition();
+
+        $render = function (int $config_right, ?int $id = null) use ($definition): Crawler {
+            $_SESSION['glpiactiveprofile']['config'] = $config_right;
+            ob_start();
+            (new $definition())->showForm($id ?? $definition->getID());
+            return new Crawler(ob_get_clean());
+        };
+
+        $crawler = $render(READ | UPDATE);
+        $this->assertCount(1, $crawler->filter('form button[name="purge"]'));
+        $this->assertCount(1, $crawler->filter('button[name="update"]'));
+
+        $crawler = $render(READ);
+        $this->assertCount(0, $crawler->filter('button[name="purge"]'));
+        $this->assertCount(0, $crawler->filter('button[name="update"]'));
+
+        // Creation form never shows the purge button
+        $crawler = $render(READ | UPDATE, -1);
+        $this->assertCount(0, $crawler->filter('button[name="purge"]'));
+        $this->assertCount(1, $crawler->filter('button[name="add"]'));
     }
 }

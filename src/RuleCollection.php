@@ -627,7 +627,7 @@ TWIG, $twig_params);
             'showmassiveactions' => true,
             'massiveactionparams' => [
                 'num_displayed' => count($entries),
-                'container'     => 'mass' . static::class . mt_rand(),
+                'container'     => 'mass' . str_replace('\\', '', static::class) . mt_rand(),
                 'extraparams'   => [
                     'entity' => $this->entity,
                     'condition' => $p['condition'],
@@ -2023,7 +2023,7 @@ TWIG, $twig_params);
                     )
                 );
             }
-            $title = $item->getMainTabLabel();
+            $title = self::createTabEntry($item->getMainTabLabel());
             if ($item->isRuleRecursive()) {
                 $title = self::createTabEntry(
                     sprintf(

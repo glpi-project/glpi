@@ -41,6 +41,7 @@ use DateTime;
 use DBmysql;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Exception\ForgetPasswordException;
+use Glpi\Exception\TooManyResultsException;
 use Glpi\Tests\DbTestCase;
 use Group;
 use Group_User;
@@ -759,6 +760,8 @@ class UserTest extends DbTestCase
     public function testPrepareInputForUpdatePasswordForgetTokenTypeJuggling(): void
     {
         global $DB;
+
+        $this->expectOutputString(str_repeat('An error occurred during password update' . PHP_EOL, 10));
 
         $target_user = \getItemByTypeName(User::class, 'glpi');
         $token = \bin2hex(\random_bytes(16));
@@ -2421,6 +2424,65 @@ class UserTest extends DbTestCase
         $this->assertTrue($retrievedUser->getFromDBbyDn($dn));
         $this->assertFalse($retrievedUser->isNewItem());
         $this->assertEmpty($retrievedUser->fields['user_dn']);
+    }
+
+    public static function getFromDBbyDnWithDuplicateDnProvider(): iterable
+    {
+        yield 'getFromDBbyDn' => ['with_auth' => false];
+        yield 'getFromDBbyDnAndAuth' => ['with_auth' => true];
+    }
+
+    #[DataProvider('getFromDBbyDnWithDuplicateDnProvider')]
+    public function testGetFromDBbyDnWithDuplicateDn(bool $with_auth): void
+    {
+        global $DB;
+
+        $dn = 'cn=' . __FUNCTION__ . ',dc=glpi-project,dc=org';
+        $auths_id = $this->createItem(AuthLDAP::class, ['name' => __FUNCTION__])->getID();
+
+        // Two accounts sharing the same DN, e.g. a user renamed in the directory
+        $old_user = $this->createItem(User::class, ['name' => __FUNCTION__ . '_old']);
+        $new_user = $this->createItem(User::class, ['name' => __FUNCTION__ . '_new']);
+        $DB->update(
+            User::getTable(),
+            [
+                'authtype'     => \Auth::LDAP,
+                'auths_id'     => $auths_id,
+                'user_dn'      => $dn,
+                'user_dn_hash' => md5($dn),
+            ],
+            ['id' => [$old_user->getID(), $new_user->getID()]]
+        );
+
+        $find = static function (User $user) use ($with_auth, $dn, $auths_id): bool {
+            return $with_auth ? $user->getFromDBbyDnAndAuth($dn, $auths_id) : $user->getFromDBbyDn($dn);
+        };
+
+        // The inactive account is ignored
+        $DB->update(User::getTable(), ['is_active' => 0], ['id' => $old_user->getID()]);
+        $user = new User();
+        $this->assertTrue($find($user));
+        $this->assertSame($new_user->getID(), $user->getID());
+
+        // The account in the trash is ignored
+        $DB->update(User::getTable(), ['is_active' => 1, 'is_deleted' => 1], ['id' => $old_user->getID()]);
+        $user = new User();
+        $this->assertTrue($find($user));
+        $this->assertSame($new_user->getID(), $user->getID());
+
+        // Several active accounts: no account is identified, so that the login cannot create another one
+        $DB->update(User::getTable(), ['is_deleted' => 0], ['id' => $old_user->getID()]);
+        $exception = null;
+        try {
+            $find(new User());
+        } catch (TooManyResultsException $exception) {
+        }
+        $this->assertInstanceOf(TooManyResultsException::class, $exception);
+
+        // No active account: same, inactive accounts must not lead to a new one
+        $DB->update(User::getTable(), ['is_active' => 0], ['id' => [$old_user->getID(), $new_user->getID()]]);
+        $this->expectException(TooManyResultsException::class);
+        $find(new User());
     }
 
     public static function toggleSavedSearchPinProvider(): iterable

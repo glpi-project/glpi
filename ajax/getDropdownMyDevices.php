@@ -39,4 +39,7 @@
 header("Content-Type: application/json; charset=UTF-8");
 Html::header_nocache();
 
+/**
+ * @psalm-suppress TaintedInput (output is JSON encoded and meant to be used by JS, responsible of its escaping)
+ */
 echo Dropdown::getDropdownMyDevices($_POST);

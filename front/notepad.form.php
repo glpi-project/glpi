@@ -71,15 +71,16 @@ if (isset($_POST['add'])) {
 } elseif (isset($_POST["update"])) {
     $note->check($_POST["id"], UPDATE);
 
-    $note->update($_POST);
-    Event::log(
-        $_POST["id"],
-        "notepad",
-        4,
-        "tools",
-        //TRANS: %s is the user login
-        sprintf(__('%s updates an item'), $_SESSION["glpiname"])
-    );
+    if ($note->update($_POST)) {
+        Event::log(
+            $_POST["id"],
+            "notepad",
+            4,
+            "tools",
+            //TRANS: %s is the user login
+            sprintf(__('%s updates an item'), $_SESSION["glpiname"])
+        );
+    }
     Html::back();
 } elseif (isset($_POST["delete_document"])) {
     $doc = new Document();

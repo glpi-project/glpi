@@ -116,11 +116,13 @@ class Session
     /**
      * Init session for the user is defined
      *
-     * @param Auth $auth Auth object to init session
+     * @param Auth $auth                Auth object to init session
+     * @param bool $restart_php_session Whether the PHP session is restarted, otherwise the session data is
+     *                                  only initialized in memory (the PHP session is neither started nor changed)
      *
      * @return void
      **/
-    public static function init(Auth $auth)
+    public static function init(Auth $auth, bool $restart_php_session = true)
     {
         global $CFG_GLPI;
 
@@ -136,11 +138,13 @@ class Session
                     $save[$t] = $_SESSION[$t];
                 }
             }
-            self::destroy();
-            if (!defined('TU_USER')) { //FIXME: no idea why this fails with phpunit... :(
-                session_regenerate_id();
+            if ($restart_php_session) {
+                self::destroy();
+                if (!defined('TU_USER')) { //FIXME: no idea why this fails with phpunit... :(
+                    session_regenerate_id();
+                }
+                self::start();
             }
-            self::start();
             $_SESSION = $save;
             $_SESSION['valid_id'] = session_id();
             // Define default time :
@@ -222,7 +226,7 @@ class Session
                     // Use default profile if exist
                     if (isset($_SESSION['glpiprofiles'][$auth->user->fields['profiles_id']])) {
                         self::changeProfile($auth->user->fields['profiles_id']);
-                    } else { // Else use first
+                    } elseif ($_SESSION['glpiprofiles'] !== []) { // Else use first
                         self::changeProfile(key($_SESSION['glpiprofiles']));
                     }
 
@@ -629,9 +633,21 @@ class Session
                 Plugin::doHook(Hooks::CHANGE_PROFILE);
             }
         }
+        self::resetDebugModeWithoutConfigRight();
         // Clean specific datas
         if (isset($_SESSION['glpimenu'])) {
             unset($_SESSION['glpimenu']);
+        }
+    }
+
+    private static function resetDebugModeWithoutConfigRight(): void
+    {
+        // The impersonator's mode is intentionally kept, see startImpersonating()
+        if (self::isImpersonateActive()) {
+            return;
+        }
+        if ((int) ($_SESSION['glpi_use_mode'] ?? self::NORMAL_MODE) === self::DEBUG_MODE && !Config::canUpdate()) {
+            $_SESSION['glpi_use_mode'] = self::NORMAL_MODE;
         }
     }
 
@@ -2339,6 +2355,11 @@ class Session
         $auth->user = $user;
         Session::init($auth);
 
+        if (!$auth->auth_succeded) {
+            Session::destroy();
+            return false;
+        }
+
         if (!is_null($entities_id) && !is_null($is_recursive)) {
             self::loadEntity($entities_id, $is_recursive);
         }
@@ -2452,6 +2473,7 @@ class Session
                 $profile->fields
             );
         }
+        self::resetDebugModeWithoutConfigRight();
     }
 
     public static function isAuthenticated(): bool

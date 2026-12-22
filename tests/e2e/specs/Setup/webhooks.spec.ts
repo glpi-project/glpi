@@ -131,4 +131,25 @@ test.describe('Webhooks', () => {
         );
         expect(clip_text).toEqual(secret_value);
     });
+
+    test('Queries log does not overflow with a long URL', async ({ page, profile, api }) => {
+        await profile.set(Profiles.SuperAdmin);
+
+        const webhook_id = await setupWebhook(api);
+        const long_url = `https://example.com/${'a'.repeat(500)}`;
+        await api.createItem('QueuedWebhook', {
+            webhooks_id: webhook_id,
+            entities_id: getWorkerEntityId(),
+            itemtype: 'Computer',
+            items_id: 0,
+            url: long_url,
+        });
+        await page.goto(`/front/webhook.form.php?id=${webhook_id}&forcetab=Webhook$4`);
+
+        const tabpanel = page.getByRole('tabpanel');
+        await expect(tabpanel.getByRole('cell', { name: long_url })).toBeAttached();
+
+        const overflow = await tabpanel.evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(overflow).toBeLessThanOrEqual(0);
+    });
 });

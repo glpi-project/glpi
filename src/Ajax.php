@@ -811,10 +811,19 @@ JS;
                 $out .= $key . ":";
                 $regs = [];
                 if (is_string($val) && preg_match('/^__VALUE(\d+)__$/', $val, $regs)) {
+                    /**
+                     * @psalm-suppress TaintedInput (output is escaped by `jsescape()`)
+                     */
                     $out .= sprintf('$("#%s").val()', jsescape(Html::cleanId($toobserve[$regs[1]])));
                 } elseif (is_string($val) && $val === "__VALUE__") {
+                    /**
+                     * @psalm-suppress TaintedInput (output is escaped by `jsescape()`)
+                     */
                     $out .= sprintf('$("#%s").val()', jsescape(Html::cleanId($toobserve)));
                 } else {
+                    /**
+                     * @psalm-suppress TaintedInput (output is escaped by `json_encode()`)
+                     */
                     $out .=  json_encode($val);
                 }
             }

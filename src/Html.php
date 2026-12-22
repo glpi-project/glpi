@@ -2533,9 +2533,11 @@ TWIG,
                 || (isset($p['forcecreate']) && $p['forcecreate'])
             ) {
                 if (!empty($p['tag_to_send'])) {
-                    $js_modal_fields  = "var items = $('";
+                    $js_modal_fields  = "var items = $(";
                     if (!empty($p['container'])) {
-                        $js_modal_fields .= '#' . jsescape($p['container']) . ' ';
+                        $js_modal_fields .= "'#' + CSS.escape('" . jsescape($p['container']) . "') + ' ";
+                    } else {
+                        $js_modal_fields .= "'";
                     }
                     $js_modal_fields .= "[data-glpicore-ma-tags~=" . jsescape($p['tag_to_send']) . "]').each(function( index ) {
                   fields[$(this).attr('name')] = $(this).val();
@@ -4046,7 +4048,7 @@ JAVASCRIPT
         // Print the "where am I?"
         $out .= "<td width='50%' class='tab_bg_2 b'>";
         //TRANS: %1$d, %2$d, %3$d are page numbers
-        $out .= sprintf(__s('From %1$d to %2$d of %3$d'), $current_start, $current_end, $numrows);
+        $out .= htmlescape(sprintf(__('From %1$d to %2$d of %3$d'), $current_start, $current_end, $numrows));
         $out .= "</td>\n";
 
         // Forward and fast forward button

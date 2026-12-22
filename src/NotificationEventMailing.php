@@ -34,6 +34,7 @@
  */
 
 use Glpi\Toolbox\Filesystem;
+use Safe\Exceptions\ImageException;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
@@ -364,35 +365,41 @@ class NotificationEventMailing extends NotificationEventAbstract
                                 if ($custom_width === null || $custom_height === null) {
                                     // When either width or height is null, but the other is defined,
                                     // compute the missing dimension using a cross-multiplication.
-                                    $img_infos = getimagesize($image_path);
-
-                                    if (!$img_infos) {
-                                        // Failure to read image size, skip to avoid a divide by zero exception
-                                        continue;
+                                    try {
+                                        $img_infos = getimagesize($image_path);
+                                    } catch (ImageException) {
+                                        $img_infos = null;
                                     }
 
-                                    $initial_width = $img_infos[0];
-                                    $initial_height = $img_infos[1];
+                                    // Unreadable or zero image size: leave the missing dimension null to embed the image without resizing
+                                    if ($img_infos && $img_infos[0] > 0 && $img_infos[1] > 0) {
+                                        $initial_width = $img_infos[0];
+                                        $initial_height = $img_infos[1];
 
-                                    if ($custom_height === null) {
-                                        $custom_height = max(
-                                            1,
-                                            (int) round($initial_height * $custom_width / $initial_width)
-                                        );
-                                    } else {
-                                        $custom_width = max(
-                                            1,
-                                            (int) round($initial_width * $custom_height / $initial_height)
-                                        );
+                                        if ($custom_height === null) {
+                                            $custom_height = max(
+                                                1,
+                                                (int) round($initial_height * $custom_width / $initial_width)
+                                            );
+                                        } else {
+                                            $custom_width = max(
+                                                1,
+                                                (int) round($initial_width * $custom_height / $initial_height)
+                                            );
+                                        }
                                     }
                                 }
 
                                 if ($custom_width > 0 && $custom_height > 0) {
-                                    $image_path = Document::getResizedImagePath(
-                                        $image_path,
-                                        $custom_width,
-                                        $custom_height
-                                    );
+                                    try {
+                                        $image_path = Document::getResizedImagePath(
+                                            $image_path,
+                                            $custom_width,
+                                            $custom_height
+                                        );
+                                    } catch (ImageException) {
+                                        // Unreadable image size: embed the original image
+                                    }
                                 }
                             }
 

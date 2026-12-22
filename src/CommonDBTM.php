@@ -1867,6 +1867,10 @@ class CommonDBTM extends CommonGLPI
             $locks = $lockedfield->getFullLockedFields($this->getType(), $this->fields['id']);
             foreach ($locks as $lock) {
                 $lock_field = $lock['field'];
+                if ($lock_field === 'date_mod') {
+                    // date_mod is never lockable (see manageLocks()), ignore legacy locks on it
+                    continue;
+                }
                 $idx = array_search($lock_field, $this->updates);
                 if ($idx !== false) {
                     //do not update global lock value
@@ -4684,16 +4688,11 @@ class CommonDBTM extends CommonGLPI
 
                                 $message_text = $this->getUnicityErrorMessage($message, $fields, $doubles);
                                 if ($p['unicity_error_message']) {
-                                    if (!$fields['action_refuse']) {
-                                        $show_other_messages = ((bool) $fields['action_refuse']);
-                                    } else {
-                                        $show_other_messages = true;
-                                    }
                                     Session::addMessageAfterRedirect(
                                         $message_text,
                                         true,
-                                        ERROR,
-                                        $show_other_messages
+                                        $fields['action_refuse'] ? ERROR : WARNING,
+                                        (bool) $fields['action_refuse']
                                     );
                                 }
                                 if ($p['add_event_on_duplicate']) {

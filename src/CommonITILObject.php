@@ -11022,9 +11022,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     public function getBrowserTabName(): string
     {
         return sprintf(
-            __('%1$s - %2$s'),
+            __('%1$s (#%2$s) - %3$s'),
             static::getTypeName(1),
-            $this->getHeaderName()
+            $this->getID(),
+            $this->getName()
         );
     }
 
