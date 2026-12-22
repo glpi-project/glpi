@@ -51,6 +51,7 @@ class Group_RSSFeed extends CommonDBRelation
     public static $logs_for_item_2     = false;
 
     public static $checkAlwaysBothItems   = true;
+    public static $disableAutoEntityForwarding = true;
 
     protected static function getUniqueRelationFields(): array
     {

@@ -58,8 +58,15 @@ trait UniqueRelation
             return false;
         }
 
+        $unique_fields = static::getUniqueRelationFields();
+        if (in_array('entities_id', $unique_fields, true) && !array_key_exists('entities_id', $input)) {
+            $input['entities_id'] = ($this->isField('no_entity_restriction') && !empty($input['no_entity_restriction']))
+                ? null
+                : Session::getActiveEntity();
+        }
+
         $where = [];
-        foreach (static::getUniqueRelationFields() as $field) {
+        foreach ($unique_fields as $field) {
             $value = array_key_exists($field, $input) ? $input[$field] : 0;
             $where[$field] = $value === 'NULL' ? null : $value;
         }

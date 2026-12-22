@@ -300,4 +300,171 @@ class ReminderTest extends DbTestCase
             }
         }
     }
+
+    public function testPurgingEntityWithDuplicateGroupAndProfileTargets(): void
+    {
+        $this->login();
+        $reminder = $this->createItem('Reminder', [
+            'name'     => 'Reminder entity purge test',
+            'text'     => 'Reminder entity purge test',
+            'users_id' => \Session::getLoginUserID(),
+        ]);
+        $group_id   = $this->createItem('Group', ['name' => 'Reminder purge group'])->getID();
+        $profile_id = getItemByTypeName('Profile', 'Admin', true);
+        $sub_entity = $this->createItem('Entity', ['name' => 'Reminder purge sub entity', 'entities_id' => 0]);
+
+        $this->createItem(\Group_Reminder::class, [
+            'reminders_id' => $reminder->getID(),
+            'groups_id'    => $group_id,
+            'entities_id'  => 0,
+        ]);
+        $this->createItem(\Group_Reminder::class, [
+            'reminders_id' => $reminder->getID(),
+            'groups_id'    => $group_id,
+            'entities_id'  => $sub_entity->getID(),
+        ]);
+        $this->createItem(\Group_Reminder::class, [
+            'reminders_id'          => $reminder->getID(),
+            'groups_id'             => $group_id,
+            'entities_id'           => 'NULL',
+            'no_entity_restriction' => 1,
+        ]);
+        $this->createItem(\Profile_Reminder::class, [
+            'reminders_id' => $reminder->getID(),
+            'profiles_id'  => $profile_id,
+            'entities_id'  => 0,
+        ]);
+        $this->createItem(\Profile_Reminder::class, [
+            'reminders_id' => $reminder->getID(),
+            'profiles_id'  => $profile_id,
+            'entities_id'  => $sub_entity->getID(),
+        ]);
+
+        $this->assertTrue($sub_entity->delete(['id' => $sub_entity->getID()], true));
+
+        $this->assertSame(0, countElementsInTable(\Group_Reminder::getTable(), [
+            'reminders_id' => $reminder->getID(),
+            'entities_id'  => $sub_entity->getID(),
+        ]));
+        $this->assertSame(1, countElementsInTable(\Group_Reminder::getTable(), [
+            'reminders_id' => $reminder->getID(),
+            'groups_id'    => $group_id,
+            'entities_id'  => 0,
+        ]));
+        $this->assertSame(1, countElementsInTable(\Group_Reminder::getTable(), [
+            'reminders_id'          => $reminder->getID(),
+            'groups_id'             => $group_id,
+            'entities_id'           => null,
+            'no_entity_restriction' => 1,
+        ]));
+        $this->assertSame(0, countElementsInTable(\Profile_Reminder::getTable(), [
+            'reminders_id' => $reminder->getID(),
+            'entities_id'  => $sub_entity->getID(),
+        ]));
+        $this->assertSame(1, countElementsInTable(\Profile_Reminder::getTable(), [
+            'reminders_id' => $reminder->getID(),
+            'profiles_id'  => $profile_id,
+            'entities_id'  => 0,
+        ]));
+    }
+
+    public function testCloningReminderPreservesVisibilityTargets(): void
+    {
+        $this->login();
+        $reminder = $this->createItem('Reminder', [
+            'name'     => 'Reminder clone targets test',
+            'text'     => 'Reminder clone targets test',
+            'users_id' => \Session::getLoginUserID(),
+        ]);
+        $group_id   = $this->createItem('Group', ['name' => 'Reminder clone group'])->getID();
+        $profile_id = getItemByTypeName('Profile', 'Admin', true);
+        $user_id    = getItemByTypeName('User', TU_USER, true);
+        $sub_entity = $this->createItem('Entity', ['name' => 'Reminder clone sub entity', 'entities_id' => 0])->getID();
+
+        $this->createItem(\Entity_Reminder::class, [
+            'reminders_id' => $reminder->getID(),
+            'entities_id'  => 0,
+            'is_recursive' => 0,
+        ]);
+        $this->createItem(\Entity_Reminder::class, [
+            'reminders_id' => $reminder->getID(),
+            'entities_id'  => $sub_entity,
+            'is_recursive' => 1,
+        ]);
+        $this->createItem(\Group_Reminder::class, [
+            'reminders_id' => $reminder->getID(),
+            'groups_id'    => $group_id,
+            'entities_id'  => 0,
+            'is_recursive' => 0,
+        ]);
+        $this->createItem(\Group_Reminder::class, [
+            'reminders_id' => $reminder->getID(),
+            'groups_id'    => $group_id,
+            'entities_id'  => $sub_entity,
+            'is_recursive' => 1,
+        ]);
+        $this->createItem(\Group_Reminder::class, [
+            'reminders_id'          => $reminder->getID(),
+            'groups_id'             => $group_id,
+            'entities_id'           => 'NULL',
+            'no_entity_restriction' => 1,
+        ]);
+        $this->createItem(\Profile_Reminder::class, [
+            'reminders_id' => $reminder->getID(),
+            'profiles_id'  => $profile_id,
+            'entities_id'  => 0,
+            'is_recursive' => 0,
+        ]);
+        $this->createItem(\Profile_Reminder::class, [
+            'reminders_id'          => $reminder->getID(),
+            'profiles_id'           => $profile_id,
+            'entities_id'           => 'NULL',
+            'no_entity_restriction' => 1,
+        ]);
+        $this->createItem(\Reminder_User::class, [
+            'reminders_id' => $reminder->getID(),
+            'users_id'     => $user_id,
+        ]);
+
+        $clone_id = $reminder->clone();
+        $this->assertGreaterThan(0, (int) $clone_id);
+        $this->hasNoSessionMessage(ERROR);
+
+        $cloned_reminder = \Reminder::getById($clone_id);
+        $this->assertInstanceOf(\Reminder::class, $cloned_reminder);
+        $entities = \Entity_Reminder::getEntities($cloned_reminder);
+        $this->assertCount(2, $entities);
+        $this->assertSame(0, (int) $entities[0][0]['entities_id']);
+        $this->assertSame(0, (int) $entities[0][0]['is_recursive']);
+        $this->assertSame($sub_entity, (int) $entities[$sub_entity][0]['entities_id']);
+        $this->assertSame(1, (int) $entities[$sub_entity][0]['is_recursive']);
+
+        $groups = \Group_Reminder::getGroups($clone_id);
+        $this->assertCount(3, $groups[$group_id]);
+        $group_scopes = array_map(static fn(array $row): array => [
+            'entities_id'           => $row['entities_id'] === null ? null : (int) $row['entities_id'],
+            'is_recursive'          => (int) $row['is_recursive'],
+            'no_entity_restriction' => (int) $row['no_entity_restriction'],
+        ], $groups[$group_id]);
+        $this->assertEqualsCanonicalizing([
+            ['entities_id' => 0, 'is_recursive' => 0, 'no_entity_restriction' => 0],
+            ['entities_id' => $sub_entity, 'is_recursive' => 1, 'no_entity_restriction' => 0],
+            ['entities_id' => null, 'is_recursive' => 0, 'no_entity_restriction' => 1],
+        ], $group_scopes);
+
+        $profiles = \Profile_Reminder::getProfiles($clone_id);
+        $this->assertCount(2, $profiles[$profile_id]);
+        $profile_scopes = array_map(static fn(array $row): array => [
+            'entities_id'           => $row['entities_id'] === null ? null : (int) $row['entities_id'],
+            'is_recursive'          => (int) $row['is_recursive'],
+            'no_entity_restriction' => (int) $row['no_entity_restriction'],
+        ], $profiles[$profile_id]);
+        $this->assertEqualsCanonicalizing([
+            ['entities_id' => 0, 'is_recursive' => 0, 'no_entity_restriction' => 0],
+            ['entities_id' => null, 'is_recursive' => 0, 'no_entity_restriction' => 1],
+        ], $profile_scopes);
+
+        $users = \Reminder_User::getUsers($clone_id);
+        $this->assertCount(1, $users[$user_id]);
+    }
 }

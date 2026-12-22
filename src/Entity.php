@@ -877,6 +877,17 @@ class Entity extends CommonTreeDropdown implements
         $pu = new Profile_User();
         $pu->deleteByCriteria(['entities_id' => $this->fields['id']]);
 
+        foreach (
+            [
+                Group_Reminder::class,
+                Group_RSSFeed::class,
+                Profile_Reminder::class,
+                Profile_RSSFeed::class,
+            ] as $class
+        ) {
+            (new $class())->deleteByCriteria(['entities_id' => $this->fields['id']]);
+        }
+
         $this->deleteChildrenAndRelationsFromDb(
             [
                 Entity_KnowbaseItem::class,

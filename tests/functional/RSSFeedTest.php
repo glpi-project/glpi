@@ -212,4 +212,72 @@ class RSSFeedTest extends DbTestCase
             }
         }
     }
+
+    public function testPurgingEntityWithDuplicateGroupAndProfileTargets(): void
+    {
+        $this->login();
+        $rssfeed = $this->createItem('RSSFeed', [
+            'name'      => 'RSS entity purge test',
+            'url'       => 'https://glpi-project.org/feed',
+            'users_id'  => \Session::getLoginUserID(),
+            'is_active' => 1,
+        ]);
+        $group_id   = $this->createItem('Group', ['name' => 'RSS purge group'])->getID();
+        $profile_id = getItemByTypeName('Profile', 'Admin', true);
+        $sub_entity = $this->createItem('Entity', ['name' => 'RSS purge sub entity', 'entities_id' => 0]);
+
+        $this->createItem(\Group_RSSFeed::class, [
+            'rssfeeds_id' => $rssfeed->getID(),
+            'groups_id'   => $group_id,
+            'entities_id' => 0,
+        ]);
+        $this->createItem(\Group_RSSFeed::class, [
+            'rssfeeds_id' => $rssfeed->getID(),
+            'groups_id'   => $group_id,
+            'entities_id' => $sub_entity->getID(),
+        ]);
+        $this->createItem(\Group_RSSFeed::class, [
+            'rssfeeds_id'           => $rssfeed->getID(),
+            'groups_id'             => $group_id,
+            'entities_id'           => 'NULL',
+            'no_entity_restriction' => 1,
+        ]);
+        $this->createItem(\Profile_RSSFeed::class, [
+            'rssfeeds_id' => $rssfeed->getID(),
+            'profiles_id' => $profile_id,
+            'entities_id' => 0,
+        ]);
+        $this->createItem(\Profile_RSSFeed::class, [
+            'rssfeeds_id' => $rssfeed->getID(),
+            'profiles_id' => $profile_id,
+            'entities_id' => $sub_entity->getID(),
+        ]);
+
+        $this->assertTrue($sub_entity->delete(['id' => $sub_entity->getID()], true));
+
+        $this->assertSame(0, countElementsInTable(\Group_RSSFeed::getTable(), [
+            'rssfeeds_id' => $rssfeed->getID(),
+            'entities_id' => $sub_entity->getID(),
+        ]));
+        $this->assertSame(1, countElementsInTable(\Group_RSSFeed::getTable(), [
+            'rssfeeds_id' => $rssfeed->getID(),
+            'groups_id'   => $group_id,
+            'entities_id' => 0,
+        ]));
+        $this->assertSame(1, countElementsInTable(\Group_RSSFeed::getTable(), [
+            'rssfeeds_id'           => $rssfeed->getID(),
+            'groups_id'             => $group_id,
+            'entities_id'           => null,
+            'no_entity_restriction' => 1,
+        ]));
+        $this->assertSame(0, countElementsInTable(\Profile_RSSFeed::getTable(), [
+            'rssfeeds_id' => $rssfeed->getID(),
+            'entities_id' => $sub_entity->getID(),
+        ]));
+        $this->assertSame(1, countElementsInTable(\Profile_RSSFeed::getTable(), [
+            'rssfeeds_id' => $rssfeed->getID(),
+            'profiles_id' => $profile_id,
+            'entities_id' => 0,
+        ]));
+    }
 }
