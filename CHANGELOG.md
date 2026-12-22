@@ -21,6 +21,7 @@ The present file will list all changes made to the project; according to the
 #### Changes
 - The `config_context` value submitted to the general setup form must now start with `plugin:` or be the key of an active plugin. Any other context is rejected.
 - `Config::update()` no longer accepts a raw configuration row (`context`, `name` and `value`). Use `Config::setConfigurationValues()` instead.
+- The `PATCH /Setup/Config/core/{name}` endpoint of the high-level API now validates the values like the setup form, and returns a 400 error if the value is rejected.
 
 #### Deprecated
 - `Html::printCleanArray()`. Use Symfony `dump()` or `dd()` functions instead.

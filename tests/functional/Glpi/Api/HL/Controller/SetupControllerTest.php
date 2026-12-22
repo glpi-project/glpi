@@ -46,6 +46,7 @@ use Glpi\Tests\HLAPITestCase;
 use Link;
 use MailCollector;
 use NotImportedEmail;
+use PHPUnit\Framework\Attributes\TestWith;
 use QueuedWebhook;
 use SLM;
 
@@ -317,6 +318,68 @@ class SetupControllerTest extends HLAPITestCase
                 );
             }
         }
+    }
+
+    #[TestWith(['core', 'url_base', 'gopher://127.0.0.1:6379/_poc'])]
+    #[TestWith(['CORE', 'url_base', 'gopher://127.0.0.1:6379/_poc'])] // matches the `core` rows in DB
+    #[TestWith(['core', 'URL_BASE', 'gopher://127.0.0.1:6379/_poc'])] // matches the `url_base` row in DB
+    #[TestWith(['core', 'pdffont', 'notafont'])]
+    #[TestWith(['core', 'lock_lockprofile_id', '999999'])]
+    #[TestWith(['core', 'id', '1'])]
+    #[TestWith(['core', 'context', 'core'])]
+    #[TestWith(['core', 'config_context', 'plugin:tester'])]
+    #[TestWith(['core', '_dbslave_status', '1'])]
+    public function testUpdateCoreConfigRejectsInvalidValue(string $context, string $name, string $value): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $before = getAllDataFromTable(Config::getTable());
+
+        $request = new Request('PATCH', "/Setup/Config/$context/$name");
+        $request->setParameter('value', $value);
+        $this->api->call($request, function ($call) {
+            $call->response->status(static fn($status) => $status === 400);
+        });
+
+        $this->assertSame($before, getAllDataFromTable(Config::getTable()));
+    }
+
+    #[TestWith(['url_base', 'https://glpi.example.org/', 'https://glpi.example.org'])]
+    #[TestWith(['devices_in_menu', '["Item_DeviceSimcard","Item_DeviceBattery"]', '["Item_DeviceSimcard","Item_DeviceBattery"]'])]
+    #[TestWith(['planning_work_days', '[1,2,3]', '[1,2,3]'])]
+    #[TestWith(['a_new_config', 'value', 'value'])]
+    public function testUpdateCoreConfigStoresValidValue(string $name, string $value, string $expected): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $request = new Request('PATCH', "/Setup/Config/core/$name");
+        $request->setParameter('value', $value);
+        $this->api->call($request, function ($call) use ($expected) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) use ($expected) {
+                    $this->assertSame($expected, $content['value']);
+                });
+        });
+        $this->assertSame($expected, Config::getConfigurationValue('core', $name));
+    }
+
+    #[TestWith(['smtp_passwd'])]
+    #[TestWith(['proxy_passwd'])]
+    public function testUpdateCoreConfigCanClearPassword(string $name): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        Config::setConfigurationValues('core', [$name => 'secret']);
+
+        $request = new Request('PATCH', "/Setup/Config/core/$name");
+        $request->setParameter('value', '');
+        $this->api->call($request, function ($call) {
+            $call->response->status(static fn($status) => $status === 204);
+        });
+        $this->assertSame('', Config::getConfigurationValue('core', $name));
     }
 
     public function testCRUDConfigValues()
