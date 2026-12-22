@@ -9717,11 +9717,13 @@ HTML,
 
     public function testHelpdeskUsersCanSeeSolvedTicketsByDefault(): void
     {
-        // Need to login before creating the tickets to make sure they will be visible for our user.
-        $this->login('post-only', 'postonly');
+        // Self-Service users cannot define the status on creation: create the tickets as a technician,
+        // with our user as requester to make sure they will be visible for him.
+        $this->login();
 
         // Arrange: create 3 open tickets, 2 solved and 1 closed.
         $entity_id = $this->getTestRootEntity(true);
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
         $to_create = [
             'Ticket 1' => CommonITILObject::INCOMING,
             'Ticket 2' => CommonITILObject::INCOMING,
@@ -9736,10 +9738,12 @@ HTML,
                 'content'     => '...',
                 'status'      => $status,
                 'entities_id' => $entity_id,
+                '_users_id_requester' => $post_only_id,
             ]);
         }
 
         // Act: Get tickets using the default search request
+        $this->login('post-only', 'postonly');
         $criteria = Ticket::getDefaultSearchRequest();
         $results = Search::getDatas(Ticket::class, $criteria);
 
@@ -10375,11 +10379,13 @@ HTML,
     public function testSatisfactionSurveyIsDisplayedOnHelpdesk(): void
     {
         // Arrange: create a ticket with a satisfaction survey
-        $this->login('post-only');
+        // (Self-Service users cannot define the status on creation)
+        $this->login();
         $ticket = $this->createItem(Ticket::class, [
             'name'    => "My ticket",
             'content' => "My ticket content",
             'status'  => 6,
+            '_users_id_requester' => getItemByTypeName(User::class, 'post-only', true),
         ]);
         $this->createItem(TicketSatisfaction::class, [
             'tickets_id' => $ticket->getID(),
@@ -10387,6 +10393,7 @@ HTML,
         ]);
 
         // Act: render ticket form
+        $this->login('post-only');
         ob_start();
         $ticket->showForm($ticket->getID());
         $html = ob_get_clean();
@@ -12845,6 +12852,163 @@ HTML,
         );
         foreach ($techs as $user) {
             $this->assertCount(1, array_keys($recipients, $user->fields['name'] . '@several.test'));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{login: array{string, string}, ticket_right: ?int, expected_status: int, expected_approval: int}>
+     */
+    public static function protectedFieldsOnAddProvider(): iterable
+    {
+        // Self-Service user (no UPDATE right): values are ignored
+        yield 'post-only' => [
+            'login'             => ['post-only', 'postonly'],
+            'ticket_right'      => null,
+            'expected_status'   => CommonITILObject::INCOMING,
+            'expected_approval' => CommonITILValidation::NONE,
+        ];
+        // Technician (UPDATE right): values are kept, as for an update
+        yield 'tech' => [
+            'login'             => ['tech', 'tech'],
+            'ticket_right'      => null,
+            'expected_status'   => CommonITILObject::SOLVED,
+            'expected_approval' => CommonITILValidation::ACCEPTED,
+        ];
+        // assign rights without UPDATE right: status is kept, approval is ignored, as for an update
+        yield 'assign without update' => [
+            'login'             => ['post-only', 'postonly'],
+            'ticket_right'      => CREATE | Ticket::READMY | Ticket::ASSIGN,
+            'expected_status'   => CommonITILObject::SOLVED,
+            'expected_approval' => CommonITILValidation::NONE,
+        ];
+        yield 'own without update' => [
+            'login'             => ['post-only', 'postonly'],
+            'ticket_right'      => CREATE | Ticket::READMY | Ticket::OWN,
+            'expected_status'   => CommonITILObject::SOLVED,
+            'expected_approval' => CommonITILValidation::NONE,
+        ];
+    }
+
+    /**
+     * @param array{string, string} $login
+     */
+    #[DataProvider('protectedFieldsOnAddProvider')]
+    public function testCannotForceProtectedFieldsOnAdd(array $login, ?int $ticket_right, int $expected_status, int $expected_approval): void
+    {
+        $this->login(...$login);
+        if ($ticket_right !== null) {
+            $_SESSION['glpiactiveprofile'][Ticket::$rightname] = $ticket_right;
+        }
+
+        $ticket = $this->createItem(
+            Ticket::class,
+            [
+                'name'              => __FUNCTION__,
+                'content'           => 'test content',
+                'entities_id'       => $this->getTestRootEntity(true),
+                'status'            => CommonITILObject::SOLVED,
+                'global_validation' => CommonITILValidation::ACCEPTED,
+            ],
+            ['status', 'global_validation']
+        );
+
+        $this->assertEquals($expected_status, $ticket->fields['status']);
+        $this->assertEquals($expected_approval, $ticket->fields['global_validation']);
+    }
+
+    public function testTemplatePredefinedProtectedFieldsOnAdd(): void
+    {
+        $this->login();
+        $entity_id = $this->getTestRootEntity(true);
+        $child_1_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $child_2_id = getItemByTypeName(Entity::class, '_test_child_2', true);
+        $template = $this->createItem(TicketTemplate::class, [
+            'name'         => __FUNCTION__,
+            'entities_id'  => $entity_id,
+            'is_recursive' => 1,
+        ]);
+        $this->createItems(\TicketTemplatePredefinedField::class, [
+            [
+                'tickettemplates_id' => $template->getID(),
+                'num'                => 12, // status
+                'value'              => CommonITILObject::WAITING,
+            ],
+            [
+                'tickettemplates_id' => $template->getID(),
+                'num'                => 52, // global_validation
+                'value'              => CommonITILValidation::WAITING,
+            ],
+        ]);
+        $category = $this->createItem(ITILCategory::class, [
+            'name'                        => __FUNCTION__,
+            'entities_id'                 => $entity_id,
+            'is_recursive'                => 1,
+            'tickettemplates_id_incident' => $template->getID(),
+            'tickettemplates_id_demand'   => $template->getID(),
+        ]);
+        $other_entity_category = $this->createItem(ITILCategory::class, [
+            'name'                        => __FUNCTION__ . ' other entity',
+            'entities_id'                 => $child_2_id,
+            'is_recursive'                => 0,
+            'tickettemplates_id_incident' => $template->getID(),
+            'tickettemplates_id_demand'   => $template->getID(),
+        ]);
+        $hidden_category = $this->createItem(ITILCategory::class, [
+            'name'                        => __FUNCTION__ . ' hidden',
+            'entities_id'                 => $entity_id,
+            'is_recursive'                => 1,
+            'is_helpdeskvisible'          => 0,
+            'tickettemplates_id_incident' => $template->getID(),
+            'tickettemplates_id_demand'   => $template->getID(),
+        ]);
+
+        $this->login('post-only', 'postonly');
+
+        $predefined = ['status' => CommonITILObject::WAITING, 'global_validation' => CommonITILValidation::WAITING];
+        $ignored    = ['status' => CommonITILObject::INCOMING, 'global_validation' => CommonITILValidation::NONE];
+        $cases = [
+            // values predefined by the template of the category are kept (no type: default type of the entity)
+            [
+                'input'    => ['entities_id' => $entity_id, 'itilcategories_id' => $category->getID()] + $predefined,
+                'expected' => $predefined,
+            ],
+            // also with a category inherited from a parent entity
+            [
+                'input'    => ['entities_id' => $child_1_id, 'itilcategories_id' => $category->getID()] + $predefined,
+                'expected' => $predefined,
+            ],
+            // other values are ignored
+            [
+                'input'    => ['entities_id' => $entity_id, 'itilcategories_id' => $category->getID(), 'status' => CommonITILObject::SOLVED, 'global_validation' => CommonITILValidation::ACCEPTED],
+                'expected' => $ignored,
+            ],
+            // a template given in the input is not trusted
+            [
+                'input'    => ['entities_id' => $entity_id, 'tickettemplates_id' => $template->getID()] + $predefined,
+                'expected' => $ignored,
+            ],
+            // the template of a category not visible in the entity of the ticket is not used
+            [
+                'input'    => ['entities_id' => $child_1_id, 'itilcategories_id' => $other_entity_category->getID()] + $predefined,
+                'expected' => $ignored,
+            ],
+            // the template of a category hidden in the helpdesk is not used in the simplified interface
+            [
+                'input'    => ['entities_id' => $entity_id, 'itilcategories_id' => $hidden_category->getID()] + $predefined,
+                'expected' => $ignored,
+            ],
+        ];
+        foreach ($cases as $case) {
+            $ticket = $this->createItem(
+                Ticket::class,
+                [
+                    'name'    => __FUNCTION__,
+                    'content' => 'test content',
+                ] + $case['input'],
+                ['status', 'global_validation', 'tickettemplates_id']
+            );
+            $this->assertEquals($case['expected']['status'], $ticket->fields['status']);
+            $this->assertEquals($case['expected']['global_validation'], $ticket->fields['global_validation']);
         }
     }
 }

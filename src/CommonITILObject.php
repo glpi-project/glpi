@@ -3109,6 +3109,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             $input[$tpl_class::getForeignKeyField()] = (int) $input[static::getTemplateFormFieldName()];
         }
 
+        $input = $this->removeUnauthorizedFieldsOnAdd($input);
+
         // save value before clean;
         $title = ltrim($input['name'] ?? '');
 
@@ -3314,6 +3316,71 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     }
                 }
             }
+        }
+
+        return $input;
+    }
+
+    /**
+     * Remove the fields that the current user cannot define on creation,
+     * using the same restrictions as on update (see `handleTemplateFields()`).
+     * Values predefined by the template are kept.
+     * Values defined by rules are not affected, as rules are processed afterwards.
+     *
+     * @param array<string, mixed> $input
+     *
+     * @return array<string, mixed>
+     */
+    private function removeUnauthorizedFieldsOnAdd(array $input): array
+    {
+        if (
+            (!isset($input['status']) && !isset($input['global_validation']))
+            || Session::isCron()
+            || Session::isRightChecksDisabled()
+            || Session::getLoginUserID() === false // no user input outside a session (CLI, scripts)
+            || Session::haveRight(static::$rightname, UPDATE)
+        ) {
+            return $input;
+        }
+
+        // template resolved from the values the item will get, never from a template id of the input
+        $entities_id = (int) ($input['entities_id'] ?? 0);
+        $type        = $input['type'] ?? null;
+        if ($type === null && $this instanceof Ticket) {
+            // default type, as set later by Ticket::prepareInputForAdd()
+            $type = Entity::getUsedConfig('tickettype', $entities_id, '', Ticket::INCIDENT_TYPE);
+        }
+        // category template used only if the category is visible in the entity of the item
+        $itilcategories_id = (int) ($input['itilcategories_id'] ?? 0);
+        $conditions = ['id' => $itilcategories_id] + getEntitiesRestrictCriteria(ITILCategory::getTable(), '', $entities_id, true);
+        if (Session::getCurrentInterface() === 'helpdesk') {
+            $conditions['is_helpdeskvisible'] = 1;
+        }
+        if (
+            $itilcategories_id > 0
+            && countElementsInTable(ITILCategory::getTable(), $conditions) === 0
+        ) {
+            $itilcategories_id = 0;
+        }
+        $tt = $this->getITILTemplateToUse(0, $type, $itilcategories_id, $entities_id);
+        // rights checked on an empty item: $this may still hold the fields of a previously loaded item
+        $new_item = new static();
+        foreach (['status', 'global_validation'] as $field) {
+            if (!isset($input[$field])) {
+                continue;
+            }
+
+            // same rights as on update, see handleTemplateFields()
+            if ($field === 'status' && ($new_item->canAssign() || $new_item->canAssignToMe())) {
+                continue;
+            }
+
+            // value predefined by the template
+            if ($tt->isPredefinedField($field) && (string) $tt->predefined[$field] === (string) $input[$field]) {
+                continue;
+            }
+
+            unset($input[$field]);
         }
 
         return $input;
