@@ -513,7 +513,7 @@ class SavedSearchTest extends DbTestCase
         }
     }
 
-    public function testAjaxCreateReplacesUnreadableSearchWithCreationForm(): void
+    public function testAjaxCreateRequiresReadAndUpdateToEditSearch(): void
     {
         $glpi_id = getItemByTypeName(\User::class, 'glpi', true);
         $entity_a_id = getItemByTypeName('Entity', '_test_child_1', true);
@@ -546,14 +546,22 @@ class SavedSearchTest extends DbTestCase
         $this->setEntity($entity_a_id, false);
 
         foreach ([$private_other, $public_other_entity] as $unreadable_search) {
-            $html = $this->renderAjaxForm($unreadable_search);
-
-            $this->assertStringNotContainsString($unreadable_search->fields['name'], $html);
-            // The creation form is returned: it has an "Add" submit button and
-            // no hidden id pointing to the record that could not be read.
-            $this->assertStringContainsString('name="add"', $html);
-            $this->assertStringNotContainsString('name="id"', $html);
+            $this->assertCreationForm($unreadable_search);
         }
+
+        $this->setEntity($entity_b_id, false);
+        $_SESSION['glpiactiveprofile'][SavedSearch::$rightname] = READ;
+        $this->assertTrue($public_other_entity->can($public_other_entity->getID(), READ));
+        $this->assertFalse($public_other_entity->can($public_other_entity->getID(), UPDATE));
+        $this->assertCreationForm($public_other_entity);
+    }
+
+    private function assertCreationForm(SavedSearch $search): void
+    {
+        $html = $this->renderAjaxForm($search);
+        $this->assertStringNotContainsString($search->fields['name'], $html);
+        $this->assertStringContainsString('name="add"', $html);
+        $this->assertStringNotContainsString('name="id"', $html);
     }
 
     public function testOwnerCanStillOpenOwnPrivateSearchForm(): void
