@@ -109,6 +109,10 @@ class Notepad extends CommonDBChild
 
     public function prepareInputForUpdate($input)
     {
+        $input = parent::prepareInputForUpdate($input);
+        if ($input === false) {
+            return false;
+        }
 
         $input['users_id_lastupdater'] = Session::getLoginUserID();
         if (!isset($input['visible_from_ticket'])) {
