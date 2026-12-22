@@ -871,6 +871,18 @@ class ImpactTest extends DbTestCase
         $this->assertSame('{"Computer::1":{"x":1,"y":1}}', \Impact::mergeHiddenPositions($computer, null, '{"Computer::1":{"x":1,"y":1}}'));
     }
 
+    public function testMergeHiddenPositionsReturnsInputWhenNothingIsMissing(): void
+    {
+        $computer = getItemByTypeName(Computer::class, '_test_pc01');
+
+        // The spacing would be lost if the positions went through the merge
+        $new_positions = '{ "Computer::1": { "x": 5, "y": 5 }, "Computer::2": { "x": 6, "y": 6 } }';
+        $this->assertSame(
+            $new_positions,
+            \Impact::mergeHiddenPositions($computer, '{"Computer::1":{"x":1,"y":1}}', $new_positions)
+        );
+    }
+
     /**
      * Post a graph save through ajax/impact.php for the given root item
      *

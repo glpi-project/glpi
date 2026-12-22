@@ -1585,7 +1585,7 @@ HTML;
      * @param mixed      $stored_positions  JSON positions currently stored in the context
      * @param mixed      $new_positions     JSON positions sent by the client
      *
-     * @return mixed Merged JSON positions, or $new_positions unchanged when either value is not a JSON object
+     * @return mixed Merged JSON positions, or $new_positions unchanged when there is nothing to merge
      */
     public static function mergeHiddenPositions(CommonDBTM $item, mixed $stored_positions, mixed $new_positions): mixed
     {
@@ -1602,8 +1602,14 @@ HTML;
             return $new_positions;
         }
 
+        // Skip the costly graph build when there is nothing to merge
+        $missing = array_diff_key($stored, $new);
+        if ($missing === []) {
+            return $new_positions;
+        }
+
         $visible_nodes = self::buildGraph($item)['nodes'];
-        return json_encode((object) ($new + array_diff_key($stored, $visible_nodes)));
+        return json_encode((object) ($new + array_diff_key($missing, $visible_nodes)));
     }
 
     /**
