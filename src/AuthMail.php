@@ -374,7 +374,8 @@ TWIG, $twig_params);
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
     {
         /** @var CommonDBTM $item */
-        if (!$withtemplate && $item->can($item->getField('id'), READ)) {
+        // The connection test requires the UPDATE right, do not offer it to readers.
+        if (!$withtemplate && $item->can($item->getField('id'), UPDATE)) {
             $ong = [];
             $ong[1] = self::createTabEntry(_x('button', 'Test'), icon: 'ti ti-stethoscope');
 
