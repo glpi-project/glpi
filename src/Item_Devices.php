@@ -1241,8 +1241,8 @@ class Item_Devices extends CommonDBRelation implements StateInterface
         }
 
         $input['itemtype']                    = $itemtype;
-        $input['items_id']                    = $items_id;
-        $input[static::getDeviceForeignKey()] = $devices_id;
+        $input['items_id']                    = (int) $items_id;
+        $input[static::getDeviceForeignKey()] = (int) $devices_id;
 
         $device_type = static::getDeviceType();
         $device      = getItemForItemtype($device_type);
@@ -1314,8 +1314,8 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                     }
                     $item->check($input['items_id'], UPDATE);
 
-                    $update_input = ['itemtype' => $input['itemtype'],
-                        'items_id' => $input['items_id'],
+                    $update_input = ['itemtype' => $item->getType(),
+                        'items_id' => $item->getID(),
                     ];
                     foreach ($input[$linktype::getForeignKeyField()] as $id) {
                         // Only unaffected devices from an active entity can be attached to the item
@@ -1326,7 +1326,7 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                         ) {
                             continue;
                         }
-                        $update_input['id'] = $id;
+                        $update_input['id'] = $link->getID();
                         $link->update($update_input);
                     }
                 }
@@ -1448,7 +1448,7 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                         continue;
                     }
                     unset($input['itemtype'], $input['items_id']);
-                    $input['id'] = $link_to_update;
+                    $input['id'] = $link->getID();
                     $link->update($input);
                 }
                 unset($link);
@@ -1685,6 +1685,15 @@ class Item_Devices extends CommonDBRelation implements StateInterface
 
     public function prepareInputForUpdate($input)
     {
+        // The parent check cannot be used, it requires the DELETE right that does not exist for devices
+        $new_fields = array_merge($this->fields, $input);
+        if (
+            ($new_fields['itemtype'] != $this->fields['itemtype'] || $new_fields['items_id'] != $this->fields['items_id'])
+            && !(new static())->can(-1, CREATE, $new_fields)
+        ) {
+            return false;
+        }
+
         foreach (static::getSpecificities() as $field => $attributs) {
             if (!isset($attributs['right'])) {
                 $canUpdate = true;
