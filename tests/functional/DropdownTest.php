@@ -69,6 +69,7 @@ use Project;
 use ProjectTask;
 use Session;
 use Software;
+use SolutionType;
 use State;
 use Supplier;
 use Symfony\Component\DomCrawler\Crawler;
@@ -3591,5 +3592,62 @@ HTML;
         }
         $this->assertContains('Connect monitor assigned to me', $names);
         $this->assertNotContains('Connect monitor of someone else', $names);
+    }
+
+    public static function showWithInactiveEntityProvider(): iterable
+    {
+        yield 'active entity' => ['_test_child_1', ['Type of ancestor', 'Type of active entity']];
+        yield 'ancestor of the active entity' => ['_test_root_entity', ['Type of ancestor']];
+        yield 'sibling of the active entity' => ['_test_child_2', []];
+        yield 'ancestor with a WHERE condition' => ['_test_root_entity', ['Type of ancestor'], ['WHERE' => ['is_change' => 1]]];
+    }
+
+    #[DataProvider('showWithInactiveEntityProvider')]
+    public function testShowWithInactiveEntity(string $entity_name, array $expected, array $condition = []): void
+    {
+        $this->login();
+        $this->createItems(SolutionType::class, [
+            [
+                'name'         => 'Type of ancestor',
+                'entities_id'  => getItemByTypeName(Entity::class, '_test_root_entity', true),
+                'is_recursive' => 1,
+            ],
+            [
+                'name'         => 'Type of ancestor, not recursive',
+                'entities_id'  => getItemByTypeName(Entity::class, '_test_root_entity', true),
+                'is_recursive' => 0,
+            ],
+            [
+                'name'         => 'Type of active entity',
+                'entities_id'  => getItemByTypeName(Entity::class, '_test_child_1', true),
+                'is_recursive' => 0,
+            ],
+            [
+                'name'         => 'Type of sibling',
+                'entities_id'  => getItemByTypeName(Entity::class, '_test_child_2', true),
+                'is_recursive' => 1,
+            ],
+        ]);
+        $this->setEntity('_test_child_1', false);
+
+        // Same call as the solution form of an ITIL object belonging to the given entity
+        $out = Dropdown::show(SolutionType::class, [
+            'entity'              => getItemByTypeName(Entity::class, $entity_name, true),
+            'condition'           => $condition,
+            'display_emptychoice' => false,
+            'display'             => false,
+        ]);
+        $this->assertSame(1, preg_match('/params: (\{.*\})/', $out, $matches));
+        $result = Dropdown::getDropdownValue(json_decode($matches[1], true), false);
+
+        $names = [];
+        foreach ($result['results'] as $entry) {
+            foreach ($entry['children'] ?? [$entry] as $child) {
+                if (str_starts_with($child['text'], 'Type of')) {
+                    $names[] = $child['text'];
+                }
+            }
+        }
+        $this->assertSame($expected, $names);
     }
 }
