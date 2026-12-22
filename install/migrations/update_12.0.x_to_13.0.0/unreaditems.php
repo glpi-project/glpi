@@ -52,7 +52,7 @@ if (!$DB->tableExists('glpi_unreaditems')) {
         `flags` int unsigned NOT NULL DEFAULT '0',
         `is_read` tinyint NOT NULL DEFAULT '0',
         PRIMARY KEY (`id`),
-        KEY `users_id` (`users_id`),
+        KEY `user` (`users_id`,`is_read`),
         KEY `item` (`itemtype`,`items_id`),
         KEY `items_id` (`items_id`),
         KEY `item_parent` (`itemtype_parent`,`items_id_parent`),
