@@ -49,6 +49,11 @@
     }
 }
 
+// Embedded search results (e.g. in an item tab) have no scrolling search container
+.search-card .table-responsive-lg {
+    overflow-x: auto;
+}
+
 .search_page {
     @include media-breakpoint-up(lg) {
         display: flex;
@@ -166,6 +171,11 @@
             .table-responsive-lg {
                 @include media-breakpoint-down(lg) {
                     max-width: calc(100vw - 2rem);
+                }
+
+                // The search container scrolls, the sticky header needs a visible overflow
+                @include media-breakpoint-up(lg) {
+                    overflow-x: visible;
                 }
             }
 
