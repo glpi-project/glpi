@@ -68,6 +68,9 @@ function getMarketplaceRemoveButton(page: Page, key: string)
 }
 
 test.describe('Plugins', () => {
+    // A removal in flight makes a concurrent plugins scan log "Unable to load plugin", which fails the CI PHP errors check.
+    test.describe.configure({ mode: 'default' });
+
     test('Remove a not installed plugin', async ({ page, profile, request }) => {
         await profile.set(Profiles.SuperAdmin);
 

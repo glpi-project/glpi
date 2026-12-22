@@ -193,7 +193,7 @@ class Hooks
     public const POST_PLUGIN_CLEAN     = 'post_plugin_clean';
 
     /**
-     * Register a function to be called when the files of another plugin are removed from the server.
+     * Register a function to be called once another plugin is removed: its files deleted from the server and its database entry purged.
      * The function is called with the plugin name as a parameter.
      */
     public const POST_PLUGIN_REMOVE    = 'post_plugin_remove';
