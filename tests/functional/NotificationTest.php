@@ -615,6 +615,61 @@ HTML,
         }
     }
 
+    public static function attachDocumentsToAnonymousProvider(): iterable
+    {
+        yield 'config missing' => [null, false];
+        yield 'config disabled' => [0, false];
+        yield 'config enabled' => [1, true];
+    }
+
+    #[DataProvider('attachDocumentsToAnonymousProvider')]
+    public function testDocumentsAttachedToAnonymousRecipient(?int $config_value, bool $expected_attached): void
+    {
+        global $CFG_GLPI;
+
+        $this->login();
+
+        if ($config_value === null) {
+            unset($CFG_GLPI['attach_documents_to_notifications_for_anonymous']);
+        } else {
+            $CFG_GLPI['attach_documents_to_notifications_for_anonymous'] = $config_value;
+        }
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'    => __FUNCTION__,
+            'content' => __FUNCTION__,
+        ]);
+        $document = $this->createImageDocument();
+        $this->createItem(Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'itemtype'     => Ticket::class,
+            'items_id'     => $ticket->getID(),
+        ]);
+
+        // `recipient@glpi.com` does not belong to any user: it is an anonymous recipient.
+        $queued = $this->createItem(QueuedNotification::class, [
+            'itemtype'         => Ticket::class,
+            'items_id'         => $ticket->getID(),
+            'entities_id'      => $ticket->fields['entities_id'],
+            'event'            => 'update',
+            'mode'             => 'mailing',
+            'name'             => __FUNCTION__,
+            'sender'           => 'sender@glpi.com',
+            'sendername'       => 'Sender',
+            'recipient'        => 'recipient@glpi.com',
+            'recipientname'    => 'Recipient',
+            'body_text'        => 'text',
+            'attach_documents' => NotificationSetting::ATTACH_ALL_DOCUMENTS,
+        ]);
+
+        $filenames = array_map(
+            static fn(DataPart $attachment) => $attachment->getFilename(),
+            $this->sendAndGetAttachments([$queued->fields])
+        );
+
+        $this->assertSame($expected_attached ? [$document->fields['filename']] : [], $filenames);
+    }
+
     public function testSolutionDocumentsAttachedToSolvedNotification(): void
     {
         global $DB, $CFG_GLPI;

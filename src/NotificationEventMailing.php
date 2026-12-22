@@ -262,7 +262,7 @@ class NotificationEventMailing extends NotificationEventAbstract
                     $mail->text($current->fields['body_text']);
                     if (
                         $current->fields['attach_documents'] !== NotificationSetting::ATTACH_NO_DOCUMENT
-                        && (!$is_anonymous_requester || $CFG_GLPI['attach_documents_to_notifications_for_anonymous'])
+                        && (!$is_anonymous_requester || ($CFG_GLPI['attach_documents_to_notifications_for_anonymous'] ?? false))
                     ) {
                         // Attach all documents
                         $documents_to_attach = $documents_ids;
@@ -301,7 +301,7 @@ class NotificationEventMailing extends NotificationEventAbstract
                         } else {
                             if (
                                 $current->fields['attach_documents'] !== NotificationSetting::ATTACH_NO_DOCUMENT
-                                && (!$is_anonymous_requester || $CFG_GLPI['attach_documents_to_notifications_for_anonymous'])
+                                && (!$is_anonymous_requester || ($CFG_GLPI['attach_documents_to_notifications_for_anonymous'] ?? false))
                             ) {
                                 // Attach only documents that are not inlined images
                                 $documents_to_attach[] = $document_id;
