@@ -1578,6 +1578,35 @@ HTML;
     }
 
     /**
+     * Add the stored positions of nodes hidden from the current user to the positions sent by the client,
+     * so saving a filtered graph does not lose their layout
+     *
+     * @param CommonDBTM $item              Root item of the saved graph
+     * @param mixed      $stored_positions  JSON positions currently stored in the context
+     * @param mixed      $new_positions     JSON positions sent by the client
+     *
+     * @return mixed Merged JSON positions, or $new_positions unchanged when either value is not a JSON object
+     */
+    public static function mergeHiddenPositions(CommonDBTM $item, mixed $stored_positions, mixed $new_positions): mixed
+    {
+        if (
+            !is_string($stored_positions) || !Toolbox::isJSON($stored_positions)
+            || !is_string($new_positions) || !Toolbox::isJSON($new_positions)
+        ) {
+            return $new_positions;
+        }
+
+        $stored = json_decode($stored_positions, true);
+        $new    = json_decode($new_positions, true);
+        if (!is_array($stored) || !is_array($new)) {
+            return $new_positions;
+        }
+
+        $visible_nodes = self::buildGraph($item)['nodes'];
+        return json_encode((object) ($new + array_diff_key($stored, $visible_nodes)));
+    }
+
+    /**
      * Convert the php array reprensenting the graph into the format required by
      * the Cytoscape library
      *

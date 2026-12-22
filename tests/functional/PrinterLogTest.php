@@ -165,6 +165,12 @@ class PrinterLogTest extends DbTestCase
 
         $own_printer     = $this->createItem(\Printer::class, ['name' => 'Floor 1 printer', 'entities_id' => $entity_1]);
         $foreign_printer = $this->createItem(\Printer::class, ['name' => 'HR printer', 'entities_id' => $entity_2]);
+        $this->createItem(\PrinterLog::class, [
+            'itemtype'    => \Printer::class,
+            'items_id'    => $own_printer->getID(),
+            'total_pages' => 100,
+            'date'        => (new \DateTime(\Session::getCurrentTime()))->modify('-1 month')->format('Y-m-d'),
+        ]);
 
         $this->createItem(User::class, [
             'name'          => 'restricted_technician',
@@ -193,5 +199,7 @@ class PrinterLogTest extends DbTestCase
 
         $this->assertInstanceOf(AccessDeniedHttpException::class, $export([$foreign_printer->getID()]));
         $this->assertInstanceOf(AccessDeniedHttpException::class, $export([$own_printer->getID(), $foreign_printer->getID()]));
+        $this->assertNull($export([$own_printer->getID()]));
+        $this->assertNull($export([7 => $own_printer->getID()]));
     }
 }
