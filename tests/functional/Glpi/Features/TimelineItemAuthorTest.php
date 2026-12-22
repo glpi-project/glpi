@@ -37,12 +37,19 @@ namespace tests\units\Glpi\Features;
 use CommonITILObject;
 use CommonITILObject_CommonITILObject;
 use CommonITILValidation;
+use Config;
+use CronTask;
 use Document;
 use Document_Item;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
 use ITILSolution;
+use PendingReason;
+use PendingReason_Item;
+use PendingReasonCron;
+use SolutionTemplate;
 use Ticket;
+use Ticket_Ticket;
 use TicketTask;
 use User;
 
@@ -251,6 +258,120 @@ class TimelineItemAuthorTest extends DbTestCase
         // Items added to the merged ticket are copied to the target by `addToMergedTickets()`
         $this->createItemsFromAnotherAuthor($source_id, 'after merge');
         $this->checkItemsFromAnotherAuthor($target_id, 'after merge');
+    }
+
+    public function testFileAddedToOldFollowupKeepsFollowupDate(): void
+    {
+        $this->login();
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $fup_id = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => 'test',
+            'date'     => '2020-01-01 09:00:00',
+        ])->getID();
+
+        $prefix   = '5e5e92ffd9bd91.11111111';
+        $filename = $prefix . 'foo.txt';
+        copy(FIXTURE_DIR . '/uploads/foo.txt', GLPI_TMP_DIR . '/' . $filename);
+
+        // Use a new object, as done when the followup is edited from the UI
+        $fup = new ITILFollowup();
+        $this->assertTrue($fup->update([
+            'id'               => $fup_id,
+            'content'          => 'test with a file',
+            '_filename'        => [$filename],
+            '_tag_filename'    => ['3e29dffe-0237ea21-5e5e7034b1ffff.00000000'],
+            '_prefix_filename' => [$prefix],
+        ]));
+
+        $document_item = new Document_Item();
+        $this->assertTrue($document_item->getFromDBByCrit([
+            'itemtype' => ITILFollowup::class,
+            'items_id' => $fup_id,
+        ]));
+        $this->assertSame('2020-01-01 09:00:00', $document_item->fields['date']);
+        $this->assertSame(getItemByTypeName('User', TU_USER, true), $document_item->fields['users_id']);
+    }
+
+    public function testSolutionCopiedToDuplicateKeepsAuthor(): void
+    {
+        $this->login();
+
+        $tickets_id = [];
+        foreach (['solved', 'duplicate'] as $name) {
+            $tickets_id[$name] = $this->createItem(Ticket::class, [
+                'name'        => $name,
+                'content'     => $name,
+                'entities_id' => $this->getTestRootEntity(true),
+            ])->getID();
+        }
+        $this->createItem(Ticket_Ticket::class, [
+            'tickets_id_1' => $tickets_id['solved'],
+            'tickets_id_2' => $tickets_id['duplicate'],
+            'link'         => CommonITILObject_CommonITILObject::DUPLICATE_WITH,
+        ]);
+
+        $author_id = getItemByTypeName('User', 'tech', true);
+        $this->createItem(ITILSolution::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $tickets_id['solved'],
+            'content'  => 'test',
+            'users_id' => $author_id,
+        ]);
+
+        $solution = new ITILSolution();
+        $this->assertTrue($solution->getFromDBByCrit([
+            'itemtype' => Ticket::class,
+            'items_id' => $tickets_id['duplicate'],
+        ]));
+        $this->assertSame($author_id, $solution->fields['users_id']);
+    }
+
+    public function testAutosolveSolutionIsAuthoredBySystemUser(): void
+    {
+        // The cron task can be run from the UI, by a logged-in user
+        $this->login();
+
+        $entity_id = $this->getTestRootEntity(true);
+        $template  = $this->createItem(SolutionTemplate::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $entity_id,
+        ]);
+        $pending_reason = $this->createItem(PendingReason::class, [
+            'name'                 => __FUNCTION__,
+            'entities_id'          => $entity_id,
+            'solutiontemplates_id' => $template->getID(),
+        ]);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $entity_id,
+            'status'      => CommonITILObject::WAITING,
+        ]);
+        $this->assertTrue(PendingReason_Item::createForItem($ticket, [
+            'pendingreasons_id'           => $pending_reason->getID(),
+            'followup_frequency'          => DAY_TIMESTAMP,
+            'followups_before_resolution' => -1, // solve without sending any reminder
+            'last_bump_date'              => date('Y-m-d H:i:s', strtotime('-2 days', strtotime($_SESSION['glpi_currenttime']))),
+        ]));
+
+        PendingReasonCron::cronPendingreason_autobump_autosolve(new CronTask());
+
+        $solution = new ITILSolution();
+        $this->assertTrue($solution->getFromDBByCrit([
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+        ]));
+        $system_user_id = (int) Config::getConfigurationValue('core', 'system_user');
+        $this->assertNotSame(getItemByTypeName('User', TU_USER, true), $system_user_id);
+        $this->assertSame($system_user_id, $solution->fields['users_id']);
     }
 
     private function createItemsFromAnotherAuthor(int $tickets_id, string $content): void
