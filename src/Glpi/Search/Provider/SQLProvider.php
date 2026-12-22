@@ -5673,8 +5673,8 @@ final class SQLProvider implements SearchProviderInterface
         // At this point, we escape backslashes, that will then be escaped a second time when request will be sent.
         $val = str_replace('\\', '\\\\', $val);
 
-        // escape _ char used as wildcard in mysql likes
-        $val = str_replace('_', '\_', $val);
+        // escape _ char used as wildcard in mysql likes; % stays a wildcard unless typed as \%
+        $val = str_replace(['_', '\\\\%'], ['\_', '\%'], $val);
 
         if ($val === 'NULL' || $val === 'null') {
             return null;
