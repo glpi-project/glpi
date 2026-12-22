@@ -35,6 +35,7 @@
 namespace tests\units\Glpi\Form\Export\Context;
 
 use Computer;
+use Entity;
 use Glpi\Form\Comment;
 use Glpi\Form\Export\Context\DatabaseMapper;
 use Glpi\Form\Question;
@@ -73,6 +74,16 @@ final class DatabaseMapperTest extends GLPITestCase
         // Assert: no id is found
         $this->assertNull($unknown_key);
         $this->assertNull($unknown_type);
+    }
+
+    public function testEntityOutsideOfRestrictionsIsNotMapped(): void
+    {
+        $mapper = new DatabaseMapper([1]);
+        $mapper->addMappedItem(Entity::class, 'Allowed', 1);
+        $mapper->addMappedItem(Entity::class, 'Not allowed', 2);
+
+        $this->assertSame(1, $mapper->tryGetItemId(Entity::class, 'Allowed'));
+        $this->assertNull($mapper->tryGetItemId(Entity::class, 'Not allowed'));
     }
 
     public static function formItemsProvider(): iterable
