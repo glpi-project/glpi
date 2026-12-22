@@ -12850,6 +12850,58 @@ HTML,
         }
     }
 
+    public static function datatableEntriesLimitAssociatedElementsProvider(): iterable
+    {
+        yield '5 elements, all displayed' => [5, 5, null];
+        yield '6 elements, 4 displayed' => [6, 4, '2 more, see details'];
+        yield '7 elements, 4 displayed' => [7, 4, '3 more, see details'];
+    }
+
+    #[DataProvider('datatableEntriesLimitAssociatedElementsProvider')]
+    public function testDatatableEntriesLimitAssociatedElements(int $count, int $displayed, ?string $more_label): void
+    {
+        $this->login();
+        $entities_id = $this->getTestRootEntity(true);
+
+        $computers = $this->createItems(
+            Computer::class,
+            array_map(
+                static fn($i) => ['name' => 'Computer ' . $i, 'entities_id' => $entities_id],
+                range(1, $count)
+            )
+        );
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $entities_id,
+        ]);
+        foreach ($computers as $computer) {
+            $this->createItem(\Item_Ticket::class, [
+                'tickets_id' => $ticket->getID(),
+                'itemtype'   => Computer::class,
+                'items_id'   => $computer->getID(),
+            ]);
+        }
+
+        $entries = Ticket::getDatatableEntries([
+            [
+                'item_id'  => $ticket->getID(),
+                'id'       => $ticket->getID(),
+                'itemtype' => Ticket::class,
+            ],
+        ]);
+        $associated_elements = $entries[0]['associated_elements'];
+
+        $this->assertSame(5, substr_count($associated_elements, '<div class="text-truncate"'));
+        $this->assertSame($displayed, substr_count($associated_elements, '/front/computer.form.php'));
+        if ($more_label === null) {
+            $this->assertStringNotContainsString('more, see details', $associated_elements);
+        } else {
+            $this->assertStringContainsString($more_label, $associated_elements);
+            $this->assertStringContainsString(htmlescape('&forcetab=Item_Ticket$1'), $associated_elements);
+        }
+    }
+
     public static function browserTabNameProvider(): iterable
     {
         yield [Ticket::class];
