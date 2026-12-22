@@ -1287,6 +1287,13 @@ HTML;
             yield "$itemtype - search ends with" => [$itemtype, $toadd, 'value$', [-3]];
             yield "$itemtype - search with regex chars" => [$itemtype, $toadd, '-----', [-1]];
             yield "$itemtype - search is accent insensitive" => [$itemtype, [-4 => 'Toutes les catégories'], 'categorie', [-4]];
+            $percent_toadd = [-5 => '100% done', -6 => '100 done'];
+            yield "$itemtype - search with escaped percent is literal" => [$itemtype, $percent_toadd, '100\%', [-5]];
+            yield "$itemtype - search with percent is a wildcard" => [$itemtype, $percent_toadd, '1%done', [-5, -6]];
+            yield "$itemtype - search with percent matches newlines" => [$itemtype, [-7 => "first\nsecond"], 'first%second', [-7]];
+            yield "$itemtype - search with many percents does not backtrack" => [$itemtype, [-8 => str_repeat('a', 80) . 'ab'], 'a%a%a%a%a%a%ba', []];
+            yield "$itemtype - search with percents and anchors" => [$itemtype, [-9 => 'abcabc', -10 => 'abcab'], '^a%bc$', [-9]];
+            yield "$itemtype - search folds final sigma" => [$itemtype, [-11 => 'ος'], '^οσ$', [-11]];
         }
     }
 
