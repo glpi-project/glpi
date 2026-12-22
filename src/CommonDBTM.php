@@ -5746,6 +5746,8 @@ class CommonDBTM extends CommonGLPI
                 }
 
                 if (!$docitem->alreadyExists($toadd)) {
+                    // Author and date come from the parent timeline item, whose input has already been checked
+                    $docitem->keep_input_author = property_exists($this, 'keep_input_author');
                     $docitem->add($toadd);
                 }
             }

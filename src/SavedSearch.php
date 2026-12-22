@@ -435,6 +435,9 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         if (!isset($input['url']) || !isset($input['type'])) {
             return false;
         }
+        if (array_key_exists('itemtype', $input) && !self::canViewSearchedItemtype($input['itemtype'])) {
+            return false;
+        }
 
         $input = $this->prepareSearchUrlForDB($input);
         return $input;
@@ -445,10 +448,33 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         if (isset($input['is_private']) && (int) $input['is_private'] === 0 && !Session::haveRight(self::$rightname, UPDATE)) {
             return false;
         }
+        // Changing the search itself (criteria or itemtype) requires to view its itemtype, submitted or current one
+        if (
+            (array_key_exists('itemtype', $input) || array_key_exists('url', $input) || array_key_exists('query', $input))
+            && !self::canViewSearchedItemtype(
+                array_key_exists('itemtype', $input) ? $input['itemtype'] : ($this->fields['itemtype'] ?? null)
+            )
+        ) {
+            return false;
+        }
         if (isset($input['url']) && $input['type']) {
             $input = $this->prepareSearchUrlForDB($input);
         }
         return $input;
+    }
+
+    /**
+     * Check that the current session can view the itemtype targeted by a saved search.
+     *
+     * @param mixed $itemtype
+     *
+     * @return bool
+     */
+    private static function canViewSearchedItemtype(mixed $itemtype): bool
+    {
+        return is_string($itemtype)
+            && is_a($itemtype, CommonGLPI::class, true)
+            && $itemtype::canView();
     }
 
     public function pre_updateInDB()
@@ -1097,7 +1123,9 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
                 foreach ($iterator as $row) {
                     try {
                         $self->fields = $row;
-                        if ($data = $self->execute(true)) {
+                        // Only measures the execution time, no count is displayed nor sent:
+                        // the system context has no profile (e.g. `AllAssets::canView()` needs the central interface).
+                        if ($data = $self->executeSearch(true)) {
                             $execution_time = $data['data']['execution_time'];
 
                             $DB->executeStatement(
@@ -1138,6 +1166,27 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
      * @return array|null
      **/
     public function execute($force = false)
+    {
+        // Do not run (nor count) a search on an itemtype the current session cannot view.
+        // Unknown classes are left to the "broken saved search" error of `executeSearch()`.
+        $itemtype = $this->getField('itemtype');
+        if (class_exists($itemtype) && !self::canViewSearchedItemtype($itemtype)) {
+            return null;
+        }
+
+        return $this->executeSearch($force === true);
+    }
+
+    /**
+     * Execute current saved search and return results, without checking the itemtype view right.
+     *
+     * @param bool $force Force query execution even if it should not be executed
+     *
+     * @throws RuntimeException
+     *
+     * @return array<string, mixed>|null
+     **/
+    private function executeSearch(bool $force): ?array
     {
         global $CFG_GLPI;
 

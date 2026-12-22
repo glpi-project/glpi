@@ -627,7 +627,7 @@ TWIG, $twig_params);
             'showmassiveactions' => true,
             'massiveactionparams' => [
                 'num_displayed' => count($entries),
-                'container'     => 'mass' . static::class . mt_rand(),
+                'container'     => 'mass' . str_replace('\\', '', static::class) . mt_rand(),
                 'extraparams'   => [
                     'entity' => $this->entity,
                     'condition' => $p['condition'],

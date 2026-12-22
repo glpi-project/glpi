@@ -2665,6 +2665,61 @@ class APIRestTest extends TestCase
         $this->assertNull($response);
     }
 
+    public function testUserPictureWithoutUserReadRight()
+    {
+        // Self-Service profile cannot read users
+        $data = $this->query('initSession', ['query' => ['login' => 'post-only', 'password' => 'postonly']]);
+        $params = ['headers' => ['Session-Token' => $data['session_token']]];
+
+        // Existing and unknown users get the same answer
+        $glpi_id = getItemByTypeName(User::class, 'glpi', true);
+        $this->query("User/$glpi_id/Picture", $params, 403, 'ERROR_RIGHT_MISSING');
+        $this->query("User/99999999/Picture", $params, 403, 'ERROR_RIGHT_MISSING');
+
+        // But can still get its own picture
+        $own_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->query("User/$own_id/Picture", $params, [200, 204], '', true);
+    }
+
+    public function testUserPictureOfUserFromNonVisibleEntity()
+    {
+        $user = new User();
+        $create_user = function (string $entity) use ($user): int {
+            $users_id = $user->add([
+                'name'          => 'apipicture_' . bin2hex(random_bytes(4)),
+                'password'      => 'P4ssw0rd!',
+                'password2'     => 'P4ssw0rd!',
+                '_profiles_id'  => getItemByTypeName('Profile', 'Observer', true),
+                '_entities_id'  => getItemByTypeName('Entity', $entity, true),
+                '_is_recursive' => 0,
+            ]);
+            $this->assertGreaterThan(0, $users_id);
+            return $users_id;
+        };
+        $caller_id  = $create_user('_test_child_1');
+        $visible_id = $create_user('_test_child_1');
+        $hidden_id  = $create_user('_test_child_2');
+
+        try {
+            $this->assertTrue($user->getFromDB($caller_id));
+            $data = $this->query('initSession', ['query' => ['login' => $user->fields['name'], 'password' => 'P4ssw0rd!']]);
+            $params = ['headers' => ['Session-Token' => $data['session_token']]];
+
+            // No picture: 204
+            $this->query("User/$visible_id/Picture", $params, 204);
+
+            // Non-visible users get the same answer as unknown users
+            $response = $this->query("User/$hidden_id/Picture", $params, 400, 'ERROR');
+            $this->assertStringContainsString("Bad request: user with id '$hidden_id' not found", $response[1]);
+            $response = $this->query("User/99999999/Picture", $params, 400, 'ERROR');
+            $this->assertStringContainsString("Bad request: user with id '99999999' not found", $response[1]);
+        } finally {
+            foreach ([$caller_id, $visible_id, $hidden_id] as $users_id) {
+                $user->delete(['id' => $users_id], true);
+            }
+        }
+    }
+
     public static function deprecatedProvider(): array
     {
         return [

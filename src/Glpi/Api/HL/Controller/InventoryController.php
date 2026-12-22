@@ -326,7 +326,7 @@ EOT,
         if (!$agent->getFromDB((int) $request->getAttributes()['id'])) {
             return self::getNotFoundErrorResponse();
         }
-        if (!$agent->can($agent->getID(), READ)) {
+        if (!$agent->can($agent->getID(), READ) || !$agent->canViewLinkedItem()) {
             return self::getAccessDeniedErrorResponse();
         }
         $result = $agent->requestInventory();
@@ -358,7 +358,7 @@ EOT,
         if (!$agent->getFromDB((int) $request->getAttributes()['id'])) {
             return self::getNotFoundErrorResponse();
         }
-        if (!$agent->can($agent->getID(), READ)) {
+        if (!$agent->can($agent->getID(), READ) || !$agent->canViewLinkedItem()) {
             return self::getAccessDeniedErrorResponse();
         }
         $result = $agent->requestStatus();
@@ -386,7 +386,7 @@ EOT,
         if (!$agent->getFromDB((int) $request->getAttributes()['id'])) {
             return self::getNotFoundErrorResponse();
         }
-        if (!$agent->can($agent->getID(), READ)) {
+        if (!$agent->can($agent->getID(), READ) || !$agent->canViewLinkedItem()) {
             return self::getAccessDeniedErrorResponse();
         }
         $item = $agent->getLinkedItem();

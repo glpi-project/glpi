@@ -22,6 +22,7 @@ The present file will list all changes made to the project; according to the
 - The `config_context` value submitted to the general setup form must now start with `plugin:` or be the key of an active plugin. Any other context is rejected.
 - `Config::update()` no longer accepts a raw configuration row (`context`, `name` and `value`). Use `Config::setConfigurationValues()` instead.
 - The `PATCH /Setup/Config/core/{name}` endpoint of the high-level API now validates the values like the setup form, and returns a 400 error if the value is rejected.
+- The author and creation date of followups, tasks, solutions and document links are now always computed from the logged-in user and the current time. `users_id`, `users_id_editor` and `date_creation` (and `date` for followups and document links, `timeline_position` for followups and tasks, `users_id_approval` and `date_approval` for solutions) are ignored when sent through the forms, the legacy REST API or the High-Level API. Plugins that need to set another author must set the `keep_input_author` property to `true` on the `ITILFollowup`, `CommonITILTask`, `ITILSolution` or `Document_Item` object before calling `add()` or `update()`.
 
 #### Deprecated
 - `Html::printCleanArray()`. Use Symfony `dump()` or `dd()` functions instead.

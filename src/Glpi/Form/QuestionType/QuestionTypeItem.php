@@ -48,6 +48,7 @@ use DropdownTranslation;
 use Entity;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\JsonFieldInterface;
+use Glpi\DBAL\QueryExpression;
 use Glpi\Form\Category;
 use Glpi\Form\Condition\ConditionHandler\ItemAsTextConditionHandler;
 use Glpi\Form\Condition\ConditionHandler\ItemConditionHandler;
@@ -807,7 +808,12 @@ class QuestionTypeItem extends AbstractQuestionType implements
                     unset($sons[$root_items_id]);
                 }
 
-                $params[$itemtype::getTableField('id')] = $sons;
+                if ($sons === []) {
+                    // Root without children and not selectable: nothing to propose, an empty IN would throw
+                    $params[] = new QueryExpression('false');
+                } else {
+                    $params[$itemtype::getTableField('id')] = $sons;
+                }
                 $root_item = $item;
                 if ($root_item->getFromDB($root_items_id)) {
                     $root_item_level = $root_item->fields['level'];
