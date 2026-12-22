@@ -36,6 +36,7 @@ namespace tests\units;
 
 use Change;
 use CommonITILActor;
+use CommonITILValidation;
 use Glpi\Api\HL\Controller\AbstractController;
 use Glpi\Search\CriteriaFilter;
 use Glpi\Tests\DbTestCase;
@@ -867,5 +868,51 @@ JSON;
         ]);
 
         $this->assertEquals($expected_count, $this->countQueuedRequestForWebhook($webhook));
+    }
+
+    public function testWebhookRaisedByUserWithoutAccessToItemEntity(): void
+    {
+        $this->login();
+
+        // Approver whose profile does not cover the ticket entity
+        $approver = $this->createItem(User::class, [
+            'name'          => 'approver_' . $this->getUniqueString(),
+            'password'      => 'testpassword',
+            'password2'     => 'testpassword',
+            '_profiles_id'  => getItemByTypeName(\Profile::class, 'Technician', true),
+            '_entities_id'  => getItemByTypeName(\Entity::class, '_test_child_2', true),
+            '_is_recursive' => 1,
+        ], ['password', 'password2']);
+
+        $webhook = $this->createItem(Webhook::class, [
+            'name'                => 'Test webhook',
+            'entities_id'         => $this->getTestRootEntity(only_id: true),
+            'is_recursive'        => 1,
+            'url'                 => 'http://localhost',
+            'itemtype'            => Ticket::class,
+            'event'               => 'update',
+            'is_active'           => 1,
+            'use_default_payload' => 1,
+        ]);
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Test ticket',
+            'content'     => 'Test ticket content',
+            'entities_id' => getItemByTypeName(\Entity::class, '_test_child_1', true),
+        ]);
+        $validation = $this->createItem(TicketValidation::class, [
+            'tickets_id'      => $ticket->getID(),
+            'itemtype_target' => User::class,
+            'items_id_target' => $approver->getID(),
+        ]);
+        $base_count = $this->countQueuedRequestForWebhook($webhook);
+
+        // Act: the approval answer updates the ticket global validation status
+        $this->login($approver->fields['name'], 'testpassword');
+        $this->updateItem(TicketValidation::class, $validation->getID(), [
+            'status' => CommonITILValidation::ACCEPTED,
+        ]);
+
+        $this->assertEquals($base_count + 1, $this->countQueuedRequestForWebhook($webhook));
     }
 }
