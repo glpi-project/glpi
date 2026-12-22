@@ -42,6 +42,13 @@ use Override;
 
 final class UserDevicesAsTextConditionHandlerTest extends AbstractConditionHandlerTest
 {
+    #[Override]
+    public function setUp(): void
+    {
+        parent::setUp();
+        $this->assignTestDevicesToTestUser();
+    }
+
     public static function getConditionHandler(): ConditionHandlerInterface
     {
         return new UserDevicesAsTextConditionHandler(new QuestionTypeUserDevicesConfig(
@@ -196,6 +203,7 @@ final class UserDevicesAsTextConditionHandlerTest extends AbstractConditionHandl
         $computer = $this->createItem(\Computer::class, [
             'name'        => 'Ordinateur Écran Приветствие ΟΣ Чай',
             'entities_id' => $this->getTestRootEntity(true),
+            'users_id'    => \Session::getLoginUserID(),
         ]);
         $handler = new UserDevicesAsTextConditionHandler(new QuestionTypeUserDevicesConfig(
             is_multiple_devices: true,
