@@ -3322,6 +3322,22 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     }
 
     /**
+     * Check if the current user can define the status of a new item,
+     * using the same rights as on update (see `handleTemplateFields()`).
+     *
+     * @return bool
+     */
+    public function canDefineStatus(): bool
+    {
+        // rights checked on an empty item: $this may hold the fields of a previously loaded item
+        $new_item = new static();
+
+        return Session::haveRight(static::$rightname, UPDATE)
+            || $new_item->canAssign()
+            || $new_item->canAssignToMe();
+    }
+
+    /**
      * Remove the fields that the current user cannot define on creation,
      * using the same restrictions as on update (see `handleTemplateFields()`).
      * Values predefined by the template are kept.
@@ -3363,15 +3379,12 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             $itilcategories_id = 0;
         }
         $tt = $this->getITILTemplateToUse(0, $type, $itilcategories_id, $entities_id);
-        // rights checked on an empty item: $this may still hold the fields of a previously loaded item
-        $new_item = new static();
         foreach (['status', 'global_validation'] as $field) {
             if (!isset($input[$field])) {
                 continue;
             }
 
-            // same rights as on update, see handleTemplateFields()
-            if ($field === 'status' && ($new_item->canAssign() || $new_item->canAssignToMe())) {
+            if ($field === 'status' && $this->canDefineStatus()) {
                 continue;
             }
 

@@ -40,6 +40,7 @@ use Change_User;
 use ChangeValidation;
 use CommonITILActor;
 use CommonITILObject;
+use CommonITILValidation;
 use Computer;
 use Glpi\Tests\DbTestCase;
 use Item_Ticket;
@@ -1159,5 +1160,57 @@ class ChangeTest extends DbTestCase
             'WHERE'  => ['changes_id' => $change->getID()],
         ]), false);
         $this->assertSame([['itemtype' => Computer::class, 'items_id' => $computer->getID()]], $links);
+    }
+
+    /**
+     * @return iterable<string, array{change_right: int, expected_status: int, expected_approval: int}>
+     */
+    public static function protectedFieldsOnAddProvider(): iterable
+    {
+        // CREATE without UPDATE (assign right is UPDATE for changes): values are ignored
+        yield 'without update' => [
+            'change_right'      => CREATE | READ,
+            'expected_status'   => CommonITILObject::INCOMING,
+            'expected_approval' => CommonITILValidation::NONE,
+        ];
+        // UPDATE right: values are kept, as for an update
+        yield 'with update' => [
+            'change_right'      => CREATE | READ | UPDATE,
+            'expected_status'   => CommonITILObject::SOLVED,
+            'expected_approval' => CommonITILValidation::ACCEPTED,
+        ];
+    }
+
+    #[DataProvider('protectedFieldsOnAddProvider')]
+    public function testCannotForceProtectedFieldsOnAdd(int $change_right, int $expected_status, int $expected_approval): void
+    {
+        $this->login();
+        $_SESSION['glpiactiveprofile'][Change::$rightname] = $change_right;
+
+        $change = $this->createItem(
+            Change::class,
+            [
+                'name'              => __FUNCTION__,
+                'content'           => 'test content',
+                'entities_id'       => $this->getTestRootEntity(true),
+                'status'            => CommonITILObject::SOLVED,
+                'global_validation' => CommonITILValidation::ACCEPTED,
+            ],
+            ['status', 'global_validation']
+        );
+
+        $this->assertEquals($expected_status, $change->fields['status']);
+        $this->assertEquals($expected_approval, $change->fields['global_validation']);
+
+        // the creation form offers the status only if it can be defined
+        $new_change = new Change();
+        $new_change->getEmpty();
+        ob_start();
+        $new_change->showForm($new_change->getID());
+        $crawler = new Crawler(ob_get_clean());
+
+        $can_define_status = $expected_status === CommonITILObject::SOLVED;
+        $this->assertCount($can_define_status ? 1 : 0, $crawler->filter('#itil-data select[name=status]'));
+        $this->assertCount($can_define_status ? 0 : 1, $crawler->filter('#itil-data input[type=hidden][name=status]'));
     }
 }

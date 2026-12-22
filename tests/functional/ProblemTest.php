@@ -44,6 +44,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
 use Problem_User;
 use Session;
+use Symfony\Component\DomCrawler\Crawler;
 use Ticket;
 use User;
 
@@ -772,5 +773,53 @@ class ProblemTest extends DbTestCase
             'WHERE'  => ['problems_id' => $problem->getID()],
         ]), false);
         $this->assertSame([['itemtype' => Computer::class, 'items_id' => $computer->getID()]], $links);
+    }
+
+    /**
+     * @return iterable<string, array{problem_right: int, expected_status: int}>
+     */
+    public static function protectedFieldsOnAddProvider(): iterable
+    {
+        // CREATE without UPDATE (assign right is UPDATE for problems): status is ignored
+        yield 'without update' => [
+            'problem_right'   => CREATE | READ,
+            'expected_status' => CommonITILObject::INCOMING,
+        ];
+        // UPDATE right: status is kept, as for an update
+        yield 'with update' => [
+            'problem_right'   => CREATE | READ | UPDATE,
+            'expected_status' => CommonITILObject::SOLVED,
+        ];
+    }
+
+    #[DataProvider('protectedFieldsOnAddProvider')]
+    public function testCannotForceProtectedFieldsOnAdd(int $problem_right, int $expected_status): void
+    {
+        $this->login();
+        $_SESSION['glpiactiveprofile'][Problem::$rightname] = $problem_right;
+
+        $problem = $this->createItem(
+            Problem::class,
+            [
+                'name'        => __FUNCTION__,
+                'content'     => 'test content',
+                'entities_id' => $this->getTestRootEntity(true),
+                'status'      => CommonITILObject::SOLVED,
+            ],
+            ['status']
+        );
+
+        $this->assertEquals($expected_status, $problem->fields['status']);
+
+        // the creation form offers the status only if it can be defined
+        $new_problem = new Problem();
+        $new_problem->getEmpty();
+        ob_start();
+        $new_problem->showForm($new_problem->getID());
+        $crawler = new Crawler(ob_get_clean());
+
+        $can_define_status = $expected_status === CommonITILObject::SOLVED;
+        $this->assertCount($can_define_status ? 1 : 0, $crawler->filter('#itil-data select[name=status]'));
+        $this->assertCount($can_define_status ? 0 : 1, $crawler->filter('#itil-data input[type=hidden][name=status]'));
     }
 }
