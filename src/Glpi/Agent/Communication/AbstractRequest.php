@@ -47,6 +47,7 @@ use Glpi\Inventory\Conf;
 use Glpi\OAuth\Server;
 use GLPIKey;
 use League\OAuth2\Server\Exception\OAuthServerException;
+use OAuthClient;
 use RuntimeException;
 use Safe\Exceptions\SimplexmlException;
 use Toolbox;
@@ -224,6 +225,27 @@ abstract class AbstractRequest
     }
 
     /**
+     * Check that the OAuth client that issued the token is still active and allows the request IP
+     */
+    private function isOAuthClientAllowed(string $client_identifier): bool
+    {
+        $oauth_client = new OAuthClient();
+        if (
+            !$oauth_client->getFromDBByCrit(['identifier' => $client_identifier])
+            || !$oauth_client->fields['is_active']
+        ) {
+            return false;
+        }
+
+        // `REMOTE_ADDR` is not set in CLI context (i.e. inside test suite)
+        if (!array_key_exists('REMOTE_ADDR', $_SERVER)) {
+            return true;
+        }
+
+        return Server::isIPAllowed($oauth_client->fields['allowed_ips'], $_SERVER['REMOTE_ADDR']);
+    }
+
+    /**
      * Auhenticate request if required by configuration
      */
     public function authenticateRequest(): bool
@@ -236,7 +258,12 @@ abstract class AbstractRequest
             $request = new Request('POST', $_SERVER['REQUEST_URI'], $this->headers->getHeaders());
             try {
                 $client = Server::validateAccessToken($request);
-                if (!in_array('inventory', $client['scopes'], true)) {
+                if (
+                    !in_array('inventory', $client['scopes'], true)
+                    // only client credentials tokens have the client identifier as subject, user tokens are refused
+                    || $client['user_id'] !== $client['client_id']
+                    || !$this->isOAuthClientAllowed((string) $client['client_id'])
+                ) {
                     $this->addError('Access denied. Agent must authenticate using client credentials and have the "inventory" OAuth scope', 401);
                     return false;
                 }

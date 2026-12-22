@@ -635,8 +635,8 @@ final class ITILController extends AbstractController
                     'x-supports-mentions' => true,
                 ],
                 'is_private' => ['type' => Doc\Schema::TYPE_BOOLEAN],
-                'user' => self::getDropdownTypeSchema(class: User::class, full_schema: 'User'),
-                'user_editor' => self::getDropdownTypeSchema(class: User::class, field: 'users_id_editor', full_schema: 'User'),
+                'user' => self::getDropdownTypeSchema(class: User::class, full_schema: 'User') + ['readOnly' => true],
+                'user_editor' => self::getDropdownTypeSchema(class: User::class, field: 'users_id_editor', full_schema: 'User') + ['readOnly' => true],
                 'user_tech' => self::getDropdownTypeSchema(class: User::class, field: 'users_id_tech', full_schema: 'User') + ['x-version-introduced' => '2.1.0'],
                 'group_tech' => self::getDropdownTypeSchema(class: Group::class, field: 'groups_id_tech', full_schema: 'Group') + ['x-version-introduced' => '2.1.0'],
                 'date' => [
@@ -648,6 +648,7 @@ final class ITILController extends AbstractController
                     'x-version-introduced' => '2.1.0',
                     'type' => Doc\Schema::TYPE_STRING,
                     'format' => Doc\Schema::FORMAT_STRING_DATE_TIME,
+                    'readOnly' => true,
                 ],
                 'date_mod' => [
                     'x-version-introduced' => '2.1.0',
@@ -687,6 +688,7 @@ final class ITILController extends AbstractController
                     'type' => Doc\Schema::TYPE_NUMBER,
                     'enum' => $timeline_position_enum,
                     'description' => $timeline_position_description,
+                    'readOnly' => true,
                 ],
             ],
         ];
@@ -751,21 +753,23 @@ final class ITILController extends AbstractController
                     'x-supports-mentions' => true,
                 ],
                 'is_private' => ['type' => Doc\Schema::TYPE_BOOLEAN],
-                'user' => self::getDropdownTypeSchema(class: User::class, full_schema: 'User'),
-                'user_editor' => self::getDropdownTypeSchema(class: User::class, field: 'users_id_editor', full_schema: 'User'),
+                'user' => self::getDropdownTypeSchema(class: User::class, full_schema: 'User') + ['readOnly' => true],
+                'user_editor' => self::getDropdownTypeSchema(class: User::class, field: 'users_id_editor', full_schema: 'User') + ['readOnly' => true],
                 'request_type' => self::getDropdownTypeSchema(RequestType::class, full_schema: 'RequestType'),
                 'date' => [
                     'x-version-introduced' => '2.1.0',
                     'type' => Doc\Schema::TYPE_STRING,
                     'format' => Doc\Schema::FORMAT_STRING_DATE_TIME,
+                    'readOnly' => true,
                 ],
-                'date_creation' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_DATE_TIME],
+                'date_creation' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_DATE_TIME, 'readOnly' => true],
                 'date_mod' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_DATE_TIME],
                 'timeline_position' => [
                     'x-version-introduced' => '2.1.0',
                     'type' => Doc\Schema::TYPE_NUMBER,
                     'enum' => $timeline_position_enum,
                     'description' => $timeline_position_description,
+                    'readOnly' => true,
                 ],
                 'source_item_id' => [
                     'x-version-introduced' => '2.1.0',
@@ -800,9 +804,9 @@ final class ITILController extends AbstractController
                     'format' => Doc\Schema::FORMAT_STRING_HTML,
                     'x-supports-mentions' => true,
                 ],
-                'user' => self::getDropdownTypeSchema(class: User::class, full_schema: 'User'),
-                'user_editor' => self::getDropdownTypeSchema(class: User::class, field: 'users_id_editor', full_schema: 'User'),
-                'approver' => self::getDropdownTypeSchema(class: User::class, field: 'users_id_approval', full_schema: 'User') + ['x-version-introduced' => '2.1.0'],
+                'user' => self::getDropdownTypeSchema(class: User::class, full_schema: 'User') + ['readOnly' => true],
+                'user_editor' => self::getDropdownTypeSchema(class: User::class, field: 'users_id_editor', full_schema: 'User') + ['readOnly' => true],
+                'approver' => self::getDropdownTypeSchema(class: User::class, field: 'users_id_approval', full_schema: 'User') + ['x-version-introduced' => '2.1.0', 'readOnly' => true],
                 'status' => [
                     'x-version-introduced' => '2.1.0',
                     'type' => Doc\Schema::TYPE_INTEGER,
@@ -843,6 +847,7 @@ final class ITILController extends AbstractController
                     'x-version-introduced' => '2.1.0',
                     'type' => Doc\Schema::TYPE_STRING,
                     'format' => Doc\Schema::FORMAT_STRING_DATE_TIME,
+                    'readOnly' => true,
                 ],
                 'date_mod' => [
                     'x-version-introduced' => '2.1.0',
@@ -853,6 +858,7 @@ final class ITILController extends AbstractController
                     'x-version-introduced' => '2.1.0',
                     'type' => Doc\Schema::TYPE_STRING,
                     'format' => Doc\Schema::FORMAT_STRING_DATE_TIME,
+                    'readOnly' => true,
                 ],
             ],
         ];

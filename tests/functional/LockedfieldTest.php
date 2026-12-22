@@ -40,6 +40,7 @@ use Glpi\Inventory\Inventory;
 use Glpi\Tests\DbTestCase;
 use Location;
 use Manufacturer;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /* Test for inc/savedsearch.class.php */
 
@@ -1330,4 +1331,41 @@ class LockedfieldTest extends DbTestCase
         $this->assertEquals('Intel', $manufacturer->fields['name']);
     }
 
+    public static function lockOnDateModProvider(): iterable
+    {
+        yield 'item lock' => [false];
+        yield 'global lock' => [true];
+    }
+
+    #[DataProvider('lockOnDateModProvider')]
+    public function testDynamicUpdateIgnoresLockOnDateMod(bool $is_global): void
+    {
+        global $DB;
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+            'is_dynamic'  => 1,
+        ]);
+        $cid = $computer->getID();
+
+        // Legacy lock row on date_mod, as created before manageLocks() filtered it out
+        $this->assertTrue($DB->insert(\Lockedfield::getTable(), [
+            'itemtype'  => Computer::class,
+            'items_id'  => $is_global ? 0 : $cid,
+            'field'     => 'date_mod',
+            'is_global' => (int) $is_global,
+        ]));
+
+        $_SESSION['glpi_currenttime'] = '2030-01-01 00:00:00';
+        $this->assertTrue($computer->update([
+            'id'         => $cid,
+            'comment'    => 'updated by inventory',
+            'is_dynamic' => 1,
+        ]));
+
+        $this->assertTrue($computer->getFromDB($cid));
+        $this->assertSame('updated by inventory', $computer->fields['comment']);
+        $this->assertSame('2030-01-01 00:00:00', $computer->fields['date_mod']);
+    }
 }

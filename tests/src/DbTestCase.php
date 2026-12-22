@@ -276,6 +276,10 @@ class DbTestCase extends GLPITestCase
     protected function createItem($itemtype, $input, $skip_fields = []): CommonDBTM
     {
         $item = new $itemtype();
+        if (property_exists($item, 'keep_input_author')) {
+            // Fixtures may set another author than the logged-in user
+            $item->keep_input_author = true;
+        }
         $item->add($input);
         $id = $item->getID();
         $this->assertIsInt($id);

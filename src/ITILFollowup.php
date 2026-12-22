@@ -37,6 +37,7 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Features\ParentStatus;
+use Glpi\Features\TimelineItemAuthor;
 
 /**
  * @since 9.4.0
@@ -45,6 +46,13 @@ class ITILFollowup extends CommonDBChild
 {
     use ParentStatus;
     use ITILSubItemRights;
+    use TimelineItemAuthor;
+
+    /**
+     * Author fields that cannot be set from user input.
+     * @see TimelineItemAuthor
+     */
+    protected const AUTHOR_FIELDS = ['users_id', 'users_id_editor', 'date', 'date_creation', 'timeline_position'];
 
     // From CommonDBTM
     public $auto_message_on_action = false;
@@ -108,6 +116,38 @@ class ITILFollowup extends CommonDBChild
             return false;
         }
         return true;
+    }
+
+    /**
+     * Check if the current user has the "See private of my groups" right and belongs to at least one group.
+     *
+     * @return bool
+     */
+    private static function hasPrivateOfMyGroupsRight(): bool
+    {
+        return Session::haveRight(self::$rightname, self::SEEPRIVATEGROUPS)
+            && !empty($_SESSION['glpigroups']);
+    }
+
+    /**
+     * Get the criteria matching the private followups the current user can see
+     * with the "See private of my groups" right: followups written by a member of one of their groups.
+     *
+     * @return array<string, QuerySubQuery> Empty array if the right does not apply.
+     */
+    public static function getPrivateOfMyGroupsCriteria(): array
+    {
+        if (!self::hasPrivateOfMyGroupsRight()) {
+            return [];
+        }
+
+        return [
+            self::getTableField('users_id') => new QuerySubQuery([
+                'SELECT' => 'users_id',
+                'FROM'   => Group_User::getTable(),
+                'WHERE'  => ['groups_id' => $_SESSION['glpigroups']],
+            ]),
+        ];
     }
 
     public static function canView(): bool
@@ -175,6 +215,16 @@ class ITILFollowup extends CommonDBChild
         }
         if ($itilobject instanceof Ticket) {
             if ($this->fields["users_id"] === Session::getLoginUserID()) {
+                return true;
+            }
+            if (
+                $this->fields['is_private']
+                && self::hasPrivateOfMyGroupsRight()
+                && countElementsInTable(Group_User::getTable(), [
+                    'users_id'  => $this->fields['users_id'],
+                    'groups_id' => $_SESSION['glpigroups'],
+                ]) > 0
+            ) {
                 return true;
             }
         } else {
@@ -346,6 +396,8 @@ class ITILFollowup extends CommonDBChild
             $input['sourceitems_id'] = $this->fields['items_id'];
 
             $followup = new self();
+            // Input has already been checked when adding the source followup
+            $followup->keep_input_author = true;
             $followup->add($input);
         }
     }
@@ -397,6 +449,8 @@ class ITILFollowup extends CommonDBChild
 
     public function prepareInputForAdd($input)
     {
+        $input = $this->removeUntrustedAuthorFields($input);
+
         $parent_item = isset($input['itemtype']) ? getItemForItemtype($input['itemtype']) : null;
         if (
             !($parent_item instanceof CommonITILObject)
@@ -528,6 +582,8 @@ class ITILFollowup extends CommonDBChild
         if (!$input["_job"]->getFromDB($this->fields["items_id"])) {
             return false;
         }
+
+        $input = $this->removeUntrustedAuthorFields($input);
 
         // update last editor if content change
         if (

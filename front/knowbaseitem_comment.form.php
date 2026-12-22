@@ -80,7 +80,7 @@ if (isset($_POST["edit"])) {
     $data = array_merge($comment->fields, $_POST);
     if ($comment->update($data)) {
         Event::log(
-            $_POST["knowbaseitems_id"],
+            $comment->fields["knowbaseitems_id"],
             "knowbaseitem_comment",
             4,
             "tracking",

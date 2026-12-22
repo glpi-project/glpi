@@ -35,23 +35,31 @@
 
 require_once(__DIR__ . '/_check_webserver_config.php');
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
 
-$impact_item = new ImpactItem();
-
 if (isset($_POST["update"])) {
-    $id = $_POST["id"] ?? 0;
+    // The settings form of the list view targets the impact context
+    $context_id = (int) ($_POST["id"] ?? 0);
 
     // Can't update, id is missing
-    if ($id === 0) {
-        throw new BadRequestHttpException("Can't update the target impact item, id is missing");
+    if ($context_id <= 0) {
+        throw new BadRequestHttpException("Can't update the target impact context, id is missing");
     }
 
-    // Load item and check rights
-    $impact_item->getFromDB($id);
-    Session::checkRight($impact_item->fields['itemtype']::$rightname, UPDATE);
+    // The asset owning this context must be updatable
+    $impact_item = new ImpactItem();
+    if (
+        !$impact_item->getFromDBByCrit(['impactcontexts_id' => $context_id, 'is_slave' => 0])
+        || !$impact_item->canUpdateAsset()
+    ) {
+        throw new AccessDeniedHttpException();
+    }
 
-    // Update item and back
-    $impact_item->update($_POST);
+    // Only the max depth can be changed from this form
+    (new ImpactContext())->update([
+        'id'        => $context_id,
+        'max_depth' => $_POST['max_depth'] ?? 0,
+    ]);
     Html::redirect(Html::getBackUrl() . "#list");
 }

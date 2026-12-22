@@ -320,6 +320,10 @@
      * @return {Promise<*>}
      */
     async function saveState() {
+        if (!rights.canModifyView()) {
+            // The state cannot be modified by the current user (shared state managed by someone else)
+            return;
+        }
         emit('kanban:pre_save_state');
         return $.ajax({
             type: "POST",

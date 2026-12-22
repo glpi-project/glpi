@@ -1216,6 +1216,7 @@ class EntityTest extends DbTestCase
 
         // Add followup to test ticket
         $fup = new ITILFollowup();
+        $fup->keep_input_author = true;
         $fup_id = $fup->add([
             'content' => 'test',
             'users_id' => getItemByTypeName('User', 'test_anon_user', true),
@@ -1227,6 +1228,7 @@ class EntityTest extends DbTestCase
 
         // Add solution to test ticket
         $solution = new ITILSolution();
+        $solution->keep_input_author = true;
         $solutions_id = $solution->add([
             'content' => 'test',
             'users_id' => getItemByTypeName('User', 'test_anon_user', true),

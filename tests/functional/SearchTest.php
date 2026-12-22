@@ -2962,6 +2962,9 @@ class SearchTest extends DbTestCase
             ['  extra spaces ', '%extra spaces%'],
             ['^ exactval $', 'exactval'],
             ['snake_case', '%snake\_case%'], // _ is a wildcard that must be escaped
+            ['100%', '%100%%'], // % is kept as a wildcard
+            ['100\\%', '%100\%%'], // \% searches a literal %
+            ['^50\\% off$', '50\% off'],
             ['quot\'ed', '%quot\'ed%'], // quotes should not be escaped by this method
             ['<PROD-15>$', '%<PROD-15>'],
             ['A&B', '%A&B%'],
@@ -2973,6 +2976,40 @@ class SearchTest extends DbTestCase
     public function testMakeTextSearchValue($value, $expected)
     {
         $this->assertSame($expected, \Search::makeTextSearchValue($value));
+    }
+
+    public function testContainsSearchOnPercentSign(): void
+    {
+        $this->login();
+
+        $entity_id = $this->getTestRootEntity(true);
+        $with_percent = $this->createItem(Computer::class, [
+            'name'        => 'search-percent 100% done',
+            'entities_id' => $entity_id,
+        ]);
+        $this->createItem(Computer::class, [
+            'name'        => 'search-percent other',
+            'entities_id' => $entity_id,
+        ]);
+
+        $data = $this->doSearch(Computer::class, [
+            'criteria' => [
+                [
+                    'field'      => 1,
+                    'searchtype' => 'contains',
+                    'value'      => '^search-percent',
+                ],
+                [
+                    'link'       => 'AND',
+                    'field'      => 1,
+                    'searchtype' => 'contains',
+                    'value'      => '\\%',
+                ],
+            ],
+        ]);
+
+        $this->assertSame(1, $data['data']['totalcount']);
+        $this->assertSame($with_percent->getID(), $data['data']['rows'][0]['id']);
     }
 
     public static function providerAddWhere()

@@ -321,6 +321,7 @@
                     altFormat: '{{ alt_format|e('js') }}',
                     enableTime: {{ options.enableTime ? "true" : "false" }},
                     enableSeconds: {{ options.enableTime ? "true" : "false" }},
+                    minuteIncrement: {{ (options.timestep ?? config('time_step') ?? 5)|number_format(0, '', '') }},
                     noCalendar: {{ options.noCalendar ? "true" : "false" }},
                     weekNumbers: true,
                     time_24hr: true,

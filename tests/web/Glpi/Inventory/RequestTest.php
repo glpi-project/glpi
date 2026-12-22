@@ -719,6 +719,156 @@ class RequestTest extends TestCase
         ]);
     }
 
+    /**
+     * Create an active OAuth client with the "inventory" scope and return its identifier and secret.
+     */
+    private function createInventoryOAuthClient(array $grants, ?string $allowed_ips = null): array
+    {
+        global $DB;
+
+        $client = new \OAuthClient();
+        $client_id = $client->add([
+            'name'            => $this->name(),
+            'is_active'       => 1,
+            'is_confidential' => 1,
+            'grants'          => $grants,
+            'scopes'          => ['inventory'],
+            'allowed_ips'     => $allowed_ips,
+        ]);
+        $this->assertGreaterThan(0, $client_id);
+
+        $client_data = $DB->request([
+            'SELECT' => ['identifier', 'secret'],
+            'FROM'   => \OAuthClient::getTable(),
+            'WHERE'  => ['id' => $client_id],
+        ])->current();
+
+        return [
+            'id'            => $client_id,
+            'client_id'     => $client_data['identifier'],
+            'client_secret' => (new GLPIKey())->decrypt($client_data['secret']),
+        ];
+    }
+
+    private function getOAuthAccessToken(array $auth_data): string
+    {
+        $response = $this->http_client->request(
+            'POST',
+            $this->base_uri . 'api.php/token',
+            [
+                'headers' => ['Content-Type' => 'application/json'],
+                'body'    => json_encode($auth_data + ['scope' => 'inventory']),
+            ]
+        );
+        $this->assertEquals(200, $response->getStatusCode());
+        $content = json_decode((string) $response->getBody(), true);
+        $this->assertNotEmpty($content['access_token']);
+
+        return $content['access_token'];
+    }
+
+    private function sendPrologWithToken(string $token): Response
+    {
+        return $this->http_client->request(
+            'POST',
+            $this->base_uri . 'Inventory',
+            [
+                'headers' => [
+                    'Content-Type'  => 'application/xml',
+                    'Authorization' => 'Bearer ' . $token,
+                ],
+                'body' => '<?xml version="1.0" encoding="UTF-8" ?>'
+                    . '<REQUEST>'
+                    . '<DEVICEID>mydeviceuniqueid</DEVICEID>'
+                    . '<QUERY>PROLOG</QUERY>'
+                    . '</REQUEST>',
+                'http_errors' => false,
+            ]
+        );
+    }
+
+    private function checkOAuthAccessDenied(Response $response): void
+    {
+        $this->checkJsonResponse(
+            $response,
+            '{"status":"error","message":"Access denied. Agent must authenticate using client credentials and have the \"inventory\" OAuth scope","expiration":24}',
+            401
+        );
+    }
+
+    public function testAuthOAuthClientCredentialsRejectsUserToken()
+    {
+        Config::setConfigurationValues('inventory', [
+            'enabled_inventory' => true,
+            'auth_required'     => Conf::CLIENT_CREDENTIALS,
+        ]);
+
+        $client = $this->createInventoryOAuthClient(['password']);
+        $token = $this->getOAuthAccessToken([
+            'grant_type'    => 'password',
+            'client_id'     => $client['client_id'],
+            'client_secret' => $client['client_secret'],
+            'username'      => TU_USER,
+            'password'      => TU_PASS,
+        ]);
+
+        $this->checkOAuthAccessDenied($this->sendPrologWithToken($token));
+
+        Config::setConfigurationValues('inventory', [
+            'enabled_inventory' => true,
+            'auth_required'     => 'none',
+        ]);
+    }
+
+    public function testAuthOAuthClientCredentialsRejectsInactiveClient()
+    {
+        Config::setConfigurationValues('inventory', [
+            'enabled_inventory' => true,
+            'auth_required'     => Conf::CLIENT_CREDENTIALS,
+        ]);
+
+        $client = $this->createInventoryOAuthClient(['client_credentials']);
+        $token = $this->getOAuthAccessToken([
+            'grant_type'    => 'client_credentials',
+            'client_id'     => $client['client_id'],
+            'client_secret' => $client['client_secret'],
+        ]);
+        $this->checkXmlResponse($this->sendPrologWithToken($token), '<PROLOG_FREQ>24</PROLOG_FREQ><RESPONSE>SEND</RESPONSE>', 200);
+
+        $this->assertTrue((new \OAuthClient())->update(['id' => $client['id'], 'is_active' => 0]));
+        $this->checkOAuthAccessDenied($this->sendPrologWithToken($token));
+
+        Config::setConfigurationValues('inventory', [
+            'enabled_inventory' => true,
+            'auth_required'     => 'none',
+        ]);
+    }
+
+    public function testAuthOAuthClientCredentialsRejectsNotAllowedIp()
+    {
+        Config::setConfigurationValues('inventory', [
+            'enabled_inventory' => true,
+            'auth_required'     => Conf::CLIENT_CREDENTIALS,
+        ]);
+
+        $client = $this->createInventoryOAuthClient(['client_credentials'], '127.0.0.1');
+        $token = $this->getOAuthAccessToken([
+            'grant_type'    => 'client_credentials',
+            'client_id'     => $client['client_id'],
+            'client_secret' => $client['client_secret'],
+        ]);
+        $this->checkXmlResponse($this->sendPrologWithToken($token), '<PROLOG_FREQ>24</PROLOG_FREQ><RESPONSE>SEND</RESPONSE>', 200);
+
+        // token was issued from an allowed IP, but the request IP is no longer allowed
+        $this->assertTrue((new \OAuthClient())->update(['id' => $client['id'], 'allowed_ips' => '192.168.99.99']));
+        $this->checkOAuthAccessDenied($this->sendPrologWithToken($token));
+
+        Config::setConfigurationValues('inventory', [
+            'enabled_inventory' => true,
+            'auth_required'     => 'none',
+        ]);
+    }
+
     public function testAuthOAuthClientCredentialsInvalidToken()
     {
         $invalid_bearer_token = 'invalid_token';

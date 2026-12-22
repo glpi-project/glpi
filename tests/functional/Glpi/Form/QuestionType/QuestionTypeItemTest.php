@@ -37,6 +37,7 @@ namespace tests\units\Glpi\Form\QuestionType;
 use Computer;
 use Contact;
 use DropdownTranslation;
+use Entity;
 use Glpi\Form\AnswersHandler\AnswersHandler;
 use Glpi\Form\Form;
 use Glpi\Form\Question;
@@ -49,6 +50,7 @@ use Glpi\Form\ValidationResult;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
+use ITILCategory;
 use Location;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -290,8 +292,8 @@ final class QuestionTypeItemTest extends DbTestCase
 
         yield [
             fn(self $t) => [
-                'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: \ITILCategory::class),
-                'itemtype_id' => ['items_id' => $t->createItem(\ITILCategory::class, [
+                'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: ITILCategory::class),
+                'itemtype_id' => ['items_id' => $t->createItem(ITILCategory::class, [
                     'name' => 'Parent Category',
                     'entities_id' => $t->getTestRootEntity(true),
                 ])->getID()],
@@ -301,11 +303,11 @@ final class QuestionTypeItemTest extends DbTestCase
 
         yield [
             fn(self $t) => [
-                'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: \ITILCategory::class),
-                'itemtype_id' => ['items_id' => $t->createItem(\ITILCategory::class, [
+                'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: ITILCategory::class),
+                'itemtype_id' => ['items_id' => $t->createItem(ITILCategory::class, [
                     'name' => 'Child Category',
                     'entities_id' => $t->getTestRootEntity(true),
-                    'itilcategories_id' => $t->createItem(\ITILCategory::class, [
+                    'itilcategories_id' => $t->createItem(ITILCategory::class, [
                         'name' => 'Parent Category',
                         'entities_id' => $t->getTestRootEntity(true),
                     ])->getID(),
@@ -628,6 +630,32 @@ final class QuestionTypeItemTest extends DbTestCase
 
         // --- act + assert ---
         $this->assertSame($expected_valid, $this->validateItemAnswer($form, ['itemtype' => Location::class, 'items_id' => getItemByTypeName(Location::class, $location_name, true)])->isValid());
+    }
+
+    #[TestWith([QuestionTypeItem::class, Entity::class])]
+    #[TestWith([QuestionTypeItemDropdown::class, ITILCategory::class])]
+    public function testValidateAnswerWithLeafTreeRootNotSelectable(string $question_type, string $itemtype): void
+    {
+        // --- arrange ---
+        $this->login();
+        $leaf_root = $this->createItem($itemtype, [
+            'name'        => 'Leaf tree root',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $config = $question_type === QuestionTypeItemDropdown::class
+            ? new QuestionTypeItemDropdownExtraDataConfig(itemtype: $itemtype, root_items_id: $leaf_root->getID())
+            : new QuestionTypeItemExtraDataConfig(itemtype: $itemtype, root_items_id: $leaf_root->getID());
+        $form = $this->createItemQuestionForm($question_type, $config);
+
+        // --- act ---
+        $result = $this->validateItemAnswer($form, [
+            'itemtype' => $itemtype,
+            'items_id' => $leaf_root->getID(),
+        ]);
+
+        // --- assert ---
+        $this->assertFalse($result->isValid());
+        $this->assertSame(['Item not found'], array_column($result->getErrors(), 'message'));
     }
 
     private function createItemQuestionForm(string $question_type, QuestionTypeItemExtraDataConfig $config): Form

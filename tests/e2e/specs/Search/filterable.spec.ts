@@ -109,4 +109,38 @@ test.describe('Filterable', () => {
             ).not.toBeAttached();
         });
     });
+
+    test('preview results do not overflow their container', async ({
+        page,
+        profile,
+        api,
+    }) => {
+        await profile.set(Profiles.SuperAdmin);
+        const glpi_page = new GlpiPage(page);
+
+        const computer_name = `${randomUUID()}${'a'.repeat(200)}`;
+        await api.createItem("Computer", {
+            "name": computer_name,
+            "entities_id": getWorkerEntityId(),
+        });
+        const webhook_id = await api.createItem("Webhook", {
+            "name": `Test webhook - ${randomUUID()}`,
+            "itemtype": "Computer",
+            "entities_id": getWorkerEntityId(),
+        });
+        const tab = "Glpi\\Search\\CriteriaFilter$1";
+        await page.goto(`/front/webhook.form.php?id=${webhook_id}&forcetab=${tab}`);
+
+        await page.getByRole("button", { name: "Create a filter" }).click();
+        // eslint-disable-next-line playwright/no-raw-locators
+        await page.locator('input[name="criteria[0][value]"]').fill(computer_name);
+        await page.getByRole("button", { name: "Preview results" }).click();
+        await expect(glpi_page.getLink(computer_name)).toBeAttached();
+
+        // eslint-disable-next-line playwright/no-raw-locators
+        const overflow = await page.locator("#criteria_filter_preview")
+            .evaluate((el) => el.scrollWidth - el.clientWidth)
+        ;
+        expect(overflow).toBeLessThanOrEqual(0);
+    });
 });

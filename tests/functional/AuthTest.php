@@ -387,6 +387,43 @@ class AuthTest extends DbTestCase
         $this->assertSame($hash, $user->fields['password']);
     }
 
+    public static function emptyPasswordHashProvider(): iterable
+    {
+        yield 'null' => [null];
+        yield 'empty string' => [''];
+    }
+
+    #[DataProvider('emptyPasswordHashProvider')]
+    public function testLoginWithEmptyPasswordHashIsRejected(?string $hash): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $this->login();
+
+        $username = 'test_empty_password_' . mt_rand();
+        $user = new User();
+        $user_id = (int) $user->add([
+            'name'         => $username,
+            '_profiles_id' => 1,
+        ]);
+        $this->assertGreaterThan(0, $user_id);
+
+        $this->assertTrue(
+            $DB->update(
+                User::getTable(),
+                ['password' => $hash],
+                ['id' => $user_id]
+            )
+        );
+
+        $this->logOut();
+
+        $auth = new Auth();
+        $this->assertFalse($auth->login($username, 'anypassword', true));
+        $this->assertContains(__('Incorrect username or password'), $auth->getErrors());
+    }
+
     public function testRememberMeLastLogin(): void
     {
         $user = getItemByTypeName(User::class, 'post-only');
