@@ -52,4 +52,22 @@ class ImpactContext extends CommonDBTM
 
         return $exist ? $impactContext : false;
     }
+
+    public function prepareInputForUpdate($input)
+    {
+        if (!isset($input['max_depth'])) {
+            return $input;
+        }
+
+        $max_depth = $input['max_depth'];
+        if (intval($max_depth) <= 0) {
+            // If value is not valid, reset to default
+            $input['max_depth'] = Impact::DEFAULT_DEPTH;
+        } elseif ($max_depth >= Impact::MAX_DEPTH && $max_depth != Impact::NO_DEPTH_LIMIT) {
+            // Set to no limit if greater than max
+            $input['max_depth'] = Impact::NO_DEPTH_LIMIT;
+        }
+
+        return $input;
+    }
 }
