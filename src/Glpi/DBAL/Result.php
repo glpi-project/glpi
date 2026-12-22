@@ -45,7 +45,7 @@ use Toolbox;
  * Rows are read on demand from the database driver result, they are not copied into PHP memory,
  * so a large result set does not use more memory than the driver buffer and the current row.
  * The number of rows is known from the start, as the driver buffers the result set.
- * The driver result, and the server side prepared statement it comes from, are released once every row has been read.
+ * The driver result is released once every row has been read.
  *
  * Fetch methods move an internal cursor and return `null` once every row has been read,
  * like the `mysqli_result` methods they replace.
@@ -237,8 +237,8 @@ final class Result
     }
 
     /**
-     * Release the driver result once every row has been read, so that the server side prepared statement
-     * is closed without waiting for the result to be destroyed.
+     * Release the driver result once every row has been read, so that its buffer is freed without waiting
+     * for the result to be destroyed.
      */
     private function releaseDriverResultIfRead(): void
     {

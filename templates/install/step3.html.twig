@@ -32,11 +32,11 @@
 
 <h3>{{ __('Test of the connection at the database') }}</h3>
 
-{% if host|length == 0 or user|length == 0 or link.connect_error %}
+{% if host|length == 0 or user|length == 0 or connection_error is not null %}
 
     <twig:Alert:Danger
         :heading="__('Can\'t connect to the database')"
-        :content="__('The server answered: %s')|format(link.connect_error)"
+        :content="__('The server answered: %s')|format(connection_error)"
     />
 
    <form action="install.php" method="post" class="d-inline" data-submit-once>

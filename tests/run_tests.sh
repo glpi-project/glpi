@@ -185,7 +185,7 @@ fi
 APPLICATION_ROOT=$(readlink -f "$WORKING_DIR/..")
 [[ ! -z "$APP_CONTAINER_HOME" ]] || APP_CONTAINER_HOME=$(mktemp -d -t glpi-tests-home-XXXXXXXXXX)
 [[ ! -z "$DB_IMAGE" ]] || DB_IMAGE=githubactions-mariadb:10.11
-[[ ! -z "$PHP_IMAGE" ]] || PHP_IMAGE=githubactions-php-apache:8.3
+[[ ! -z "$PHP_IMAGE" ]] || PHP_IMAGE=githubactions-php-apache:8.4
 
 # Backup configuration files
 BACKUP_DIR=$(mktemp -d -t glpi-tests-backup-XXXXXXXXXX)

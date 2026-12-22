@@ -10,7 +10,7 @@
         "docs": "https://github.com/glpi-project/doc"
     },
     "require": {
-        "php": ">=8.3",
+        "php": ">=8.4",
         "php-64bit": "*",
         "ext-bcmath": "*",
         "ext-ctype": "*",
@@ -25,8 +25,9 @@
         "ext-json": "*",
         "ext-libxml": "*",
         "ext-mbstring": "*",
-        "ext-mysqli": "*",
         "ext-openssl": "*",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
         "ext-session": "*",
         "ext-simplexml": "*",
         "ext-tokenizer": "*",
@@ -165,7 +166,7 @@
     "config": {
         "optimize-autoloader": true,
         "platform": {
-            "php": "8.3.99"
+            "php": "8.4.99"
         },
         "sort-packages": true,
         "audit": {

@@ -41,8 +41,6 @@ use Doctrine\DBAL\Driver\Connection as DriverConnection;
 use Doctrine\DBAL\Driver\Middleware;
 use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
 use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
-use Doctrine\DBAL\Driver\Result as DriverResult;
-use Doctrine\DBAL\Driver\Statement as DriverStatement;
 use Doctrine\DBAL\DriverManager;
 use Glpi\DBAL\Doctrine\ConnectionParamsFactory;
 use Glpi\DBAL\Parts\Select;
@@ -123,15 +121,13 @@ class DBTest extends GLPITestCase
     {
         global $DB;
 
-        // Comparing a numeric column to an empty string produces a warning while the rows are read
+        // Casting a non numeric string produces a warning for each row that is read
         iterator_to_array($DB->request([
-            'FROM'  => 'glpi_crontasks',
-            'WHERE' => ['frequency' => ''],
+            'SELECT' => ['id', new QueryExpression('CAST(' . $DB::quoteName('name') . ' AS SIGNED) AS ' . $DB::quoteName('name_value'))],
+            'FROM'   => 'glpi_crontasks',
+            'WHERE'  => ['id' => ['>', 0]],
         ]));
-        $this->hasPhpLogRecordThatContains(
-            'Truncated incorrect', // value type differs between MySQL and MariaDB
-            LogLevel::WARNING
-        );
+        $this->hasPhpLogRecordThatContains('Truncated incorrect INTEGER value', LogLevel::WARNING);
     }
 
     public function testWarningsRaisedWhileReadingStatementResultInDebugProfile(): void
@@ -142,8 +138,9 @@ class DBTest extends GLPITestCase
         $_SESSION['glpi_use_mode'] = \Session::DEBUG_MODE;
         try {
             iterator_to_array($DB->request([
-                'FROM'  => 'glpi_crontasks',
-                'WHERE' => ['frequency' => ''],
+                'SELECT' => ['id', new QueryExpression('CAST(' . $DB::quoteName('name') . ' AS SIGNED) AS ' . $DB::quoteName('name_value'))],
+                'FROM'   => 'glpi_crontasks',
+                'WHERE'  => ['id' => ['>', 0]],
             ]));
         } finally {
             $_SESSION['glpi_use_mode'] = $use_mode;
@@ -1389,57 +1386,80 @@ SQL,
         );
     }
 
-    public function testDoQueryUsesTextProtocolForStatementsThatCannotBePrepared(): void
+    public function testDoQueryExecutesStatementsThatCannotBePreparedByTheServer(): void
     {
-        // MariaDB prepares almost every statement, the error returned by MySQL for
-        // statements like `SHOW COUNT(*) WARNINGS` is simulated by a driver middleware.
-        $unpreparable = new class implements Middleware {
-            public function wrap(Driver $driver): Driver
-            {
-                return new class ($driver) extends AbstractDriverMiddleware {
-                    public function connect(array $params): DriverConnection
-                    {
-                        return new class (parent::connect($params)) extends AbstractConnectionMiddleware {
-                            public function prepare(string $sql): DriverStatement
-                            {
-                                $this->checkPreparable($sql);
-                                return parent::prepare($sql);
-                            }
+        global $DB;
 
-                            public function query(string $sql): DriverResult
-                            {
-                                // The `mysqli` driver prepares queries executed without parameters too.
-                                $this->checkPreparable($sql);
-                                return parent::query($sql);
-                            }
-
-                            private function checkPreparable(string $sql): void
-                            {
-                                if (str_starts_with($sql, 'SHOW')) {
-                                    throw new class ('This command is not supported in the prepared statement protocol yet', 'HY000', 1295) extends AbstractException {};
-                                }
-                            }
-                        };
-                    }
-                };
-            }
-        };
-        $connection = DriverManager::getConnection(
-            ConnectionParamsFactory::fromConfigClass(\DB::class),
-            (new Configuration())->setMiddlewares([$unpreparable])
-        );
-        $instance = new class (null, $connection) extends \DBmysql {};
-
-        $result = $instance->doQuery("SHOW VARIABLES LIKE 'version'");
+        // MySQL cannot prepare statements like `SHOW COUNT(*) WARNINGS`, prepared statements are emulated by the driver.
+        $result = $DB->doQuery('SHOW COUNT(*) WARNINGS');
         $this->assertInstanceOf(Result::class, $result);
         $this->assertSame(1, $result->numRows());
-        $this->assertSame(['Variable_name', 'Value'], array_column($result->getColumns(), 'name'));
-        $this->assertSame('version', $result->fetchAssoc()['Variable_name'] ?? null);
 
-        $this->assertTrue($instance->doQuery('SET @glpi_test = 1'));
+        $this->assertTrue($DB->doQuery('SET @glpi_test = 1'));
 
         $this->expectException(QueryException::class);
         $this->expectExceptionMessageMatches('/^MySQL query error: .* \\(1064\\) in SQL query "SHOW NOTHING"\\.$/');
-        $instance->doQuery('SHOW NOTHING');
+        $DB->doQuery('SHOW NOTHING');
+    }
+
+    public static function connectionCharsetProvider(): iterable
+    {
+        yield [true, 'utf8mb4', 'utf8mb4_unicode_ci'];
+        yield [false, 'utf8mb3', 'utf8mb3_unicode_ci'];
+    }
+
+    #[DataProvider('connectionCharsetProvider')]
+    public function testSetConnectionCharset(bool $use_utf8mb4, string $expected_charset, string $expected_collation): void
+    {
+        $db = new \DB();
+        $db->use_utf8mb4 = $use_utf8mb4;
+        $db->setConnectionCharset();
+
+        $this->assertSame(
+            ['charset' => $expected_charset, 'collation' => $expected_collation],
+            $db->getConnection()->fetchAssociative('SELECT @@character_set_connection AS charset, @@collation_connection AS collation')
+        );
+    }
+
+    public function testGetDbInstanceUsingPropertiesWithoutDatabase(): void
+    {
+        global $DB;
+
+        $db = \DBConnection::getDbInstanceUsingProperties([
+            'dbhost'     => $DB->dbhost,
+            'dbuser'     => $DB->dbuser,
+            'dbpassword' => $DB->dbpassword,
+            'dbdefault'  => '',
+        ]);
+
+        $this->assertTrue($db->connected);
+        $this->assertNull($db->getConnection()->fetchOne('SELECT DATABASE()'));
+
+        $db->doQuery('USE ' . $db::quoteName($DB->dbdefault));
+        $this->assertSame($DB->dbdefault, $db->getConnection()->fetchOne('SELECT DATABASE()'));
+    }
+
+    public function testGetDbInstanceUsingPropertiesConnectionFailure(): void
+    {
+        global $DB;
+
+        $db = \DBConnection::getDbInstanceUsingProperties([
+            'dbhost'     => $DB->dbhost,
+            'dbuser'     => $DB->dbuser,
+            'dbpassword' => rawurlencode('not the ' . rawurldecode($DB->dbpassword)),
+            'dbdefault'  => '',
+        ]);
+
+        $this->assertFalse($db->connected);
+        $this->assertSame(1045, $db->errno());
+        $this->assertStringContainsString('Access denied', $db->error());
+    }
+
+    public function testGetDbInstanceUsingPropertiesUnknownProperty(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown "foo" property.');
+
+        \DBConnection::getDbInstanceUsingProperties(['foo' => 'bar']);
     }
 }

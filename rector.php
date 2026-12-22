@@ -67,7 +67,7 @@ return RectorConfig::configure()
         ClassPropertyAssignToConstructorPromotionRector::class, // may be done in another PR
         ChangeSwitchToMatchRector::class, // may be done in another PR
     ])
-    ->withPhpVersion(PhpVersion::PHP_83)
+    ->withPhpVersion(PhpVersion::PHP_84)
     ->withCache(
         cacheClass: FileCacheStorage::class,
         cacheDirectory: 'files/_cache/rector',

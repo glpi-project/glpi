@@ -1244,7 +1244,7 @@ class Config extends CommonDBTM
     {
         if ($list === null) {
             $extensions_to_check = [
-                'mysqli'   => [
+                'pdo_mysql' => [
                     'required'  => true,
                 ],
                 'fileinfo' => [

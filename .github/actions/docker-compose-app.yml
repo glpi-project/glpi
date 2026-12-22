@@ -1,7 +1,7 @@
 services:
   app:
     container_name: "glpi-test-app"
-    image: "ghcr.io/glpi-project/${PHP_IMAGE:-githubactions-php-apache:8.3}"
+    image: "ghcr.io/glpi-project/${PHP_IMAGE:-githubactions-php-apache:8.4}"
     environment:
       # Allow us to compute some settings differently when running on the CI
       CI: true
