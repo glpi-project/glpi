@@ -409,8 +409,8 @@ class Config extends CommonDBTM
             unset($input['pdffont']);
         }
 
-        $tfa_enforced_changed = isset($input['2fa_enforced']) && $input['2fa_enforced'] !== $CFG_GLPI['2fa_enforced'];
-        $tfa_grace_days_changed = isset($input['2fa_grace_days']) && $input['2fa_grace_days'] !== $CFG_GLPI['2fa_grace_days'];
+        $tfa_enforced_changed = isset($input['2fa_enforced']) && (int) $input['2fa_enforced'] !== (int) $CFG_GLPI['2fa_enforced'];
+        $tfa_grace_days_changed = isset($input['2fa_grace_days']) && (int) $input['2fa_grace_days'] !== (int) $CFG_GLPI['2fa_grace_days'];
         if ($tfa_grace_days_changed || $tfa_enforced_changed) {
             $enforced = $input['2fa_enforced'] ?? $CFG_GLPI['2fa_enforced'];
             $grace_period = $input['2fa_grace_days'] ?? $CFG_GLPI['2fa_grace_days'];

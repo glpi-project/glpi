@@ -43,6 +43,7 @@ use Glpi\Api\HL\Controller\SetupController;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use GLPIKey;
 use Link;
 use MailCollector;
 use NotImportedEmail;
@@ -329,7 +330,14 @@ class SetupControllerTest extends HLAPITestCase
     #[TestWith(['core', 'context', 'core'])]
     #[TestWith(['core', 'config_context', 'plugin:tester'])]
     #[TestWith(['core', '_dbslave_status', '1'])]
-    public function testUpdateCoreConfigRejectsInvalidValue(string $context, string $name, string $value): void
+    #[TestWith(['core', 'update', '1'])]
+    #[TestWith(['core', 'planning_work_days', '5'])]
+    #[TestWith(['core', 'planning_work_days', 5])]
+    #[TestWith(['core', 'planning_work_days', null])]
+    #[TestWith(['core', 'devices_in_menu', '"foo"'])]
+    #[TestWith(['core', 'proxy_exclusions', 'foo'])]
+    #[TestWith(['core', 'impact_enabled_itemtypes', 'null'])]
+    public function testUpdateCoreConfigRejectsInvalidValue(string $context, string $name, mixed $value): void
     {
         $this->loginWeb();
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
@@ -339,7 +347,7 @@ class SetupControllerTest extends HLAPITestCase
         $request = new Request('PATCH', "/Setup/Config/$context/$name");
         $request->setParameter('value', $value);
         $this->api->call($request, function ($call) {
-            $call->response->status(static fn($status) => $status === 400);
+            $call->response->status(fn($status) => $this->assertSame(400, $status));
         });
 
         $this->assertSame($before, getAllDataFromTable(Config::getTable()));
@@ -366,20 +374,63 @@ class SetupControllerTest extends HLAPITestCase
         $this->assertSame($expected, Config::getConfigurationValue('core', $name));
     }
 
-    #[TestWith(['smtp_passwd'])]
-    #[TestWith(['proxy_passwd'])]
-    public function testUpdateCoreConfigCanClearPassword(string $name): void
+    #[TestWith(['smtp_passwd', ''])]
+    #[TestWith(['smtp_passwd', '0'])]
+    #[TestWith(['smtp_passwd', 'new secret'])]
+    #[TestWith(['proxy_passwd', ''])]
+    #[TestWith(['proxy_passwd', '0'])]
+    #[TestWith(['proxy_passwd', 'new secret'])]
+    public function testUpdateCoreConfigPassword(string $name, string $value): void
     {
         $this->loginWeb();
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
         Config::setConfigurationValues('core', [$name => 'secret']);
 
         $request = new Request('PATCH', "/Setup/Config/core/$name");
-        $request->setParameter('value', '');
+        $request->setParameter('value', $value);
         $this->api->call($request, function ($call) {
-            $call->response->status(static fn($status) => $status === 204);
+            $call->response->status(fn($status) => $this->assertSame(204, $status));
         });
-        $this->assertSame('', Config::getConfigurationValue('core', $name));
+        $this->assertSame($value, (new GLPIKey())->decrypt(Config::getConfigurationValue('core', $name)));
+    }
+
+    #[TestWith(['text/csv'])]
+    #[TestWith(['application/xml'])]
+    public function testUpdateCoreConfigErrorStatusIsKeptWhenFormatted(string $accept): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $request = new Request('PATCH', '/Setup/Config/core/url_base', ['Accept' => $accept]);
+        $request->setParameter('value', 'gopher://127.0.0.1:6379/_poc');
+        $this->api->call($request, function ($call) use ($accept) {
+            $call->response
+                ->status(fn($status) => $this->assertSame(400, $status))
+                ->headers(fn($headers) => $this->assertSame($accept, $headers['Content-Type']));
+        });
+    }
+
+    #[TestWith(['2fa_enforced', 1])]
+    #[TestWith(['2fa_grace_days', 5])]
+    public function testUpdateCoreConfigWithSame2FAValueKeepsGraceStartDate(string $name, int $value): void
+    {
+        global $CFG_GLPI;
+
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $values = [
+            '2fa_enforced'         => '1',
+            '2fa_grace_days'       => '5',
+            '2fa_grace_date_start' => '2020-01-01 00:00:00',
+        ];
+        Config::setConfigurationValues('core', $values);
+        $CFG_GLPI = array_merge($CFG_GLPI, $values);
+
+        $request = new Request('PATCH', "/Setup/Config/core/$name");
+        $request->setParameter('value', $value);
+        $this->api->call($request, fn($call) => $call->response->isOK());
+
+        $this->assertSame('2020-01-01 00:00:00', Config::getConfigurationValue('core', '2fa_grace_date_start'));
     }
 
     public function testCRUDConfigValues()

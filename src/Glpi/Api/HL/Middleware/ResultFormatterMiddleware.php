@@ -55,11 +55,11 @@ class ResultFormatterMiddleware extends AbstractMiddleware implements ResponseMi
             return;
         }
         if (strtolower($input->request->getHeaderLine('Accept')) === 'text/csv') {
-            $input->response = new Response(200, [
+            $input->response = new Response($input->response->getStatusCode(), [
                 'Content-Type' => 'text/csv',
             ], $this->formatCSV($data));
         } elseif (strtolower($input->request->getHeaderLine('Accept')) === 'application/xml') {
-            $input->response = new Response(200, [
+            $input->response = new Response($input->response->getStatusCode(), [
                 'Content-Type' => 'application/xml',
             ], $this->formatXML($data));
         }
@@ -91,7 +91,7 @@ class ResultFormatterMiddleware extends AbstractMiddleware implements ResponseMi
         }
         $csv = implode(',', array_map(static fn($value) => '"' . str_replace('"', '""', $value) . '"', $columns)) . "\n";
         foreach ($rows as $row) {
-            $csv .= implode(',', array_map(static fn($value) => '"' . str_replace('"', '""', $value) . '"', $row)) . "\n";
+            $csv .= implode(',', array_map(static fn($value) => '"' . str_replace('"', '""', $value ?? '') . '"', $row)) . "\n";
         }
         return $csv;
     }
