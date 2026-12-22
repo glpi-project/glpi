@@ -34,7 +34,7 @@
 -- Plugin actor types: 1 requester, 2 technician, 3 observer
 
 INSERT INTO `glpi_plugin_unread_models_entityconfigs` (`entities_id`, `mode`, `actor_types`) VALUES
-(0, 3, '[2,3]');
+(0, 3, '["2","3"]');
 
 -- Inherited mode and actor types
 INSERT INTO `glpi_plugin_unread_models_entityconfigs` (`entities_id`, `mode`, `actor_types`)

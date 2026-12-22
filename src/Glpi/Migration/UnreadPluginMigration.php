@@ -216,8 +216,8 @@ class UnreadPluginMigration extends AbstractPluginMigration
             $actor_types = null;
         }
 
-        // Like the plugin, an empty or invalid value notifies nobody
-        return is_array($actor_types) ? array_values(array_filter($actor_types, is_int(...))) : [];
+        // The plugin form saves strings (["1","3"]). Like the plugin, an empty or invalid value notifies nobody
+        return is_array($actor_types) ? array_map(intval(...), array_values(array_filter($actor_types, is_numeric(...)))) : [];
     }
 
     private function importUnreadItems(): bool
