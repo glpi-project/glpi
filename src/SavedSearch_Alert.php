@@ -38,6 +38,8 @@ use Glpi\DBAL\QueryExpression;
 use Glpi\Error\ErrorHandler;
 use Glpi\Plugin\Hooks;
 
+use function Safe\session_write_close;
+
 /**
  * Saved search alerts
  **/
@@ -340,6 +342,15 @@ class SavedSearch_Alert extends CommonDBChild
                 $_SESSION['glpiname'] = 'crontab';
             }
 
+            // Outside command line (internal cron, task launched from its form), the PHP session cannot be restarted
+            // (the response is already sent) or belongs to the user that launched the task:
+            // the owner sessions are only initialized in memory, and the PHP session is closed meanwhile to keep it unchanged.
+            $restart_php_session = isCommandLine();
+            $reopen_php_session = !$restart_php_session && session_status() === PHP_SESSION_ACTIVE;
+            if ($reopen_php_session) {
+                session_write_close();
+            }
+
             // Will save $_SESSION and $CFG_GLPI cron context into an array
             $context = self::saveContext();
 
@@ -347,15 +358,14 @@ class SavedSearch_Alert extends CommonDBChild
                 //execute saved search to get results
                 try {
                     $savedsearch->getFromDB($row['savedsearches_id']);
-                    // Run the search with its owner rights, in command line as in internal cron mode
-                    // (the cron endpoint is stateless, the session of the user browsing GLPI is not affected).
+                    // Run the search with its owner rights, whatever the cron mode.
                     // An owner that cannot log in has no profile: the search is then not executed.
                     $user = new User();
                     $user->getFromDB($savedsearch->fields['users_id']);
                     $auth = new Auth();
                     $auth->user = $user;
                     $auth->auth_succeded = true;
-                    Session::init($auth);
+                    Session::init($auth, $restart_php_session);
 
                     $count = null;
                     if ($data = $savedsearch->execute(true)) {
@@ -442,6 +452,10 @@ class SavedSearch_Alert extends CommonDBChild
                     ErrorHandler::logCaughtException($e);
                     ErrorHandler::displayCaughtExceptionMessage($e);
                 }
+            }
+
+            if ($reopen_php_session) {
+                Session::start();
             }
             return 1;
         }

@@ -1362,6 +1362,26 @@ class SessionTest extends DbTestCase
         $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
     }
 
+    public function testInitWithoutRestartingPhpSession(): void
+    {
+        $this->login();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        $user = new User();
+        $this->assertTrue($user->getFromDBbyName('post-only'));
+        $auth = new \Auth();
+        $auth->user = $user;
+        $auth->auth_succeded = true;
+        \Session::init($auth, false);
+
+        // The session data is the one of the user, but no PHP session has been started
+        $this->assertSame(PHP_SESSION_NONE, session_status());
+        $this->assertSame($user->getID(), \Session::getLoginUserID());
+        $this->assertSame('helpdesk', \Session::getCurrentInterface());
+    }
+
     public function testInitResetsDebugModeWithoutConfigUpdateRight(): void
     {
         $this->login();

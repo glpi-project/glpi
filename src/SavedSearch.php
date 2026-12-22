@@ -451,7 +451,9 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         // Changing the search itself (criteria or itemtype) requires to view its itemtype, submitted or current one
         if (
             (array_key_exists('itemtype', $input) || array_key_exists('url', $input) || array_key_exists('query', $input))
-            && !self::canViewSearchedItemtype($input['itemtype'] ?? $this->fields['itemtype'] ?? null)
+            && !self::canViewSearchedItemtype(
+                array_key_exists('itemtype', $input) ? $input['itemtype'] : ($this->fields['itemtype'] ?? null)
+            )
         ) {
             return false;
         }

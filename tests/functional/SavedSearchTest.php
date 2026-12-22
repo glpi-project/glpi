@@ -507,6 +507,11 @@ class SavedSearchTest extends DbTestCase
             'id'       => $saved_search->getID(),
             'itemtype' => \User::class,
         ]));
+        // An explicitly submitted empty itemtype is checked too, not replaced by the current one
+        $this->assertFalse($saved_search->update([
+            'id'       => $saved_search->getID(),
+            'itemtype' => null,
+        ]));
         $this->assertTrue($saved_search->getFromDB($saved_search->getID()));
         $this->assertSame(Ticket::class, $saved_search->fields['itemtype']);
     }
