@@ -1822,7 +1822,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_editor": {
                     "type": "object",
@@ -1837,7 +1838,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "duration": {
                     "type": "integer"
@@ -4711,7 +4713,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_editor": {
                     "type": "object",
@@ -4726,7 +4729,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "request_type": {
                     "type": "object",
@@ -4745,7 +4749,8 @@
                 },
                 "date_creation": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "readOnly": true
                 },
                 "date_mod": {
                     "type": "string",
@@ -9233,7 +9238,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_editor": {
                     "type": "object",
@@ -9248,7 +9254,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "duration": {
                     "type": "integer"
@@ -11788,7 +11795,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_editor": {
                     "type": "object",
@@ -11803,7 +11811,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 }
             }
         },
@@ -12723,7 +12732,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_editor": {
                     "type": "object",
@@ -12738,7 +12748,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "duration": {
                     "type": "integer"

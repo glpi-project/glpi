@@ -371,6 +371,7 @@ class ITILFollowupTest extends DbTestCase
 
         // Insert a followup
         $fup = new CoreITILFollowup();
+        $fup->keep_input_author = true;
         $fup_id = $fup->add([
             'content'  => "testIsFromSupportAgent",
             'users_id' => $users_id,

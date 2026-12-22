@@ -2154,7 +2154,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_editor": {
                     "type": "object",
@@ -2169,7 +2170,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_tech": {
                     "type": "object",
@@ -2207,7 +2209,8 @@
                 },
                 "date_creation": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "readOnly": true
                 },
                 "date_mod": {
                     "type": "string",
@@ -2256,7 +2259,8 @@
                         2,
                         3,
                         4
-                    ]
+                    ],
+                    "readOnly": true
                 },
                 "changes_id": {
                     "type": "integer",
@@ -6083,7 +6087,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_editor": {
                     "type": "object",
@@ -6098,7 +6103,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "request_type": {
                     "type": "object",
@@ -6117,11 +6123,13 @@
                 },
                 "date": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "readOnly": true
                 },
                 "date_creation": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "readOnly": true
                 },
                 "date_mod": {
                     "type": "string",
@@ -6136,7 +6144,8 @@
                         2,
                         3,
                         4
-                    ]
+                    ],
+                    "readOnly": true
                 },
                 "source_item_id": {
                     "type": "integer",
@@ -12734,7 +12743,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_editor": {
                     "type": "object",
@@ -12749,7 +12759,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_tech": {
                     "type": "object",
@@ -12787,7 +12798,8 @@
                 },
                 "date_creation": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "readOnly": true
                 },
                 "date_mod": {
                     "type": "string",
@@ -12836,7 +12848,8 @@
                         2,
                         3,
                         4
-                    ]
+                    ],
+                    "readOnly": true
                 },
                 "problems_id": {
                     "type": "integer",
@@ -17378,7 +17391,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_editor": {
                     "type": "object",
@@ -17393,7 +17407,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "approver": {
                     "type": "object",
@@ -17408,7 +17423,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "status": {
                     "type": "integer",
@@ -17433,7 +17449,8 @@
                 },
                 "date_creation": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "readOnly": true
                 },
                 "date_mod": {
                     "type": "string",
@@ -17441,7 +17458,8 @@
                 },
                 "date_approval": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "readOnly": true
                 }
             }
         },
@@ -18905,7 +18923,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_editor": {
                     "type": "object",
@@ -18920,7 +18939,8 @@
                             "readOnly": true
                         }
                     },
-                    "x-full-schema": "User"
+                    "x-full-schema": "User",
+                    "readOnly": true
                 },
                 "user_tech": {
                     "type": "object",
@@ -18958,7 +18978,8 @@
                 },
                 "date_creation": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "readOnly": true
                 },
                 "date_mod": {
                     "type": "string",
@@ -19007,7 +19028,8 @@
                         2,
                         3,
                         4
-                    ]
+                    ],
+                    "readOnly": true
                 },
                 "tickets_id": {
                     "type": "integer",

@@ -685,6 +685,8 @@ abstract class CommonITILObject_CommonITILObject extends CommonDBRelation
                             $solution_data['items_id'] = $data['items_id'];
                             $solution_data['_linked_ticket'] = true;
                             $new_solution = new ITILSolution();
+                            // Copy of an existing solution, keep its author
+                            $new_solution->keep_input_author = true;
                             $new_solution->add($solution_data);
                         }
                     } elseif (isset($changes['status']) && in_array($changes['status'], Ticket::getSolvedStatusArray())) {

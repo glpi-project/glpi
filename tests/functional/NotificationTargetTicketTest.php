@@ -294,6 +294,7 @@ class NotificationTargetTicketTest extends DbTestCase
 
         // Add followup from tech
         $fup_tech = new \ITILFollowup();
+        $fup_tech->keep_input_author = true;
         $fup1_id = $fup_tech->add([
             'content' => 'test followup',
             'users_id' => getItemByTypeName('User', 'tech', true),
@@ -307,6 +308,7 @@ class NotificationTargetTicketTest extends DbTestCase
 
         // Add followup from post_only
         $fup_post_only = new \ITILFollowup();
+        $fup_post_only->keep_input_author = true;
         $fup2_id = $fup_post_only->add([
             'content' => 'test post_only',
             'users_id' => getItemByTypeName('User', 'post-only', true),
@@ -320,6 +322,7 @@ class NotificationTargetTicketTest extends DbTestCase
 
         // Add private followup to tech
         $fup_private_tech = new \ITILFollowup();
+        $fup_private_tech->keep_input_author = true;
         $fup3_id = $fup_private_tech->add([
             'content' => 'test private followup',
             'users_id' => getItemByTypeName('User', 'tech', true),
@@ -333,6 +336,7 @@ class NotificationTargetTicketTest extends DbTestCase
 
         //add private task from tech
         $task_private = new \TicketTask();
+        $task_private->keep_input_author = true;
         $task1_id = $task_private->add([
             'state'             => \Planning::TODO,
             'tickets_id'        => $tickets_id,
@@ -348,6 +352,7 @@ class NotificationTargetTicketTest extends DbTestCase
 
         //add task from tech
         $task_tech = new \TicketTask();
+        $task_tech->keep_input_author = true;
         $task2_id = $task_tech->add([
             'state'             => \Planning::TODO,
             'tickets_id'        => $tickets_id,
@@ -363,6 +368,7 @@ class NotificationTargetTicketTest extends DbTestCase
 
         // Add solution to test ticket
         $solution = new \ITILSolution();
+        $solution->keep_input_author = true;
         $solutions_id = $solution->add([
             'content' => 'test',
             'users_id' => getItemByTypeName('User', 'tech', true),
