@@ -3364,10 +3364,9 @@ HTML;
         $ismyself = $ID == Session::getLoginUserID();
         $higherrights = $this->currentUserHaveMoreRightThan($ID);
         if ($ID) {
-            $caneditpassword = ($this->canUpdateItem() && $higherrights) || ($ismyself && Session::haveRight('password_update', 1));
+            $caneditpassword = ($this->canUpdateItem() && $higherrights && Session::haveRight(self::$rightname, self::UPDATEAUTHENT)) || ($ismyself && Session::haveRight('password_update', 1));
         } else {
-            // can edit on creation form
-            $caneditpassword = true;
+            $caneditpassword = (bool) Session::haveRight(self::$rightname, self::UPDATEAUTHENT);
         }
 
         $extauth = !(($this->fields["authtype"] == Auth::DB_GLPI)
