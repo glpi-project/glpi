@@ -34,6 +34,7 @@
 
 namespace tests\units;
 
+use Dropdown;
 use Entity;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Tests\DbTestCase;
@@ -211,5 +212,52 @@ class ViewSubItemAjaxTest extends DbTestCase
         ]);
         $this->assertStringNotContainsString('Access denied', $output);
         $this->assertStringContainsString('translated_' . __FUNCTION__, $output);
+    }
+
+    public function testExistingReminderTranslationLanguageCannotBeChanged(): void
+    {
+        $this->login();
+
+        $reminder = $this->createItem(Reminder::class, [
+            'name'     => __FUNCTION__,
+            'text'     => __FUNCTION__,
+            'users_id' => Session::getLoginUserID(),
+        ]);
+        $fr_translation = $this->createItem(ReminderTranslation::class, [
+            'reminders_id' => $reminder->getID(),
+            'language'     => 'fr_FR',
+            'name'         => 'fr_' . __FUNCTION__,
+            'text'         => 'fr_' . __FUNCTION__,
+            'users_id'     => Session::getLoginUserID(),
+        ]);
+        $this->createItem(ReminderTranslation::class, [
+            'reminders_id' => $reminder->getID(),
+            'language'     => 'en_GB',
+            'name'         => 'en_' . __FUNCTION__,
+            'text'         => 'en_' . __FUNCTION__,
+            'users_id'     => Session::getLoginUserID(),
+        ]);
+
+        // Session in the language of the other translation
+        $_SESSION['glpilanguage'] = 'en_GB';
+
+        $output = $this->callViewSubItemAjax([
+            'type'         => ReminderTranslation::class,
+            'parenttype'   => Reminder::class,
+            'reminders_id' => $reminder->getID(),
+            'id'           => $fr_translation->getID(),
+        ]);
+        $this->assertStringContainsString('fr_' . __FUNCTION__, $output);
+        $this->assertStringContainsString(Dropdown::getLanguageName('fr_FR'), $output);
+        $this->assertDoesNotMatchRegularExpression('/name=["\']language["\']/', $output);
+
+        // The language is still selectable when creating a translation
+        $output = $this->callViewSubItemAjax([
+            'type'         => ReminderTranslation::class,
+            'parenttype'   => Reminder::class,
+            'reminders_id' => $reminder->getID(),
+            'id'           => -1,
+        ]);
+        $this->assertMatchesRegularExpression('/name=["\']language["\']/', $output);
     }
 }
