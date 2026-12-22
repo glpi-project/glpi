@@ -48,7 +48,7 @@ class ITILSolution extends CommonDBChild
      * Author fields that cannot be set from user input.
      * @see TimelineItemAuthor
      */
-    protected const AUTHOR_FIELDS = ['users_id', 'users_id_editor', 'date_creation'];
+    protected const AUTHOR_FIELDS = ['users_id', 'users_id_editor', 'date_creation', 'users_id_approval', 'date_approval'];
 
     // From CommonDBTM
     public $dohistory                   = true;

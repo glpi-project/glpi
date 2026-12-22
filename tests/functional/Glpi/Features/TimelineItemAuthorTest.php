@@ -35,6 +35,8 @@
 namespace tests\units\Glpi\Features;
 
 use CommonITILObject;
+use CommonITILObject_CommonITILObject;
+use CommonITILValidation;
 use Document;
 use Document_Item;
 use Glpi\Tests\DbTestCase;
@@ -185,5 +187,102 @@ class TimelineItemAuthorTest extends DbTestCase
 
         $this->assertTrue($fup->getFromDB($fup->getID()));
         $this->assertSame(0, $fup->fields['users_id']);
+    }
+
+    public function testSolutionApproverCannotBeSetFromInput(): void
+    {
+        $this->login('tech', 'tech');
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $approval = [
+            'users_id_approval' => getItemByTypeName('User', 'glpi', true),
+            'date_approval'     => '2020-01-01 09:00:00',
+        ];
+
+        $solution = new ITILSolution();
+        $solution_id = $solution->add([
+            'itemtype'               => Ticket::class,
+            'items_id'               => $ticket->getID(),
+            'content'                => 'test',
+            'status'                 => CommonITILValidation::ACCEPTED,
+            '_do_not_compute_status' => 1,
+        ] + $approval);
+        $this->assertGreaterThan(0, $solution_id);
+        $this->assertTrue($solution->getFromDB($solution_id));
+        $this->assertSame(0, $solution->fields['users_id_approval']);
+        $this->assertNull($solution->fields['date_approval']);
+
+        $this->assertTrue($solution->update(['id' => $solution_id] + $approval));
+        $this->assertTrue($solution->getFromDB($solution_id));
+        $this->assertSame(0, $solution->fields['users_id_approval']);
+        $this->assertNull($solution->fields['date_approval']);
+    }
+
+    public function testMergeKeepsAuthorAndDate(): void
+    {
+        $this->login();
+
+        $target_id = $this->createItem(Ticket::class, [
+            'name'        => 'target',
+            'content'     => 'target',
+            'entities_id' => $this->getTestRootEntity(true),
+        ])->getID();
+        $source_id = $this->createItem(Ticket::class, [
+            'name'        => 'source',
+            'content'     => 'source',
+            'entities_id' => $this->getTestRootEntity(true),
+        ])->getID();
+
+        // Items existing before the merge are copied by `Ticket::merge()`
+        $this->createItemsFromAnotherAuthor($source_id, 'before merge');
+        $status = [];
+        Ticket::merge($target_id, [$source_id], $status, [
+            'linktypes' => ['ITILFollowup', 'TicketTask', 'Document'],
+            'link_type' => CommonITILObject_CommonITILObject::SON_OF,
+        ]);
+        $this->assertSame([$source_id => 0], $status);
+        $this->checkItemsFromAnotherAuthor($target_id, 'before merge');
+
+        // Items added to the merged ticket are copied to the target by `addToMergedTickets()`
+        $this->createItemsFromAnotherAuthor($source_id, 'after merge');
+        $this->checkItemsFromAnotherAuthor($target_id, 'after merge');
+    }
+
+    private function createItemsFromAnotherAuthor(int $tickets_id, string $content): void
+    {
+        $author = [
+            'users_id' => getItemByTypeName('User', 'tech', true),
+            'date'     => '2020-01-01 09:00:00',
+        ];
+        $parent = ['itemtype' => Ticket::class, 'items_id' => $tickets_id];
+
+        $this->createItem(ITILFollowup::class, $parent + $author + ['content' => $content]);
+        $this->createItem(TicketTask::class, $author + ['tickets_id' => $tickets_id, 'content' => $content]);
+        $document = $this->createItem(Document::class, [
+            'name'        => $content,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem(Document_Item::class, $parent + $author + ['documents_id' => $document->getID()]);
+    }
+
+    private function checkItemsFromAnotherAuthor(int $tickets_id, string $content): void
+    {
+        $parent = ['itemtype' => Ticket::class, 'items_id' => $tickets_id];
+        $items  = [
+            [new ITILFollowup(), $parent + ['content' => $content]],
+            [new TicketTask(), ['tickets_id' => $tickets_id, 'content' => $content]],
+            [new Document_Item(), $parent + ['documents_id' => getItemByTypeName(Document::class, $content, true)]],
+        ];
+        foreach ($items as [$item, $criteria]) {
+            $message = $item::class . ' ' . $content;
+            $this->assertTrue($item->getFromDBByCrit($criteria), $message);
+            $this->assertSame(getItemByTypeName('User', 'tech', true), $item->fields['users_id'], $message);
+            $this->assertSame('2020-01-01 09:00:00', $item->fields['date'], $message);
+        }
     }
 }

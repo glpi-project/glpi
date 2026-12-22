@@ -33,7 +33,7 @@
 import { expect, test } from '../../fixtures/glpi_fixture';
 import { TicketPage } from '../../pages/TicketPage';
 import { Profiles } from '../../utils/Profiles';
-import { getWorkerEntityId, getWorkerUserId } from '../../utils/WorkerEntities';
+import { getWorkerEntityId } from '../../utils/WorkerEntities';
 
 const content = 'Ticket content';
 const tech_id = 4;
@@ -44,7 +44,7 @@ test('promote followup and change category', async ({ page, api, profile }) => {
     await profile.set(Profiles.SuperAdmin);
     const entity_id = getWorkerEntityId();
     // The followup author, who becomes the requester, is the user of the API session
-    const requester_id = getWorkerUserId();
+    const [{ id: requester_id }] = await api.getItemsByName('User', 'e2e_api_account');
 
     const ticket_id = await api.createItem('Ticket', {
         name: 'Test ticket',
@@ -79,7 +79,7 @@ test('promote task and change category', async ({ page, api, profile }) => {
     await profile.set(Profiles.SuperAdmin);
     const entity_id = getWorkerEntityId();
     // The task author, who becomes the requester, is the user of the API session
-    const requester_id = getWorkerUserId();
+    const [{ id: requester_id }] = await api.getItemsByName('User', 'e2e_api_account');
 
     const ticket_id = await api.createItem('Ticket', {
         name: 'Test ticket',

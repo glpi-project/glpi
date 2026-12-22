@@ -252,6 +252,8 @@ class Document_Item extends CommonDBRelation
             $input['items_id'] = $ticket_id;
 
             $document = new self();
+            // Input has already been checked when adding the source document link
+            $document->keep_input_author = true;
             $document->add($input);
         }
     }
