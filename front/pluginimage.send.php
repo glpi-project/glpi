@@ -46,11 +46,10 @@ require_once(__DIR__ . '/_check_webserver_config.php');
 
 use Glpi\Event;
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\NotFoundHttpException;
+use Glpi\Toolbox\Filesystem;
 
 use function Safe\readfile;
-use function Safe\realpath;
-
-global $CFG_GLPI;
 
 if (!isset($_GET["name"]) || !isset($_GET["plugin"]) || !Plugin::isPluginActive($_GET["plugin"])) {
     Event::log(
@@ -64,26 +63,15 @@ if (!isset($_GET["name"]) || !isset($_GET["plugin"]) || !Plugin::isPluginActive(
     throw new AccessDeniedHttpException();
 }
 
-$dir = GLPI_PLUGIN_DOC_DIR . "/" . $_GET["plugin"] . "/";
-if (isset($_GET["folder"])) {
-    $dir .= $_GET["folder"] . "/";
-}
-$filepath = $dir . $_GET["name"];
+$filepath = $_GET["plugin"]
+    . "/"
+    . (isset($_GET["folder"]) ? $_GET["folder"] . "/" : "")
+    . $_GET["name"];
 
-if (
-    (basename($_GET["name"]) != $_GET["name"])
-    || (basename($_GET["plugin"]) != $_GET["plugin"])
-    || !str_starts_with(realpath($filepath), realpath(GLPI_PLUGIN_DOC_DIR))
-    || !Document::isImage($filepath)
-) {
-    Event::log(
-        0,
-        "system",
-        1,
-        "security",
-        sprintf(__('%s tries to use a non standard path.'), $_SESSION["glpiname"])
-    );
-    throw new AccessDeniedHttpException();
+$fullpath = Filesystem::getPathIfInsideDirectory($filepath, GLPI_PLUGIN_DOC_DIR);
+
+if ($fullpath === null || !Document::isImage($fullpath)) {
+    throw new NotFoundHttpException();
 }
 
 // Now send the file with header() magic
@@ -91,10 +79,5 @@ header("Expires: Sun, 30 Jan 1966 06:30:00 GMT");
 header('Cache-control: private, must-revalidate'); /// IE BUG + SSL
 header('Content-disposition: filename="' . rawurlencode($_GET["name"]) . '"');
 
-if (file_exists($filepath)) {
-    header("Content-type: " . Toolbox::getMime($filepath));
-    readfile($filepath);
-} else {
-    header("Content-type: image/png");
-    readfile($CFG_GLPI['root_doc'] . "/pics/warning.png");
-}
+header("Content-type: " . Toolbox::getMime($fullpath));
+readfile($fullpath);

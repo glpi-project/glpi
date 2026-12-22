@@ -197,6 +197,26 @@ class ProfileTest extends DbTestCase
         }
     }
 
+    public function testSwitchingInterfaceWithPartialTicketRights(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $profile = $this->createItem(\Profile::class, ['name' => __FUNCTION__, 'interface' => 'central']);
+        $this->updateItem(\Profile::class, $profile->getID(), [
+            '_ticket' => [\Ticket::READALL => 1, \Ticket::READMY => 1, CREATE => 1],
+        ], ['_ticket']);
+
+        // --- act ---
+        $this->updateItem(\Profile::class, $profile->getID(), [
+            'interface' => 'helpdesk',
+            '_ticket'   => [\Ticket::READMY . '_0' => 1, CREATE . '_0' => 0],
+        ], ['_ticket']);
+
+        // --- assert ---
+        $rights = \ProfileRight::getProfileRights($profile->getID(), ['ticket']);
+        $this->assertSame(\Ticket::READMY, $rights['ticket']);
+    }
+
     public function testClone()
     {
         global $DB;
@@ -379,6 +399,36 @@ class ProfileTest extends DbTestCase
             // Session messages may contain HTML (allowed), but this message only contains text from translations and it should be santiiized
             "This profile can&#039;t be moved to the simplified interface as it is used for locking items.",
         ]);
+    }
+
+    public function testDocumentRightsSharedBetweenTabsArePreserved(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $profile = $this->createItem(\Profile::class, ['name' => __FUNCTION__, 'interface' => 'central']);
+
+        // --- act ---
+        // "Management" tab: Documents row, no "See private ones" column.
+        $this->updateItem(\Profile::class, $profile->getID(), [
+            '_document' => [READ . '_0' => 1, UPDATE . '_0' => 1, CREATE . '_0' => 0, PURGE . '_0' => 0],
+        ], ['_document']);
+        // "Assistance" tab: Document items row, only the "See private ones" column.
+        $this->updateItem(\Profile::class, $profile->getID(), [
+            '_document' => [\Document_Item::SEEPRIVATE . '_0' => 1],
+        ], ['_document']);
+
+        // --- assert ---
+        $rights = \ProfileRight::getProfileRights($profile->getID(), ['document']);
+        $this->assertSame(READ | UPDATE | \Document_Item::SEEPRIVATE, $rights['document']);
+
+        // --- act ---
+        $this->updateItem(\Profile::class, $profile->getID(), [
+            '_document' => [READ . '_0' => 1, UPDATE . '_0' => 0, CREATE . '_0' => 1, PURGE . '_0' => 0],
+        ], ['_document']);
+
+        // --- assert ---
+        $rights = \ProfileRight::getProfileRights($profile->getID(), ['document']);
+        $this->assertSame(READ | CREATE | \Document_Item::SEEPRIVATE, $rights['document']);
     }
 
     /**

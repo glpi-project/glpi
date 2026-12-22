@@ -290,7 +290,7 @@
                                         {% if is_preference_form %}
                                             <a role="button" class="btn btn-outline-secondary btn-sm" href="{{ path('/front/updatepassword.php') }}">
                                                 <i class="ti ti-lock" aria-hidden="true"></i>
-                                                {{ __('Change password') }}
+                                                <span>{{ __('Change password') }}</span>
                                             </a>
                                         {% else %}
                                             {{ modals.modal(__('Change password'), include('pages/admin/user/change_other_password.html.twig', {full_width: true}), {
@@ -312,7 +312,7 @@
                                                 aria-label="{{ __('Change password') }}"
                                             >
                                                 <i class="ti ti-lock" aria-hidden="true"></i>
-                                                {{ __('Change password') }}
+                                                <span>{{ __('Change password') }}</span>
                                             </button>
                                             <div class="text-warning d-none" data-password-change-pending>
                                                 {{ __('Password change pending') }}

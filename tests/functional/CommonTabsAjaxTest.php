@@ -38,8 +38,10 @@ namespace tests\units;
 use Config;
 use DisplayPreference;
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\RedirectException;
 use Glpi\Exception\SessionExpiredException;
 use Glpi\Inventory\Conf;
+use Glpi\Security\ReAuth\ReAuthManager;
 use Glpi\Tests\DbTestCase;
 use GLPIKey;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -59,6 +61,7 @@ class CommonTabsAjaxTest extends DbTestCase
         $this->login();
         $password = $this->storeInventoryBasicAuthPassword();
         $this->login($login);
+        ReAuthManager::getInstance()->authenticate();
         assert((bool) Session::haveRight(Conf::$rightname, Conf::UPDATECONFIG) === $expected_visible, 'the user must hold the inventory configuration update right exactly when it is expected to see the password');
 
         // --- act ---
@@ -90,6 +93,7 @@ class CommonTabsAjaxTest extends DbTestCase
             assert(Session::getLoginUserID() === false, 'the visitor must be anonymous, with no logged-in user');
         } else {
             $this->login($login);
+            ReAuthManager::getInstance()->authenticate();
             assert(Session::haveRight(Conf::$rightname, Conf::UPDATECONFIG), 'the logged-in user must hold the inventory configuration update right');
         }
         $CFG_GLPI['use_public_faq'] = 1; // restored by GLPITestCase::tearDown()
@@ -150,7 +154,7 @@ class CommonTabsAjaxTest extends DbTestCase
     /**
      * Render `ajax/common.tabs.php` and return it.
      *
-     * An access denial results in an empty output.
+     * An access denial or a redirection (login, reauthentication) results in an empty output.
      */
     private function renderTab(array $get): string
     {
@@ -159,7 +163,7 @@ class CommonTabsAjaxTest extends DbTestCase
         ob_start();
         try {
             include GLPI_ROOT . '/ajax/common.tabs.php';
-        } catch (AccessDeniedHttpException|SessionExpiredException) {
+        } catch (AccessDeniedHttpException|RedirectException|SessionExpiredException) {
             ob_end_clean();
             return '';
         }

@@ -150,7 +150,7 @@
             "sharp": "^0.35.0"
         },
         "monaco-editor": {
-            "dompurify": "^3.4.16"
+            "dompurify": "^3.4.17"
         }
     }
 }
