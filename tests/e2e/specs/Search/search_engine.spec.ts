@@ -83,3 +83,16 @@ test('Criteria dropdown opening upwards is not clipped by the results container'
     await expect(search_engine_page.upward_select2_results).toBeVisible();
     await expect.poll(() => search_engine_page.isUpwardSelect2ResultsTopVisible()).toBe(true);
 });
+
+test('Typing the saved search name keeps the focus in the save dialog', async ({ page, profile }) => {
+    await profile.set(Profiles.SuperAdmin);
+    const search_engine_page = new SearchEnginePage(page);
+    await search_engine_page.goto();
+    await search_engine_page.doOpenSaveSearchDialog();
+
+    // The filters panel must not stay open behind the dialog, then close on the first click in it
+    await expect(search_engine_page.search_filters_panel).toBeHidden();
+    await search_engine_page.doTypeSaveSearchName('My saved search');
+    await expect(search_engine_page.save_search_name_field).toBeFocused();
+    await expect(search_engine_page.save_search_name_field).toHaveValue('My saved search');
+});
