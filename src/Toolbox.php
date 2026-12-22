@@ -2683,9 +2683,13 @@ class Toolbox
                                     ? Filesystem::getPathIfInsideDirectory($image['filepath'], GLPI_DOC_DIR)
                                     : null;
                                 if ($path !== null) {
-                                    $img_infos  = getimagesize($path);
-                                    $width = $img_infos[0];
-                                    $height = $img_infos[1];
+                                    try {
+                                        $img_infos  = getimagesize($path);
+                                        $width = $img_infos[0];
+                                        $height = $img_infos[1];
+                                    } catch (ImageException) {
+                                        // Unreadable image (e.g. corrupt JPEG): render it without dimensions
+                                    }
                                 }
                             }
                             // Avoids creating a link within a link, when the image is already in an <a> tag
