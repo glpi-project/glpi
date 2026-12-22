@@ -20,6 +20,8 @@ The present file will list all changes made to the project; according to the
 
 #### Changes
 - The author and creation date of followups, tasks, solutions and document links are now always computed from the logged-in user and the current time. `users_id`, `users_id_editor` and `date_creation` (and `date` for followups and document links, `timeline_position` for followups and tasks, `users_id_approval` and `date_approval` for solutions) are ignored when sent through the forms, the legacy REST API or the High-Level API. Plugins that need to set another author must set the `keep_input_author` property to `true` on the `ITILFollowup`, `CommonITILTask`, `ITILSolution` or `Document_Item` object before calling `add()` or `update()`.
+- The password, the tokens, the authentication source and the directory link of another user can no longer be defined, on creation or on update, without the `User::UPDATEAUTHENT` right.
+- The `api_token`, `cookie_token`, `personal_token` and `2fa` fields are now ignored when a user is created from a user session, whatever the rights of the creator.
 
 #### Deprecated
 - `Html::printCleanArray()`. Use Symfony `dump()` or `dd()` functions instead.

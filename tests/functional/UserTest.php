@@ -450,6 +450,148 @@ class UserTest extends DbTestCase
         $this->assertSame(null, $user->fields['entities_id']);
     }
 
+    public static function addAuthenticationFieldsProvider(): iterable
+    {
+        yield 'without UPDATEAUTHENT' => [
+            'can_update_authentication' => false,
+            'expected'                  => [
+                'authtype'       => \Auth::DB_GLPI,
+                'auths_id'       => 0,
+                'user_dn'        => null,
+                'user_dn_hash'   => null,
+                'sync_field'     => null,
+                '2fa_unenforced' => 0,
+            ],
+        ];
+
+        yield 'with UPDATEAUTHENT' => [
+            'can_update_authentication' => true,
+            'expected'                  => [
+                'authtype'       => \Auth::LDAP,
+                'auths_id'       => 999999,
+                'user_dn'        => 'uid=forged_user,dc=example,dc=org',
+                'user_dn_hash'   => md5('uid=forged_user,dc=example,dc=org'),
+                'sync_field'     => 'abc',
+                '2fa_unenforced' => 1,
+            ],
+        ];
+    }
+
+    /**
+     * Create a user with all the authentication fields filled:
+     * - without UPDATEAUTHENT: they are all ignored, the account is local and has no password, a warning is displayed
+     * - with UPDATEAUTHENT: password, authentication source, DN, sync field and 2FA enforcement are kept
+     * - in both cases: tokens and 2FA secret are ignored
+     */
+    #[DataProvider('addAuthenticationFieldsProvider')]
+    public function testAddAuthenticationFields(bool $can_update_authentication, array $expected): void
+    {
+        // --- arrange ---
+        $this->login('tech', 'tech');
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT + ($can_update_authentication ? User::UPDATEAUTHENT : 0);
+
+        $authentication_input = [
+            'password'       => 'newpassword',
+            'password2'      => 'newpassword',
+            'authtype'       => \Auth::LDAP,
+            'auths_id'       => 999999,
+            'user_dn'        => 'uid=forged_user,dc=example,dc=org',
+            'user_dn_hash'   => md5('other'),
+            'sync_field'     => 'abc',
+            'api_token'      => 'plain',
+            'cookie_token'   => 'plain',
+            'personal_token' => 'plain',
+            '2fa'            => 'plain',
+            '2fa_unenforced' => 1,
+        ];
+
+        // --- act ---
+        $user = $this->createItem(User::class, ['name' => __FUNCTION__] + $authentication_input, array_keys($authentication_input));
+
+        // --- assert ---
+        // Tokens and 2FA secret are never chosen by the creator of the account, whatever their rights
+        $expected += ['api_token' => null, 'cookie_token' => null, 'personal_token' => null, '2fa' => null];
+        foreach ($expected as $field => $value) {
+            $this->assertEquals($value, $user->fields[$field], "Unexpected value for `{$field}`");
+        }
+
+        if ($can_update_authentication) {
+            $this->assertTrue(\Auth::checkPassword('newpassword', $user->fields['password']));
+        } else {
+            $this->assertEmpty($user->fields['password']);
+            $this->hasSessionMessages(WARNING, ['You are not allowed to update the following fields: password']);
+        }
+    }
+
+    public function testAddKeepsAuthenticationFieldsWhenLoadedFromAuthenticationSource(): void
+    {
+        // --- arrange ---
+        $this->login('tech', 'tech');
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT;
+
+        $input = [
+            'name'     => __FUNCTION__,
+            'authtype' => \Auth::LDAP,
+            'auths_id' => 999999,
+            'user_dn'  => 'uid=imported_user,dc=example,dc=org',
+        ];
+
+        // `createItem()` cannot be used: `willProcessRuleRight()` must be called on the instance before the add
+        $user = new User();
+        $user->willProcessRuleRight();
+
+        // --- act ---
+        $user_id = $user->add($input);
+
+        // --- assert ---
+        $this->assertGreaterThan(0, (int) $user_id);
+        $this->assertTrue($user->getFromDB($user_id));
+        foreach (['authtype', 'auths_id', 'user_dn'] as $field) {
+            $this->assertEquals($input[$field], $user->fields[$field], "Unexpected value for `{$field}`");
+        }
+    }
+
+    public function testFirstPasswordOfUserCreatedWithoutPassword(): void
+    {
+        global $DB;
+
+        // --- arrange ---
+        $this->login('tech', 'tech');
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT;
+
+        // A new user is needed: the existing ones already have a password
+        $user = $this->createItem(User::class, ['name' => __FUNCTION__]);
+        assert($user->fields['password'] === null, 'The user must not have any password yet, as they are about to define their first one.');
+
+        // `updateItem()` cannot be used: the reset token is ignored in the update input
+        $token = \bin2hex(\random_bytes(16));
+        $is_token_saved = $DB->update(
+            User::getTable(),
+            [
+                'password_forget_token'      => (new \GLPIKey())->encrypt($token),
+                'password_forget_token_date' => date('Y-m-d H:i:s', strtotime('+1 day')),
+            ],
+            ['id' => $user->getID()]
+        );
+        assert($is_token_saved === true, 'The user must have a valid password initialization token.');
+
+        // The password initialization form is used without being logged in
+        $this->logout();
+        $this->setCurrentTime(date('Y-m-d H:i:s'));
+
+        // --- act ---
+        $is_password_updated = (new User())->updateForgottenPassword([
+            'password_forget_token' => $token,
+            'password'              => 'newpassword',
+            'password2'             => 'newpassword',
+        ]);
+
+        // --- assert ---
+        $this->assertTrue($is_password_updated);
+        $user->getFromDB($user->getID());
+        $this->assertTrue(\Auth::checkPassword('newpassword', $user->fields['password']));
+    }
+
     public function testPrepareInputForAddPdfFont(): void
     {
         global $CFG_GLPI;
@@ -721,18 +863,25 @@ class UserTest extends DbTestCase
             'name'                  => 'renamed_user',
         ];
 
+        // Changing the tokens of another user also requires the `User::UPDATEAUTHENT` right
+        $token_keys = ['api_token', '_reset_api_token', 'cookie_token', 'personal_token', '_reset_personal_token'];
+        $users_with_updateauthent = [TU_USER, 'glpi'];
+
         foreach ($users_matrix as $login => $targer_users_names) {
             $this->login($login, $users_passwords[$login]);
 
-            foreach ($targer_users_names as $target_user_name => $can) {
+            foreach ($targer_users_names as $target_user_name => $can_update_user) {
                 $target_user = \getItemByTypeName(User::class, $target_user_name);
 
                 foreach ($inputs as $key => $value) {
+                    $can = $can_update_user
+                        && (!in_array($key, $token_keys, true) || $login === $target_user_name || in_array($login, $users_with_updateauthent, true));
+
                     $output = $target_user->prepareInputForUpdate(['id' => $target_user->getID(), $key => $value]);
                     if (is_array($output)) {
-                        $this->assertEquals($can, \array_key_exists($key, $output));
+                        $this->assertEquals($can, \array_key_exists($key, $output), "Unexpected result for `{$key}` of `{$target_user_name}` updated by `{$login}`");
                     } else {
-                        $this->assertFalse($can);
+                        $this->assertFalse($can, "`{$login}` must be able to update `{$key}` of `{$target_user_name}`");
                         $this->assertFalse($output);
                         $this->hasSessionMessages(ERROR, [
                             sprintf(
@@ -808,6 +957,85 @@ class UserTest extends DbTestCase
         $output = $target_user->prepareInputForUpdate($password_input + ['password_forget_token' => $token]);
         $this->assertIsArray($output);
         $this->assertTrue(\Auth::checkPassword('Takeover-2026!', $output['password']));
+    }
+
+    /**
+     * Change the password of another user:
+     * - without UPDATEAUTHENT: refused
+     * - with UPDATEAUTHENT: accepted
+     */
+    public function testUpdatePasswordOfAnotherUser(): void
+    {
+        // --- arrange ---
+        // Displayed once, by the refused update
+        $this->expectOutputString('An error occurred during password update' . PHP_EOL);
+
+        $this->login('tech', 'tech');
+        $target_user = \getItemByTypeName(User::class, 'post-only');
+        assert($target_user->currentUserHaveMoreRightThan($target_user->getID()), 'The technician must have more rights than the target user, so that only the right to update the authentication can block the password change.');
+        $input = [
+            'id'        => $target_user->getID(),
+            'password'  => 'newpassword',
+            'password2' => 'newpassword',
+        ];
+
+        // Without the right to update the authentication
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT;
+
+        // --- act + assert ---
+        $this->assertFalse($target_user->prepareInputForUpdate($input));
+
+        // --- arrange ---
+        // With the right to update the authentication
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT + User::UPDATEAUTHENT;
+
+        // --- act ---
+        $output = $target_user->prepareInputForUpdate($input);
+
+        // --- assert ---
+        $this->assertIsArray($output);
+        $this->assertTrue(\Auth::checkPassword('newpassword', $output['password']));
+    }
+
+    /**
+     * regenerate self token and token of another user:
+     * - own token, without UPDATEAUTHENT: accepted
+     * - token of another user, without UPDATEAUTHENT: ignored
+     * - token of another user, with UPDATEAUTHENT: accepted
+     */
+    public function testRegenerateApiToken(): void
+    {
+        // --- arrange ---
+        $this->login('tech', 'tech');
+        $own_user = \getItemByTypeName(User::class, 'tech');
+        $target_user = \getItemByTypeName(User::class, 'post-only');
+        assert($target_user->currentUserHaveMoreRightThan($target_user->getID()), 'The technician must have more rights than the target user, so that only the right to update the authentication can block the token regeneration.');
+        $input = ['id' => $target_user->getID(), '_regenerate_api_token' => true];
+
+        // Without the right to update the authentication
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT;
+
+        // --- act ---
+        $target_output = $target_user->prepareInputForUpdate($input);
+        $own_output = $own_user->prepareInputForUpdate(['id' => $own_user->getID(), '_regenerate_api_token' => true]);
+
+        // --- assert ---
+        $this->assertIsArray($target_output);
+        $this->assertArrayNotHasKey('api_token', $target_output);
+        // Own token can still be regenerated without this right
+        $this->assertIsArray($own_output);
+        $this->assertNotEmpty($own_output['api_token'] ?? null);
+
+        // --- arrange ---
+        // With the right to update the authentication
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT + User::UPDATEAUTHENT;
+
+        // --- act ---
+        $target_output = $target_user->prepareInputForUpdate($input);
+
+        // --- assert ---
+        $this->assertIsArray($target_output);
+        $this->assertNotEmpty($target_output['api_token'] ?? null);
     }
 
     public function testPrepareInputForUpdateUnchangedProtectedFields(): void
@@ -1341,6 +1569,50 @@ class UserTest extends DbTestCase
         $this->assertEmpty($cloned_user->fields['user_dn']);
         $this->assertEmpty($cloned_user->fields['user_dn_hash']);
         $this->assertEmpty($cloned_user->fields['sync_field']);
+    }
+
+    /**
+     * Clone a user that has a password:
+     * - without UPDATEAUTHENT: the password is not copied, no message is displayed
+     * - with UPDATEAUTHENT: the password is copied
+     */
+    public function testClonedUserPassword(): void
+    {
+        // --- arrange ---
+        $this->login();
+
+        // A dedicated user is created to not depend on the rights of the existing ones
+        $source = $this->createItem(User::class, [
+            'name'      => 'clone_source_with_password',
+            'password'  => 'newpassword',
+            'password2' => 'newpassword',
+        ], ['password', 'password2']);
+        assert(\Auth::checkPassword('newpassword', $source->fields['password']), 'The user to clone must have a password, otherwise there is nothing to copy.');
+
+        $this->login('tech', 'tech');
+
+        // Without the right to update the authentication
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT;
+
+        // --- act ---
+        $clone = User::getById($source->clone());
+
+        // --- assert ---
+        // The password is silently not copied
+        $this->assertInstanceOf(User::class, $clone);
+        $this->assertEmpty($clone->fields['password']);
+        $this->hasNoSessionMessages([WARNING, ERROR]);
+
+        // --- arrange ---
+        // With the right to update the authentication
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT + User::UPDATEAUTHENT;
+
+        // --- act ---
+        $clone = User::getById($source->clone());
+
+        // --- assert ---
+        $this->assertInstanceOf(User::class, $clone);
+        $this->assertSame($source->fields['password'], $clone->fields['password']);
     }
 
     public function testGetFromDBbyDn()

@@ -84,8 +84,8 @@ final class PasswordHistory
             return true;
         }
 
-        // Check current password
-        if (Auth::checkPassword($password, $user->fields['password'])) {
+        // Check current password (empty if the user was created without password)
+        if (!empty($user->fields['password']) && Auth::checkPassword($password, $user->fields['password'])) {
             return false;
         }
 
