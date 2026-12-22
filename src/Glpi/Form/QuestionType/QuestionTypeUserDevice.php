@@ -298,6 +298,38 @@ TWIG;
         return $keys;
     }
 
+    /**
+     * Get the `<itemtype>_<id>` key of a device, whatever its format: submitted by
+     * the end user (`Computer_1`), saved in the answers set
+     * (`['itemtype' => 'Computer', 'items_id' => 1]`) or as an `[itemtype, id]` pair.
+     */
+    public static function getDeviceKey(mixed $device): ?string
+    {
+        if (is_string($device)) {
+            return $device;
+        }
+
+        if (!is_array($device)) {
+            return null;
+        }
+
+        if (isset($device['itemtype'], $device['items_id'])) {
+            $itemtype = $device['itemtype'];
+            $items_id = $device['items_id'];
+        } elseif (isset($device[0], $device[1]) && count($device) === 2) {
+            $itemtype = $device[0];
+            $items_id = $device[1];
+        } else {
+            return null;
+        }
+
+        if (!is_string($itemtype) || !is_numeric($items_id)) {
+            return null;
+        }
+
+        return $itemtype . '_' . (int) $items_id;
+    }
+
     #[Override]
     public function formatRawAnswer(mixed $answer, Question $question): string
     {
@@ -388,30 +420,23 @@ TWIG;
 
         $devices = [];
         foreach ($value as $device) {
-            if (\is_array($device) && isset($device[0]) && isset($device[1]) && count($device) == 2) {
-                // Item is formatted as [itemtype, item_id]
-                $itemtype = $device[0];
-                $item_id = $device[1];
-            } elseif (\is_string($device) && preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $device, $matches)) {
-                // Item is formatted as "itemtype_item_id"
-                $itemtype = $matches['itemtype'];
-                $item_id = $matches['id'];
-            } else {
+            $device_key = self::getDeviceKey($device);
+            if (
+                $device_key === null
+                || preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $device_key, $matches) !== 1
+                || !isset($matches['itemtype'], $matches['id'])
+            ) {
                 continue;
             }
 
             // Only the devices offered by the question dropdown can be selected.
             $selectable_devices ??= $this->getSelectableDevicesKeys();
-            if (
-                !\is_string($itemtype)
-                || !is_numeric($item_id)
-                || !isset($selectable_devices[$itemtype . '_' . $item_id])
-            ) {
+            if (!isset($selectable_devices[$device_key])) {
                 continue;
             }
 
-            $item = getItemForItemtype($itemtype);
-            if ($item instanceof CommonDBTM && $item->getFromDB((int) $item_id)) {
+            $item = getItemForItemtype($matches['itemtype']);
+            if ($item instanceof CommonDBTM && $item->getFromDB((int) $matches['id'])) {
                 $devices[] = $item->getName();
             }
         }

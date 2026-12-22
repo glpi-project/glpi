@@ -88,6 +88,8 @@ final class UserDevicesConditionHandler implements ConditionHandlerInterface
         ValueOperator $operator,
         mixed $b,
     ): bool {
+        $a = $this->normalizeDevices($a);
+
         // Only the devices offered by the question dropdown can be selected.
         $a = $this->filterSelectableDevices($a);
 
@@ -96,6 +98,29 @@ final class UserDevicesConditionHandler implements ConditionHandlerInterface
         } else {
             return $this->applySingleDeviceValueOperator($a, $operator, $b);
         }
+    }
+
+    /**
+     * Convert the devices to their `<itemtype>_<id>` keys.
+     * Saved answers (used by destinations conditions) are a list of
+     * `['itemtype' => ..., 'items_id' => ...]`, even for a single device.
+     */
+    private function normalizeDevices(mixed $devices): mixed
+    {
+        if (!is_array($devices)) {
+            return $devices;
+        }
+
+        $devices = array_map(
+            fn($device) => QuestionTypeUserDevice::getDeviceKey($device) ?? '',
+            array_values($devices)
+        );
+
+        if (!$this->is_multiple_devices) {
+            return count($devices) === 1 ? $devices[0] : '';
+        }
+
+        return $devices;
     }
 
     private function filterSelectableDevices(mixed $devices): mixed

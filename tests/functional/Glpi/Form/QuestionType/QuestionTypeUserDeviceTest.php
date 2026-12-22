@@ -38,6 +38,11 @@ use Computer;
 use Entity;
 use Glpi\Form\AnswersHandler\AnswersHandler;
 use Glpi\Form\AnswersSet;
+use Glpi\Form\Condition\CreationStrategy;
+use Glpi\Form\Condition\LogicOperator;
+use Glpi\Form\Condition\Type;
+use Glpi\Form\Condition\ValueOperator;
+use Glpi\Form\Destination\FormDestinationTicket;
 use Glpi\Form\Form;
 use Glpi\Form\Question;
 use Glpi\Form\QuestionType\QuestionTypeUserDevice;
@@ -45,6 +50,8 @@ use Glpi\Form\QuestionType\QuestionTypeUserDevicesConfig;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
+use Monitor;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Session;
 use Ticket;
 use User;
@@ -249,6 +256,75 @@ final class QuestionTypeUserDeviceTest extends DbTestCase
                 [Computer::class, $other_computer->getID()],
             ], new QuestionTypeUserDevicesConfig(true)),
         );
+    }
+
+    public static function destinationConditionProvider(): iterable
+    {
+        $cases = [
+            // [is_multiple_devices, operator, condition value, expected creation]
+            'IS_ITEMTYPE Computer'                  => [false, ValueOperator::IS_ITEMTYPE, Computer::class, true],
+            'IS_ITEMTYPE Monitor'                   => [false, ValueOperator::IS_ITEMTYPE, Monitor::class, false],
+            'IS_NOT_ITEMTYPE Computer'              => [false, ValueOperator::IS_NOT_ITEMTYPE, Computer::class, false],
+            'CONTAINS name (single)'                => [false, ValueOperator::CONTAINS, 'My computer', true],
+            'NOT_EMPTY (single)'                    => [false, ValueOperator::NOT_EMPTY, null, true],
+            'EMPTY (single)'                        => [false, ValueOperator::EMPTY, null, false],
+            'AT_LEAST_ONE_ITEM_OF_ITEMTYPE Computer' => [true, ValueOperator::AT_LEAST_ONE_ITEM_OF_ITEMTYPE, [Computer::class], true],
+            'AT_LEAST_ONE_ITEM_OF_ITEMTYPE Monitor' => [true, ValueOperator::AT_LEAST_ONE_ITEM_OF_ITEMTYPE, [Monitor::class], false],
+            'ALL_ITEMS_OF_ITEMTYPE Computer'        => [true, ValueOperator::ALL_ITEMS_OF_ITEMTYPE, [Computer::class], true],
+            'CONTAINS name (multiple)'              => [true, ValueOperator::CONTAINS, 'My computer', true],
+            'NOT_EMPTY (multiple)'                  => [true, ValueOperator::NOT_EMPTY, null, true],
+        ];
+        foreach ($cases as $name => [$is_multiple, $operator, $value, $expected]) {
+            yield $name => [
+                'is_multiple_devices' => $is_multiple,
+                'operator'            => $operator,
+                'value'               => $value,
+                'expected_creation'   => $expected,
+            ];
+        }
+    }
+
+    /**
+     * Destinations conditions are evaluated on the saved answers, where devices
+     * are stored as `['itemtype' => ..., 'items_id' => ...]`.
+     */
+    #[DataProvider('destinationConditionProvider')]
+    public function testDestinationConditionOnUserDevice(
+        bool $is_multiple_devices,
+        ValueOperator $operator,
+        mixed $value,
+        bool $expected_creation,
+    ): void {
+        $this->login();
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'My computer',
+            'entities_id' => $this->getTestRootEntity(true),
+            'users_id'    => Session::getLoginUserID(),
+        ]);
+
+        $builder = new FormBuilder();
+        $builder->addQuestion("Device", QuestionTypeUserDevice::class, extra_data: json_encode([
+            'is_multiple_devices' => $is_multiple_devices,
+        ]));
+        $builder->setShouldInitDestinations(false);
+        $builder->addDestination(FormDestinationTicket::class, "Conditional ticket");
+        $builder->setDestinationCondition("Conditional ticket", CreationStrategy::CREATED_IF, [
+            [
+                'logic_operator' => LogicOperator::AND,
+                'item_name'      => "Device",
+                'item_type'      => Type::QUESTION,
+                'value_operator' => $operator,
+                'value'          => $value,
+            ],
+        ]);
+        $form = $this->createForm($builder);
+
+        $device = Computer::class . '_' . $computer->getID();
+        $answers_set = $this->sendFormAndGetAnswerSet($form, [
+            "Device" => $is_multiple_devices ? [$device] : $device,
+        ]);
+
+        $this->assertCount($expected_creation ? 1 : 0, $answers_set->getCreatedItems());
     }
 
     private function assertDeviceIsRejected(string $device, string $device_name): void
