@@ -34,10 +34,37 @@
 
 namespace Glpi\Tests;
 
+use CommonITILObject;
 use Glpi\Team\Team;
+use Glpi\Tests\Glpi\ITILTrait;
+use Session;
 
 abstract class CommonITILSatisfactionTest extends DbTestCase
 {
+    use ITILTrait;
+
+    public function testReadRequiresAccessToParent(): void
+    {
+        $this->login('glpi', 'glpi');
+        $type = $this->getTestedClass();
+        $parent = $type::getItemInstance();
+        $entity = getItemByTypeName('Entity', '_test_child_1', true);
+        $other_entity = getItemByTypeName('Entity', '_test_child_2', true);
+        $own = $this->createSurveyForParent($type, $entity, getItemByTypeName('User', 'tech', true));
+        $other = $this->createSurveyForParent($type, $entity);
+        $outside = $this->createSurveyForParent($type, $other_entity);
+
+        $this->login('tech', 'tech');
+        Session::changeActiveEntities($entity, false);
+        $_SESSION['glpiactiveprofile'][$parent::$rightname] = CommonITILObject::READMY;
+        $this->assertTrue($own->can($own->getID(), READ));
+        $this->assertFalse($other->can($other->getID(), READ));
+
+        $_SESSION['glpiactiveprofile'][$parent::$rightname] = CommonITILObject::READALL;
+        $this->assertTrue($other->can($other->getID(), READ));
+        $this->assertFalse($outside->can($outside->getID(), READ));
+    }
+
     /**
      * Return the name of the class this test class tests
      * @return class-string<\CommonITILSatisfaction>
@@ -55,7 +82,7 @@ abstract class CommonITILSatisfactionTest extends DbTestCase
         $tested_class = $this->getTestedClass();
         $item = $tested_class::getItemInstance();
         // Verify the itemtype is a subclass of CommonITILObject
-        $this->assertInstanceOf(\CommonITILObject::class, $item);
+        $this->assertInstanceOf(CommonITILObject::class, $item);
     }
 
     public function testGetSurveyUrl()
@@ -143,7 +170,7 @@ abstract class CommonITILSatisfactionTest extends DbTestCase
         $tested_class = $this->getTestedClass();
 
         // Create an ITIL object
-        /** @var \CommonITILObject|Team $item */
+        /** @var CommonITILObject|Team $item */
         $item = $tested_class::getItemInstance();
         $items_id = $item->add([
             'name'        => __FUNCTION__,

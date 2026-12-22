@@ -118,168 +118,20 @@ abstract class CommonITILSatisfaction extends CommonDBTM
     }
 
     /**
-     * Build the SQL criteria restricting the parent ITIL objects to those visible by the current user.
-     * The returned criteria target the parent item table (without alias).
-     *
-     * @return array
+     * @return array<string, QuerySubQuery>
      */
-    public static function getParentVisibilityCriteria(): array
+    public static function getVisibilityCriteria(?string $alias = null): array
     {
-        $user_id = Session::getLoginUserID();
-        if ($user_id === false) {
-            return [new QueryExpression('false')];
-        }
-        $user_id = (int) $user_id;
-
         $item = static::getItemInstance();
-        $table = $item::getTable();
+        $field = ($alias ?? static::getTable()) . '.' . static::getIndexName();
 
-        if ($item instanceof Ticket) {
-            $entity_criteria = getEntitiesRestrictCriteria($table, 'entities_id', '', false);
-            if (Session::haveRight(Ticket::$rightname, Ticket::READALL)) {
-                return $entity_criteria;
-            }
-
-            $or = [];
-            if (Session::haveRight(Ticket::$rightname, Ticket::READMY)) {
-                $or[] = [
-                    $table . '.users_id_recipient' => $user_id,
-                ];
-                $or[] = [
-                    $table . '.id' => new QuerySubQuery([
-                        'SELECT' => Ticket_User::getTableField('tickets_id'),
-                        'FROM' => Ticket_User::getTable(),
-                        'WHERE' => [
-                            'users_id' => $user_id,
-                            'type' => [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER],
-                        ],
-                    ]),
-                ];
-            }
-
-            $groups = $_SESSION['glpigroups'] ?? [];
-            if (Session::haveRight(Ticket::$rightname, Ticket::READGROUP) && !empty($groups)) {
-                $or[] = [
-                    $table . '.id' => new QuerySubQuery([
-                        'SELECT' => Group_Ticket::getTableField('tickets_id'),
-                        'FROM' => Group_Ticket::getTable(),
-                        'WHERE' => [
-                            'groups_id' => $groups,
-                            'type' => [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER],
-                        ],
-                    ]),
-                ];
-            }
-
-            if (Session::haveRight(Ticket::$rightname, Ticket::READNEWTICKET)) {
-                $or[] = [
-                    $table . '.status' => CommonITILObject::INCOMING,
-                ];
-            }
-
-            if (Session::haveRight(Ticket::$rightname, Ticket::READASSIGN)) {
-                $or[] = [
-                    $table . '.id' => new QuerySubQuery([
-                        'SELECT' => Ticket_User::getTableField('tickets_id'),
-                        'FROM' => Ticket_User::getTable(),
-                        'WHERE' => [
-                            'users_id' => $user_id,
-                            'type' => CommonITILActor::ASSIGN,
-                        ],
-                    ]),
-                ];
-                if (!empty($groups)) {
-                    $or[] = [
-                        $table . '.id' => new QuerySubQuery([
-                            'SELECT' => Group_Ticket::getTableField('tickets_id'),
-                            'FROM' => Group_Ticket::getTable(),
-                            'WHERE' => [
-                                'groups_id' => $groups,
-                                'type' => CommonITILActor::ASSIGN,
-                            ],
-                        ]),
-                    ];
-                }
-            }
-
-            if (Session::haveRightsOr(TicketValidation::$rightname, TicketValidation::getValidateRights())) {
-                $or[] = [
-                    $table . '.id' => new QuerySubQuery([
-                        'SELECT' => TicketValidation::getTableField('tickets_id'),
-                        'FROM' => TicketValidation::getTable(),
-                        'WHERE' => TicketValidation::getTargetCriteriaForUser($user_id),
-                    ]),
-                ];
-            }
-
-            if (empty($or)) {
-                return [new QueryExpression('false')];
-            }
-
-            return [
-                'AND' => [
-                    $entity_criteria,
-                    ['OR' => $or],
-                ],
-            ];
-        }
-
-        if ($item instanceof Change) {
-            $entity_criteria = getEntitiesRestrictCriteria($table, 'entities_id', '', true);
-            if (Session::haveRight(Change::$rightname, Change::READALL)) {
-                return $entity_criteria;
-            }
-
-            $or = [];
-            if (Session::haveRight(Change::$rightname, Change::READMY)) {
-                $or[] = [
-                    $table . '.id' => new QuerySubQuery([
-                        'SELECT' => Change_User::getTableField('changes_id'),
-                        'FROM' => Change_User::getTable(),
-                        'WHERE' => [
-                            'users_id' => $user_id,
-                            'type' => [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER, CommonITILActor::ASSIGN],
-                        ],
-                    ]),
-                ];
-                $groups = $_SESSION['glpigroups'] ?? [];
-                if (!empty($groups)) {
-                    $or[] = [
-                        $table . '.id' => new QuerySubQuery([
-                            'SELECT' => Change_Group::getTableField('changes_id'),
-                            'FROM' => Change_Group::getTable(),
-                            'WHERE' => [
-                                'groups_id' => $groups,
-                                'type' => [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER, CommonITILActor::ASSIGN],
-                            ],
-                        ]),
-                    ];
-                }
-            }
-
-            if (Session::haveRightsOr(ChangeValidation::$rightname, ChangeValidation::getValidateRights())) {
-                $or[] = [
-                    $table . '.id' => new QuerySubQuery([
-                        'SELECT' => ChangeValidation::getTableField('changes_id'),
-                        'FROM' => ChangeValidation::getTable(),
-                        'WHERE' => ChangeValidation::getTargetCriteriaForUser($user_id),
-                    ]),
-                ];
-            }
-
-            if (empty($or)) {
-                return [new QueryExpression('false')];
-            }
-
-            return [
-                'AND' => [
-                    $entity_criteria,
-                    ['OR' => $or],
-                ],
-            ];
-        }
-
-        return [new QueryExpression('false')];
+        return [
+            $field => new QuerySubQuery([
+                'SELECT' => $item::getTableField('id'),
+                'FROM' => $item::getTable(),
+                'WHERE' => $item->getSurveyParentVisibilityCriteria(),
+            ]),
+        ];
     }
 
     public static function canUpdate(): bool

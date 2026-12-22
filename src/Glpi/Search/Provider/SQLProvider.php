@@ -1104,18 +1104,7 @@ final class SQLProvider implements SearchProviderInterface
 
             case TicketSatisfaction::class:
             case ChangeSatisfaction::class:
-                // Surveys have no entity nor direct ownership: restrict them to the
-                // parents (tickets/changes) visible to the current user.
-                $parent = $itemtype::getItemInstance();
-                $parent_table = $parent::getTable();
-                $fk = $parent::getForeignKeyField();
-                $criteria = [
-                    $itemtype::getTable() . '.' . $fk => new QuerySubQuery([
-                        'SELECT' => $parent_table . '.id',
-                        'FROM' => $parent_table,
-                        'WHERE' => $itemtype::getParentVisibilityCriteria(),
-                    ]),
-                ];
+                $criteria = $itemtype::getVisibilityCriteria();
                 break;
 
             case PlanningExternalEvent::class:

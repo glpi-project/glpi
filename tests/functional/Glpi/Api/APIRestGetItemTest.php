@@ -40,12 +40,41 @@ use ChangeValidation;
 use Computer;
 use Glpi\Api\APIRest;
 use Glpi\Tests\DbTestCase;
+use Glpi\Tests\Glpi\ITILTrait;
 use ReflectionClass;
 use Session;
+use Ticket;
+use TicketSatisfaction;
 use User;
 
 class APIRestGetItemTest extends DbTestCase
 {
+    use ITILTrait;
+
+    public function testTicketSurveysRespectActiveEntities(): void
+    {
+        $this->login();
+        $entity = getItemByTypeName('Entity', '_test_child_1', true);
+        $other = getItemByTypeName('Entity', '_test_child_2', true);
+        $visible = $this->createSurveyForParent(TicketSatisfaction::class, $entity);
+        $outside = $this->createSurveyForParent(TicketSatisfaction::class, $other);
+
+        $this->login('tech', 'tech');
+        $_SESSION['glpiactiveprofile'][Ticket::$rightname] = Ticket::READALL;
+        Session::changeActiveEntities($entity, false);
+
+        $reflection = new ReflectionClass(APIRest::class);
+        $api = $reflection->newInstanceWithoutConstructor();
+        $total = 0;
+        $items = $reflection->getMethod('getItems')->invokeArgs(
+            $api,
+            [TicketSatisfaction::class, ['get_hateoas' => false], &$total]
+        );
+        $ids = array_map('intval', array_column($items, 'tickets_id'));
+        $this->assertContains($visible->getID(), $ids);
+        $this->assertNotContains($outside->getID(), $ids);
+    }
+
     public function testWithChangesOnlyReturnsVisibleChanges(): void
     {
         $this->login();
