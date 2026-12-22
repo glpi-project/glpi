@@ -216,6 +216,127 @@ class KnowbaseItem_CommentTest extends DbTestCase
         $this->assertCount(6, $results[0]);
     }
 
+    public function testGetCommentFormWithCommentFromAnotherItem(): void
+    {
+        $this->login();
+
+        $kb1 = getItemByTypeName(KnowbaseItem::getType(), '_knowbaseitem01');
+        $kb2 = getItemByTypeName(KnowbaseItem::getType(), '_knowbaseitem02');
+
+        $comment = $this->createItem(KnowbaseItem_Comment::class, [
+            'knowbaseitems_id' => $kb2->getID(),
+            'users_id'         => Session::getLoginUserID(),
+            'comment'          => 'Restricted comment of KB2',
+        ]);
+
+        // Editing a comment of the displayed item shows its content
+        $html = KnowbaseItem_Comment::getCommentForm($kb2->getID(), null, $comment->getID());
+        $this->assertStringContainsString('Restricted comment of KB2', $html);
+
+        // Editing a comment that does not belong to the given item must not disclose it
+        $this->assertSame('', KnowbaseItem_Comment::getCommentForm($kb1->getID(), null, $comment->getID()));
+        $this->assertSame('', KnowbaseItem_Comment::getCommentForm($kb1->getID(), null, (string) $comment->getID()));
+
+        // Non-existent comment
+        $this->assertSame('', KnowbaseItem_Comment::getCommentForm($kb1->getID(), null, 999999999));
+    }
+
+    public function testGetCommentFormWithoutCommentRights(): void
+    {
+        $this->login();
+
+        $kb = getItemByTypeName(KnowbaseItem::getType(), '_knowbaseitem01');
+        $own_comment = $this->createItem(KnowbaseItem_Comment::class, [
+            'knowbaseitems_id' => $kb->getID(),
+            'comment'          => 'Own comment',
+        ]);
+        $other_comment = $this->createItem(KnowbaseItem_Comment::class, [
+            'knowbaseitems_id' => $kb->getID(),
+            'users_id'         => getItemByTypeName('User', 'tech', true),
+            'comment'          => 'Comment of another user',
+        ]);
+
+        $all_knowbase_rights = ALLSTANDARDRIGHT | KnowbaseItem::KNOWBASEADMIN | KnowbaseItem::COMMENTS;
+
+        // Knowbase administrator can edit any comment
+        $_SESSION['glpiactiveprofile']['knowbase'] = $all_knowbase_rights;
+        $this->assertStringContainsString('Own comment', KnowbaseItem_Comment::getCommentForm($kb->getID(), null, $own_comment->getID()));
+        $this->assertStringContainsString('Comment of another user', KnowbaseItem_Comment::getCommentForm($kb->getID(), null, $other_comment->getID()));
+
+        // Without the admin right, only own comments can be edited
+        $_SESSION['glpiactiveprofile']['knowbase'] = $all_knowbase_rights & ~KnowbaseItem::KNOWBASEADMIN;
+        $this->assertStringContainsString('Own comment', KnowbaseItem_Comment::getCommentForm($kb->getID(), null, $own_comment->getID()));
+        $this->assertSame('', KnowbaseItem_Comment::getCommentForm($kb->getID(), null, $other_comment->getID()));
+
+        // Without the comments right, no comment content is disclosed
+        $_SESSION['glpiactiveprofile']['knowbase'] = $all_knowbase_rights & ~KnowbaseItem::COMMENTS;
+        $this->assertTrue($kb->can($kb->getID(), READ));
+        $this->assertSame('', KnowbaseItem_Comment::getCommentForm($kb->getID(), null, $own_comment->getID()));
+        $this->assertSame('', KnowbaseItem_Comment::getCommentForm($kb->getID(), null, $other_comment->getID()));
+    }
+
+    public function testAuthorAndItemCannotBeForged(): void
+    {
+        $this->login();
+
+        $admin_id = getItemByTypeName('User', 'glpi', true);
+        $tech_id  = getItemByTypeName('User', 'tech', true);
+
+        $kb1 = getItemByTypeName(KnowbaseItem::getType(), '_knowbaseitem01');
+        $kb2 = getItemByTypeName(KnowbaseItem::getType(), '_knowbaseitem02');
+
+        $all_knowbase_rights = ALLSTANDARDRIGHT | KnowbaseItem::KNOWBASEADMIN | KnowbaseItem::COMMENTS;
+        $_SESSION['glpiactiveprofile']['knowbase'] = $all_knowbase_rights & ~KnowbaseItem::KNOWBASEADMIN;
+
+        // A non-admin user cannot post a comment on behalf of another user
+        $comment = new KnowbaseItem_Comment();
+        $comment_id = $comment->add([
+            'knowbaseitems_id' => $kb1->getID(),
+            'users_id'         => $admin_id,
+            'comment'          => 'Forged author',
+        ]);
+        $this->assertGreaterThan(0, $comment_id);
+        $this->assertSame(Session::getLoginUserID(), $comment->fields['users_id']);
+
+        // A non-admin user cannot move their comment nor change its author
+        $parent = $this->createItem(KnowbaseItem_Comment::class, [
+            'knowbaseitems_id' => $kb2->getID(),
+            'comment'          => 'Parent on KB2',
+        ]);
+        $this->assertTrue($comment->update([
+            'id'                => $comment_id,
+            'knowbaseitems_id'  => $kb2->getID(),
+            'language'          => 'fr_FR',
+            'parent_comment_id' => $parent->getID(),
+            'users_id'          => $admin_id,
+            'comment'           => 'Updated comment',
+        ]));
+        $this->assertTrue($comment->getFromDB($comment_id));
+        $this->assertSame('Updated comment', $comment->fields['comment']);
+        $this->assertSame($kb1->getID(), $comment->fields['knowbaseitems_id']);
+        $this->assertNull($comment->fields['language']);
+        $this->assertNull($comment->fields['parent_comment_id']);
+        $this->assertSame(Session::getLoginUserID(), $comment->fields['users_id']);
+
+        // A knowbase administrator can set the author, but still cannot move the comment
+        $_SESSION['glpiactiveprofile']['knowbase'] = $all_knowbase_rights;
+        $this->assertTrue($comment->update([
+            'id'               => $comment_id,
+            'knowbaseitems_id' => $kb2->getID(),
+            'users_id'         => $tech_id,
+        ]));
+        $this->assertTrue($comment->getFromDB($comment_id));
+        $this->assertSame($kb1->getID(), $comment->fields['knowbaseitems_id']);
+        $this->assertSame($tech_id, $comment->fields['users_id']);
+
+        $admin_comment = $this->createItem(KnowbaseItem_Comment::class, [
+            'knowbaseitems_id' => $kb1->getID(),
+            'users_id'         => $tech_id,
+            'comment'          => 'Comment on behalf of tech',
+        ]);
+        $this->assertSame($tech_id, $admin_comment->fields['users_id']);
+    }
+
     public function testRights(): void
     {
         $this->login();
