@@ -12,6 +12,8 @@ The present file will list all changes made to the project; according to the
 - Contract technician in charge and group in charge, usable as ticket notification recipients.
 - SLA and OLA escalation actions sending a single notification of the automatic reminder event.
 - SLA status dropdown on tickets, assignable by SLA escalation levels.
+- Unread items of tickets, changes and problems: separator in the timeline, indicator in the lists and notification bell in the header, configurable by entity.
+- `migration:unread_plugin_to_core` command to migrate the entities settings and the unread messages of the Unread plugin.
 
 ### Changes
 - Mails receivers now rely on the `directorytree/imapengine` library to connect to IMAP servers.
