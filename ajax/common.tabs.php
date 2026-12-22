@@ -64,6 +64,8 @@ if (isset($_GET['id']) && !empty($_GET['id'])) {
 }
 
 if ($item = getItemForItemtype($_GET['_itemtype'])) {
+    $item::checkReAuthenticationOrRedirect();
+
     if ($item->get_item_to_display_tab) {
         // No id if ruleCollection but check right
         if ($item instanceof RuleCollection) {
