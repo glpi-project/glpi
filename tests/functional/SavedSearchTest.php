@@ -546,24 +546,7 @@ class SavedSearchTest extends DbTestCase
         $this->setEntity($entity_a_id, false);
 
         foreach ([$private_other, $public_other_entity] as $unreadable_search) {
-            $_GET = $_REQUEST = [
-                'action' => 'create',
-                'id' => $unreadable_search->getID(),
-                'type' => SavedSearch::SEARCH,
-                'url' => 'front/ticket.php?itemtype=Ticket',
-                'itemtype' => Ticket::class,
-            ];
-            $level = ob_get_level();
-            ob_start();
-            try {
-                include GLPI_ROOT . '/ajax/savedsearch.php';
-                $html = ob_get_clean();
-            } finally {
-                while (ob_get_level() > $level) {
-                    ob_end_clean();
-                }
-                $_GET = $_REQUEST = [];
-            }
+            $html = $this->renderAjaxForm($unreadable_search);
 
             $this->assertStringNotContainsString($unreadable_search->fields['name'], $html);
             // The creation form is returned: it has an "Add" submit button and
@@ -592,16 +575,33 @@ class SavedSearchTest extends DbTestCase
         $this->login('normal', 'normal');
         $_SESSION['glpiactiveprofile'][SavedSearch::$rightname] = 0;
 
+        $html = $this->renderAjaxForm($private_own);
+        $this->assertStringContainsString($private_own->fields['name'], $html);
+        $this->assertStringContainsString('name="id"', $html);
+    }
+
+    private function renderAjaxForm(SavedSearch $search): string
+    {
+        $get = $_GET;
+        $request = $_REQUEST;
+        $_GET = $_REQUEST = [
+            'action' => 'create',
+            'id' => $search->getID(),
+            'type' => SavedSearch::SEARCH,
+            'url' => 'front/ticket.php?itemtype=Ticket',
+            'itemtype' => Ticket::class,
+        ];
         $level = ob_get_level();
         ob_start();
         try {
-            $this->assertTrue((new SavedSearch())->showForm($private_own->getID(), ['ajax' => true]));
-            $html = ob_get_clean();
+            include GLPI_ROOT . '/ajax/savedsearch.php';
+            return ob_get_clean();
         } finally {
             while (ob_get_level() > $level) {
                 ob_end_clean();
             }
+            $_GET = $get;
+            $_REQUEST = $request;
         }
-        $this->assertStringContainsString($private_own->fields['name'], $html);
     }
 }
