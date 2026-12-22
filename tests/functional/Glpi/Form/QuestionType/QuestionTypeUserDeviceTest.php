@@ -258,6 +258,35 @@ final class QuestionTypeUserDeviceTest extends DbTestCase
         );
     }
 
+    public function testSelectableDevicesDependOnActiveEntitiesAndProfile(): void
+    {
+        $this->login();
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'My computer in a child entity',
+            'entities_id' => getItemByTypeName(Entity::class, '_test_child_1', true),
+            'users_id'    => Session::getLoginUserID(),
+        ]);
+        $key = Computer::class . '_' . $computer->getID();
+        $question_type = new QuestionTypeUserDevice();
+
+        // Device is selectable when its entity is active
+        $this->setEntity('_test_root_entity', true);
+        $this->assertArrayHasKey($key, $question_type->getSelectableDevicesKeys());
+
+        // Cached devices are not reused for other active entities
+        $this->setEntity('_test_root_entity', false);
+        $this->assertArrayNotHasKey($key, $question_type->getSelectableDevicesKeys());
+        $this->setEntity('_test_root_entity', true);
+        $this->assertArrayHasKey($key, $question_type->getSelectableDevicesKeys());
+
+        // Cached devices are not reused for a profile that does not allow computers
+        $_SESSION['glpiactiveprofile']['helpdesk_item_type'] = array_values(array_diff(
+            $_SESSION['glpiactiveprofile']['helpdesk_item_type'],
+            [Computer::class]
+        ));
+        $this->assertArrayNotHasKey($key, $question_type->getSelectableDevicesKeys());
+    }
+
     public static function destinationConditionProvider(): iterable
     {
         $cases = [

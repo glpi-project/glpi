@@ -51,6 +51,7 @@ use Safe\Exceptions\JsonException;
 use Session;
 
 use function Safe\json_decode;
+use function Safe\json_encode;
 use function Safe\preg_match;
 
 final class QuestionTypeUserDevice extends AbstractQuestionType implements
@@ -58,6 +59,13 @@ final class QuestionTypeUserDevice extends AbstractQuestionType implements
     ConditionValueTransformerInterface,
     QuestionTypeValidationInterface
 {
+    /**
+     * Devices that can be selected, by user, active entities and profile.
+     *
+     * @var array<string, array<string, true>>
+     */
+    private static array $selectable_devices_keys_cache = [];
+
     #[Override]
     public function validateExtraDataInput(array $input): bool
     {
@@ -278,6 +286,9 @@ TWIG;
      * Get the keys (`<itemtype>_<id>`) of the devices offered to the current user
      * by the question dropdown.
      *
+     * The result is cached for the request, as `getMyDevices()` runs many queries
+     * and conditions may be evaluated several times.
+     *
      * @return array<string, true>
      */
     public function getSelectableDevicesKeys(): array
@@ -287,15 +298,35 @@ TWIG;
             return [];
         }
 
-        $keys = [];
-        $grouped_devices = CommonItilObject_Item::getMyDevices((int) $users_id, Session::getActiveEntities());
-        foreach ($grouped_devices as $devices) {
-            foreach (array_keys($devices) as $key) {
-                $keys[$key] = true;
+        // `getMyDevices()` result depends on the user, its active entities and its active profile.
+        $entities = Session::getActiveEntities();
+        $cache_key = json_encode([
+            (int) $users_id,
+            $entities,
+            $_SESSION['glpiactiveprofile']['helpdesk_item_type'] ?? [],
+            Session::haveRight('show_group_hardware', READ),
+        ]);
+
+        if (!isset(self::$selectable_devices_keys_cache[$cache_key])) {
+            $keys = [];
+            $grouped_devices = CommonItilObject_Item::getMyDevices((int) $users_id, $entities);
+            foreach ($grouped_devices as $devices) {
+                foreach (array_keys($devices) as $key) {
+                    $keys[$key] = true;
+                }
             }
+            self::$selectable_devices_keys_cache[$cache_key] = $keys;
         }
 
-        return $keys;
+        return self::$selectable_devices_keys_cache[$cache_key];
+    }
+
+    /**
+     * Clear the selectable devices computed by `getSelectableDevicesKeys()`.
+     */
+    public static function resetSelectableDevicesKeysCache(): void
+    {
+        self::$selectable_devices_keys_cache = [];
     }
 
     /**
