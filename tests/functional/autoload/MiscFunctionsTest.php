@@ -196,54 +196,6 @@ class MiscFunctionsTest extends DbTestCase
             'expected' => false,
         ];
 
-        // Legacy REST API (at server root)
-        yield 'apirest root' => [
-            'uri' => '/apirest.php',
-            'expected' => true,
-        ];
-        yield 'apirest initSession' => [
-            'uri' => '/apirest.php/initSession',
-            'expected' => true,
-        ];
-        yield 'apirest with query' => [
-            'uri' => '/apirest.php/Computer?expand_dropdowns=1',
-            'expected' => true,
-        ];
-
-        // Legacy REST API (not at server root - passing)
-        yield 'apirest root not on server root' => [
-            'uri' => '/glpi/apirest.php',
-            'glpi_root' => '/glpi',
-            'expected' => true,
-        ];
-        yield 'apirest initSession not on server root' => [
-            'uri' => '/services/glpi/apirest.php/initSession',
-            'glpi_root' => '/services/glpi',
-            'expected' => true,
-        ];
-        yield 'apirest with query not on server root' => [
-            'uri' => '/subfolder/another/apirest.php/Computer?expand_dropdowns=1',
-            'glpi_root' => '/subfolder/another',
-            'expected' => true,
-        ];
-
-        // Legacy REST API (not at server root - failing)
-        yield 'apirest root not on server root (fails)' => [
-            'uri' => '/glpi/apirest.php',
-            'glpi_root' => '/',
-            'expected' => false,
-        ];
-        yield 'apirest initSession not on server root (fails)' => [
-            'uri' => '/services/glpi/apirest.php/initSession',
-            'glpi_root' => '/services',
-            'expected' => false,
-        ];
-        yield 'apirest with query not on server root (fails)' => [
-            'uri' => '/subfolder/another/apirest.php/Computer?expand_dropdowns=1',
-            'glpi_root' => '/another',
-            'expected' => false,
-        ];
-
         // Non-API paths
         yield 'front page' => [
             'uri' => '/front/ticket.php',

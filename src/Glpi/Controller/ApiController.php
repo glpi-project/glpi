@@ -70,7 +70,7 @@ final class ApiController extends AbstractController
 
         // If the relative URI starts with /v1/ or is /v1 then we are dealing with a legacy API request which no longer exists.
         if (preg_match('/^\/v1(\/|$)/', $relative_uri)) {
-            return ApiAbstractController::getNotFoundErrorResponse();
+            return new SymfonyResponse(null, 410);
         }
 
         // Extract the requested API version (if any) and then remove it from the URI

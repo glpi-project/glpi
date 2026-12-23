@@ -88,11 +88,6 @@ class SessionManagerTest extends DbTestCase
                 'path'         => $root_doc . '/api.php',
                 'is_stateless' => true,
             ];
-            yield [
-                'root_doc'     => $root_doc,
-                'path'         => $root_doc . '/apirest.php',
-                'is_stateless' => true,
-            ];
 
             // CalDAV
             yield [

@@ -251,7 +251,6 @@ class FrontEndAssetsListenerTest extends GLPITestCase
         $glpi_php_files = [
             '/ajax/script.php',
             '/ajax-script.php',
-            '/apirest.php',
             '/caldav.php',
             '/config/config_db.php',
             '/files/PHP/1c/db5d8ce30068f6259d1b926165619386c58f1e.PHP',
