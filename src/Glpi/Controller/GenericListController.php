@@ -35,13 +35,24 @@
 namespace Glpi\Controller;
 
 use CommonGLPI;
+use Config;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
+use Glpi\Exception\Http\NotFoundHttpException;
+use Log;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class GenericListController extends AbstractController
 {
+    /**
+     * Itemtypes that are not meant to be searched.
+     */
+    private const EXCLUDED_ITEMTYPES = [
+        Config::class,
+        Log::class,
+    ];
+
     public function __invoke(Request $request): Response
     {
         $class = $request->attributes->getString('class');
@@ -65,6 +76,10 @@ final class GenericListController extends AbstractController
 
         if (!\is_subclass_of($class, CommonGLPI::class)) {
             throw new BadRequestHttpException(\sprintf("Class \"%s\" is not a valid itemtype.", $class));
+        }
+
+        if (\in_array($class, self::EXCLUDED_ITEMTYPES, true)) {
+            throw new NotFoundHttpException();
         }
 
         if (!$class::canView()) {
