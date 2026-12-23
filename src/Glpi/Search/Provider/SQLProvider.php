@@ -264,6 +264,14 @@ final class SQLProvider implements SearchProviderInterface
 
         $tocompute      = "$table$addtable.$field";
         $tocomputeid    = "$table$addtable.id";
+        if (
+            $table === ProjectState::getTable()
+            && ($opt['joinparams']['beforejoin']['table'] ?? null) === ProjectTask::getTable()
+        ) {
+            // One value per task: keying on the state id would merge tasks sharing a state
+            $bj_complexjoin = Search::computeComplexJoinID($opt['joinparams']['beforejoin']['joinparams'] ?? []);
+            $tocomputeid = ProjectTask::getTable() . ($bj_complexjoin !== '' ? '_' . $bj_complexjoin : '') . $addmeta . '.id';
+        }
         $tocomputetrans = QueryFunction::ifnull("{$table}{$addtable}_trans_{$field}.value", new QueryExpression($DB::quoteValue(Search::NULLVALUE)));
 
         $ADDITONALFIELDS = [];
@@ -6497,24 +6505,21 @@ final class SQLProvider implements SearchProviderInterface
                         . "</span>";
 
                 case 'glpi_projectstates.name':
-                    $name = $data[$ID][0]['name'];
-                    if (isset($data[$ID][0]['trans'])) {
-                        $name = $data[$ID][0]['trans'];
-                    }
-                    $name = \htmlescape($name);
-                    if ($itemtype == 'ProjectState') {
-                        $out =   "<a href='" . \htmlescape(ProjectState::getFormURLWithID($data[$ID][0]["id"])) . "'>" . $name . "</a></div>";
-                    } else {
-                        if (isset($data[$ID][0]['color'])) {
-                            $color = \htmlescape($data[$ID][0]['color']);
-                            $out = "<div class='badge_block' style='border-color: $color'>
+                    $values = [];
+                    for ($k = 0; $k < ($data[$ID]['count'] ?? 1); $k++) {
+                        $name = \htmlescape(!empty($data[$ID][$k]['trans_name']) ? $data[$ID][$k]['trans_name'] : $data[$ID][$k]['name']);
+                        if ($itemtype == 'ProjectState') {
+                            $values[] = "<a href='" . \htmlescape(ProjectState::getFormURLWithID($data[$ID][$k]["id"])) . "'>" . $name . "</a>";
+                        } elseif (isset($data[$ID][$k]['color'])) {
+                            $color = \htmlescape($data[$ID][$k]['color']);
+                            $values[] = "<div class='badge_block' style='border-color: $color'>
                         <span style='background: $color'></span>&nbsp;" . $name . "
                        </div>";
                         } else {
-                            $out = $name;
+                            $values[] = $name;
                         }
                     }
-                    return $out;
+                    return implode(!empty($so['splititems']) ? Search::LBHR : Search::LBBR, $values);
 
                 case 'glpi_items_tickets.items_id':
                 case 'glpi_items_problems.items_id':
