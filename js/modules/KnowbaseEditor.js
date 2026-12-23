@@ -30,7 +30,7 @@
  * ---------------------------------------------------------------------
  */
 
-/* global TiptapCore, TiptapStarterKit, TiptapImage, TiptapPlaceholder, TiptapBubbleMenu */
+/* global TiptapCore, TiptapStarterKit, TiptapImage, TiptapPlaceholder, TiptapBubbleMenu, TiptapTextStyle, TiptapColor, TiptapBackgroundColor */
 /* global TableKit, TiptapPMTables */
 /* global TiptapFileHandler, glpi_toast_error */
 
@@ -44,9 +44,17 @@ import { CommentHighlight, getRefreshedCommentAnchors, getResolvedCommentAnchors
 import { buildPmTextIndex, pmPositionToOffset } from '/js/modules/TipTap/CommentPosition.js';
 import { extractAnchor } from '/js/modules/Knowbase/CommentAnchor.js';
 import { showLinkDialog } from '/js/modules/TipTap/LinkDialog.js';
+import { ColorMenu, getBackgroundPaletteColors, getTextPaletteColors, normalizeColor } from '/js/modules/TipTap/ColorPalette.js';
+import { showColorDialog } from '/js/modules/TipTap/ColorDialog.js';
 
 // Used to hide the bubble menu explicitly when focus leaves it or the editor.
 const BUBBLE_MENU_PLUGIN_KEY = 'kb-editor-bubble-menu';
+
+// Bubble menu color palettes, keyed by the `textStyle` attribute they set.
+const COLOR_COMMANDS = {
+    color: { set: 'setColor', unset: 'unsetColor', default: '#000000', colors: getTextPaletteColors, symbol: 'text' },
+    backgroundColor: { set: 'setBackgroundColor', unset: 'unsetBackgroundColor', default: '#FFD877', colors: getBackgroundPaletteColors, symbol: 'background' },
+};
 
 const SHORTCUT_MAC_SYMBOLS = { Control: '⌘', Alt: '⌥', Shift: '⇧' };
 const SHORTCUT_OTHER_LABELS = { Control: 'Ctrl', Alt: 'Alt', Shift: 'Shift' };
@@ -84,6 +92,15 @@ class KnowbaseEditor {
 
     /** @type {HTMLElement|null} */
     #bubbleMenuElement = null;
+
+    /** @type {ColorMenu|null} */
+    #colorMenu = null;
+
+    /**
+     * Last applied color per COLOR_COMMANDS key, offered by the menu's "last used" swatches; none until one is applied.
+     * @type {Object<string, string>}
+     */
+    #lastColors = {};
 
     /**
      * @param {HTMLElement} element - The DOM element to attach the editor to
@@ -141,6 +158,10 @@ class KnowbaseEditor {
                     },
                 },
             }),
+            // Keeps text/background colors from TinyMCE-era content instead of stripping them on edit.
+            TiptapTextStyle,
+            TiptapColor,
+            TiptapBackgroundColor,
             TiptapImage.configure({
                 inline: false,
                 allowBase64: true,
@@ -161,6 +182,14 @@ class KnowbaseEditor {
                 options: {
                     placement: 'top',
                     offset: 8,
+                    // The resolved side (after `flip`) isn't passed here: compare with the selection,
+                    // so color grids open away from the text, like the toolbar itself.
+                    onUpdate: () => {
+                        const menu = this.#bubbleMenuElement;
+                        if (!menu || !this.#editor || this.#editor.isDestroyed) return;
+                        const selection_top = this.#editor.view.coordsAtPos(this.#editor.state.selection.from).top;
+                        menu.dataset.placement = menu.getBoundingClientRect().top < selection_top ? 'top' : 'bottom';
+                    },
                 },
             }),
             TableKit.configure({
@@ -234,6 +263,10 @@ class KnowbaseEditor {
                 handleKeyDown: (view, event) => {
                     // Escape closes the menu even if focus never left the editor.
                     if (event.key === 'Escape') {
+                        if (this.#closeColorPalettes()) {
+                            event.preventDefault();
+                            return true;
+                        }
                         if (!this.#bubbleMenuElement?.isConnected || this.#bubbleMenuElement.style.visibility === 'hidden') {
                             return false;
                         }
@@ -277,6 +310,7 @@ class KnowbaseEditor {
                 this.#updateBubbleMenuState();
             },
             onSelectionUpdate: () => {
+                this.#closeColorPalettes();
                 this.#updateBubbleMenuState();
             },
         });
@@ -295,6 +329,7 @@ class KnowbaseEditor {
                 return;
             }
             if (!this.#editor || this.#editor.isDestroyed) return;
+            this.#closeColorPalettes();
             this.#editor.view.dispatch(this.#editor.view.state.tr.setMeta(BUBBLE_MENU_PLUGIN_KEY, 'hide'));
         });
 
@@ -322,7 +357,9 @@ class KnowbaseEditor {
         menu.addEventListener('focusout', (e) => {
             const visible = this.#getVisibleButtons(menu);
             // Don't key off relatedTarget===null for this
-            const targetHidden = e.target instanceof HTMLElement && !visible.includes(e.target);
+            const targetHidden = e.target instanceof HTMLElement
+                && e.target.classList.contains('bubble-menu-btn')
+                && !visible.includes(e.target);
             if (targetHidden) {
                 if (menu.isConnected && menu.style.visibility !== 'hidden' && visible.length > 0) {
                     this.#focusBubbleButton(visible[0]);
@@ -331,6 +368,7 @@ class KnowbaseEditor {
             }
             // Focus left the toolbar for another page element: hide the now-stale menu.
             if (e.relatedTarget !== null && !menu.contains(e.relatedTarget) && this.#editor && !this.#editor.isDestroyed) {
+                this.#closeColorPalettes();
                 this.#editor.view.dispatch(this.#editor.view.state.tr.setMeta(BUBBLE_MENU_PLUGIN_KEY, 'hide'));
             }
         });
@@ -340,6 +378,8 @@ class KnowbaseEditor {
             { command: 'toggleItalic', icon: 'ti ti-italic', title: __('Italic'), shortcutAria: 'Control+i', toggle: true },
             { command: 'toggleStrike', icon: 'ti ti-strikethrough', title: __('Strikethrough'), shortcutAria: 'Control+Shift+s', toggle: true },
             { command: 'toggleCode', icon: 'ti ti-code', title: __('Code'), shortcutAria: 'Control+e', toggle: true },
+            { type: 'divider' },
+            { command: 'color', icon: 'ti ti-palette', title: __('Color'), special: 'colorMenu' },
             { type: 'divider' },
             { command: 'toggleHeading1', icon: 'ti ti-h-1', title: __('Heading 1'), special: 'heading', level: 1, shortcutAria: 'Control+Alt+1', toggle: true },
             { command: 'toggleHeading2', icon: 'ti ti-h-2', title: __('Heading 2'), special: 'heading', level: 2, shortcutAria: 'Control+Alt+2', toggle: true },
@@ -402,13 +442,24 @@ class KnowbaseEditor {
             icon.setAttribute('aria-hidden', 'true');
             button.appendChild(icon);
 
+            if (btn.special === 'colorMenu') {
+                button.classList.add('bubble-menu-color-menu-btn');
+                button.setAttribute('aria-haspopup', 'true');
+                button.setAttribute('aria-expanded', 'false');
+                const chevron = document.createElement('i');
+                chevron.className = 'ti ti-chevron-down';
+                chevron.setAttribute('aria-hidden', 'true');
+                button.appendChild(chevron);
+            }
+
             button.addEventListener('mousedown', (e) => {
                 // Keeps a mouse user's focus in the editor (doesn't affect keyboard activation).
                 e.preventDefault();
             });
             button.addEventListener('click', (e) => {
                 e.preventDefault();
-                this.#executeBubbleCommand(btn.command, btn.special, btn.level);
+                // detail === 0: activated with Enter/Space rather than a pointer.
+                this.#executeBubbleCommand(btn.command, btn.special, btn.level, button, e.detail === 0);
                 if (this.#getVisibleButtons(this.#bubbleMenuElement).includes(button)) {
                     this.#setRovingTabIndex(button);
                 }
@@ -417,6 +468,10 @@ class KnowbaseEditor {
 
             menu.appendChild(button);
         });
+
+        // Absolutely positioned under its button, so it doesn't take part in the toolbar layout.
+        this.#colorMenu = this.#createColorMenu();
+        menu.appendChild(this.#colorMenu.element);
 
         const initialButtons = this.#getVisibleButtons(menu);
         if (initialButtons.length > 0) {
@@ -486,6 +541,8 @@ class KnowbaseEditor {
         } else if (event.key === 'Escape') {
             // No stopPropagation(): let page-level Escape handlers still see this.
             event.preventDefault();
+            // A grid opened with the mouse closes first, keeping the toolbar and the selection.
+            if (this.#closeColorPalettes()) return;
             this.#closeBubbleMenu();
         }
     }
@@ -505,8 +562,10 @@ class KnowbaseEditor {
      * @param {string} command
      * @param {string|undefined} special
      * @param {number|undefined} level
+     * @param {HTMLButtonElement} button
+     * @param {boolean} viaKeyboard
      */
-    #executeBubbleCommand(command, special, level) {
+    #executeBubbleCommand(command, special, level, button, viaKeyboard) {
         if (!this.#editor) return;
 
         // No `.focus()` in these chains: keeping DOM focus wherever it
@@ -517,6 +576,12 @@ class KnowbaseEditor {
             this.#editor.chain().toggleHeading({ level }).run();
         } else if (special === 'comment') {
             this.#dispatchCommentSelection();
+        } else if (special === 'colorMenu') {
+            if (this.#colorMenu.isOpen) {
+                this.#colorMenu.close();
+            } else {
+                this.#colorMenu.open(button, viaKeyboard, this.#bubbleMenuElement?.dataset.placement === 'top');
+            }
         } else if (this.#editor.chain()[command]) {
             this.#editor.chain()[command]().run();
         }
@@ -598,6 +663,8 @@ class KnowbaseEditor {
                 isActive = this.#editor.isActive('blockquote');
             } else if (special === 'comment') {
                 this.#updateCommentButtonAvailability(btn);
+            } else if (special === 'colorMenu') {
+                btn.disabled = !this.#editor.can().setMark('textStyle');
             }
 
             btn.classList.toggle('is-active', isActive);
@@ -612,6 +679,79 @@ class KnowbaseEditor {
         if (!hasRovingTarget && visible.length > 0) {
             this.#setRovingTabIndex(visible[0]);
         }
+    }
+
+    /**
+     * Text and background palettes, side by side.
+     * @returns {ColorMenu}
+     */
+    #createColorMenu() {
+        const close = () => {
+            // Hiding the menu while it holds focus (keyboard opening, even if then clicked) would drop focus to <body>.
+            if (menu.element.contains(document.activeElement)) {
+                this.#focusColorMenuButton();
+            }
+            menu.close();
+        };
+        const palette = (kind, label) => ({
+            label,
+            symbol: COLOR_COMMANDS[kind].symbol,
+            colors: COLOR_COMMANDS[kind].colors(),
+            getCurrent: () => this.#editor?.getAttributes('textStyle')[kind],
+            getLast: () => this.#lastColors[kind],
+            onSelect: (color) => {
+                close();
+                this.#applyColor(kind, color);
+            },
+            onCustom: () => {
+                menu.close();
+                const current = normalizeColor(this.#editor?.getAttributes('textStyle')[kind]) ?? COLOR_COMMANDS[kind].default;
+                showColorDialog(this.#editor, current, (color) => this.#applyColor(kind, color));
+            },
+        });
+        const menu = new ColorMenu({
+            palettes: [palette('color', __('Text color')), palette('backgroundColor', __('Background color'))],
+            removeLabel: __('Default'),
+            customLabel: __('Color picker'),
+            lastUsedLabel: __('Last used'),
+            lastLabel: __('Last used: %s'),
+            onDismiss: close,
+        });
+        return menu;
+    }
+
+    #focusColorMenuButton() {
+        const button = this.#bubbleMenuElement?.querySelector('.bubble-menu-btn[data-special="colorMenu"]');
+        if (button) {
+            this.#focusBubbleButton(button);
+        }
+    }
+
+    /**
+     * @param {string} kind - Key of COLOR_COMMANDS
+     * @param {string|null} color - null removes the color
+     */
+    #applyColor(kind, color) {
+        if (!this.#editor) return;
+
+        const { set, unset } = COLOR_COMMANDS[kind];
+        if (color === null) {
+            this.#editor.chain()[unset]().run();
+            return;
+        }
+        this.#editor.chain()[set](color).run();
+        this.#lastColors[kind] = color;
+    }
+
+    /**
+     * @returns {boolean} Whether the color menu was open
+     */
+    #closeColorPalettes() {
+        if (!this.#colorMenu?.isOpen) {
+            return false;
+        }
+        this.#colorMenu.close();
+        return true;
     }
 
     /**
