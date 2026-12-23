@@ -1104,7 +1104,8 @@ final class SQLProvider implements SearchProviderInterface
 
             case TicketSatisfaction::class:
             case ChangeSatisfaction::class:
-                $criteria = $itemtype::getVisibilityCriteria();
+                // Keep parent visibility separate from field filters added by the API.
+                $criteria[] = $itemtype::getVisibilityCriteria();
                 break;
 
             case PlanningExternalEvent::class:

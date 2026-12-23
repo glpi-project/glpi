@@ -35,6 +35,7 @@
 namespace Glpi\Tests;
 
 use CommonITILObject;
+use Glpi\Search\Provider\SQLProvider;
 use Glpi\Team\Team;
 use Glpi\Tests\Glpi\ITILTrait;
 use Session;
@@ -59,6 +60,17 @@ abstract class CommonITILSatisfactionTest extends DbTestCase
         $_SESSION['glpiactiveprofile'][$parent::$rightname] = CommonITILObject::READMY;
         $this->assertTrue($own->can($own->getID(), READ));
         $this->assertFalse($other->can($other->getID(), READ));
+
+        global $DB;
+        $field = $type::getTableField($type::getIndexName());
+        $criteria = SQLProvider::getDefaultWhereCriteria($type);
+        $criteria[$field] = [$own->getID(), $other->getID()];
+        $visible = $DB->request([
+            'SELECT' => $field,
+            'FROM'   => $type::getTable(),
+            'WHERE'  => $criteria,
+        ]);
+        $this->assertSame([$own->getID()], array_column(iterator_to_array($visible), $type::getIndexName()));
 
         $_SESSION['glpiactiveprofile'][$parent::$rightname] = CommonITILObject::READALL;
         $this->assertTrue($other->can($other->getID(), READ));
