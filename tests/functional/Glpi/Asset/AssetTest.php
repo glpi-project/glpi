@@ -53,6 +53,7 @@ use Glpi\Search\SearchOption;
 use Glpi\Tests\DbTestCase;
 use Item_Ticket;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Search;
 use Ticket;
 
 class AssetTest extends DbTestCase
@@ -663,5 +664,79 @@ class AssetTest extends DbTestCase
         $row = $data['data']['rows'][0];
         $this->assertSame($ticket->getID(), $row['id']);
         $this->assertSame('Capteur', $row[$asset_class . '_4']['displayname']);
+    }
+
+    public function testNegatedMetaSearchWithTranslatedType(): void
+    {
+        $definition  = $this->initAssetDefinition();
+        $asset_class = $definition->getAssetClassName();
+
+        $this->login();
+        $_SESSION['glpilanguage'] = 'fr_FR';
+
+        $types = [];
+        foreach (['Sensor' => 'Capteur', 'Engine' => 'Moteur', 'Other' => null] as $name => $translation) {
+            $types[$name] = $this->createItem($definition->getAssetTypeClassName(), ['name' => $name]);
+            if ($translation !== null) {
+                $this->createItem(DropdownTranslation::class, [
+                    'itemtype' => $types[$name]::class,
+                    'items_id' => $types[$name]->getID(),
+                    'language' => 'fr_FR',
+                    'field'    => 'name',
+                    'value'    => $translation,
+                ]);
+            }
+        }
+
+        foreach (['both' => ['Sensor', 'Engine'], 'other' => ['Other'], 'none' => []] as $ticket_name => $type_names) {
+            $ticket = $this->createItem(Ticket::class, [
+                'name'        => __FUNCTION__ . " $ticket_name",
+                'content'     => 'test',
+                'entities_id' => $this->getTestRootEntity(true),
+            ]);
+            foreach ($type_names as $type_name) {
+                $asset = $this->createItem($asset_class, [
+                    'name'                 => "$ticket_name $type_name",
+                    'entities_id'          => $this->getTestRootEntity(true),
+                    'assets_assettypes_id' => $types[$type_name]->getID(),
+                ]);
+                $this->createItem(Item_Ticket::class, [
+                    'tickets_id' => $ticket->getID(),
+                    'itemtype'   => $asset_class,
+                    'items_id'   => $asset->getID(),
+                ]);
+            }
+        }
+
+        $expected_results = [
+            'Capteur' => ['none', 'other'],
+            'Sensor'  => ['none', 'other'],
+            'Other'   => ['both', 'none'],
+            'nu'      => ['both', 'none', 'other'], // must not match the internal `__NULL__` placeholder
+        ];
+        foreach ($expected_results as $value => $expected_names) {
+            $data = SearchEngine::getData(Ticket::class, [
+                'criteria' => [
+                    ['field' => 1, 'searchtype' => 'contains', 'value' => __FUNCTION__],
+                    [
+                        'link'       => 'AND NOT',
+                        'itemtype'   => $asset_class,
+                        'meta'       => true,
+                        'field'      => 4,
+                        'searchtype' => 'contains',
+                        'value'      => $value,
+                    ],
+                ],
+            ]);
+            $labels = [];
+            foreach ($data['data']['rows'] as $row) {
+                $name = str_replace(__FUNCTION__ . ' ', '', $row['Ticket_1'][0]['name']);
+                $labels[$name] = $row[$asset_class . '_4']['displayname'];
+            }
+            $this->assertEqualsCanonicalizing($expected_names, array_keys($labels), $value);
+            if (isset($labels['both'])) {
+                $this->assertSame('Capteur' . Search::LBBR . 'Moteur', $labels['both']);
+            }
+        }
     }
 }
