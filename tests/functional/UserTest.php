@@ -42,6 +42,7 @@ use DBmysql;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Exception\ForgetPasswordException;
 use Glpi\Exception\TooManyResultsException;
+use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 use Group;
 use Group_User;
@@ -49,6 +50,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Profile_User;
 use Psr\Log\LogLevel;
+use RuntimeException;
 use User;
 use UserCategory;
 
@@ -149,6 +151,145 @@ class UserTest extends DbTestCase
         $user = getItemByTypeName('User', TU_USER);
         $token = $user->fields['password_forget_token'];
         $this->assertEmpty($token);
+    }
+
+    public function testRememberMeTokenIsRevokedOnPasswordReset(): void
+    {
+        $user = getItemByTypeName(User::class, TU_USER);
+        $this->assertNotFalse($user->getAuthToken('cookie_token', true));
+        $this->assertTrue($user->forgetPassword($user->getDefaultEmail()));
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertNotEmpty($user->fields['cookie_token']);
+
+        $this->assertTrue($user->updateForgottenPassword([
+            'password_forget_token' => (new \GLPIKey())->decrypt($user->fields['password_forget_token']),
+            'password'              => 'NewPassword',
+            'password2'             => 'NewPassword',
+        ]));
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertNull($user->fields['cookie_token']);
+        $this->assertNull($user->fields['cookie_token_date']);
+    }
+
+    public function testRememberMeTokenIsRevokedOnlyOnPasswordUpdate(): void
+    {
+        $this->login();
+
+        $user = $this->createItem(
+            User::class,
+            [
+                'name'         => __FUNCTION__,
+                'password'     => 'initial_pass',
+                'password2'    => 'initial_pass',
+                '_profiles_id' => 1,
+            ],
+            ['password', 'password2']
+        );
+        $this->assertNotFalse($user->getAuthToken('cookie_token', true));
+
+        // Unrelated update
+        $user = $this->updateItem(User::class, $user->getID(), ['realname' => 'Doe']);
+        $this->assertNotEmpty($user->fields['cookie_token']);
+        $this->assertNotEmpty($user->fields['cookie_token_date']);
+
+        // Password update
+        $user = $this->updateItem(
+            User::class,
+            $user->getID(),
+            [
+                'password'  => 'updated_pass',
+                'password2' => 'updated_pass',
+            ],
+            ['password', 'password2']
+        );
+        $this->assertNull($user->fields['cookie_token']);
+        $this->assertNull($user->fields['cookie_token_date']);
+    }
+
+    public function testRememberMeTokenIsRevokedOnAuthMethodChange(): void
+    {
+        $user = getItemByTypeName(User::class, TU_USER);
+        $this->assertNotFalse($user->getAuthToken('cookie_token', true));
+
+        // Same authentication method, nothing changes
+        $this->assertTrue(User::changeAuthMethod([$user->getID()], $user->fields['authtype'], $user->fields['auths_id']));
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertNotEmpty($user->fields['cookie_token']);
+
+        $this->assertTrue(User::changeAuthMethod([$user->getID()], \Auth::EXTERNAL));
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertNull($user->fields['cookie_token']);
+        $this->assertNull($user->fields['cookie_token_date']);
+    }
+
+    public function testRememberMeTokenIsRevokedOnAuthSourceUpdate(): void
+    {
+        // The password of an external user is already empty, so it is not part of the updated fields
+        $user = $this->createItem(User::class, [
+            'name'     => __FUNCTION__,
+            'authtype' => \Auth::LDAP,
+            'auths_id' => 1,
+        ]);
+
+        $this->assertNotFalse($user->getAuthToken('cookie_token', true));
+        $user = $this->updateItem(User::class, $user->getID(), ['auths_id' => 2]);
+        $this->assertNull($user->fields['cookie_token']);
+        $this->assertNull($user->fields['cookie_token_date']);
+
+        $this->assertNotFalse($user->getAuthToken('cookie_token', true));
+        $user = $this->updateItem(User::class, $user->getID(), ['authtype' => \Auth::EXTERNAL]);
+        $this->assertNull($user->fields['cookie_token']);
+        $this->assertNull($user->fields['cookie_token_date']);
+    }
+
+    public function testRememberMeTokenIsKeptOnLogin(): void
+    {
+        $user = getItemByTypeName(User::class, TU_USER);
+        $this->assertNotFalse($user->getAuthToken('cookie_token', true));
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $token = $user->fields['cookie_token'];
+        $token_date = $user->fields['cookie_token_date'];
+        $this->assertNotEmpty($token);
+
+        $this->realLogin();
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertSame($token, $user->fields['cookie_token']);
+        $this->assertSame($token_date, $user->fields['cookie_token_date']);
+    }
+
+    public function testRememberMeTokenIsRevokedAtomicallyWithPasswordUpdate(): void
+    {
+        global $PLUGIN_HOOKS;
+
+        $this->login();
+        $user = getItemByTypeName(User::class, 'post-only');
+        $this->assertNotFalse($user->getAuthToken('cookie_token', true));
+
+        // Interrupt the process right after the credentials have been saved
+        $hooks_backup = $PLUGIN_HOOKS[Hooks::ITEM_UPDATE] ?? null;
+        $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['tester'][User::class] = static function (): void {
+            throw new RuntimeException('Interrupted');
+        };
+        $interrupted = false;
+        try {
+            $user->update([
+                'id'        => $user->getID(),
+                'password'  => 'updated_pass',
+                'password2' => 'updated_pass',
+            ]);
+        } catch (RuntimeException) {
+            $interrupted = true;
+        } finally {
+            $PLUGIN_HOOKS[Hooks::ITEM_UPDATE] = $hooks_backup;
+        }
+        $this->assertTrue($interrupted);
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertTrue(\Auth::checkPassword('updated_pass', $user->fields['password']));
+        $this->assertNull($user->fields['cookie_token']);
+        $this->assertNull($user->fields['cookie_token_date']);
     }
 
     public function testGetDefaultEmail()

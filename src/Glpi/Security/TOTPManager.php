@@ -196,6 +196,9 @@ final class TOTPManager
                 'digits' => self::CODE_LENGTH_DIGITS,
                 'period' => self::CODE_VALIDITY_SECONDS,
             ]),
+            // Revoke the "remember me" token, as it bypasses the 2FA
+            'cookie_token'      => null,
+            'cookie_token_date' => null,
         ], [
             'id' => $users_id,
         ]) !== false;
