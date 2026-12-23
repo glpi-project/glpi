@@ -42,6 +42,7 @@ use Glpi\Kernel\ListenersPriority;
 use Glpi\Kernel\PostBootEvent;
 use Plugin;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Update;
 
 final readonly class CheckPluginsStates implements EventSubscriberInterface
 {
@@ -67,7 +68,12 @@ final readonly class CheckPluginsStates implements EventSubscriberInterface
 
         // Must be done before checking the plugins states, as the state check is responsible for loading
         // the plugin `setup.php` file, which declares the plugin hooks (`plugin_tester_boot()`, ...).
-        if (Environment::get()->shouldSetupTesterPlugin()) {
+        //
+        // It must not be registered while the database is not up to date, e.g. while it is being initialized
+        // by the installation process. Otherwise, as the plugins table would not be empty anymore, the
+        // state check below would suspend the plugins execution by writing in the configuration table,
+        // concurrently with the installation process that fills this table.
+        if (Environment::get()->shouldSetupTesterPlugin() && !Update::isUpdateMandatory()) {
             $this->setupTesterPlugin();
         }
 
