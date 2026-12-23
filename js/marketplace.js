@@ -76,8 +76,13 @@ $(document).ready(function() {
                 } else {
                     // replace the whole card by the server-rendered one,
                     // to reflect every change (version, state, buttons, updatable highlight, ...)
-                    html = html.replace('cleaned', '');
-                    li.replaceWith(html);
+                    html = html.replace('cleaned', '').trim();
+                    if (html === '') {
+                        // the card could not be rendered (e.g. services unavailable)
+                        refreshPlugins(current_page);
+                    } else {
+                        li.replaceWith(html);
+                    }
 
                     displayAjaxMessageAfterRedirect();
                     addTooltips();
