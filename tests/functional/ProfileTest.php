@@ -39,6 +39,7 @@ use Glpi\DBAL\QueryExpression;
 use Glpi\Dropdown\DropdownDefinition;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Profile;
 
 /* Test for inc/profile.class.php */
 
@@ -111,7 +112,7 @@ class ProfileTest extends DbTestCase
         $this->login($user['login'], $user['password']);
 
         foreach ($rightset as $rightdata) {
-            $result = \Profile::haveUserRight(
+            $result = Profile::haveUserRight(
                 \Session::getLoginUserID(),
                 $rightdata['name'],
                 $rightdata['value'],
@@ -128,15 +129,15 @@ class ProfileTest extends DbTestCase
     /**
      * We try to login with tech profile and check if we can get a super-admin profile
      */
-    public function testGetUnderActiveProfileRestrictCriteria()
+    public function testGetUnderActiveProfileRestrictCriteriaForTech()
     {
         global $DB;
 
         $this->login('tech', 'tech');
 
         $iterator = $DB->request([
-            'FROM'   => \Profile::getTable(),
-            'WHERE'  => \Profile::getUnderActiveProfileRestrictCriteria(),
+            'FROM'   => Profile::getTable(),
+            'WHERE'  => Profile::getUnderActiveProfileRestrictCriteria(),
             'ORDER'  => 'name',
         ]);
 
@@ -144,6 +145,17 @@ class ProfileTest extends DbTestCase
             $this->assertNotEquals('Super-Admin', $profile_found['name']);
             $this->assertNotEquals('Admin', $profile_found['name']);
         }
+    }
+
+    public function testGetUnderActiveProfileRestrictCriteriaForSuperAdmin()
+    {
+        $this->login('glpi', 'glpi');
+
+        $all_profiles = \getAllDataFromTable(Profile::getTable());
+        $filtered_profiles = \getAllDataFromTable(Profile::getTable(), Profile::getUnderActiveProfileRestrictCriteria());
+
+        // A superadmin should have more rights than all profiles
+        $this->assertSame($all_profiles, $filtered_profiles);
     }
 
     /**
@@ -155,7 +167,7 @@ class ProfileTest extends DbTestCase
         $ticket = new \Ticket();
 
         //create a temporary standard profile
-        $profile = new \Profile();
+        $profile = new Profile();
         $profiles_id = $profile->add([
             'name'      => "test switch profile",
             'interface' => "standard",
@@ -202,7 +214,7 @@ class ProfileTest extends DbTestCase
         global $DB;
 
         // Get default "Admin" profile
-        $profile = new \Profile();
+        $profile = new Profile();
         $this->assertTrue($profile->getFromDB(3));
 
         $this->assertTrue($profile->update([
@@ -217,7 +229,7 @@ class ProfileTest extends DbTestCase
         $profile->getFromDB($profile->fields['id']);
 
         // Clone it
-        $cloned_profile = new \Profile();
+        $cloned_profile = new Profile();
         $clone_profiles_id = $profile->clone([
             'name' => __FUNCTION__,
         ]);
@@ -273,7 +285,7 @@ class ProfileTest extends DbTestCase
         // --- arrange ---
         $this->login();
         $this->restrictActiveProfileRights(['profile' => READ | UPDATE | CREATE, 'user' => READ | CREATE]);
-        $super_admin = getItemByTypeName(\Profile::class, 'Super-Admin');
+        $super_admin = getItemByTypeName(Profile::class, 'Super-Admin');
         assert(\ProfileRight::getProfileRights($super_admin->getID(), ['config'])['config'] !== 0, 'Super-Admin must hold `config` rights, which the delegated profile manager does not have.');
 
         // --- act ---
@@ -292,8 +304,8 @@ class ProfileTest extends DbTestCase
         $this->login();
         // No `profile` CREATE: its holders are considered above all profiles.
         $this->restrictActiveProfileRights(['profile' => READ | UPDATE, 'user' => READ | CREATE]);
-        $super_admin = getItemByTypeName(\Profile::class, 'Super-Admin');
-        $self_service = getItemByTypeName(\Profile::class, 'Self-Service');
+        $super_admin = getItemByTypeName(Profile::class, 'Super-Admin');
+        $self_service = getItemByTypeName(Profile::class, 'Self-Service');
 
         // --- act + assert ---
         $this->assertFalse($super_admin->canUpdateItem());
@@ -310,6 +322,47 @@ class ProfileTest extends DbTestCase
         foreach (array_keys(\ProfileRight::getAllPossibleRights()) as $name) {
             $_SESSION['glpiactiveprofile'][$name] = $rights[$name] ?? 0;
         }
+    }
+
+    public static function canCreateDefaultProfileProvider(): iterable
+    {
+        yield [
+            'credentials' => [TU_USER, TU_PASS],
+            'allowed'     => true,
+        ];
+        yield [
+            'credentials' => ['glpi', 'glpi'],
+            'allowed'     => true,
+        ];
+        yield [
+            'credentials' => ['tech', 'tech'],
+            'allowed'     => false,
+        ];
+        yield [
+            'credentials' => ['normal', 'normal'],
+            'allowed'     => false,
+        ];
+        yield [
+            'credentials' => ['post-only', 'postonly'],
+            'allowed'     => false,
+        ];
+    }
+
+    #[DataProvider('canCreateDefaultProfileProvider')]
+    public function testCanCreateDefaultProfile(array $credentials, bool $allowed): void
+    {
+        $this->login(...$credentials);
+
+        $profile = new Profile();
+
+        $input = ['name' => __FUNCTION__ . 'default', 'is_default' => 1];
+        $result = $profile->can(-1, CREATE, $input);
+        $this->assertEquals($allowed, $result);
+
+        // Ensure a non default profile can still be created
+        $input = ['name' => __FUNCTION__ . 'nondefault', 'is_default' => 0];
+        $result = $profile->can(-1, CREATE, $input);
+        $this->assertEquals(Profile::canCreate(), $result);
     }
 
     /**
@@ -386,13 +439,13 @@ class ProfileTest extends DbTestCase
      */
     public function testProfileRightsHaveSearchOptions()
     {
-        $search_opts = \Search::getOptions(\Profile::class);
+        $search_opts = \Search::getOptions(Profile::class);
         // We can keep only the options that have 'right' as the field
         $search_opts = array_filter($search_opts, static function ($opt) {
             return is_array($opt) && isset($opt['field']) && $opt['field'] === 'rights';
         });
         $failures = [];
-        $all_rights = \Profile::getRightsForForm();
+        $all_rights = Profile::getRightsForForm();
 
         foreach ($all_rights as $interface => $forms) {
             foreach ($forms as $form => $groups) {
@@ -477,7 +530,7 @@ class ProfileTest extends DbTestCase
 
     public function testCleanDefinitionsOnPurge(): void
     {
-        $profile = $this->createItem(\Profile::class, ['name' => 'Profile to purge']);
+        $profile = $this->createItem(Profile::class, ['name' => 'Profile to purge']);
         $profile_id = $profile->getID();
 
         $asset_definition = $this->initAssetDefinition(
@@ -526,7 +579,7 @@ class ProfileTest extends DbTestCase
             $this->callPrivateMethod($inactive_dropdown_definition, 'getDecodedProfilesField')
         );
 
-        $this->deleteItem(\Profile::class, $profile_id);
+        $this->deleteItem(Profile::class, $profile_id);
 
         $asset_definition->getFromDB($asset_definition->getID());
         $dropdown_definition->getFromDB($dropdown_definition->getID());
@@ -553,7 +606,7 @@ class ProfileTest extends DbTestCase
 
     public function testRightsForForm()
     {
-        $all_rights = \Profile::getRightsForForm();
+        $all_rights = Profile::getRightsForForm();
         foreach ($all_rights as $interface => $forms) {
             foreach ($forms as $form => $groups) {
                 foreach ($groups as $group => $rights) {
@@ -567,7 +620,7 @@ class ProfileTest extends DbTestCase
 
     public function testGetHelpdeskItemtypesIncludesPluginTypes(): void
     {
-        $types = \Profile::getHelpdeskItemtypes();
+        $types = Profile::getHelpdeskItemtypes();
 
         $this->assertArrayHasKey(\ConsumableItem::class, $types);
         $this->assertSame(\ConsumableItem::getTypeName(), $types[\ConsumableItem::class]);
