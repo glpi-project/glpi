@@ -227,6 +227,7 @@ class Group extends CommonTreeDropdown
     {
         TemplateRenderer::getInstance()->display('pages/admin/group.html.twig', [
             'item' => $this,
+            'no_header' => !$this->isNewItem(),
         ]);
         return true;
     }

@@ -35,6 +35,7 @@
 namespace tests\units;
 
 use Glpi\Application\View\ScriptType;
+use Glpi\Exception\RedirectException;
 use Glpi\Security\ContentSecurityPolicy\CspState;
 use Glpi\Security\ContentSecurityPolicy\NonceContext;
 use Glpi\Tests\CspTesterTrait;
@@ -1783,6 +1784,75 @@ SCSS,
         $this->login();
         foreach ($get_footers() as $output) {
             $this->assertStringContainsString('GLPINotificationsAjax', $output);
+        }
+    }
+
+    public static function redirectProvider(): iterable
+    {
+        yield 'without _in_modal, URL without query string' => [
+            'in_modal' => null,
+            'dest'     => '/front/group.form.php',
+            'expected' => '/front/group.form.php',
+        ];
+        yield 'without _in_modal, URL with query string' => [
+            'in_modal' => null,
+            'dest'     => '/front/group.form.php?id=1',
+            'expected' => '/front/group.form.php?id=1',
+        ];
+        yield 'without _in_modal, URL with _in_modal already present' => [
+            'in_modal' => null,
+            'dest'     => '/front/group.form.php?id=1&_in_modal=1',
+            'expected' => '/front/group.form.php?id=1&_in_modal=1',
+        ];
+        yield 'falsy _in_modal, URL without query string' => [
+            'in_modal' => '0',
+            'dest'     => '/front/group.form.php',
+            'expected' => '/front/group.form.php',
+        ];
+        yield 'falsy _in_modal, URL with query string' => [
+            'in_modal' => '0',
+            'dest'     => '/front/group.form.php?id=1',
+            'expected' => '/front/group.form.php?id=1',
+        ];
+        yield 'with _in_modal, URL without query string' => [
+            'in_modal' => '1',
+            'dest'     => '/front/group.form.php',
+            'expected' => '/front/group.form.php?_in_modal=1',
+        ];
+        yield 'with _in_modal, URL with query string' => [
+            'in_modal' => '1',
+            'dest'     => '/front/group.form.php?id=1',
+            'expected' => '/front/group.form.php?id=1&_in_modal=1',
+        ];
+        yield 'with _in_modal, URL with _in_modal as sole query param' => [
+            'in_modal' => '1',
+            'dest'     => '/front/group.form.php?_in_modal=1',
+            'expected' => '/front/group.form.php?_in_modal=1',
+        ];
+        yield 'with _in_modal, URL with _in_modal already in query string' => [
+            'in_modal' => '1',
+            'dest'     => '/front/group.form.php?id=1&_in_modal=1',
+            'expected' => '/front/group.form.php?id=1&_in_modal=1',
+        ];
+    }
+
+    #[DataProvider('redirectProvider')]
+    public function testRedirect(?string $in_modal, string $dest, string $expected): void
+    {
+        $previous_request = $_REQUEST;
+        if ($in_modal === null) {
+            unset($_REQUEST['_in_modal']);
+        } else {
+            $_REQUEST['_in_modal'] = $in_modal;
+        }
+
+        try {
+            Html::redirect($dest);
+        } catch (RedirectException $e) {
+            $this->assertSame($expected, $e->getResponse()->getTargetUrl());
+            $this->assertSame(302, $e->getResponse()->getStatusCode());
+        } finally {
+            $_REQUEST = $previous_request;
         }
     }
 }
