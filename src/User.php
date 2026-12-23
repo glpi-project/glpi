@@ -1683,6 +1683,11 @@ class User extends CommonDBTM implements TreeBrowseInterface
 
     public function post_updateItem($history = true)
     {
+        // Must be done first, as nested updates reset `$this->updates`
+        if (array_intersect(['password', '2fa', 'authtype', 'auths_id'], $this->updates) !== []) {
+            SessionTracker::revokeRememberMeTokens($this->getID());
+        }
+
         $this->updateUserEmails();
         $this->syncLdapGroups();
         $this->syncDynamicEmails();
@@ -5138,6 +5143,20 @@ HTML;
             $IDs !== []
             && in_array($authtype, [Auth::DB_GLPI, Auth::LDAP, Auth::MAIL, Auth::EXTERNAL])
         ) {
+            $criteria = [
+                'id' => $IDs,
+                'OR' => [
+                    'authtype' => ['<>', $authtype],
+                    'auths_id' => ['<>', $server],
+                ],
+            ];
+            // Must be fetched first, as updated users do not match the criteria anymore
+            $updated_users = iterator_to_array($DB->request([
+                'SELECT' => ['id'],
+                'FROM'   => self::getTable(),
+                'WHERE'  => $criteria,
+            ]), false);
+
             $result = $DB->update(
                 self::getTable(),
                 [
@@ -5146,15 +5165,13 @@ HTML;
                     'password'        => '',
                     'is_deleted_ldap' => 0,
                 ],
-                [
-                    'id' => $IDs,
-                    'OR' => [
-                        'authtype' => ['<>', $authtype],
-                        'auths_id' => ['<>', $server],
-                    ],
-                ]
+                $criteria
             );
             if ($result) {
+                foreach ($updated_users as $updated_user) {
+                    SessionTracker::revokeRememberMeTokens((int) $updated_user['id']);
+                }
+
                 foreach ($IDs as $ID) {
                     $changes = [
                         0,

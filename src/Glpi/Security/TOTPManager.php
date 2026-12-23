@@ -186,7 +186,7 @@ final class TOTPManager
         global $DB;
 
         $encrypted_secret = (new GLPIKey())->encrypt($secret);
-        return $DB->update('glpi_users', [
+        $updated = $DB->update('glpi_users', [
             '2fa'   => json_encode([
                 'algorithm' => 'totp',
                 'secret' => $encrypted_secret,
@@ -197,6 +197,13 @@ final class TOTPManager
         ], [
             'id' => $users_id,
         ]) !== false;
+
+        if ($updated) {
+            // "Remember me" logins bypass the 2FA
+            SessionTracker::revokeRememberMeTokens($users_id);
+        }
+
+        return $updated;
     }
 
 
