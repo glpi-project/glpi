@@ -52,6 +52,7 @@ use Dropdown;
 use Entity;
 use Glpi\Asset\AssetDefinitionManager;
 use Glpi\Dropdown\DropdownDefinitionManager;
+use Glpi\Form\QuestionType\QuestionTypeUserDevice;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\Log\TestHandler;
 use InvalidArgumentException;
@@ -549,6 +550,7 @@ class GLPITestCase extends TestCase
         CommonDBTM::clearSearchOptionCache();
         SearchOption::clearSearchOptionCache();
         Dropdown::resetItemtypesStaticCache();
+        QuestionTypeUserDevice::resetSelectableDevicesKeysCache();
 
         // Reboot assets definitions
         AssetDefinitionManager::unsetInstance();

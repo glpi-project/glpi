@@ -329,6 +329,7 @@ class ChangeTest extends DbTestCase
         );
 
         $followup = new \ITILFollowup();
+        $followup->keep_input_author = true;
         $followup->add([
             'itemtype'  => $change::getType(),
             'items_id' => $change_id,
@@ -372,6 +373,7 @@ class ChangeTest extends DbTestCase
         );
 
         $solution = new \ITILSolution();
+        $solution->keep_input_author = true;
         $this->assertGreaterThan(
             0,
             (int) $solution->add([

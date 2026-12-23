@@ -50,6 +50,7 @@ use function Safe\json_encode;
 use function Safe\opendir;
 use function Safe\preg_match;
 use function Safe\preg_replace;
+use function Safe\preg_split;
 
 class Dropdown
 {
@@ -262,7 +263,34 @@ class Dropdown
             }
         }
         if ($params['entity'] !== null) {
-            $params['entity'] = Session::getMatchingActiveEntities($params['entity']);
+            $requested_entities = $params['entity'];
+            $params['entity'] = Session::getMatchingActiveEntities($requested_entities);
+            $ancestor_entities = array_values(array_intersect(
+                array_map('intval', array_filter((array) $requested_entities, static fn($id) => is_int($id) || (is_string($id) && ctype_digit($id)))),
+                array_map('intval', $_SESSION['glpiparententities'] ?? [])
+            ));
+            if (
+                $params['entity'] === []
+                && $ancestor_entities !== []
+                && $itemtype !== Entity::class
+                && $item->maybeRecursive()
+            ) {
+                // Item of an ancestor entity (e.g. recursive change): only recursive items of this ancestor or above are visible
+                $params['entity'] = -1;
+                $ancestors_criteria = [
+                    "$table.is_recursive" => 1,
+                    "$table.entities_id"  => array_merge(
+                        $ancestor_entities,
+                        array_values(getAncestorsOf('glpi_entities', $ancestor_entities))
+                    ),
+                ];
+                // Numeric key: intersect with caller criteria on the same fields instead of overriding them
+                if (isset($params['condition']['WHERE'])) {
+                    $params['condition']['WHERE'][] = $ancestors_criteria;
+                } else {
+                    $params['condition'][] = $ancestors_criteria;
+                }
+            }
         }
 
         $field_id = Html::cleanId("dropdown_" . $params['name'] . $params['rand']);
@@ -2915,13 +2943,51 @@ HTML;
         $ends_with   = str_ends_with($search_text, '$');
         $search_text = trim(substr($search_text, $starts_with ? 1 : 0, $ends_with ? -1 : null));
 
-        // Ignore accents, as the SQL collation does
-        $remove_accents = static fn(string $value): string => (string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', $value);
-        $pattern = '/' . ($starts_with ? '^' : '') . preg_quote($remove_accents($search_text), '/') . ($ends_with ? '$' : '') . '/iu';
+        // Ignore case and accents, as the SQL collation does
+        $normalize = static fn(string $value): string => mb_convert_case((string) transliterator_transliterate('NFD; [:Nonspacing Mark:] Remove; NFC', $value), MB_CASE_FOLD);
+        // Same contract as the SQL LIKE: `%` is a wildcard, `\%` a literal percent
+        $parts = array_map(
+            static fn(string $part): string => str_replace('\\%', '%', $part),
+            preg_split('/(?<!\\\\)%/', $normalize($search_text))
+        );
 
         return array_filter(
             $values,
-            static fn($label) => is_scalar($label) && preg_match($pattern, $remove_accents((string) $label))
+            static function ($label) use ($parts, $starts_with, $ends_with, $normalize): bool {
+                if (!is_scalar($label)) {
+                    return false;
+                }
+                $label = $normalize((string) $label);
+
+                // Anchored parts are consumed first, then the others are matched leftmost in turn (linear, unlike a backtracking regex)
+                if ($starts_with) {
+                    $prefix = (string) array_shift($parts);
+                    if (!str_starts_with($label, $prefix)) {
+                        return false;
+                    }
+                    $label = substr($label, strlen($prefix));
+                }
+                if ($ends_with) {
+                    if ($parts === []) {
+                        return $label === '';
+                    }
+                    $suffix = (string) array_pop($parts);
+                    if (!str_ends_with($label, $suffix)) {
+                        return false;
+                    }
+                    $label = substr($label, 0, strlen($label) - strlen($suffix));
+                }
+
+                $offset = 0;
+                foreach ($parts as $part) {
+                    $position = strpos($label, $part, $offset);
+                    if ($position === false) {
+                        return false;
+                    }
+                    $offset = $position + strlen($part);
+                }
+                return true;
+            }
         );
     }
 

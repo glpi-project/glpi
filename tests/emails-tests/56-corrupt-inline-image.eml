@@ -1,0 +1,37 @@
+Date: Mon, 13 Jul 2026 09:53:18 +0200 (CEST)
+From: Normal User <normal@glpi-project.org>
+To: GLPI debug <unittests@glpi-project.org>
+Subject: 56 - Corrupt inline image
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+    boundary="----=_Part_5600001_1359581901.1528365951028"
+
+------=_Part_5600001_1359581901.1528365951028
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Signature image:
+
+------=_Part_5600001_1359581901.1528365951028
+Content-Type: multipart/related;
+    boundary="----=_Part_5600002_1267006027.1528365951028"
+
+------=_Part_5600002_1267006027.1528365951028
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<html>
+<body>
+Signature image: <img src="cid:image001.jpg@01D90577.61DCAEC0">
+</body>
+</html>
+------=_Part_5600002_1267006027.1528365951028
+Content-Type: image/jpeg; name=56-corrupt.jpg
+Content-Disposition: inline; filename=56-corrupt.jpg
+Content-Transfer-Encoding: base64
+Content-ID: <image001.jpg@01D90577.61DCAEC0>
+
+/9j/4AAQSkZJRgABAQAAAQABAAA=
+------=_Part_5600002_1267006027.1528365951028--
+
+------=_Part_5600001_1359581901.1528365951028--

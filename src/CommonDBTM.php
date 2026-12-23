@@ -1867,6 +1867,10 @@ class CommonDBTM extends CommonGLPI
             $locks = $lockedfield->getFullLockedFields($this->getType(), $this->fields['id']);
             foreach ($locks as $lock) {
                 $lock_field = $lock['field'];
+                if ($lock_field === 'date_mod') {
+                    // date_mod is never lockable (see manageLocks()), ignore legacy locks on it
+                    continue;
+                }
                 $idx = array_search($lock_field, $this->updates);
                 if ($idx !== false) {
                     //do not update global lock value
@@ -5742,6 +5746,8 @@ class CommonDBTM extends CommonGLPI
                 }
 
                 if (!$docitem->alreadyExists($toadd)) {
+                    // Author and date come from the parent timeline item, whose input has already been checked
+                    $docitem->keep_input_author = property_exists($this, 'keep_input_author');
                     $docitem->add($toadd);
                 }
             }

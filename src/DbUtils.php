@@ -963,8 +963,11 @@ final class DbUtils
             !$complete_request
             && ($value != '0')
             && empty($value)
-            && isset($_SESSION['glpishowallentities'])
-            && $_SESSION['glpishowallentities']
+            && (
+                (isset($_SESSION['glpishowallentities']) && $_SESSION['glpishowallentities'])
+                // an explicit empty entity list must still match nothing
+                || ($value !== [] && Session::isRightChecksDisabled())
+            )
         ) {
             return [new QueryExpression('true')];
         } elseif ($value === []) {
@@ -1181,8 +1184,8 @@ final class DbUtils
 
         $lowest_valid_id = $table === 'glpi_entities' ? 0 : 1;
         if (!is_array($items_id)) {
-            if ($items_id <= $lowest_valid_id) {
-                // Impossible for there to be any valid ancestors, so we already know the result
+            if ($items_id <= 0) {
+                // ID 0 is the root entity or no item, neither has ancestors; ID 1 is a regular item that may have a parent
                 return [$items_id => $items_id];
             }
             // A single item can use the cache directly

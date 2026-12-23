@@ -565,6 +565,8 @@ class MailCollector extends CommonDBTM
                             } else {
                                 // Followup case
                                 $fup = new ITILFollowup();
+                                // Author is the email sender, not the logged-in user
+                                $fup->keep_input_author = true;
 
                                 $fup_input = $tkt;
                                 $fup_input['itemtype'] = Ticket::class;
@@ -854,6 +856,8 @@ class MailCollector extends CommonDBTM
                         $ticket = new Ticket();
                         $ticketExist = $ticket->getFromDB($tkt['tickets_id']);
                         $fup = new ITILFollowup();
+                        // Author is the email sender, not the logged-in user
+                        $fup->keep_input_author = true;
 
                         $fup_input = $tkt;
                         $fup_input['itemtype'] = Ticket::class;

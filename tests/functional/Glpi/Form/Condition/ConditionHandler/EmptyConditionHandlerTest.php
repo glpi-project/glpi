@@ -34,6 +34,7 @@
 
 namespace Glpi\Form\Condition\ConditionHandler;
 
+use Computer;
 use Glpi\Form\Condition\ValueOperator;
 use Glpi\Form\QuestionType\QuestionTypeActorsExtraDataConfig;
 use Glpi\Form\QuestionType\QuestionTypeAssignee;
@@ -68,6 +69,13 @@ use Software;
 
 final class EmptyConditionHandlerTest extends AbstractConditionHandlerTest
 {
+    #[Override]
+    public function setUp(): void
+    {
+        parent::setUp();
+        $this->assignTestDevicesToTestUser();
+    }
+
     public static function getConditionHandler(): ConditionHandlerInterface
     {
         return new EmptyConditionHandler(new QuestionTypeShortText(), null);
@@ -194,7 +202,9 @@ final class EmptyConditionHandlerTest extends AbstractConditionHandlerTest
                     is_multiple_devices: false,
                 ),
                 'empty_answer'     => "",
-                'not_empty_answer' => ["Computer_1"],
+                'not_empty_answer' => [
+                    'Computer_' . getItemByTypeName(Computer::class, '_test_pc01', true),
+                ],
             ],
             "QuestionTypeUserDevice (multiple)" => [
                 'type'             => QuestionTypeUserDevice::class,
@@ -202,7 +212,10 @@ final class EmptyConditionHandlerTest extends AbstractConditionHandlerTest
                     is_multiple_devices: true,
                 ),
                 'empty_answer'     => "",
-                'not_empty_answer' => ["Computer_1", "Computer_2"],
+                'not_empty_answer' => [
+                    'Computer_' . getItemByTypeName(Computer::class, '_test_pc01', true),
+                    'Computer_' . getItemByTypeName(Computer::class, '_test_pc02', true),
+                ],
             ],
             "QuestionTypeDateTime (date and time)" => [
                 'type'             => QuestionTypeDateTime::class,

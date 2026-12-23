@@ -7448,17 +7448,38 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     $itemtype::getForeignKeyField() => $item->getID(),
                 ]);
                 $linked_items = array_filter($linked_items, static fn($val) => !empty($val["itemtype"]) && $val["items_id"] > 0);
-                $entry['associated_elements'] = '';
+                $associated_elements = [];
+                $unloaded_count = 0;
+                // Hidden elements are only reachable from the ITIL object, so the list is limited only when it can be viewed.
+                $limit_display = $item->canViewItem();
                 foreach ($linked_items as $val) {
+                    if ($limit_display && count($associated_elements) > 5) {
+                        if (getItemForItemtype($val['itemtype'])) {
+                            $unloaded_count++;
+                        }
+                        continue;
+                    }
                     if (!isset($asset_cache[$val['itemtype']][$val['items_id']])) {
                         $object = getItemForItemtype($val["itemtype"]);
                         if ($object && $object->getFromDB($val["items_id"])) {
-                            $asset_cache[$val['itemtype']][$val['items_id']] = $object::canView() ? $object->getLink() : htmlescape($object->getNameID());
+                            $asset_cache[$val['itemtype']][$val['items_id']] = sprintf('<i class="%1$s me-1" role="img" title="%2$s" aria-label="%2$s"></i>', htmlescape($object::getIcon()), htmlescape($object::getTypeName(1)))
+                                . ($object::canView() ? $object->getLink() : htmlescape($object->getNameID()));
                         }
                     }
                     if (isset($asset_cache[$val['itemtype']][$val['items_id']])) {
-                        $entry['associated_elements'] .= $asset_cache[$val['itemtype']][$val['items_id']] . '<br>';
+                        $associated_elements[] = $asset_cache[$val['itemtype']][$val['items_id']];
                     }
+                }
+                // At most 5 single lines: beyond 5 elements, show 4 of them and a line with the hidden count.
+                if ($limit_display && count($associated_elements) > 5) {
+                    $hidden_count = count($associated_elements) - 4 + $unloaded_count;
+                    $more = '<a href="' . htmlescape($item::getFormURLWithID($item->getID()) . '&forcetab=' . static::getItemLinkClass() . '$1') . '">'
+                        . htmlescape(sprintf(_n('%d more, see details', '%d more, see details', $hidden_count), $hidden_count)) . '</a>';
+                    $associated_elements = [...array_slice($associated_elements, 0, 4), '<i>' . $more . '</i>'];
+                }
+                $entry['associated_elements'] = '';
+                foreach ($associated_elements as $element) {
+                    $entry['associated_elements'] .= '<div class="text-truncate" style="max-width: 15rem">' . $element . '</div>';
                 }
 
                 if (!isset($category_cache[$item->fields['itilcategories_id']])) {
@@ -7852,7 +7873,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     'OR' => [
                         'is_private' => 0,
                         'users_id'   => Session::getCurrentInterface() === "central" ? (int) Session::getLoginUserID() : 0,
-                    ],
+                    ] + ITILFollowup::getPrivateOfMyGroupsCriteria(),
                 ];
             }
         }
@@ -8910,7 +8931,9 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
                     if (!$can_seeprivate) {
                         $fup_crits[] = [
-                            'OR' => ['is_private' => 0, 'users_id' => $user_id],
+                            'OR' => ['is_private' => 0, 'users_id' => $user_id]
+                                // groups right is evaluated on the session, only for the current user
+                                + ($user === null ? ITILFollowup::getPrivateOfMyGroupsCriteria() : []),
                         ];
                     }
                 }
@@ -11001,9 +11024,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     public function getBrowserTabName(): string
     {
         return sprintf(
-            __('%1$s - %2$s'),
+            __('%1$s (#%2$s) - %3$s'),
             static::getTypeName(1),
-            $this->getHeaderName()
+            $this->getID(),
+            $this->getName()
         );
     }
 

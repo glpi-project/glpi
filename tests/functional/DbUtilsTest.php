@@ -996,6 +996,40 @@ class DbUtilsTest extends DbTestCase
         unset($GLOBALS['GLPI_IS_COMMAND_LINE']);
     }
 
+    public function testGetEntitiesRestrictCriteriaWithRightChecksDisabled(): void
+    {
+        $this->login();
+        $this->setEntity('_test_child_2', false);
+        $child2 = getItemByTypeName(\Entity::class, '_test_child_2', true);
+        $table = \Computer::getTable();
+
+        $it = new \DBmysqlIterator(null);
+        $get_sql = static function (array $where) use ($it, $table): string {
+            $it->execute(['FROM' => $table, 'WHERE' => $where]);
+            return $it->getSql();
+        };
+
+        // Session entities apply outside a system call
+        $this->assertSame(
+            "SELECT * FROM `glpi_computers` WHERE (`glpi_computers`.`entities_id` IN ('$child2'))",
+            $get_sql(getEntitiesRestrictCriteria($table))
+        );
+
+        // No restriction on session entities in a system call, an explicit entity or empty list is still applied
+        $this->assertSame(
+            'SELECT * FROM `glpi_computers` WHERE (true)',
+            \Session::callAsSystem(static fn() => $get_sql(getEntitiesRestrictCriteria($table)))
+        );
+        $this->assertSame(
+            "SELECT * FROM `glpi_computers` WHERE (`glpi_computers`.`entities_id` = '$child2')",
+            \Session::callAsSystem(static fn() => $get_sql(getEntitiesRestrictCriteria($table, '', $child2)))
+        );
+        $this->assertSame(
+            'SELECT * FROM `glpi_computers` WHERE (false)',
+            \Session::callAsSystem(static fn() => $get_sql(getEntitiesRestrictCriteria($table, '', [])))
+        );
+    }
+
     /**
      * Run getAncestorsOf tests
      *
@@ -1896,5 +1930,57 @@ class DbUtilsTest extends DbTestCase
             [0, $test_root_entity, $test_child_entity1, $test_child_entity2],
             array_values(getAncestorsOf('glpi_entities', $items)),
         );
+    }
+
+    public function testGetAncestorsOfItemWithIdOne(): void
+    {
+        global $DB;
+
+        $this->login();
+        $entities_id = $this->getTestRootEntity(true);
+        $table = \ITILCategory::getTable();
+
+        // Arrange: a root category with ID 1, its child, and another root category
+        $DB->delete($table, ['id' => 1]);
+        $DB->insert($table, [
+            'id'                => 1,
+            'name'              => 'Category with ID 1',
+            'completename'      => 'Category with ID 1',
+            'entities_id'       => $entities_id,
+            'itilcategories_id' => 0,
+            'level'             => 1,
+        ]);
+        $child = $this->createItem(\ITILCategory::class, [
+            'name'              => 'Child of category with ID 1',
+            'entities_id'       => $entities_id,
+            'itilcategories_id' => 1,
+        ]);
+        $new_parent = $this->createItem(\ITILCategory::class, [
+            'name'        => 'New parent',
+            'entities_id' => $entities_id,
+        ]);
+
+        // Cache the sons of the new parent while it has none
+        $this->assertSame(
+            [$new_parent->getID() => $new_parent->getID()],
+            getSonsOf($table, $new_parent->getID())
+        );
+
+        // Act: move the category with ID 1 under the new parent
+        $this->updateItem(\ITILCategory::class, 1, ['itilcategories_id' => $new_parent->getID()]);
+
+        // Assert: ancestors of ID 1 and its child include the new parent, whose sons cache was invalidated
+        $this->assertSame([$new_parent->getID()], array_values(getAncestorsOf($table, 1)));
+        $this->assertSame(
+            [$new_parent->getID(), 1],
+            array_values(getAncestorsOf($table, $child->getID()))
+        );
+        $this->assertEqualsCanonicalizing(
+            [$new_parent->getID(), 1, $child->getID()],
+            array_values(getSonsOf($table, $new_parent->getID()))
+        );
+
+        // ID 0 still has no ancestors
+        $this->assertSame([0 => 0], getAncestorsOf($table, 0));
     }
 }
