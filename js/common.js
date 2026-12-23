@@ -793,6 +793,7 @@ var initMap = function(parent_elt, map_id, height, initial_view = {position: [0,
     //add map, set a default arbitrary location
     parent_elt.append($('<div id="'+_.escape(map_id)+'" style="height: ' + _.escape(height) + '"></div>'));
     var map = L.map(map_id, {fullscreenControl: true, minZoom: 2}).setView(initial_view.position, initial_view.zoom);
+    map.attributionControl.setPrefix('<a href="https://leafletjs.com/">Leaflet</a>');
 
     //setup tiles and © messages
     L.tileLayer('https://{s}.tile.osm.org/{z}/{x}/{y}.png', {
@@ -2329,6 +2330,7 @@ document.addEventListener('focusin', (e) => {
 /* eslint-disable no-undef */
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
+        initMap,
         markCheckboxes,
         unMarkCheckboxes,
         checkAsCheckboxes,
