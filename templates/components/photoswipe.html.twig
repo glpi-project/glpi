@@ -120,7 +120,14 @@
             downloadTitle: __('Download'),
             zoomTitle: __('Zoom in/out'),
          };
+         const figures = $(this).closest('.pswp-img{{ rand }}').find('figure');
          const gallery = new PhotoSwipe(options);
+         // `getimagesize()` ignores the EXIF orientation, unlike the natural size computed by the browser
+         gallery.addFilter('itemData', (item, index) => {
+            const { naturalWidth = 0, naturalHeight = 0 } = figures.eq(index).find('img').get(0) ?? {};
+            const is_swapped = (item.w - item.h) * (naturalWidth - naturalHeight) < 0;
+            return is_swapped ? { ...item, w: item.h, h: item.w } : item;
+         });
          gallery.on(
             'uiRegister',
             function () {
