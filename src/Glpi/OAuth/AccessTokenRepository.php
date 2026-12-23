@@ -35,6 +35,7 @@
 
 namespace Glpi\OAuth;
 
+use Glpi\DBAL\QuerySubQuery;
 use League\OAuth2\Server\Entities\AccessTokenEntityInterface;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface;
@@ -66,9 +67,15 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
     {
         global $DB;
 
-        // clean expired tokens
+        // clean expired tokens, keeping those still referenced by a refresh token: it is the only link from a refresh token to its client
         $DB->delete('glpi_oauth_access_tokens', [
             'date_expiration' => ['<', date('Y-m-d H:i:s')],
+            'NOT' => [
+                'identifier' => new QuerySubQuery([
+                    'SELECT' => 'access_token',
+                    'FROM'   => 'glpi_oauth_refresh_tokens',
+                ]),
+            ],
         ]);
 
         $DB->insert('glpi_oauth_access_tokens', [
@@ -115,11 +122,21 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
     {
         global $DB;
 
+        // A token of a disabled or deleted client is revoked, whether or not its row was cleaned up yet.
         $iterator = $DB->request([
-            'SELECT' => ['identifier', 'date_expiration'],
+            'SELECT' => ['glpi_oauth_access_tokens.date_expiration'],
             'FROM' => 'glpi_oauth_access_tokens',
+            'INNER JOIN' => [
+                'glpi_oauthclients' => [
+                    'ON' => [
+                        'glpi_oauthclients' => 'identifier',
+                        'glpi_oauth_access_tokens' => 'client',
+                    ],
+                ],
+            ],
             'WHERE' => [
-                'identifier' => $tokenId,
+                'glpi_oauth_access_tokens.identifier' => $tokenId,
+                'glpi_oauthclients.is_active' => 1,
             ],
         ]);
         if (count($iterator) === 0) {

@@ -272,7 +272,12 @@ abstract class AbstractRequest
                 $this->addError($e->getMessage());
                 return false;
             } catch (OAuthServerException) {
-                $this->addError('Authorization header required to send an inventory', 401);
+                $this->addError(
+                    $this->headers->getHeader('Authorization') === null
+                        ? 'Authorization header required to send an inventory'
+                        : 'Access denied. Invalid, expired or revoked access token',
+                    401
+                );
                 return false;
             }
         }

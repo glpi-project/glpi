@@ -359,7 +359,10 @@ TWIG, $twig_params);
                     }
                 }
             }
-        } elseif (array_key_exists($auths_id, $auth->authtypes["mail"])) {
+        } elseif (
+            array_key_exists($auths_id, $auth->authtypes["mail"])
+            && $auth->authtypes["mail"][$auths_id]['is_active']
+        ) {
             // Check if the mail server indicated as the last good one still exists !
             $auth = self::mailAuth($auth, $login, $password, $auth->authtypes["mail"][$auths_id]);
         }
