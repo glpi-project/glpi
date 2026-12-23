@@ -1692,15 +1692,6 @@ class User extends CommonDBTM implements TreeBrowseInterface
 
     public function post_updateItem($history = true)
     {
-        global $DB;
-
-        // Must be done first, as nested updates reset `$this->updates`
-        if (array_intersect(['password', '2fa', 'authtype', 'auths_id'], $this->updates) !== []) {
-            $revoked_token = ['cookie_token' => null, 'cookie_token_date' => null];
-            $DB->update(self::getTable(), $revoked_token, ['id' => $this->getID()]);
-            $this->fields = array_merge($this->fields, $revoked_token);
-        }
-
         $this->updateUserEmails();
         $this->syncLdapGroups();
         $this->syncDynamicEmails();
@@ -3516,6 +3507,14 @@ HTML;
             $this->fields['user_dn_hash'] = is_string($this->input['user_dn']) && $this->input['user_dn'] !== ''
                 ? md5($this->input['user_dn'])
                 : null;
+        }
+
+        // Revoke the "remember me" token in the same query as the credential change
+        if (array_intersect(['password', '2fa', 'authtype', 'auths_id'], $this->updates) !== []) {
+            foreach (['cookie_token', 'cookie_token_date'] as $field) {
+                $this->fields[$field] = null;
+                $this->updates[] = $field;
+            }
         }
     }
 
