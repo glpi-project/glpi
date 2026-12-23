@@ -59,6 +59,7 @@ use NotificationEventMailing;
 use NotificationSetting;
 use NotificationTarget;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Problem;
 use Psr\Log\LogLevel;
 use QueuedNotification;
@@ -1085,6 +1086,53 @@ HTML,
 
         $this->assertCount(1, $email->getAttachments());
         $this->assertStringContainsString('src="cid:', $email->getHtmlBody());
+    }
+
+    public static function rotatedPhotoDimensionsProvider(): iterable
+    {
+        yield 'width only' => ['width="60"', [60, 30]];
+        yield 'height only' => ['height="30"', [60, 30]];
+        yield 'width and height' => ['width="60" height="30"', [60, 30]];
+        yield 'displayed size' => ['width="120" height="60"', null];
+        yield 'displayed width' => ['width="120"', null];
+    }
+
+    /**
+     * @param array{0: int, 1: int}|null $expected_size Null when the original file is expected
+     */
+    #[RequiresPhpExtension('exif')]
+    #[DataProvider('rotatedPhotoDimensionsProvider')]
+    public function testInlineRotatedPhotoKeepsItsDisplayedOrientation(string $dimensions, ?array $expected_size): void
+    {
+        $this->login();
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+
+        // Stored as 60x120 with an EXIF orientation of 6: browsers display it as 120x60.
+        // The unique suffix prevents reusing a picture resized by a previous run.
+        $contents = file_get_contents(FIXTURE_DIR . '/uploads/rotated.jpg') . uniqid('', true);
+        $filename = uniqid('glpitest_', true) . '.jpg';
+        file_put_contents(GLPI_TMP_DIR . '/' . $filename, $contents);
+        $document = $this->createItem(Document::class, [
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+            '_filename'   => [$filename],
+        ]);
+
+        $email = $this->sendHtmlNotification(
+            $computer,
+            '<p><img src="/front/document.send.php?docid=' . $document->getID() . '" ' . $dimensions . ' /></p>'
+        );
+
+        $this->assertCount(1, $email->getAttachments());
+        $embedded = $email->getAttachments()[0]->getBody();
+        if ($expected_size === null) {
+            $this->assertSame($contents, $embedded);
+        } else {
+            $this->assertSame($expected_size, array_slice(getimagesizefromstring($embedded), 0, 2));
+        }
     }
 
     /**

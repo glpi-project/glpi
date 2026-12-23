@@ -45,6 +45,7 @@ use Glpi\Tests\CspTesterTrait;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Psr\Log\LogLevel;
 use stdClass;
 use Ticket;
@@ -745,6 +746,117 @@ class ToolboxTest extends DbTestCase
 
         // Validate result
         $this->assertEquals($expected_result, $result);
+    }
+
+    /**
+     * Without size in the content, the width of a rotated photo is the displayed one.
+     */
+    #[RequiresPhpExtension('exif')]
+    public function testConvertTagToImageFollowsTheExifOrientation(): void
+    {
+        $this->login();
+
+        // Stored as 60x120 with an EXIF orientation of 6: browsers display it as 120x60
+        copy(FIXTURE_DIR . '/uploads/rotated.jpg', GLPI_TMP_DIR . '/rotated.jpg');
+        $tag = \Rule::getUuid();
+        $this->createItem(\Document::class, [
+            '_filename'        => ['rotated.jpg'],
+            '_tag_filename'    => [$tag],
+            '_prefix_filename' => [''],
+        ]);
+
+        $item = new Ticket();
+        $item->fields['id'] = 1;
+
+        $this->assertStringContainsString(
+            ' width="120" ',
+            \Toolbox::convertTagToImage('<p><img id="' . $tag . '" /></p>', $item)
+        );
+    }
+
+    /**
+     * EXIF data is lost by the resize: the orientation must be applied to the resized picture.
+     */
+    #[RequiresPhpExtension('exif')]
+    public function testResizePictureAppliesTheExifOrientation(): void
+    {
+        $resized = GLPI_TMP_DIR . '/rotated_resized.jpg';
+
+        $this->assertTrue(\Toolbox::resizePicture(FIXTURE_DIR . '/uploads/rotated.jpg', $resized, 60, 60, max_size: 60));
+
+        $size = getimagesize($resized);
+        unlink($resized);
+        $this->assertSame([60, 30], [$size[0], $size[1]]);
+    }
+
+    /**
+     * Colors stored in the top left, top right, bottom left and bottom right quarters of a picture
+     * displayed with red, green, blue and white quarters.
+     */
+    public static function exifOrientationProvider(): iterable
+    {
+        yield 'no EXIF data'            => [null, ['red', 'green', 'blue', 'white']];
+        yield 'invalid'                 => [9, ['red', 'green', 'blue', 'white']];
+        yield 'normal'                  => [1, ['red', 'green', 'blue', 'white']];
+        yield 'mirrored horizontally'   => [2, ['green', 'red', 'white', 'blue']];
+        yield 'rotated by 180'          => [3, ['white', 'blue', 'green', 'red']];
+        yield 'mirrored vertically'     => [4, ['blue', 'white', 'red', 'green']];
+        yield 'transposed'              => [5, ['red', 'blue', 'green', 'white']];
+        yield 'to rotate clockwise'     => [6, ['green', 'white', 'red', 'blue']];
+        yield 'transversed'             => [7, ['white', 'green', 'blue', 'red']];
+        yield 'to rotate anticlockwise' => [8, ['blue', 'red', 'white', 'green']];
+    }
+
+    #[RequiresPhpExtension('exif')]
+    #[DataProvider('exifOrientationProvider')]
+    public function testResizePictureKeepsTheDisplayedPixels(?int $orientation, array $stored_colors): void
+    {
+        $colors = ['red' => 0xFF0000, 'green' => 0x00FF00, 'blue' => 0x0000FF, 'white' => 0xFFFFFF];
+
+        // Always displayed as 120x60
+        [$width, $height] = $orientation >= 5 && $orientation <= 8 ? [60, 120] : [120, 60];
+        $image = imagecreatetruecolor($width, $height);
+        foreach ($stored_colors as $index => $color) {
+            $x = ($index % 2) * intdiv($width, 2);
+            $y = intdiv($index, 2) * intdiv($height, 2);
+            imagefilledrectangle($image, $x, $y, $x + intdiv($width, 2) - 1, $y + intdiv($height, 2) - 1, $colors[$color]);
+        }
+        ob_start();
+        imagejpeg($image, null, 100);
+        $jpeg = ob_get_clean();
+
+        if ($orientation !== null) {
+            // Little endian TIFF header, then a single entry: tag 0x0112 (orientation), of type 3 (short)
+            $exif = "Exif\0\0II*\0" . pack('VvvvVvvV', 8, 1, 0x0112, 3, 1, $orientation, 0, 0);
+            $jpeg = substr($jpeg, 0, 2) . "\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($jpeg, 2);
+        }
+
+        $source  = GLPI_TMP_DIR . '/' . uniqid('exif_', true) . '.jpg';
+        $resized = GLPI_TMP_DIR . '/' . uniqid('exif_resized_', true) . '.jpg';
+        file_put_contents($source, $jpeg);
+
+        try {
+            $this->assertSame([120, 60], \Toolbox::getDisplayedImageSize($source));
+            $this->assertTrue(\Toolbox::resizePicture($source, $resized, 60, 60, max_size: 60));
+            $result = imagecreatefromjpeg($resized);
+        } finally {
+            @unlink($source);
+            @unlink($resized);
+        }
+
+        $this->assertSame([60, 30], [imagesx($result), imagesy($result)]);
+
+        $displayed_colors = [];
+        foreach ([[15, 7], [45, 7], [15, 22], [45, 22]] as [$x, $y]) {
+            // Round each channel to ignore the JPEG compression noise
+            $rgb = imagecolorsforindex($result, imagecolorat($result, $x, $y));
+            $displayed_colors[] = array_search(
+                ($rgb['red'] > 127 ? 0xFF0000 : 0) | ($rgb['green'] > 127 ? 0x00FF00 : 0) | ($rgb['blue'] > 127 ? 0x0000FF : 0),
+                $colors,
+                true
+            );
+        }
+        $this->assertSame(['red', 'green', 'blue', 'white'], $displayed_colors);
     }
 
     /**

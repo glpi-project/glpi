@@ -53,7 +53,6 @@ use Symfony\Component\HttpFoundation\Response;
 use function Safe\copy;
 use function Safe\filesize;
 use function Safe\finfo_open;
-use function Safe\getimagesize;
 use function Safe\mkdir;
 use function Safe\opendir;
 use function Safe\preg_match;
@@ -1609,8 +1608,8 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         }
 
         // let's see if original image needs resize
-        $img_infos  = getimagesize($path);
-        if ($img_infos[0] <= $width && $img_infos[1] <= $height) {
+        [$image_width, $image_height] = Toolbox::getDisplayedImageSize($path);
+        if ($image_width <= $width && $image_height <= $height) {
             // no resize needed, source image is smaller than requested width/height
             return $path;
         }
