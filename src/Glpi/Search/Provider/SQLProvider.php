@@ -2378,9 +2378,9 @@ final class SQLProvider implements SearchProviderInterface
             return $criteria;
         }
         $transitemtype = $opt['itemtype'] ?? getItemTypeForTable($inittable);
-        if (Session::haveTranslations($transitemtype, $field)) {
+        if (Session::haveTranslations($transitemtype, $field) && !self::isEmptyTextSearch($val)) {
             return [
-                'OR' => [
+                $nott ? 'AND' : 'OR' => [
                     new QueryExpression(self::makeTextCriteria($tocompute, $val, $nott, '')),
                     new QueryExpression(self::makeTextCriteria($tocomputetrans, $val, $nott, '')),
                 ],
@@ -4200,6 +4200,27 @@ final class SQLProvider implements SearchProviderInterface
                             )),
                         ];
                     }
+
+                    $field = $searchopt[$ID]['field'];
+                    if (
+                        in_array($searchtype, ['contains', 'notcontains'], true)
+                        && ($searchopt[$ID]['usehaving'] ?? false)
+                        && Session::haveTranslations($searchopt[$ID]['itemtype'] ?? getItemTypeForTable($table), $field)
+                        && !self::isEmptyTextSearch($val)
+                    ) {
+                        // Untranslated values are selected as `NULLVALUE`, which must not be searchable
+                        $translation = QueryFunction::replace(
+                            "{$NAME}_trans_{$field}",
+                            new QueryExpression($DB::quoteValue(Search::NULLVALUE)),
+                            new QueryExpression($DB::quoteValue(''))
+                        );
+                        return [
+                            $NOT ? 'AND' : 'OR' => [
+                                new QueryExpression(self::makeTextCriteria($DB::quoteName($NAME), $val, $NOT, '')),
+                                new QueryExpression(self::makeTextCriteria((string) $translation, $val, $NOT, '')),
+                            ],
+                        ];
+                    }
                     break;
             }
         }
@@ -5429,7 +5450,7 @@ final class SQLProvider implements SearchProviderInterface
                                     $newrow[$j][0]["is_dynamic"] = $split2[3];
                                     $handled = true;
                                 } elseif (is_numeric($split2[1])) {
-                                    $newrow[$j][0][$fieldname] = $split2[0];
+                                    $newrow[$j][0][$fieldname] = $split2[0] === Search::NULLVALUE ? null : $split2[0];
                                     $newrow[$j][0]['id']       = $split2[1];
                                     $handled = true;
                                 }
@@ -5657,6 +5678,15 @@ final class SQLProvider implements SearchProviderInterface
             [$column => ['>=', $lower_bound]],
             [$column => ['<', $upper_bound]],
         ];
+    }
+
+    /**
+     * Check whether a text search targets empty values, e.g. `^$` or `NULL`.
+     * Such a search must ignore translations, as an untranslated value has a `NULL` translation.
+     */
+    private static function isEmptyTextSearch(string $val): bool
+    {
+        return in_array(self::makeTextSearchValue($val), [null, ''], true);
     }
 
     /**
@@ -6869,7 +6899,9 @@ final class SQLProvider implements SearchProviderInterface
                             }
                             $count_display++;
                             $page  = $linkitemtype::getFormURLWithID($data[$ID][$k]['id']);
-                            $name  = $data[$ID][$k]['name'];
+                            $name  = !empty($data[$ID][$k]['trans_name'])
+                                ? $data[$ID][$k]['trans_name']
+                                : $data[$ID][$k]['name'];
                             if ($_SESSION["glpiis_ids_visible"] || empty($data[$ID][$k]['name'])) {
                                 $name = sprintf(__('%1$s (%2$s)'), $name, $data[$ID][$k]['id']);
                             }

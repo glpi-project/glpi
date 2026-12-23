@@ -1323,5 +1323,53 @@ class CustomFieldDefinitionTest extends DbTestCase
         $row = $data['data']['rows'][0];
         $this->assertSame('Rouge', $row[$asset_classname . '_' . $single_opt][0]['trans_name']);
         $this->assertSame('Rouge', $row[$asset_classname . '_' . $multi_opt][0]['trans_name']);
+
+        $untranslated_value = $this->createItem($dropdown_class, [
+            'name'        => 'Blue',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem($asset_classname, [
+            'entities_id'   => $this->getTestRootEntity(true),
+            'name'          => 'untranslated',
+            'custom_single' => $untranslated_value->getID(),
+            'custom_multi'  => [$untranslated_value->getID()],
+        ], ['custom_single', 'custom_multi']);
+        $this->createItem($asset_classname, [
+            'entities_id' => $this->getTestRootEntity(true),
+            'name'        => 'empty',
+        ]);
+
+        $expected_results = [
+            ['contains', 'Rouge', [__FUNCTION__]],
+            ['contains', 'Red', [__FUNCTION__]],
+            ['contains', 'Blue', ['untranslated']],
+            ['contains', 'nu', []], // must not match the internal `__NULL__` placeholder
+            ['contains', '^$', ['empty']],
+            ['notcontains', 'Rouge', ['empty', 'untranslated']],
+            ['notcontains', 'Red', ['empty', 'untranslated']],
+            ['notcontains', '^$', [__FUNCTION__, 'untranslated']],
+        ];
+        foreach ([$single_opt, $multi_opt] as $option) {
+            foreach ($expected_results as [$searchtype, $search, $expected_names]) {
+                $data = SearchEngine::getData($asset_classname, [
+                    'criteria' => [
+                        ['field' => $option, 'searchtype' => $searchtype, 'value' => $search],
+                    ],
+                ], [1, $option]);
+                $names = array_map(
+                    static fn(array $row) => $row[$asset_classname . '_1'][0]['name'],
+                    $data['data']['rows']
+                );
+                $this->assertEqualsCanonicalizing($expected_names, $names, "$option $searchtype $search");
+            }
+
+            $data = SearchEngine::getData($asset_classname, ['criteria' => []], [1, $option]);
+            $labels = [];
+            foreach ($data['data']['rows'] as $row) {
+                $labels[$row[$asset_classname . '_1'][0]['name']] = strip_tags($row[$asset_classname . '_' . $option]['displayname']);
+            }
+            $this->assertSame('Rouge', $labels[__FUNCTION__]);
+            $this->assertSame('Blue', $labels['untranslated']);
+        }
     }
 }
