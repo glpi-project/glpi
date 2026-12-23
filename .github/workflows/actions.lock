@@ -21,7 +21,7 @@ workflows:
         - 'actions/download-artifact@v8.0.2'
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
-        - 'ctrf-io/github-test-reporter@v1.5.0'
+        - 'ctrf-io/github-test-reporter@v1.6.0'
     '.github/workflows/commit-authorship.yml': []
     '.github/workflows/docker_rebuild.yml':
         - 'actions/github-script@v9.0.0'
@@ -71,9 +71,9 @@ dependencies:
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'ctrf-io/github-test-reporter@v1.5.0':
-        ref: 'v1.5.0'
-        commit: 'sha1-15e755e3b91ecb55ad8f58428be50691d30d4c41'
+    'ctrf-io/github-test-reporter@v1.6.0':
+        ref: 'v1.6.0'
+        commit: 'sha1-fdea40942e2afa76f3e6c21a5c411f934c2a0404'
         owner_id: 158504486
         repo_id: 788637527
     'dessant/lock-threads@v6.0.2':
