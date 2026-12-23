@@ -263,7 +263,34 @@ class Dropdown
             }
         }
         if ($params['entity'] !== null) {
-            $params['entity'] = Session::getMatchingActiveEntities($params['entity']);
+            $requested_entities = $params['entity'];
+            $params['entity'] = Session::getMatchingActiveEntities($requested_entities);
+            $ancestor_entities = array_values(array_intersect(
+                array_map('intval', array_filter((array) $requested_entities, static fn($id) => is_int($id) || (is_string($id) && ctype_digit($id)))),
+                array_map('intval', $_SESSION['glpiparententities'] ?? [])
+            ));
+            if (
+                $params['entity'] === []
+                && $ancestor_entities !== []
+                && $itemtype !== Entity::class
+                && $item->maybeRecursive()
+            ) {
+                // Item of an ancestor entity (e.g. recursive change): only recursive items of this ancestor or above are visible
+                $params['entity'] = -1;
+                $ancestors_criteria = [
+                    "$table.is_recursive" => 1,
+                    "$table.entities_id"  => array_merge(
+                        $ancestor_entities,
+                        array_values(getAncestorsOf('glpi_entities', $ancestor_entities))
+                    ),
+                ];
+                // Numeric key: intersect with caller criteria on the same fields instead of overriding them
+                if (isset($params['condition']['WHERE'])) {
+                    $params['condition']['WHERE'][] = $ancestors_criteria;
+                } else {
+                    $params['condition'][] = $ancestors_criteria;
+                }
+            }
         }
 
         $field_id = Html::cleanId("dropdown_" . $params['name'] . $params['rand']);
