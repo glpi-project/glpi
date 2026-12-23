@@ -34,12 +34,10 @@
 
 namespace Glpi\Controller;
 
-use Glpi\Api\APIRest;
 use Glpi\Api\HL\Controller\AbstractController as ApiAbstractController;
 use Glpi\Api\HL\Router;
 use Glpi\Api\HL\StreamedResponseWrapper;
 use Glpi\Error\ErrorHandler;
-use Glpi\Http\HeaderlessStreamedResponse;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use InvalidArgumentException;
@@ -70,13 +68,9 @@ final class ApiController extends AbstractController
         // Ensure uri starts with slash but does not end with a slash
         $relative_uri = '/' . trim($relative_uri, '/');
 
-        // If the relative URI starts with /v1/ or is /v1 then we are dealing with a legacy API request
+        // If the relative URI starts with /v1/ or is /v1 then we are dealing with a legacy API request which no longer exists.
         if (preg_match('/^\/v1(\/|$)/', $relative_uri)) {
-            // @phpstan-ignore-next-line method.deprecatedClass (refactoring is planned later)
-            return new HeaderlessStreamedResponse(function () {
-                $api = new APIRest();
-                $api->call();
-            });
+            return ApiAbstractController::getNotFoundErrorResponse();
         }
 
         // Extract the requested API version (if any) and then remove it from the URI

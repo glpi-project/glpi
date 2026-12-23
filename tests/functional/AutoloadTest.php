@@ -51,7 +51,6 @@ class AutoloadTest extends DbTestCase
             ['GlpiPlugin\\Foo\\Bar',             'Foo', 'Bar'],
             ['GlpiPlugin\\Foo\\Bar\\More',       'Foo', 'Bar\\More'],
             ['PluginFooBar\Invalid',             false, false],
-            ['Glpi\Api\Deprecated\PluginFooBar', false, false],
             ['Invalid\GlpiPlugin\Foo\Bar',       false, false],
         ];
     }

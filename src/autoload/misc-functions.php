@@ -62,7 +62,7 @@ function isAPI()
 
     $path = $kernel->getMainRequest()->getPathInfo();
 
-    return str_starts_with($path, '/api.php') || str_starts_with($path, '/apirest.php');
+    return str_starts_with($path, '/api.php');
 }
 
 /**
