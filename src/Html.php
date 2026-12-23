@@ -473,22 +473,53 @@ class Html
             $is_internal = $parsed !== null
                 && !isset($parsed['scheme'])
                 && !isset($parsed['host']);
-            if (!$is_internal && $parsed !== null) {
-                $url_base = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/');
+            if (!$is_internal && $parsed !== null && isset($parsed['scheme'], $parsed['host'])) {
+                $url_base = (string) ($CFG_GLPI['url_base'] ?? '');
                 if ($url_base !== '') {
-                    $is_internal = $dest === $url_base
-                        || str_starts_with($dest, $url_base . '/')
-                        || str_starts_with($dest, $url_base . '?')
-                        || str_starts_with($dest, $url_base . '#');
+                    try {
+                        $base_parsed = parse_url($url_base);
+                    } catch (UrlException) {
+                        $base_parsed = null;
+                    }
+
+                    if ($base_parsed !== null && isset($base_parsed['scheme'], $base_parsed['host'])) {
+                        $default_port = static fn(string $scheme): ?int => match ($scheme) {
+                            'http'  => 80,
+                            'https' => 443,
+                            default => null,
+                        };
+                        $dest_scheme = strtolower($parsed['scheme']);
+                        $base_scheme = strtolower($base_parsed['scheme']);
+                        $dest_port = $parsed['port'] ?? $default_port($dest_scheme);
+                        $base_port = $base_parsed['port'] ?? $default_port($base_scheme);
+                        $base_path = rtrim($base_parsed['path'] ?? '', '/');
+                        $dest_path = $parsed['path'] ?? '';
+
+                        $same_origin = $dest_scheme === $base_scheme
+                            && strtolower($parsed['host']) === strtolower($base_parsed['host'])
+                            && $dest_port === $base_port;
+                        $in_base_path = $base_path === ''
+                            ? ($dest_path === '' || str_starts_with($dest_path, '/'))
+                            : ($dest_path === $base_path || str_starts_with($dest_path, $base_path . '/'));
+
+                        $is_internal = $same_origin && $in_base_path;
+                    }
                 }
             }
 
             if ($is_internal) {
-                $query_params = [];
+                $has_in_modal = false;
                 if (isset($parsed['query'])) {
-                    parse_str($parsed['query'], $query_params);
+                    foreach (explode('&', $parsed['query']) as $param) {
+                        $eq_pos = strpos($param, '=');
+                        $key = $eq_pos !== false ? substr($param, 0, $eq_pos) : $param;
+                        if (rawurldecode($key) === '_in_modal') {
+                            $has_in_modal = true;
+                            break;
+                        }
+                    }
                 }
-                if (!array_key_exists('_in_modal', $query_params)) {
+                if (!$has_in_modal) {
                     $fragment = '';
                     $hash_pos = strpos($dest, '#');
                     if ($hash_pos !== false) {

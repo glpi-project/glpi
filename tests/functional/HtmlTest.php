@@ -1904,6 +1904,37 @@ SCSS,
             'dest'     => 'https://glpi.example.com/glpi/front/group.form.php?id=1',
             'expected' => 'https://glpi.example.com/glpi/front/group.form.php?id=1&_in_modal=1',
         ];
+        yield 'with _in_modal, internal absolute URL with uppercase host and default port' => [
+            'in_modal' => '1',
+            'dest'     => 'HTTPS://GLPI.EXAMPLE.COM:443/glpi/front/group.form.php?id=1',
+            'expected' => 'HTTPS://GLPI.EXAMPLE.COM:443/glpi/front/group.form.php?id=1&_in_modal=1',
+        ];
+        yield 'with _in_modal, same host with non-default port' => [
+            'in_modal' => '1',
+            'dest'     => 'https://glpi.example.com:8443/glpi/front/group.form.php?id=1',
+            'expected' => 'https://glpi.example.com:8443/glpi/front/group.form.php?id=1',
+        ];
+        yield 'with _in_modal, same host with different scheme' => [
+            'in_modal' => '1',
+            'dest'     => 'http://glpi.example.com/glpi/front/group.form.php?id=1',
+            'expected' => 'http://glpi.example.com/glpi/front/group.form.php?id=1',
+        ];
+        yield 'with _in_modal, same host with sibling path prefix' => [
+            'in_modal' => '1',
+            'dest'     => 'https://glpi.example.com/glpi2/front/group.form.php?id=1',
+            'expected' => 'https://glpi.example.com/glpi2/front/group.form.php?id=1',
+        ];
+        yield 'with _in_modal, same host with different case in base path' => [
+            'in_modal' => '1',
+            'dest'     => 'https://glpi.example.com/GLPI/front/group.form.php?id=1',
+            'expected' => 'https://glpi.example.com/GLPI/front/group.form.php?id=1',
+        ];
+        $large_query = implode('&', array_map(static fn(int $i): string => "p{$i}={$i}", range(1, 1005)));
+        yield 'with _in_modal, large query (>1000 params) already containing _in_modal' => [
+            'in_modal' => '1',
+            'dest'     => "/front/group.form.php?{$large_query}&_in_modal=1",
+            'expected' => "/front/group.form.php?{$large_query}&_in_modal=1",
+        ];
     }
 
     #[DataProvider('redirectProvider')]

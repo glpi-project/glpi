@@ -78,7 +78,13 @@ if (isset($_POST["add"])) {
         if (!DomainRecord::canCreate()) {
             throw new AccessDeniedHttpException('Missing CREATE right. Cannot view the new item form.');
         }
-        $record->initObjectOnCreation(isset($_GET['domains_id']) ? ['domains_id' => $_GET['domains_id']] : null);
+        $input = null;
+        if (isset($_GET['domains_id']) && (int) $_GET['domains_id'] > 0) {
+            $domains_id = (int) $_GET['domains_id'];
+            (new Domain())->check($domains_id, READ);
+            $input = ['domains_id' => $domains_id];
+        }
+        $record->initObjectOnCreation($input);
     } else {
         $record->check($id, READ);
     }
