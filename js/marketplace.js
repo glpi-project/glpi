@@ -71,9 +71,13 @@ $(document).ready(function() {
             }).done(function(html) {
                 ajax_done = true;
 
+                // an earlier response may have replaced the captured `li`: use the live card
+                const live_li = marketplace.find('li.plugin').filter(function() {
+                    return $(this).data('key') === plugin_key;
+                });
                 const cleaned = jqxhr.getResponseHeader('X-GLPI-Marketplace-Cleaned') === '1';
                 if (cleaned && installed) {
-                    li.remove();
+                    live_li.remove();
                 } else {
                     // replace the whole card by the server-rendered one,
                     // to reflect every change (version, state, buttons, updatable highlight, ...)
@@ -82,7 +86,7 @@ $(document).ready(function() {
                         // the card could not be rendered (e.g. services unavailable)
                         refreshPlugins(current_page);
                     } else {
-                        li.replaceWith(html);
+                        live_li.replaceWith(html);
                     }
 
                     displayAjaxMessageAfterRedirect();
