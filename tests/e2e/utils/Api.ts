@@ -30,11 +30,12 @@
  * ---------------------------------------------------------------------
  */
 
-import axios, { AxiosInstance } from "axios";
+import axios, { AxiosInstance, AxiosRequestConfig } from "axios";
 import { openSync, closeSync, unlinkSync, existsSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { Config } from "./Config";
+import { Fields, getResource, toProperties } from "./HlapiResources";
 import { KnowbaseApi } from "./KnowbaseApi";
 import { WorkerSessionCache } from "./WorkerSessionCache";
 
@@ -49,7 +50,7 @@ type Tile = {
 };
 
 /**
- * Utility class to interact with GLPI's API.
+ * Utility class to interact with GLPI's High-Level API.
  * This help to setup tests by creating the needed items directly using the API
  * instead of the UI, which is much faster.
  */
@@ -67,26 +68,36 @@ export class Api
 
     public async getItem(itemtype: string, id: number): Promise<any>
     {
-        const response = await this.doCrudRequest('GET', `${itemtype}/${id}`);
+        const response = await this.doApiRequest({
+            method: 'GET',
+            url: this.getItemPath(itemtype, id),
+        });
         return response.data;
     }
 
     public async getItemsByName(itemtype: string, name: string): Promise<any[]>
     {
-        const response = await this.doCrudRequest(
-            'GET',
-            `${itemtype}?searchText[name]=^${name}$`
-        );
+        const property = itemtype === 'User' ? 'username' : 'name';
+        const response = await this.doApiRequest({
+            method: 'GET',
+            url: getResource(itemtype).path({}),
+            params: { filter: `${property}=="${name}"` },
+        });
         return response.data;
     }
 
     public async getSubItems(itemtype: string, id: number, subitemtype: string): Promise<any[]>
     {
-        const response = await this.doCrudRequest(
-            'GET',
-            `${itemtype}/${id}/${subitemtype}`
-        );
-        return response.data;
+        throw new Error(`No High-Level API route to list the "${subitemtype}" of "${itemtype}" ${id}`);
+    }
+
+    public async getTimelineItems(itemtype: 'Ticket'|'Change'|'Problem', id: number, type: string): Promise<any[]>
+    {
+        const response = await this.doApiRequest({
+            method: 'GET',
+            url: `Assistance/${itemtype}/${id}/Timeline/${type}`,
+        });
+        return response.data.map((entry: any) => entry.item);
     }
 
     public async createItem(itemtype: string, fields: object): Promise<number>
@@ -115,11 +126,11 @@ export class Api
         id: number,
         fields: object
     ): Promise<any> {
-        const response = await this.doCrudRequest(
-            'PUT',
-            `${itemtype}/${id}`,
-            fields
-        );
+        const response = await this.doApiRequest({
+            method: 'PATCH',
+            url: this.getItemPath(itemtype, id),
+            data: toProperties(itemtype, getResource(itemtype), { ...fields }),
+        });
         return response.data;
     }
 
@@ -130,18 +141,12 @@ export class Api
     ): Promise<any> {
         // Without `force_purge`, the items that have a trashbin are only
         // moved to it.
-        const response = await this.doCrudRequest(
-            'DELETE',
-            `${itemtype}/${id}${force_purge ? '?force_purge=1' : ''}`,
-        );
+        const response = await this.doApiRequest({
+            method: 'DELETE',
+            url: this.getItemPath(itemtype, id),
+            params: force_purge ? { force: 1 } : {},
+        });
         return response.data;
-    }
-
-    public refreshSession(): void
-    {
-        // Delete the stored client to force a new session for the next API
-        // requests.
-        this.cache.removeApiClient();
     }
 
     public async asyncCreateTilesForItem(
@@ -158,14 +163,54 @@ export class Api
         }
     }
 
+    private getItemPath(itemtype: string, id: number): string
+    {
+        return `${getResource(itemtype).path({})}/${id}`;
+    }
+
     private async doCreateItem(itemtype: string, fields: object): Promise<number>
     {
-        const response = await this.doCrudRequest('POST', itemtype, fields);
+        const resource = getResource(itemtype);
+        const remaining: Fields = { ...fields };
+
+        // Actors are added through the team members of the ITIL object.
+        const actors: [string, unknown][] = [];
+        if (['Ticket', 'Change', 'Problem'].includes(itemtype)) {
+            for (const [field, role] of [['_users_id_requester', 'requester'], ['_users_id_assign', 'assigned']]) {
+                if (remaining[field] !== undefined) {
+                    actors.push([role, remaining[field]]);
+                    delete remaining[field];
+                }
+            }
+        }
+
+        // `path()` removes the fields that are part of the URL.
+        const url = resource.path(remaining);
+        const response = await this.doApiRequest({
+            method: 'POST',
+            url: url,
+            data: toProperties(itemtype, resource, remaining),
+        });
         if (response.status !== 201) {
             throw new Error('Failed to create item');
         }
+        const id = Number(response.data.id);
 
-        return Number(response.data.id);
+        for (const [role, users] of actors) {
+            for (const user_id of [users].flat()) {
+                await this.doApiRequest({
+                    method: 'POST',
+                    url: `${url}/${id}/TeamMember`,
+                    data: { type: 'User', id: user_id, role: role },
+                });
+            }
+        }
+        // Adding an assignee changes the status, restore the requested one.
+        if (actors.length > 0 && remaining.status !== undefined) {
+            await this.updateItem(itemtype, id, { status: remaining.status });
+        }
+
+        return id;
     }
 
     private async createItemWithLock(lockFile: string, itemtype: string, fields: object): Promise<number>
@@ -209,54 +254,44 @@ export class Api
     private async initApiClient(): Promise<AxiosInstance>
     {
         const base_url = Config.getBaseUrl();
-        const client = axios.create({
-            baseURL: `${base_url}/apirest.php`,
+        const token_response = await axios.post(`${base_url}/api.php/token`, {
+            grant_type: 'password',
+            client_id: Config.getOAuthClientId(),
+            client_secret: Config.getOAuthClientSecret(),
+            username: 'e2e_api_account',
+            password: 'e2e_api_account',
+            scope: 'api user',
         });
 
-        // Init the session
-        const response = await client.request({
-            method: 'POST',
-            url: '/initSession',
-            auth: {
-                'username': `e2e_api_account`,
-                'password': `e2e_api_account`,
-            }
-        });
-        const token = response.data.session_token;
-
-        // Set the token as a default header for all future requests
-        client.defaults.headers.common['Session-Token'] = token;
-
-        // Store the client and token in cache
-        return client;
-    }
-
-    private async doCrudRequest(
-        method: string,
-        endpoint: string,
-        values: object|null = null
-    ): Promise<any> {
-        return await this.doApiRequest({
-            method: method,
-            url: encodeURI(endpoint),
-            data: values !== null ? {input: values} : null,
+        return axios.create({
+            baseURL: `${base_url}/api.php/v3`,
+            headers: {
+                'Authorization': `Bearer ${token_response.data.access_token}`,
+            },
         });
     }
 
-    private async doApiRequest(params: {
-        method: string,
-        url: string,
-        data?: object|null,
-        headers?: object
-    }): Promise<any> {
+    private async getApiClient(): Promise<AxiosInstance>
+    {
         let client = this.cache.getApiClient();
         if (client === null) {
             client = await this.initApiClient();
             this.cache.setApiClient(client);
         }
+        return client;
+    }
 
+    private async doApiRequest(params: AxiosRequestConfig): Promise<any> {
         try {
-            return await client.request(params);
+            const client = await this.getApiClient();
+            return await client.request(params).catch(async (error) => {
+                if (error.response?.status !== 401) {
+                    throw error;
+                }
+                // The access token expired, get a new one.
+                this.cache.removeApiClient();
+                return (await this.getApiClient()).request(params);
+            });
         } catch (error) {
             console.error(params);
             throw error;

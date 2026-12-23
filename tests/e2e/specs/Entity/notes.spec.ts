@@ -65,7 +65,6 @@ test('Can delete a note', async ({ page, profile, api }) => {
         'name': `Entity ${crypto.randomUUID()}`,
         'entities_id': getWorkerEntityId(),
     });
-    api.refreshSession(); // API session must be refreshed to get access to the entity
 
     await api.createItem('Notepad', {
         'itemtype': 'Entity',
@@ -91,7 +90,6 @@ test('Can edit a note', async ({ page, profile, api }) => {
         'name': `Entity ${crypto.randomUUID()}`,
         'entities_id': getWorkerEntityId(),
     });
-    api.refreshSession(); // API session must be refreshed to get access to the entity
 
     await api.createItem('Notepad', {
         'itemtype': 'Entity',
@@ -117,7 +115,6 @@ test('Can add a file to a note', async ({ page, profile, api }) => {
         'name': `Entity ${crypto.randomUUID()}`,
         'entities_id': getWorkerEntityId(),
     });
-    api.refreshSession(); // API session must be refreshed to get access to the entity
 
     await api.createItem('Notepad', {
         'itemtype': 'Entity',
@@ -147,7 +144,6 @@ test('Can view note on ticket', async ({ page, profile, api }) => {
         'name': entity_name,
         'entities_id': getWorkerEntityId(),
     });
-    api.refreshSession(); // API session must be refreshed to get access to the entity
 
     await api.createItem('Notepad', {
         'itemtype': 'Entity',

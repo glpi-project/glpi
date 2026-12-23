@@ -212,12 +212,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/install/migrations/update_9.5.x_to_10.0.0/slm.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Offset \'dolog_method\' might not exist on array\\<string, mixed\\>\\|string\\.$#',
-	'identifier' => 'offsetAccess.notFound',
-	'count' => 1,
-	'path' => __DIR__ . '/src/APIClient.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Parameter \\#1 \\$input of method AbstractITILChildTemplate\\:\\:validateContentInput\\(\\) expects array, array\\<string, mixed\\>\\|false given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 2,

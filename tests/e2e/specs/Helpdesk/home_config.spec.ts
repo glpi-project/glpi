@@ -72,7 +72,6 @@ const itemtypes_with_helpdesk_tab = [
             'interface': 'helpdesk',
         }),
         url: "/front/profile.form.php?id=${id}&forcetab=Profile$4",
-        refresh_session: false,
     },
     {
         label: "entity",
@@ -82,7 +81,6 @@ const itemtypes_with_helpdesk_tab = [
             'entities_id': getWorkerEntityId(),
         }),
         url: "/front/entity.form.php?id=${id}&forcetab=Entity$9",
-        refresh_session: true, // New entity won't be visible otherwise
     }
 ];
 
@@ -93,9 +91,6 @@ for (const context of itemtypes_with_helpdesk_tab) {
         test.beforeEach(async ({ api, profile }) => {
             // Setup test profile/entity
             id = await api.createItem(context.itemtype, context.fields());
-            if (context.refresh_session) {
-                api.refreshSession(); // New entity won't be visible otherwise
-            }
             await api.asyncCreateTilesForItem(context.itemtype, id, test_tiles);
             await profile.set(Profiles.SuperAdmin);
         });
@@ -259,7 +254,6 @@ test.describe(`Home config specific tests for entities`, () => {
             'name': `Entity ${randomUUID()}`,
             'entities_id': getWorkerEntityId(),
         });
-        api.refreshSession(); // New entity won't be visible otherwise
         await profile.set(Profiles.SuperAdmin);
     });
 

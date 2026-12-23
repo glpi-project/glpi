@@ -122,12 +122,6 @@ class Config extends CommonDBTM
             $menu['title']   = _x('setup', 'General');
             $menu['page']    = Config::getFormURL(false);
             $menu['icon']    = Config::getIcon();
-
-            $menu['options'][APIClient::class]['icon']            = APIClient::getIcon();
-            $menu['options'][APIClient::class]['title']           = APIClient::getTypeName(Session::getPluralNumber());
-            $menu['options'][APIClient::class]['page']            = Config::getFormURL(false) . '?forcetab=Config$8';
-            $menu['options'][APIClient::class]['links']['search'] = Config::getFormURL(false) . '?forcetab=Config$8';
-            $menu['options'][APIClient::class]['links']['add']    = '/front/apiclient.form.php';
         }
         if (count($menu)) {
             return $menu;
@@ -628,7 +622,6 @@ class Config extends CommonDBTM
 
         // Options just for new API
         $api_versions = Router::getAPIVersions();
-        $legacy_version = array_values(array_filter($api_versions, static fn($version) => $version['api_version'] === '1'))[0];
         $current_version = array_values(array_filter($api_versions, static fn($version) => $version['version'] === Router::API_VERSION))[0];
         $getting_started_doc = $current_version['endpoint'] . '/getting-started';
         $endpoint_doc = $current_version['endpoint'] . '/doc';
@@ -641,12 +634,7 @@ class Config extends CommonDBTM
             'getting_started_doc_url' => $getting_started_doc,
             'endpoint_doc_url' => $endpoint_doc,
             'api_url' => $current_version['endpoint'],
-            'legacy_doc_url' => $legacy_version['endpoint'] . '/',
-            'legacy_api_url' => $legacy_version['endpoint'],
         ]);
-        if ($CFG_GLPI['enable_api']) {
-            TemplateRenderer::getInstance()->display('pages/setup/general/api_apiclients_section.html.twig');
-        }
     }
 
 

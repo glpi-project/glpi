@@ -51,9 +51,8 @@ test.describe('Item form question type', () => {
             entities_id: getWorkerEntityId(),
         });
 
-        // Switch to the new entity and refresh session to ensure the new entity is taken into account in the session
+        // Switch to the new entity
         await entity.switchToWithRecursion(entity_id);
-        api.refreshSession();
 
         const info = await formImporter.importForm('question_types/item-editor-test.json', entity_id);
         form_id = info.getId();
@@ -61,10 +60,9 @@ test.describe('Item form question type', () => {
 
     });
 
-    test.afterEach(async ({ entity, api }) => {
+    test.afterEach(async ({ entity }) => {
         // Reset entity to default one to avoid issues with other tests in the same worker
         await entity.resetToDefaultWorkerEntity();
-        api.refreshSession();
     });
 
     test('Adding new item option and compare select option labels', async ({ api }) => {
@@ -250,7 +248,7 @@ test.describe('Item form question type - default values', () => {
     let form: FormPage;
     let form_id: number;
 
-    test.beforeEach(async ({ page, profile, entity, api, formImporter }) => {
+    test.beforeEach(async ({ page, profile, entity, formImporter }) => {
         await profile.set(Profiles.SuperAdmin);
         form = new FormPage(page);
 
@@ -258,7 +256,6 @@ test.describe('Item form question type - default values', () => {
         // sure the session is on it: the form has to be *saved* by these
         // tests.
         await entity.resetToDefaultWorkerEntity();
-        api.refreshSession();
 
         const info = await formImporter.importForm(
             'question_types/item-editor-test.json'
@@ -267,10 +264,9 @@ test.describe('Item form question type - default values', () => {
         await form.goto(form_id);
     });
 
-    test.afterEach(async ({ entity, api }) => {
+    test.afterEach(async ({ entity }) => {
         // Reset entity to default one to avoid issues with other tests in the same worker
         await entity.resetToDefaultWorkerEntity();
-        api.refreshSession();
     });
 
     test('Searching an entity highlights the first matching value', async ({ api }) => {
@@ -279,7 +275,6 @@ test.describe('Item form question type - default values', () => {
             name: entity_name,
             entities_id: getWorkerEntityId(),
         });
-        api.refreshSession();
         await form.page.reload();
 
         const question = form.getLastQuestion();

@@ -97,21 +97,6 @@ $empty_data_builder = new class {
         $add_playwright_data = $env->shouldAddExtraPlaywrightDataDuringInstallation();
         $enable_api = $add_playwright_data ? "1" : "0";
 
-        if ($add_playwright_data) {
-            // White list docker internal host
-            //TODO use HLAPI OAuth client and swap E2E tests to use it instead of the removed legacy API
-//            $tables['glpi_apiclients'][] = [
-//                'id' => 2,
-//                'entities_id' => 0,
-//                'is_recursive' => 1,
-//                'name' => 'full access from docker networks',
-//                'is_active' => 1,
-//                'ipv4_range_start' => "2885681153", //value from MySQL INET_ATON('172.0.0.1')
-//                'ipv4_range_end' => "2902458367", //value from MySQL INET_ATON('172.255.255.255')
-//                'ipv6' => '::1',
-//            ];
-        }
-
         foreach (Blacklist::getDefaults() as $type => $values) {
             foreach ($values as $value) {
                 $tables['glpi_blacklists'][] = [
@@ -9614,7 +9599,8 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             $tables['glpi_oauthclients'][] = [
                 'name'         => 'Test E2E Playwright OAuth Client',
                 'redirect_uri' => json_encode(["/api.php/oauth2/redirection"]),
-                'grants'       => json_encode(['authorization_code']),
+                // The password grant is used to seed data through the API.
+                'grants'       => json_encode(['authorization_code', 'password']),
                 'scopes'       => json_encode(['api', 'user']),
                 'is_active'    => 1,
                 'is_confidential' => 1,

@@ -59,7 +59,7 @@ async function getCenterOffset(kb: KnowbaseItemPage, a: Locator, b: Locator): Pr
  * `width` and `height` of the first image of the saved answer.
  */
 async function getSavedImageSize(api: Api, id: number): Promise<{ width: number, height: number }> {
-    const answer = (await api.getItem('KnowbaseItem', id)).answer;
+    const answer = (await api.getItem('KnowbaseItem', id)).content;
     const html = answer.replaceAll('&#34;', '"').replaceAll('&quot;', '"');
     const width = /<img[^>]*\swidth="(\d+)"/.exec(html);
     const height = /<img[^>]*\sheight="(\d+)"/.exec(html);
@@ -290,7 +290,7 @@ test.describe('Knowledge Base Editor - Image Resize', () => {
         await expect(dialog).toBeHidden();
         await kb.editor.save();
 
-        const answer = (await api.getItem('KnowbaseItem', id)).answer;
+        const answer = (await api.getItem('KnowbaseItem', id)).content;
         expect(answer).toContain('New alt');
         expect(answer).not.toMatch(/<img[^>]*\s(width|height)=/);
     });
