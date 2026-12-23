@@ -43,11 +43,15 @@
     } %}
 
     {% set lang_dropdown %}
-        {% do call('Dropdown::showLanguages', ['language', {
-            display_name: false,
-            value: session('glpilanguage'),
-            used: used_langs
-        }]) %}
+        {% if item.isNewItem() %}
+            {% do call('Dropdown::showLanguages', ['language', {
+                display_name: false,
+                value: session('glpilanguage'),
+                used: used_langs
+            }]) %}
+        {% else %}
+            {{ call('Dropdown::getLanguageName', [item.fields['language']]) }}
+        {% endif %}
     {% endset %}
     {{ fields.htmlField('', lang_dropdown, __('Language'), field_options) }}
 
