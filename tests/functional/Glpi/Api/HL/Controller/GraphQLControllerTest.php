@@ -277,6 +277,75 @@ class GraphQLControllerTest extends HLAPITestCase
         });
     }
 
+    public function testGetTicketTeam()
+    {
+        $this->login();
+
+        $ticket = $this->createItem(\Ticket::class, [
+            'name' => __FUNCTION__,
+            'content' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItems(\Ticket_User::class, [
+            ['tickets_id' => $ticket->getID(), 'users_id' => getItemByTypeName(\User::class, 'glpi', true), 'type' => \CommonITILActor::REQUESTER],
+            ['tickets_id' => $ticket->getID(), 'users_id' => getItemByTypeName(\User::class, 'tech', true), 'type' => \CommonITILActor::ASSIGN],
+        ]);
+
+        $this->graphql->call('query { Ticket(id: ' . $ticket->getID() . ') { id name team { id name type role } } }', function ($call) {
+            $call->response
+                ->isOK()
+                ->data('Ticket', function ($tickets) {
+                    $this->assertCount(1, $tickets);
+                    $team = $tickets[0]['team'];
+                    $this->assertCount(2, $team);
+                    $members = array_map(static fn($m) => $m['role'] . ':' . $m['name'], $team);
+                    $this->assertContains('requester:glpi', $members);
+                    $this->assertContains('assigned:tech', $members);
+                });
+        });
+    }
+
+    public function testGetTicketTeamIndirectlyWithoutRight()
+    {
+        $this->loginWeb();
+
+        $ticket = $this->createItem(\Ticket::class, [
+            'name' => __FUNCTION__,
+            'content' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem(\Ticket_User::class, [
+            'tickets_id' => $ticket->getID(),
+            'users_id' => getItemByTypeName(\User::class, 'tech', true),
+            'type' => \CommonITILActor::ASSIGN,
+        ]);
+        $change = $this->createItem(\Change::class, [
+            'name' => __FUNCTION__,
+            'content' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $change_ticket = $this->createItem(\Change_Ticket::class, [
+            'changes_id' => $change->getID(),
+            'tickets_id' => $ticket->getID(),
+        ]);
+
+        $this->graphql->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $_SESSION['glpi_use_mode'] = 2;
+        // No Ticket right at all: the ticket is only reachable through the partial schema of Change_Ticket
+        $_SESSION['glpiactiveprofile']['ticket'] = 0;
+        $_SESSION['glpiactiveprofile']['ticketvalidation'] = 0;
+
+        $this->graphql->call('query { Change_Ticket(id: ' . $change_ticket->getID() . ') { id ticket { id team { name role } } } }', function ($call) use ($ticket) {
+            $call->response
+                ->isOK()
+                ->data('Change_Ticket', function ($links) use ($ticket) {
+                    $this->assertCount(1, $links);
+                    $this->assertEquals($ticket->getID(), $links[0]['ticket']['id']);
+                    $this->assertEmpty($links[0]['ticket']['team']);
+                });
+        });
+    }
+
     public function testGraphQLScope()
     {
         $this->login(api_options: ['scope' => 'api']);
