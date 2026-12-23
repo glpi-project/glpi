@@ -41,8 +41,12 @@ use Glpi\Form\Tag\Tag;
 use Glpi\RichText\RichText;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Rule;
 use Ticket;
+
+use function Safe\file_get_contents;
+use function Safe\file_put_contents;
 
 class RichTextTest extends DbTestCase
 {
@@ -1057,6 +1061,75 @@ HTML;
         );
     }
 
+    public static function rotatedGalleryImageProvider(): iterable
+    {
+        // The image is stored as 60x120
+        foreach ([1, 4, 9] as $orientation) {
+            yield "orientation $orientation, not rotated by 90 degrees" => [
+                'orientation'         => $orientation,
+                'size_attributes'     => '',
+                'expected_attributes' => "width='60' height='120' style='aspect-ratio: 60 / 120'",
+                'expected_size'       => '"w":60,"h":120',
+            ];
+        }
+        foreach ([5, 6, 7, 8] as $orientation) {
+            yield "orientation $orientation, rotated by 90 degrees" => [
+                'orientation'         => $orientation,
+                'size_attributes'     => '',
+                'expected_attributes' => "width='120' height='60' style='aspect-ratio: 120 / 60'",
+                'expected_size'       => '"w":120,"h":60',
+            ];
+        }
+        yield 'rotated, width only' => [
+            'orientation'         => 6,
+            'size_attributes'     => 'width="40"',
+            'expected_attributes' => "width='40' height='20' style='aspect-ratio: 40 / 20'",
+            'expected_size'       => '"w":120,"h":60',
+        ];
+        yield 'rotated, width and height' => [
+            'orientation'         => 6,
+            'size_attributes'     => 'width="50" height="30"',
+            'expected_attributes' => "width='50' height='30' style='aspect-ratio: 50 / 30'",
+            'expected_size'       => '"w":120,"h":60',
+        ];
+    }
+
+    #[DataProvider('rotatedGalleryImageProvider')]
+    #[RequiresPhpExtension('exif')]
+    public function testGalleryFollowsTheExifOrientation(
+        int $orientation,
+        string $size_attributes,
+        string $expected_attributes,
+        string $expected_size
+    ): void {
+        global $CFG_GLPI;
+
+        // EXIF tag 0x0112, one short value: 6 in the fixture
+        $orientation_tag = "\x01\x12\x00\x03\x00\x00\x00\x01\x00";
+        $contents = str_replace(
+            $orientation_tag . chr(6),
+            $orientation_tag . chr($orientation),
+            file_get_contents(FIXTURE_DIR . '/uploads/rotated.jpg'),
+            $count
+        );
+        $this->assertSame(1, $count);
+
+        $this->login();
+        $document = $this->createImageDocument('rotated.jpg', $contents);
+        $src = $CFG_GLPI['root_doc'] . '/front/document.send.php?docid=' . $document->getID();
+        $content = <<<HTML
+<p><a href="{$src}" target="_blank"><img alt="photo" {$size_attributes} src="{$src}" /></a></p>
+HTML;
+
+        $result = RichText::getEnhancedHtml($content, ['images_gallery' => true]);
+
+        $this->assertStringContainsString(
+            "<img src='{$src}' itemprop='thumbnail' loading='lazy' {$expected_attributes}>",
+            $result
+        );
+        $this->assertStringContainsString($expected_size, $result);
+    }
+
     public function testGalleryFollowsTheRightToViewTheImage(): void
     {
         global $CFG_GLPI;
@@ -1121,12 +1194,14 @@ HTML;
     }
 
     /**
-     * Creates a document from the 67 x 71 image of the fixtures.
+     * Creates a document from an image of the fixtures, by default a 67 x 71 one.
      */
-    private function createImageDocument(): Document
+    private function createImageDocument(string $filename = 'foo.png', ?string $contents = null): Document
     {
-        $filename = 'foo.png';
-        copy(FIXTURE_DIR . '/uploads/foo.png', GLPI_TMP_DIR . '/' . $filename);
+        file_put_contents(
+            GLPI_TMP_DIR . '/' . $filename,
+            $contents ?? file_get_contents(FIXTURE_DIR . '/uploads/' . $filename)
+        );
 
         $document = new Document();
         $document->add([

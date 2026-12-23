@@ -39,6 +39,8 @@ export class TicketPage extends GlpiPage
     public readonly followup_pending_switch: Locator;
     public readonly followup_pending_reasons: Locator;
     public readonly add_button: Locator;
+    public readonly rich_text_thumbnails: Locator;
+    public readonly image_preview: Locator;
 
     public constructor(page: Page)
     {
@@ -50,6 +52,24 @@ export class TicketPage extends GlpiPage
         this.followup_pending_switch = followup_block.getByTestId('pending-checkbox');
         this.followup_pending_reasons = followup_block.getByTestId('pending-reasons');
         this.add_button = page.getByTestId('itil-add-button');
+        this.rich_text_thumbnails = page.getByTestId('rich-text-image').getByRole('img');
+        // eslint-disable-next-line playwright/no-raw-locators -- PhotoSwipe has no accessible roles
+        this.image_preview = page.locator('.pswp__item[aria-hidden="false"] img.pswp__img:not(.pswp__img--placeholder)');
+    }
+
+    public async doOpenImagePreview(thumbnail: Locator): Promise<void>
+    {
+        await thumbnail.click();
+    }
+
+    public getNaturalRatio(image: Locator): Promise<number>
+    {
+        return image.evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight);
+    }
+
+    public getDisplayedRatio(image: Locator): Promise<number>
+    {
+        return image.evaluate((img: HTMLImageElement) => img.clientWidth / img.clientHeight);
     }
 
     public async doOpenFollowupForm(): Promise<void>
