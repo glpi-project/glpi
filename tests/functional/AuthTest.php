@@ -447,6 +447,37 @@ class AuthTest extends DbTestCase
         unset($_COOKIE[$cookie_name]);
     }
 
+    public function testRememberMeCookieIsRefusedAfterPasswordUpdate(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['login_remember_time'] = 3600;
+
+        $this->login();
+
+        $cookie_name = Auth::getRememberMeCookieName();
+        $user = getItemByTypeName(User::class, 'post-only');
+        $this->callPrivateMethod(Auth::class, 'setRememberMeCookie', $user->getID(), bin2hex(random_bytes(8)), bin2hex(random_bytes(16)));
+        $cookie = $_COOKIE[$cookie_name];
+        unset($_COOKIE[$cookie_name]);
+
+        $this->updateItem(
+            User::class,
+            $user->getID(),
+            [
+                'password'  => 'updated_pass',
+                'password2' => 'updated_pass',
+            ],
+            ['password', 'password2']
+        );
+        $this->logOut();
+
+        $_COOKIE[$cookie_name] = $cookie;
+        $auth = new Auth();
+        $this->assertFalse($auth->login('', ''));
+        $this->assertContains(__('Invalid cookie data'), $auth->getErrors());
+    }
+
     /**
      * Non-regression test: when logging in via external auth (e.g. OAuth SSO),
      * the login() method receives an empty $login_name because the actual username

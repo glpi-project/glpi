@@ -99,6 +99,44 @@ class TOTPManagerTest extends DbTestCase
         $this->assertNull($tfa_config);
     }
 
+    private function addRememberMeToken(int $users_id): void
+    {
+        global $DB;
+
+        $this->assertNotFalse($DB->insert('glpi_usertokens', [
+            'type'            => 'rememberme',
+            'users_id'        => $users_id,
+            'token_uid'       => bin2hex(random_bytes(8)),
+            'token_hash'      => 'hash',
+            'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
+        ]));
+    }
+
+    private function countRememberMeTokens(int $users_id): int
+    {
+        return countElementsInTable('glpi_usertokens', ['type' => 'rememberme', 'users_id' => $users_id]);
+    }
+
+    public function testRememberMeTokensAreRevokedOn2FAChange(): void
+    {
+        $tfa = new TOTPManager();
+        $users_id = getItemByTypeName('User', TU_USER, true);
+
+        // Enable 2FA
+        $this->addRememberMeToken($users_id);
+        $this->assertTrue($tfa->setSecretForUser($users_id, 'G3QWAUUBIOM7GUU3EHC76WGMV5FIO3FB'));
+        $this->assertSame(0, $this->countRememberMeTokens($users_id));
+
+        // Backup codes do not change the authentication requirements
+        $this->addRememberMeToken($users_id);
+        $tfa->regenerateBackupCodes($users_id);
+        $this->assertSame(1, $this->countRememberMeTokens($users_id));
+
+        // Disable 2FA
+        $this->assertTrue($tfa->disable2FAForUser($users_id));
+        $this->assertSame(0, $this->countRememberMeTokens($users_id));
+    }
+
     public function testIs2FAEnabled()
     {
         global $DB;
