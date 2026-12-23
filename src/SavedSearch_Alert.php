@@ -35,9 +35,10 @@
 
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
-use Glpi\DBAL\QueryFunction;
 use Glpi\Error\ErrorHandler;
 use Glpi\Plugin\Hooks;
+
+use function Safe\session_write_close;
 
 /**
  * Saved search alerts
@@ -329,18 +330,7 @@ class SavedSearch_Alert extends CommonDBChild
             ],
             'WHERE'     => [
                 'glpi_savedsearches_alerts.is_active' => true,
-                'OR' => [
-                    ['glpi_alerts.date' => null],
-                    [
-                        'glpi_alerts.date' => ['<',
-                            QueryFunction::dateSub(
-                                date: QueryFunction::now(),
-                                interval: new QueryExpression($DB::quoteName('glpi_savedsearches_alerts.frequency')),
-                                interval_unit: 'SECOND'
-                            ),
-                        ],
-                    ],
-                ],
+                Alert::getRepeatCriteria(new QueryExpression($DB::quoteName('glpi_savedsearches_alerts.frequency'))),
             ],
         ]);
 
@@ -352,6 +342,15 @@ class SavedSearch_Alert extends CommonDBChild
                 $_SESSION['glpiname'] = 'crontab';
             }
 
+            // Outside command line (internal cron, task launched from its form), the PHP session cannot be restarted
+            // (the response is already sent) or belongs to the user that launched the task:
+            // the owner sessions are only initialized in memory, and the PHP session is closed meanwhile to keep it unchanged.
+            $restart_php_session = isCommandLine();
+            $reopen_php_session = !$restart_php_session && session_status() === PHP_SESSION_ACTIVE;
+            if ($reopen_php_session) {
+                session_write_close();
+            }
+
             // Will save $_SESSION and $CFG_GLPI cron context into an array
             $context = self::saveContext();
 
@@ -359,15 +358,14 @@ class SavedSearch_Alert extends CommonDBChild
                 //execute saved search to get results
                 try {
                     $savedsearch->getFromDB($row['savedsearches_id']);
-                    if (isCommandLine()) {
-                        //search requires a logged in user...
-                        $user = new User();
-                        $user->getFromDB($savedsearch->fields['users_id']);
-                        $auth = new Auth();
-                        $auth->user = $user;
-                        $auth->auth_succeded = true;
-                        Session::init($auth);
-                    }
+                    // Run the search with its owner rights, whatever the cron mode.
+                    // An owner that cannot log in has no profile: the search is then not executed.
+                    $user = new User();
+                    $user->getFromDB($savedsearch->fields['users_id']);
+                    $auth = new Auth();
+                    $auth->user = $user;
+                    $auth->auth_succeded = true;
+                    Session::init($auth, $restart_php_session);
 
                     $count = null;
                     if ($data = $savedsearch->execute(true)) {
@@ -407,6 +405,11 @@ class SavedSearch_Alert extends CommonDBChild
                             break;
                         default:
                             throw new RuntimeException("Unknown operator '{$row['operator']}'");
+                    }
+
+                    // No count when the search has not been executed (e.g. itemtype not visible by its owner).
+                    if ($count === null) {
+                        $notify = false;
                     }
 
                     //TRANS : %1$s is the name of the saved search,
@@ -449,6 +452,10 @@ class SavedSearch_Alert extends CommonDBChild
                     ErrorHandler::logCaughtException($e);
                     ErrorHandler::displayCaughtExceptionMessage($e);
                 }
+            }
+
+            if ($reopen_php_session) {
+                Session::start();
             }
             return 1;
         }

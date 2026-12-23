@@ -84,15 +84,22 @@ window.GLPI.Search.GenericView = class GenericView {
         const ajax_container = this.getResultsView().getAJAXContainer();
         const search_container = ajax_container.closest('.search-container');
 
-        $(search_container).on('click', 'button[name="save_bookmark_record"]', () => {
+        $(search_container).on('click', 'button[name="save_bookmark_record"]', (event) => {
+            // a click in the modal would close the search filters dropdown and steal the focus
+            const dropdown_toggle = $(event.currentTarget).closest('.dropdown-menu').prev('[data-bs-toggle="dropdown"]');
+            if (dropdown_toggle.length) {
+                bootstrap.Dropdown.getOrCreateInstance(dropdown_toggle.get(0)).hide();
+            }
+
             const modal = $('#savedsearch-modal');
             //move the modal to the body so it can be displayed above the rest of the page
             modal.appendTo('body');
             modal.empty();
+            modal.attr('aria-labelledby', 'savedsearch-modal-title');
             modal.html(`
             <div class="modal-dialog modal-lg">
                 <div class="modal-content">
-                    <div class="modal-header"><h5 class="modal-title">${__('Save current search')}</h5>
+                    <div class="modal-header"><h5 class="modal-title" id="savedsearch-modal-title">${__('Save current search')}</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${__('Close')}"></button>
                     </div>
                     <div class="modal-body"></div>

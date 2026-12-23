@@ -45,6 +45,8 @@ export class SearchEnginePage extends GlpiPage
     public readonly datetime_calendar_button: Locator;
     public readonly first_criteria_value_dropdown: Locator;
     public readonly upward_select2_results: Locator;
+    public readonly save_search_dialog: Locator;
+    public readonly save_search_name_field: Locator;
 
     public constructor(page: Page)
     {
@@ -64,6 +66,8 @@ export class SearchEnginePage extends GlpiPage
         this.first_criteria_value_dropdown = this.search_filters_panel.locator('select[name="criteria[0][value]"] + .select2');
         // eslint-disable-next-line playwright/no-raw-locators
         this.upward_select2_results   = page.locator('.select2-dropdown--above');
+        this.save_search_dialog       = page.getByRole('dialog', { name: 'Save current search' });
+        this.save_search_name_field   = this.save_search_dialog.getByRole('textbox', { name: 'Name' });
     }
 
     public async goto(): Promise<void>
@@ -142,6 +146,19 @@ export class SearchEnginePage extends GlpiPage
         await this.doOpenSearchFilters();
         await this.search_filters_panel.getByRole('button', { name: /Search$/ }).click();
         await this.page.waitForURL((url) => url.searchParams.has('criteria[0][field]'));
+    }
+
+    public async doOpenSaveSearchDialog(): Promise<void>
+    {
+        await this.doOpenSearchFilters();
+        await this.search_filters_panel.getByRole('button', { name: 'Save current search' }).click();
+        await this.save_search_name_field.waitFor();
+    }
+
+    public async doTypeSaveSearchName(name: string): Promise<void>
+    {
+        await this.save_search_name_field.click();
+        await this.page.keyboard.type(name);
     }
 
     public async doOpenSearchSorts(): Promise<void>

@@ -180,6 +180,17 @@ class AuthMailTest extends DbTestCase
         $this->assertDefaultAuthIs($updated);
     }
 
+    public function testTestTabRequiresConfigUpdateRight(): void
+    {
+        $this->login('glpi', 'glpi');
+        $authmail = $this->getDefaultAuth(AuthMail::class);
+
+        $this->assertNotEmpty($authmail->getTabNameForItem($authmail));
+
+        $_SESSION['glpiactiveprofile']['config'] = READ;
+        $this->assertSame('', $authmail->getTabNameForItem($authmail));
+    }
+
     /**
      * Create first Default AuthMail
      */

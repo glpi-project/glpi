@@ -64,6 +64,11 @@ class Impact extends CommonGLPI
     /** @var string The color used for edges going both forward and backward from the starting point of the graph */
     public const IMPACT_AND_DEPENDS_COLOR = '#ca29ff';
 
+    // Actions of the graph deltas sent by the client
+    public const DELTA_ACTION_ADD    = 1;
+    public const DELTA_ACTION_UPDATE = 2;
+    public const DELTA_ACTION_DELETE = 3;
+
     public const NODE_ID_DELIMITER = "::";
     public const EDGE_ID_DELIMITER = "->";
 
@@ -385,7 +390,10 @@ JS);
 
         echo '</div>';
 
-        $can_update = $item->can($item->fields['id'], UPDATE);
+        // A slave item shows the context of another asset: only its owner can change it
+        $can_update = $item->can($item->fields['id'], UPDATE)
+            && $impact_item instanceof ImpactItem
+            && !$impact_item->fields['is_slave'];
 
         // Toolbar
         echo '<div class="impact-list-toolbar">';

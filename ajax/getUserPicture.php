@@ -60,7 +60,17 @@ $user = new User();
 $imgs = [];
 
 foreach ($_REQUEST['users_id'] as $user_id) {
-    if ($user->getFromDB($user_id)) {
+    $user_id = (int) $user_id;
+    if ($user_id <= 0) {
+        continue;
+    }
+
+    // Only users the current user is allowed to see, plus the current user's own picture
+    $is_current_user = $user_id === (int) Session::getLoginUserID();
+    if (
+        ($is_current_user && $user->getFromDB($user_id))
+        || (!$is_current_user && $user->can($user_id, READ))
+    ) {
         if (!empty($user->fields['picture']) || $_REQUEST['allow_blank']) {
             if (isset($_REQUEST['type']) && $_REQUEST['type'] == 'thumbnail') {
                 $path = User::getThumbnailURLForPicture($user->fields['picture']);

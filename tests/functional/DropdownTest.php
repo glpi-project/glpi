@@ -69,6 +69,7 @@ use Project;
 use ProjectTask;
 use Session;
 use Software;
+use SolutionType;
 use State;
 use Supplier;
 use Symfony\Component\DomCrawler\Crawler;
@@ -1287,6 +1288,13 @@ HTML;
             yield "$itemtype - search ends with" => [$itemtype, $toadd, 'value$', [-3]];
             yield "$itemtype - search with regex chars" => [$itemtype, $toadd, '-----', [-1]];
             yield "$itemtype - search is accent insensitive" => [$itemtype, [-4 => 'Toutes les catégories'], 'categorie', [-4]];
+            $percent_toadd = [-5 => '100% done', -6 => '100 done'];
+            yield "$itemtype - search with escaped percent is literal" => [$itemtype, $percent_toadd, '100\%', [-5]];
+            yield "$itemtype - search with percent is a wildcard" => [$itemtype, $percent_toadd, '1%done', [-5, -6]];
+            yield "$itemtype - search with percent matches newlines" => [$itemtype, [-7 => "first\nsecond"], 'first%second', [-7]];
+            yield "$itemtype - search with many percents does not backtrack" => [$itemtype, [-8 => str_repeat('a', 80) . 'ab'], 'a%a%a%a%a%a%ba', []];
+            yield "$itemtype - search with percents and anchors" => [$itemtype, [-9 => 'abcabc', -10 => 'abcab'], '^a%bc$', [-9]];
+            yield "$itemtype - search folds final sigma" => [$itemtype, [-11 => 'ος'], '^οσ$', [-11]];
         }
     }
 
@@ -3591,5 +3599,83 @@ HTML;
         }
         $this->assertContains('Connect monitor assigned to me', $names);
         $this->assertNotContains('Connect monitor of someone else', $names);
+    }
+
+    public static function showWithInactiveEntityProvider(): iterable
+    {
+        yield 'active entity' => ['_test_child_1', ['Type of root entity', 'Type of ancestor', 'Type of ancestor, not for changes', 'Type of active entity']];
+        yield 'ancestor of the active entity' => ['_test_root_entity', ['Type of root entity', 'Type of ancestor', 'Type of ancestor, not for changes']];
+        yield 'sibling of the active entity' => ['_test_child_2', []];
+        yield 'non numeric entity' => ['', []];
+        yield 'ancestor with a WHERE condition' => ['_test_root_entity', ['Type of root entity', 'Type of ancestor'], ['WHERE' => ['is_change' => 1]]];
+        yield 'ancestor with a condition on the same field' => ['_test_root_entity', [], ['glpi_solutiontypes.is_recursive' => 0]];
+        yield 'ancestor, active entity changed after display' => ['_test_root_entity', ['Type of root entity'], [], 'Root entity'];
+    }
+
+    #[DataProvider('showWithInactiveEntityProvider')]
+    public function testShowWithInactiveEntity(
+        string $entity_name,
+        array $expected,
+        array $condition = [],
+        ?string $entity_after_display = null
+    ): void {
+        $this->login();
+        $this->createItems(SolutionType::class, [
+            [
+                'name'         => 'Type of root entity',
+                'entities_id'  => 0,
+                'is_recursive' => 1,
+            ],
+            [
+                'name'         => 'Type of ancestor',
+                'entities_id'  => getItemByTypeName(Entity::class, '_test_root_entity', true),
+                'is_recursive' => 1,
+            ],
+            [
+                'name'         => 'Type of ancestor, not for changes',
+                'entities_id'  => getItemByTypeName(Entity::class, '_test_root_entity', true),
+                'is_recursive' => 1,
+                'is_change'    => 0,
+            ],
+            [
+                'name'         => 'Type of ancestor, not recursive',
+                'entities_id'  => getItemByTypeName(Entity::class, '_test_root_entity', true),
+                'is_recursive' => 0,
+            ],
+            [
+                'name'         => 'Type of active entity',
+                'entities_id'  => getItemByTypeName(Entity::class, '_test_child_1', true),
+                'is_recursive' => 0,
+            ],
+            [
+                'name'         => 'Type of sibling',
+                'entities_id'  => getItemByTypeName(Entity::class, '_test_child_2', true),
+                'is_recursive' => 1,
+            ],
+        ]);
+        $this->setEntity('_test_child_1', false);
+
+        // Same call as the solution form of an ITIL object belonging to the given entity
+        $out = Dropdown::show(SolutionType::class, [
+            'entity'              => $entity_name === '' ? '' : getItemByTypeName(Entity::class, $entity_name, true),
+            'condition'           => $condition,
+            'display_emptychoice' => false,
+            'display'             => false,
+        ]);
+        $this->assertSame(1, preg_match('/params: (\{.*\})/', $out, $matches));
+        if ($entity_after_display !== null) {
+            $this->setEntity($entity_after_display, false);
+        }
+        $result = Dropdown::getDropdownValue(json_decode($matches[1], true), false);
+
+        $names = [];
+        foreach ($result['results'] as $entry) {
+            foreach ($entry['children'] ?? [$entry] as $child) {
+                if (str_starts_with($child['text'], 'Type of')) {
+                    $names[] = $child['text'];
+                }
+            }
+        }
+        $this->assertSame($expected, $names);
     }
 }

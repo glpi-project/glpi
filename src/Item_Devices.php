@@ -618,21 +618,55 @@ class Item_Devices extends CommonDBRelation implements StateInterface
             }
             if ($item instanceof CommonDevice) {
                 if ($_SESSION['glpishow_count_on_tabs']) {
-                    $deviceClass     = $item->getType();
-                    $linkClass       = $deviceClass::getItem_DeviceType();
-                    $table           = $linkClass::getTable();
-                    $foreignkeyField = $deviceClass::getForeignKeyField();
-                    $nb = countElementsInTable(
-                        $table,
-                        [$foreignkeyField => $item->getID(),
-                            'is_deleted' => 0,
-                        ]
-                    );
+                    $nb = self::countVisibleLinksForDevice($item);
                 }
                 return self::createTabEntry(_n('Item', 'Items', Session::getPluralNumber()), $nb, $item::getType());
             }
         }
         return '';
+    }
+
+
+    /**
+     * Count the links of a device that are displayed in its "Items" tab.
+     */
+    private static function countVisibleLinksForDevice(CommonDevice $device): int
+    {
+        /** @var DBmysql $DB */
+        global $DB;
+
+        $link_class = $device::getItem_DeviceType();
+        $link       = getItemForItemtype($link_class);
+        if (!$link instanceof self) {
+            return 0;
+        }
+        $table      = $link_class::getTable();
+
+        // Same peer types and criteria as showForItem(), so that the counter matches the list
+        $displayed_peer_types = array_merge([''], self::getConcernedItems());
+        $peer_types = $DB->request([
+            'SELECT'   => 'itemtype',
+            'DISTINCT' => true,
+            'FROM'     => $table,
+            'WHERE'    => [
+                $device::getForeignKeyField() => $device->getID(),
+                'is_deleted'                  => 0,
+            ],
+        ]);
+
+        $nb = 0;
+        foreach ($peer_types as $row) {
+            if (!in_array($row['itemtype'], $displayed_peer_types, true)) {
+                continue;
+            }
+            $criteria = $link->getTableGroupCriteria($device, $row['itemtype']);
+            $criteria['SELECT'] = "$table.id";
+            $criteria['COUNT']  = 'cpt';
+            unset($criteria['ORDERBY']);
+            $nb += (int) $DB->request($criteria)->current()['cpt'];
+        }
+
+        return $nb;
     }
 
 

@@ -1352,6 +1352,111 @@ class SessionTest extends DbTestCase
         $this->assertEquals(\Ticket::READALL, $_SESSION['glpiactiveprofile']['ticket']);
     }
 
+    public function testInitKeepsDebugModeWithConfigUpdateRight(): void
+    {
+        $this->login();
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+
+        $this->login();
+
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testInitWithoutRestartingPhpSession(): void
+    {
+        $this->login();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        $user = new User();
+        $this->assertTrue($user->getFromDBbyName('post-only'));
+        $auth = new \Auth();
+        $auth->user = $user;
+        $auth->auth_succeded = true;
+        \Session::init($auth, false);
+
+        // The session data is the one of the user, but no PHP session has been started
+        $this->assertSame(PHP_SESSION_NONE, session_status());
+        $this->assertSame($user->getID(), \Session::getLoginUserID());
+        $this->assertSame('helpdesk', \Session::getCurrentInterface());
+    }
+
+    public function testInitResetsDebugModeWithoutConfigUpdateRight(): void
+    {
+        $this->login();
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->updateItem(User::class, $post_only_id, ['use_mode' => \Session::DEBUG_MODE]);
+
+        $this->login('post-only', 'postonly');
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testChangeProfileResetsDebugModeWithoutConfigUpdateRight(): void
+    {
+        $this->login();
+        $self_service_id = getItemByTypeName(Profile::class, 'Self-Service', true);
+        $this->createItem(Profile_User::class, [
+            'users_id'     => \Session::getLoginUserID(),
+            'profiles_id'  => $self_service_id,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+        $this->login();
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+
+        \Session::changeProfile($self_service_id);
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testCheckValidSessionIdResetsDebugModeWhenConfigUpdateRightIsRemoved(): void
+    {
+        $this->login();
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+        $this->login();
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+
+        ProfileRight::updateProfileRights($_SESSION['glpiactiveprofile']['id'], ['config' => READ]);
+        $_SESSION['glpiactiveprofile']['last_rights_update'] = '2000-01-01 00:00:00';
+
+        \Session::checkValidSessionId();
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testImpersonationKeepsImpersonatorDebugModeOnProfileChange(): void
+    {
+        $this->login();
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+        $this->login();
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $self_service_id = getItemByTypeName(Profile::class, 'Self-Service', true);
+
+        $this->assertTrue(\Session::startImpersonating($post_only_id));
+        \Session::changeProfile($self_service_id);
+
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testStopImpersonatingResetsDebugModeWhenImpersonatorLostConfigUpdateRight(): void
+    {
+        $this->login();
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+        $this->login();
+        $impersonator_profile_id = $_SESSION['glpiactiveprofile']['id'];
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->assertTrue(\Session::startImpersonating($post_only_id));
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+
+        ProfileRight::updateProfileRights($impersonator_profile_id, ['config' => READ]);
+        $this->assertTrue(\Session::stopImpersonating());
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
     /**
      * Test the deleteMessageAfterRedirect method
      *
@@ -1948,6 +2053,55 @@ class SessionTest extends DbTestCase
         $this->login('assistance_only_user');
         \Html::generateMenuSession(true);
         $this->assertArrayHasKey('savedsearch', $_SESSION['glpimenu']['tools']['content']);
+    }
+
+    public static function authWithTokenRejectedAccountProvider(): iterable
+    {
+        yield 'inactive' => [['is_active' => 0]];
+        yield 'deleted' => [['is_deleted' => 1]];
+        yield 'not yet valid' => [['begin_date' => date('Y-m-d H:i:s', strtotime('+1 month'))]];
+        yield 'expired' => [['end_date' => '2000-01-01 00:00:00']];
+    }
+
+    #[DataProvider('authWithTokenRejectedAccountProvider')]
+    public function testAuthWithTokenRejectsUnusableAccount(array $account_fields): void
+    {
+        $this->login('glpi', 'glpi');
+
+        $user = getItemByTypeName(User::class, TU_USER);
+        $token = $user->getAuthToken();
+        $this->updateItem(User::class, $user->getID(), $account_fields);
+
+        $this->assertFalse(\Session::authWithToken($token, 'personal_token', null, null));
+        $this->assertArrayNotHasKey('glpiID', $_SESSION);
+        $this->assertArrayNotHasKey('valid_id', $_SESSION);
+    }
+
+    public function testAuthWithTokenRejectsActiveAccountWithoutProfile(): void
+    {
+        $this->login('glpi', 'glpi');
+
+        $user = $this->createItem(User::class, ['name' => $this->getUniqueString()]);
+        $this->assertTrue((new Profile_User())->deleteByCriteria(['users_id' => $user->getID()], true));
+        $token = $user->getAuthToken();
+
+        $this->assertFalse(\Session::authWithToken($token, 'personal_token', null, null));
+        $this->assertArrayNotHasKey('glpiID', $_SESSION);
+        $this->assertArrayNotHasKey('valid_id', $_SESSION);
+    }
+
+    public function testAuthWithTokenAcceptsActiveAccount(): void
+    {
+        $this->login('glpi', 'glpi');
+
+        $user = getItemByTypeName(User::class, TU_USER);
+        $token = $user->getAuthToken();
+
+        $authenticated_user = \Session::authWithToken($token, 'personal_token', null, null);
+
+        $this->assertInstanceOf(User::class, $authenticated_user);
+        $this->assertSame($user->getID(), $authenticated_user->getID());
+        $this->assertSame($user->getID(), \Session::getLoginUserID());
     }
 
     public function testLoadEntitySetsParentEntities(): void

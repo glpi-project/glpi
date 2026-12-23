@@ -37,6 +37,7 @@ namespace Glpi\Form\Condition\ConditionHandler;
 use CommonDBTM;
 use Glpi\Form\Condition\ConditionData;
 use Glpi\Form\Condition\ValueOperator;
+use Glpi\Form\QuestionType\QuestionTypeUserDevice;
 use Override;
 
 use function Safe\preg_match;
@@ -87,11 +88,57 @@ final class UserDevicesConditionHandler implements ConditionHandlerInterface
         ValueOperator $operator,
         mixed $b,
     ): bool {
+        $a = $this->normalizeDevices($a);
+
+        // Only the devices offered by the question dropdown can be selected.
+        $a = $this->filterSelectableDevices($a);
+
         if ($this->is_multiple_devices) {
             return $this->applyMultipleDevicesValueOperator($a, $operator, $b);
         } else {
             return $this->applySingleDeviceValueOperator($a, $operator, $b);
         }
+    }
+
+    /**
+     * Convert the devices to their `<itemtype>_<id>` keys.
+     * Saved answers (used by destinations conditions) are a list of
+     * `['itemtype' => ..., 'items_id' => ...]`, even for a single device.
+     */
+    private function normalizeDevices(mixed $devices): mixed
+    {
+        if (!is_array($devices)) {
+            return $devices;
+        }
+
+        $devices = array_map(
+            fn($device) => QuestionTypeUserDevice::getDeviceKey($device) ?? '',
+            array_values($devices)
+        );
+
+        if (!$this->is_multiple_devices) {
+            return count($devices) === 1 ? $devices[0] : '';
+        }
+
+        return $devices;
+    }
+
+    private function filterSelectableDevices(mixed $devices): mixed
+    {
+        if (is_string($devices) && $devices !== '') {
+            $selectable_devices = (new QuestionTypeUserDevice())->getSelectableDevicesKeys();
+            return isset($selectable_devices[$devices]) ? $devices : '';
+        }
+
+        if (is_array($devices) && $devices !== []) {
+            $selectable_devices = (new QuestionTypeUserDevice())->getSelectableDevicesKeys();
+            return array_values(array_filter(
+                $devices,
+                fn($device) => is_string($device) && isset($selectable_devices[$device])
+            ));
+        }
+
+        return $devices;
     }
 
     private function applyMultipleDevicesValueOperator(
@@ -106,7 +153,7 @@ final class UserDevicesConditionHandler implements ConditionHandlerInterface
         // Format follows this pattern: "Computer_1"
         $actual_itemtypes = array_filter(
             array_map(
-                fn(string $item) => preg_match('/^([A-Za-z]+)_\d+$/', $item, $matches) ? $matches[1] : null,
+                fn(string $item) => preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $item, $matches) ? $matches['itemtype'] : null,
                 $a
             )
         );
@@ -146,8 +193,8 @@ final class UserDevicesConditionHandler implements ConditionHandlerInterface
         }
 
         // Format follows this pattern: "Computer_1"
-        if (preg_match('/^([A-Za-z]+)_\d+$/', $a, $matches)) {
-            $actual_itemtype = $matches[1];
+        if (preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $a, $matches)) {
+            $actual_itemtype = $matches['itemtype'];
         }
 
         return match ($operator) {

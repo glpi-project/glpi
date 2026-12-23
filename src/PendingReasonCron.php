@@ -177,6 +177,8 @@ class PendingReasonCron extends CommonDBTM
 
                 // Add solution
                 $solution = new ITILSolution();
+                // Solution is authored by the system user, even when the cron task is run from the UI
+                $solution->keep_input_author = true;
                 $solution->add([
                     'itemtype'             => $item::getType(),
                     'items_id'             => $item->getID(),

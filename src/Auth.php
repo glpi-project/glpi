@@ -481,6 +481,12 @@ class Auth extends CommonGLPI
             $row = $result->current();
             $password_db = $row['password'];
 
+            // A user without password (e.g. created through the API) cannot log in with the local DB
+            if ($password_db === null || $password_db === '') {
+                $this->addToError(__('Incorrect username or password'));
+                return false;
+            }
+
             if (self::passwordIsOutdated($password_db)) {
                 $this->addToError(__('For security reasons, your password has expired. Please contact your administrator to reset it.'));
                 return false;
