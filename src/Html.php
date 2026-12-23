@@ -62,6 +62,7 @@ use Glpi\Toolbox\URL;
 use Glpi\UI\ThemeManager;
 use Safe\DateTime;
 use Safe\Exceptions\FilesystemException;
+use Safe\Exceptions\UrlException;
 use ScssPhp\ScssPhp\Compiler;
 
 use function Safe\file_get_contents;
@@ -460,17 +461,43 @@ class Html
      **/
     public static function redirect($dest, $http_response_code = 302): never
     {
+        global $CFG_GLPI;
+
         if (isset($_REQUEST['_in_modal']) && $_REQUEST['_in_modal']) {
-            $fragment = '';
-            $hash_pos = strpos($dest, '#');
-            if ($hash_pos !== false) {
-                $fragment = substr($dest, $hash_pos);
-                $dest = substr($dest, 0, $hash_pos);
+            try {
+                $parsed = parse_url($dest);
+            } catch (UrlException) {
+                $parsed = null;
             }
-            if (!str_contains($dest, '_in_modal=')) {
-                $dest .= (str_contains($dest, '?') ? '&' : '?') . '_in_modal=1';
+
+            $is_internal = $parsed !== null
+                && !isset($parsed['scheme'])
+                && !isset($parsed['host']);
+            if (!$is_internal && $parsed !== null) {
+                $url_base = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/');
+                if ($url_base !== '') {
+                    $is_internal = $dest === $url_base
+                        || str_starts_with($dest, $url_base . '/')
+                        || str_starts_with($dest, $url_base . '?')
+                        || str_starts_with($dest, $url_base . '#');
+                }
             }
-            $dest .= $fragment;
+
+            if ($is_internal) {
+                $query_params = [];
+                if (isset($parsed['query'])) {
+                    parse_str($parsed['query'], $query_params);
+                }
+                if (!array_key_exists('_in_modal', $query_params)) {
+                    $fragment = '';
+                    $hash_pos = strpos($dest, '#');
+                    if ($hash_pos !== false) {
+                        $fragment = substr($dest, $hash_pos);
+                        $dest = substr($dest, 0, $hash_pos);
+                    }
+                    $dest .= (str_contains($dest, '?') ? '&' : '?') . '_in_modal=1' . $fragment;
+                }
+            }
         }
         throw new RedirectException($dest, $http_response_code);
     }

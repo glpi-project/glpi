@@ -1864,12 +1864,57 @@ SCSS,
             'dest'     => '?id=1#details',
             'expected' => '?id=1&_in_modal=1#details',
         ];
+        yield 'with _in_modal, URL with similar query key not_in_modal' => [
+            'in_modal' => '1',
+            'dest'     => '/front/group.form.php?id=1&not_in_modal=1',
+            'expected' => '/front/group.form.php?id=1&not_in_modal=1&_in_modal=1',
+        ];
+        yield 'with _in_modal, URL with explicit _in_modal=0' => [
+            'in_modal' => '1',
+            'dest'     => '/front/group.form.php?id=1&_in_modal=0',
+            'expected' => '/front/group.form.php?id=1&_in_modal=0',
+        ];
+        yield 'with _in_modal, URL with _in_modal inside fragment only' => [
+            'in_modal' => '1',
+            'dest'     => '/front/group.form.php#section_in_modal=1',
+            'expected' => '/front/group.form.php?_in_modal=1#section_in_modal=1',
+        ];
+        yield 'with _in_modal, external URL (SSO logout)' => [
+            'in_modal' => '1',
+            'dest'     => 'https://sso.example.com/logout',
+            'expected' => 'https://sso.example.com/logout',
+        ];
+        yield 'with _in_modal, external URL with query string' => [
+            'in_modal' => '1',
+            'dest'     => 'https://sso.example.com/logout?next=1',
+            'expected' => 'https://sso.example.com/logout?next=1',
+        ];
+        yield 'with _in_modal, protocol-relative external URL' => [
+            'in_modal' => '1',
+            'dest'     => '//sso.example.com/logout',
+            'expected' => '//sso.example.com/logout',
+        ];
+        yield 'with _in_modal, same-host URL outside url_base' => [
+            'in_modal' => '1',
+            'dest'     => 'https://glpi.example.com/other-app/logout',
+            'expected' => 'https://glpi.example.com/other-app/logout',
+        ];
+        yield 'with _in_modal, internal absolute URL matching url_base' => [
+            'in_modal' => '1',
+            'dest'     => 'https://glpi.example.com/glpi/front/group.form.php?id=1',
+            'expected' => 'https://glpi.example.com/glpi/front/group.form.php?id=1&_in_modal=1',
+        ];
     }
 
     #[DataProvider('redirectProvider')]
     public function testRedirect(?string $in_modal, string $dest, string $expected): void
     {
+        global $CFG_GLPI;
+
         $previous_request = $_REQUEST;
+        $had_url_base = array_key_exists('url_base', $CFG_GLPI);
+        $previous_url_base = $CFG_GLPI['url_base'] ?? null;
+        $CFG_GLPI['url_base'] = 'https://glpi.example.com/glpi';
         if ($in_modal === null) {
             unset($_REQUEST['_in_modal']);
         } else {
@@ -1883,6 +1928,11 @@ SCSS,
             $this->assertSame(302, $e->getResponse()->getStatusCode());
         } finally {
             $_REQUEST = $previous_request;
+            if ($had_url_base) {
+                $CFG_GLPI['url_base'] = $previous_url_base;
+            } else {
+                unset($CFG_GLPI['url_base']);
+            }
         }
     }
 }
