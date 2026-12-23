@@ -37,6 +37,7 @@ namespace tests\units\Glpi\Marketplace;
 use Glpi\Marketplace\View;
 use Glpi\Tests\DbTestCase;
 use Plugin;
+use ReflectionMethod;
 use ReflectionProperty;
 
 class ViewTest extends DbTestCase
@@ -107,5 +108,26 @@ class ViewTest extends DbTestCase
     {
         $this->assertSame('', View::getPluginCardByKey('unknownplugin', 'installed'));
         $this->assertSame('', View::getPluginCardByKey('tester', 'discover'));
+    }
+
+    public function testGetInstalledPluginDataPreservesDescriptions(): void
+    {
+        $plugin = new Plugin();
+        $this->assertTrue($plugin->getFromDBbyDir('tester'));
+
+        $apidata = [
+            'descriptions' => [
+                [
+                    'lang'              => 'en',
+                    'short_description' => 'Localized test description',
+                ],
+            ],
+        ];
+
+        $method = new ReflectionMethod(View::class, 'getInstalledPluginData');
+        $data = $method->invoke(null, $plugin->fields, $apidata);
+
+        $this->assertArrayHasKey('descriptions', $data);
+        $this->assertSame('Localized test description', View::getLocalizedDescription($data));
     }
 }

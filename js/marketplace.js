@@ -64,19 +64,20 @@ $(document).ready(function() {
             }
 
             ajax_done = false;
-            $.post(ajax_url, {
+            const jqxhr = $.post(ajax_url, {
                 'action': action,
                 'key': plugin_key,
                 'tab': marketplace.data('tab'),
             }).done(function(html) {
                 ajax_done = true;
 
-                if (html.indexOf("cleaned") !== -1 && installed) {
+                const cleaned = jqxhr.getResponseHeader('X-GLPI-Marketplace-Cleaned') === '1';
+                if (cleaned && installed) {
                     li.remove();
                 } else {
                     // replace the whole card by the server-rendered one,
                     // to reflect every change (version, state, buttons, updatable highlight, ...)
-                    html = html.replace('cleaned', '').trim();
+                    html = html.trim();
                     if (html === '') {
                         // the card could not be rendered (e.g. services unavailable)
                         refreshPlugins(current_page);

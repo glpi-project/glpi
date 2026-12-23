@@ -53,10 +53,9 @@ if (isset($_POST['key']) && isset($_POST["action"])) {
     ) {
         $marketplace_ctrl->downloadPlugin();
     }
+    $cleaned = false;
     if ($_POST["action"] == "clean_plugin") {
-        if ($marketplace_ctrl->cleanPlugin()) {
-            echo "cleaned";
-        }
+        $cleaned = $marketplace_ctrl->cleanPlugin();
     }
     if ($_POST["action"] == "install_plugin") {
         $marketplace_ctrl->installPlugin();
@@ -72,9 +71,18 @@ if (isset($_POST['key']) && isset($_POST["action"])) {
     }
 
     if (in_array($_POST['tab'] ?? null, ['installed', 'discover'], true)) {
+        if ($cleaned) {
+            header('X-GLPI-Marketplace-Cleaned: 1');
+            if ($_POST['tab'] === 'installed') {
+                return;
+            }
+        }
         // Return the whole plugin card, to reflect all changes (version, state, buttons, ...)
         echo MarketplaceView::getPluginCardByKey($_POST['key'], $_POST['tab']);
     } else {
+        if ($cleaned) {
+            echo "cleaned";
+        }
         echo MarketplaceView::getButtons($_POST['key']);
     }
 } elseif (($_GET["action"] ?? null) == "get_updatable_alert") {

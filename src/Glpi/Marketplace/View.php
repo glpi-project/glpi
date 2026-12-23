@@ -271,6 +271,7 @@ class View extends CommonGLPI
             'name'                      => $plugin['name'],
             'logo_url'                  => $logo_url,
             'description'               => $apidata['descriptions'][0]['short_description'] ?? "",
+            'descriptions'              => $apidata['descriptions'] ?? [],
             'authors'                   => $apidata['authors'] ?? [['id' => 'all', 'name' => $plugin['author'] ?? ""]],
             'license'                   => $apidata['license'] ?? $plugin['license'] ?? "",
             'note'                      => $apidata['note'] ?? -1,
