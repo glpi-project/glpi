@@ -76,6 +76,12 @@ final class AssetDefinition extends AbstractDefinition
     /** @var Capacity[] */
     private ?array $decoded_capacities_cache = null;
 
+    /**
+     * @var CustomFieldDefinition[]|null
+     * @see self::getCustomFieldDefinitions()
+     */
+    private ?array $all_custom_field_definitions = null;
+
     public static function getSectorizedDetails(): array
     {
         return ['config', self::class];
@@ -991,14 +997,18 @@ TWIG, $twig_params);
     }
 
     /**
+     * @param bool $include_inactive_targets Also return the fields linked to an inactive custom asset or dropdown
+     *                                       (they are not usable, but their values are still stored).
+     *
      * @return CustomFieldDefinition[]
      */
-    public function getCustomFieldDefinitions(): array
+    public function getCustomFieldDefinitions(bool $include_inactive_targets = false): array
     {
         global $DB;
 
-        if ($this->custom_field_definitions === null) {
-            $this->custom_field_definitions = [];
+        $cached = $include_inactive_targets ? $this->all_custom_field_definitions : $this->custom_field_definitions;
+        if ($cached === null) {
+            $cached = [];
             $it = $DB->request([
                 'FROM'   => CustomFieldDefinition::getTable(),
                 'WHERE'  => [
@@ -1007,7 +1017,7 @@ TWIG, $twig_params);
             ]);
 
             $available_types = AssetDefinitionManager::getInstance()->getCustomFieldTypes();
-            $inactive_itemtypes = $this->getInactiveCustomObjectClassNames();
+            $inactive_itemtypes = $include_inactive_targets ? [] : $this->getInactiveCustomObjectClassNames();
             foreach ($it as $field) {
                 if (!in_array($field['type'], $available_types, true)) {
                     continue;
@@ -1023,11 +1033,17 @@ TWIG, $twig_params);
                 $custom_field = new CustomFieldDefinition();
                 $custom_field->getFromResultSet($field);
                 $custom_field->post_getFromDB();
-                $this->custom_field_definitions[] = $custom_field;
+                $cached[] = $custom_field;
+            }
+
+            if ($include_inactive_targets) {
+                $this->all_custom_field_definitions = $cached;
+            } else {
+                $this->custom_field_definitions = $cached;
             }
         }
 
-        return $this->custom_field_definitions;
+        return $cached;
     }
 
     /**

@@ -66,6 +66,11 @@ if (
     $params   = $_POST['params'];
 
     $data = SearchEngine::prepareDataForSearch($itemtype, $params);
+    if ((int) ($params['as_map'] ?? 0) === 1 && (int) ($data['search']['as_map'] ?? 0) !== 1) {
+        // The map is not available (e.g. the location is hidden for the active profile)
+        echo json_encode(['points' => []]);
+        return;
+    }
     Search::constructSQL($data);
     Search::constructData($data);
 

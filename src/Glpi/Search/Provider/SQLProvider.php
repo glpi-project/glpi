@@ -1428,6 +1428,11 @@ final class SQLProvider implements SearchProviderInterface
                 return;
             }
             if ($value instanceof QueryExpression) {
+                if ($SEARCH === null) {
+                    // "is empty" search
+                    $criteria[] = new QueryExpression($value . ' IS NULL');
+                    return;
+                }
                 $search_str = '';
                 $iterator = new DBmysqlIterator(null);
                 foreach ($SEARCH as $token) {
@@ -1874,15 +1879,24 @@ final class SQLProvider implements SearchProviderInterface
                     }
                     if (in_array($searchtype, ['equals', 'notequals', 'under', 'notunder', 'empty'])) {
                         if ($searchtype === 'empty' && $opt["field"] === 'name') {
-                            /** @var string $tocompute */
+                            /** @var string|QueryExpression $tocompute */
                             $l = $nott ? 'AND' : 'OR';
-                            $criteria = [
-                                $l => [
-                                    [
-                                        $tocompute => [$nott ? '<>' : '=', ''],
+                            if ($tocompute instanceof QueryExpression) {
+                                // A computed value (e.g. the ID that replaces a name hidden for the profile) cannot be used as an array key
+                                $criteria = [
+                                    $l => [
+                                        new QueryExpression($tocompute . ' ' . ($nott ? '<>' : '=') . ' ' . $DB::quoteValue('')),
                                     ],
-                                ],
-                            ];
+                                ];
+                            } else {
+                                $criteria = [
+                                    $l => [
+                                        [
+                                            $tocompute => [$nott ? '<>' : '=', ''],
+                                        ],
+                                    ],
+                                ];
+                            }
                             $append_criterion_with_search($criteria[$l], $tocompute);
                         } else {
                             $criteria = [];
