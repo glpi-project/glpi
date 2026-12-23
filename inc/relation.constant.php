@@ -458,7 +458,6 @@ $RELATION = [
 
     'glpi_entities' => [
         'glpi_agents'                      => 'entities_id',
-        'glpi_apiclients'                  => 'entities_id',
         'glpi_appliances'                  => 'entities_id',
         'glpi_appliancetypes'              => 'entities_id',
         'glpi_assets_assets'               => 'entities_id',
