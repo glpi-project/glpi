@@ -8,6 +8,7 @@ The present file will list all changes made to the project; according to the
 ### Added
 
 ### Changed
+- The "remember me" cookie of a user is now revoked when their password or authentication method is changed, or when their two-factor authentication is enabled or disabled.
 
 ### Deprecated
 
