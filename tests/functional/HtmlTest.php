@@ -1834,6 +1834,36 @@ SCSS,
             'dest'     => '/front/group.form.php?id=1&_in_modal=1',
             'expected' => '/front/group.form.php?id=1&_in_modal=1',
         ];
+        yield 'without _in_modal, URL with fragment' => [
+            'in_modal' => null,
+            'dest'     => '/front/group.form.php?id=1#details',
+            'expected' => '/front/group.form.php?id=1#details',
+        ];
+        yield 'with _in_modal, URL without query string and with fragment' => [
+            'in_modal' => '1',
+            'dest'     => '/front/group.form.php#details',
+            'expected' => '/front/group.form.php?_in_modal=1#details',
+        ];
+        yield 'with _in_modal, URL with query string and fragment' => [
+            'in_modal' => '1',
+            'dest'     => '/front/group.form.php?id=1#details',
+            'expected' => '/front/group.form.php?id=1&_in_modal=1#details',
+        ];
+        yield 'with _in_modal, URL with _in_modal and fragment' => [
+            'in_modal' => '1',
+            'dest'     => '/front/group.form.php?id=1&_in_modal=1#details',
+            'expected' => '/front/group.form.php?id=1&_in_modal=1#details',
+        ];
+        yield 'with _in_modal, query-only URL' => [
+            'in_modal' => '1',
+            'dest'     => '?id=1',
+            'expected' => '?id=1&_in_modal=1',
+        ];
+        yield 'with _in_modal, query-only URL with fragment' => [
+            'in_modal' => '1',
+            'dest'     => '?id=1#details',
+            'expected' => '?id=1&_in_modal=1#details',
+        ];
     }
 
     #[DataProvider('redirectProvider')]

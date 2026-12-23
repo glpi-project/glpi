@@ -126,8 +126,13 @@ if (isset($_POST["add"])) {
 } elseif (isset($_GET['_in_modal'])) {
     Html::popHeader(ProjectTask::getTypeName(1), in_modal: true);
     $id = $_GET["id"] ?: -1;
-    $task->check($id, ProjectTask::isNewID($id) ? CREATE : READ);
-    $task->showForm($_GET["id"], ['withtemplate' => $_GET["withtemplate"] ?? null]);
+    $options = [
+        'withtemplate'    => $_GET["withtemplate"] ?? null,
+        'projects_id'     => $_GET["projects_id"],
+        'projecttasks_id' => $_GET["projecttasks_id"],
+    ];
+    $task->check($id, ProjectTask::isNewID($id) ? CREATE : READ, $options);
+    $task->showForm($_GET["id"], $options);
     Html::popFooter();
 } else {
     $menus = ["tools", "project"];

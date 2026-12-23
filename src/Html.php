@@ -460,8 +460,17 @@ class Html
      **/
     public static function redirect($dest, $http_response_code = 302): never
     {
-        if (isset($_REQUEST['_in_modal']) && $_REQUEST['_in_modal'] && strpos($dest, '_in_modal=') === false) {
-            $dest .= (strpos($dest, '?') !== false ? '&' : '?') . '_in_modal=1';
+        if (isset($_REQUEST['_in_modal']) && $_REQUEST['_in_modal']) {
+            $fragment = '';
+            $hash_pos = strpos($dest, '#');
+            if ($hash_pos !== false) {
+                $fragment = substr($dest, $hash_pos);
+                $dest = substr($dest, 0, $hash_pos);
+            }
+            if (!str_contains($dest, '_in_modal=')) {
+                $dest .= (str_contains($dest, '?') ? '&' : '?') . '_in_modal=1';
+            }
+            $dest .= $fragment;
         }
         throw new RedirectException($dest, $http_response_code);
     }
