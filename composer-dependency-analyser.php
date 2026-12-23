@@ -32,6 +32,10 @@
  * ---------------------------------------------------------------------
  */
 
+use Dom\HTMLDocument;
+use Dom\HTMLElement;
+use Dom\Node;
+use Dom\Text;
 use ShipMonk\ComposerDependencyAnalyser\Config\Configuration;
 use ShipMonk\ComposerDependencyAnalyser\Config\ErrorType;
 
@@ -49,7 +53,7 @@ return $config
     ], false)
 
     ->ignoreUnknownClasses(['DB', 'DbTestCase', 'PluginGenericobjectType'])
-    ->ignoreUnknownClasses([\Dom\HTMLDocument::class, \Dom\HTMLElement::class, \Dom\Node::class, \Dom\Text::class])
+    ->ignoreUnknownClasses([HTMLDocument::class, HTMLElement::class, Node::class, Text::class])
 
     // Ignore errors on extensions that are suggested but not required
     ->ignoreErrorsOnExtensionAndPaths('ext-exif', [
