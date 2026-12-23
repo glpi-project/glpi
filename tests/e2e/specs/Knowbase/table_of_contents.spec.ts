@@ -225,9 +225,9 @@ test.describe('Knowledge base table of contents', () => {
 
         await kb.editor.save();
         const saved = await api.getItem('KnowbaseItem', id);
-        expect(saved.answer).toContain('Usage guide');
-        expect(saved.answer).not.toContain('h-usage-guide');
-        expect(saved.answer).not.toContain('kb-heading-anchor');
+        expect(saved.content).toContain('Usage guide');
+        expect(saved.content).not.toContain('h-usage-guide');
+        expect(saved.content).not.toContain('kb-heading-anchor');
     });
 
     test('Copies the link of a heading', async ({ page, api }) => {

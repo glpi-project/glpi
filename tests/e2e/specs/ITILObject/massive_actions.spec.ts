@@ -101,7 +101,7 @@ test.describe("Massive actions on ITIL objects", () => {
             ;
 
             const ticket = await api.getItem('Ticket', ticket_id);
-            expect(ticket.status).toEqual(5);
+            expect(ticket.status.id).toEqual(5);
         });
     }
 });

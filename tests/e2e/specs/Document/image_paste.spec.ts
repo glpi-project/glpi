@@ -64,7 +64,7 @@ test('pasted image is uploaded as document, not stored as base64', async ({ page
     await add_button.click();
     await page.waitForURL(/ticket\.form\.php/);
 
-    const followups = await api.getSubItems('Ticket', ticket_id, 'ITILFollowup');
+    const followups = await api.getTimelineItems('Ticket', ticket_id, 'Followup');
     const last_followup = followups[followups.length - 1];
     expect(last_followup.content).not.toContain('data:image');
     expect(last_followup.content).toContain('document.send.php');

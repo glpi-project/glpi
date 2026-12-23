@@ -40,4 +40,15 @@ export class Config
 
         return process.env.E2E_BASE_URL;
     }
+
+    /** Identifier of the OAuth client created by the Playwright install data */
+    public static getOAuthClientId(): string
+    {
+        return 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789';
+    }
+
+    public static getOAuthClientSecret(): string
+    {
+        return 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+    }
 }

@@ -8,7 +8,6 @@
  * http://glpi-project.org
  *
  * @copyright 2015-2026 Teclib' and contributors.
- * @copyright 2003-2014 by the INDEPNET Development Team.
  * @licence   https://www.gnu.org/licenses/gpl-3.0.html
  *
  * ---------------------------------------------------------------------
@@ -33,45 +32,12 @@
  * ---------------------------------------------------------------------
  */
 
-namespace Glpi\Api\Deprecated;
-
-use Glpi\Socket;
-
 /**
- * @since 10.0.0
+ * @var Migration $migration
  */
-class Netpoint implements DeprecatedInterface
-{
-    use CommonDeprecatedTrait;
 
-    public function getType(): string
-    {
-        return Socket::class;
-    }
-
-    public function mapCurrentToDeprecatedHateoas(array $hateoas): array
-    {
-        $hateoas = $this->replaceCurrentHateoasRefByDeprecated($hateoas);
-        return $hateoas;
-    }
-
-    public function mapDeprecatedToCurrentFields(object $fields): object
-    {
-        return $fields;
-    }
-
-    public function mapCurrentToDeprecatedFields(array $fields): array
-    {
-        return $fields;
-    }
-
-    public function mapDeprecatedToCurrentCriteria(array $criteria): array
-    {
-        return $criteria;
-    }
-
-    public function mapCurrentToDeprecatedSearchOptions(array $soptions): array
-    {
-        return $soptions;
-    }
-}
+// Drop Legacy API
+$migration->dropTable('glpi_apiclients');
+$migration->dropField('glpi_users', 'api_token');
+$migration->dropField('glpi_users', 'api_token_date');
+$migration->removeConfig(['are_apiclients_tokens_encrypted', 'enable_api', 'enable_api_login_credentials', 'enable_api_login_external_token'], 'core');

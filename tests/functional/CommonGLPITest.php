@@ -246,18 +246,6 @@ class CommonGLPITest extends DbTestCase
     }
 
     #[Group('reauth')]
-    public function testIsUserReauthenticationNeededIsFalseOnApi(): void
-    {
-        // --- arrange ---
-        ReauthTestItem::$requires_reauth = true;
-        $GLOBALS['GLPI_IS_COMMAND_LINE'] = false;
-        $_SERVER['REQUEST_URI'] = '/apirest.php/User';
-
-        // --- act + assert ---
-        $this->assertFalse(ReauthTestItem::isUserReauthenticationNeeded());
-    }
-
-    #[Group('reauth')]
     public function testIsUserReauthenticationNeededIsFalseWhenItemtypeDoesNotRequireIt(): void
     {
         // --- arrange ---

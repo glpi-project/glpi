@@ -221,7 +221,6 @@ test.describe('Helpdesk home page', () => {
             name: `Entity ${randomUUID()}`,
             entities_id: getWorkerEntityId(),
         });
-        api.refreshSession();
 
         // Configure a custom left scene with a wide image: once scaled to fit the
         // scene width, it is much shorter than the scene, so it can't fill it.

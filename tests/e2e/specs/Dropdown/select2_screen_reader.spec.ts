@@ -37,9 +37,8 @@ import { Profiles } from '../../utils/Profiles';
 import { getWorkerEntityId } from '../../utils/WorkerEntities';
 
 test.describe('AJAX dropdown with fewer results than the search field threshold', () => {
-    test.afterEach(async ({ entity, api }) => {
+    test.afterEach(async ({ entity }) => {
         await entity.resetToDefaultWorkerEntity();
-        api.refreshSession();
     });
 
     test('options are announced while navigating with the keyboard', async ({ page, profile, entity, api }) => {
@@ -50,12 +49,10 @@ test.describe('AJAX dropdown with fewer results than the search field threshold'
             name: `Entity ${randomUUID()}`,
             entities_id: getWorkerEntityId(),
         });
-        api.refreshSession();
         for (const name of ['Location A', 'Location B']) {
             await api.createItem('Location', { name: name, entities_id: entity_id, is_recursive: 0 });
         }
         await entity.switchToWithoutRecursion(entity_id);
-        api.refreshSession();
 
         const select2 = new Select2Page(page);
         await page.goto('/front/computer.form.php');

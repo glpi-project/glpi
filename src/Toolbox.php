@@ -34,7 +34,6 @@
  */
 
 use DirectoryTree\ImapEngine\MailboxInterface;
-use Glpi\Api\Deprecated\DeprecatedInterface;
 use Glpi\Console\Application;
 use Glpi\DBAL\QueryParam;
 use Glpi\DBAL\Result;
@@ -2990,24 +2989,6 @@ class Toolbox
     public static function isCommonDBTM(string $class): bool
     {
         return class_exists($class) && is_subclass_of($class, 'CommonDBTM');
-    }
-
-    /**
-     * Check if the given class exist and implement DeprecatedInterface
-     *
-     * @param string $class
-     * @return bool
-     */
-    public static function isAPIDeprecated(string $class): bool
-    {
-        $deprecated = DeprecatedInterface::class;
-
-        // Insert namespace if missing
-        if (!str_contains($class, "Glpi\Api\Deprecated")) {
-            $class = "Glpi\Api\Deprecated\\$class";
-        }
-
-        return class_exists($class) && is_a($class, $deprecated, true);
     }
 
     /**

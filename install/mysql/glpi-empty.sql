@@ -150,33 +150,6 @@ CREATE TABLE `glpi_authmails` (
   KEY `is_active` (`is_active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 
-### Dump table glpi_apiclients
-
-DROP TABLE IF EXISTS `glpi_apiclients`;
-CREATE TABLE `glpi_apiclients` (
-  `id` int unsigned NOT NULL AUTO_INCREMENT,
-  `entities_id` int unsigned NOT NULL DEFAULT '0',
-  `is_recursive` tinyint NOT NULL DEFAULT '0',
-  `name` varchar(255) DEFAULT NULL,
-  `date_mod` timestamp NULL DEFAULT NULL,
-  `date_creation` timestamp NULL DEFAULT NULL,
-  `is_active` tinyint NOT NULL DEFAULT '0',
-  `ipv4_range_start` bigint DEFAULT NULL,
-  `ipv4_range_end` bigint DEFAULT NULL,
-  `ipv6` varchar(255) DEFAULT NULL,
-  `app_token` varchar(255) DEFAULT NULL,
-  `app_token_date` timestamp NULL DEFAULT NULL,
-  `dolog_method` tinyint NOT NULL DEFAULT '0',
-  `comment` text,
-  PRIMARY KEY (`id`),
-  KEY `name` (`name`),
-  KEY `date_mod` (`date_mod`),
-  KEY `date_creation` (`date_creation`),
-  KEY `is_active` (`is_active`),
-  KEY `entities_id` (`entities_id`),
-  KEY `is_recursive` (`is_recursive`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
-
 
 ### Dump table glpi_autoupdatesystems
 
@@ -8092,8 +8065,6 @@ CREATE TABLE `glpi_users` (
   `set_solution_tech` tinyint DEFAULT NULL,
   `personal_token` varchar(255) DEFAULT NULL,
   `personal_token_date` timestamp NULL DEFAULT NULL,
-  `api_token` varchar(255) DEFAULT NULL,
-  `api_token_date` timestamp NULL DEFAULT NULL,
   `display_count_on_home` int DEFAULT NULL,
   `notification_to_myself` tinyint DEFAULT NULL,
   `duedateok_color` varchar(255) DEFAULT NULL,

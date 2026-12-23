@@ -112,8 +112,8 @@ class SessionManager
             return true;
         }
 
-        if (\str_starts_with($path, '/api.php') || \str_starts_with($path, '/apirest.php')) {
-            // API clients must not use cookies, as the session token is expected to be passed in headers.
+        if (\str_starts_with($path, '/api.php')) {
+            // API clients must not use cookies. The API is sessionless and uses token-based authentication instead.
             return true;
         }
 

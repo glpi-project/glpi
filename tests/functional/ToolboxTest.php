@@ -35,7 +35,6 @@
 namespace tests\units;
 
 use Generator;
-use Glpi\Api\Deprecated\TicketFollowup;
 use Glpi\Features\Clonable;
 use Glpi\Features\DCBreadcrumb;
 use Glpi\Features\Kanban;
@@ -1093,37 +1092,6 @@ HTML;
         $this->assertSame(
             $is_commondbtm,
             \Toolbox::isCommonDBTM($class)
-        );
-    }
-
-    public static function isAPIDeprecatedProvider()
-    {
-        return [
-            [
-                'class'         => TicketFollowup::class,
-                'is_deprecated' => true,
-            ],
-            [
-                'class'         => Ticket::class,
-                'is_deprecated' => false,
-            ],
-            [
-                'class'         => ITILFollowup::class,
-                'is_deprecated' => false,
-            ],
-            [
-                'class'         => "Not a real class",
-                'is_deprecated' => false,
-            ],
-        ];
-    }
-
-    #[DataProvider('isAPIDeprecatedProvider')]
-    public function testIsAPIDeprecated(string $class, bool $is_deprecated)
-    {
-        $this->assertSame(
-            $is_deprecated,
-            \Toolbox::isAPIDeprecated($class)
         );
     }
 

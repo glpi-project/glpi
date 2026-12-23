@@ -378,15 +378,13 @@ test.describe('Service Catalog Page - Isolated', () => {
 
         // Switch to the new entity
         await entity.switchToWithRecursion(entity_id);
-        api.refreshSession();
     });
 
-    test.afterEach(async ({api, profile, entity}) => {
+    test.afterEach(async ({profile, entity}) => {
         await profile.set(Profiles.SuperAdmin);
 
         // Switch back to the worker entity
         await entity.resetToDefaultWorkerEntity();
-        api.refreshSession();
     });
 
     test(`Can categorize knowledge base items in the expanded service catalog`, async ({page, profile, api, entity}) => {

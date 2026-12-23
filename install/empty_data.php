@@ -96,34 +96,6 @@ $empty_data_builder = new class {
         $env = Environment::get();
         $add_playwright_data = $env->shouldAddExtraPlaywrightDataDuringInstallation();
         $enable_api = $add_playwright_data ? "1" : "0";
-        $enable_api_login_credentials = $add_playwright_data ? "1" : "0";
-
-        $tables['glpi_apiclients'] = [
-            [
-                'id' => 1,
-                'entities_id' => 0,
-                'is_recursive' => 1,
-                'name' => 'full access from localhost',
-                'is_active' => 1,
-                'ipv4_range_start' => "2130706433", //value from MySQL INET_ATON('127.0.0.1')
-                'ipv4_range_end' => "2130706433", //value from MySQL INET_ATON('127.0.0.1')
-                'ipv6' => '::1',
-            ],
-        ];
-
-        if ($add_playwright_data) {
-            // White list docker internal host
-            $tables['glpi_apiclients'][] = [
-                'id' => 2,
-                'entities_id' => 0,
-                'is_recursive' => 1,
-                'name' => 'full access from docker networks',
-                'is_active' => 1,
-                'ipv4_range_start' => "2885681153", //value from MySQL INET_ATON('172.0.0.1')
-                'ipv4_range_end' => "2902458367", //value from MySQL INET_ATON('172.255.255.255')
-                'ipv6' => '::1',
-            ];
-        }
 
         foreach (Blacklist::getDefaults() as $type => $values) {
             foreach ($values as $value) {
@@ -337,10 +309,7 @@ $empty_data_builder = new class {
             'highcontrast_css' => '0',
             'default_central_tab' => '0',
             'smtp_check_certificate' => '1',
-            'enable_api' => $enable_api,
             'enable_hlapi' => $enable_api,
-            'enable_api_login_credentials' => $enable_api_login_credentials,
-            'enable_api_login_external_token' => '1',
             'login_remember_time' => '604800',
             'login_remember_default' => '1',
             'use_notifications' => '0',
@@ -398,7 +367,6 @@ $empty_data_builder = new class {
             'initialized_rules_collections' => '[]',
             'timeline_action_btn_layout' => 0,
             'timeline_date_format' => 0,
-            'are_apiclients_tokens_encrypted' => 1,
             'are_users_tokens_encrypted' => 1,
             '2fa_enforced' => 0,
             '2fa_grace_date_start' => null,
@@ -9631,7 +9599,8 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             $tables['glpi_oauthclients'][] = [
                 'name'         => 'Test E2E Playwright OAuth Client',
                 'redirect_uri' => json_encode(["/api.php/oauth2/redirection"]),
-                'grants'       => json_encode(['authorization_code']),
+                // The password grant is used to seed data through the API.
+                'grants'       => json_encode(['authorization_code', 'password']),
                 'scopes'       => json_encode(['api', 'user']),
                 'is_active'    => 1,
                 'is_confidential' => 1,

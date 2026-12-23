@@ -228,12 +228,10 @@ test.describe('Form rendering', () => {
             is_recursive: true,
             entities_id: getWorkerEntityId(),
         });
-        api.refreshSession();
         const entity_child_id = await api.createItem('Entity', {
             name: `Test entity child ${uid}`,
             entities_id: entity_root_id,
         });
-        api.refreshSession();
         await api.createItem('Entity', {
             name: `Test entity grandchild ${uid}`,
             entities_id: entity_child_id,

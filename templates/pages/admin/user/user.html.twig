@@ -287,15 +287,6 @@
                             {% if not item.isNewItem() and ((caneditpassword ?? false) or is_preference_form) %}
                                 <div role="group" aria-labelledby="pref_section_passwords">
                                 {{ fields.smallTitle(__('Passwords and access keys'), '', '', 'pref_section_passwords') }}
-                                {{ fields.passwordField('api_token', item.fields['api_token']|decrypt, __('API token'), {
-                                    can_regenerate: true,
-                                    is_disclosable: true,
-                                    clearable: false,
-                                    is_copyable: true,
-                                    additional_attributes: {
-                                        autocomplete: 'new-password',
-                                    },
-                                }) }}
                                 {% if not external_auth %}
                                     {% set change_pw_field %}
                                         {% if is_preference_form %}
