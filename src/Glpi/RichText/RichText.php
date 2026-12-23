@@ -455,7 +455,7 @@ HTML;
                     }
 
                     //find real size from image
-                    $imgsize = getimagesize($docpath);
+                    $imgsize = self::getDisplayedImageSize($docpath);
 
                     $gallery = self::imageGallery([
                         [
@@ -474,6 +474,28 @@ HTML;
         return $content;
     }
 
+    /**
+     * Get the size of an image as displayed by browsers, which apply its EXIF orientation.
+     *
+     * @return array{0: int, 1: int} Width and height
+     */
+    private static function getDisplayedImageSize(string $path): array
+    {
+        [$width, $height, $type] = getimagesize($path) ?? [0, 0, null];
+
+        if ($type === IMAGETYPE_JPEG && extension_loaded('exif')) {
+            // Corrupted EXIF data triggers warnings
+            $exif = @exif_read_data($path);
+            $orientation = (int) ($exif['Orientation'] ?? 0);
+
+            // Orientations 5 to 8 include a 90 degree rotation
+            if ($orientation >= 5 && $orientation <= 8) {
+                return [$height, $width];
+            }
+        }
+
+        return [$width, $height];
+    }
 
     /**
      * Creates a PhotoSwipe image gallery.

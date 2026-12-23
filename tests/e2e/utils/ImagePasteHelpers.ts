@@ -34,8 +34,13 @@ import { Locator, Page, expect } from "@playwright/test";
 
 export const TEST_IMAGE_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAEMAAABHCAYAAABcW/plAAAEJElEQVR4AeyXjVHjMBCF7WskUEmgkoRKCJUEKglUkkkluf00yPe8kfx3yd0MWcaKV7tvn6SntZF/NfHXKRBidFI0TYgRYogCYkZlhBiigJhRGSGGKCBmVEaIIQqIGZURYogCYkZlhBiigJipMg6Hw3m1WqWGLfG7MpMY2+22OZ1OqWFPVeCn4ZIYCJEXpnb23cs9iXEvix1bZ4ghCoUYIYYoIGZURoghCogZlTFVjP1+f95sNulkajln2spOqvj2FrP+ootcOOAygo53vV6fiZlv0UXuZvNnvvAf7HQ9laxYGZBC9PLy0nx8fKSTaSbkUIaPGBiwOTZ2Z2LkkAsHXDkH++vrqyEGZg4vWHLIVV4455yoi2JAClGeaO0OBuzr6yu7W4MlP5jn5+eesClQ+Mm87HIh3HPByxzI6QUWdIpizOV5e3trmFQtjxiYWrzmZ5eHBBnjtWpp3t/fa/QX/lExbMDmeDyS2NpPi43P7N7FYinXntM6PBrEzOxdcMBlzkFeBCnx4hvjtWpprRrht2HGr6oYqMpkbcD28fGxI8TGRwyMDrHb7bSb7K19ESfj+4ccE6iBA65vd4ONbyqvHwtecuGAK/POuVfF+Pz8TBOskTEgGI3bTjTsWPZh48t97pRt2i06hbaUl7mQW6Cc7CqKQQlPIQYDVkdjUrmvNj57/pshIcDQ5vIyB3LI/ZtWFMOX9tAAHqsCqA2Hx+KrNY9VLrXJ91h8S1pRjDkqe6w+FmozuSlVAY42h9djyV/SimIsIfoJOUkM3sS6GHsrjx6iMt5jlUtt8B6Lr9bmYGscc/1JjKenp14eb/yeY6Djscr18PDQy/TYXtB1/HvBhW/SLYph/6s5aI1WB7sHVmemYvgXG1hyFF+ywex2u1Lopr4khp3tW1/SLIpJ1UYnBkbjcMCVfcTx5T53fORilxoxRPQv3xL22r4kBqS+hJmMvaXTNwcTBEPDtv/rZ2Jg8OXmd9MwrfeRY/4iL4c0xOLrNXP+y3snBv/2bJEXY1PaTN4CPDZJBHzW713kalXkID4OW7mf73B4XsNO+qrNHNe+d2JAbBNsWRT2nEYOubUc+9hqS4LU8P/L3xODSbAoPqT8s07MNzBW2umjy8d8H0HAkuNjvg/GY/FlXM3O8aX3CzEg4pGxZ7tlQuyoHxwfMTBW2t0XLblDDSw55MLhedfrNR96PCotWN5jYGj67lE/9tCYc2JFMTIBE2JHWYD5WHSLjY+Y+RZd5MIBlxF0vPbiTCKYL115U8CRk5z2o35sc13lGhTjKiPchOQ2pCGG6BpihBiigJhRGSGGKCBmVEaIIQqIGZURYogCYkZlhBiigJhRGSGGKCBmVMadiyHL75tRGaJHiBFiiAJiRmWEGKKAmFEZIYYoIGZURoghCogZlSFi/AYAAP//O4yYwAAAAAZJREFUAwCnQCatff2bYwAAAABJRU5ErkJggg==';
 
-export async function pasteImageInRichText(page: Page, getRichText: () => Promise<Locator>, expectedProperty: string): Promise<void> {
-    const htmlContent = `<img src="data:image/png;base64,${TEST_IMAGE_BASE64}" />`;
+export async function pasteImageInRichText(
+    page: Page,
+    getRichText: () => Promise<Locator>,
+    expectedProperty: string,
+    imageSrc: string = `data:image/png;base64,${TEST_IMAGE_BASE64}`,
+): Promise<void> {
+    const htmlContent = `<img src="${imageSrc}" />`;
 
     const fileuploadResponsePromise = page.waitForResponse('/ajax/fileupload.php');
 

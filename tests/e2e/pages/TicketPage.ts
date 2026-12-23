@@ -39,6 +39,8 @@ export class TicketPage extends GlpiPage
     public readonly followup_pending_switch: Locator;
     public readonly followup_pending_reasons: Locator;
     public readonly add_button: Locator;
+    public readonly rich_text_thumbnails: Locator;
+    public readonly image_preview: Locator;
 
     public constructor(page: Page)
     {
@@ -50,6 +52,10 @@ export class TicketPage extends GlpiPage
         this.followup_pending_switch = followup_block.getByTestId('pending-checkbox');
         this.followup_pending_reasons = followup_block.getByTestId('pending-reasons');
         this.add_button = page.getByTestId('itil-add-button');
+        // eslint-disable-next-line playwright/no-raw-locators -- built in PHP, without test id
+        this.rich_text_thumbnails = page.locator('.rich_text_container img[itemprop="thumbnail"]');
+        // eslint-disable-next-line playwright/no-raw-locators -- PhotoSwipe has no accessible roles
+        this.image_preview = page.locator('.pswp__item[aria-hidden="false"] img.pswp__img:not(.pswp__img--placeholder)');
     }
 
     public async doOpenFollowupForm(): Promise<void>
