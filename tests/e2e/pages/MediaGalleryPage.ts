@@ -42,9 +42,8 @@ export class MediaGalleryPage extends GlpiPage
     {
         super(page);
 
+        this.thumbnails = page.getByTestId('gallery-thumbnail');
         // PhotoSwipe has no accessible roles
-        // eslint-disable-next-line playwright/no-raw-locators
-        this.thumbnails = page.locator('img.pswp-trigger');
         // eslint-disable-next-line playwright/no-raw-locators
         this.preview = page.locator('.pswp__item[aria-hidden="false"] img.pswp__img:not(.pswp__img--placeholder)');
     }
@@ -55,6 +54,14 @@ export class MediaGalleryPage extends GlpiPage
     public async getDisplayedRatio(image: Locator): Promise<number>
     {
         return image.evaluate((img: HTMLImageElement) => img.clientWidth / img.clientHeight);
+    }
+
+    /**
+     * Get the width / height ratio of an image file, once its EXIF orientation is applied.
+     */
+    public async getNaturalRatio(image: Locator): Promise<number>
+    {
+        return image.evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight);
     }
 
     public async doClosePreview(): Promise<void>

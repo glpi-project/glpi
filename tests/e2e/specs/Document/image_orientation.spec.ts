@@ -53,8 +53,8 @@ test('Previews of ticket images respect their EXIF orientation', async ({ profil
     await ticket.gotoCreationPage();
     await ticket.getTextbox('Title').fill(`Rotated image ${randomUUID()}`);
     await ticket.getRichTextByLabel('Description').fill('See attached images');
-    await ticket.doAddFileToUploadArea(ROTATED_IMAGE, page.getByRole('main'));
-    await ticket.doAddFileToUploadArea(PLAIN_IMAGE, page.getByRole('main'));
+    await ticket.doAttachFile(ROTATED_IMAGE);
+    await ticket.doAttachFile(PLAIN_IMAGE);
     await ticket.add_button.click();
     await page.waitForURL(/ticket\.form\.php\?id=\d+/);
 
@@ -63,7 +63,7 @@ test('Previews of ticket images respect their EXIF orientation', async ({ profil
 
     const ratios: number[] = [];
     for (const thumbnail of await gallery.thumbnails.all()) {
-        const ratio = await thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight);
+        const ratio = await gallery.getNaturalRatio(thumbnail);
         ratios.push(ratio);
 
         await thumbnail.click();
@@ -85,7 +85,7 @@ test('Preview of an asset picture respects its EXIF orientation', async ({ profi
     await model_page.goto(model_id);
     await model_page.doUploadFrontImage(ROTATED_IMAGE);
     await model_page.doSaveForm();
-    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(model_page.getAlert('Item successfully updated')).toBeVisible();
 
     const equipment_id = await api.createItem('NetworkEquipment', {
         name: `Rotated picture ${randomUUID()}`,

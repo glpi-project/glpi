@@ -72,6 +72,11 @@ export class TicketPage extends GlpiPage
         await this.page.goto(`/front/ticket.form.php`);
     }
 
+    public async doAttachFile(file: string): Promise<void>
+    {
+        await this.doAddFileToUploadArea(file, this.page.getByRole('main'));
+    }
+
     public async goto(id: number, tab?: string): Promise<void>
     {
         let url = `/front/ticket.form.php?id=${id}`;
