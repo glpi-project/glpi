@@ -38,10 +38,14 @@ namespace Glpi\Form\Destination;
 use CommonDBChild;
 use CommonGLPI;
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Features\CloneWithoutNameSuffix;
 use Glpi\Form\Clone\FormCloneHelper;
 use Glpi\Form\Condition\ConditionableCreationInterface;
 use Glpi\Form\Condition\ConditionableCreationTrait;
+use Glpi\Form\Destination\CommonITILField\EntityField;
+use Glpi\Form\Destination\CommonITILField\EntityFieldConfig;
+use Glpi\Form\Destination\CommonITILField\EntityFieldStrategy;
 use Glpi\Form\Export\Context\DatabaseMapper;
 use Glpi\Form\Export\Serializer\DynamicExportData;
 use Glpi\Form\Form;
@@ -197,6 +201,13 @@ final class FormDestination extends CommonDBChild implements ConditionableCreati
             $input['config'] = json_encode([]);
         }
 
+        // Use the default strategy if the target entity is not accessible
+        $config = json_decode($input['config'], associative: true);
+        if (!$this->checkTargetEntity($config)) {
+            unset($config[EntityField::getKey()]);
+            $input['config'] = json_encode($config);
+        }
+
         // JSON fields must have a value when created to prevent SQL errors
         if (!isset($input['conditions'])) {
             $input['conditions'] = json_encode([]);
@@ -208,7 +219,21 @@ final class FormDestination extends CommonDBChild implements ConditionableCreati
     #[Override]
     public function prepareInputForUpdate($input): array
     {
-        return $this->prepareInput($input);
+        $input = $this->prepareInput($input);
+
+        if (isset($input['config'])) {
+            $config = json_decode($input['config'], associative: true);
+
+            // An unchanged value may have been defined by someone with more rights
+            if (
+                !$this->checkTargetEntity($config)
+                && $this->getTargetEntityId($config) !== $this->getTargetEntityId($this->getConfig())
+            ) {
+                throw new AccessDeniedHttpException();
+            }
+        }
+
+        return $input;
     }
 
     #[Override]
@@ -287,6 +312,28 @@ final class FormDestination extends CommonDBChild implements ConditionableCreati
         $input = $this->removeSavedConditionsIfAlwaysCreated($input);
 
         return $input;
+    }
+
+    /** @param array<string, mixed> $config */
+    private function checkTargetEntity(array $config): bool
+    {
+        $entity_id = $this->getTargetEntityId($config);
+
+        return $entity_id === null
+            || !Session::isAuthenticated()
+            || Session::isRightChecksDisabled()
+            || Session::haveAccessToEntity($entity_id)
+        ;
+    }
+
+    /** @param array<string, mixed> $config */
+    private function getTargetEntityId(array $config): ?int
+    {
+        $config = EntityFieldConfig::jsonDeserialize($config[EntityField::getKey()] ?? []);
+
+        return $config->getStrategy() === EntityFieldStrategy::SPECIFIC_VALUE
+            ? $config->getSpecificEntityId()
+            : null;
     }
 
     /**

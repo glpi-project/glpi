@@ -37,6 +37,7 @@ namespace Glpi\Form\Export\Context;
 
 use CommonDBTM;
 use CommonTreeDropdown;
+use Entity;
 use Glpi\Form\Comment;
 use Glpi\Form\Export\Specification\DataRequirementSpecification;
 use Glpi\Form\Question;
@@ -69,6 +70,15 @@ final class DatabaseMapper implements MapperInterface
     public function addMappedItem(string $itemtype, string|int $key, int $id): void
     {
         if (!$this->isValidItemtype($itemtype)) {
+            return;
+        }
+
+        // Ignore entities that are not allowed, as the replacements submitted by
+        // the user must not be trusted
+        if (
+            $itemtype === Entity::class
+            && !in_array($id, $this->entities_restrictions)
+        ) {
             return;
         }
 

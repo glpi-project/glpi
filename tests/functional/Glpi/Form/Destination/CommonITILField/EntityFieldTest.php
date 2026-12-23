@@ -35,6 +35,7 @@
 namespace tests\units\Glpi\Form\Destination\CommonITILField;
 
 use Entity;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Form\AnswersHandler\AnswersHandler;
 use Glpi\Form\Destination\CommonITILField\EntityField;
 use Glpi\Form\Destination\CommonITILField\EntityFieldConfig;
@@ -172,6 +173,26 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
             answers: $answers['answers'],
             expected_entity_id: $answers['entities'][2]->getId()
         );
+    }
+
+    public function testSpecificEntityMustBeAccessible(): void
+    {
+        // Arrange: restrict the session to the first entity
+        $form = $this->createAndGetFormWithMultipleEntityAndRequesterQuestions();
+        $entities = $this->getAnswers()['entities'];
+        $this->setEntity($entities[0]->getName(), false);
+        $destination = current($form->getDestinations());
+
+        // Act: target the second entity
+        $config = new EntityFieldConfig(
+            EntityFieldStrategy::SPECIFIC_VALUE,
+            specific_entity_id: $entities[1]->getId()
+        );
+        $this->expectException(AccessDeniedHttpException::class);
+        $destination->update([
+            'id'     => $destination->getID(),
+            'config' => [EntityField::getKey() => $config->jsonSerialize()],
+        ]);
     }
 
     public function testEntityFromSpecificAnswer()
