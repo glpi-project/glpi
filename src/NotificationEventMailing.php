@@ -39,7 +39,6 @@ use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
-use function Safe\getimagesize;
 use function Safe\preg_match;
 use function Safe\preg_match_all;
 use function Safe\preg_replace;
@@ -366,7 +365,7 @@ class NotificationEventMailing extends NotificationEventAbstract
                                     // When either width or height is null, but the other is defined,
                                     // compute the missing dimension using a cross-multiplication.
                                     try {
-                                        $img_infos = getimagesize($image_path);
+                                        $img_infos = Toolbox::getDisplayedImageSize($image_path);
                                     } catch (ImageException) {
                                         $img_infos = null;
                                     }

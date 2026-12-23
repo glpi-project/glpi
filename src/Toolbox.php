@@ -97,8 +97,10 @@ use function Safe\imagecreatefromjpeg;
 use function Safe\imagecreatefrompng;
 use function Safe\imagecreatefromwebp;
 use function Safe\imagecreatetruecolor;
+use function Safe\imageflip;
 use function Safe\imagejpeg;
 use function Safe\imagepng;
+use function Safe\imagerotate;
 use function Safe\imagesavealpha;
 use function Safe\imagewebp;
 use function Safe\ini_get;
@@ -975,8 +977,70 @@ class Toolbox
 
 
     /**
+     * Get the size of an image as displayed by browsers, which apply its EXIF orientation.
+     *
+     * @return array{0: int, 1: int} Width and height
+     *
+     * @throws ImageException If the image is unreadable
+     */
+    public static function getDisplayedImageSize(string $path): array
+    {
+        [$width, $height, $type] = getimagesize($path) ?? [0, 0, 0];
+
+        // Orientations 5 to 8 include a 90 degree rotation
+        return self::getExifOrientation($path, $type) >= 5 ? [$height, $width] : [$width, $height];
+    }
+
+    /**
+     * Get the EXIF orientation of an image.
+     *
+     * @return int Between 1 and 8, 1 (no transformation) when unknown
+     */
+    private static function getExifOrientation(string $path, int $type): int
+    {
+        if ($type !== IMAGETYPE_JPEG || !extension_loaded('exif')) {
+            return 1;
+        }
+
+        // Corrupted EXIF data triggers warnings
+        $exif = @exif_read_data($path);
+        $orientation = (int) ($exif['Orientation'] ?? 1);
+
+        return $orientation >= 1 && $orientation <= 8 ? $orientation : 1;
+    }
+
+    /**
+     * Transform the pixels of an image according to an EXIF orientation.
+     */
+    private static function applyExifOrientation(GdImage $image, int $orientation): GdImage
+    {
+        // `imagerotate()` angles are counterclockwise
+        $angle = match ($orientation) {
+            3       => 180,
+            5, 6, 7 => 270,
+            8       => 90,
+            default => 0,
+        };
+        if ($angle !== 0) {
+            $image = imagerotate($image, $angle, 0);
+        }
+
+        $flip_mode = match ($orientation) {
+            2, 5    => IMG_FLIP_HORIZONTAL,
+            4, 7    => IMG_FLIP_VERTICAL,
+            default => null,
+        };
+        if ($flip_mode !== null) {
+            imageflip($image, $flip_mode);
+        }
+
+        return $image;
+    }
+
+    /**
      * Resize a picture to the new size
      * The output format matches the source image format when supported.
+     * The EXIF orientation is applied to the resized picture, as EXIF data is lost.
      *
      * @since 0.85
      *
@@ -1084,6 +1148,9 @@ class Toolbox
             $img_width,
             $img_height
         );
+
+        // Applied after the resize to not duplicate the full size image in memory
+        $source_dest = self::applyExifOrientation($source_dest, self::getExifOrientation($source_path, $img_type));
 
         //output img
         try {
@@ -2684,9 +2751,7 @@ class Toolbox
                                     : null;
                                 if ($path !== null) {
                                     try {
-                                        $img_infos  = getimagesize($path);
-                                        $width = $img_infos[0];
-                                        $height = $img_infos[1];
+                                        [$width, $height] = self::getDisplayedImageSize($path);
                                     } catch (ImageException) {
                                         // Unreadable image (e.g. corrupt JPEG): render it without dimensions
                                     }
