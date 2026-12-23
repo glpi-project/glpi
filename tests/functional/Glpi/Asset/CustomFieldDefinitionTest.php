@@ -34,6 +34,7 @@
 
 namespace tests\units\Glpi\Asset;
 
+use DropdownTranslation;
 use Glpi\Asset\AssetDefinitionManager;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\HasHistoryCapacity;
@@ -52,6 +53,7 @@ use Glpi\Search\SearchEngine;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Search;
 
 class CustomFieldDefinitionTest extends DbTestCase
 {
@@ -1267,5 +1269,155 @@ class CustomFieldDefinitionTest extends DbTestCase
             __FUNCTION__ . '_linked',
             $row['ITEM_' . $asset_classname . '_' . $dropdown_opt]
         );
+    }
+
+    public function testSearchTranslatedCustomDropdownField(): void
+    {
+        $dropdown_class   = $this->initDropdownDefinition()->getDropdownClassName();
+        $asset_definition = $this->initAssetDefinition();
+        $asset_classname  = $asset_definition->getAssetClassName();
+
+        $fields = [];
+        foreach (['single' => [], 'multi' => ['multiple' => '1']] as $name => $options) {
+            $fields[$name] = $this->createItem(CustomFieldDefinition::class, [
+                'assets_assetdefinitions_id' => $asset_definition->getID(),
+                'system_name'                => $name,
+                'label'                      => $name,
+                'type'                       => DropdownType::class,
+                'itemtype'                   => $dropdown_class,
+                'field_options'              => $options,
+            ], ['field_options']); // JSON encoded field cannot be automatically checked
+        }
+        $single_opt = $fields['single']->getSearchOptionID();
+        $multi_opt  = $fields['multi']->getSearchOptionID();
+
+        // Login after the definition creation to get the corresponding rights in the session
+        $this->login();
+        $_SESSION['glpilanguage'] = 'fr_FR';
+
+        $value = $this->createItem($dropdown_class, [
+            'name'        => 'Red',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem(DropdownTranslation::class, [
+            'itemtype' => $dropdown_class,
+            'items_id' => $value->getID(),
+            'language' => 'fr_FR',
+            'field'    => 'name',
+            'value'    => 'Rouge',
+        ]);
+
+        $this->createItem($asset_classname, [
+            'entities_id'   => $this->getTestRootEntity(true),
+            'name'          => __FUNCTION__,
+            'custom_single' => $value->getID(),
+            'custom_multi'  => [$value->getID()],
+        ], ['custom_single', 'custom_multi']);
+
+        $data = SearchEngine::getData($asset_classname, [
+            'criteria' => [
+                ['field' => $single_opt, 'searchtype' => 'contains', 'value' => 'Rouge'],
+            ],
+        ], [$single_opt, $multi_opt]);
+
+        $this->assertSame(1, $data['data']['totalcount']);
+        $row = $data['data']['rows'][0];
+        $this->assertSame('Rouge', $row[$asset_classname . '_' . $single_opt][0]['trans_name']);
+        $this->assertSame('Rouge', $row[$asset_classname . '_' . $multi_opt][0]['trans_name']);
+
+        $untranslated_value = $this->createItem($dropdown_class, [
+            'name'        => 'Blue',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem($asset_classname, [
+            'entities_id'   => $this->getTestRootEntity(true),
+            'name'          => 'untranslated',
+            'custom_single' => $untranslated_value->getID(),
+            'custom_multi'  => [$untranslated_value->getID()],
+        ], ['custom_single', 'custom_multi']);
+        $this->createItem($asset_classname, [
+            'entities_id' => $this->getTestRootEntity(true),
+            'name'        => 'empty',
+        ]);
+
+        $expected_results = [
+            ['contains', 'Rouge', [__FUNCTION__]],
+            ['contains', 'Red', [__FUNCTION__]],
+            ['contains', 'Blue', ['untranslated']],
+            ['contains', 'nu', []], // must not match the internal `__NULL__` placeholder
+            ['contains', '^$', ['empty']],
+            ['notcontains', 'Rouge', ['empty', 'untranslated']],
+            ['notcontains', 'Red', ['empty', 'untranslated']],
+            ['notcontains', '^$', [__FUNCTION__, 'untranslated']],
+        ];
+        foreach ([$single_opt, $multi_opt] as $option) {
+            foreach ($expected_results as [$searchtype, $search, $expected_names]) {
+                $data = SearchEngine::getData($asset_classname, [
+                    'criteria' => [
+                        ['field' => $option, 'searchtype' => $searchtype, 'value' => $search],
+                    ],
+                ], [1, $option]);
+                $names = array_map(
+                    static fn(array $row) => $row[$asset_classname . '_1'][0]['name'],
+                    $data['data']['rows']
+                );
+                $this->assertEqualsCanonicalizing($expected_names, $names, "$option $searchtype $search");
+            }
+
+            $data = SearchEngine::getData($asset_classname, ['criteria' => []], [1, $option]);
+            $labels = [];
+            foreach ($data['data']['rows'] as $row) {
+                $labels[$row[$asset_classname . '_1'][0]['name']] = strip_tags($row[$asset_classname . '_' . $option]['displayname']);
+            }
+            $this->assertSame('Rouge', $labels[__FUNCTION__]);
+            $this->assertSame('Blue', $labels['untranslated']);
+        }
+    }
+
+    public function testTranslatedCustomDropdownLinkTargetsTheJoinedItem(): void
+    {
+        $dropdown_class   = $this->initDropdownDefinition()->getDropdownClassName();
+        $asset_definition = $this->initAssetDefinition();
+        $asset_classname  = $asset_definition->getAssetClassName();
+
+        $options = [];
+        foreach (['single' => [], 'multi' => ['multiple' => '1']] as $name => $field_options) {
+            $options[] = $this->createItem(CustomFieldDefinition::class, [
+                'assets_assetdefinitions_id' => $asset_definition->getID(),
+                'system_name'                => $name,
+                'label'                      => $name,
+                'type'                       => DropdownType::class,
+                'itemtype'                   => $dropdown_class,
+                'field_options'              => $field_options,
+            ], ['field_options'])->getSearchOptionID(); // JSON encoded field cannot be automatically checked
+        }
+
+        // Login after the definition creation to get the corresponding rights in the session
+        $this->login();
+        $_SESSION['glpilanguage'] = 'fr_FR';
+
+        $value = $this->createItem($dropdown_class, [
+            'name'        => 'Red',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem(DropdownTranslation::class, [
+            'itemtype' => $dropdown_class,
+            'items_id' => $value->getID(),
+            'language' => 'fr_FR',
+            'field'    => 'name',
+            'value'    => 'Rouge' . Search::SHORTSEP . '999999',
+        ]);
+        $this->createItem($asset_classname, [
+            'entities_id'   => $this->getTestRootEntity(true),
+            'name'          => __FUNCTION__,
+            'custom_single' => $value->getID(),
+            'custom_multi'  => [$value->getID()],
+        ], ['custom_single', 'custom_multi']);
+
+        $data = SearchEngine::getData($asset_classname, ['criteria' => []], $options);
+        $this->assertSame(1, $data['data']['totalcount']);
+        foreach ($options as $option) {
+            $this->assertEquals($value->getID(), $data['data']['rows'][0][$asset_classname . '_' . $option][0]['id']);
+        }
     }
 }
