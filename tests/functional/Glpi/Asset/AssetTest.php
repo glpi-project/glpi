@@ -34,6 +34,7 @@
 
 namespace tests\units\Glpi\Asset;
 
+use DropdownTranslation;
 use Glpi\Asset\Asset;
 use Glpi\Asset\AssetDefinition;
 use Glpi\Asset\AssetDefinitionManager;
@@ -47,9 +48,12 @@ use Glpi\Asset\CustomFieldType\StringType;
 use Glpi\Inventory\MainAsset\GenericAsset;
 use Glpi\Inventory\MainAsset\GenericNetworkAsset;
 use Glpi\Inventory\MainAsset\GenericPrinterAsset;
+use Glpi\Search\SearchEngine;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\DbTestCase;
+use Item_Ticket;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Ticket;
 
 class AssetTest extends DbTestCase
 {
@@ -526,5 +530,138 @@ class AssetTest extends DbTestCase
         $this->assertTrue($result);
         $this->assertStringContainsString('name="name"', $output);
         $this->assertStringNotContainsString('name="sysdescr"', $output);
+    }
+
+    public function testSearchWithTranslatedTypeAndModel(): void
+    {
+        $definition  = $this->initAssetDefinition();
+        $asset_class = $definition->getAssetClassName();
+
+        // Login after the definition creation to get the corresponding rights in the session
+        $this->login();
+        $_SESSION['glpilanguage'] = 'fr_FR';
+
+        $type  = $this->createItem($definition->getAssetTypeClassName(), ['name' => 'Sensor']);
+        $model = $this->createItem($definition->getAssetModelClassName(), ['name' => 'Small']);
+        foreach ([[$type, 'Capteur'], [$model, 'Petit']] as [$dropdown, $translation]) {
+            $this->createItem(DropdownTranslation::class, [
+                'itemtype' => $dropdown::class,
+                'items_id' => $dropdown->getID(),
+                'language' => 'fr_FR',
+                'field'    => 'name',
+                'value'    => $translation,
+            ]);
+        }
+
+        $this->createItem($asset_class, [
+            'name'                  => 'Translated asset',
+            'entities_id'           => $this->getTestRootEntity(true),
+            'assets_assettypes_id'  => $type->getID(),
+            'assets_assetmodels_id' => $model->getID(),
+        ]);
+        $this->createItem($asset_class, [
+            'name'        => 'Other asset',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        // Without criteria
+        $data = SearchEngine::getData($asset_class, ['criteria' => []], [4, 40]);
+        $this->assertSame(2, $data['data']['totalcount']);
+
+        // Both the translated and the original names must match
+        foreach ([[4, 'Capteur'], [4, 'Sensor'], [40, 'Petit'], [40, 'Small']] as [$option, $value]) {
+            $data = SearchEngine::getData($asset_class, [
+                'criteria' => [
+                    ['field' => $option, 'searchtype' => 'contains', 'value' => $value],
+                ],
+            ], [4, 40]);
+
+            $this->assertSame(1, $data['data']['totalcount'], $value);
+            $row = $data['data']['rows'][0];
+            $this->assertSame('Capteur', $row[$asset_class . '_4']['displayname']);
+            $this->assertSame('Petit', $row[$asset_class . '_40']['displayname']);
+        }
+    }
+
+    public function testSearchOnTranslatedTypeAndModelLists(): void
+    {
+        $definition = $this->initAssetDefinition();
+
+        $this->login();
+        $_SESSION['glpilanguage'] = 'fr_FR';
+
+        foreach ([$definition->getAssetTypeClassName(), $definition->getAssetModelClassName()] as $dropdown_class) {
+            $dropdown = $this->createItem($dropdown_class, ['name' => 'Sensor']);
+            $this->createItem($dropdown_class, ['name' => 'Other']);
+            $this->createItem(DropdownTranslation::class, [
+                'itemtype' => $dropdown_class,
+                'items_id' => $dropdown->getID(),
+                'language' => 'fr_FR',
+                'field'    => 'name',
+                'value'    => 'Capteur',
+            ]);
+
+            foreach (['Capteur', 'Sensor'] as $value) {
+                $data = SearchEngine::getData($dropdown_class, [
+                    'criteria' => [
+                        ['field' => 1, 'searchtype' => 'contains', 'value' => $value],
+                    ],
+                ]);
+                $this->assertSame(1, $data['data']['totalcount'], $value);
+                $this->assertSame($dropdown->getID(), $data['data']['rows'][0]['id']);
+            }
+        }
+    }
+
+    public function testMetaSearchWithTranslatedType(): void
+    {
+        $definition  = $this->initAssetDefinition();
+        $asset_class = $definition->getAssetClassName();
+
+        $this->login();
+        $_SESSION['glpilanguage'] = 'fr_FR';
+
+        $type = $this->createItem($definition->getAssetTypeClassName(), ['name' => 'Sensor']);
+        $this->createItem(DropdownTranslation::class, [
+            'itemtype' => $type::class,
+            'items_id' => $type->getID(),
+            'language' => 'fr_FR',
+            'field'    => 'name',
+            'value'    => 'Capteur',
+        ]);
+
+        $asset = $this->createItem($asset_class, [
+            'name'                 => 'Translated asset',
+            'entities_id'          => $this->getTestRootEntity(true),
+            'assets_assettypes_id' => $type->getID(),
+        ]);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Ticket linked to a translated asset',
+            'content'     => 'test',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem(Item_Ticket::class, [
+            'tickets_id' => $ticket->getID(),
+            'itemtype'   => $asset_class,
+            'items_id'   => $asset->getID(),
+        ]);
+
+        $data = SearchEngine::getData(Ticket::class, [
+            'criteria' => [
+                [
+                    'link'       => 'AND',
+                    'itemtype'   => $asset_class,
+                    'meta'       => true,
+                    'field'      => 4,
+                    'searchtype' => 'contains',
+                    'value'      => 'Capteur',
+                ],
+            ],
+        ]);
+
+        $this->assertSame(1, $data['data']['totalcount']);
+        $row = $data['data']['rows'][0];
+        $this->assertSame($ticket->getID(), $row['id']);
+        $this->assertSame('Capteur', $row[$asset_class . '_4']['displayname']);
     }
 }

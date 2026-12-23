@@ -2377,7 +2377,7 @@ final class SQLProvider implements SearchProviderInterface
             }
             return $criteria;
         }
-        $transitemtype = getItemTypeForTable($inittable);
+        $transitemtype = $opt['itemtype'] ?? getItemTypeForTable($inittable);
         if (Session::haveTranslations($transitemtype, $field)) {
             return [
                 'OR' => [
@@ -2822,6 +2822,7 @@ final class SQLProvider implements SearchProviderInterface
      * @param class-string<CommonDBTM>|'' $meta_type Meta type table (default 0)
      * @param array   $joinparams           Array join parameters (condition / joinbefore...)
      * @param string  $field                Field to display (needed for translation join) (default '')
+     * @param class-string<CommonDBTM>|null $opt_itemtype Itemtype of the search option, when it cannot be deduced from the table
      *
      * @return array Left join string
      **/
@@ -2834,7 +2835,8 @@ final class SQLProvider implements SearchProviderInterface
         bool $meta = false,
         string $meta_type = '',
         array $joinparams = [],
-        string $field = ''
+        string $field = '',
+        ?string $opt_itemtype = null
     ): array {
         global $DB;
         // Rename table for meta left join
@@ -2854,7 +2856,7 @@ final class SQLProvider implements SearchProviderInterface
 
         // Auto link
         if ($ref_table === $new_table && empty($complexjoin) && !$is_fkey_composite_on_self) {
-            $transitemtype = getItemTypeForTable($new_table);
+            $transitemtype = $opt_itemtype ?? getItemTypeForTable($new_table);
             if ($new_table === \Glpi\Dropdown\Dropdown::getTable() && is_a($itemtype, \Glpi\Dropdown\Dropdown::class, true)) {
                 // `getItemTypeForTable()` does not work for generic dropdowns, since the table refers to an abstract class.
                 // Force the translatable itemtype as a workaround.
@@ -3282,7 +3284,7 @@ final class SQLProvider implements SearchProviderInterface
                             ));
                         }
                         $specific_leftjoin_criteria['LEFT JOIN']["$new_table$AS"] = $add_criteria;
-                        $transitemtype = getItemTypeForTable($new_table);
+                        $transitemtype = $opt_itemtype ?? getItemTypeForTable($new_table);
                         if (Session::haveTranslations($transitemtype, $field)) {
                             $transAS            = $nt . '_trans_' . $field;
                             $specific_leftjoin_criteria = array_merge_recursive($specific_leftjoin_criteria, self::getDropdownTranslationJoinCriteria(
@@ -3308,7 +3310,7 @@ final class SQLProvider implements SearchProviderInterface
                         ];
                         $append_join_criteria($standard_join['LEFT JOIN']["$new_table$AS"]['ON'], $add_criteria);
                         $specific_leftjoin_criteria = array_merge_recursive($specific_leftjoin_criteria, $standard_join);
-                        $transitemtype = getItemTypeForTable($new_table);
+                        $transitemtype = $opt_itemtype ?? getItemTypeForTable($new_table);
                         if (Session::haveTranslations($transitemtype, $field)) {
                             $transAS            = $nt . '_trans_' . $field;
                             $specific_leftjoin_criteria = array_merge_recursive($specific_leftjoin_criteria, self::getDropdownTranslationJoinCriteria(
@@ -4457,7 +4459,8 @@ final class SQLProvider implements SearchProviderInterface
                     false,
                     '',
                     $searchopt[$val]["joinparams"],
-                    $searchopt[$val]["field"]
+                    $searchopt[$val]["field"],
+                    $searchopt[$val]["itemtype"] ?? null
                 );
             }
         }
@@ -4477,7 +4480,8 @@ final class SQLProvider implements SearchProviderInterface
                             false,
                             '',
                             $searchopt[$key]["joinparams"],
-                            $searchopt[$key]["field"]
+                            $searchopt[$key]["field"],
+                            $searchopt[$key]["itemtype"] ?? null
                         );
                     }
                 }
@@ -5194,7 +5198,8 @@ final class SQLProvider implements SearchProviderInterface
                 true,
                 $m_itemtype,
                 $sopt["joinparams"],
-                $sopt["field"]
+                $sopt["field"],
+                $sopt["itemtype"] ?? null
             );
         }
     }
