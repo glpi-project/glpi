@@ -117,6 +117,11 @@ class Preference extends CommonGLPI
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
+        // Another host itemtype would bypass the Preference reauthentication check
+        if (!($item instanceof self)) {
+            return false;
+        }
+
         if ($tabnum == 0) {
             $totp = new TOTPManager();
             $regenerate_backup_codes = isset($_REQUEST['regenerate_backup_codes']) ? filter_var($_REQUEST['regenerate_backup_codes'], FILTER_VALIDATE_BOOLEAN) : false;

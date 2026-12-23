@@ -88,13 +88,13 @@ test.describe('Session', () => {
         await login_page.goto();
         await login_page.doLogin(username, 'glpi');
 
+        // ReAuth required to display the settings page
         await anonymousPage.goto('/front/preference.php?forcetab=Preference$0');
-        const secret = await anonymousPage.getByRole('textbox', { name: '2FA secret' }).inputValue();
-        await login_page.doFillTotpCode(authenticator.generate(secret));
-
-        // ReAuth required
         const reauth_prompt = new ReAuthPromptPage(anonymousPage);
         await reauth_prompt.doVerify('glpi');
+
+        const secret = await anonymousPage.getByRole('textbox', { name: '2FA secret' }).inputValue();
+        await login_page.doFillTotpCode(authenticator.generate(secret));
 
         await expect(anonymousPage.getByRole('button', { name: 'Disable 2FA' })).toBeVisible();
 

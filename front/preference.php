@@ -42,6 +42,7 @@ $user = new User();
 
 // Manage 2FA
 if (isset($_POST['disable_2fa'])) {
+    Preference::checkReAuthenticationOrRedirect();
     $totp_manager = new TOTPManager();
     $totp_manager->disable2FAForUser(Session::getLoginUserID());
     Html::redirect(Preference::getSearchURL());
@@ -51,6 +52,7 @@ if (
     isset($_POST["update"])
     && ($_POST["id"] == Session::getLoginUserID())
 ) {
+    Preference::checkReAuthenticationOrRedirect();
     $user->update(Preference::filterUpdateInput($_POST));
     Event::log(
         $_POST["id"],
@@ -62,6 +64,9 @@ if (
     );
     Html::back();
 } else {
+    // The page discloses the API token
+    Preference::checkReAuthenticationOrRedirect();
+
     if (Session::getCurrentInterface() == "central") {
         Html::header(Preference::getTypeName(1), '', 'preference');
     } else {
