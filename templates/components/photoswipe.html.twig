@@ -56,6 +56,7 @@
                      <a href="{{ img['src']|escape }}" itemprop="contentUrl" data-index="0">
                         <img src="{{ img['thumbnail_src']|default(img['src']) }}"
                              itemprop="thumbnail" alt="{{ img['title']|default('') }}"
+                             data-testid="gallery-thumbnail"
                              class="{{ img['img_class']|default('') }} pointer pswp-trigger" />
                      </a>
                   {% endif %}
@@ -87,7 +88,8 @@
                      'clearable': clearable,
                      'class': 'cursor-pointer pswp-trigger',
                      'alt': img['title']|default(''),
-                     'itemprop': 'thumbnail'
+                     'itemprop': 'thumbnail',
+                     'data-testid': 'gallery-thumbnail'
                   },
                   {
                      'itemprop': 'contentUrl',
@@ -120,7 +122,14 @@
             downloadTitle: __('Download'),
             zoomTitle: __('Zoom in/out'),
          };
+         const figures = $(this).closest('.pswp-img{{ rand }}').find('figure');
          const gallery = new PhotoSwipe(options);
+         // `getimagesize()` ignores the EXIF orientation, unlike the natural size computed by the browser
+         gallery.addFilter('itemData', (item, index) => {
+            const { naturalWidth = 0, naturalHeight = 0 } = figures.eq(index).find('img').get(0) ?? {};
+            const is_swapped = (item.w - item.h) * (naturalWidth - naturalHeight) < 0;
+            return is_swapped ? { ...item, w: item.h, h: item.w } : item;
+         });
          gallery.on(
             'uiRegister',
             function () {
