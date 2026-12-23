@@ -1683,11 +1683,6 @@ class User extends CommonDBTM implements TreeBrowseInterface
 
     public function post_updateItem($history = true)
     {
-        // Must be done first, as nested updates reset `$this->updates`
-        if (array_intersect(['password', '2fa', 'authtype', 'auths_id'], $this->updates) !== []) {
-            SessionTracker::revokeRememberMeTokens($this->getID());
-        }
-
         $this->updateUserEmails();
         $this->syncLdapGroups();
         $this->syncDynamicEmails();
@@ -3534,6 +3529,11 @@ HTML;
                 ? md5($this->input['user_dn'])
                 : null;
         }
+
+        // Done before the update, so a failure cannot leave valid tokens after a credential change
+        if (array_intersect(['password', '2fa', 'authtype', 'auths_id'], $this->updates) !== []) {
+            SessionTracker::revokeRememberMeTokens($this->getID());
+        }
     }
 
     public function getSpecificMassiveActions($checkitem = null)
@@ -5150,12 +5150,15 @@ HTML;
                     'auths_id' => ['<>', $server],
                 ],
             ];
-            // Must be fetched first, as updated users do not match the criteria anymore
-            $updated_users = iterator_to_array($DB->request([
+            // Done before the update, so a failure cannot leave valid tokens after a credential change
+            $users_to_update = $DB->request([
                 'SELECT' => ['id'],
                 'FROM'   => self::getTable(),
                 'WHERE'  => $criteria,
-            ]), false);
+            ]);
+            foreach ($users_to_update as $user_to_update) {
+                SessionTracker::revokeRememberMeTokens((int) $user_to_update['id']);
+            }
 
             $result = $DB->update(
                 self::getTable(),
@@ -5168,10 +5171,6 @@ HTML;
                 $criteria
             );
             if ($result) {
-                foreach ($updated_users as $updated_user) {
-                    SessionTracker::revokeRememberMeTokens((int) $updated_user['id']);
-                }
-
                 foreach ($IDs as $ID) {
                     $changes = [
                         0,

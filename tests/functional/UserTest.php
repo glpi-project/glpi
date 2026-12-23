@@ -42,6 +42,7 @@ use DBmysql;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Exception\ForgetPasswordException;
+use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 use Group;
 use Group_User;
@@ -50,6 +51,7 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Profile_User;
 use Psr\Log\LogLevel;
 use ReflectionClass;
+use RuntimeException;
 use User;
 use UserCategory;
 
@@ -350,8 +352,40 @@ class UserTest extends DbTestCase
     {
         $users_id = getItemByTypeName(User::class, TU_USER, true);
         $this->addRememberMeToken($users_id);
-        $this->login();
+        $this->realLogin();
         $this->assertSame(1, $this->countRememberMeTokens($users_id));
+    }
+
+    public function testRememberMeTokensAreRevokedBeforePasswordUpdate(): void
+    {
+        global $PLUGIN_HOOKS;
+
+        $this->login();
+        $user = getItemByTypeName(User::class, 'post-only');
+        $this->addRememberMeToken($user->getID());
+
+        // Interrupt the process right after the credentials have been saved
+        $hooks_backup = $PLUGIN_HOOKS[Hooks::ITEM_UPDATE] ?? null;
+        $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['tester'][User::class] = static function (): void {
+            throw new RuntimeException('Interrupted');
+        };
+        $interrupted = false;
+        try {
+            $user->update([
+                'id'        => $user->getID(),
+                'password'  => 'updated_pass',
+                'password2' => 'updated_pass',
+            ]);
+        } catch (RuntimeException) {
+            $interrupted = true;
+        } finally {
+            $PLUGIN_HOOKS[Hooks::ITEM_UPDATE] = $hooks_backup;
+        }
+        $this->assertTrue($interrupted);
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertTrue(\Auth::checkPassword('updated_pass', $user->fields['password']));
+        $this->assertSame(0, $this->countRememberMeTokens($user->getID()));
     }
 
     public function testGetDefaultEmail()
