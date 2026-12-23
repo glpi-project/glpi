@@ -3508,6 +3508,14 @@ HTML;
                 ? md5($this->input['user_dn'])
                 : null;
         }
+
+        // Revoke the "remember me" token in the same query as the credential change
+        if (array_intersect(['password', '2fa', 'authtype', 'auths_id'], $this->updates) !== []) {
+            foreach (['cookie_token', 'cookie_token_date'] as $field) {
+                $this->fields[$field] = null;
+                $this->updates[] = $field;
+            }
+        }
     }
 
     public function getSpecificMassiveActions($checkitem = null)
@@ -5109,10 +5117,12 @@ HTML;
             $result = $DB->update(
                 self::getTable(),
                 [
-                    'authtype'        => $authtype,
-                    'auths_id'        => $server,
-                    'password'        => '',
-                    'is_deleted_ldap' => 0,
+                    'authtype'          => $authtype,
+                    'auths_id'          => $server,
+                    'password'          => '',
+                    'cookie_token'      => null,
+                    'cookie_token_date' => null,
+                    'is_deleted_ldap'   => 0,
                 ],
                 [
                     'id' => $IDs,

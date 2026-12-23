@@ -39,6 +39,7 @@ use Glpi\Tests\DbTestCase;
 use RobThree\Auth\Algorithm;
 use RobThree\Auth\Providers\Qr\BaconQrCodeProvider;
 use RobThree\Auth\TwoFactorAuth;
+use User;
 
 class TOTPManagerTest extends DbTestCase
 {
@@ -97,6 +98,31 @@ class TOTPManagerTest extends DbTestCase
             'WHERE' => ['id' => $users_id],
         ])->current()['2fa'];
         $this->assertNull($tfa_config);
+    }
+
+    public function testRememberMeTokenIsRevokedOn2FAChange(): void
+    {
+        $tfa = new TOTPManager();
+        $user = getItemByTypeName(User::class, TU_USER);
+
+        // Enable 2FA
+        $this->assertNotFalse($user->getAuthToken('cookie_token', true));
+        $this->assertTrue($tfa->setSecretForUser($user->getID(), 'G3QWAUUBIOM7GUU3EHC76WGMV5FIO3FB'));
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertNull($user->fields['cookie_token']);
+        $this->assertNull($user->fields['cookie_token_date']);
+
+        // Backup codes do not change the authentication requirements
+        $this->assertNotFalse($user->getAuthToken('cookie_token', true));
+        $tfa->regenerateBackupCodes($user->getID());
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertNotEmpty($user->fields['cookie_token']);
+
+        // Disable 2FA
+        $this->assertTrue($tfa->disable2FAForUser($user->getID()));
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertNull($user->fields['cookie_token']);
+        $this->assertNull($user->fields['cookie_token_date']);
     }
 
     public function testIs2FAEnabled()
