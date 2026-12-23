@@ -36,16 +36,23 @@ namespace tests\units;
 
 use CommonDBTM;
 use Computer;
+use Entity;
+use Glpi\Csv\ImpactCsvExport;
+use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 use Group;
 use Group_Item;
 use Group_User;
 use ImpactCompound;
+use ImpactContext;
 use ImpactItem;
 use ImpactRelation;
 use Item_Ticket;
+use Profile;
 use Ticket;
+use User;
 
 class ImpactTest extends DbTestCase
 {
@@ -241,6 +248,8 @@ class ImpactTest extends DbTestCase
 
     public function testBuildGraph_complex()
     {
+        $this->login();
+
         $computer1 = getItemByTypeName('Computer', '_test_pc01');
         $computer2 = getItemByTypeName('Computer', '_test_pc02');
         $computer3 = getItemByTypeName('Computer', '_test_pc03');
@@ -710,5 +719,207 @@ class ImpactTest extends DbTestCase
         $ids = array_column($result['items'], 'id');
         $this->assertContains($owned->getID(), $ids);
         $this->assertNotContains($not_owned->getID(), $ids);
+    }
+
+    public function testCsvExportChecksItemRights(): void
+    {
+        $this->login();
+        $entity_1 = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $entity_2 = getItemByTypeName(Entity::class, '_test_child_2', true);
+
+        $own_computer     = $this->createItem(Computer::class, ['name' => 'Desk PC entity 1', 'entities_id' => $entity_1]);
+        $foreign_computer = $this->createItem(Computer::class, ['name' => 'Payroll server entity 2', 'entities_id' => $entity_2]);
+        $foreign_ticket   = $this->createItem(Ticket::class, ['name' => 'Layoffs planning', 'content' => 'Content', 'entities_id' => $entity_2]);
+        $own_peer         = $this->createItem(Computer::class, ['name' => 'Desk PC peer entity 1', 'entities_id' => $entity_1]);
+
+        $this->addDbEdge($own_computer, $foreign_computer);
+        $this->addDbEdge($own_peer, $own_computer);
+
+        $context_id = $this->createItem(ImpactContext::class, [
+            'positions' => json_encode([
+                \Impact::getNodeID($own_computer)     => ['x' => 0, 'y' => 0],
+                \Impact::getNodeID($own_peer)         => ['x' => 10, 'y' => 0],
+                \Impact::getNodeID($foreign_computer) => ['x' => 20, 'y' => 0],
+            ]),
+        ])->getID();
+        $own_impact_item = ImpactItem::findForItem($own_computer);
+        $this->updateItem(ImpactItem::class, $own_impact_item->getID(), [
+            'impactcontexts_id' => $context_id,
+            'is_slave'          => 0,
+        ]);
+
+        $this->createItem(User::class, [
+            'name'          => 'restricted_technician',
+            'password'      => 'Restricted-Pass-123!',
+            'password2'     => 'Restricted-Pass-123!',
+            '_profiles_id'  => getItemByTypeName(Profile::class, 'Technician', true),
+            '_entities_id'  => $entity_1,
+            '_is_recursive' => 0,
+        ], skip_fields: ['password', 'password2']);
+        $this->login('restricted_technician', 'Restricted-Pass-123!');
+
+        $export = function (string $itemtype, int $items_id): ?\Throwable {
+            $_GET = ['itemtype' => $itemtype, 'items_id' => $items_id];
+            $exception = null;
+            ob_start();
+            try {
+                include GLPI_ROOT . '/front/impactcsv.php';
+            } catch (\Throwable $e) {
+                $exception = $e;
+            } finally {
+                ob_end_clean();
+                $_GET = [];
+            }
+            return $exception;
+        };
+
+        $this->assertInstanceOf(AccessDeniedHttpException::class, $export(Computer::class, $foreign_computer->getID()));
+        $this->assertInstanceOf(BadRequestHttpException::class, $export(Ticket::class, $foreign_ticket->getID()));
+        $this->assertNull($export(Computer::class, $own_computer->getID()));
+
+        $content = (new ImpactCsvExport($own_computer))->getFileContent();
+        $ids     = array_map('intval', array_column($content, 2));
+        $names   = array_column($content, 3);
+        $this->assertContains($own_peer->getID(), $ids);
+        $this->assertContains('Desk PC peer entity 1', $names);
+        $this->assertNotContains($foreign_computer->getID(), $ids);
+        $this->assertNotContains('Payroll server entity 2', $names);
+
+        $params    = json_decode(\Impact::prepareParams($own_computer, \Impact::buildGraph($own_computer)), true);
+        $positions = json_decode($params['positions'], true);
+        $this->assertArrayHasKey(\Impact::getNodeID($own_peer), $positions);
+        $this->assertArrayNotHasKey(\Impact::getNodeID($foreign_computer), $positions);
+
+        $this->saveGraph($own_computer, [
+            \Impact::getNodeID($own_computer) => ['x' => 5, 'y' => 5],
+            \Impact::getNodeID($own_peer)     => ['x' => 15, 'y' => 5],
+        ]);
+
+        $context = new ImpactContext();
+        $context->getFromDB($context_id);
+        $saved_positions = json_decode($context->fields['positions'], true);
+        $this->assertSame(['x' => 5, 'y' => 5], $saved_positions[\Impact::getNodeID($own_computer)]);
+        $this->assertSame(['x' => 15, 'y' => 5], $saved_positions[\Impact::getNodeID($own_peer)]);
+        $this->assertSame(['x' => 20, 'y' => 0], $saved_positions[\Impact::getNodeID($foreign_computer)]);
+    }
+
+    public function testSaveSlaveGraphKeepsHiddenPositions(): void
+    {
+        $this->login();
+        $entity_1 = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $entity_2 = getItemByTypeName(Entity::class, '_test_child_2', true);
+
+        $master           = $this->createItem(Computer::class, ['name' => 'Master PC entity 1', 'entities_id' => $entity_1]);
+        $slave            = $this->createItem(Computer::class, ['name' => 'Slave PC entity 1', 'entities_id' => $entity_1]);
+        $foreign_computer = $this->createItem(Computer::class, ['name' => 'Payroll server entity 2', 'entities_id' => $entity_2]);
+
+        $this->addDbEdge($master, $slave);
+        $this->addDbEdge($slave, $foreign_computer);
+
+        $master_positions = json_encode([
+            \Impact::getNodeID($master)           => ['x' => 0, 'y' => 0],
+            \Impact::getNodeID($slave)            => ['x' => 10, 'y' => 0],
+            \Impact::getNodeID($foreign_computer) => ['x' => 20, 'y' => 0],
+        ]);
+        $master_context_id = $this->createItem(ImpactContext::class, ['positions' => $master_positions])->getID();
+        $this->updateItem(ImpactItem::class, ImpactItem::findForItem($master)->getID(), [
+            'impactcontexts_id' => $master_context_id,
+            'is_slave'          => 0,
+        ]);
+        $this->updateItem(ImpactItem::class, ImpactItem::findForItem($slave)->getID(), [
+            'impactcontexts_id' => $master_context_id,
+            'is_slave'          => 1,
+        ]);
+
+        $this->createItem(User::class, [
+            'name'          => 'restricted_technician',
+            'password'      => 'Restricted-Pass-123!',
+            'password2'     => 'Restricted-Pass-123!',
+            '_profiles_id'  => getItemByTypeName(Profile::class, 'Technician', true),
+            '_entities_id'  => $entity_1,
+            '_is_recursive' => 0,
+        ], skip_fields: ['password', 'password2']);
+        $this->login('restricted_technician', 'Restricted-Pass-123!');
+
+        $this->saveGraph($slave, [
+            \Impact::getNodeID($master) => ['x' => 5, 'y' => 5],
+            \Impact::getNodeID($slave)  => ['x' => 15, 'y' => 5],
+        ]);
+
+        $slave_impact_item = ImpactItem::findForItem($slave);
+        $new_context_id    = (int) $slave_impact_item->fields['impactcontexts_id'];
+        $this->assertNotSame($master_context_id, $new_context_id);
+        $this->assertSame(0, (int) $slave_impact_item->fields['is_slave']);
+
+        $context = new ImpactContext();
+        $this->assertTrue($context->getFromDB($new_context_id));
+        $saved_positions = json_decode($context->fields['positions'], true);
+        $this->assertSame(['x' => 5, 'y' => 5], $saved_positions[\Impact::getNodeID($master)]);
+        $this->assertSame(['x' => 15, 'y' => 5], $saved_positions[\Impact::getNodeID($slave)]);
+        $this->assertSame(['x' => 20, 'y' => 0], $saved_positions[\Impact::getNodeID($foreign_computer)]);
+
+        $this->assertTrue($context->getFromDB($master_context_id));
+        $this->assertSame($master_positions, $context->fields['positions']);
+    }
+
+    public function testMergeHiddenPositionsKeepsInvalidInput(): void
+    {
+        $computer = getItemByTypeName(Computer::class, '_test_pc01');
+
+        $this->assertNull(\Impact::mergeHiddenPositions($computer, '{}', null));
+        $this->assertSame('not json', \Impact::mergeHiddenPositions($computer, '{}', 'not json'));
+        $this->assertSame('{"Computer::1":{"x":1,"y":1}}', \Impact::mergeHiddenPositions($computer, null, '{"Computer::1":{"x":1,"y":1}}'));
+    }
+
+    public function testMergeHiddenPositionsReturnsInputWhenNothingIsMissing(): void
+    {
+        $computer = getItemByTypeName(Computer::class, '_test_pc01');
+
+        // The spacing would be lost if the positions went through the merge
+        $new_positions = '{ "Computer::1": { "x": 5, "y": 5 }, "Computer::2": { "x": 6, "y": 6 } }';
+        $this->assertSame(
+            $new_positions,
+            \Impact::mergeHiddenPositions($computer, '{"Computer::1":{"x":1,"y":1}}', $new_positions)
+        );
+    }
+
+    /**
+     * Post a graph save through ajax/impact.php for the given root item
+     *
+     * @param array<string, array{x: int, y: int}> $positions
+     */
+    private function saveGraph(CommonDBTM $item, array $positions): void
+    {
+        $prev_method = $_SERVER['REQUEST_METHOD'] ?? null;
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'impacts' => json_encode([
+                'context' => [
+                    'node_id'   => \Impact::getNodeID($item),
+                    'positions' => json_encode($positions),
+                ],
+                'edges'     => [],
+                'compounds' => [],
+                // The client always sends the root node, the endpoint attaches the new context through it
+                'items'     => [
+                    ImpactItem::findForItem($item)->getID() => [
+                        'action'    => \Impact::DELTA_ACTION_UPDATE,
+                        'parent_id' => 0,
+                    ],
+                ],
+            ]),
+        ];
+        ob_start();
+        try {
+            include GLPI_ROOT . '/ajax/impact.php';
+        } finally {
+            ob_end_clean();
+            $_POST = [];
+            if ($prev_method === null) {
+                unset($_SERVER['REQUEST_METHOD']);
+            } else {
+                $_SERVER['REQUEST_METHOD'] = $prev_method;
+            }
+        }
     }
 }

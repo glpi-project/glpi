@@ -40,6 +40,7 @@ use Glpi\Search\SearchEngine;
 use Glpi\Search\SearchOption;
 use Glpi\Toolbox\URL;
 
+use function Safe\json_decode;
 use function Safe\json_encode;
 
 /**
@@ -224,7 +225,7 @@ class Impact extends CommonGLPI
 
         // Build graph and params
         $graph = self::buildGraph($item);
-        $params = self::prepareParams($item);
+        $params = self::prepareParams($item, $graph);
         $readonly = !$item->can($item->fields['id'], UPDATE);
 
         // Print header
@@ -1281,7 +1282,12 @@ HTML;
             if (!($related_node = getItemForItemtype($related_item['itemtype_' . $source]))) {
                 continue;
             }
-            $related_node->getFromDB($related_item['items_id_' . $source]);
+
+            // Skip items the current user is not allowed to see, so their
+            // id/name do not leak through the graph or the CSV export
+            if (!$related_node->can($related_item['items_id_' . $source], READ)) {
+                continue;
+            }
             $label = $related_item['name'];
             self::addNode($nodes, $related_node);
 
@@ -1517,10 +1523,12 @@ HTML;
      * Get saved graph params for the current item
      *
      * @param CommonDBTM $item
+     * @param ?array{nodes: array<string, mixed>, edges: array<int, mixed>} $graph Graph shown to the current user,
+     *                                                                             saved positions of other nodes are dropped
      *
      * @return string $item
      */
-    public static function prepareParams(CommonDBTM $item): string
+    public static function prepareParams(CommonDBTM $item, ?array $graph = null): string
     {
         $impact_item = ImpactItem::findForItem($item);
 
@@ -1550,10 +1558,58 @@ HTML;
                         'max_depth'                => 1,
                     ]
                 );
+
+                if (
+                    $graph !== null
+                    && is_string($params['positions'] ?? null)
+                    && Toolbox::isJSON($params['positions'])
+                ) {
+                    $positions = json_decode($params['positions'], true);
+                    if (is_array($positions)) {
+                        $params['positions'] = json_encode(
+                            (object) array_intersect_key($positions, $graph['nodes'])
+                        );
+                    }
+                }
             }
         }
 
         return json_encode($params);
+    }
+
+    /**
+     * Add the stored positions of nodes hidden from the current user to the positions sent by the client,
+     * so saving a filtered graph does not lose their layout
+     *
+     * @param CommonDBTM $item              Root item of the saved graph
+     * @param mixed      $stored_positions  JSON positions currently stored in the context
+     * @param mixed      $new_positions     JSON positions sent by the client
+     *
+     * @return mixed Merged JSON positions, or $new_positions unchanged when there is nothing to merge
+     */
+    public static function mergeHiddenPositions(CommonDBTM $item, mixed $stored_positions, mixed $new_positions): mixed
+    {
+        if (
+            !is_string($stored_positions) || !Toolbox::isJSON($stored_positions)
+            || !is_string($new_positions) || !Toolbox::isJSON($new_positions)
+        ) {
+            return $new_positions;
+        }
+
+        $stored = json_decode($stored_positions, true);
+        $new    = json_decode($new_positions, true);
+        if (!is_array($stored) || !is_array($new)) {
+            return $new_positions;
+        }
+
+        // Skip the costly graph build when there is nothing to merge
+        $missing = array_diff_key($stored, $new);
+        if ($missing === []) {
+            return $new_positions;
+        }
+
+        $visible_nodes = self::buildGraph($item)['nodes'];
+        return json_encode((object) ($new + array_diff_key($missing, $visible_nodes)));
     }
 
     /**
