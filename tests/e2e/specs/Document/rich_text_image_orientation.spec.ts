@@ -33,7 +33,6 @@
 import { randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
 import path from 'path';
-import { Locator } from '@playwright/test';
 import { expect, test } from '../../fixtures/glpi_fixture';
 import { TicketPage } from '../../pages/TicketPage';
 import { pasteImageInRichText } from '../../utils/ImagePasteHelpers';
@@ -42,10 +41,6 @@ import { Profiles } from '../../utils/Profiles';
 // Stored as 60x120 with an EXIF orientation of 6: browsers display it as 120x60
 const ROTATED_IMAGE = path.join(__dirname, '../../../fixtures/uploads/rotated.jpg');
 const ROTATED_RATIO = 2;
-
-const getDisplayedRatio = (image: Locator): Promise<number> => image.evaluate(
-    (img: HTMLImageElement) => img.clientWidth / img.clientHeight
-);
 
 test('Rich text image respects its EXIF orientation', async ({ profile, page }) => {
     await profile.set(Profiles.SuperAdmin);
@@ -66,13 +61,11 @@ test('Rich text image respects its EXIF orientation', async ({ profile, page }) 
 
     const thumbnail = ticket.rich_text_thumbnails;
     await expect(thumbnail).toBeVisible();
-    await expect.poll(
-        () => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight)
-    ).toBe(ROTATED_RATIO);
-    await expect.soft.poll(() => getDisplayedRatio(thumbnail), 'thumbnail').toBeCloseTo(ROTATED_RATIO, 1);
+    await expect.poll(() => ticket.getNaturalRatio(thumbnail)).toBe(ROTATED_RATIO);
+    await expect.poll(() => ticket.getDisplayedRatio(thumbnail), 'thumbnail').toBeCloseTo(ROTATED_RATIO, 1);
 
-    await thumbnail.click();
+    await ticket.doOpenImagePreview(thumbnail);
     const preview = ticket.image_preview;
     await expect(preview).toBeVisible();
-    await expect.soft.poll(() => getDisplayedRatio(preview), 'preview').toBeCloseTo(ROTATED_RATIO, 1);
+    await expect.poll(() => ticket.getDisplayedRatio(preview), 'preview').toBeCloseTo(ROTATED_RATIO, 1);
 });

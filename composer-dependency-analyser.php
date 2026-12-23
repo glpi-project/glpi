@@ -49,11 +49,12 @@ return $config
     ], false)
 
     ->ignoreUnknownClasses(['DB', 'DbTestCase', 'PluginGenericobjectType'])
-    ->ignoreUnknownClasses(['Dom\HTMLDocument', 'Dom\HTMLElement', 'Dom\Node', 'Dom\Text'])
+    ->ignoreUnknownClasses([\Dom\HTMLDocument::class, \Dom\HTMLElement::class, \Dom\Node::class, \Dom\Text::class])
 
     // Ignore errors on extensions that are suggested but not required
     ->ignoreErrorsOnExtensionAndPaths('ext-exif', [
         'src/Document.php',
+        'src/Glpi/RichText/RichText.php',
         'src/UploadHandler.php',
     ], [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnExtensionAndPaths('ext-pcntl', ['src/CronTask.php'], [ErrorType::SHADOW_DEPENDENCY])

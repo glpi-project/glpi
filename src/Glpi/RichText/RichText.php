@@ -532,7 +532,7 @@ HTML;
             if (!isset($img['thumbnail_src'])) {
                 $img['thumbnail_src'] = $img['src'];
             }
-            $out .= "<figure itemprop='associatedMedia' itemscope itemtype='http://schema.org/ImageObject'>";
+            $out .= "<figure itemprop='associatedMedia' itemscope itemtype='http://schema.org/ImageObject' data-testid='rich-text-image'>";
             $out .= "<a href='" . htmlescape($img['src']) . "' itemprop='contentUrl' data-index='0'>";
             if (($img['w'] ?? 0) > 0 && ($img['h'] ?? 0) > 0) {
                 // Both dimensions are needed for the browser to reserve the box of the image before it is loaded.
