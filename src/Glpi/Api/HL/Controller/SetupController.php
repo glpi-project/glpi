@@ -53,6 +53,7 @@ use Glpi\Api\HL\RouteVersion;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
+use Impact;
 use Link;
 use Link_Itemtype;
 use MailCollector;
@@ -63,6 +64,7 @@ use OLA;
 use OlaLevel;
 use Plugin;
 use QueuedWebhook;
+use Safe\Exceptions\JsonException;
 use SLA;
 use SlaLevel;
 use SLM;
@@ -70,6 +72,8 @@ use Throwable;
 use User;
 use Webhook;
 use WebhookCategory;
+
+use function Safe\json_decode;
 
 #[Route(path: '/Setup', tags: ['Setup'])]
 final class SetupController extends AbstractController
@@ -1239,6 +1243,50 @@ EOT,
         return !array_key_exists('value', $f);
     }
 
+    /**
+     * Update a core configuration value, using the same validation as the setup form.
+     *
+     * @return string[] Validation errors
+     */
+    private static function updateCoreConfigValue(string $name, mixed $value): array
+    {
+        // These keys are instructions for `Config::prepareInputForUpdate()`, not configuration values
+        if (str_starts_with($name, '_') || in_array($name, ['id', 'update', 'context', 'config_context'], true)) {
+            return ['This is not a configuration value.'];
+        }
+
+        // The setup form ignores empty passwords, but the API must be able to clear them.
+        // There is no other validation on these values.
+        if (in_array($name, ['smtp_passwd', 'proxy_passwd'], true)) {
+            Config::setConfigurationValues('core', [$name => $value]);
+            return [];
+        }
+
+        // The setup form sends these values as arrays, but the API exposes them as encoded strings
+        $array_values = ['devices_in_menu', 'planning_work_days', 'proxy_exclusions', Impact::CONF_ENABLED];
+        if (in_array($name, $array_values, true)) {
+            if (is_string($value)) {
+                try {
+                    $value = json_decode($value, true);
+                } catch (JsonException) {
+                    $value = null;
+                }
+            }
+            if (!is_array($value)) {
+                return ['The value must be an array.'];
+            }
+        }
+
+        // `Config::update()` always returns false for core values, so errors can only be found in the session messages
+        unset($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
+        (new Config())->update([
+            'id'  => Config::getConfigIDForContext('core'),
+            $name => $value,
+        ]);
+
+        return $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? [];
+    }
+
     #[Route(path: '/Config/{context}/{name}', methods: ['PATCH'], requirements: [
         'context' => '\w+',
         'name' => '\w+',
@@ -1254,7 +1302,22 @@ EOT,
         $context = $request->getAttribute('context');
         $name = $request->getAttribute('name');
         $value = $request->getParameter('value');
-        Config::setConfigurationValues($context, [$name => $value]);
+        // Compare IDs rather than names as the DB collation makes `CORE` match the `core` rows
+        if (Config::getConfigIDForContext($context) === Config::getConfigIDForContext('core')) {
+            $context = 'core';
+            $config = new Config();
+            if ($config->getFromDBByCrit(['context' => $context, 'name' => $name])) {
+                $name = $config->fields['name'];
+            }
+            $errors = self::updateCoreConfigValue($name, $value);
+            if ($errors !== []) {
+                return AbstractController::getInvalidParametersErrorResponse([
+                    'invalid' => array_map(static fn($error) => ['name' => $name, 'reason' => $error], $errors),
+                ]);
+            }
+        } else {
+            Config::setConfigurationValues($context, [$name => $value]);
+        }
         // Return the updated config
         if (self::isUndisclosedConfig($context, $name)) {
             // If the field is undisclosed, only return a 204 to indicate success without revealing the value
