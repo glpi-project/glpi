@@ -46,7 +46,10 @@ class FormHeaderTest extends DbTestCase
     public function testExistingItemInModalOpensFormWithHeaderControlsAndNoNestedForm(): void
     {
         $this->login();
-        $group = $this->createItem(Group::class, ['name' => 'Modal group']);
+        $group = $this->createItem(Group::class, [
+            'name'        => 'Modal group',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
 
         $previous_get = $_GET;
         $previous_request = $_REQUEST;
@@ -54,7 +57,7 @@ class FormHeaderTest extends DbTestCase
         $_REQUEST['_in_modal'] = '1';
 
         try {
-            $html = TemplateRenderer::getInstance()->render('pages/admin/group.html.twig', [
+            $html = (new TemplateRenderer())->render('pages/admin/group.html.twig', [
                 'item' => $group,
             ]);
         } finally {
@@ -80,14 +83,17 @@ class FormHeaderTest extends DbTestCase
     public function testExistingItemStandaloneHidesHeaderAndOpensForm(): void
     {
         $this->login();
-        $group = $this->createItem(Group::class, ['name' => 'Standalone group']);
+        $group = $this->createItem(Group::class, [
+            'name'        => 'Standalone group',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
 
         $previous_get = $_GET;
         $previous_request = $_REQUEST;
         unset($_GET['_in_modal'], $_REQUEST['_in_modal']);
 
         try {
-            $html = TemplateRenderer::getInstance()->render('pages/admin/group.html.twig', [
+            $html = (new TemplateRenderer())->render('pages/admin/group.html.twig', [
                 'item' => $group,
             ]);
         } finally {
@@ -106,7 +112,10 @@ class FormHeaderTest extends DbTestCase
     public function testExistingLegacyFormInModalHasNoNestedForm(): void
     {
         $this->login();
-        $group = $this->createItem(Group::class, ['name' => 'Legacy modal group']);
+        $group = $this->createItem(Group::class, [
+            'name'        => 'Legacy modal group',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
 
         $previous_get = $_GET;
         $previous_request = $_REQUEST;
@@ -114,7 +123,7 @@ class FormHeaderTest extends DbTestCase
         $_REQUEST['_in_modal'] = '1';
 
         try {
-            $renderer = TemplateRenderer::getInstance();
+            $renderer = new TemplateRenderer();
             $html = $renderer->render('components/form/header.html.twig', [
                 'item'   => $group,
                 'params' => [],
@@ -147,7 +156,7 @@ class FormHeaderTest extends DbTestCase
         $_REQUEST['_in_modal'] = '1';
 
         try {
-            $html = TemplateRenderer::getInstance()->render('pages/admin/group.html.twig', [
+            $html = (new TemplateRenderer())->render('pages/admin/group.html.twig', [
                 'item' => $group,
             ]);
         } finally {
@@ -161,6 +170,27 @@ class FormHeaderTest extends DbTestCase
         $this->assertSame(1, $crawler->filter('form#main-form button[name="add"]')->count());
         $this->assertSame(1, $crawler->filter('form#main-form .main-header')->count());
         $this->assertSame(0, $crawler->filter('form[id^="massaction_"]')->count());
+    }
+
+    public function testHeaderContentStandaloneIncludesMassactionFormByDefault(): void
+    {
+        $this->login();
+        $group = $this->createItem(Group::class, [
+            'name'        => 'Navheader group',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $html = (new TemplateRenderer())->render('components/form/header_content.html.twig', [
+            'item'         => $group,
+            'params'       => [],
+            'in_navheader' => true,
+        ]);
+
+        $this->assertNoNestedForms($html);
+
+        $crawler = new Crawler($html);
+        $this->assertSame(1, $crawler->filter('.main-header')->count());
+        $this->assertSame(1, $crawler->filter('form[id^="massaction_"]')->count());
     }
 
     private function assertNoNestedForms(string $html): void

@@ -40,7 +40,7 @@
 {% set header_toolbar = header_toolbar|default([]) %}
 {% set entity_name = entity_name|default('') %}
 {% set form_id = form_id|default(params['form_id']|default('main-form')) %}
-{% set include_massaction_form = include_massaction_form|default(true) %}
+{% set include_massaction_form = include_massaction_form ?? true %}
 
 {% if entity_id is not defined %}
     {% if item.getType() == 'Entity' %}
