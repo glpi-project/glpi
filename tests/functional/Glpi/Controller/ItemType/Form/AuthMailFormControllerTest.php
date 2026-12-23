@@ -36,9 +36,14 @@ namespace tests\units\Glpi\Controller\ItemType\Form;
 
 use Glpi\Controller\ItemType\Form\AuthMailFormController;
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Http\Firewall;
 use Glpi\Http\RedirectResponse;
+use Glpi\Http\SessionManager;
+use Glpi\Kernel\Listener\ControllerListener\FirewallStrategyListener;
 use Glpi\Tests\DbTestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Event\ControllerEvent;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 class AuthMailFormControllerTest extends DbTestCase
 {
@@ -102,5 +107,34 @@ class AuthMailFormControllerTest extends DbTestCase
         $controller = $this->makeController();
         $controller($this->makeTestRequest());
         $this->assertTrue($controller->test_called);
+    }
+
+    public function testFormFirewallRequiresConfigUpdate(): void
+    {
+        $this->login();
+        $_SESSION['glpiactiveprofile']['config'] = READ;
+
+        $this->expectException(AccessDeniedHttpException::class);
+        $this->applyFirewall();
+    }
+
+    public function testFormFirewallAllowsConfigUpdate(): void
+    {
+        $this->login();
+        $_SESSION['glpiactiveprofile']['config'] = READ | UPDATE;
+
+        $this->applyFirewall();
+    }
+
+    private function applyFirewall(): void
+    {
+        $event = new ControllerEvent(
+            $this->createStub(HttpKernelInterface::class),
+            new AuthMailFormController(),
+            Request::create('/front/authmail.form.php'),
+            HttpKernelInterface::MAIN_REQUEST
+        );
+        $listener = new FirewallStrategyListener(new Firewall(), new SessionManager());
+        $listener->onKernelController($event);
     }
 }

@@ -36,8 +36,10 @@ namespace Glpi\Controller\ItemType\Form;
 
 use AuthMail;
 use Glpi\Controller\GenericFormController;
+use Glpi\Http\Firewall;
 use Glpi\Http\RedirectResponse;
 use Glpi\Routing\Attribute\ItemtypeFormRoute;
+use Glpi\Security\Attribute\SecurityStrategy;
 use Html;
 use Session;
 use Symfony\Component\HttpFoundation\Request;
@@ -46,6 +48,7 @@ use Symfony\Component\HttpFoundation\Response;
 class AuthMailFormController extends GenericFormController
 {
     #[ItemtypeFormRoute(AuthMail::class)]
+    #[SecurityStrategy(Firewall::STRATEGY_ADMIN_ACCESS)]
     public function __invoke(Request $request): Response
     {
         $request->attributes->set('class', AuthMail::class);
