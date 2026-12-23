@@ -32,12 +32,21 @@
 
 <div id="itemAddForm{{ rand }}">
    {% if can_edit %}
-      {{ my_items_dropdown|raw }}
-      {{ all_items_dropdown|raw }}
-      <a href="javascript:itemAction{{ rand }}('add');" class="btn btn-sm btn-outline-secondary">
+      {% set show_add_controls = params['_show_add_controls'] ?? false %}
+      <button class="btn btn-sm btn-ghost-secondary collapse-trigger-once" type="button"
+              data-bs-toggle="collapse" data-bs-target="#itil_add_items_controls{{ rand }}"
+              aria-expanded="{{ show_add_controls ? 'true' : 'false' }}" aria-controls="itil_add_items_controls{{ rand }}">
          <i class="ti ti-plus"></i>
          <span>{{ _x('button', 'Add') }}</span>
-      </a>
+      </button>
+      <div class="collapse {{ show_add_controls ? 'show' : '' }}" id="itil_add_items_controls{{ rand }}">
+      {{ my_items_dropdown|raw }}
+      {{ all_items_dropdown|raw }}
+      <button type="button" id="itemAddButton{{ rand }}" class="btn btn-sm btn-outline-secondary">
+         <i class="ti ti-plus"></i>
+         <span>{{ _x('button', 'Add') }}</span>
+      </button>
+      </div>
    {% endif %}
 
    {% for item_to_add in items_to_add %}
@@ -54,7 +63,7 @@
    {% if params.id > 0 and usedcount > 5 %}
       <i><a href="{{ itil_class|itemtype_form_path(params.id) }}&amp;forcetab={{ item_class }}$1">{{ __('Display all items') ~ '(' ~ usedcount ~ ')' }}</a></i>
    {% endif %}
-   <script>
+   <script nonce="{{ csp_nonce() }}">
       function refreshItemCounter{{ rand }}() {
          const item_form = $("#itemAddForm{{ rand }}");
          let item_count = item_form.find('input[type="hidden"][name^="items_id["]').length;
@@ -67,8 +76,9 @@
               if (my_items_dropdown.length > 0) {
                  const val = my_items_dropdown.val();
                  if (val && val.includes('_')) {
-                    itemtype = val.split('_')[0];
-                    items_id = val.split('_')[1];
+                    const lastUnderscore = val.lastIndexOf('_');
+                    itemtype = val.substring(0, lastUnderscore);
+                    items_id = val.substring(lastUnderscore + 1);
                  }
               }
               if (itemtype === undefined && items_id === undefined) {
@@ -91,7 +101,7 @@
             data: {
                'action': action,
                'rand': {{ rand }},
-               'params': {{ opt|json_encode|raw }},
+               'params': Object.assign({{ opt|json_encode|raw }}, {'_show_add_controls': action === 'add' ? 1 : 0}),
                'my_items': $('#dropdown_my_items{{ rand }}').val(),
                'itemtype': itemtype,
                'items_id': items_id,
@@ -101,6 +111,13 @@
             }
          });
       }
+      document.getElementById('itemAddButton{{ rand }}')?.addEventListener('click', () => itemAction{{ rand }}('add'));
+      document.getElementById('itemAddForm{{ rand }}').addEventListener('click', (e) => {
+         const button = e.target.closest('[data-glpi-itil-item-remove]');
+         if (button !== null) {
+            itemAction{{ rand }}('delete', button.dataset.itemtype, button.dataset.itemsId);
+         }
+      });
       refreshItemCounter{{ rand }}();
    </script>
 </div>

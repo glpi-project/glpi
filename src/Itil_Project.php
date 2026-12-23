@@ -344,7 +344,7 @@ TWIG, $twig_params);
                                 <div class="col-auto">
                                     <button class="btn btn-primary ms-1" type="submit" name="add" value="">
                                         <i class="ti ti-link"></i>
-                                        {{ btn_msg }}
+                                        <span>{{ btn_msg }}</span>
                                     </button>
                                 </div>
                             </div>

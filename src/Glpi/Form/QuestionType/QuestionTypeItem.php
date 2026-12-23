@@ -38,13 +38,17 @@ namespace Glpi\Form\QuestionType;
 use CartridgeItem;
 use Cluster;
 use CommonDBTM;
+use CommonDropdown;
 use CommonTreeDropdown;
 use ConsumableItem;
 use Datacenter;
 use DbUtils;
 use Dropdown;
+use DropdownTranslation;
+use Entity;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\JsonFieldInterface;
+use Glpi\DBAL\QueryExpression;
 use Glpi\Form\Category;
 use Glpi\Form\Condition\ConditionHandler\ItemAsTextConditionHandler;
 use Glpi\Form\Condition\ConditionHandler\ItemConditionHandler;
@@ -55,6 +59,7 @@ use Glpi\Form\Export\Serializer\DynamicExportDataField;
 use Glpi\Form\Export\Specification\DataRequirementSpecification;
 use Glpi\Form\Migration\FormQuestionDataConverterInterface;
 use Glpi\Form\Question;
+use Glpi\Form\ValidationResult;
 use InvalidArgumentException;
 use Line;
 use LogicException;
@@ -73,7 +78,8 @@ use function Safe\json_encode;
 class QuestionTypeItem extends AbstractQuestionType implements
     FormQuestionDataConverterInterface,
     UsedAsCriteriaInterface,
-    ConditionValueTransformerInterface
+    ConditionValueTransformerInterface,
+    QuestionTypeValidationInterface
 {
     protected string $itemtype_aria_label;
     protected string $items_id_aria_label;
@@ -215,7 +221,7 @@ class QuestionTypeItem extends AbstractQuestionType implements
         }
 
         /** @var ?QuestionTypeItemExtraDataConfig $config */
-        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'], true) ?? []);
+        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'] ?? '', true) ?? []);
         if ($config === null) {
             return null;
         }
@@ -398,6 +404,128 @@ class QuestionTypeItem extends AbstractQuestionType implements
     }
 
     #[Override]
+    public function validateAnswer(Question $question, mixed $answer): ValidationResult
+    {
+        $result = new ValidationResult(true);
+
+        // The submitted value must be one of the items offered by the question dropdown:
+        if (!is_array($answer) || !$this->isSelectableAnswer($question, $answer)) {
+            $result->addError($question, __('Item not found'));
+        }
+
+        return $result;
+    }
+
+    /**
+     * Check that the given answer matches the question itemtype and an item the
+     * current user can select in the question dropdown.
+     *
+     * @param array<string, mixed> $answer
+     */
+    private function isSelectableAnswer(Question $question, array $answer): bool
+    {
+        $itemtype = $this->getDefaultValueItemtype($question);
+        if ($itemtype === null || ($answer['itemtype'] ?? null) !== $itemtype) {
+            return false;
+        }
+
+        // Check every submitted id, whatever the key carrying it.
+        $items_ids = array_merge(
+            (array) ($answer['items_id'] ?? []),
+            (array) ($answer['items_ids'] ?? []),
+        );
+        foreach ($items_ids as $items_id) {
+            if (!$this->isSelectableItem($question, $itemtype, $items_id)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Check that the given id is empty or matches an item the current user
+     * can select in the question dropdown.
+     */
+    private function isSelectableItem(Question $question, string $itemtype, mixed $items_id): bool
+    {
+        if ($items_id === '') {
+            return true;
+        }
+        if (!is_numeric($items_id)) {
+            return false;
+        }
+        $items_id = (int) $items_id;
+
+        // Empty choice of the dropdown; `0` is a real value for the root entity.
+        if ($items_id === -1 || ($items_id === 0 && $itemtype !== Entity::class)) {
+            return true;
+        }
+
+        // Default value chosen by the form administrator, preselected in the dropdown.
+        if ($items_id === $this->getDefaultValueItemId($question)) {
+            return true;
+        }
+
+        if ($itemtype === User::class) {
+            // Same search as the users dropdown (`Dropdown::getDropdownUsers()`).
+            $user = User::getById($items_id);
+            if (!$user) {
+                return false;
+            }
+            $users = User::getSqlSearchResult(false, 'all', -1, 0, [], $user->fields['name']);
+            foreach ($users as $data) {
+                if ((int) $data['id'] === $items_id) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Same search as the question dropdown, restricted to the submitted id.
+        $condition = $this->getDropdownRestrictionParams($question);
+        $condition['WHERE'][] = [$itemtype::getTableField('id') => $items_id];
+        $condition_key = Dropdown::addNewCondition($condition);
+        $values = Dropdown::getDropdownValue([
+            'itemtype'            => $itemtype,
+            'condition'           => $condition_key,
+            'entity_restrict'     => -1,
+            'display_emptychoice' => false,
+            'searchText'          => '',
+            '_idor_token'         => Session::getNewIDORToken($itemtype, [
+                'condition'       => $condition_key,
+                'entity_restrict' => -1,
+            ]),
+        ], false);
+
+        return is_array($values) && $this->dropdownValuesContain($values['results'] ?? [], $items_id);
+    }
+
+    /**
+     * Look for a selectable entry with the given id in `Dropdown::getDropdownValue()` results
+     * (entries may be grouped by entity, tree ancestors are listed as disabled entries).
+     *
+     * @param array<array<string, mixed>> $results
+     */
+    private function dropdownValuesContain(array $results, int $items_id): bool
+    {
+        foreach ($results as $result) {
+            if (isset($result['children']) && $this->dropdownValuesContain($result['children'], $items_id)) {
+                return true;
+            }
+            if (
+                isset($result['id'])
+                && is_numeric($result['id'])
+                && (int) $result['id'] === $items_id
+                && empty($result['disabled'])
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    #[Override]
     public function formatRawAnswer(mixed $answer, Question $question): string
     {
         global $CFG_GLPI;
@@ -414,7 +542,19 @@ class QuestionTypeItem extends AbstractQuestionType implements
 
         $name = $item instanceof CommonTreeDropdown
             ? $item->fields['completename']
-            : $item->fields['name'];
+            : $item->getFriendlyName();
+
+        // The ticket content is frozen at submission time, so the value must be
+        // resolved in the requester language here. Conditions are deliberately
+        // left untranslated: they must compare against the source value.
+        if ($item instanceof CommonDropdown) {
+            $name = DropdownTranslation::getTranslatedValue(
+                $item->getID(),
+                $item::class,
+                $item instanceof CommonTreeDropdown ? 'completename' : 'name',
+                value: $name
+            );
+        }
 
         // Append additional fields to match what is displayed in renderEndUserTemplate.
         $itemtype = $answer['itemtype'];
@@ -668,7 +808,12 @@ class QuestionTypeItem extends AbstractQuestionType implements
                     unset($sons[$root_items_id]);
                 }
 
-                $params[$itemtype::getTableField('id')] = $sons;
+                if ($sons === []) {
+                    // Root without children and not selectable: nothing to propose, an empty IN would throw
+                    $params[] = new QueryExpression('false');
+                } else {
+                    $params[$itemtype::getTableField('id')] = $sons;
+                }
                 $root_item = $item;
                 if ($root_item->getFromDB($root_items_id)) {
                     $root_item_level = $root_item->fields['level'];
@@ -708,7 +853,7 @@ class QuestionTypeItem extends AbstractQuestionType implements
         }
 
         /** @var ?QuestionTypeItemDropdownExtraDataConfig $config */
-        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'], true) ?? []);
+        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'] ?? '', true) ?? []);
         if ($config === null) {
             return 0;
         }
@@ -729,7 +874,7 @@ class QuestionTypeItem extends AbstractQuestionType implements
         }
 
         /** @var ?QuestionTypeItemDropdownExtraDataConfig $config */
-        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'], true) ?? []);
+        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'] ?? '', true) ?? []);
         if ($config === null) {
             return 0;
         }
@@ -750,7 +895,7 @@ class QuestionTypeItem extends AbstractQuestionType implements
         }
 
         /** @var ?QuestionTypeItemExtraDataConfig $config */
-        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'], true) ?? []);
+        $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'] ?? '', true) ?? []);
         if ($config === null) {
             return false;
         }

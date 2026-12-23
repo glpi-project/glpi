@@ -51,8 +51,8 @@ use DomainRecord;
 use Dropdown;
 use Entity;
 use Glpi\Asset\AssetDefinitionManager;
-use Glpi\Cache\CacheManager;
 use Glpi\Dropdown\DropdownDefinitionManager;
+use Glpi\Form\QuestionType\QuestionTypeUserDevice;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\Log\TestHandler;
 use InvalidArgumentException;
@@ -91,6 +91,11 @@ class GLPITestCase extends TestCase
     private array $superglobals_copy = [];
 
     /**
+     * @var array<string>
+     */
+    private array $active_plugins_copy = [];
+
+    /**
      * @var TestHandler
      */
     private $log_handler;
@@ -111,12 +116,6 @@ class GLPITestCase extends TestCase
         // Ensure cache is clear
         global $GLPI_CACHE;
         $GLPI_CACHE->clear();
-
-        // Some tests might change the current language, thus storing some
-        // translations in the cache
-        $manager = new CacheManager();
-        $cache = $manager->getTranslationsCacheInstance();
-        $cache->clear();
 
         // Init log handler
         global $PHPLOGGER;
@@ -236,7 +235,10 @@ class GLPITestCase extends TestCase
     {
         $method = new ReflectionMethod($instance, $methodName);
 
-        return $method->invoke($instance, ...$args);
+        return $method->invoke(
+            $method->isStatic() ? null : $instance,
+            ...$args
+        );
     }
 
     /**
@@ -509,6 +511,9 @@ class GLPITestCase extends TestCase
         if ($this->config_copy === null) {
             $this->config_copy = $CFG_GLPI;
         }
+
+        // Active plugins
+        $this->active_plugins_copy = Plugin::getPlugins();
     }
 
     /**
@@ -541,9 +546,11 @@ class GLPITestCase extends TestCase
 
         // Statics values
         Log::$use_queue = false;
+        (new ReflectionProperty(Plugin::class, 'activated_plugins'))->setValue(null, $this->active_plugins_copy);
         CommonDBTM::clearSearchOptionCache();
         SearchOption::clearSearchOptionCache();
         Dropdown::resetItemtypesStaticCache();
+        QuestionTypeUserDevice::resetSelectableDevicesKeysCache();
 
         // Reboot assets definitions
         AssetDefinitionManager::unsetInstance();

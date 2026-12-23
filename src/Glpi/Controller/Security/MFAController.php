@@ -102,17 +102,30 @@ final class MFAController extends AbstractController
         if (!$users_id) {
             return new RedirectResponse($request->getBasePath() . '/MFA/Prompt');
         }
+
+        $secret = $request->request->get('secret');
+        if ($secret !== null) {
+            $idor_data = [
+                '_idor_token'   => $request->request->getString('_idor_token'),
+                'user_id'       => $users_id,
+                'secret'        => $secret,
+            ];
+            if (!Session::validateIDOR($idor_data)) {
+                throw new \Glpi\Exception\Http\AccessDeniedHttpException();
+            }
+        }
+
         $totp = new TOTPManager();
         $backup_code = $request->request->get('backup_code');
         $totp_code = $request->get('totp_code');
         if (is_array($totp_code)) {
             $totp_code = implode('', $totp_code);
         }
-        $secret = $request->request->get('secret');
+
         $algorithm = null;
 
         $in_grace_period = $totp->get2FAEnforcement($users_id) === TOTPManager::ENFORCEMENT_MANDATORY_GRACE_PERIOD && !$totp->is2FAEnabled($users_id);
-        $query_params = isset($pre_auth_data['redirect']) ? sprintf('redirect=%s', $pre_auth_data['redirect']) : '';
+        $query_params = isset($pre_auth_data['redirect']) ? http_build_query(['redirect' => $pre_auth_data['redirect']]) : '';
 
         if (!($in_grace_period && $request->request->has('skip_mfa'))) {
             $totp->checkMFARateLimit($users_id);
@@ -134,8 +147,7 @@ final class MFAController extends AbstractController
 
             if (
                 isset($secret)
-                && !(Session::validateIDOR($request->request->all())
-                    && $totp->setSecretForUser($users_id, $request->request->getString('secret'), $algorithm))
+                && !$totp->setSecretForUser($users_id, $request->request->getString('secret'), $algorithm)
             ) {
                 Session::addMessageAfterRedirect(__s('Invalid code'), false, ERROR);
                 return new RedirectResponse($from_login ? ($request->getBasePath() . '/MFA/Prompt') : Html::getBackUrl());
@@ -168,7 +180,7 @@ final class MFAController extends AbstractController
     {
         $pre_auth_data = $_SESSION['mfa_pre_auth'] ?? null;
         if (!isset($_SESSION['mfa_success'], $pre_auth_data)) {
-            $query_params = isset($pre_auth_data['redirect']) ? http_build_query($pre_auth_data['redirect']) : '';
+            $query_params = isset($pre_auth_data['redirect']) ? http_build_query(['redirect' => $pre_auth_data['redirect']]) : '';
             return new RedirectResponse($request->getBasePath() . '/front/login.php?' . $query_params);
         }
         $totp = new TOTPManager();

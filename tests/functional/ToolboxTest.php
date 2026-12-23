@@ -40,6 +40,8 @@ use Glpi\Features\Clonable;
 use Glpi\Features\DCBreadcrumb;
 use Glpi\Features\Kanban;
 use Glpi\Features\PlanningEvent;
+use Glpi\Security\ContentSecurityPolicy\CspState;
+use Glpi\Tests\CspTesterTrait;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -51,7 +53,30 @@ use Ticket;
 
 class ToolboxTest extends DbTestCase
 {
+    use CspTesterTrait;
+
     private const TEST_CUSTOM_LOG_FILE_NAME = 'test_log_file';
+
+    public function testDeprecatedCspIncompatibleUsageWhenCspIsEnabled(): void
+    {
+        $this->assertTrue(CspState::isEnabled());
+
+        \Toolbox::deprecatedCspIncompatibleUsage('The `foo` option is deprecated.');
+
+        $this->hasPhpLogRecordThatContains(
+            'The `foo` option is deprecated. This usage is ignored because the Content Security Policy (CSP) is enabled.',
+            LogLevel::WARNING
+        );
+    }
+
+    public function testDeprecatedCspIncompatibleUsageWhenCspIsDisabled(): void
+    {
+        $this->disableCsp();
+
+        \Toolbox::deprecatedCspIncompatibleUsage('The `foo` option is deprecated.');
+
+        $this->hasPhpLogRecordThatContains('User Deprecated: The `foo` option is deprecated.', LogLevel::INFO);
+    }
 
     public function testGetRandomString()
     {
@@ -134,6 +159,70 @@ class ToolboxTest extends DbTestCase
     {
         $this->assertSame($expected, \Toolbox::filename($name));
         $this->assertLessThanOrEqual(255, strlen($expected));
+    }
+
+    /** A CR/LF in the filename must not break Content-Disposition, and nosniff must be sent. */
+    public function testGetFileAsResponseSanitizesFilename()
+    {
+        $path = GLPI_DOC_DIR . '/_test_disposition_' . uniqid() . '.html';
+        file_put_contents($path, '<!DOCTYPE html><script>alert(document.domain)</script>');
+
+        try {
+            $response = \Toolbox::getFileAsResponse($path, "evil\r\n.html", 'text/html');
+
+            $disposition = $response->headers->get('Content-Disposition');
+            $this->assertNotNull($disposition);
+            $this->assertStringNotContainsString("\r", $disposition);
+            $this->assertStringNotContainsString("\n", $disposition);
+            $this->assertStringContainsString('attachment', $disposition);
+            $this->assertStringContainsString('evil.html', $disposition);
+            $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public static function mimeTypeProvider(): iterable
+    {
+        yield ['image/png', 'image/png', true];
+        yield ['IMAGE/PNG', 'image/png', true];
+        yield ['application/pdf', 'application/pdf', true];
+        yield ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', false];
+
+        // Parameters would bypass the `image/svg+xml` inline check
+        yield ['image/svg+xml', 'image/svg+xml', false];
+        yield ['image/svg+xml;charset=utf-8', 'image/svg+xml', false];
+        yield [' Image/SVG+XML ; charset=utf-8', 'image/svg+xml', false];
+
+        // Header injection
+        yield ["image/png\r\nContent-Disposition: inline", 'application/octet-stream', false];
+        yield ["text/html\x00", 'text/html', false];
+
+        // Invalid values
+        yield ['', 'application/octet-stream', false];
+        yield ['html', 'application/octet-stream', false];
+        yield ['image/', 'application/octet-stream', false];
+        yield ['image/png/x', 'application/octet-stream', false];
+    }
+
+    /** A mime stored before it was filtered must not be sent as is, nor change the inline decision. */
+    #[DataProvider('mimeTypeProvider')]
+    public function testGetFileAsResponseNormalizesMime(string $mime, string $expected_mime, bool $inline): void
+    {
+        $path = GLPI_DOC_DIR . '/_test_mime_' . uniqid() . '.svg';
+        file_put_contents($path, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(document.domain)</script></svg>');
+
+        try {
+            $response = \Toolbox::getFileAsResponse($path, 'file.svg', $mime);
+
+            $this->assertSame($expected_mime, $response->headers->get('Content-Type'));
+            $this->assertSame(
+                !$inline,
+                str_contains($response->headers->get('Content-Disposition'), 'attachment')
+            );
+        } finally {
+            unlink($path);
+        }
     }
 
     public static function dataGetSize()
@@ -491,6 +580,11 @@ class ToolboxTest extends DbTestCase
         // Save and delete nonexistent files
         $this->assertFalse(\Toolbox::savePicture('notafile.jpg'));
         $this->assertFalse(\Toolbox::deletePicture('notafile.jpg'));
+
+        // Save with a prefix (special chars in prefix are replaced by `_`)
+        copy(__DIR__ . '/../../public/pics/add_dropdown.png', $test_file); // saved image will be removed from FS
+        $prefixed_pict = \Toolbox::savePicture($test_file, 'azerty_abcd/+~1234|]');
+        $this->assertMatchesRegularExpression('#^\w{2}/azerty_abcd_1234_\w+\.png#', $prefixed_pict);
     }
 
     public static function getPictureUrlProvider()
@@ -579,14 +673,12 @@ class ToolboxTest extends DbTestCase
         $img_tag = uniqid('', true);
 
         // Create document in DB
-        $document = new \Document();
-        $doc_id = $document->add([
+        $doc_id = $this->createDocumentWithFilename([
             'name'     => 'basic document',
             'filename' => 'img.png',
             'mime'     => 'image/png',
             'tag'      => $img_tag,
-        ]);
-        $this->assertGreaterThan(0, (int) $doc_id);
+        ])->getID();
 
         $content_text   = '<img id="' . $img_tag . '" width="10" height="10" />';
         $expected_url   = str_replace('{docid}', $doc_id, $expected_url);
@@ -636,14 +728,12 @@ class ToolboxTest extends DbTestCase
         $img_tag = uniqid('', true);
 
         // Create document in DB
-        $document = new \Document();
-        $doc_id = $document->add([
+        $doc_id = $this->createDocumentWithFilename([
             'name'     => 'basic document',
             'filename' => 'img.png',
             'mime'     => 'image/png',
             'tag'      => $img_tag,
-        ]);
-        $this->assertGreaterThan(0, (int) $doc_id);
+        ])->getID();
 
         $content_text   = '<img id="' . $img_tag . '" width="10" height="10" />';
         $expected_url   = str_replace('{docid}', $doc_id, $expected_url);
@@ -671,32 +761,26 @@ class ToolboxTest extends DbTestCase
         $item->fields['id'] = mt_rand(1, 50);
 
         // Create multiple documents in DB
-        $document = new \Document();
-        $doc_id_1 = $document->add([
+        $doc_id_1 = $this->createDocumentWithFilename([
             'name'     => 'document 1',
             'filename' => 'img1.png',
             'mime'     => 'image/png',
             'tag'      => $img_tag_1,
-        ]);
-        $this->assertGreaterThan(0, (int) $doc_id_1);
+        ])->getID();
 
-        $document = new \Document();
-        $doc_id_2 = $document->add([
+        $doc_id_2 = $this->createDocumentWithFilename([
             'name'     => 'document 2',
             'filename' => 'img2.png',
             'mime'     => 'image/png',
             'tag'      => $img_tag_2,
-        ]);
-        $this->assertGreaterThan(0, (int) $doc_id_2);
+        ])->getID();
 
-        $document = new \Document();
-        $doc_id_3 = $document->add([
+        $doc_id_3 = $this->createDocumentWithFilename([
             'name'     => 'document 3',
             'filename' => 'img3.png',
             'mime'     => 'image/png',
             'tag'      => $img_tag_3,
-        ]);
-        $this->assertGreaterThan(0, (int) $doc_id_3);
+        ])->getID();
 
         $doc_data = [
             $doc_id_1 => ['tag' => $img_tag_1],
@@ -732,23 +816,19 @@ class ToolboxTest extends DbTestCase
         $item->fields['id'] = mt_rand(1, 50);
 
         // Create multiple documents in DB
-        $document = new \Document();
-        $doc_id_1 = $document->add([
+        $doc_id_1 = $this->createDocumentWithFilename([
             'name'     => 'duplicated document 1',
             'filename' => 'img.png',
             'mime'     => 'image/png',
             'tag'      => $img_tag,
-        ]);
-        $this->assertGreaterThan(0, (int) $doc_id_1);
+        ])->getID();
 
-        $document = new \Document();
-        $doc_id_2 = $document->add([
+        $doc_id_2 = $this->createDocumentWithFilename([
             'name'     => 'duplicated document 2',
             'filename' => 'img.png',
             'mime'     => 'image/png',
             'tag'      => $img_tag,
-        ]);
-        $this->assertGreaterThan(0, (int) $doc_id_2);
+        ])->getID();
 
         $content_text    = '<img id="' . $img_tag . '" width="10" height="10" />';
         $expected_url_1    = '/front/document.send.php?docid=' . $doc_id_1;
@@ -782,14 +862,12 @@ class ToolboxTest extends DbTestCase
         $item->fields['id'] = mt_rand(1, 50);
 
         // Create multiple documents in DB
-        $document = new \Document();
-        $doc_id = $document->add([
+        $doc_id = $this->createDocumentWithFilename([
             'name'     => 'img 1',
             'filename' => 'img.png',
             'mime'     => 'image/png',
             'tag'      => $img_tag,
-        ]);
-        $this->assertGreaterThan(0, (int) $doc_id);
+        ])->getID();
 
         $content_text     = '<img id="' . $img_tag . '" width="10" height="10" />';
         $content_text    .= $content_text;
@@ -805,6 +883,112 @@ class ToolboxTest extends DbTestCase
         );
     }
 
+    public function testConvertTagToImageWithLargeBase64Src()
+    {
+        $img_tag = uniqid('', true);
+
+        $item = new Ticket();
+        $item->fields['id'] = mt_rand(1, 50);
+
+        $doc_id = $this->createDocumentWithFilename([
+            'name'     => 'img 1',
+            'filename' => 'img.png',
+            'mime'     => 'image/png',
+            'tag'      => $img_tag,
+        ])->getID();
+
+        // Pasted image still inlined as a large data URI, serialized after the tag id
+        $content_text = '<p>text</p><img id="' . $img_tag . '" src="data:image/png;base64,' . str_repeat('A', 2_500_000) . '" width="10" height="10" />';
+
+        // JIT does not enforce the backtrack limit
+        $save_pcre_jit = ini_get('pcre.jit');
+        ini_set('pcre.jit', '0');
+        try {
+            $result = \Toolbox::convertTagToImage($content_text, $item, [$doc_id => ['tag' => $img_tag]]);
+        } finally {
+            ini_set('pcre.jit', $save_pcre_jit);
+        }
+
+        $expected_url = '/front/document.send.php?docid=' . $doc_id . '&itemtype=' . $item->getType() . '&items_id=' . $item->fields['id'];
+        $this->assertEquals(
+            '<p>text</p><a href="' . htmlescape($expected_url) . '" target="_blank" ><img alt="' . $img_tag . '" width="10" src="' . htmlescape($expected_url) . '" /></a>',
+            $result
+        );
+    }
+
+    public static function convertTagToImageWholeTagProvider(): iterable
+    {
+        yield 'greater-than sign in quoted attribute' => [
+            'img_template' => '<img id="%s" title="a > b" width="10" height="10" />',
+        ];
+        yield 'tag in different case' => [
+            'img_template' => '<img id="%s" width="10" height="10" />',
+            'uppercase_tag' => true,
+        ];
+        yield 'apostrophe in unquoted attribute' => [
+            'img_template' => '<img id="%s" alt=it\'s width="10" height="10" />',
+        ];
+    }
+
+    #[DataProvider('convertTagToImageWholeTagProvider')]
+    public function testConvertTagToImageReplacesWholeImgTag(string $img_template, bool $uppercase_tag = false)
+    {
+        $img_tag = uniqid('', true);
+
+        $item = new Ticket();
+        $item->fields['id'] = mt_rand(1, 50);
+
+        $doc_id = $this->createDocumentWithFilename([
+            'name'     => 'img 1',
+            'filename' => 'img.png',
+            'mime'     => 'image/png',
+            'tag'      => $img_tag,
+        ])->getID();
+
+        $content_text = '<p>text</p>' . sprintf($img_template, $uppercase_tag ? strtoupper($img_tag) : $img_tag) . "<p>don't</p>";
+
+        $expected_url = '/front/document.send.php?docid=' . $doc_id . '&itemtype=' . $item->getType() . '&items_id=' . $item->fields['id'];
+        $this->assertEquals(
+            '<p>text</p><a href="' . htmlescape($expected_url) . '" target="_blank" ><img alt="' . $img_tag . '" width="10" src="' . htmlescape($expected_url) . '" /></a>' . "<p>don't</p>",
+            \Toolbox::convertTagToImage($content_text, $item, [$doc_id => ['tag' => $img_tag]])
+        );
+    }
+
+    public function testConvertTagToImageWithUnreadableImage()
+    {
+        $img_tag = uniqid('', true);
+
+        $item = new Ticket();
+        $item->fields['id'] = mt_rand(1, 50);
+
+        $doc_id = $this->createDocumentWithFilename([
+            'name'     => 'img 1',
+            'filename' => 'img.jpg',
+            'mime'     => 'image/jpeg',
+            'tag'      => $img_tag,
+        ])->getID();
+
+        // Image without width/height attributes, whose file is a JPEG truncated after its APP0 segment
+        $filepath = '_tmp/' . uniqid('corrupt_', true) . '.jpg';
+        file_put_contents(GLPI_DOC_DIR . '/' . $filepath, base64_decode('/9j/4AAQSkZJRgABAQAAAQABAAA='));
+
+        try {
+            $result = \Toolbox::convertTagToImage(
+                '<img id="' . $img_tag . '" />',
+                $item,
+                [$doc_id => ['tag' => $img_tag, 'filepath' => $filepath]]
+            );
+        } finally {
+            unlink(GLPI_DOC_DIR . '/' . $filepath);
+        }
+
+        $expected_url = '/front/document.send.php?docid=' . $doc_id . '&itemtype=' . $item->getType() . '&items_id=' . $item->fields['id'];
+        $this->assertEquals(
+            '<a href="' . htmlescape($expected_url) . '" target="_blank" ><img alt="' . $img_tag . '" src="' . htmlescape($expected_url) . '" /></a>',
+            $result
+        );
+    }
+
     public function testConvertTagToImageAlreadyInLink()
     {
         $img_1_tag = uniqid('', true);
@@ -813,24 +997,18 @@ class ToolboxTest extends DbTestCase
         $item = new Ticket();
         $item->fields['id'] = mt_rand(1, 50);
 
-        $document_1 = $this->createItem(
-            \Document::class,
-            [
-                'name'     => 'basic document',
-                'filename' => 'img.png',
-                'mime'     => 'image/png',
-                'tag'      => $img_1_tag,
-            ]
-        );
-        $document_2 = $this->createItem(
-            \Document::class,
-            [
-                'name'     => 'another document',
-                'filename' => 'img2.png',
-                'mime'     => 'image/png',
-                'tag'      => $img_2_tag,
-            ]
-        );
+        $document_1 = $this->createDocumentWithFilename([
+            'name'     => 'basic document',
+            'filename' => 'img.png',
+            'mime'     => 'image/png',
+            'tag'      => $img_1_tag,
+        ]);
+        $document_2 = $this->createDocumentWithFilename([
+            'name'     => 'another document',
+            'filename' => 'img2.png',
+            'mime'     => 'image/png',
+            'tag'      => $img_2_tag,
+        ]);
 
         $expected_url_1 = 'http://localhost/test/1';
         $content_text   = <<<HTML
@@ -2012,5 +2190,22 @@ HTML;
     private function getCustomLogFilePath(): string
     {
         return GLPI_LOG_DIR . "/" . self::TEST_CUSTOM_LOG_FILE_NAME . ".log";
+    }
+
+    public static function removeLatinDiacriticsProvider(): iterable
+    {
+        yield 'accented latin letters' => ['école für ÉCÔLE', 'ecole fur ECOLE'];
+        yield 'decomposed latin letters' => ["e\u{0301}cole", 'ecole'];
+        yield 'casing is untouched' => ['Été', 'Ete'];
+        yield 'cyrillic marks are kept' => ['чай ёж', 'чай ёж'];
+        yield 'decomposed cyrillic is recomposed' => ["чаи\u{0306}", 'чай'];
+        yield 'plain ascii' => ['plain text 123', 'plain text 123'];
+        yield 'empty string' => ['', ''];
+    }
+
+    #[DataProvider('removeLatinDiacriticsProvider')]
+    public function testRemoveLatinDiacritics(string $value, string $expected): void
+    {
+        $this->assertSame($expected, \Toolbox::removeLatinDiacritics($value));
     }
 }

@@ -1132,17 +1132,21 @@ class MassiveAction
                     }
                     switch ($item->getType()) {
                         case Change::class:
-                            $search['condition'][] = 'is_change';
+                            if ($DB->fieldExists($search['table'], 'is_change')) {
+                                $search['condition'][] = ['is_change' => 1];
+                            }
                             break;
                         case Problem::class:
-                            $search['condition'][] = 'is_problem';
+                            if ($DB->fieldExists($search['table'], 'is_problem')) {
+                                $search['condition'][] = ['is_problem' => 1];
+                            }
                             break;
                         case Ticket::class:
                             if ($DB->fieldExists($search['table'], 'is_incident') || $DB->fieldExists($search['table'], 'is_request')) {
                                 $search['condition'][] = [
                                     'OR' => [
-                                        'is_incident',
-                                        'is_request',
+                                        'is_incident' => 1,
+                                        'is_request'  => 1,
                                     ],
                                 ];
                             }
@@ -1572,8 +1576,10 @@ class MassiveAction
                                     $related_item = null;
                                     // Case 1: The modified field is a foreign key (ex : locations_id)
                                     if (isForeignKeyField($field_name)) {
+                                        // Multi-value fields (e.g. a "multiple" dropdown) submit an array
+                                        // as $field_value, which is not a valid single foreign key value.
                                         // Attempt to load the related object using its ID (from the input value)
-                                        if ($item2->getFromDB($field_value)) {
+                                        if (!is_array($field_value) && $item2->getFromDB($field_value)) {
                                             $related_item = $item2;
                                         }
                                         // Case 2: The field is not a foreign key, but the target class supports connexity (relations)
@@ -1678,6 +1684,12 @@ class MassiveAction
                     $_SESSION['glpitransfer_list'][$itemtype] = [];
                 }
                 foreach ($ids as $id) {
+                    if (!$item->can($id, UPDATE)) {
+                        $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_NORIGHT);
+                        $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                        continue;
+                    }
+
                     $_SESSION['glpitransfer_list'][$itemtype][$id] = $id;
                     $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_OK);
                 }
@@ -1701,7 +1713,7 @@ class MassiveAction
                     $item->getFromDB($id);
 
                     // Check rights
-                    if (!$item->canUpdateItem()) {
+                    if (!$item->can($id, UPDATE)) {
                         $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_KO);
                         $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
                         continue;
@@ -1746,13 +1758,21 @@ class MassiveAction
                 $em = new Notepad();
 
                 foreach ($ids as $id) {
-                    $success = $em->add([
+                    $add_input = [
                         'itemtype'             => $item::getType(),
                         'items_id'             => $id,
                         'content'              => $content,
                         'users_id'             => Session::getLoginUserID(),
                         'users_id_lastupdater' => Session::getLoginUserID(),
-                    ]);
+                    ];
+
+                    if (!$em->can(-1, CREATE, $add_input)) {
+                        $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_NORIGHT);
+                        $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                        continue;
+                    }
+
+                    $success = $em->add($add_input);
 
                     if (!$success) {
                         $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_KO);

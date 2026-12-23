@@ -34,6 +34,8 @@
 
 namespace Glpi\Kernel;
 
+use Glpi\Kernel\Listener\ControllerListener\CheckCsrfListener;
+use Glpi\Kernel\Listener\ControllerListener\FirewallStrategyListener;
 use Glpi\Kernel\Listener\PostBootListener\BootPlugins;
 use Glpi\Kernel\Listener\PostBootListener\CheckPluginsStates;
 use Glpi\Kernel\Listener\PostBootListener\CustomObjectsAutoloaderRegistration;
@@ -49,6 +51,8 @@ use Glpi\Kernel\Listener\PostBootListener\SetDbSessionVars;
 use Glpi\Kernel\Listener\RequestListener\CatchInventoryAgentRequestListener;
 use Glpi\Kernel\Listener\RequestListener\CheckDatabaseStatusListener;
 use Glpi\Kernel\Listener\RequestListener\CheckMaintenanceListener;
+use Glpi\Kernel\Listener\RequestListener\CheckStartupErrorsListener;
+use Glpi\Kernel\Listener\RequestListener\CspNonceRequestListener;
 use Glpi\Kernel\Listener\RequestListener\ErrorHandlerRequestListener;
 use Glpi\Kernel\Listener\RequestListener\FlushBootErrors;
 use Glpi\Kernel\Listener\RequestListener\FrontEndAssetsListener;
@@ -58,6 +62,7 @@ use Glpi\Kernel\Listener\RequestListener\PluginsRouterListener;
 use Glpi\Kernel\Listener\RequestListener\RedirectLegacyRouteListener;
 use Glpi\Kernel\Listener\RequestListener\SessionCheckCookieListener;
 use Glpi\Kernel\Listener\RequestListener\SessionVariables;
+use Glpi\Kernel\Listener\ResponseListener\ContentSecurityPolicyListener;
 
 final class ListenersPriority
 {
@@ -85,6 +90,10 @@ final class ListenersPriority
         // Keep the listener on top priority.
         FrontEndAssetsListener::class      => 500,
 
+        // Reuses the CSP nonce sent by AJAX requests.
+        // Must run before anything that may output HTML.
+        CspNonceRequestListener::class     => 497,
+
         // Front-end assets are served, buffered errors can be safely flushed.
         // If displaying them breaks the output, it probably means that the request `Accept` header should be fixed
         // to contain something else than `text/html`.
@@ -94,6 +103,11 @@ final class ListenersPriority
         // It must be executed right after the `FrontEndAssetsListener`, as nothing more than front-end assets
         // must be served in this case.
         CheckMaintenanceListener::class    => 490,
+
+        // This listener will report the PHP errors that occurred during the request startup, and will
+        // prevent the request from being processed when they altered the input data.
+        // It must be executed before anything reads the request input.
+        CheckStartupErrorsListener::class  => 485,
 
         // This listener will ensure that the request is made on a secure context (HTTPS) when the
         // cookies are available only on a secure context (`session.cookie_secure=on`).
@@ -131,6 +145,22 @@ final class ListenersPriority
         // Update session variables according to request parameters.
         // Must be called as late as possible, just before controllers execution.
         SessionVariables::class            => 0,
+    ];
+
+    public const RESPONSE_LISTENERS_PRIORITIES = [
+        // Adds the Content-Security-Policy header to HTML responses.
+        ContentSecurityPolicyListener::class => 0,
+    ];
+
+    public const CONTROLLER_LISTENERS_PRIORITIES = [
+        // Applies the security strategy of the controller (authentication, profile rights, ...).
+        // Must be executed before the `CheckCsrfListener`: when the session has expired, the CSRF token
+        // no longer exists in the session, and the CSRF check would fail with a generic "access denied" error
+        // instead of letting the firewall throw a `SessionExpiredException` that redirects the user to the login page.
+        FirewallStrategyListener::class => 10,
+
+        // Validates the CSRF token of requests that are supposed to have a body.
+        CheckCsrfListener::class        => 0,
     ];
 
     private function __construct() {}

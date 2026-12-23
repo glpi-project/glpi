@@ -34,6 +34,7 @@
 
 namespace Glpi\Form\Condition\ConditionHandler;
 
+use Computer;
 use Glpi\Form\Condition\ValueOperator;
 use Glpi\Form\QuestionType\QuestionTypeActorsExtraDataConfig;
 use Glpi\Form\QuestionType\QuestionTypeAssignee;
@@ -68,6 +69,13 @@ use Software;
 
 final class EmptyConditionHandlerTest extends AbstractConditionHandlerTest
 {
+    #[Override]
+    public function setUp(): void
+    {
+        parent::setUp();
+        $this->assignTestDevicesToTestUser();
+    }
+
     public static function getConditionHandler(): ConditionHandlerInterface
     {
         return new EmptyConditionHandler(new QuestionTypeShortText(), null);
@@ -194,7 +202,9 @@ final class EmptyConditionHandlerTest extends AbstractConditionHandlerTest
                     is_multiple_devices: false,
                 ),
                 'empty_answer'     => "",
-                'not_empty_answer' => ["Computer_1"],
+                'not_empty_answer' => [
+                    'Computer_' . getItemByTypeName(Computer::class, '_test_pc01', true),
+                ],
             ],
             "QuestionTypeUserDevice (multiple)" => [
                 'type'             => QuestionTypeUserDevice::class,
@@ -202,7 +212,10 @@ final class EmptyConditionHandlerTest extends AbstractConditionHandlerTest
                     is_multiple_devices: true,
                 ),
                 'empty_answer'     => "",
-                'not_empty_answer' => ["Computer_1", "Computer_2"],
+                'not_empty_answer' => [
+                    'Computer_' . getItemByTypeName(Computer::class, '_test_pc01', true),
+                    'Computer_' . getItemByTypeName(Computer::class, '_test_pc02', true),
+                ],
             ],
             "QuestionTypeDateTime (date and time)" => [
                 'type'             => QuestionTypeDateTime::class,
@@ -284,6 +297,40 @@ final class EmptyConditionHandlerTest extends AbstractConditionHandlerTest
                 'question_extra_data' => $extra_data,
             ];
         }
+
+        // A value of 0 (or "0") is a real answer and must not be treated as empty.
+        yield "A number answered with 0 is not empty" => [
+            'question_type'       => QuestionTypeNumber::class,
+            'condition_operator'  => ValueOperator::EMPTY,
+            'condition_value'     => null,
+            'submitted_answer'    => 0,
+            'expected_result'     => false,
+            'question_extra_data' => null,
+        ];
+        yield "A number answered with 0 matches not empty" => [
+            'question_type'       => QuestionTypeNumber::class,
+            'condition_operator'  => ValueOperator::NOT_EMPTY,
+            'condition_value'     => null,
+            'submitted_answer'    => 0,
+            'expected_result'     => true,
+            'question_extra_data' => null,
+        ];
+        yield 'A short text answered with "0" is not empty' => [
+            'question_type'       => QuestionTypeShortText::class,
+            'condition_operator'  => ValueOperator::EMPTY,
+            'condition_value'     => null,
+            'submitted_answer'    => "0",
+            'expected_result'     => false,
+            'question_extra_data' => null,
+        ];
+        yield 'A short text answered with "0" matches not empty' => [
+            'question_type'       => QuestionTypeShortText::class,
+            'condition_operator'  => ValueOperator::NOT_EMPTY,
+            'condition_value'     => null,
+            'submitted_answer'    => "0",
+            'expected_result'     => true,
+            'question_extra_data' => null,
+        ];
     }
 
     public function testAllQuestionTypesAreTested(): void

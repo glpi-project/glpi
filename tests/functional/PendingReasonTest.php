@@ -42,6 +42,7 @@ use Config;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
 use ITILFollowupTemplate;
+use MassiveAction;
 use Notification;
 use Notification_NotificationTemplate;
 use NotificationTemplate;
@@ -498,6 +499,104 @@ class PendingReasonTest extends DbTestCase
         $this->assertFalse(PendingReason_Item::getForItem($item));
     }
 
+    #[DataProvider('itemtypeProvider')]
+    public function testPendingReasonKeptOnSolveOrCloseAndDeletedOnReopen($itemtype)
+    {
+        $this->login();
+
+        $item = new $itemtype();
+
+        $items_id = $item->add([
+            'name'        => 'test',
+            'content'     => 'test',
+            'status'      => CommonITILObject::WAITING,
+            'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        $this->assertGreaterThan(0, $items_id);
+
+        // Same scenario is expected whether the status change is done through
+        // a direct update() call or through a massive action.
+        foreach ([false, true] as $via_massive_action) {
+            //Covers all Resolve or close status for our current item.
+            foreach ([...$item->getClosedStatusArray(), ...$item->getSolvedStatusArray()] as $status) {
+                //Must start each loop on Waiting status.
+                if ($item->fields["status"] != CommonITILObject::WAITING) {
+                    $this->setItemStatus($item, $items_id, CommonITILObject::WAITING, false);
+                }
+
+                $this->assertTrue(PendingReason_Item::createForItem($item, []));
+
+                //Close/Resolve the item
+                $this->assertTrue(
+                    $this->setItemStatus($item, $items_id, $status, $via_massive_action),
+                    sprintf('Failed to set status to %d (via massive action: %s)', $status, $via_massive_action ? 'yes' : 'no')
+                );
+
+                $this->assertNotFalse(
+                    PendingReason_Item::getForItem($item),
+                    sprintf('PendingReason_Item should not be deleted when status changes to %d (via massive action: %s)', $status, $via_massive_action ? 'yes' : 'no')
+                );
+
+                // Reopen the item.
+                // INCOMING is used here (rather than ASSIGNED) because it is a valid
+                // status for all three itemtypes covered by this test: Change has no
+                // ASSIGNED status, which would make canMassiveAction() reject it.
+                $this->assertTrue(
+                    $this->setItemStatus($item, $items_id, CommonITILObject::INCOMING, $via_massive_action)
+                );
+                $this->assertFalse(PendingReason_Item::getForItem($item));
+            }
+        }
+    }
+
+    /**
+     * Change the status of an ITIL item, either through a direct update() call
+     * or through the same massive action process triggered from the item list.
+     */
+    private function setItemStatus(CommonITILObject $item, int $items_id, int $status, bool $via_massive_action): bool
+    {
+        if (!$via_massive_action) {
+            return (bool) $item->update([
+                'id'     => $items_id,
+                'status' => $status,
+            ]);
+        }
+
+        // canMassiveAction()/isAllowedStatus() reads the item's current status
+        // from $item->fields, so make sure it reflects the current DB state.
+        $this->assertTrue($item->getFromDB($items_id));
+
+        $success = false;
+        $post = [
+            'field'          => 'status',
+            'status'         => $status,
+            // '12' is the "Status" search option shared by all CommonITILObject itemtypes.
+            'search_options' => [$item->getType() => 12],
+        ];
+
+        $ma = $this->getMockBuilder(MassiveAction::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getAction', 'addMessage', 'getInput', 'itemDone'])
+            ->getMock();
+        $ma->POST = $post;
+        $ma->method('getAction')->willReturn('update');
+        $ma->method('addMessage')->willReturn(null);
+        $ma->method('getInput')->willReturn($post);
+        $ma->method('itemDone')->willReturnCallback(
+            function ($itemtype, $ids, $res) use (&$success) {
+                $success = ($res === MassiveAction::ACTION_OK);
+            }
+        );
+
+        MassiveAction::processMassiveActionsForOneItemtype($ma, $item, [$items_id]);
+
+        if ($success) {
+            $this->assertTrue($item->getFromDB($items_id));
+        }
+
+        return $success;
+    }
+
     public function testAddPendingFollowupOnAlreadyPending(): void
     {
         $this->login();
@@ -552,6 +651,190 @@ class PendingReasonTest extends DbTestCase
         ], ['pending']);
         $p_item = PendingReason_Item::getForItem($ticket);
         $this->assertFalse($p_item);
+    }
+
+    public static function timelineItemTypeProvider(): iterable
+    {
+        // The UI does not send pendingreasons_id when no reason is selected
+        foreach ([ITILFollowup::class, TicketTask::class] as $itemtype) {
+            yield "$itemtype, empty reason" => [$itemtype, ['pendingreasons_id' => 0]];
+            yield "$itemtype, no reason field" => [$itemtype, []];
+        }
+    }
+
+    /**
+     * Enabling pending without reason when editing a timeline item must set the parent as pending, as on add.
+     */
+    #[DataProvider('timelineItemTypeProvider')]
+    public function testEditTimelineItemSetPendingWithoutReason(string $itemtype, array $reason_input): void
+    {
+        $this->login();
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'             => 'Ticket',
+            'content'          => 'Ticket',
+            '_users_id_assign' => getItemByTypeName('User', TU_USER, true),
+            'entities_id'      => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        $this->assertEquals(CommonITILObject::ASSIGNED, $ticket->fields['status']);
+
+        $parent_fk = $itemtype === ITILFollowup::class
+            ? ['itemtype' => Ticket::class, 'items_id' => $ticket->getID()]
+            : ['tickets_id' => $ticket->getID()];
+        $timeline_item = $this->createItem($itemtype, $parent_fk + [
+            'content'    => 'Private item',
+            'is_private' => 1,
+        ]);
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertEquals(CommonITILObject::ASSIGNED, $ticket->fields['status']);
+
+        // Same input as the timeline edit form with the pending toggle on and no reason
+        $this->updateItem($itemtype, $timeline_item->getID(), $parent_fk + $reason_input + [
+            'content'    => 'Public item',
+            'is_private' => 0,
+            'pending'    => 1,
+        ], ['pending', 'pendingreasons_id']);
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertEquals(CommonITILObject::WAITING, $ticket->fields['status']);
+
+        $p_item = PendingReason_Item::getForItem($ticket);
+        $this->assertNotFalse($p_item);
+        $this->assertEquals(0, $p_item->fields['pendingreasons_id']);
+        $this->assertEquals(CommonITILObject::ASSIGNED, $p_item->fields['previous_status']);
+        $this->assertNotFalse(PendingReason_Item::getForItem($timeline_item));
+
+        // Editing again with the toggle still on must keep the existing parent pending data
+        $this->updateItem($itemtype, $timeline_item->getID(), $parent_fk + $reason_input + [
+            'content' => 'Public item edited again',
+            'pending' => 1,
+        ], ['pending', 'pendingreasons_id']);
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertEquals(CommonITILObject::WAITING, $ticket->fields['status']);
+        $p_item_after = PendingReason_Item::getForItem($ticket);
+        $this->assertEquals($p_item->getID(), $p_item_after->getID());
+        $this->assertEquals(CommonITILObject::ASSIGNED, $p_item_after->fields['previous_status']);
+
+        // Disabling the toggle must restore the previous status
+        $this->updateItem($itemtype, $timeline_item->getID(), $parent_fk + [
+            'content' => 'Public item',
+            'pending' => 0,
+        ], ['pending']);
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertEquals(CommonITILObject::ASSIGNED, $ticket->fields['status']);
+        $this->assertFalse(PendingReason_Item::getForItem($ticket));
+    }
+
+    /**
+     * Enabling pending without reason when editing a timeline item must not override an active pending reason.
+     */
+    public function testEditFollowupSetPendingWithoutReasonKeepsActiveReason(): void
+    {
+        $this->login();
+
+        $pending_reason = getItemByTypeName(PendingReason::class, 'needupdate_pendingreason', true);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'             => 'Ticket',
+            'content'          => 'Ticket',
+            '_users_id_assign' => getItemByTypeName('User', TU_USER, true),
+            'entities_id'      => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        $followup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => 'Followup',
+        ]);
+        $this->createItem(ITILFollowup::class, [
+            'itemtype'                    => Ticket::class,
+            'items_id'                    => $ticket->getID(),
+            'content'                     => 'Followup with pending reason',
+            'pending'                     => 1,
+            'pendingreasons_id'           => $pending_reason,
+            'followup_frequency'          => 604800,
+            'followups_before_resolution' => 3,
+        ], ['pending', 'pendingreasons_id', 'followup_frequency', 'followups_before_resolution']);
+
+        $this->updateItem(ITILFollowup::class, $followup->getID(), [
+            'content'           => 'Followup',
+            'pending'           => 1,
+            'pendingreasons_id' => 0,
+        ], ['pending', 'pendingreasons_id']);
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertEquals(CommonITILObject::WAITING, $ticket->fields['status']);
+        $p_item = PendingReason_Item::getForItem($ticket);
+        $this->assertEquals($pending_reason, $p_item->fields['pendingreasons_id']);
+        $this->assertEquals(CommonITILObject::ASSIGNED, $p_item->fields['previous_status']);
+    }
+
+    /**
+     * A solved parent keeps its pending data: enabling pending without reason on edit must set it pending again.
+     */
+    public function testEditFollowupSetPendingWithoutReasonOnSolvedParent(): void
+    {
+        $this->login();
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'             => 'Ticket',
+            'content'          => 'Ticket',
+            '_users_id_assign' => getItemByTypeName('User', TU_USER, true),
+            'entities_id'      => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        $followup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => 'Followup',
+        ]);
+        $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => 'Pending followup',
+            'pending'  => 1,
+        ], ['pending']);
+        $this->updateItem(Ticket::class, $ticket->getID(), ['status' => CommonITILObject::SOLVED]);
+        $this->assertNotFalse(PendingReason_Item::getForItem($ticket));
+
+        $this->updateItem(ITILFollowup::class, $followup->getID(), [
+            'content' => 'Followup edited',
+            'pending' => 1,
+        ], ['pending']);
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertEquals(CommonITILObject::WAITING, $ticket->fields['status']);
+        $p_item = PendingReason_Item::getForItem($ticket);
+        $this->assertEquals(CommonITILObject::SOLVED, $p_item->fields['previous_status']);
+        $this->assertNotFalse(PendingReason_Item::getForItem($followup));
+    }
+
+    /**
+     * Editing a followup on a manually waiting parent (toggle checked by default) must not attach pending data.
+     */
+    public function testEditFollowupOnManuallyWaitingParentDoesNotAddPendingData(): void
+    {
+        $this->login();
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'             => 'Ticket',
+            'content'          => 'Ticket',
+            '_users_id_assign' => getItemByTypeName('User', TU_USER, true),
+            'entities_id'      => getItemByTypeName('Entity', '_test_root_entity', true),
+        ]);
+        $followup = $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => 'Followup',
+        ]);
+        $this->updateItem(Ticket::class, $ticket->getID(), ['status' => CommonITILObject::WAITING]);
+
+        $this->updateItem(ITILFollowup::class, $followup->getID(), [
+            'content' => 'Followup typo fix',
+            'pending' => 1,
+        ], ['pending']);
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertEquals(CommonITILObject::WAITING, $ticket->fields['status']);
+        $this->assertFalse(PendingReason_Item::getForItem($ticket));
+        $this->assertFalse(PendingReason_Item::getForItem($followup));
     }
 
     /**
@@ -1202,11 +1485,11 @@ class PendingReasonTest extends DbTestCase
             ],
             'expected' => [
                 'status'                      => CommonITILObject::SOLVED,
-                'pendingreasons_id'           => 0,
-                'followup_frequency'          => 0,
-                'followups_before_resolution' => 0,
-                'last_bump_date'              => $current_date,
-                'bump_count'                  => 3,
+                'pendingreasons_id'           => $pending_reason1->getID(),
+                'followup_frequency'          => $followup_frequency,
+                'followups_before_resolution' => 2,
+                'last_bump_date'              => $date_to_bump,
+                'bump_count'                  => 2,
             ],
         ];
     }
@@ -1263,14 +1546,185 @@ class PendingReasonTest extends DbTestCase
 
             $ticket_pending_data = PendingReason_Item::getForItem($ticket);
             $this->assertEquals($expected['status'], $ticket->fields['status']);
-            if ($ticket->fields['status'] == CommonITILObject::WAITING) {
-                $this->assertEquals($expected['pendingreasons_id'], $ticket_pending_data->fields['pendingreasons_id']);
-                $this->assertEquals($expected['followup_frequency'], $ticket_pending_data->fields['followup_frequency']);
-                $this->assertEquals($expected['followups_before_resolution'], $ticket_pending_data->fields['followups_before_resolution']);
-                $this->assertEquals($expected['last_bump_date'], $ticket_pending_data->fields['last_bump_date']);
-                $this->assertEquals($expected['bump_count'], $ticket_pending_data->fields['bump_count']);
-            }
+            $this->assertNotFalse($ticket_pending_data);
+            $this->assertEquals($expected['pendingreasons_id'], $ticket_pending_data->fields['pendingreasons_id']);
+            $this->assertEquals($expected['followup_frequency'], $ticket_pending_data->fields['followup_frequency']);
+            $this->assertEquals($expected['followups_before_resolution'], $ticket_pending_data->fields['followups_before_resolution']);
+            $this->assertEquals($expected['last_bump_date'], $ticket_pending_data->fields['last_bump_date']);
+            $this->assertEquals($expected['bump_count'], $ticket_pending_data->fields['bump_count']);
         }
+    }
+
+    public function testCronPendingReasonAutobumpWithoutLastBumpDate(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $entities_id = $this->getTestRootEntity(true);
+        $_SESSION['glpi_currenttime'] = '2025-01-31 12:00:00';
+
+        $followup_template = $this->createItem(ITILFollowupTemplate::class, [
+            'entities_id' => $entities_id,
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+        ]);
+        $pending_reason = $this->createItem(PendingReason::class, [
+            'entities_id'              => $entities_id,
+            'is_recursive'             => 1,
+            'name'                     => __FUNCTION__,
+            'calendars_id'             => getItemByTypeName('Calendar', 'Default', true),
+            'itilfollowuptemplates_id' => $followup_template->getID(),
+        ]);
+
+        $ticket = $this->createItem(Ticket::class, [
+            'entities_id' => $entities_id,
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+        ]);
+        $this->createItem(ITILFollowup::class, [
+            'itemtype'                    => Ticket::class,
+            'items_id'                    => $ticket->getID(),
+            'content'                     => __FUNCTION__,
+            'pending'                     => 1,
+            'pendingreasons_id'           => $pending_reason->getID(),
+            'followup_frequency'          => DAY_TIMESTAMP,
+            'followups_before_resolution' => 3,
+        ], ['pending', 'pendingreasons_id', 'followup_frequency', 'followups_before_resolution']);
+
+        // Simulate legacy data: no last bump date stored
+        $pending_item = PendingReason_Item::getForItem($ticket);
+        $this->assertNotFalse($pending_item);
+        $this->assertTrue($DB->update(PendingReason_Item::getTable(), ['last_bump_date' => null], ['id' => $pending_item->getID()]));
+        $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
+
+        $this->assertTrue($DB->update(Ticket::getTable(), ['begin_waiting_date' => '2025-01-27 12:00:00'], ['id' => $ticket->getID()]));
+        $this->assertEquals('2025-01-28 12:00:00', $pending_item->getNextFollowupDate());
+
+        \PendingReasonCron::cronPendingreason_autobump_autosolve(new \CronTask());
+
+        $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
+        $this->assertEquals(1, $pending_item->fields['bump_count']);
+        $this->assertEquals('2025-01-31 12:00:00', $pending_item->fields['last_bump_date']);
+
+        // Neither last bump nor waiting start date: current time becomes the stored reference
+        $this->assertTrue($DB->update(PendingReason_Item::getTable(), ['last_bump_date' => null], ['id' => $pending_item->getID()]));
+        $this->assertTrue($DB->update(Ticket::getTable(), ['begin_waiting_date' => null], ['id' => $ticket->getID()]));
+        $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
+        $this->assertEquals('2025-02-03 12:00:00', $pending_item->getNextFollowupDate());
+
+        $_SESSION['glpi_currenttime'] = '2025-02-03 13:00:00';
+        \PendingReasonCron::cronPendingreason_autobump_autosolve(new \CronTask());
+
+        $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
+        $this->assertEquals(2, $pending_item->fields['bump_count']);
+        $this->assertEquals('2025-02-03 13:00:00', $pending_item->fields['last_bump_date']);
+
+        // A caller loaded before another one stored the reference must reuse it instead of overwriting it
+        $this->assertTrue($DB->update(PendingReason_Item::getTable(), ['last_bump_date' => null], ['id' => $pending_item->getID()]));
+        $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
+        $stale_item = PendingReason_Item::getById($pending_item->getID());
+        $this->assertEquals('2025-02-04 13:00:00', $pending_item->getNextFollowupDate());
+
+        $_SESSION['glpi_currenttime'] = '2025-02-03 14:00:00';
+        $this->assertEquals('2025-02-04 13:00:00', $stale_item->getNextFollowupDate());
+        $this->assertTrue($pending_item->getFromDB($pending_item->getID()));
+        $this->assertEquals('2025-02-03 13:00:00', $pending_item->fields['last_bump_date']);
+    }
+
+    public function testAddPendingItemSetsLastBumpDate(): void
+    {
+        $this->login();
+
+        $_SESSION['glpi_currenttime'] = '2025-01-31 12:00:00';
+
+        $ticket = $this->createItem(Ticket::class, [
+            'entities_id' => $this->getTestRootEntity(true),
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+        ]);
+
+        $pending_item = $this->createItem(PendingReason_Item::class, [
+            'itemtype'          => Ticket::class,
+            'items_id'          => $ticket->getID(),
+            'pendingreasons_id' => getItemByTypeName(PendingReason::class, 'needupdate_pendingreason', true),
+        ]);
+        $this->assertEquals('2025-01-31 12:00:00', $pending_item->fields['last_bump_date']);
+    }
+
+    public function testCronDeletePendingItemRaisesPendingReasonDelNotification(): void
+    {
+        global $CFG_GLPI;
+
+        $this->login();
+
+        $entities_id = $this->getTestRootEntity(true);
+
+        $notification = new Notification();
+        $del_notifications_id = $notification->add([
+            'name'        => 'Remove PendingReason (cron)',
+            'entities_id' => $entities_id,
+            'itemtype'    => 'Ticket',
+            'event'       => 'pendingreason_del',
+            'is_active'   => 1,
+        ]);
+
+        $notification_template = new NotificationTemplate();
+        $del_template_id = $notification_template->add([
+            'name'     => 'PendingReason Remove (cron)',
+            'itemtype' => 'Ticket',
+        ]);
+
+        (new Notification_NotificationTemplate())->add([
+            'notifications_id'         => $del_notifications_id,
+            'mode'                     => 'mailing',
+            'notificationtemplates_id' => $del_template_id,
+        ]);
+
+        (new NotificationTemplateTranslation())->add([
+            'notificationtemplates_id' => $del_template_id,
+            'language'                 => '',
+            'subject'                  => 'PendingReason Remove',
+            'content_text'             => 'PendingReason Remove',
+            'content_html'             => 'PendingReason Remove',
+        ]);
+
+        (new \NotificationTarget())->add([
+            'notifications_id' => $del_notifications_id,
+            'type'              => 1, // User
+            'items_id'          => 7, // Writer
+        ]);
+
+        $CFG_GLPI['use_notifications'] = 1;
+        $CFG_GLPI['notifications_mailing'] = 1;
+
+        $pending_reason = getItemByTypeName(PendingReason::class, 'needupdate_pendingreason');
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $entities_id,
+            'status'      => CommonITILObject::WAITING,
+        ]);
+
+        $this->assertTrue(PendingReason_Item::createForItem($ticket, [
+            'pendingreasons_id'  => $pending_reason->getID(),
+            'followup_frequency' => 0,
+        ]));
+
+        $this->assertTrue($ticket->update([
+            'id'     => $ticket->getID(),
+            'status' => CommonITILObject::SOLVED,
+        ]));
+        $this->assertNotFalse(PendingReason_Item::getForItem($ticket));
+
+        $this->assertCount(0, getAllDataFromTable('glpi_queuednotifications', ['notificationtemplates_id' => $del_template_id]));
+
+        \PendingReasonCron::cronPendingreason_autobump_autosolve(new \CronTask());
+
+        //Pending reason is to be removed by the cron following ticket resolution
+        $this->assertFalse(PendingReason_Item::getForItem($ticket));
+        $this->assertCount(1, getAllDataFromTable('glpi_queuednotifications', ['notificationtemplates_id' => $del_template_id]));
     }
 
     public function testNotificationEvents(): void
@@ -1300,7 +1754,7 @@ class PendingReasonTest extends DbTestCase
             'name' => 'Auto close PendingReason',
             'entities_id' => $entities_id,
             'itemtype' => 'Ticket',
-            'event' => 'pendingreason_close',
+            'event' => 'pendingreason_resolve',
             'is_active' => 1,
         ]);
 
@@ -1612,4 +2066,5 @@ class PendingReasonTest extends DbTestCase
         }
         $this->assertTrue($warning_found, 'Expected warning about missing pending reason not found');
     }
+
 }

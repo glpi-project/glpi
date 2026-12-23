@@ -276,6 +276,10 @@ class DbTestCase extends GLPITestCase
     protected function createItem($itemtype, $input, $skip_fields = []): CommonDBTM
     {
         $item = new $itemtype();
+        if (property_exists($item, 'keep_input_author')) {
+            // Fixtures may set another author than the logged-in user
+            $item->keep_input_author = true;
+        }
         $item->add($input);
         $id = $item->getID();
         $this->assertIsInt($id);
@@ -337,6 +341,28 @@ class DbTestCase extends GLPITestCase
     }
 
     /**
+     * Create a Document with a known filename/mime but no uploaded file. Document input no longer
+     * accepts these fields (GLPI sets them from the uploaded file), so they are written directly.
+     *
+     * @param array $input
+     *
+     * @return Document
+     */
+    protected function createDocumentWithFilename(array $input): Document
+    {
+        global $DB;
+
+        $forced   = array_intersect_key($input, ['filename' => true, 'mime' => true]);
+        $document = $this->createItem(Document::class, array_diff_key($input, $forced));
+        if ($forced !== []) {
+            $this->assertTrue($DB->update(Document::getTable(), $forced, ['id' => $document->getID()]));
+            $this->assertTrue($document->getFromDB($document->getID()));
+        }
+
+        return $document;
+    }
+
+    /**
      * Delete an item of the given class
      *
      * @param string $itemtype
@@ -393,6 +419,19 @@ class DbTestCase extends GLPITestCase
             fn($id) => $itemtype::getById($id)->fields['name'],
             $ids,
         );
+    }
+
+    /**
+     * @template T of CommonDBTM
+     * @param T $item
+     * @return T
+     */
+    protected function reloadItem(CommonDBTM $item): CommonDBTM
+    {
+        $new = new ($item::class);
+        $new->getFromDB($item->getID());
+
+        return $new;
     }
 
     /**
@@ -730,9 +769,10 @@ class DbTestCase extends GLPITestCase
             'profiles_id' => getItemByTypeName(Profile::class, $profile, true),
             'name' => $right,
         ]);
-        $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
+        // Fixture setup: bypass the "cannot grant rights you do not have" check of the logged-in user.
+        Session::callAsSystem(fn() => $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
             'rights' => $profile_right->fields['rights'] | $value,
-        ]);
+        ]));
     }
 
     protected function removeRightFromProfile(
@@ -745,9 +785,10 @@ class DbTestCase extends GLPITestCase
             'profiles_id' => getItemByTypeName(Profile::class, $profile, true),
             'name' => $right,
         ]);
-        $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
+        // Fixture setup: bypass the "cannot grant rights you do not have" check of the logged-in user.
+        Session::callAsSystem(fn() => $this->updateItem(ProfileRight::class, $profile_right->fields['id'], [
             'rights' => $profile_right->fields['rights'] & ~$value,
-        ]);
+        ]));
     }
 
     protected function addDocumentToItem(

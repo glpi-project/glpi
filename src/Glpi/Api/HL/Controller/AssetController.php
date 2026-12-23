@@ -570,6 +570,7 @@ final class AssetController extends AbstractController
 
         $fn_get_group_property = (static fn(string $asset_type) => [
             'type' => Doc\Schema::TYPE_ARRAY,
+            'x-input-field' => 'groups_id',
             'items' => [
                 'type' => Doc\Schema::TYPE_OBJECT,
                 'x-full-schema' => 'Group',
@@ -599,6 +600,7 @@ final class AssetController extends AbstractController
         ]);
         $fn_get_group_tech_property = (static fn(string $asset_type) => [
             'type' => Doc\Schema::TYPE_ARRAY,
+            'x-input-field' => 'groups_id_tech',
             'items' => [
                 'type' => Doc\Schema::TYPE_OBJECT,
                 'x-full-schema' => 'Group',
@@ -747,7 +749,14 @@ final class AssetController extends AbstractController
                     'readOnly' => true,
                 ],
                 'autoupdatesystem' => $autoupdatesystem_property,
-                'size' => ['type' => Doc\Schema::TYPE_NUMBER, 'format' => Doc\Schema::FORMAT_NUMBER_FLOAT, 'minimum' => 0, 'x-version-introduced' => '2.3.0'],
+                'size' => [
+                    'type' => Doc\Schema::TYPE_NUMBER,
+                    'format' => Doc\Schema::FORMAT_NUMBER_FLOAT,
+                    'minimum' => 0,
+                    'maximum' => 999.99,
+                    'multipleOf' => 0.01,
+                    'x-version-introduced' => '2.3.0',
+                ],
                 'has_microphone' => [
                     'x-version-introduced' => '2.3.0',
                     'x-field' => 'have_micro',
@@ -1392,6 +1401,7 @@ final class AssetController extends AbstractController
                             'table' => Cartridge::getTable(),
                             'fkey' => 'id',
                             'field' => CartridgeItem::getForeignKeyField(),
+                            'primary-property' => 'id',
                         ],
                         'properties' => [
                             'id' => [
@@ -1475,6 +1485,7 @@ final class AssetController extends AbstractController
                             'table' => Consumable::getTable(),
                             'fkey' => 'id',
                             'field' => ConsumableItem::getForeignKeyField(),
+                            'primary-property' => 'id',
                         ],
                         'properties' => [
                             'id' => [
@@ -2854,13 +2865,11 @@ EOT,
         if (!Infocom::canView()) {
             return self::getAccessDeniedErrorResponse();
         }
-        $params = $request->getParameters();
         $itemtype = $request->getAttribute('itemtype');
         $items_id = $request->getAttribute('id');
-        $filter = 'itemtype==' . $itemtype . ';items_id==' . $items_id;
-        $params['filter'] = $filter;
+        $this->restrictSearch($request, 'itemtype==' . $itemtype . ';items_id==' . $items_id);
         $management_controller = new ManagementController();
-        $result = ResourceAccessor::searchBySchema($management_controller->getKnownSchema('Infocom', $this->getAPIVersion($request)), $params);
+        $result = ResourceAccessor::searchBySchema($management_controller->getKnownSchema('Infocom', $this->getAPIVersion($request)), $request->getParameters());
         if ($result->getStatusCode() !== 200) {
             return $result;
         }
@@ -3306,9 +3315,7 @@ EOT,
     )]
     public function getRackItems(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';rack.id==' . $request->getAttribute('rack_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'rack.id==' . $request->getAttribute('rack_id'));
         return ResourceAccessor::searchBySchema($this->getKnownSchema('RackItem', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -3323,9 +3330,7 @@ EOT,
     )]
     public function getRackItem(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';rack.id==' . $request->getAttribute('rack_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'rack.id==' . $request->getAttribute('rack_id'));
         return ResourceAccessor::getOneBySchema($this->getKnownSchema('RackItem', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
     }
 
@@ -3607,9 +3612,7 @@ EOT,
     )]
     public function searchSoftwareVersions(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';software.id==' . $request->getAttribute('software_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'software.id==' . $request->getAttribute('software_id'));
         return ResourceAccessor::searchBySchema($this->getKnownSchema('SoftwareVersion', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -3624,9 +3627,7 @@ EOT,
     )]
     public function getSoftwareVersion(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';software.id==' . $request->getAttribute('software_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'software.id==' . $request->getAttribute('software_id'));
         return ResourceAccessor::getOneBySchema($this->getKnownSchema('SoftwareVersion', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
     }
 
@@ -3707,9 +3708,7 @@ EOT,
     )]
     public function searchItemOSInstallation(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema($this->getKnownSchema('OSInstallation', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -3721,9 +3720,7 @@ EOT,
     )]
     public function getOSInstallation(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema(
             $this->getKnownSchema('OSInstallation', $this->getAPIVersion($request)),
             $request->getAttributes(),
@@ -3788,9 +3785,7 @@ EOT,
     )]
     public function searchItemSoftware(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema($this->getKnownSchema('SoftwareInstallation', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -3804,9 +3799,7 @@ EOT,
     )]
     public function getSoftwareInstallation(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema(
             $this->getKnownSchema('SoftwareInstallation', $this->getAPIVersion($request)),
             $request->getAttributes(),
@@ -3875,9 +3868,7 @@ EOT,
     )]
     public function searchItemAntivirus(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema($this->getKnownSchema('Antivirus', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -3891,9 +3882,7 @@ EOT,
     )]
     public function getItemAntivirus(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema(
             $this->getKnownSchema('Antivirus', $this->getAPIVersion($request)),
             $request->getAttributes(),
@@ -3962,9 +3951,7 @@ EOT,
     )]
     public function searchItemVirtualMachine(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema($this->getKnownSchema('VirtualMachine', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -3978,9 +3965,7 @@ EOT,
     )]
     public function getItemVirtualMachine(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema(
             $this->getKnownSchema('VirtualMachine', $this->getAPIVersion($request)),
             $request->getAttributes(),
@@ -4049,9 +4034,7 @@ EOT,
     )]
     public function searchItemPeripheralConnection(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype_asset==' . $request->getAttribute('asset_itemtype') . ';items_id_asset==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype_asset==' . $request->getAttribute('asset_itemtype') . ';items_id_asset==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema($this->getKnownSchema('PeripheralConnection', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -4065,9 +4048,7 @@ EOT,
     )]
     public function getItemPeripheralConnection(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype_asset==' . $request->getAttribute('asset_itemtype') . ';items_id_asset==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype_asset==' . $request->getAttribute('asset_itemtype') . ';items_id_asset==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema(
             $this->getKnownSchema('PeripheralConnection', $this->getAPIVersion($request)),
             $request->getAttributes(),
@@ -4137,9 +4118,7 @@ EOT,
     )]
     public function searchItemRemoteManagement(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema($this->getKnownSchema('RemoteManagement', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -4153,9 +4132,7 @@ EOT,
     )]
     public function getItemRemoteManagement(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema(
             $this->getKnownSchema('RemoteManagement', $this->getAPIVersion($request)),
             $request->getAttributes(),
@@ -4237,9 +4214,7 @@ EOT,
     )]
     public function getItemApplianceLink(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema(
             $this->getKnownSchema('Appliance_Item', $this->getAPIVersion($request)),
             $request->getAttributes(),
@@ -4284,9 +4259,7 @@ EOT,
     )]
     public function searchDomainItemLinks(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema((new ManagementController())->getKnownSchema('Domain_Item', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -4302,9 +4275,7 @@ EOT,
     )]
     public function getDomainItemLink(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema((new ManagementController())->getKnownSchema('Domain_Item', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
     }
 
@@ -4375,9 +4346,7 @@ EOT,
     )]
     public function searchCertificateItemLinks(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema($this->getKnownSchema('Certificate_Item', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -4393,9 +4362,7 @@ EOT,
     )]
     public function getCertificateItemLink(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema($this->getKnownSchema('Certificate_Item', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
     }
 
@@ -4466,9 +4433,7 @@ EOT,
     )]
     public function searchProjectItemLinks(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema((new ProjectController())->getKnownSchema('Item_Project', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -4484,9 +4449,7 @@ EOT,
     )]
     public function getProjectItemLink(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema((new ProjectController())->getKnownSchema('Item_Project', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
     }
 
@@ -4557,9 +4520,7 @@ EOT,
     )]
     public function searchLineItemLinks(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema((new ManagementController())->getKnownSchema('Item_Line', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -4575,9 +4536,7 @@ EOT,
     )]
     public function getLineItemLink(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema((new ManagementController())->getKnownSchema('Item_Line', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
     }
 
@@ -4648,9 +4607,7 @@ EOT,
     )]
     public function searchKBArticleItemLinks(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema((new KnowbaseController())->getKnownSchema('KBArticle_Item', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -4666,9 +4623,7 @@ EOT,
     )]
     public function getKBArticleItemLink(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema((new KnowbaseController())->getKnownSchema('KBArticle_Item', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
     }
 
@@ -4739,9 +4694,7 @@ EOT,
     )]
     public function searchContractItemLinks(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::searchBySchema((new ManagementController())->getKnownSchema('Contract_Item', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -4757,9 +4710,7 @@ EOT,
     )]
     public function getContractItemLink(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==' . $request->getAttribute('asset_itemtype') . ';items_id==' . $request->getAttribute('asset_id'));
         return ResourceAccessor::getOneBySchema((new ManagementController())->getKnownSchema('Contract_Item', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
     }
 

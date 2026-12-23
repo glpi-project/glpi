@@ -39,6 +39,7 @@ use Glpi\Dropdown\DropdownDefinition;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Profile;
+use Symfony\Component\DomCrawler\Crawler;
 
 class DropdownDefinitionTest extends DbTestCase
 {
@@ -197,47 +198,6 @@ class DropdownDefinitionTest extends DbTestCase
             ],
             'messages' => [],
         ];
-
-        // start at 32 to ignore control chars
-        // stop at 8096, no need to test the whole UTF-8 charset
-        for ($i = 32; $i < 8096; $i++) {
-            $char = mb_chr($i);
-            if ($char === false) {
-                continue;
-            }
-
-            $system_name = sprintf('TestDropdown%s', $char);
-            if (
-                ($char >= "A" && $char <= "Z") // A -> Z
-                || ($char >= "a" && $char <= "z") // a -> z
-                || ($char >= "0" && $char <= "9") // 0 -> 9
-            ) {
-                yield [
-                    'input'    => [
-                        'system_name' => $system_name,
-                    ],
-                    'output'   => [
-                        'system_name'  => $system_name,
-                        'label'        => $system_name,
-                        'profiles'     => '[]',
-                        'translations' => '[]',
-                    ],
-                    'messages' => [],
-                ];
-            } else {
-                yield [
-                    'input'    => [
-                        'system_name' => $system_name,
-                    ],
-                    'output'   => false,
-                    'messages' => [
-                        ERROR => [
-                            'The following field has an incorrect value: &quot;System name&quot;.',
-                        ],
-                    ],
-                ];
-            }
-        }
 
         // Extracted from Dropdown::getStandardDropdownItemTypes()
         $reserved_names = [
@@ -528,6 +488,79 @@ class DropdownDefinitionTest extends DbTestCase
 
         foreach ($messages as $level => $level_messages) {
             $this->hasSessionMessages($level, $level_messages);
+        }
+    }
+
+    /**
+     * Validates the system name allowed characters.
+     *
+     * Cases are not provided by a data provider, as the setup/teardown cost of each test case
+     * is far more expensive than the `prepareInputForAdd()` call itself.
+     */
+    public function testPrepareInputForAddSystemNameCharacters(): void
+    {
+        $count = 0;
+        foreach (self::systemNameCharactersProvider() as ['input' => $input, 'output' => $output, 'messages' => $messages]) {
+            $count++;
+
+            $definition = new DropdownDefinition();
+
+            $this->assertEquals(
+                $output,
+                $definition->prepareInputForAdd($input),
+                sprintf('Unexpected result for system name `%s`.', $input['system_name'])
+            );
+
+            foreach ($messages as $level => $level_messages) {
+                $this->hasSessionMessages($level, $level_messages);
+            }
+        }
+
+        // Make sure the provider was not silently emptied
+        $this->assertGreaterThan(0, $count);
+    }
+
+    private static function systemNameCharactersProvider(): iterable
+    {
+        // start at 32 to ignore control chars
+        // stop at 8096, no need to test the whole UTF-8 charset
+        for ($i = 32; $i < 8096; $i++) {
+            $char = mb_chr($i);
+            if ($char === false) {
+                continue;
+            }
+
+            $system_name = sprintf('TestDropdown%s', $char);
+            if (
+                ($char >= "A" && $char <= "Z") // A -> Z
+                || ($char >= "a" && $char <= "z") // a -> z
+                || ($char >= "0" && $char <= "9") // 0 -> 9
+            ) {
+                yield [
+                    'input'    => [
+                        'system_name' => $system_name,
+                    ],
+                    'output'   => [
+                        'system_name'  => $system_name,
+                        'label'        => $system_name,
+                        'profiles'     => '[]',
+                        'translations' => '[]',
+                    ],
+                    'messages' => [],
+                ];
+            } else {
+                yield [
+                    'input'    => [
+                        'system_name' => $system_name,
+                    ],
+                    'output'   => false,
+                    'messages' => [
+                        ERROR => [
+                            'The following field has an incorrect value: &quot;System name&quot;.',
+                        ],
+                    ],
+                ];
+            }
         }
     }
 
@@ -839,5 +872,58 @@ class DropdownDefinitionTest extends DbTestCase
             $this->assertEquals($expected[$index]['formula'], $category->formula);
             $this->assertEquals($expected[$index]['examples'], $category->examples);
         }
+    }
+
+    public function testRemoveProfileFromField(): void
+    {
+        $technician_id  = getItemByTypeName(Profile::class, 'Technician', true);
+        $super_admin_id = getItemByTypeName(Profile::class, 'Super-Admin', true);
+
+        $definition = $this->initDropdownDefinition(
+            profiles: [
+                $technician_id  => READ,
+                $super_admin_id => ALLSTANDARDRIGHT,
+            ]
+        );
+
+        // Removing a profile that exists removes it from the field
+        $definition->removeProfileFromField($technician_id);
+        $definition->getFromDB($definition->getID());
+        $profiles = $this->callPrivateMethod($definition, 'getDecodedProfilesField');
+        $this->assertArrayNotHasKey($technician_id, $profiles);
+        $this->assertArrayHasKey($super_admin_id, $profiles);
+
+        // Removing a profile that is not in the field is a no-op
+        $definition->removeProfileFromField($technician_id);
+        $definition->getFromDB($definition->getID());
+        $profiles = $this->callPrivateMethod($definition, 'getDecodedProfilesField');
+        $this->assertArrayNotHasKey($technician_id, $profiles);
+        $this->assertArrayHasKey($super_admin_id, $profiles);
+    }
+
+    public function testPurgeButtonRequiresConfigUpdateRight(): void
+    {
+        $this->login();
+        $definition = $this->initDropdownDefinition();
+
+        $render = function (int $config_right, ?int $id = null) use ($definition): Crawler {
+            $_SESSION['glpiactiveprofile']['config'] = $config_right;
+            ob_start();
+            (new $definition())->showForm($id ?? $definition->getID());
+            return new Crawler(ob_get_clean());
+        };
+
+        $crawler = $render(READ | UPDATE);
+        $this->assertCount(1, $crawler->filter('form button[name="purge"]'));
+        $this->assertCount(1, $crawler->filter('button[name="update"]'));
+
+        $crawler = $render(READ);
+        $this->assertCount(0, $crawler->filter('button[name="purge"]'));
+        $this->assertCount(0, $crawler->filter('button[name="update"]'));
+
+        // Creation form never shows the purge button
+        $crawler = $render(READ | UPDATE, -1);
+        $this->assertCount(0, $crawler->filter('button[name="purge"]'));
+        $this->assertCount(1, $crawler->filter('button[name="add"]'));
     }
 }

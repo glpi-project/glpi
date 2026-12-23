@@ -102,7 +102,8 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
     #[Override]
     public static function canView(): bool
     {
-        return Session::haveRightsOr(self::$rightname, [self::READALL, self::READMY]);
+        return Session::haveRightsOr(self::$rightname, [self::READALL, self::READMY])
+            || Session::haveRightsOr('changevalidation', ChangeValidation::getValidateRights());
     }
 
     #[Override]
@@ -112,6 +113,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
         if (!$this->checkEntity(true)) {
             return false;
         }
+
         return (Session::haveRight(self::$rightname, self::READALL)
               || (Session::haveRight(self::$rightname, self::READMY)
                   && ($this->isUser(CommonITILActor::REQUESTER, Session::getLoginUserID())
@@ -127,7 +129,10 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
                               && $this->haveAGroup(
                                   CommonITILActor::ASSIGN,
                                   $_SESSION["glpigroups"]
-                              ))))));
+                              )))))
+              // Can validate changes (checked last as it requires a DB query)
+              || (Session::haveRightsOr('changevalidation', ChangeValidation::getValidateRights())
+                  && ChangeValidation::canValidate($this->fields['id'])));
     }
 
     #[Override]
@@ -149,6 +154,12 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
              && in_array($this->fields["status"], static::getClosedStatusArray())
              && ($this->isAllowedStatus($this->fields['status'], self::INCOMING)
                  || $this->isAllowedStatus($this->fields['status'], self::EVALUATION));
+    }
+
+    #[Override]
+    public static function getReopeningStatuses(): array
+    {
+        return [self::INCOMING, self::EVALUATION];
     }
 
     #[Override]
@@ -186,7 +197,10 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
     {
         $input = $this->transformActorsInput($input);
 
-        $entid = $input['entities_id'] ?? $this->fields['entities_id'];
+        // a target entity that handleTemplateFields() will refuse must not select the rules: the object stays in its entity
+        $entid = isset($input['entities_id']) && $this->canMoveToEntity((int) $input['entities_id'])
+            ? (int) $input['entities_id']
+            : (int) $this->fields['entities_id'];
         $this->processRules(RuleCommonITILObject::ONUPDATE, $input, $entid);
 
         $input = parent::prepareInputForUpdate($input);
@@ -880,7 +894,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
                         'glpi_changes.users_id_recipient'   => Session::getLoginUserID(),
                         [
                             'AND' => [
-                                'glpi_changes_users.changes_id'  => 'glpi_changes.id',
+                                'glpi_changes_users.changes_id'  => new QueryExpression(DBmysql::quoteName('glpi_changes.id')),
                                 'glpi_changes_users.users_id'    => Session::getLoginUserID(),
                             ],
                         ],
@@ -1631,5 +1645,32 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
             echo "<tr class='tab_bg_2'>";
             echo "<td colspan='6' ><i>" . __s('No change found.') . "</i></td></tr>";
         }
+    }
+
+    /**
+     * Give cron information
+     *
+     * @param string $name  Task's name
+     *
+     * @return array{description?: string}
+     **/
+    public static function cronInfo($name)
+    {
+        if ($name === 'createinquestchange') {
+            return ['description' => __('Generation of changes satisfaction surveys')];
+        }
+        return [];
+    }
+
+    /**
+     * Cron for automatically creating changes satisfaction surveys
+     *
+     * @param CronTask $task
+     *
+     * @return int (0 : nothing done - 1 : done)
+     **/
+    public static function cronCreateInquestChange($task)
+    {
+        return parent::cronCreateInquest($task);
     }
 }

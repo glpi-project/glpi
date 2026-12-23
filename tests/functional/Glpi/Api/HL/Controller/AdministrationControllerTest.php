@@ -365,6 +365,132 @@ class AdministrationControllerTest extends HLAPITestCase
         });
     }
 
+    public function testGetUserPictureOfUnknownUser(): void
+    {
+        $this->login();
+
+        $this->api->call(new Request('GET', '/Administration/User/999999999/Picture'), function ($call) {
+            $call->response->isNotFoundError();
+        });
+        $this->api->call(new Request('GET', '/Administration/User/username/unknownuser999/Picture'), function ($call) {
+            $call->response->isNotFoundError();
+        });
+    }
+
+    public function testGetUserPictureWithoutUserReadRight(): void
+    {
+        // Self-Service profile cannot read users
+        $this->login('post-only', 'postonly');
+
+        $glpi_id = getItemByTypeName('User', 'glpi', true);
+        $this->api->call(new Request('GET', '/Administration/User/' . $glpi_id . '/Picture'), function ($call) {
+            $call->response->isAccessDenied();
+        });
+        $this->api->call(new Request('GET', '/Administration/User/username/glpi/Picture'), function ($call) {
+            $call->response->isAccessDenied();
+        });
+
+        // Unknown users get the same answer, so that the existence of an account is not disclosed
+        $this->api->call(new Request('GET', '/Administration/User/999999999/Picture'), function ($call) {
+            $call->response->isAccessDenied();
+        });
+        $this->api->call(new Request('GET', '/Administration/User/username/unknownuser999/Picture'), function ($call) {
+            $call->response->isAccessDenied();
+        });
+
+        // But can still get its own picture
+        $own_id = getItemByTypeName('User', 'post-only', true);
+        $this->api->call(new Request('GET', '/Administration/User/' . $own_id . '/Picture'), function ($call) {
+            $call->response->isOK();
+        });
+    }
+
+    public function testGetUserPictureOfUserFromNonVisibleEntity(): void
+    {
+        $this->loginWeb();
+        $create_user = fn(string $name, string $entity) => $this->createItem(\User::class, [
+            'name'          => $name,
+            'password'      => 'P4ssw0rd!',
+            'password2'     => 'P4ssw0rd!',
+            '_profiles_id'  => getItemByTypeName(\Profile::class, 'Observer', true),
+            '_entities_id'  => getItemByTypeName(\Entity::class, $entity, true),
+            '_is_recursive' => 0,
+        ], ['password', 'password2'])->getID();
+        $create_user('picturecaller', '_test_child_1');
+        $visible_id = $create_user('picturevisible', '_test_child_1');
+        $hidden_id  = $create_user('picturehidden', '_test_child_2');
+
+        $this->login('picturecaller', 'P4ssw0rd!');
+
+        // isCommandLine() makes Session::canViewAllEntities() true under PHPUnit:
+        // simulate a web request so that the entity restriction applies
+        $GLOBALS['GLPI_IS_COMMAND_LINE'] = false;
+        try {
+            $this->api->call(new Request('GET', '/Administration/User/' . $visible_id . '/Picture'), function ($call) {
+                $call->response->isOK();
+            });
+            $this->api->call(new Request('GET', '/Administration/User/username/picturevisible/Picture'), function ($call) {
+                $call->response->isOK();
+            });
+            $this->api->call(new Request('GET', '/Administration/User/' . $hidden_id . '/Picture'), function ($call) {
+                $call->response->isNotFoundError();
+            });
+            $this->api->call(new Request('GET', '/Administration/User/username/picturehidden/Picture'), function ($call) {
+                $call->response->isNotFoundError();
+            });
+        } finally {
+            unset($GLOBALS['GLPI_IS_COMMAND_LINE']);
+        }
+    }
+
+    public function testGetUserPictureWithDuplicatedUsername(): void
+    {
+        global $DB;
+
+        $this->loginWeb();
+        $create_user = fn(string $name, string $entity) => $this->createItem(\User::class, [
+            'name'          => $name,
+            'password'      => 'P4ssw0rd!',
+            'password2'     => 'P4ssw0rd!',
+            '_profiles_id'  => getItemByTypeName(\Profile::class, 'Observer', true),
+            '_entities_id'  => getItemByTypeName(\Entity::class, $entity, true),
+            '_is_recursive' => 0,
+        ], ['password', 'password2'])->getID();
+        $create_user('picturecaller', '_test_child_1');
+
+        // User names are only unique for a given authentication source:
+        // the first (lowest ID) account is not visible, the second one is
+        $hidden_id = $create_user('pictureduplicate', '_test_child_2');
+        $DB->update(\User::getTable(), ['authtype' => \Auth::LDAP, 'auths_id' => 1], ['id' => $hidden_id]);
+        $visible_id = $create_user('pictureduplicate', '_test_child_1');
+        $this->assertGreaterThan($hidden_id, $visible_id);
+        $this->addCustomUserPicture($visible_id, GLPI_ROOT . '/tests/fixtures/uploads/foo.png');
+
+        $this->login('picturecaller', 'P4ssw0rd!');
+
+        // isCommandLine() makes Session::canViewAllEntities() true under PHPUnit:
+        // simulate a web request so that the entity restriction applies
+        $GLOBALS['GLPI_IS_COMMAND_LINE'] = false;
+        try {
+            $this->api->call(new Request('GET', '/Administration/User/username/pictureduplicate/Picture'), function ($call) {
+                $call->response
+                    ->isOK()
+                    ->content(function ($content) {
+                        $this->assertEquals(file_get_contents(GLPI_ROOT . '/tests/fixtures/uploads/foo.png'), $content);
+                    });
+            });
+
+            // No visible account with this name
+            $DB->update(\User::getTable(), ['authtype' => \Auth::LDAP, 'auths_id' => 2], ['id' => $visible_id]);
+            $DB->update('glpi_profiles_users', ['entities_id' => getItemByTypeName(\Entity::class, '_test_child_2', true)], ['users_id' => $visible_id]);
+            $this->api->call(new Request('GET', '/Administration/User/username/pictureduplicate/Picture'), function ($call) {
+                $call->response->isNotFoundError();
+            });
+        } finally {
+            unset($GLOBALS['GLPI_IS_COMMAND_LINE']);
+        }
+    }
+
     public function testCreateUpdateDeleteUser()
     {
         $this->api
@@ -379,6 +505,83 @@ class AdministrationControllerTest extends HLAPITestCase
                 'firstname' => 'Test2',
                 'realname'  => 'User2',
             ]);
+    }
+
+    public function testUpdateOwnPasswordRequiresCurrentPassword()
+    {
+        $tu_id = getItemByTypeName('User', TU_USER, true);
+        $this->login();
+
+        $check_password = static function (string $password) use ($tu_id): bool {
+            $user = new \User();
+            $user->getFromDB($tu_id);
+            return \Auth::checkPassword($password, $user->fields['password']);
+        };
+
+        // Missing current password: refused
+        $request = new Request('PATCH', '/Administration/User/' . $tu_id);
+        $request->setParameter('password', 'a new password');
+        $request->setParameter('password2', 'a new password');
+        $this->api->call($request, function ($call) {
+            /** @var \HLAPICallAsserter $call */
+            $call->response
+                ->isNotOK()
+                ->jsonContent(function ($content) {
+                    $this->assertStringContainsString('You must input your current password.', json_encode($content));
+                });
+        });
+        $this->assertTrue($check_password(TU_PASS));
+
+        // Invalid current password: refused
+        $request = new Request('PATCH', '/Administration/User/' . $tu_id);
+        $request->setParameter('current_password', 'not the current password');
+        $request->setParameter('password', 'a new password');
+        $request->setParameter('password2', 'a new password');
+        $this->api->call($request, function ($call) {
+            /** @var \HLAPICallAsserter $call */
+            $call->response
+                ->isNotOK()
+                ->jsonContent(function ($content) {
+                    $this->assertStringContainsString('The current password does not match.', json_encode($content));
+                });
+        });
+        $this->assertTrue($check_password(TU_PASS));
+
+        // Valid current password: accepted
+        $request = new Request('PATCH', '/Administration/User/' . $tu_id);
+        $request->setParameter('current_password', TU_PASS);
+        $request->setParameter('password', 'a new password');
+        $request->setParameter('password2', 'a new password');
+        $this->api->call($request, function ($call) {
+            /** @var \HLAPICallAsserter $call */
+            $call->response->isOK();
+        });
+        $this->assertTrue($check_password('a new password'));
+    }
+
+    public function testUpdateOtherUserPasswordWithoutCurrentPassword()
+    {
+        // An administrator must still be able to update the password of
+        // another user without having to supply any current password.
+        $this->loginWeb();
+        $other_user = $this->createItem('User', [
+            'name'      => 'testuser_password_update',
+            'password'  => 'initial password',
+            'password2' => 'initial password',
+        ], ['password', 'password2']);
+
+        $this->login();
+        $request = new Request('PATCH', '/Administration/User/' . $other_user->getID());
+        $request->setParameter('password', 'a new password');
+        $request->setParameter('password2', 'a new password');
+        $this->api->call($request, function ($call) {
+            /** @var \HLAPICallAsserter $call */
+            $call->response->isOK();
+        });
+
+        $user = new \User();
+        $user->getFromDB($other_user->getID());
+        $this->assertTrue(\Auth::checkPassword('a new password', $user->fields['password']));
     }
 
     public function testCreateUpdateDeleteGroup()

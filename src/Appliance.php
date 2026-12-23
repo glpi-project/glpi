@@ -185,6 +185,7 @@ class Appliance extends CommonDBTM implements AssignableItemInterface, StateInte
             'field'         => 'name',
             'name'          => User::getTypeName(1),
             'datatype'      => 'dropdown',
+            'right'         => 'all',
         ];
 
         $tab[] = [
@@ -550,7 +551,7 @@ class Appliance extends CommonDBTM implements AssignableItemInterface, StateInte
                         'items_id'        => $id,
                         'itemtype'        => $item->getType(),
                     ];
-                    if ($appli_item->can(-1, UPDATE, $input)) {
+                    if ($appli_item->can(-1, CREATE, $input)) {
                         if ($appli_item->add($input)) {
                             $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_OK);
                         } else {

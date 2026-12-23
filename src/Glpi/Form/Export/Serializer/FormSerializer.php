@@ -35,6 +35,7 @@
 namespace Glpi\Form\Export\Serializer;
 
 use CommonDBTM;
+use Document;
 use Entity;
 use Glpi\Asset\AssetDefinitionManager;
 use Glpi\Dropdown\DropdownDefinitionManager;
@@ -74,6 +75,7 @@ use Glpi\Form\QuestionType\QuestionTypeItem;
 use Glpi\Form\QuestionType\QuestionTypeItemExtraDataConfig;
 use Glpi\Form\RenderLayout;
 use Glpi\Form\Section;
+use Glpi\Plugin\Hooks;
 use Glpi\UI\IllustrationManager;
 use InvalidArgumentException;
 use JsonSerializable;
@@ -91,6 +93,7 @@ use function Safe\json_decode;
 use function Safe\json_encode;
 use function Safe\md5_file;
 use function Safe\preg_match;
+use function Safe\unlink;
 
 final class FormSerializer extends AbstractFormSerializer
 {
@@ -254,6 +257,11 @@ final class FormSerializer extends AbstractFormSerializer
             $form = $this->importFormFromSpec($form_spec, $mapper);
             $result->addImportedForm($form);
         }
+
+        Plugin::doHook(Hooks::POST_FORMS_IMPORT, [
+            'result' => $result,
+            'mapper' => $mapper,
+        ]);
 
         return $result;
     }
@@ -1157,31 +1165,41 @@ final class FormSerializer extends AbstractFormSerializer
             throw new RuntimeException("Invalid illustration key: " . $illustration->key);
         }
 
+        /**
+         * @psalm-suppress TaintedInput ($key unsafe values are filtered by the previous check)
+         */
+        $key = $illustration->key;
+
         // Check if file already exist
         $manager = new IllustrationManager();
-        $file = $manager->getCustomIllustrationFile($illustration->key);
+        $file = $manager->getCustomIllustrationFile($key);
         if ($file !== null) {
             // File exist, validate checksum
             if (md5_file($file) === $illustration->checksum) {
-                return $prefix . $illustration->key;
+                return $prefix . $key;
             } else {
-                $message = "Checksum don't match for exisiting file: $illustration->key";
+                $message = "Checksum don't match for exisiting file: $key";
                 throw new RuntimeException($message);
             }
         }
 
         // Save file
         $data = base64_decode($illustration->data);
-        $tmp_path = GLPI_TMP_DIR . "/" . $illustration->key;
+        $tmp_path = GLPI_TMP_DIR . "/" . mt_rand() . $key;
         file_put_contents($tmp_path, $data);
-        $manager->saveCustomIllustration($illustration->key, $tmp_path);
-        $file = $manager->getCustomIllustrationFile($illustration->key);
+        if (!Document::isImage($tmp_path)) {
+            unlink($tmp_path);
+            throw new RuntimeException("Invalid illustration content: " . $key);
+        }
+        $manager->saveCustomIllustration($key, $tmp_path);
+        $file = $manager->getCustomIllustrationFile($key);
         if (md5_file($file) !== $illustration->checksum) {
-            $message = "Checksum don't match for new file: $illustration->key";
+            $manager->deleteCustomIllustrationFile($key);
+            $message = "Checksum don't match for new file: $key";
             throw new RuntimeException($message);
         }
 
-        return $prefix . $illustration->key;
+        return $prefix . $key;
     }
 
     private function addCustomTypesRequirements(

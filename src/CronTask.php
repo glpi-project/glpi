@@ -122,10 +122,12 @@ class CronTask extends CommonDBTM
 
     public function cleanDBonPurge()
     {
-        // Delete related CronTaskLog.
-        // It cannot be done with `deleteChildrenAndRelationsFromDb` because `CronTaskLog` does not extend CommonDBConnexity.
-        $ctl = new CronTaskLog();
-        $ctl->deleteByCriteria(['crontasks_id' => $this->fields['id']]);
+        global $DB;
+
+        // Bulk delete (not deleteByCriteria()): a frequent task can accumulate huge log volumes,
+        // and CronTaskLog has no children/history/delete() so skipping per-row lifecycle event.
+        // `CronTaskLog::cleanOld()` do the same.
+        $DB->delete(CronTaskLog::getTable(), ['crontasks_id' => $this->fields['id']]);
     }
 
     /**
@@ -1165,8 +1167,8 @@ class CronTask extends CommonDBTM
                 'itemtype' => CronTaskLog::class,
                 'id'       => $data['id'],
                 'date'     => sprintf(
-                    '<a href="javascript:reloadTab(\'crontasklogs_id=%s\');">%s</a>',
-                    (int) $data['id'],
+                    '<button type="button" class="btn-as-link" data-glpi-reload-tab="crontasklogs_id=%s">%s</button>',
+                    (int) $data['crontasklogs_id'],
                     htmlescape(Html::convDateTime($data['date']))
                 ),
                 'elapsed'  => $data['elapsed'],
@@ -1211,7 +1213,7 @@ class CronTask extends CommonDBTM
 
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             <div class="my-2 text-center">
-                <button class="btn btn-outline-secondary" onclick="reloadTab('crontasklogs_id=0')">
+                <button type="button" class="btn btn-outline-secondary" data-glpi-reload-tab="crontasklogs_id=0">
                     {{ msg }}
                 </button>
             </div>

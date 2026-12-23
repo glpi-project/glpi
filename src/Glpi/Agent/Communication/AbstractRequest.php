@@ -47,6 +47,7 @@ use Glpi\Inventory\Conf;
 use Glpi\OAuth\Server;
 use GLPIKey;
 use League\OAuth2\Server\Exception\OAuthServerException;
+use OAuthClient;
 use RuntimeException;
 use Safe\Exceptions\SimplexmlException;
 use Toolbox;
@@ -224,6 +225,27 @@ abstract class AbstractRequest
     }
 
     /**
+     * Check that the OAuth client that issued the token is still active and allows the request IP
+     */
+    private function isOAuthClientAllowed(string $client_identifier): bool
+    {
+        $oauth_client = new OAuthClient();
+        if (
+            !$oauth_client->getFromDBByCrit(['identifier' => $client_identifier])
+            || !$oauth_client->fields['is_active']
+        ) {
+            return false;
+        }
+
+        // `REMOTE_ADDR` is not set in CLI context (i.e. inside test suite)
+        if (!array_key_exists('REMOTE_ADDR', $_SERVER)) {
+            return true;
+        }
+
+        return Server::isIPAllowed($oauth_client->fields['allowed_ips'], $_SERVER['REMOTE_ADDR']);
+    }
+
+    /**
      * Auhenticate request if required by configuration
      */
     public function authenticateRequest(): bool
@@ -236,7 +258,12 @@ abstract class AbstractRequest
             $request = new Request('POST', $_SERVER['REQUEST_URI'], $this->headers->getHeaders());
             try {
                 $client = Server::validateAccessToken($request);
-                if (!in_array('inventory', $client['scopes'], true)) {
+                if (
+                    !in_array('inventory', $client['scopes'], true)
+                    // only client credentials tokens have the client identifier as subject, user tokens are refused
+                    || $client['user_id'] !== $client['client_id']
+                    || !$this->isOAuthClientAllowed((string) $client['client_id'])
+                ) {
                     $this->addError('Access denied. Agent must authenticate using client credentials and have the "inventory" OAuth scope', 401);
                     return false;
                 }
@@ -534,9 +561,15 @@ abstract class AbstractRequest
      */
     private function addNode(DOMElement $parent, mixed $name, array|string|null $content): void
     {
+        if (!$this->response instanceof DOMDocument) {
+            // Should never actually happen, this is only reached in XML mode
+            throw new RuntimeException("Response document has not been initialized");
+        }
+        $document = $this->response;
+
         if (is_array($content) && !isset($content['content']) && !isset($content['attributes'])) {
             if (is_string($name)) {
-                $node = $parent->appendChild($this->response->createElement($name));
+                $node = $parent->appendChild($document->createElement($name));
                 if (!$node instanceof DOMElement) {
                     // Should never actually happen but help with static analysis
                     throw new RuntimeException("Node is not a DOMElement");
@@ -556,25 +589,18 @@ abstract class AbstractRequest
                 $content = $content['content'];
             }
 
+            $new_node = $document->createElement($name);
+
             if ($type == XML_CDATA_SECTION_NODE) {
                 // Handle CDATA sections
-                $new_node = $this->response->createElement($name);
-                $cdata = $this->response->createCDATASection($content);
-                $new_node->appendChild($cdata);
-            } else {
-                // Normal sections
-                $new_node = $this->response->createElement(
-                    $name,
-                    $content
-                );
+                $new_node->appendChild($document->createCDATASection($content));
+            } elseif ($content !== null && $content !== '') {
+                // Normal sections.
+                $new_node->appendChild($document->createTextNode((string) $content));
             }
 
-            if (count($attributes)) {
-                foreach ($attributes as $aname => $avalue) {
-                    $attr = $this->response->createAttribute($aname);
-                    $attr->value = $avalue;
-                    $new_node->appendChild($attr);
-                }
+            foreach ($attributes as $aname => $avalue) {
+                $new_node->setAttribute($aname, (string) $avalue);
             }
 
             $parent->appendChild($new_node);
@@ -796,17 +822,12 @@ abstract class AbstractRequest
      */
     public function handleMessages(): void
     {
-        if (count($_SESSION['MESSAGE_AFTER_REDIRECT'])) {
-            $messages = $_SESSION['MESSAGE_AFTER_REDIRECT'];
-            $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
-            foreach ($messages as $code => $all_messages) {
-                if ($code != INFO) {
-                    foreach ($all_messages as $message) {
-                        $this->addError($message, 500);
-                    }
-                }
-            }
+        // Only errors make the request fail: warnings (e.g. non-blocking unicity duplicates)
+        // are reported on items that were successfully saved.
+        foreach ($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? [] as $message) {
+            $this->addError($message, 500);
         }
+        $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
     }
 
     /**

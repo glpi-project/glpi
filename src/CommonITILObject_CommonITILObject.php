@@ -44,6 +44,9 @@ abstract class CommonITILObject_CommonITILObject extends CommonDBRelation
     public const SON_OF         = 3;
     public const PARENT_OF      = 4;
 
+    // ITIL objects cannot be recursive, so entity coherency would forbid any link across entities
+    public static $check_entity_coherency = false;
+
     public static function getTypeName($nb = 0)
     {
         return _n('Linked assistance object', 'Linked assistance objects', $nb);
@@ -74,8 +77,12 @@ abstract class CommonITILObject_CommonITILObject extends CommonDBRelation
         $links = static::getLinkedTo(static::$itemtype_1, $input[static::$items_id_1]);
         if (count($links)) {
             foreach ($links as $link) {
-                // Allow reclassifying LINK_TO as DUPLICATE_WITH, but otherwise, no duplicates allowed
-                if ($link['items_id'] === $input[static::$items_id_1] || $link['items_id'] === $input[static::$items_id_2]) {
+                // Allow reclassifying LINK_TO as DUPLICATE_WITH, but otherwise, no duplicates allowed.
+                // Compare both itemtype and items_id so that different itemtypes sharing the same id are not seen as duplicates.
+                if (
+                    ($link['itemtype'] === static::$itemtype_1 && $link['items_id'] === $input[static::$items_id_1])
+                    || ($link['itemtype'] === static::$itemtype_2 && $link['items_id'] === $input[static::$items_id_2])
+                ) {
                     if ((int) $link['link'] === self::LINK_TO && (int) $input['link'] === self::DUPLICATE_WITH) {
                         $link_item = getItemForItemtype($link['link_class']);
                         $link_item->delete(['id' => $link['id']]);
@@ -115,7 +122,6 @@ abstract class CommonITILObject_CommonITILObject extends CommonDBRelation
                     'itemtype_name'   => 'itemtype_2',
                     'itemtypes'       => $CFG_GLPI['itil_types'],
                     'checkright'      => true,
-                    'entity_restrict' => $_SESSION['glpiactive_entity'],
                 ]);
                 self::dropdownLinks('link');
                 echo "<br><input type='submit' name='add' value=\"" . _sx('button', 'Add') . "\" class='btn btn-primary'>";
@@ -126,7 +132,6 @@ abstract class CommonITILObject_CommonITILObject extends CommonDBRelation
                     'itemtype_name'   => 'itemtype_2',
                     'itemtypes'       => $CFG_GLPI['itil_types'],
                     'checkright'      => true,
-                    'entity_restrict' => $_SESSION['glpiactive_entity'],
                 ]);
                 echo "<br><input type='submit' name='delete' value=\"" . _sx('button', 'Delete permanently') . "\" class='btn btn-primary'>";
                 return true;
@@ -680,6 +685,8 @@ abstract class CommonITILObject_CommonITILObject extends CommonDBRelation
                             $solution_data['items_id'] = $data['items_id'];
                             $solution_data['_linked_ticket'] = true;
                             $new_solution = new ITILSolution();
+                            // Copy of an existing solution, keep its author
+                            $new_solution->keep_input_author = true;
                             $new_solution->add($solution_data);
                         }
                     } elseif (isset($changes['status']) && in_array($changes['status'], Ticket::getSolvedStatusArray())) {

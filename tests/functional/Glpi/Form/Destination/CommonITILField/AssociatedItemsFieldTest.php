@@ -48,10 +48,36 @@ use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
 use Monitor;
 use Override;
+use Session;
 
 final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
 {
     use FormTesterTrait;
+
+    public function testDeserializedFallbackMatchesTheFieldDefaultStrategy(): void
+    {
+        $this->assertEquals(
+            (new AssociatedItemsField())->getDefaultConfig($this->createForm(new FormBuilder()))
+                ->getStrategies(),
+            AssociatedItemsFieldConfig::jsonDeserialize([])->getStrategies(),
+        );
+    }
+
+    public function testEmptyStrategyValueIsIgnoredWhenDeserializingConfig(): void
+    {
+        // "0" is the empty value of the strategy dropdown. It may have been
+        // stored by a configuration form saved without picking any strategy.
+        $config = AssociatedItemsFieldConfig::jsonDeserialize([
+            AssociatedItemsFieldConfig::STRATEGIES => ['0'],
+        ]);
+
+        // An unknown strategy must be discarded, so the field falls back on its
+        // default strategy instead of exposing a `null` strategy.
+        $this->assertEquals(
+            AssociatedItemsFieldConfig::jsonDeserialize([])->getStrategies(),
+            $config->getStrategies(),
+        );
+    }
 
     public function testAssociatedItemsFromSpecificItems(): void
     {
@@ -198,7 +224,7 @@ final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
         // is language dependant
 
         $this->login();
-        \Session::loadLanguage('fr_FR');
+        Session::loadLanguage('fr_FR');
 
         // Create computers and monitors
         $computers = $this->createComputers(2);
@@ -333,6 +359,40 @@ final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
                     $form->getID() => $form->getID(),
                 ],
             ],
+        );
+    }
+
+    public function testAssociatedItemsFromLastValidAnswerIgnoresEmptyItemQuestion(): void
+    {
+        $this->login();
+
+        $computers = $this->createComputers(1);
+        $form = $this->createAndGetFormWithMultipleItemQuestions();
+
+        // The last Item question is left on its empty choice ('-1'), it must
+        // not hide the previous valid answer
+        $this->sendFormAndAssertAssociatedItems(
+            form: $form,
+            config: new AssociatedItemsFieldConfig(
+                strategies: [AssociatedItemsFieldStrategy::LAST_VALID_ANSWER]
+            ),
+            answers: [
+                "Your Computer" => [
+                    'Computer_' . $computers[0]->getID(),
+                ],
+                "Computer" => [
+                    'itemtype' => Computer::getType(),
+                    'items_id' => '-1',
+                ],
+            ],
+            expected_associated_items: [
+                Computer::getType() => [
+                    $computers[0]->getID() => $computers[0]->getID(),
+                ],
+                Form::getType() => [
+                    $form->getID() => $form->getID(),
+                ],
+            ]
         );
     }
 
@@ -700,7 +760,11 @@ final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
     {
         $computers = [];
         for ($i = 1; $i <= $count; $i++) {
-            $computers[] = $this->createItem(Computer::class, ['name' => "Computer $i", 'entities_id' => 0]);
+            $computers[] = $this->createItem(Computer::class, [
+                'name'        => "Computer $i",
+                'entities_id' => $this->getTestRootEntity(true),
+                'users_id'    => Session::getLoginUserID(),
+            ]);
         }
         return $computers;
     }
@@ -709,7 +773,11 @@ final class AssociatedItemsFieldTest extends AbstractDestinationFieldTest
     {
         $monitors = [];
         for ($i = 1; $i <= $count; $i++) {
-            $monitors[] = $this->createItem(Monitor::class, ['name' => "Monitor $i", 'entities_id' => 0]);
+            $monitors[] = $this->createItem(Monitor::class, [
+                'name'        => "Monitor $i",
+                'entities_id' => $this->getTestRootEntity(true),
+                'users_id'    => Session::getLoginUserID(),
+            ]);
         }
         return $monitors;
     }

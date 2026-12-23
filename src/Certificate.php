@@ -34,7 +34,6 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
-use Glpi\DBAL\QueryFunction;
 use Glpi\Features\AssignableItem;
 use Glpi\Features\AssignableItemInterface;
 use Glpi\Features\Clonable;
@@ -608,7 +607,7 @@ class Certificate extends CommonDBTM implements AssignableItemInterface, StateIn
                         'items_id'        => $id,
                         'itemtype'        => $item->getType(),
                     ];
-                    if ($certif_item->can(-1, UPDATE, $input)) {
+                    if ($certif_item->can(-1, CREATE, $input)) {
                         if ($certif_item->add($input)) {
                             $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_OK);
                         } else {
@@ -629,6 +628,13 @@ class Certificate extends CommonDBTM implements AssignableItemInterface, StateIn
                             'items_id' => $input["item_item"],
                             'itemtype' => $input['typeitem'],
                         ];
+
+                        if (!$certif_item->can(-1, CREATE, $values)) {
+                            $ma->itemDone($item->getType(), $key, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
+
                         if ($certif_item->add($values)) {
                             $ma->itemDone($item->getType(), $key, MassiveAction::ACTION_OK);
                         } else {
@@ -644,7 +650,19 @@ class Certificate extends CommonDBTM implements AssignableItemInterface, StateIn
             case self::class . MassiveAction::CLASS_ACTION_SEPARATOR . 'uninstall':
                 $input = $ma->getInput();
                 foreach ($ids as $key) {
-                    if ($certif_item->deleteItemByCertificatesAndItem($key, $input['item_item'], $input['typeitem'])) {
+                    if (!$certif_item->getFromDBbyCertificatesAndItem($key, $input['item_item'], $input['typeitem'])) {
+                        $ma->itemDone($item->getType(), $key, MassiveAction::ACTION_KO);
+                        $ma->addMessage($item->getErrorMessage(ERROR_NOT_FOUND));
+                        continue;
+                    }
+
+                    if (!$certif_item->can($certif_item->getID(), DELETE)) {
+                        $ma->itemDone($item->getType(), $key, MassiveAction::ACTION_NORIGHT);
+                        $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                        continue;
+                    }
+
+                    if ($certif_item->delete(['id' => $certif_item->getID()])) {
                         $ma->itemDone($item->getType(), $key, MassiveAction::ACTION_OK);
                     } else {
                         $ma->itemDone($item->getType(), $key, MassiveAction::ACTION_KO);
@@ -713,20 +731,7 @@ class Certificate extends CommonDBTM implements AssignableItemInterface, StateIn
             $before = Entity::getUsedConfig('send_certificates_alert_before_delay', $entity);
             $repeat = Entity::getUsedConfig('certificates_alert_repeat_interval', $entity);
             if ($repeat > 0) {
-                $where_date = [
-                    'OR' => [
-                        ['glpi_alerts.date' => null],
-                        [
-                            'glpi_alerts.date' => ['<',
-                                QueryFunction::dateSub(
-                                    date: QueryFunction::now(),
-                                    interval: $repeat,
-                                    interval_unit: 'SECOND'
-                                ),
-                            ],
-                        ],
-                    ],
-                ];
+                $where_date = Alert::getRepeatCriteria($repeat);
             } else {
                 $where_date = ['glpi_alerts.date' => null];
             }

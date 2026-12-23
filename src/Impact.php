@@ -64,6 +64,11 @@ class Impact extends CommonGLPI
     /** @var string The color used for edges going both forward and backward from the starting point of the graph */
     public const IMPACT_AND_DEPENDS_COLOR = '#ca29ff';
 
+    // Actions of the graph deltas sent by the client
+    public const DELTA_ACTION_ADD    = 1;
+    public const DELTA_ACTION_UPDATE = 2;
+    public const DELTA_ACTION_DELETE = 3;
+
     public const NODE_ID_DELIMITER = "::";
     public const EDGE_ID_DELIMITER = "->";
 
@@ -385,12 +390,15 @@ JS);
 
         echo '</div>';
 
-        $can_update = $item->can($item->fields['id'], UPDATE);
+        // A slave item shows the context of another asset: only its owner can change it
+        $can_update = $item->can($item->fields['id'], UPDATE)
+            && $impact_item instanceof ImpactItem
+            && !$impact_item->fields['is_slave'];
 
         // Toolbar
         echo '<div class="impact-list-toolbar">';
         if ($has_impact) {
-            echo '<a target="_blank" href="' . htmlescape($CFG_GLPI['root_doc'] . '/front/impactcsv.php?itemtype=' . $impact_item->fields['itemtype'] . '&items_id=' . $impact_item->fields['items_id']) . '">';
+            echo '<a target="_blank" href="' . htmlescape($CFG_GLPI['root_doc'] . '/front/impactcsv.php?itemtype=' . rawurlencode($impact_item->fields['itemtype']) . '&items_id=' . $impact_item->fields['items_id']) . '">';
             echo '<i class="ti ti-download impact-pointer impact-list-tools" title="' . __s('Export to CSV') . '"></i>';
             echo '</a>';
         }
@@ -446,7 +454,7 @@ JS);
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             {# jQuery doesn't allow slide animation on table elements, we need to apply the animation to each cells content and then remove the padding to get the desired "slide" animation #}
-            <script>
+            <script nonce="{{ csp_nonce() }}">
                 function impactListUp(target) {
                     target.removeClass("ti-caret-down-filled");
                     target.addClass("ti-caret-up-filled");
@@ -1636,7 +1644,7 @@ HTML;
         // Bind the backend values to the client and start the network
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
-            <script defer>
+            <script nonce="{{ csp_nonce() }}" defer>
                 {% autoescape 'js' %}
                     GLPIImpact.prepareNetwork($("#network_container"), {
                         'default' : '{{ default }}',

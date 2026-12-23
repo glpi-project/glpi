@@ -165,9 +165,7 @@ class DBConnection extends CommonGLPI
         foreach ($properties as $name => $value) {
 
             /**
-             * Result will be printed in a file, no risk of XSS.
-             *
-             * @psalm-taint-escape html
+             * @psalm-suppress TaintedInput (result will be printed in a file, no risk of XSS)
              */
             $exported_value = call_user_func_array('var_export', [$value, true]);
 

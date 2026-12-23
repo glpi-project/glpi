@@ -740,7 +740,10 @@ class Reservation extends CommonDBChild
         }
         foreach ($iterator as $data) {
             $item = getItemForItemtype($data['itemtype']);
-            if (!$item->getFromDB($data['items_id'])) {
+            if (!$item instanceof CommonDBTM || !$item->getFromDB($data['items_id'])) {
+                continue;
+            }
+            if (!Session::haveAccessToEntity($item->getEntityID(), $item->isRecursive())) {
                 continue;
             }
 
@@ -768,7 +771,7 @@ class Reservation extends CommonDBChild
     public static function updateEvent(array $event): bool
     {
         $reservation = new static();
-        if (!$reservation->getFromDB((int) $event['id'])) {
+        if (!$reservation->getFromDB((int) $event['id']) || !$reservation->can((int) $event['id'], UPDATE)) {
             return false;
         }
 
@@ -1352,11 +1355,17 @@ JAVASCRIPT;
                         // Treat as OK
                         $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_OK);
                     } else {
-                        $result = $reservation_item->add([
+                        $input = [
                             'itemtype' => $item->getType(),
                             'items_id' => $id,
                             'is_active' => 1,
-                        ]);
+                        ];
+                        if (!$reservation_item->can(-1, CREATE, $input)) {
+                            $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
+                        $result = $reservation_item->add($input);
                         $ma->itemDone($item->getType(), $id, $result ? MassiveAction::ACTION_OK : MassiveAction::ACTION_KO);
                     }
                 }
@@ -1364,6 +1373,11 @@ JAVASCRIPT;
             case 'disable':
                 foreach ($ids as $id) {
                     if ($reservation_item->getFromDBbyItem($item::getType(), $id)) {
+                        if (!$reservation_item->can($reservation_item->getID(), DELETE)) {
+                            $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
                         $result = $reservation_item->delete(['id' => $reservation_item->getID()]);
                         $ma->itemDone($item->getType(), $id, $result ? MassiveAction::ACTION_OK : MassiveAction::ACTION_KO);
                     } else {
@@ -1374,6 +1388,11 @@ JAVASCRIPT;
             case 'available':
                 foreach ($ids as $id) {
                     if ($reservation_item->getFromDBbyItem($item::getType(), $id)) {
+                        if (!$reservation_item->can($reservation_item->getID(), UPDATE)) {
+                            $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
                         $result = $reservation_item->update([
                             'id' => $reservation_item->getID(),
                             'is_active' => 1,
@@ -1387,6 +1406,11 @@ JAVASCRIPT;
             case 'unavailable':
                 foreach ($ids as $id) {
                     if ($reservation_item->getFromDBbyItem($item::getType(), $id)) {
+                        if (!$reservation_item->can($reservation_item->getID(), UPDATE)) {
+                            $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
                         $result = $reservation_item->update([
                             'id' => $reservation_item->getID(),
                             'is_active' => 0,

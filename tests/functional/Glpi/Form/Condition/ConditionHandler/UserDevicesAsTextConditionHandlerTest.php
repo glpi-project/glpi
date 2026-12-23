@@ -42,6 +42,13 @@ use Override;
 
 final class UserDevicesAsTextConditionHandlerTest extends AbstractConditionHandlerTest
 {
+    #[Override]
+    public function setUp(): void
+    {
+        parent::setUp();
+        $this->assignTestDevicesToTestUser();
+    }
+
     public static function getConditionHandler(): ConditionHandlerInterface
     {
         return new UserDevicesAsTextConditionHandler(new QuestionTypeUserDevicesConfig(
@@ -186,5 +193,39 @@ final class UserDevicesAsTextConditionHandlerTest extends AbstractConditionHandl
             'expected_result'     => true,
             'question_extra_data' => $extra_data,
         ];
+    }
+
+    public function testComparisonIsCaseAndAccentInsensitive(): void
+    {
+        $this->login();
+
+        // Arrange: create a computer with multibyte characters in its name
+        $computer = $this->createItem(\Computer::class, [
+            'name'        => 'Ordinateur Écran Приветствие ΟΣ Чай',
+            'entities_id' => $this->getTestRootEntity(true),
+            'users_id'    => \Session::getLoginUserID(),
+        ]);
+        $handler = new UserDevicesAsTextConditionHandler(new QuestionTypeUserDevicesConfig(
+            is_multiple_devices: true,
+        ));
+        $answer = ["Computer_{$computer->getID()}"];
+
+        // Assert: matching ignores the case of multibyte characters
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ÉCRAN'));
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ПРИВЕТСТВИЕ'));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'écran'));
+
+        // Assert: marks that distinguish Cyrillic letters are kept (й is not и)
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'чай'));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'чаи'));
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'чаи'));
+
+        // Assert: final sigma is folded
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'Σ'));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'Σ'));
+
+        // Assert: accents are ignored
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ecran'));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'ecran'));
     }
 }

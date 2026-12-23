@@ -34,7 +34,6 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
-use Glpi\DBAL\QueryFunction;
 use Glpi\Features\AssetImage;
 use Glpi\Features\AssignableItem;
 use Glpi\Features\AssignableItemInterface;
@@ -445,18 +444,7 @@ class CartridgeItem extends CommonDBTM implements AssignableItemInterface
                             'glpi_cartridgeitems.is_deleted'      => 0,
                             'glpi_cartridgeitems.alarm_threshold' => ['>=', 0],
                             'glpi_cartridgeitems.entities_id'     => $entity,
-                            'OR'                                  => [
-                                ['glpi_alerts.date' => null],
-                                [
-                                    'glpi_alerts.date' => ['<',
-                                        QueryFunction::dateSub(
-                                            date: QueryFunction::now(),
-                                            interval: $repeat,
-                                            interval_unit: 'SECOND'
-                                        ),
-                                    ],
-                                ],
-                            ],
+                            Alert::getRepeatCriteria((int) $repeat),
                         ],
                     ]
                 );

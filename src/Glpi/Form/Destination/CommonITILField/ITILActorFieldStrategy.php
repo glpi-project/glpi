@@ -127,33 +127,50 @@ enum ITILActorFieldStrategy: string
         }
 
         $delegation = $answers_set->getDelegation();
+        $delegated_users_id = $this->getAllowedDelegatedUserId($answers_set);
 
         if (
-            $delegation->users_id !== null
-            && $delegation->users_id !== (int) $user_id
-            && Ticket::canDelegateeCreateTicket($delegation->users_id)
+            $delegated_users_id !== null
+            && $delegated_users_id !== (int) $user_id
         ) {
             return [
                 [
                     'itemtype' => User::class,
-                    'items_id' => $delegation->users_id ?? $user_id,
+                    'items_id' => $delegated_users_id,
                     'use_notification' => $delegation->use_notification ?? 0,
                     'alternative_email' => $delegation->alternative_email ?? '',
                 ],
             ];
         } else {
+            $current_user = new User();
+            $current_user->getFromDB($user_id);
             return [
                 [
                     'itemtype' => User::class,
-                    'items_id' => $user_id,
+                    'items_id' => (int) $user_id,
+                    'use_notification' => (int) $current_user->isUserNotificationEnable(),
                 ],
             ];
         }
     }
 
+    private function getAllowedDelegatedUserId(AnswersSet $answers_set): ?int
+    {
+        $delegated_users_id = $answers_set->getDelegation()->users_id;
+        if (
+            $delegated_users_id === null
+            || Session::getLoginUserID() === false
+            || !Ticket::canDelegateeCreateTicket($delegated_users_id)
+        ) {
+            return null;
+        }
+
+        return $delegated_users_id;
+    }
+
     private function getActorsFromSupervisorOfCurrentUser(AnswersSet $answers_set): ?array
     {
-        $users_id = $answers_set->getDelegation()->users_id ?? Session::getLoginUserID();
+        $users_id = $this->getAllowedDelegatedUserId($answers_set) ?? Session::getLoginUserID();
         if (!is_numeric($users_id)) {
             return null;
         }

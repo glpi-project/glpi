@@ -329,7 +329,7 @@ EOT,
         $swagger_content = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>GLPI API Documentation</title>';
         $swagger_content .= Html::script('/lib/swagger-ui.js');
         $swagger_content .= Html::css('/lib/swagger-ui.css');
-        $favicon = Html::getPrefixedUrl('/pics/favicon.ico');
+        $favicon = Html::getPrefixedUrl('/favicon.ico');
 
         $hlapi_versions = array_filter(Router::getAPIVersions(), static fn($v) => $v['api_version'] !== '1');
         $doc_json_paths = [];
@@ -354,36 +354,38 @@ EOT,
         });
         $doc_json_paths = json_encode($doc_json_paths, JSON_THROW_ON_ERROR);
 
+        $script = Html::scriptBlock(<<<JAVASCRIPT
+            const ui = window.SwaggerUIBundle({
+                urls: {$doc_json_paths},
+                dom_id: '#swagger-ui',
+                presets: [
+                    SwaggerUIBundle.presets.apis,
+                    SwaggerUIStandalonePreset
+                ],
+                layout: 'StandaloneLayout',
+                docExpansion: 'none',
+                validatorUrl: 'none',
+                filter: true,
+                showExtensions: true,
+                oauth2RedirectUrl: '{$CFG_GLPI['root_doc']}/api.php/swagger-oauth-redirect',
+                // Sort operations by name and then by method
+                operationsSorter: (a, b) => {
+                    const method_order = ['get', 'post', 'put', 'patch', 'delete'];
+                    if (a.get('path') === b.get('path')) {
+                        return method_order.indexOf(a.get('method')) - method_order.indexOf(b.get('method'));
+                    }
+                    return a.get('path').localeCompare(b.get('path'));
+                },
+                tagsSorter: (a, b) => a.localeCompare(b),
+            });
+        JAVASCRIPT);
+
         $swagger_content .= <<<HTML
-        <link rel="shortcut icon" type="images/x-icon" href="$favicon" />
+        <link rel="shortcut icon" type="image/x-icon" href="$favicon" />
         </head>
         <body style="margin:0; padding:0;">
             <div id="swagger-ui"></div>
-            <script>
-                const ui = window.SwaggerUIBundle({
-                    urls: {$doc_json_paths},
-                    dom_id: '#swagger-ui',
-                    presets: [
-                      SwaggerUIBundle.presets.apis,
-                      SwaggerUIStandalonePreset
-                    ],
-                    layout: 'StandaloneLayout',
-                    docExpansion: 'none',
-                    validatorUrl: 'none',
-                    filter: true,
-                    showExtensions: true,
-                    oauth2RedirectUrl: '{$CFG_GLPI['root_doc']}/api.php/swagger-oauth-redirect',
-                    // Sort operations by name and then by method
-                    operationsSorter: (a, b) => {
-                        const method_order = ['get', 'post', 'put', 'patch', 'delete'];
-                        if (a.get('path') === b.get('path')) {
-                            return method_order.indexOf(a.get('method')) - method_order.indexOf(b.get('method'));
-                        }
-                        return a.get('path').localeCompare(b.get('path'));
-                    },
-                    tagsSorter: (a, b) => a.localeCompare(b),
-                });
-            </script>
+            $script
         </body>
 HTML;
 
@@ -507,7 +509,7 @@ HTML;
             $response_headers['Access-Control-Allow-Headers'] = [
                 'Content-Type', 'Authorization', 'Origin', 'Accept',
                 'GLPI-API-Version', 'GLPI-Profile', 'GLPI-Entity', 'GLPI-Entity-Recursive',
-                'X-Debug-Mode',
+                'X-Debug-Mode', 'X-Requested-With', 'Accept-Language', 'Accept-Encoding', 'User-Agent',
             ];
             if (Environment::get()->shouldEnableExtraDevAndDebugTools()) {
                 $response_headers['Access-Control-Allow-Headers'][] = 'XDEBUG_TRIGGER';
@@ -666,6 +668,13 @@ HTML;
                     'response_type' => 'code',
                     'redirect_uri'  => $auth_request->getRedirectUri(),
                 ];
+                if ($auth_request->getCodeChallenge() !== null) {
+                    $redirect_params['code_challenge'] = $auth_request->getCodeChallenge();
+                    $redirect_params['code_challenge_method'] = $auth_request->getCodeChallengeMethod();
+                }
+                if ($auth_request->getState() !== null) {
+                    $redirect_params['state'] = $auth_request->getState();
+                }
                 $redirect_uri = $CFG_GLPI['url_base']
                     . '/api.php/v2'
                     . $this->getAPIPathForRouteFunction(self::class, 'authorize')
@@ -676,7 +685,13 @@ HTML;
             $user = new \Glpi\OAuth\User();
             $user->setIdentifier($user_id);
             $auth_request->setUser($user);
-            if (!$request->hasParameter('accept') && !$request->hasParameter('deny')) {
+            // Request parameters merge the query string and the body: only what the form posted counts,
+            // otherwise a URL carrying `accept` would turn a click on "Deny" into an approval.
+            $posted = array_diff_key($request->getParameters(), $request->getQueryParams());
+            $has_decision = array_key_exists('accept', $posted) || array_key_exists('deny', $posted);
+            // The consent decision is only accepted from the form POST. A decision passed in a GET
+            // query string would let any third-party page approve the client on behalf of the user.
+            if (!$has_decision || $request->getMethod() !== 'POST') {
                 // Display the authorization page
                 $glpi_user = new User();
                 $glpi_user->getFromDB($user_id);
@@ -689,7 +704,12 @@ HTML;
                 return new Response(200, ['Content-Type' => 'text/html'], $authorize_form);
             }
 
-            $auth_request->setAuthorizationApproved($request->hasParameter('accept'));
+            // API routes are stateless and skipped by the global CSRF check, so the token is validated here.
+            if (!Session::validateCSRF($posted)) {
+                return self::getAccessDeniedErrorResponse();
+            }
+
+            $auth_request->setAuthorizationApproved(array_key_exists('accept', $posted));
             /** @var Response $response */
             $response = Server::getAuthorizationServer()->completeAuthorizationRequest($auth_request, new Response());
             return $response;

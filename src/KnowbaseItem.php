@@ -50,6 +50,7 @@ use function Safe\preg_match;
 use function Safe\preg_match_all;
 use function Safe\preg_replace;
 use function Safe\preg_replace_callback;
+use function Safe\preg_split;
 
 /**
  * KnowbaseItem Class
@@ -140,12 +141,28 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             return true;
         }
 
+        // Editors keep access to manage a scheduled or expired article.
+        if (!$this->isInPublicationWindow() && !$this->canUpdateItem()) {
+            return false;
+        }
+
         if ($this->fields["is_faq"]) {
             return ((Session::haveRightsOr(self::$rightname, [READ, self::READFAQ])
                   && $this->haveVisibilityAccess())
                  || ((Session::getLoginUserID() === false) && $this->isPubliclyVisible()));
         }
         return (Session::haveRight(self::$rightname, READ) && $this->haveVisibilityAccess());
+    }
+
+    /**
+     * Same window as the list requests: `begin_date < NOW() < end_date`, a null bound is open.
+     */
+    private function isInPublicationWindow(): bool
+    {
+        $now = Session::getCurrentTime() ?? date('Y-m-d H:i:s');
+
+        return (empty($this->fields['begin_date']) || $this->fields['begin_date'] < $now)
+            && (empty($this->fields['end_date']) || $this->fields['end_date'] > $now);
     }
 
     public function canUpdateItem(): bool
@@ -629,6 +646,30 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
     }
 
     /**
+     * Get the WHERE clause restricting articles to their visibility period
+     * (`begin_date` < NOW() < `end_date`, a null bound being open).
+     *
+     * @return array<int, array<string, mixed>> WHERE clause
+     */
+    public static function getVisibilityDateCriteria(): array
+    {
+        return [
+            [
+                'OR'  => [
+                    ['glpi_knowbaseitems.begin_date' => null],
+                    ['glpi_knowbaseitems.begin_date' => ['<', QueryFunction::now()]],
+                ],
+            ],
+            [
+                'OR'  => [
+                    ['glpi_knowbaseitems.end_date' => null],
+                    ['glpi_knowbaseitems.end_date' => ['>', QueryFunction::now()]],
+                ],
+            ],
+        ];
+    }
+
+    /**
      * Common JOIN clause used by getVisibilityCriteria* methods
      *
      * @param bool $forceall Force all join ?
@@ -778,7 +819,8 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
      */
     private static function getVisibilityCriteriaKB_Group(): array
     {
-        $groups = $_SESSION["glpigroups"] ?? [-1];
+        // A user member of a sub-group must also see FAQ made visible to a parent group
+        $groups = Group::getGroupsAncestorsIds($_SESSION["glpigroups"] ?? [-1]);
         $entity_restriction = getEntitiesRestrictCriteria(
             Group_KnowbaseItem::getTable(),
             '',
@@ -1066,7 +1108,7 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
                 $attachments[] = [
                     'row_class' => $data['is_deleted'] ? 'table-danger' : '',
                     'filename' => $downloadlink,
-                    'heading' => $heading_names[$data["documentcategories_id"]],
+                    'headings' => $heading_names[$data["documentcategories_id"]],
                     'assocdate' => $data["assocdate"],
                 ];
             }
@@ -1336,19 +1378,7 @@ TWIG, $twig_params);
                     $search_where[] = ['OR' => $ors];
 
                     // Add visibility date
-                    $visibility_crit = [
-                        [
-                            'OR'  => [
-                                ['glpi_knowbaseitems.begin_date'  => null],
-                                ['glpi_knowbaseitems.begin_date'  => ['<', QueryFunction::now()]],
-                            ],
-                        ], [
-                            'OR'  => [
-                                ['glpi_knowbaseitems.end_date'    => null],
-                                ['glpi_knowbaseitems.end_date'    => ['>', QueryFunction::now()]],
-                            ],
-                        ],
-                    ];
+                    $visibility_crit = self::getVisibilityDateCriteria();
                     $search_where[] = $visibility_crit;
 
                     $criteria['ORDERBY'] = ['SCORE DESC'];
@@ -1394,19 +1424,7 @@ TWIG, $twig_params);
 
             case 'browse':
                 if (!Session::haveRight(self::$rightname, self::KNOWBASEADMIN)) {
-                    // Add visibility date
-                    $criteria['WHERE'][] = [
-                        'OR'  => [
-                            ['glpi_knowbaseitems.begin_date' => null],
-                            ['glpi_knowbaseitems.begin_date' => ['<', QueryFunction::now()]],
-                        ],
-                    ];
-                    $criteria['WHERE'][] = [
-                        'OR'  => [
-                            ['glpi_knowbaseitems.end_date' => null],
-                            ['glpi_knowbaseitems.end_date' => ['>', QueryFunction::now()]],
-                        ],
-                    ];
+                    $criteria['WHERE'][] = self::getVisibilityDateCriteria();
                 }
 
                 $criteria['ORDERBY'] = ['glpi_knowbaseitems.name ASC'];
@@ -1431,6 +1449,57 @@ TWIG, $twig_params);
 
         // Remove any whitespace from begin/end
         $search = preg_replace('/^[\p{Z}\h\v\r\n]+|[\p{Z}\h\v\r\n]+$/u', '', $search);
+        // Replace any other whitespace by a simple space
+        $search = preg_replace('/[\p{Z}\h\v\r\n]+/u', ' ', $search);
+
+        // Replace by a space all symbols located between two word chars, as MySQL fulltext index handles them as words separators
+        // (e.g. `base-de` is indexed as `base` and `de`).
+        // Outside of a quoted phrase, the resulting words are wrapped in double quotes to only match them as a phrase
+        // (e.g. `base-de` becomes `"base de"`, instead of `base* de*` that would match any word starting with `de`).
+        // When the term ends the search, its last word may still be being typed. As wildcards are not supported inside a phrase,
+        // the term also matches when its last word is a prefix that follows the other words, required as a phrase.
+        // The whole phrase is kept, as a stopword is never indexed and only matches inside a phrase
+        // (e.g. `docker-c` becomes `("docker c" (+"docker" +c*))` to match `docker-compose`,
+        // `answer-for` becomes `("answer for" (+"answer" +for*))` and `answer-for-know` becomes `("answer for know" (+"answer for" +know*))`).
+        // This group is set aside until the end, so that the cleanup of the user parenthesis does not remove its own.
+        $inner_symbols = "[^{$word_chars}()\"* ]+";
+        $parts = preg_split('/("[^"]*")/u', $search, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $last_part_index = count($parts) - 1;
+        $prefix_group = null;
+        foreach ($parts as $i => $part) {
+            if ($i % 2 === 1) {
+                // Quoted phrase
+                $parts[$i] = preg_replace("/(?<=[{$word_chars}]){$inner_symbols}(?=[{$word_chars}])/u", ' ', $part);
+            } else {
+                $parts[$i] = preg_replace_callback(
+                    "/[{$word_chars}]+(?:{$inner_symbols}[{$word_chars}]+)+\**/u",
+                    function (array $matches) use ($inner_symbols, $i, $last_part_index, $part, &$prefix_group): string {
+                        [$term, $offset] = $matches[0];
+                        $words = preg_replace("/{$inner_symbols}/u", ' ', rtrim($term, '*'));
+                        if ($i === $last_part_index && $offset + strlen($term) === strlen($part)) {
+                            $prefix_group = '("' . $words . '" ' . preg_replace('/^(.*) (\S+)$/u', '(+"$1" +$2*)', $words) . ')';
+                            return '';
+                        }
+                        return '"' . $words . '"';
+                    },
+                    $part,
+                    flags: PREG_OFFSET_CAPTURE
+                );
+            }
+        }
+        // Operators and symbols that precede the set aside group belong to it, only its first operator is kept
+        // (e.g. `-(docker-c` or `-[docker-c` becomes `-("docker c" (+"docker" +c*))`).
+        // They are searched in the last unquoted part only, to keep the closing quote of a phrase,
+        // and a closing parenthesis is excluded, as it ends a user group.
+        $last_part = $parts[$last_part_index];
+        $boundary = $last_part_index === 0 ? '^|' : '';
+        if ($prefix_group !== null && preg_match("/(?<={$boundary}[ (])[^{$word_chars} )]+$/u", $last_part, $operator_matches)) {
+            if (preg_match("/[{$ponderation_chars}]/u", $operator_matches[0], $first_operator)) {
+                $prefix_group = $first_operator[0] . $prefix_group;
+            }
+            $parts[$last_part_index] = mb_substr($last_part, 0, mb_strlen($last_part) - mb_strlen($operator_matches[0]));
+        }
+        $search = implode('', $parts);
 
         // Remove all symbols except word chars, ponderation chars, parenthesis, quotes, wildcards and spaces.
         // @distance is not included, since it's unlikely a human will be using it through UI form
@@ -1478,6 +1547,10 @@ TWIG, $twig_params);
 
         // Remove extra spaces
         $search = preg_replace('/\s+/u', ' ', trim($search));
+
+        if ($prefix_group !== null) {
+            return ltrim($search . ' ' . $prefix_group);
+        }
 
         // Add * foreach word when no boolean operator is used
         if (!preg_match('/[^\p{L}\p{N}_ ]/u', $search)) {
@@ -1810,18 +1883,7 @@ TWIG, $twig_params);
         ];
 
         // Add visibility date
-        $criteria['WHERE'][] = [
-            'OR'  => [
-                ['glpi_knowbaseitems.begin_date' => null],
-                ['glpi_knowbaseitems.begin_date' => ['<', QueryFunction::now()]],
-            ],
-        ];
-        $criteria['WHERE'][] = [
-            'OR'  => [
-                ['glpi_knowbaseitems.end_date'   => null],
-                ['glpi_knowbaseitems.end_date'   => ['>', QueryFunction::now()]],
-            ],
-        ];
+        $criteria['WHERE'][] = self::getVisibilityDateCriteria();
 
         if ($faq) { // FAQ
             $criteria['WHERE']['glpi_knowbaseitems.is_faq'] = 1;
@@ -2185,7 +2247,14 @@ TWIG, $twig_params);
     public function revertTo($revid)
     {
         $revision = new KnowbaseItem_Revision();
-        $revision->getFromDB($revid);
+
+        if (
+            !$revision->getFromDB($revid)
+            || $revision->fields['knowbaseitems_id'] !== $this->getID()
+            || ((string) $revision->fields['language']) !== ''
+        ) {
+            throw new LogicException('Revision does not exist or is not attached to the current KB item.');
+        }
 
         $values = [
             'id'     => $this->getID(),

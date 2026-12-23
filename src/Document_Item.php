@@ -35,7 +35,9 @@
 
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
+use Glpi\Features\TimelineItemAuthor;
 
 /**
  * Document_Item Class
@@ -44,6 +46,14 @@ use Glpi\DBAL\QueryUnion;
  **/
 class Document_Item extends CommonDBRelation
 {
+    use TimelineItemAuthor;
+
+    /**
+     * Author fields that cannot be set from user input.
+     * @see TimelineItemAuthor
+     */
+    protected const AUTHOR_FIELDS = ['users_id', 'date', 'date_creation'];
+
     // From CommonDBRelation
     public static $itemtype_1 = Document::class;
     public static $items_id_1    = 'documents_id';
@@ -81,8 +91,15 @@ class Document_Item extends CommonDBRelation
         return parent::canCreateItem();
     }
 
+    public function prepareInputForUpdate($input)
+    {
+        return parent::prepareInputForUpdate($this->removeUntrustedAuthorFields($input));
+    }
+
     public function prepareInputForAdd($input)
     {
+        $input = $this->removeUntrustedAuthorFields($input);
+
         if (empty($input['itemtype'])) {
             trigger_error('Item type is mandatory', E_USER_WARNING);
             return false;
@@ -224,12 +241,19 @@ class Document_Item extends CommonDBRelation
 
     private function addToMergedTickets(): void
     {
+        // Ticket merge relationships must only be applied to ticket documents.
+        if ($this->fields['itemtype'] !== Ticket::class) {
+            return;
+        }
+
         $merged = Ticket::getMergedTickets($this->fields['items_id']);
         foreach ($merged as $ticket_id) {
             $input = $this->input;
             $input['items_id'] = $ticket_id;
 
             $document = new self();
+            // Input has already been checked when adding the source document link
+            $document->keep_input_author = true;
             $document->add($input);
         }
     }
@@ -569,8 +593,8 @@ TWIG, $twig_params);
             $entity   = $_SESSION["glpiactive_entity"];
 
             if ($item->isEntityAssign()) {
-                // Case of personal items : entity = -1 : create on active entity (Reminder case))
-                if ($item->getEntityID() >= 0) {
+                // Item's entity when the user may write there, otherwise their active entity.
+                if ($item->getEntityID() >= 0 && Session::haveAccessToEntity($item->getEntityID())) {
                     $entity = $item->getEntityID();
                 }
 
@@ -812,6 +836,14 @@ TWIG, $twig_params);
                 continue;
             }
             $doc_id = (int) $item->fields['documents_id'];
+
+            $document = new Document();
+            if (!$document->can($doc_id, UPDATE)) {
+                $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_NORIGHT);
+                $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                continue;
+            }
+
             $_SESSION['glpitransfer_list'][Document::class][$doc_id] = $doc_id;
             $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_OK);
         }
@@ -858,7 +890,22 @@ TWIG, $twig_params);
                 ];
             }
 
-            $params = array_merge_recursive($params, $kb_params);
+            // Use a subquery to check visibility instead of merging LEFT JOINs
+            // into the main query, which would multiply rows when a KB article
+            // has multiple visibility targets (profiles, users, groups, entities).
+            $subquery_criteria = [
+                'SELECT' => ['glpi_knowbaseitems.id'],
+                'FROM'   => 'glpi_knowbaseitems',
+            ];
+            if (isset($kb_params['LEFT JOIN'])) {
+                $subquery_criteria['LEFT JOIN'] = $kb_params['LEFT JOIN'];
+            }
+            if (isset($kb_params['WHERE'])) {
+                $subquery_criteria['WHERE'] = $kb_params['WHERE'];
+            }
+            $params['WHERE'][] = [
+                'glpi_knowbaseitems.id' => new QuerySubQuery($subquery_criteria),
+            ];
         }
 
         return $params;

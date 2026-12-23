@@ -35,20 +35,57 @@
 namespace tests\units;
 
 use Computer;
-use Glpi\Cache\CacheManager;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\SessionExpiredException;
 use Glpi\Tests\DbTestCase;
+use Laminas\I18n\Translator\Translator;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\Group;
 use Profile;
 use Profile_User;
 use ProfileRight;
 use ReflectionClass;
 use User;
 
+use function Safe\copy;
+use function Safe\file_put_contents;
+use function Safe\glob;
+use function Safe\mkdir;
+use function Safe\rmdir;
+use function Safe\unlink;
+
 class SessionTest extends DbTestCase
 {
+    /**
+     * Language used to test the local i18n files.
+     * It must be a language that is not used by any other test, as the local
+     * i18n overrides would be visible by the tests running concurrently.
+     */
+    private const LOCAL_I18N_LANGUAGE = 'mn_MN';
+
+    /**
+     * Directory holding the local i18n files used by the tests, if any.
+     */
+    private ?string $local_i18n_directory = null;
+
+    public function tearDown(): void
+    {
+        if ($this->local_i18n_directory !== null) {
+            /** @var Translator $TRANSLATE */
+            global $TRANSLATE;
+
+            foreach (glob($this->local_i18n_directory . '/*') as $local_file) {
+                unlink($local_file);
+            }
+            rmdir($this->local_i18n_directory);
+            $this->local_i18n_directory = null;
+
+            // Drop the translations loaded from the local files.
+            $TRANSLATE->clearCache('glpi', self::LOCAL_I18N_LANGUAGE);
+        }
+
+        parent::tearDown();
+    }
+
     public function testAddMessageAfterRedirect()
     {
         $err_msg = 'Something is broken. Weird.';
@@ -217,47 +254,50 @@ class SessionTest extends DbTestCase
         }
     }
 
-    #[Group('single-thread')] // Changing locale files
     public function testLocalI18n()
     {
-        $manager = new CacheManager();
-        $cache = $manager->getTranslationsCacheInstance();
-        $cache->clear();
+        /** @var Translator $TRANSLATE */
+        global $TRANSLATE;
+
+        $language = self::LOCAL_I18N_LANGUAGE;
+        $mofile = $language . '.mo';
+        $phpfile = $language . '.php';
+
+        //create a dedicated directory for local i18n ("core_*" directories are loaded like the "core" one)
+        $directory = GLPI_LOCAL_I18N_DIR . '/core_test_' . uniqid();
+        mkdir($directory, 0o755, true);
+        $this->local_i18n_directory = $directory;
 
         //load locales
-        \Session::loadLanguage('en_GB');
-        $this->assertEquals('Login', __('Login'));
+        \Session::loadLanguage($language);
+        $default_login = __('Login');
+        $default_password = __('Password');
 
-        //create directory for local i18n
-        if (!file_exists(GLPI_LOCAL_I18N_DIR . '/core')) {
-            mkdir(GLPI_LOCAL_I18N_DIR . '/core');
-        }
+        //make sure the language catalog was actually loaded (`loadLanguage()` silently falls back to en_GB)
+        $this->assertNotEquals('Login', $default_login);
 
         //write local MO file with i18n override
         copy(
             __DIR__ . '/../local_en_GB.mo',
-            GLPI_LOCAL_I18N_DIR . '/core/en_GB.mo'
+            $directory . '/' . $mofile
         );
-        $cache->clear();
-        \Session::loadLanguage('en_GB');
+        $TRANSLATE->clearCache('glpi', $language);
+        \Session::loadLanguage($language);
 
         $this->assertEquals('Login from local gettext', __('Login'));
-        $this->assertEquals('Password', __('Password'));
+        $this->assertEquals($default_password, __('Password'));
 
         //write local PHP file with i18n override
         file_put_contents(
-            GLPI_LOCAL_I18N_DIR . '/core/en_GB.php',
+            $directory . '/' . $phpfile,
             "<?php\n\$lang['Login'] = 'Login from local PHP';\n\$lang['Password'] = 'Password from local PHP';\nreturn \$lang;"
         );
-        $cache->clear();
-        \Session::loadLanguage('en_GB');
+        $TRANSLATE->clearCache('glpi', $language);
+        \Session::loadLanguage($language);
 
+        //MO file takes precedence over the PHP one
         $this->assertEquals('Login from local gettext', __('Login'));
         $this->assertEquals('Password from local PHP', __('Password'));
-
-        //cleanup -- keep at the end
-        unlink(GLPI_LOCAL_I18N_DIR . '/core/en_GB.php');
-        unlink(GLPI_LOCAL_I18N_DIR . '/core/en_GB.mo');
     }
 
     public static function mustChangePasswordProvider()
@@ -558,9 +598,232 @@ class SessionTest extends DbTestCase
             ],
             'data'     => [
                 'itemtype'    => 'User',
+                'displaywith' => ['id', 'phone', 'serial'],
+            ],
+            'is_valid' => false, // additional `displaywith` entry
+        ];
+        yield [
+            'token_itemtype' => 'User',
+            'token_data'     => [
+                'displaywith' => ['id', 'phone'],
+            ],
+            'data'     => [
+                'itemtype'    => 'User',
             ],
             'is_valid' => false, // missing displaywith
         ];
+
+        // bool matches
+        $truely_values = [true, 1, '1'];
+        $falsly_values = [false, 0, '0'];
+        foreach ($truely_values as $truely) {
+            yield [
+                'token_itemtype' => '',
+                'token_data'     => [
+                    'val' => true,
+                ],
+                'data'     => [
+                    'val' => $truely,
+                ],
+                'is_valid' => true,
+            ];
+            foreach (array_merge($falsly_values, ["00", "01", "foo", ['an array']]) as $falsy) {
+                yield [
+                    'token_itemtype' => '',
+                    'token_data'     => [
+                        'val' => $truely,
+                    ],
+                    'data'     => [
+                        'val' => $falsy,
+                    ],
+                    'is_valid' => false,
+                ];
+            }
+        }
+        foreach ($falsly_values as $falsy) {
+            yield [
+                'token_itemtype' => '',
+                'token_data'     => [
+                    'val' => false,
+                ],
+                'data'     => [
+                    'val' => $falsy,
+                ],
+                'is_valid' => true,
+            ];
+            foreach (array_merge($truely_values, ["00", "01", "foo", ['an array']]) as $truely) {
+                yield [
+                    'token_itemtype' => '',
+                    'token_data'     => [
+                        'val' => $falsy,
+                    ],
+                    'data'     => [
+                        'val' => $truely,
+                    ],
+                    'is_valid' => false,
+                ];
+            }
+        }
+
+        // positive int matches
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => 12,
+            ],
+            'data'     => [
+                'val' => 12,
+            ],
+            'is_valid' => true,
+        ];
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => 12,
+            ],
+            'data'     => [
+                'val' => "12",
+            ],
+            'is_valid' => true,
+        ];
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => 12,
+            ],
+            'data'     => [
+                'val' => "12 something",
+            ],
+            'is_valid' => false,
+        ];
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => 12,
+            ],
+            'data'     => [
+                'val' => "12.0",
+            ],
+            'is_valid' => false,
+        ];
+
+        // negative int matches
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => -1,
+            ],
+            'data'     => [
+                'val' => -1,
+            ],
+            'is_valid' => true,
+        ];
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => -1,
+            ],
+            'data'     => [
+                'val' => "-1",
+            ],
+            'is_valid' => true,
+        ];
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => -1,
+            ],
+            'data'     => [
+                'val' => "-1 foo",
+            ],
+            'is_valid' => false,
+        ];
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => -1,
+            ],
+            'data'     => [
+                'val' => "-1.0",
+            ],
+            'is_valid' => false,
+        ];
+
+        // float matches
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => 12.0,
+            ],
+            'data'     => [
+                'val' => 12.0,
+            ],
+            'is_valid' => true,
+        ];
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => 12.0,
+            ],
+            'data'     => [
+                'val' => "12.0",
+            ],
+            'is_valid' => true,
+        ];
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => 12.0,
+            ],
+            'data'     => [
+                'val' => 12,
+            ],
+            'is_valid' => true,
+        ];
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => 12.0,
+            ],
+            'data'     => [
+                'val' => 12.5,
+            ],
+            'is_valid' => false,
+        ];
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => 12.0,
+            ],
+            'data'     => [
+                'val' => "something like 12",
+            ],
+            'is_valid' => false,
+        ];
+
+        // null matches
+        yield [
+            'token_itemtype' => '',
+            'token_data'     => [
+                'val' => null,
+            ],
+            'data'     => [
+                'val' => null,
+            ],
+            'is_valid' => true,
+        ];
+        foreach (['foo', 0, 1, true, false, []] as $value) {
+            yield [
+                'token_itemtype' => '',
+                'token_data'     => [
+                    'val' => null,
+                ],
+                'data'     => [
+                    'val' => $value,
+                ],
+                'is_valid' => false,
+            ];
+        }
     }
 
     #[DataProvider('idorDataProvider')]
@@ -1089,6 +1352,111 @@ class SessionTest extends DbTestCase
         $this->assertEquals(\Ticket::READALL, $_SESSION['glpiactiveprofile']['ticket']);
     }
 
+    public function testInitKeepsDebugModeWithConfigUpdateRight(): void
+    {
+        $this->login();
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+
+        $this->login();
+
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testInitWithoutRestartingPhpSession(): void
+    {
+        $this->login();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        $user = new User();
+        $this->assertTrue($user->getFromDBbyName('post-only'));
+        $auth = new \Auth();
+        $auth->user = $user;
+        $auth->auth_succeded = true;
+        \Session::init($auth, false);
+
+        // The session data is the one of the user, but no PHP session has been started
+        $this->assertSame(PHP_SESSION_NONE, session_status());
+        $this->assertSame($user->getID(), \Session::getLoginUserID());
+        $this->assertSame('helpdesk', \Session::getCurrentInterface());
+    }
+
+    public function testInitResetsDebugModeWithoutConfigUpdateRight(): void
+    {
+        $this->login();
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->updateItem(User::class, $post_only_id, ['use_mode' => \Session::DEBUG_MODE]);
+
+        $this->login('post-only', 'postonly');
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testChangeProfileResetsDebugModeWithoutConfigUpdateRight(): void
+    {
+        $this->login();
+        $self_service_id = getItemByTypeName(Profile::class, 'Self-Service', true);
+        $this->createItem(Profile_User::class, [
+            'users_id'     => \Session::getLoginUserID(),
+            'profiles_id'  => $self_service_id,
+            'entities_id'  => 0,
+            'is_recursive' => 1,
+        ]);
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+        $this->login();
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+
+        \Session::changeProfile($self_service_id);
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testCheckValidSessionIdResetsDebugModeWhenConfigUpdateRightIsRemoved(): void
+    {
+        $this->login();
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+        $this->login();
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+
+        ProfileRight::updateProfileRights($_SESSION['glpiactiveprofile']['id'], ['config' => READ]);
+        $_SESSION['glpiactiveprofile']['last_rights_update'] = '2000-01-01 00:00:00';
+
+        \Session::checkValidSessionId();
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testImpersonationKeepsImpersonatorDebugModeOnProfileChange(): void
+    {
+        $this->login();
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+        $this->login();
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $self_service_id = getItemByTypeName(Profile::class, 'Self-Service', true);
+
+        $this->assertTrue(\Session::startImpersonating($post_only_id));
+        \Session::changeProfile($self_service_id);
+
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+    }
+
+    public function testStopImpersonatingResetsDebugModeWhenImpersonatorLostConfigUpdateRight(): void
+    {
+        $this->login();
+        $this->updateItem(User::class, \Session::getLoginUserID(), ['use_mode' => \Session::DEBUG_MODE]);
+        $this->login();
+        $impersonator_profile_id = $_SESSION['glpiactiveprofile']['id'];
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->assertTrue(\Session::startImpersonating($post_only_id));
+        $this->assertSame(\Session::DEBUG_MODE, $_SESSION['glpi_use_mode']);
+
+        ProfileRight::updateProfileRights($impersonator_profile_id, ['config' => READ]);
+        $this->assertTrue(\Session::stopImpersonating());
+
+        $this->assertSame(\Session::NORMAL_MODE, $_SESSION['glpi_use_mode']);
+    }
+
     /**
      * Test the deleteMessageAfterRedirect method
      *
@@ -1591,6 +1959,21 @@ class SessionTest extends DbTestCase
         $this->assertFalse(\Session::haveRight('_nonexistant_module', READ));
     }
 
+    public function testNestedRightCheckBypass(): void
+    {
+        $this->login();
+
+        \Session::callAsSystem(function () {
+            $this->assertTrue(\Session::isRightChecksDisabled());
+
+            // Dummy nested call, bypass must still be active after it
+            \Session::callAsSystem(fn() => null);
+            $this->assertTrue(\Session::isRightChecksDisabled());
+        });
+
+        $this->assertFalse(\Session::isRightChecksDisabled());
+    }
+
     public function testDropdownMenuIsNotAddedIfUserCantSeeAny(): void
     {
         global $DB;
@@ -1630,6 +2013,95 @@ class SessionTest extends DbTestCase
         $this->login('glpi');
         \Html::generateMenuSession(true);
         $this->assertArrayHasKey('content', $_SESSION['glpimenu']['config']);
+    }
+
+    public function testSavedSearchMenuDependsOnProfileRight(): void
+    {
+        global $DB;
+
+        // Arrange: create a central user with ticket rights only
+        $profile = $this->createItem(Profile::class, [
+            'name' => 'Assistance only profile',
+            'interface' => 'central',
+        ]);
+        $user = $this->createItem(User::class, [
+            'name' => 'assistance_only_user',
+        ]);
+        $this->createItem(Profile_User::class, [
+            'users_id' => $user->getID(),
+            'profiles_id' => $profile->getID(),
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+        $DB->update(ProfileRight::getTable(), ['rights' => 0], ['profiles_id' => $profile->getID()]);
+        $DB->update(
+            ProfileRight::getTable(),
+            ['rights' => ALLSTANDARDRIGHT | \Ticket::READALL],
+            ['profiles_id' => $profile->getID(), 'name' => 'ticket']
+        );
+
+        // Act + Assert: no "Saved searches" entry without the "bookmark_public" right
+        $this->login('assistance_only_user');
+        \Html::generateMenuSession(true);
+        $this->assertArrayNotHasKey('savedsearch', $_SESSION['glpimenu']['tools']['content'] ?? []);
+
+        // Granting READ on "bookmark_public" brings the entry back
+        $DB->update(
+            ProfileRight::getTable(),
+            ['rights' => READ],
+            ['profiles_id' => $profile->getID(), 'name' => 'bookmark_public']
+        );
+        $this->login('assistance_only_user');
+        \Html::generateMenuSession(true);
+        $this->assertArrayHasKey('savedsearch', $_SESSION['glpimenu']['tools']['content']);
+    }
+
+    public static function authWithTokenRejectedAccountProvider(): iterable
+    {
+        yield 'inactive' => [['is_active' => 0]];
+        yield 'deleted' => [['is_deleted' => 1]];
+        yield 'not yet valid' => [['begin_date' => date('Y-m-d H:i:s', strtotime('+1 month'))]];
+        yield 'expired' => [['end_date' => '2000-01-01 00:00:00']];
+    }
+
+    #[DataProvider('authWithTokenRejectedAccountProvider')]
+    public function testAuthWithTokenRejectsUnusableAccount(array $account_fields): void
+    {
+        $this->login('glpi', 'glpi');
+
+        $user = getItemByTypeName(User::class, TU_USER);
+        $token = $user->getAuthToken();
+        $this->updateItem(User::class, $user->getID(), $account_fields);
+
+        $this->assertFalse(\Session::authWithToken($token, 'personal_token', null, null));
+        $this->assertArrayNotHasKey('glpiID', $_SESSION);
+        $this->assertArrayNotHasKey('valid_id', $_SESSION);
+    }
+
+    public function testAuthWithTokenRejectsActiveAccountWithoutProfile(): void
+    {
+        $this->login('glpi', 'glpi');
+
+        $user = $this->createItem(User::class, ['name' => $this->getUniqueString()]);
+        $this->assertTrue((new Profile_User())->deleteByCriteria(['users_id' => $user->getID()], true));
+        $token = $user->getAuthToken();
+
+        $this->assertFalse(\Session::authWithToken($token, 'personal_token', null, null));
+        $this->assertArrayNotHasKey('glpiID', $_SESSION);
+        $this->assertArrayNotHasKey('valid_id', $_SESSION);
+    }
+
+    public function testAuthWithTokenAcceptsActiveAccount(): void
+    {
+        $this->login('glpi', 'glpi');
+
+        $user = getItemByTypeName(User::class, TU_USER);
+        $token = $user->getAuthToken();
+
+        $authenticated_user = \Session::authWithToken($token, 'personal_token', null, null);
+
+        $this->assertInstanceOf(User::class, $authenticated_user);
+        $this->assertSame($user->getID(), $authenticated_user->getID());
+        $this->assertSame($user->getID(), \Session::getLoginUserID());
     }
 
     public function testLoadEntitySetsParentEntities(): void

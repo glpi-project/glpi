@@ -206,12 +206,19 @@ final class DbUtils
         global $CFG_GLPI;
 
         if (!isset($CFG_GLPI['glpitablesitemtype'][$itemtype])) {
+            $expected_table = $this->getExpectedTableNameForClass($itemtype);
+
             $table = is_a($itemtype, CommonDBTM::class, true)
                 ? $itemtype::getTable()
-                : $this->getExpectedTableNameForClass($itemtype);
+                : $expected_table;
 
             $CFG_GLPI['glpitablesitemtype'][$itemtype] = $table;
-            $CFG_GLPI['glpiitemtypetables'][$table]    = $itemtype;
+
+            if ($table === $expected_table) {
+                // Do not cache result if the found table does not match the expected one, for instance
+                // if the target classname is a specific implementation of an abstract class (e.g. `RuleTicket` -> `glpi_rules`).
+                $CFG_GLPI['glpiitemtypetables'][$table] = $itemtype;
+            }
         }
 
         return $CFG_GLPI['glpitablesitemtype'][$itemtype];
@@ -272,6 +279,44 @@ final class DbUtils
 
 
     /**
+     * Check whether a class is declared by GLPI or by one of its plugins.
+     * Classes declared elsewhere, i.e. by a PHP extension, are not valid itemtypes.
+     *
+     * @param string $class_file
+     * @param string $root_dir
+     * @param string[] $plugins_dirs
+     *
+     * @return bool
+     */
+    public function isGlpiClassFile(
+        string $class_file,
+        $root_dir = GLPI_ROOT,
+        array $plugins_dirs = GLPI_PLUGINS_DIRECTORIES
+    ): bool {
+        if (!is_file($class_file)) {
+            return false;
+        }
+        $real_class_file = realpath($class_file);
+
+        $allowed_dirs = array_merge(
+            [$root_dir, GLPI_PLUGIN_DOC_DIR],
+            $plugins_dirs
+        );
+
+        foreach ($allowed_dirs as $allowed_dir) {
+            if (!is_dir($allowed_dir)) {
+                continue;
+            }
+            if (str_starts_with($real_class_file, realpath($allowed_dir) . DIRECTORY_SEPARATOR)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    /**
      * Return ItemType  for a table
      *
      * @param string $table table name
@@ -317,12 +362,7 @@ final class DbUtils
             $itemtype = null;
             if (class_exists($base_itemtype)) {
                 $class_file = (new ReflectionClass($base_itemtype))->getFileName();
-                $is_glpi_class = $class_file !== false && (
-                    str_starts_with(realpath($class_file), realpath(GLPI_ROOT))
-                    || str_starts_with(realpath($class_file), realpath(GLPI_MARKETPLACE_DIR))
-                    || str_starts_with(realpath($class_file), realpath(GLPI_PLUGIN_DOC_DIR))
-                );
-                if ($is_glpi_class) {
+                if ($class_file !== false && $this->isGlpiClassFile($class_file)) {
                     $itemtype = $base_itemtype;
                 }
             }
@@ -364,7 +404,12 @@ final class DbUtils
             }
 
             if ($itemtype !== null && ($classname = $this->getClassForItemtype($itemtype)) !== null) {
-                $CFG_GLPI['glpiitemtypetables'][$inittable] = $classname;
+                if ($this->getExpectedTableNameForClass($classname) === $inittable) {
+                    // Do not cache result if the found table does not match the expected one, for instance
+                    // if the target classname is a specific implementation of an abstract class (e.g. `RuleTicket` -> `glpi_rules`).
+                    $CFG_GLPI['glpiitemtypetables'][$inittable] = $classname;
+                }
+
                 $CFG_GLPI['glpitablesitemtype'][$classname] = $inittable;
                 return $itemtype;
             }
@@ -918,8 +963,11 @@ final class DbUtils
             !$complete_request
             && ($value != '0')
             && empty($value)
-            && isset($_SESSION['glpishowallentities'])
-            && $_SESSION['glpishowallentities']
+            && (
+                (isset($_SESSION['glpishowallentities']) && $_SESSION['glpishowallentities'])
+                // an explicit empty entity list must still match nothing
+                || ($value !== [] && Session::isRightChecksDisabled())
+            )
         ) {
             return [new QueryExpression('true')];
         } elseif ($value === []) {
@@ -1136,8 +1184,8 @@ final class DbUtils
 
         $lowest_valid_id = $table === 'glpi_entities' ? 0 : 1;
         if (!is_array($items_id)) {
-            if ($items_id <= $lowest_valid_id) {
-                // Impossible for there to be any valid ancestors, so we already know the result
+            if ($items_id <= 0) {
+                // ID 0 is the root entity or no item, neither has ancestors; ID 1 is a regular item that may have a parent
                 return [$items_id => $items_id];
             }
             // A single item can use the cache directly
@@ -1160,10 +1208,10 @@ final class DbUtils
         } elseif ($ckey === null) {
             // For multiple IDs, we need to check the cache for each ID
             $from_cache = $GLPI_CACHE->getMultiple(array_map(static fn($id) => "ancestors_cache_{$table}_{$id}", $ids_needed_to_fetch));
-            foreach ($ids_needed_to_fetch as $id) {
+            foreach ($ids_needed_to_fetch as $key => $id) {
                 if (($ancestors = $from_cache["ancestors_cache_{$table}_{$id}"]) !== null) {
                     $ancestors_by_id[$id] = $ancestors;
-                    unset($ids_needed_to_fetch[$id]);
+                    unset($ids_needed_to_fetch[$key]);
                 }
             }
             // If we got everything from the cache, we can return the results now

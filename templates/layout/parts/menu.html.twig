@@ -105,7 +105,7 @@
 </ul>
 
 {% if is_vertical %}
-<script type="text/javascript">
+<script nonce="{{ csp_nonce() }}" type="text/javascript">
 $(function() {
    // below, some modifications of dropdowns menu behavior
    document.querySelectorAll('#menu_{{ rand }} > .dropdown').forEach(function(menuDropdown) {
@@ -121,11 +121,15 @@ $(function() {
             }
 
             // prevent menu links to close menu (waiting the page redirection)
-            if (orig_event.target.className.indexOf('dropdown-item') !== false) {
-               for (var item of document.querySelectorAll('#menu_{{ rand }} .dropdown-item')) {
-                  item.classList.remove('active');
+            var dropdownItem = orig_event.target.closest('.dropdown-item');
+            if (dropdownItem) {
+               // open in new tab, no optimistic UI update
+               if (!orig_event.ctrlKey && !orig_event.metaKey && orig_event.button !== 1) {
+                  for (var item of document.querySelectorAll('#menu_{{ rand }} .dropdown-item')) {
+                     item.classList.remove('active');
+                  }
+                  dropdownItem.classList.add('active');
                }
-               orig_event.target.classList.add('active');
                event.preventDefault();
             }
          }
@@ -133,7 +137,11 @@ $(function() {
 
       // opening a sub menu close others
       menuDropdown.addEventListener('show.bs.dropdown', function (event) {
-          if ($('body').hasClass('navbar-collapsed')) {
+          // The CSS-only "flyout on hover" replacement for Bootstrap's dropdown only
+          // exists at the `lg` breakpoint and up (see _global-menu.scss, min-width:992px).
+          // Below that, the sidebar is an off-canvas mobile menu: dropdowns must stay
+          // Bootstrap-driven or they can never be opened (glpi-project/glpi#23124).
+          if ($('body').hasClass('navbar-collapsed') && window.matchMedia('(min-width: 992px)').matches) {
               // Dropdown submenus will be shown with CSS, and shouldn't be handled by Bootstrap
               event.preventDefault();
               event.stopPropagation();

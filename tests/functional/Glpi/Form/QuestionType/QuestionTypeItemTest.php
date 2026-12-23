@@ -35,15 +35,26 @@
 namespace tests\units\Glpi\Form\QuestionType;
 
 use Computer;
+use Contact;
+use DropdownTranslation;
+use Entity;
+use Glpi\Form\AnswersHandler\AnswersHandler;
+use Glpi\Form\Form;
 use Glpi\Form\Question;
 use Glpi\Form\QuestionType\QuestionTypeItem;
 use Glpi\Form\QuestionType\QuestionTypeItemDefaultValueConfig;
+use Glpi\Form\QuestionType\QuestionTypeItemDropdown;
+use Glpi\Form\QuestionType\QuestionTypeItemDropdownExtraDataConfig;
 use Glpi\Form\QuestionType\QuestionTypeItemExtraDataConfig;
+use Glpi\Form\ValidationResult;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
+use ITILCategory;
 use Location;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use Session;
 use Ticket;
 use User;
 
@@ -281,8 +292,8 @@ final class QuestionTypeItemTest extends DbTestCase
 
         yield [
             fn(self $t) => [
-                'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: \ITILCategory::class),
-                'itemtype_id' => ['items_id' => $t->createItem(\ITILCategory::class, [
+                'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: ITILCategory::class),
+                'itemtype_id' => ['items_id' => $t->createItem(ITILCategory::class, [
                     'name' => 'Parent Category',
                     'entities_id' => $t->getTestRootEntity(true),
                 ])->getID()],
@@ -292,11 +303,11 @@ final class QuestionTypeItemTest extends DbTestCase
 
         yield [
             fn(self $t) => [
-                'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: \ITILCategory::class),
-                'itemtype_id' => ['items_id' => $t->createItem(\ITILCategory::class, [
+                'question_config' => new QuestionTypeItemExtraDataConfig(itemtype: ITILCategory::class),
+                'itemtype_id' => ['items_id' => $t->createItem(ITILCategory::class, [
                     'name' => 'Child Category',
                     'entities_id' => $t->getTestRootEntity(true),
-                    'itilcategories_id' => $t->createItem(\ITILCategory::class, [
+                    'itilcategories_id' => $t->createItem(ITILCategory::class, [
                         'name' => 'Parent Category',
                         'entities_id' => $t->getTestRootEntity(true),
                     ])->getID(),
@@ -331,6 +342,20 @@ final class QuestionTypeItemTest extends DbTestCase
                             'name'      => 'jdoe',
                             'firstname' => 'John',
                             'realname'  => 'Doe',
+                        ])->getID(),
+                    ],
+                    'expected' => 'Doe John',
+                ],
+            ],
+
+            'item is a contact' => [
+                fn(self $t) => [
+                    'answer'   => [
+                        'itemtype' => Contact::class,
+                        'items_id' => $t->createItem(Contact::class, [
+                            'name'        => 'Doe',
+                            'firstname'   => 'John',
+                            'entities_id' => $t->getTestRootEntity(true),
                         ])->getID(),
                     ],
                     'expected' => 'Doe John',
@@ -437,5 +462,211 @@ final class QuestionTypeItemTest extends DbTestCase
         $result = (new QuestionTypeItem())->formatRawAnswer($case['answer'], new Question());
 
         $this->assertEquals($case['expected'], $result);
+    }
+
+    /**
+     * Non-regression test for #25249.
+     *
+     * The generated ticket content is frozen at submission time, so the item
+     * name has to be resolved in the requester language at that moment. Before
+     * the fix, formatRawAnswer() read the raw completename column and the
+     * answer was stored in the source language whatever the requester used.
+     */
+    public function testFormatRawAnswerUsesDropdownTranslation(): void
+    {
+        $this->login();
+
+        $parent = $this->createItem(Location::class, [
+            'name'        => 'Head office',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $child = $this->createItem(Location::class, [
+            'name'         => 'Meeting room',
+            'locations_id' => $parent->getID(),
+            'entities_id'  => $this->getTestRootEntity(true),
+        ]);
+
+        // Only `name` is translated on purpose: GLPI derives the `completename`
+        // translation from the ancestors' translated names, and overwrites any
+        // `completename` row that is written directly.
+        $this->createItem(DropdownTranslation::class, [
+            'items_id' => $parent->getID(),
+            'itemtype' => Location::class,
+            'language' => 'fr_FR',
+            'field'    => 'name',
+            'value'    => 'Siège social',
+        ]);
+        $this->createItem(DropdownTranslation::class, [
+            'items_id' => $child->getID(),
+            'itemtype' => Location::class,
+            'language' => 'fr_FR',
+            'field'    => 'name',
+            'value'    => 'Salle de réunion',
+        ]);
+
+        // The translation cache is built at login, so the user must be logged
+        // in after the translations exist.
+        $this->createItem(User::class, [
+            'name'         => 'fr_FR',
+            'language'     => 'fr_FR',
+            '_entities_id' => $this->getTestRootEntity(true),
+            '_profiles_id' => 1,
+        ]);
+        $this->login('fr_FR');
+
+        $result = (new QuestionTypeItem())->formatRawAnswer(
+            [
+                'itemtype' => Location::class,
+                'items_id' => $child->getID(),
+            ],
+            new Question()
+        );
+
+        $this->assertEquals('Siège social > Salle de réunion', $result);
+    }
+
+    public function testValidateAnswerAcceptsTicketOfSelfServiceRequester(): void
+    {
+        // --- arrange ---
+        $this->login();
+        // No fixture ticket has post-only as requester
+        $own_ticket = $this->createItem(Ticket::class, [
+            'name'                => 'Post-only ticket',
+            'content'             => 'content',
+            'entities_id'         => $this->getTestRootEntity(true),
+            '_users_id_requester' => getItemByTypeName(User::class, 'post-only', true),
+        ]);
+        $form = $this->createItemQuestionForm(QuestionTypeItem::class, new QuestionTypeItemExtraDataConfig(itemtype: Ticket::class));
+        $this->login('post-only');
+        assert(Session::getCurrentInterface() === 'helpdesk', 'The user must be logged in with the Self-Service profile, which only sees their own tickets.');
+
+        // --- act + assert ---
+        $this->assertTrue($this->validateItemAnswer($form, ['itemtype' => Ticket::class, 'items_id' => $own_ticket->getID()])->isValid());
+    }
+
+    public function testValidateAnswerRejectsTicketNotVisibleBySelfServiceUser(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $other_ticket = getItemByTypeName(Ticket::class, '_ticket100');
+        $form = $this->createItemQuestionForm(QuestionTypeItem::class, new QuestionTypeItemExtraDataConfig(itemtype: Ticket::class));
+        $this->login('post-only');
+        assert(Session::getCurrentInterface() === 'helpdesk', 'The user must be logged in with the Self-Service profile, which only sees their own tickets.');
+        // Same visibility conditions as the Ticket question dropdown (Search::addDefaultWhere / SQLProvider::getDefaultWhereCriteria).
+        assert(!$other_ticket->canViewItem(), 'The answered ticket must not be visible to the Self-Service user.');
+
+        // --- act ---
+        $result = $this->validateItemAnswer($form, ['itemtype' => Ticket::class, 'items_id' => $other_ticket->getID()]);
+
+        // --- assert ---
+        $this->assertFalse($result->isValid());
+        $this->assertSame(['Item not found'], array_column($result->getErrors(), 'message'));
+    }
+
+    public function testValidateAnswerRejectsForgedItemtype(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $form = $this->createItemQuestionForm(QuestionTypeItem::class, new QuestionTypeItemExtraDataConfig(itemtype: Ticket::class));
+
+        // --- act ---
+        $result = $this->validateItemAnswer($form, ['itemtype' => User::class, 'items_id' => getItemByTypeName(User::class, 'tech', true)]);
+
+        // --- assert ---
+        $this->assertFalse($result->isValid());
+        $this->assertSame(['Item not found'], array_column($result->getErrors(), 'message'));
+    }
+
+    #[TestWith([-1])]
+    #[TestWith([0])]
+    public function testValidateAnswerAcceptsEmptyAnswer(int $items_id): void
+    {
+        // --- arrange ---
+        $this->login();
+        $form = $this->createItemQuestionForm(QuestionTypeItem::class, new QuestionTypeItemExtraDataConfig(itemtype: Ticket::class));
+
+        // --- act + assert ---
+        $this->assertTrue($this->validateItemAnswer($form, ['itemtype' => Ticket::class, 'items_id' => $items_id])->isValid());
+    }
+
+    public function testValidateAnswerRejectsForbiddenIdInItemsIds(): void
+    {
+        // --- arrange ---
+        $this->login();
+        // No fixture ticket has post-only as requester
+        $own_ticket = $this->createItem(Ticket::class, [
+            'name'                => 'Post-only ticket',
+            'content'             => 'content',
+            'entities_id'         => $this->getTestRootEntity(true),
+            '_users_id_requester' => getItemByTypeName(User::class, 'post-only', true),
+        ]);
+        $other_ticket = getItemByTypeName(Ticket::class, '_ticket100');
+        $form = $this->createItemQuestionForm(QuestionTypeItem::class, new QuestionTypeItemExtraDataConfig(itemtype: Ticket::class));
+        $this->login('post-only');
+        assert(Session::getCurrentInterface() === 'helpdesk', 'The user must be logged in with the Self-Service profile, which only sees their own tickets.');
+        // Same visibility conditions as the Ticket question dropdown (Search::addDefaultWhere / SQLProvider::getDefaultWhereCriteria).
+        assert(!$other_ticket->canViewItem(), 'The answered ticket must not be visible to the Self-Service user.');
+
+        // --- act ---
+        $result = $this->validateItemAnswer($form, [
+            'itemtype'  => Ticket::class,
+            'items_id'  => $own_ticket->getID(),
+            'items_ids' => [$other_ticket->getID()],
+        ]);
+
+        // --- assert ---
+        $this->assertFalse($result->isValid());
+        $this->assertSame(['Item not found'], array_column($result->getErrors(), 'message'));
+    }
+
+    #[TestWith(['_location01', false])]            // root entity, not recursive
+    #[TestWith(['_location01_subentity', true])]   // test root entity
+    public function testValidateAnswerChecksLocationIsInActiveEntities(string $location_name, bool $expected_valid): void
+    {
+        // --- arrange ---
+        $this->login();
+        $form = $this->createItemQuestionForm(QuestionTypeItemDropdown::class, new QuestionTypeItemDropdownExtraDataConfig(itemtype: Location::class));
+        assert(!in_array(0, $_SESSION['glpiactiveentities']), 'The root entity must not be an active entity of the logged-in user, so its own locations are out of reach.');
+
+        // --- act + assert ---
+        $this->assertSame($expected_valid, $this->validateItemAnswer($form, ['itemtype' => Location::class, 'items_id' => getItemByTypeName(Location::class, $location_name, true)])->isValid());
+    }
+
+    #[TestWith([QuestionTypeItem::class, Entity::class])]
+    #[TestWith([QuestionTypeItemDropdown::class, ITILCategory::class])]
+    public function testValidateAnswerWithLeafTreeRootNotSelectable(string $question_type, string $itemtype): void
+    {
+        // --- arrange ---
+        $this->login();
+        $leaf_root = $this->createItem($itemtype, [
+            'name'        => 'Leaf tree root',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $config = $question_type === QuestionTypeItemDropdown::class
+            ? new QuestionTypeItemDropdownExtraDataConfig(itemtype: $itemtype, root_items_id: $leaf_root->getID())
+            : new QuestionTypeItemExtraDataConfig(itemtype: $itemtype, root_items_id: $leaf_root->getID());
+        $form = $this->createItemQuestionForm($question_type, $config);
+
+        // --- act ---
+        $result = $this->validateItemAnswer($form, [
+            'itemtype' => $itemtype,
+            'items_id' => $leaf_root->getID(),
+        ]);
+
+        // --- assert ---
+        $this->assertFalse($result->isValid());
+        $this->assertSame(['Item not found'], array_column($result->getErrors(), 'message'));
+    }
+
+    private function createItemQuestionForm(string $question_type, QuestionTypeItemExtraDataConfig $config): Form
+    {
+        $builder = new FormBuilder();
+        $builder->addQuestion(name: 'Item', type: $question_type, extra_data: json_encode($config));
+        return $this->createForm($builder);
+    }
+
+    private function validateItemAnswer(Form $form, array $answer): ValidationResult
+    {
+        return AnswersHandler::getInstance()->validateAnswers($form, [$this->getQuestionId($form, 'Item') => $answer]);
     }
 }

@@ -36,6 +36,9 @@ namespace tests\units;
 
 use Glpi\DBAL\QueryExpression;
 use Glpi\Tests\DbTestCase;
+use KnowbaseItem;
+use KnowbaseItem_Revision;
+use LogicException;
 
 /* Test for inc/knowbaseitem_revision.class.php */
 
@@ -51,12 +54,12 @@ class KnowbaseItem_RevisionTest extends DbTestCase
     public function testGetTypeName()
     {
         $expected = 'Revision';
-        $this->assertSame($expected, \KnowbaseItem_Revision::getTypeName(1));
+        $this->assertSame($expected, KnowbaseItem_Revision::getTypeName(1));
 
         $expected = 'Revisions';
-        $this->assertSame($expected, \KnowbaseItem_Revision::getTypeName(0));
-        $this->assertSame($expected, \KnowbaseItem_Revision::getTypeName(2));
-        $this->assertSame($expected, \KnowbaseItem_Revision::getTypeName(10));
+        $this->assertSame($expected, KnowbaseItem_Revision::getTypeName(0));
+        $this->assertSame($expected, KnowbaseItem_Revision::getTypeName(2));
+        $this->assertSame($expected, KnowbaseItem_Revision::getTypeName(10));
     }
 
     public function testNewRevision()
@@ -149,10 +152,61 @@ class KnowbaseItem_RevisionTest extends DbTestCase
         $this->assertTrue($kb1->revertTo($rev_id));
     }
 
+    public function testRevertToFailIfRevisionIsNotLinkedToItem()
+    {
+        $this->login();
+
+        $kb1 = $this->createItem(
+            KnowbaseItem::class,
+            [
+                'name'   => 'KB item 1',
+                'answer' => 'item 1 answer',
+            ]
+        );
+        $kb1 = $this->updateItem(KnowbaseItem::class, $kb1->getID(), ['answer' => 'updated answer']);
+        $kb2 = $this->createItem(
+            KnowbaseItem::class,
+            [
+                'name'   => 'KB item 2',
+                'answer' => 'item 2 answer v1',
+            ]
+        );
+        $this->updateItem(KnowbaseItem::class, $kb2->getID(), ['answer' => 'item 2 answer v2']);
+
+        $revision = new KnowbaseItem_Revision();
+
+        // Ensure default behaviour works
+        $this->assertEquals('updated answer', $kb1->fields['answer']);
+        $this->assertTrue($revision->getFromDBByCrit(['knowbaseitems_id' => $kb1->getID(), 'revision' => 1]));
+        $this->assertTrue($kb1->revertTo($revision->getID()));
+        $this->assertEquals('item 1 answer', $kb1->fields['answer']);
+
+        // Ensure reverting to an unexpected rev fails
+        $this->expectException(LogicException::class);
+        $this->assertTrue($revision->getFromDBByCrit(['knowbaseitems_id' => $kb2->getID(), 'revision' => 1]));
+        $this->assertTrue($kb1->revertTo($revision->getID()));
+    }
+
+    public function testRevertToFailIfRevisionNotExists()
+    {
+        $this->login();
+
+        $kb1 = $this->createItem(
+            KnowbaseItem::class,
+            [
+                'name'   => 'KB item 1',
+                'answer' => 'item 1 answer',
+            ]
+        );
+
+        $this->expectException(LogicException::class);
+        $this->assertTrue($kb1->revertTo(PHP_INT_MAX));
+    }
+
     public function testGetTabNameForItemNotLogged()
     {
         //we are not logged, we should not see revision tab
-        $kb_rev = new \KnowbaseItem_Revision();
+        $kb_rev = new KnowbaseItem_Revision();
         $kb1 = $this->getNewKbItem();
 
         $_SESSION['glpishow_count_on_tabs'] = 1;
@@ -164,7 +218,7 @@ class KnowbaseItem_RevisionTest extends DbTestCase
     {
         $this->login();
 
-        $kb_rev = new \KnowbaseItem_Revision();
+        $kb_rev = new KnowbaseItem_Revision();
         $kb1 = $this->getNewKbItem();
 
         $this->assertTrue(
@@ -199,7 +253,7 @@ class KnowbaseItem_RevisionTest extends DbTestCase
 
     private function getNewKbItem()
     {
-        $kb1 = getItemByTypeName(\KnowbaseItem::getType(), '_knowbaseitem01');
+        $kb1 = getItemByTypeName(KnowbaseItem::getType(), '_knowbaseitem01');
         $toadd = $kb1->fields;
         unset($toadd['id']);
         unset($toadd['date_creation']);

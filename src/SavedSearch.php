@@ -279,6 +279,15 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         return true;
     }
 
+    public static function getMenuContent()
+    {
+        // canView() is always true, so the menu entry must rely on the profile right.
+        if (!Session::haveRight(self::$rightname, READ)) {
+            return [];
+        }
+        return parent::getMenuContent();
+    }
+
     public function canViewItem(): bool
     {
         if ($this->fields['is_private'] == 1) {
@@ -426,6 +435,9 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         if (!isset($input['url']) || !isset($input['type'])) {
             return false;
         }
+        if (array_key_exists('itemtype', $input) && !self::canViewSearchedItemtype($input['itemtype'])) {
+            return false;
+        }
 
         $input = $this->prepareSearchUrlForDB($input);
         return $input;
@@ -436,10 +448,33 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         if (isset($input['is_private']) && (int) $input['is_private'] === 0 && !Session::haveRight(self::$rightname, UPDATE)) {
             return false;
         }
+        // Changing the search itself (criteria or itemtype) requires to view its itemtype, submitted or current one
+        if (
+            (array_key_exists('itemtype', $input) || array_key_exists('url', $input) || array_key_exists('query', $input))
+            && !self::canViewSearchedItemtype(
+                array_key_exists('itemtype', $input) ? $input['itemtype'] : ($this->fields['itemtype'] ?? null)
+            )
+        ) {
+            return false;
+        }
         if (isset($input['url']) && $input['type']) {
             $input = $this->prepareSearchUrlForDB($input);
         }
         return $input;
+    }
+
+    /**
+     * Check that the current session can view the itemtype targeted by a saved search.
+     *
+     * @param mixed $itemtype
+     *
+     * @return bool
+     */
+    private static function canViewSearchedItemtype(mixed $itemtype): bool
+    {
+        return is_string($itemtype)
+            && is_a($itemtype, CommonGLPI::class, true)
+            && $itemtype::canView();
     }
 
     public function pre_updateInDB()
@@ -476,16 +511,22 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
 
     public function showForm($ID, array $options = [])
     {
-        if (empty($this->fields) && $ID > 0) {
+        if ($ID > 0) {
             $this->getFromDB($ID);
         }
         // If this form is used to edit a saved search from the search screen
         $is_ajax = $options['ajax'] ?? false;
-        if ($is_ajax && $this->getID() > 0) {
-            // Allow an extra option to save as a new search instead of editing the current one
-            $options['addbuttons'] = ["add" => __("Save as a new search")];
-            // Do not allow delete from this modal
-            $options['candel'] = false;
+        if ($is_ajax) {
+            if ($this->isNewItem()) {
+                // FIXME: Cannot rely on `canCreate()` for simplified interface,
+                // the `canCreate()` method should probably fixed to handle this.
+                $options['canedit'] = $this->canCreateItem();
+            } else {
+                // Allow an extra option to save as a new search instead of editing the current one
+                $options['addbuttons'] = ["add" => __("Save as a new search")];
+                // Do not allow delete from this modal
+                $options['candel'] = false;
+            }
         }
 
         TemplateRenderer::getInstance()->display('pages/tools/savedsearch/form.html.twig', [
@@ -1082,7 +1123,9 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
                 foreach ($iterator as $row) {
                     try {
                         $self->fields = $row;
-                        if ($data = $self->execute(true)) {
+                        // Only measures the execution time, no count is displayed nor sent:
+                        // the system context has no profile (e.g. `AllAssets::canView()` needs the central interface).
+                        if ($data = $self->executeSearch(true)) {
                             $execution_time = $data['data']['execution_time'];
 
                             $DB->executeStatement(
@@ -1123,6 +1166,27 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
      * @return array|null
      **/
     public function execute($force = false)
+    {
+        // Do not run (nor count) a search on an itemtype the current session cannot view.
+        // Unknown classes are left to the "broken saved search" error of `executeSearch()`.
+        $itemtype = $this->getField('itemtype');
+        if (class_exists($itemtype) && !self::canViewSearchedItemtype($itemtype)) {
+            return null;
+        }
+
+        return $this->executeSearch($force === true);
+    }
+
+    /**
+     * Execute current saved search and return results, without checking the itemtype view right.
+     *
+     * @param bool $force Force query execution even if it should not be executed
+     *
+     * @throws RuntimeException
+     *
+     * @return array<string, mixed>|null
+     **/
+    private function executeSearch(bool $force): ?array
     {
         global $CFG_GLPI;
 
@@ -1171,9 +1235,11 @@ class SavedSearch extends CommonDBTM implements ExtraVisibilityCriteria
         $notif->getFromDBByCrit(['event' => 'alert_' . $this->getID()]);
 
         if ($notif->isNewItem()) {
-            $notif->check(-1, CREATE);
+            $notif->checkGlobal(CREATE);
             $notif->add(['name'            => SavedSearch::getTypeName(1) . ' ' . $this->getName(),
-                'entities_id'     => $_SESSION["glpidefault_entity"],
+                // Fall back to the saved search entity when there is no default
+                // entity, so the insertion does not fail on the NOT NULL column.
+                'entities_id'     => $_SESSION["glpidefault_entity"] ?? $this->fields['entities_id'],
                 'itemtype'        => SavedSearch_Alert::getType(),
                 'event'           => 'alert_' . $this->getID(),
                 'is_active'       => 0,

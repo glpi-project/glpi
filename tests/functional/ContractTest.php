@@ -173,7 +173,7 @@ class ContractTest extends DbTestCase
                     'renewal' => \Contract::RENEWAL_TACIT,
                     'periodicity' => 12,
                 ],
-                'expected' => '2029-01-01',
+                'expected' => '2025-01-01',
             ],
             [
                 'field' => '_virtual_expiration',
@@ -230,6 +230,34 @@ class ContractTest extends DbTestCase
         $this->assertTrue($link_user->getFromDB($link_id));
         $relation_items = $link_user->getItemsAssociatedTo($contract->getType(), $cid);
         $this->assertCount(1, $relation_items, 'Original Contract_User not found!');
+    }
+
+    public function testPurgeDeletesRelations()
+    {
+        $this->login();
+
+        $contract = $this->createItem(\Contract::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $ticket = $this->createItem(\Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $ticket_link = $this->createItem(\Ticket_Contract::class, [
+            'tickets_id'   => $ticket->getID(),
+            'contracts_id' => $contract->getID(),
+        ]);
+        $user_link = $this->createItem(\Contract_User::class, [
+            'users_id'     => getItemByTypeName(\User::class, 'glpi', true),
+            'contracts_id' => $contract->getID(),
+        ]);
+
+        $this->assertTrue($contract->delete(['id' => $contract->getID()], true));
+
+        $this->assertFalse(\Ticket_Contract::getById($ticket_link->getID()));
+        $this->assertFalse(\Contract_User::getById($user_link->getID()));
     }
 
     public static function warrantyExpirProvider(): array
@@ -497,6 +525,38 @@ class ContractTest extends DbTestCase
                 'color'        => false,
                 'auto_renew'   => true,
                 'periodicity'  => 12,
+                'expected'     => '2027-01-01',
+            ],
+            // tacit renewal, 36 month initial duration, 12 month periodicity : initial period not yet ended
+            [
+                'current_time' => '2025-06-15',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 0,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2026-01-01',
+            ],
+            // tacit renewal, 36 month initial duration, 12 month periodicity : renewed by periodicity not by initial duration
+            [
+                'current_time' => '2026-12-03',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 0,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2027-01-01',
+            ],
+            [
+                'current_time' => '2027-11-15',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 0,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
                 'expected'     => '2028-01-01',
             ],
             // Lifelong warranty, tacit renewal, 12-month periodicity, 1-month notice: returns "Never".
@@ -530,7 +590,51 @@ class ContractTest extends DbTestCase
                 'color'        => false,
                 'auto_renew'   => true,
                 'periodicity'  => 12,
-                'expected'     => '2027-12-01',
+                'expected'     => '2026-12-01',
+            ],
+            // tacit renewal, 36month initial duration, 12 month periodicity, 3 month notice : notice of the initial period
+            [
+                'current_time' => '2025-06-15',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 3,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2025-10-01',
+            ],
+            // tacit renewal, 36 month initial duration, 12 month periodicity, 3 month notice : current notice of the first renewal
+            [
+                'current_time' => '2026-12-03',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 3,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2026-10-01',
+            ],
+            // tacit renewal, 36 month initial duration, 12 month periodicity, 3 month notice : next notice of the second renewal
+            [
+                'current_time' => '2027-06-15',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 36,
+                'deletenotice' => 3,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2027-10-01',
+            ],
+            // tacit renewal, 1 month initial duration, 12 month periodicity, 3 month notice : notice longer than the initial duration
+            [
+                'current_time' => '2023-05-15',
+                'from'         => '2023-01-01',
+                'addwarranty'  => 1,
+                'deletenotice' => 3,
+                'color'        => false,
+                'auto_renew'   => true,
+                'periodicity'  => 12,
+                'expected'     => '2023-11-01',
             ],
         ];
     }

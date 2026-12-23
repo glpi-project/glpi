@@ -48,6 +48,7 @@ use Glpi\Event;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
+use Glpi\Toolbox\Filesystem;
 use Glpi\UI\ThemeManager;
 use Group;
 use Planning;
@@ -184,6 +185,12 @@ final class AdministrationController extends AbstractController
                         'type' => Doc\Schema::TYPE_STRING,
                         'format' => Doc\Schema::FORMAT_STRING_PASSWORD,
                         'description' => 'Password confirmation',
+                        'writeOnly' => true,
+                    ],
+                    'current_password' => [
+                        'type' => Doc\Schema::TYPE_STRING,
+                        'format' => Doc\Schema::FORMAT_STRING_PASSWORD,
+                        'description' => 'Current password, required when updating your own password',
                         'writeOnly' => true,
                     ],
                     'picture' => [
@@ -1351,11 +1358,61 @@ EOT,
     private function getUserPictureResponse(Request $request, string $username, ?string $picture_path): Response
     {
         if ($picture_path !== null) {
-            $picture_path = GLPI_PICTURE_DIR . '/' . $picture_path;
-        } else {
+            $picture_path = Filesystem::getPathIfInsideDirectory($picture_path, GLPI_PICTURE_DIR);
+        }
+
+        if ($picture_path === null) {
             $picture_path = GLPI_ROOT . '/public/pics/picture.png';
         }
         return $this->downloadFile($request, $picture_path, $username);
+    }
+
+    /**
+     * Get the picture of the user matching the given criteria, if the current user is allowed to see it.
+     *
+     * The criteria may match several users, as user names are only unique for a given authentication source.
+     * In this case, the current user is preferred, then the first visible user (lowest ID).
+     *
+     * @param array<string, int|string> $criteria The criteria to find the user.
+     * @return Response The picture, a 403 error if the current user cannot view users at all
+     *                  (whether the requested user exists or not), or a 404 error if no matching user is visible.
+     */
+    private function getVisibleUserPictureResponse(Request $request, array $criteria): Response
+    {
+        global $DB;
+
+        $users_ids = [];
+        $iterator = $DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => User::getTable(),
+            'WHERE'  => $criteria,
+            'ORDER'  => 'id',
+        ]);
+        foreach ($iterator as $row) {
+            $users_ids[] = (int) $row['id'];
+        }
+
+        // The current user can always get their own picture
+        $my_user_id = $this->getMyUserID();
+        $user = new User();
+        if (in_array($my_user_id, $users_ids, true) && $user->getFromDB($my_user_id)) {
+            return $this->getUserPictureResponse($request, $user->fields['name'], $user->fields['picture']);
+        }
+
+        // Checked before the existence of the user, so that the response does not disclose it
+        if (!User::canView()) {
+            return self::getAccessDeniedErrorResponse();
+        }
+
+        foreach ($users_ids as $users_id) {
+            $user = new User();
+            if ($user->can($users_id, READ)) {
+                return $this->getUserPictureResponse($request, $user->fields['name'], $user->fields['picture']);
+            }
+        }
+
+        // Unknown and non-visible users get the same answer
+        return self::getNotFoundErrorResponse();
     }
 
     #[Route(path: '/User/Me/Picture', methods: ['GET'], scopes: ['user'])]
@@ -1408,16 +1465,7 @@ EOT,
     )]
     public function getUserPictureByID(Request $request): Response
     {
-        global $DB;
-        $it = $DB->request([
-            'SELECT' => ['name', 'picture'],
-            'FROM' => User::getTable(),
-            'WHERE' => [
-                'id' => $request->getAttribute('id'),
-            ],
-        ]);
-        $data = $it->current();
-        return $this->getUserPictureResponse($request, $data['name'], $data['picture']);
+        return $this->getVisibleUserPictureResponse($request, ['id' => (int) $request->getAttribute('id')]);
     }
 
     #[Route(path: '/User/username/{username}/Picture', methods: ['GET'], requirements: ['username' => '[a-zA-Z0-9_]+'])]
@@ -1427,16 +1475,7 @@ EOT,
     )]
     public function getUserPictureByUsername(Request $request): Response
     {
-        global $DB;
-        $it = $DB->request([
-            'SELECT' => ['name', 'picture'],
-            'FROM' => User::getTable(),
-            'WHERE' => [
-                'name' => $request->getAttribute('username'),
-            ],
-        ]);
-        $data = $it->current();
-        return $this->getUserPictureResponse($request, $data['name'], $data['picture']);
+        return $this->getVisibleUserPictureResponse($request, ['name' => (string) $request->getAttribute('username')]);
     }
 
     #[Route(path: '/User/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
@@ -1471,7 +1510,7 @@ EOT,
         return ResourceAccessor::deleteBySchema($this->getKnownSchema('User', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters(), 'username');
     }
 
-    private function getUsedOrManagedItems(int $users_id, bool $is_managed, array $request_params, string $api_version): Response
+    private function getUsedOrManagedItems(Request $request, int $users_id, bool $is_managed): Response
     {
         global $CFG_GLPI;
 
@@ -1483,16 +1522,11 @@ EOT,
                 }
                 return (new $t())->isField($is_managed ? 'users_id_tech' : 'users_id');
             }),
-            api_version: $api_version
+            api_version: $this->getAPIVersion($request)
         );
-        $rsql_filter = $request_params['filter'] ?? '';
-        if (!empty($rsql_filter)) {
-            $rsql_filter = "($rsql_filter);";
-        }
         $user_field = $is_managed ? 'user_tech.id' : 'user.id';
-        $rsql_filter .= "$user_field==$users_id";
-        $request_params['filter'] = $rsql_filter;
-        return ResourceAccessor::searchBySchema($schema, $request_params);
+        $this->restrictSearch($request, "$user_field==$users_id");
+        return ResourceAccessor::searchBySchema($schema, $request->getParameters());
     }
 
     #[Route(path: '/User/Me/UsedItem', methods: ['GET'], middlewares: [ResultFormatterMiddleware::class], scopes: ['user'])]
@@ -1502,7 +1536,7 @@ EOT,
     )]
     public function getMyUsedItems(Request $request): Response
     {
-        return $this->getUsedOrManagedItems($this->getMyUserID(), false, $request->getParameters(), $this->getAPIVersion($request));
+        return $this->getUsedOrManagedItems($request, $this->getMyUserID(), false);
     }
 
     #[Route(path: '/User/{id}/UsedItem', methods: ['GET'], requirements: ['id' => '\d+'], middlewares: [ResultFormatterMiddleware::class])]
@@ -1512,7 +1546,7 @@ EOT,
     )]
     public function getUserUsedItemsByID(Request $request): Response
     {
-        return $this->getUsedOrManagedItems($request->getAttribute('id'), false, $request->getParameters(), $this->getAPIVersion($request));
+        return $this->getUsedOrManagedItems($request, $request->getAttribute('id'), false);
     }
 
     #[Route(path: '/User/username/{username}/UsedItem', methods: ['GET'], requirements: ['username' => '[a-zA-Z0-9_]+'], middlewares: [ResultFormatterMiddleware::class])]
@@ -1523,7 +1557,7 @@ EOT,
     public function getUserUsedItemsByUsername(Request $request): Response
     {
         $users_id = ResourceAccessor::getIDForOtherUniqueFieldBySchema($this->getKnownSchema('User', $this->getAPIVersion($request)), 'username', $request->getAttribute('username'));
-        return $this->getUsedOrManagedItems($users_id, false, $request->getParameters(), $this->getAPIVersion($request));
+        return $this->getUsedOrManagedItems($request, $users_id, false);
     }
 
     #[Route(path: '/User/Me/ManagedItem', methods: ['GET'], middlewares: [ResultFormatterMiddleware::class], scopes: ['user'])]
@@ -1533,7 +1567,7 @@ EOT,
     )]
     public function getMyManagedItems(Request $request): Response
     {
-        return $this->getUsedOrManagedItems($this->getMyUserID(), true, $request->getParameters(), $this->getAPIVersion($request));
+        return $this->getUsedOrManagedItems($request, $this->getMyUserID(), true);
     }
 
     #[Route(path: '/User/{id}/ManagedItem', methods: ['GET'], requirements: ['id' => '\d+'], middlewares: [ResultFormatterMiddleware::class])]
@@ -1543,7 +1577,7 @@ EOT,
     )]
     public function getUserManagedItemsByID(Request $request): Response
     {
-        return $this->getUsedOrManagedItems($request->getAttribute('id'), true, $request->getParameters(), $this->getAPIVersion($request));
+        return $this->getUsedOrManagedItems($request, $request->getAttribute('id'), true);
     }
 
     #[Route(path: '/User/username/{username}/ManagedItem', methods: ['GET'], requirements: ['username' => '[a-zA-Z0-9_]+'], middlewares: [ResultFormatterMiddleware::class])]
@@ -1554,7 +1588,7 @@ EOT,
     public function getUserManagedItemsByUsername(Request $request): Response
     {
         $users_id = ResourceAccessor::getIDForOtherUniqueFieldBySchema($this->getKnownSchema('User', $this->getAPIVersion($request)), 'username', $request->getAttribute('username'));
-        return $this->getUsedOrManagedItems($users_id, true, $request->getParameters(), $this->getAPIVersion($request));
+        return $this->getUsedOrManagedItems($request, $users_id, true);
     }
 
     #[Route(path: '/Group', methods: ['POST'])]
@@ -1823,9 +1857,7 @@ EOT,
     )]
     public function searchCertificateItemLinks(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==User;items_id==' . $request->getAttribute('users_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==User;items_id==' . $request->getAttribute('users_id'));
         return ResourceAccessor::searchBySchema((new AssetController())->getKnownSchema('Certificate_Item', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -1840,9 +1872,7 @@ EOT,
     )]
     public function getCertificateItemLink(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==User;items_id==' . $request->getAttribute('users_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==User;items_id==' . $request->getAttribute('users_id'));
         return ResourceAccessor::getOneBySchema((new AssetController())->getKnownSchema('Certificate_Item', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
     }
 
@@ -1908,9 +1938,7 @@ EOT,
     )]
     public function searchKBArticleItemLinks(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==Entity;items_id==' . $request->getAttribute('items_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==Entity;items_id==' . $request->getAttribute('items_id'));
         return ResourceAccessor::searchBySchema((new KnowbaseController())->getKnownSchema('KBArticle_Item', $this->getAPIVersion($request)), $request->getParameters());
     }
 
@@ -1925,9 +1953,7 @@ EOT,
     )]
     public function getKBArticleItemLink(Request $request): Response
     {
-        $filters = $request->hasParameter('filter') ? $request->getParameter('filter') : '';
-        $filters .= ';itemtype==Entity;items_id==' . $request->getAttribute('items_id');
-        $request->setParameter('filter', $filters);
+        $this->restrictSearch($request, 'itemtype==Entity;items_id==' . $request->getAttribute('items_id'));
         return ResourceAccessor::getOneBySchema((new KnowbaseController())->getKnownSchema('KBArticle_Item', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
     }
 

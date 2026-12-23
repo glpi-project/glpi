@@ -45,6 +45,7 @@ use Computer;
 use Contract;
 use CronTask;
 use Entity;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Search\SearchOption;
 use Glpi\Team\Team;
 use Glpi\Tests\DbTestCase;
@@ -586,6 +587,7 @@ class TicketTest extends DbTestCase
         );
 
         $followup = new ITILFollowup();
+        $followup->keep_input_author = true;
         $followup->add([
             'itemtype'  => $ticket::getType(),
             'items_id' => $ticket_id,
@@ -629,6 +631,7 @@ class TicketTest extends DbTestCase
         );
 
         $solution = new ITILSolution();
+        $solution->keep_input_author = true;
         $this->assertGreaterThan(
             0,
             (int) $solution->add([
@@ -706,6 +709,7 @@ class TicketTest extends DbTestCase
         $actor_types = ['requester', 'assign', 'observer'];
         foreach ($actor_types as $actor_type) {
             $actor_type_value = constant(CommonITILActor::class . '::' . strtoupper($actor_type));
+            $user_id = $actor_type === 'assign' ? getItemByTypeName(User::class, 'tech', true) : $postonly_user_id;
 
             // single email actor updated
             yield [
@@ -846,7 +850,7 @@ class TicketTest extends DbTestCase
                             ],
                             [
                                 'itemtype'          => User::class,
-                                'items_id'          => $postonly_user_id,
+                                'items_id'          => $user_id,
                                 'use_notification'  => 1,
                                 'alternative_email' => '',
                             ],
@@ -876,7 +880,7 @@ class TicketTest extends DbTestCase
                     [
                         'type'              => $actor_type_value,
                         'itemtype'          => User::class,
-                        'items_id'          => $postonly_user_id,
+                        'items_id'          => $user_id,
                         'use_notification'  => 1,
                         'alternative_email' => '',
                     ],
@@ -900,7 +904,7 @@ class TicketTest extends DbTestCase
                         $actor_type => [
                             [
                                 'itemtype'          => User::class,
-                                'items_id'          => $postonly_user_id,
+                                'items_id'          => $user_id,
                                 'use_notification'  => 1,
                                 'alternative_email' => '',
                             ],
@@ -930,7 +934,7 @@ class TicketTest extends DbTestCase
                     [
                         'type'              => $actor_type_value,
                         'itemtype'          => User::class,
-                        'items_id'          => $postonly_user_id,
+                        'items_id'          => $user_id,
                         'use_notification'  => 1,
                         'alternative_email' => '',
                     ],
@@ -1435,6 +1439,7 @@ class TicketTest extends DbTestCase
         $this->assertTrue((bool) $ticket->canAddFollowups());
         $this->assertTrue((bool) $ticket->canUserAddFollowups(Session::getLoginUserID()));
 
+        $ticket = new Ticket();
         $this->assertGreaterThan(
             0,
             (int) $ticket->add([
@@ -1718,6 +1723,120 @@ class TicketTest extends DbTestCase
         $this->checkFormOutput($ticket);
     }
 
+    public static function showFormFieldsWithoutUpdateRightProvider(): iterable
+    {
+        yield 'requester without UPDATE right' => ['normal', 'normal', true];
+        yield 'technician with UPDATE right' => ['tech', 'tech', false];
+    }
+
+    #[DataProvider('showFormFieldsWithoutUpdateRightProvider')]
+    public function testShowFormFieldsWithoutUpdateRight(string $login, string $password, bool $readonly): void
+    {
+        $this->login();
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                => __FUNCTION__,
+            'content'             => __FUNCTION__,
+            'entities_id'         => $this->getTestRootEntity(only_id: true),
+            'externalid'          => 'ext-' . $login,
+            '_users_id_requester' => getItemByTypeName('User', $login, true),
+        ]);
+
+        $this->login($login, $password);
+        $this->assertTrue($ticket->can($ticket->getID(), UPDATE));
+
+        ob_start();
+        $ticket->showForm($ticket->getID());
+        $crawler = new Crawler(ob_get_clean());
+
+        // fields dropped on save without UPDATE right
+        foreach (['input[name=externalid]', 'select[name=type]'] as $selector) {
+            $field = $crawler->filter('#itil-data ' . $selector);
+            $this->assertCount(1, $field, $selector);
+            $this->assertSame($readonly, $field->attr('disabled') !== null, $selector);
+        }
+
+        // initial fields still editable by the requester
+        $this->assertNull($crawler->filter('#itil-data select[name=urgency]')->attr('disabled'));
+        $this->assertCount(1, $crawler->filter('.edit-timeline-item'));
+        $this->assertCount(1, $crawler->filter('#single-action'));
+
+        ob_start();
+        Ticket::showEditDescriptionForm($ticket);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame($readonly, $crawler->filter('select[name=users_id_recipient]')->attr('disabled') !== null);
+        $this->assertNull($crawler->filter('input[name=name]')->attr('disabled'));
+    }
+
+    public function testShowFormFromItemUsesItemEntity(): void
+    {
+        // Arrange: an asset in a sub-entity, while the current (default)
+        // session entity is its parent entity
+        $this->login('glpi', 'glpi');
+
+        $root_entity = $this->getTestRootEntity(only_id: true);
+        $item_entity = getItemByTypeName('Entity', '_test_child_2', true);
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'A computer used to create a ticket from item',
+            'entities_id' => $item_entity,
+        ]);
+
+        // Active entity is the parent entity (with access to its sub-entities),
+        // which is not the same as the asset's own entity
+        $this->assertTrue(Session::changeActiveEntities($root_entity, true));
+
+        $ticket = new Ticket();
+        $ticket->getEmpty();
+
+        // Act: render form for a new ticket created from the asset
+        ob_start();
+        $ticket->showForm($ticket->getID(), [
+            '_add_fromitem' => true,
+            'itemtype'      => Computer::class,
+            'items_id'      => [Computer::class => [$computer->getID()]],
+        ]);
+        ob_get_clean();
+
+        // Assert: the ticket entity follows the asset entity, not the
+        // currently active session entity
+        $this->assertEquals($item_entity, (int) $ticket->fields['entities_id']);
+        $this->assertNotEquals($root_entity, (int) $ticket->fields['entities_id']);
+    }
+
+    public function testShowFormFromItemIgnoresInaccessibleItemEntity(): void
+    {
+        // Arrange: an asset in an entity the current session has no access to
+        $this->login('glpi', 'glpi');
+
+        $item_entity = getItemByTypeName('Entity', '_test_child_2', true);
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'A computer in an entity the session cannot access',
+            'entities_id' => $item_entity,
+        ]);
+
+        $active_entity = getItemByTypeName('Entity', '_test_child_1', true);
+        // Restrict the active session to a sibling entity only (no access to
+        // the asset's entity, even though the user's profile is recursive
+        // from a common ancestor)
+        $this->assertTrue(Session::changeActiveEntities($active_entity, false));
+
+        $ticket = new Ticket();
+        $ticket->getEmpty();
+
+        // Act: render form for a new ticket created from the (inaccessible) asset
+        ob_start();
+        $ticket->showForm($ticket->getID(), [
+            '_add_fromitem' => true,
+            'itemtype'      => Computer::class,
+            'items_id'      => [Computer::class => [$computer->getID()]],
+        ]);
+        ob_get_clean();
+
+        // Assert: the ticket falls back to the active session entity, the
+        // asset entity is NOT used since the session has no access to it
+        $this->assertEquals($active_entity, (int) $ticket->fields['entities_id']);
+        $this->assertNotEquals($item_entity, (int) $ticket->fields['entities_id']);
+    }
+
     public function testFormPostOnly()
     {
         $auth = new \Auth();
@@ -1851,7 +1970,7 @@ class TicketTest extends DbTestCase
             $location = true
         );
 
-        //drop UPDATE ticket right from tech profile (still with OWN)
+        //drop UPDATE ticket right from tech profile (still with OWN): only initial fields are saved
         $this->changeTechRights(['ticket' => 168965]);
         $this->checkFormOutput(
             $ticket,
@@ -1860,15 +1979,15 @@ class TicketTest extends DbTestCase
             $priority = false,
             $save = true,
             $assign = false,
-            $openDate = true,
-            $timeOwnResolve = true,
-            $type = true,
-            $status = true,
+            $openDate = false,
+            $timeOwnResolve = false,
+            $type = false,
+            $status = false,
             $urgency = true,
-            $impact = true,
+            $impact = false,
             $category = true,
-            $requestSource = true,
-            $location = true
+            $requestSource = false,
+            $location = false
         );
 
         //drop UPDATE ticket right from tech profile (without OWN)
@@ -2941,6 +3060,8 @@ class TicketTest extends DbTestCase
 
     public function testClosedTicketTransfer()
     {
+        // dropdown values are deleted (and replaced) by a user having the update right on tickets
+        $this->login();
 
         // 1- create a category and location
         $itilcat      = new ITILCategory();
@@ -3050,6 +3171,139 @@ class TicketTest extends DbTestCase
         $this->assertSame($urgency, $result['urgency']);
         $this->assertSame($impact, $result['impact']);
         $this->assertSame($priority, $result['priority']);
+    }
+
+    public function testNewTicketFormPriorityOnReload(): void
+    {
+        $category = $this->createItem(ITILCategory::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+
+        // Form reloaded on category change: the disabled priority field is not submitted
+        $reload_input = [
+            'urgency'           => 5,
+            'impact'            => 5,
+            'itilcategories_id' => $category->getID(),
+        ];
+
+        $this->login('tech', 'tech');
+        $this->assertFalse((bool) Session::haveRight(Ticket::$rightname, Ticket::CHANGEPRIORITY));
+
+        ob_start();
+        (new Ticket())->showForm(0, $reload_input);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame('5', $crawler->filter('select[name="priority"] option[selected]')->attr('value'));
+
+        // A user allowed to change the priority keeps the submitted value
+        $_SESSION['glpiactiveprofile']['ticket'] |= Ticket::CHANGEPRIORITY;
+
+        ob_start();
+        (new Ticket())->showForm(0, $reload_input + ['priority' => 2]);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame('2', $crawler->filter('select[name="priority"] option[selected]')->attr('value'));
+    }
+
+    public function testNewTicketFormDisplaysApprovalRequestField(): void
+    {
+        $this->login();
+
+        ob_start();
+        (new Ticket())->showForm(0, ['type' => Ticket::DEMAND_TYPE]);
+        $crawler = new Crawler(ob_get_clean());
+
+        $this->assertCount(1, $crawler->filter('#itil-data input[name="_add_validation"]'));
+        $this->assertCount(1, $crawler->filter('#itil-data select[name="_validation_targets[0][validatortype]"]'));
+    }
+
+    public function testNewTicketFormKeepsSelectedApprovalStep(): void
+    {
+        $this->login();
+
+        $step = $this->createItem(\ValidationStep::class, [
+            'name'                                => __FUNCTION__,
+            'minimal_required_validation_percent' => 100,
+        ]);
+        $submitted = [
+            '_validation_targets' => [[
+                'validatortype'   => 'User',
+                'itemtype_target' => User::class,
+                'items_id_target' => (string) getItemByTypeName(User::class, 'tech', true),
+            ]],
+            '_validationsteps_id' => (string) $step->getID(),
+        ];
+        $selected_step = '#itil-data select[name="_validationsteps_id"] option[selected]';
+
+        // Form reloaded (e.g. on type or category change)
+        ob_start();
+        (new Ticket())->showForm(0, $submitted);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame((string) $step->getID(), $crawler->filter($selected_step)->attr('value'));
+
+        // Form displayed again after a failed creation
+        $_SESSION['saveInput'][Ticket::class] = $submitted;
+        ob_start();
+        (new Ticket())->showForm(0);
+        $crawler = new Crawler(ob_get_clean());
+        $this->assertSame((string) $step->getID(), $crawler->filter($selected_step)->attr('value'));
+
+        // Nothing submitted: default step
+        ob_start();
+        (new Ticket())->showForm(0);
+        $html = ob_get_clean();
+        $crawler = new Crawler($html);
+        $this->assertSame(
+            (string) \ValidationStep::getDefault()->getID(),
+            $crawler->filter($selected_step)->attr('value')
+        );
+
+        // No empty step can be selected: it would make the validation creation fail
+        $this->assertMatchesRegularExpression('/"display_emptychoice":0[^}]*"itemtype":"ValidationStep"/', $html);
+    }
+
+    public function testNewTicketWithMandatoryApprovalRequestFromForm(): void
+    {
+        $this->login();
+
+        $template = $this->createItem(TicketTemplate::class, ['name' => __FUNCTION__]);
+        $this->createItem(TicketTemplateMandatoryField::class, [
+            'tickettemplates_id' => $template->getID(),
+            'num'                => -2, // _add_validation
+        ]);
+
+        // Values as posted by the new ticket form
+        $input = [
+            'name'                            => __FUNCTION__,
+            'content'                         => __FUNCTION__,
+            'type'                            => (string) Ticket::DEMAND_TYPE,
+            'entities_id'                     => (string) getItemByTypeName(Entity::class, '_test_root_entity', true),
+            '_add_validation'                 => '0',
+            '_validationsteps_id'             => (string) \ValidationStep::getDefault()->getID(),
+            Ticket::getTemplateFormFieldName() => (string) $template->getID(),
+        ];
+
+        // No approver selected
+        $this->assertFalse((new Ticket())->add($input + [
+            '_validation_targets' => [['validatortype' => '0']],
+        ]));
+        $this->hasSessionMessages(ERROR, ['Mandatory fields are not filled. Please correct: Approval request']);
+
+        // An approver is selected
+        $users_id = getItemByTypeName(User::class, 'tech', true);
+        $ticket = new Ticket();
+        $tickets_id = $ticket->add($input + [
+            '_validation_targets' => [[
+                'validatortype'   => 'user',
+                'itemtype_target' => User::class,
+                'items_id_target' => (string) $users_id,
+            ]],
+        ]);
+        $this->assertGreaterThan(0, $tickets_id);
+        $this->assertTrue((new TicketValidation())->getFromDBByCrit([
+            'tickets_id'      => $tickets_id,
+            'itemtype_target' => User::class,
+            'items_id_target' => $users_id,
+        ]));
     }
 
     public function testComputePriorityWithPermissions()
@@ -3470,12 +3724,15 @@ class TicketTest extends DbTestCase
     /**
      * @see self::testTakeIntoAccountDelayComputationOnCreate()
      * @see self::testTakeIntoAccountDelayComputationOnUpdate()
+     *
+     * side effect : create a group and add 'tech' into.
      */
     protected function takeIntoAccountDelayComputationProvider()
     {
         $this->login();
         $group = new Group();
-        $group_id = $group->add(['name' => 'Test group']);
+        // actors must be visible in the entity of the ticket
+        $group_id = $group->add(['name' => 'Test group', 'entities_id' => $this->getTestRootEntity(true)]);
         $this->assertGreaterThan(0, (int) $group_id);
 
         $group_user = new Group_User();
@@ -3516,25 +3773,19 @@ class TicketTest extends DbTestCase
          */
             [
                 'input'    => [
-                    '_additional_assigns' => [
-                        ['users_id' => '4'], // "tech"
-                    ],
+                    '_users_id_assign' => ['4'], // "tech"
                 ],
                 'computed' => true, // computed on asignment
             ],
             [
                 'input'    => [
-                    '_additional_observers' => [
-                        ['users_id' => '4'], // "tech"
-                    ],
+                    '_users_id_observer' => ['4'], // "tech"
                 ],
                 'computed' => false, // not computed as new actor is not assigned
             ],
             [
                 'input'    => [
-                    '_additional_requesters' => [
-                        ['users_id' => '2'], // "post-only"
-                    ],
+                    '_users_id_requester' => ['2'], // "post-only"
                 ],
                 'computed' => false, // not computed as new actor is not assigned
             ],
@@ -3558,19 +3809,19 @@ class TicketTest extends DbTestCase
             ],
             [
                 'input'    => [
-                    '_additional_groups_assigns' => [$group_id],
+                    '_groups_id_assign' => [$group_id],
                 ],
                 'computed' => true, // computed on asignment
             ],
             [
                 'input'    => [
-                    '_additional_groups_observers' => [$group_id],
+                    '_groups_id_observer' => [$group_id],
                 ],
                 'computed' => false, // not computed as new actor is not assigned
             ],
             [
                 'input'    => [
-                    '_additional_groups_requesters' => [$group_id],
+                    '_groups_id_requester' => [$group_id],
                 ],
                 'computed' => false, // not computed as new actor is not assigned
             ],
@@ -3584,9 +3835,7 @@ class TicketTest extends DbTestCase
          */
             [
                 'input'    => [
-                    '_additional_suppliers_assigns' => [
-                        ['suppliers_id' => '1'], // "_suplier01_name"
-                    ],
+                    '_suppliers_id_assign' => ['1'], // "_suplier01_name"
                 ],
                 'computed' => true, // computed on asignment
             ],
@@ -3610,18 +3859,20 @@ class TicketTest extends DbTestCase
     {
         $provider = $this->takeIntoAccountDelayComputationProvider();
         $this->login('tech', 'tech'); // Login with tech to be sure to be the requester
+        $_SESSION['glpiactiveprofile'][Ticket::$rightname] |= Ticket::ASSIGN; // assigning a group requires the assign right
 
         foreach ($provider as $row) {
             $input = $row['input'];
             $computed = $row['computed'];
 
             // Create a ticket
-            $_SESSION['glpiset_default_tech'] = false;
+            $_SESSION['glpiset_default_tech'] = false; // do not set an assignee by default
             $ticket = new Ticket();
             $ticketId = $ticket->add(
                 $input + [
                     'name' => '',
                     'content' => 'A ticket to check takeintoaccount_delay_stat computation state',
+                    'entities_id' => $this->getTestRootEntity(true),
                 ]
             );
             $this->assertGreaterThan(0, (int) $ticketId);
@@ -3658,6 +3909,7 @@ class TicketTest extends DbTestCase
                 [
                     'name' => '',
                     'content' => 'A ticket to check takeintoaccount_delay_stat computation state',
+                    'entities_id' => $this->getTestRootEntity(true),
                 ]
             );
             $this->assertGreaterThan(0, (int) $ticketId);
@@ -3671,6 +3923,7 @@ class TicketTest extends DbTestCase
 
             // Login with tech to be sure to be have rights to take into account
             $this->login('tech', 'tech');
+            $_SESSION['glpiactiveprofile'][Ticket::$rightname] |= Ticket::ASSIGN; // assigning a group requires the assign right
 
             $this->modifyCurrentTime('+1 second'); // be sure to wait at least one second before updating
             $this->assertTrue(
@@ -3701,7 +3954,8 @@ class TicketTest extends DbTestCase
     {
 
         $group = new Group();
-        $group_id = $group->add(['name' => 'Test group']);
+        // actors must be visible in the entity of the ticket
+        $group_id = $group->add(['name' => 'Test group', 'entities_id' => $this->getTestRootEntity(true)]);
         $this->assertGreaterThan(0, (int) $group_id);
 
         return [
@@ -3791,6 +4045,7 @@ class TicketTest extends DbTestCase
             $ticketId = (int) $ticket->add([
                 'name' => '',
                 'content' => 'A ticket to check status computation',
+                'entities_id' => $this->getTestRootEntity(true),
             ] + $input);
             $this->assertGreaterThan(0, $ticketId);
 
@@ -3804,6 +4059,8 @@ class TicketTest extends DbTestCase
 
     public function testLocationAssignment()
     {
+        $this->login();
+
         $rule = new Rule();
         $rule->getFromDBByCrit([
             'sub_type' => 'RuleTicket',
@@ -3986,6 +4243,64 @@ class TicketTest extends DbTestCase
         // third ticket should have been removed with its satisfaction
         $this->assertFalse($ticket->getFromDB($tickets_id_3));
         $this->assertFalse($satisfaction->getFromDBByCrit(['tickets_id' => $tickets_id_3]));
+    }
+
+    public function testAddWithDocumentsIdLinksOnlyViewableDocuments(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $other_document = $this->createItem(\Document::class, ['name' => __FUNCTION__ . ' not owned', 'entities_id' => 0]);
+
+        $this->login('post-only', 'postonly');
+        // created as post-only: Document::prepareInputForAdd() forces users_id to the logged-in user
+        $own_document = $this->createItem(\Document::class, ['name' => __FUNCTION__ . ' owned', 'entities_id' => 0]);
+        assert($own_document->fields['users_id'] === Session::getLoginUserID(), 'The post-only user must own the document so that they are allowed to view it.');
+        assert(!$other_document->canViewFile(), 'The post-only user must not be allowed to view the document created by another user.');
+
+        // --- act ---
+        $ticket = $this->createItem(Ticket::class, [
+            'name'          => __FUNCTION__,
+            'content'       => __FUNCTION__,
+            'entities_id'   => $this->getTestRootEntity(true),
+            '_documents_id' => [$other_document->getID(), $own_document->getID()],
+        ]);
+
+        // --- assert ---
+        $criteria = ['itemtype' => Ticket::class, 'items_id' => $ticket->getID()];
+        $this->assertSame(1, countElementsInTable(\Document_Item::getTable(), $criteria + ['documents_id' => $own_document->getID()]));
+        $this->assertSame(0, countElementsInTable(\Document_Item::getTable(), $criteria + ['documents_id' => $other_document->getID()]));
+    }
+
+    /**
+     * post_addItem() links a `_documents_id` only if the current user can view the document, so a requester cannot read an arbitrary document by linking it to their ticket.
+     * That check is skipped when rights checks are disabled: the form destination (AbstractCommonITILFormDestination::createDestinationItems())
+     * creates the ticket through Session::callAsSystem() with the documents uploaded to "File" questions, which the submitter
+     * may not be able to view (unauthenticated form, document entity outside the submitter's). This test guards that this path still links them.
+     */
+    public function testAddWithDocumentsIdAsSystemLinksAnyDocument(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $other_document = $this->createItem(\Document::class, ['name' => __FUNCTION__, 'entities_id' => 0]);
+
+        $this->login('post-only', 'postonly');
+        assert(!$other_document->canViewFile(), 'The post-only user must not be allowed to view the document created by another user.');
+
+        // --- act ---
+        $name = __FUNCTION__;
+        $ticket = Session::callAsSystem(fn() => $this->createItem(Ticket::class, [
+            'name'          => $name,
+            'content'       => $name,
+            'entities_id'   => $this->getTestRootEntity(true),
+            '_documents_id' => [$other_document->getID()],
+        ]));
+
+        // --- assert ---
+        $this->assertSame(1, countElementsInTable(\Document_Item::getTable(), [
+            'itemtype'     => Ticket::class,
+            'items_id'     => $ticket->getID(),
+            'documents_id' => $other_document->getID(),
+        ]));
     }
 
     public function testMerge()
@@ -4346,6 +4661,76 @@ class TicketTest extends DbTestCase
         ]));
     }
 
+    public function testMergeDoesNotTriggerNotifications(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['use_notifications'] = 1;
+        $CFG_GLPI['notifications_mailing'] = 1;
+
+        $this->login();
+        $_SESSION['glpiactiveprofile']['interface'] = '';
+        $this->setEntity('Root entity', true);
+
+        $user = getItemByTypeName(User::class, 'tech');
+        $this->createItem(UserEmail::class, [
+            'users_id'    => $user->getID(),
+            'is_default'  => 1,
+            'email'       => 'tech@tech.tech',
+        ]);
+
+        $ticket1 = $this->createItem(Ticket::class, [
+            'name'        => 'merge notif target',
+            'content'     => 'merge notif target',
+            'entities_id' => 0,
+            'status'      => CommonITILObject::INCOMING,
+            '_actors'     => [
+                'requester' => [
+                    ['itemtype' => 'User', 'items_id' => $user->getID(), 'use_notification' => 1],
+                ],
+            ],
+        ])->getID();
+        $ticket2 = $this->createItem(Ticket::class, [
+            'name'        => 'merge notif source',
+            'content'     => 'merge notif source',
+            'entities_id' => 0,
+            'status'      => CommonITILObject::INCOMING,
+        ])->getID();
+
+        $fup = new ITILFollowup();
+        $fup->add([
+            'itemtype'  => 'Ticket',
+            'items_id'  => $ticket2,
+            'content'   => 'source ticket followup',
+        ]);
+
+        $task = new TicketTask();
+        $task->add([
+            'tickets_id' => $ticket2,
+            'content'    => 'source ticket task',
+        ]);
+
+        $status = [];
+        Ticket::merge($ticket1, [$ticket2], $status, [
+            'linktypes'  => ['ITILFollowup', 'TicketTask'],
+            'link_type'  => \CommonITILObject_CommonITILObject::SON_OF,
+        ]);
+        $this->assertSame([$ticket2 => 0], $status);
+
+        // Merging must not queue any "add_followup"/"add_task" notification for the merged-in content
+        $queue = new \QueuedNotification();
+        $this->assertFalse($queue->getFromDBByCrit([
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket1,
+            'event'    => 'add_followup',
+        ]));
+        $this->assertFalse($queue->getFromDBByCrit([
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket1,
+            'event'    => 'add_task',
+        ]));
+    }
+
     /**
      * When two tickets have a SON_OF link but the child is NOT deleted (not actually merged),
      * responses added to the child must NOT be propagated to the parent.
@@ -4419,8 +4804,7 @@ class TicketTest extends DbTestCase
         ]));
 
         // Add a document to the child ticket
-        $documents_id = $this->createItem(
-            \Document::class,
+        $documents_id = $this->createDocumentWithFilename(
             [
                 'name'     => 'Child ticket document',
                 'filename' => 'doc.xls',
@@ -5797,7 +6181,7 @@ HTML,
         CronTask::launch(
             - CronTask::MODE_INTERNAL, // force
             1,
-            'createinquest'
+            'createinquestticket'
         );
 
         // Ensure survey has been created
@@ -7280,6 +7664,159 @@ HTML,
         $this->assertCount(0, $actors);
     }
 
+    public static function assignToMeWithoutUpdateRightProvider(): iterable
+    {
+        yield 'steal' => [Ticket::READALL + Ticket::STEAL, true, true];
+        yield 'steal and assign' => [Ticket::READALL + Ticket::STEAL + Ticket::ASSIGN, true, true];
+        yield 'own on unassigned ticket' => [Ticket::READALL + Ticket::OWN, false, true];
+        yield 'own on assigned ticket' => [Ticket::READALL + Ticket::OWN, true, false];
+        yield 'no assign right' => [Ticket::READALL, false, false];
+    }
+
+    #[DataProvider('assignToMeWithoutUpdateRightProvider')]
+    public function testAssignToMeWithoutUpdateRight(int $rights, bool $already_assigned, bool $expected): void
+    {
+        $this->login();
+        $glpi_id = getItemByTypeName('User', 'glpi', true);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                => __METHOD__,
+            'content'             => __METHOD__,
+            'entities_id'         => 0,
+            '_skip_auto_assign'   => true,
+            '_users_id_requester' => getItemByTypeName('User', 'normal', true),
+            '_users_id_assign'    => $already_assigned ? $glpi_id : 0,
+        ]);
+
+        $this->changeTechRights(['ticket' => $rights]);
+        $tech_id = Session::getLoginUserID();
+
+        // Same input as the "Associate myself" button
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $ticket->update(array_merge($ticket->fields, [
+            '_itil_assign' => [
+                '_type'            => 'user',
+                'users_id'         => $tech_id,
+                'use_notification' => 1,
+            ],
+        ]));
+
+        // Self-assignment never removes the existing assignee
+        $ticket->getFromDB($ticket->getID());
+        $this->assertSame($expected, $ticket->isUser(CommonITILActor::ASSIGN, $tech_id));
+        $this->assertSame($already_assigned, $ticket->isUser(CommonITILActor::ASSIGN, $glpi_id));
+    }
+
+    public static function assignOtherActorWithoutUpdateRightProvider(): iterable
+    {
+        $actors = [
+            'user'     => fn() => ['_type' => 'user', 'users_id' => getItemByTypeName('User', 'glpi', true)],
+            'group'    => fn() => ['_type' => 'group', 'groups_id' => getItemByTypeName('Group', '_test_group_1', true)],
+            'supplier' => fn() => ['_type' => 'supplier', 'suppliers_id' => getItemByTypeName('Supplier', '_suplier01_name', true)],
+        ];
+        foreach ($actors as $type => $actor) {
+            yield "$type with own" => [Ticket::READALL + Ticket::OWN, $actor, false];
+            yield "$type with steal" => [Ticket::READALL + Ticket::STEAL, $actor, false];
+            yield "$type with assign" => [Ticket::READALL + Ticket::ASSIGN, $actor, true];
+        }
+    }
+
+    #[DataProvider('assignOtherActorWithoutUpdateRightProvider')]
+    public function testAssignOtherActorWithoutUpdateRight(int $rights, callable $actor, bool $expected): void
+    {
+        $this->login();
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                => __METHOD__,
+            'content'             => __METHOD__,
+            // Ticket in the entity of its test actors (group and supplier), which must be visible there
+            'entities_id'         => $this->getTestRootEntity(true),
+            '_skip_auto_assign'   => true,
+            '_users_id_requester' => getItemByTypeName('User', 'normal', true),
+        ]);
+
+        $this->changeTechRights(['ticket' => $rights]);
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $ticket->update(array_merge($ticket->fields, [
+            '_itil_assign' => $actor() + ['use_notification' => 1],
+        ]));
+
+        $ticket->getFromDB($ticket->getID());
+        $this->assertCount($expected ? 1 : 0, $ticket->getActorsForType(CommonITILActor::ASSIGN));
+    }
+
+    public static function assignActorInputKeyWithoutUpdateRightProvider(): iterable
+    {
+        $inputs = [
+            'self user'  => fn() => ['_users_id_assign' => Session::getLoginUserID()],
+            'other user' => fn() => ['_users_id_assign' => getItemByTypeName('User', 'glpi', true)],
+            'group'      => fn() => ['_groups_id_assign' => getItemByTypeName('Group', '_test_group_1', true)],
+            'supplier'   => fn() => ['_suppliers_id_assign' => getItemByTypeName('Supplier', '_suplier01_name', true)],
+        ];
+        foreach ($inputs as $type => $input) {
+            yield "$type with own" => [Ticket::READALL + Ticket::OWN, $input, $type === 'self user'];
+            yield "$type with steal" => [Ticket::READALL + Ticket::STEAL, $input, $type === 'self user'];
+            yield "$type with assign" => [Ticket::READALL + Ticket::ASSIGN, $input, true];
+        }
+        yield 'self user with own on assigned ticket' => [Ticket::READALL + Ticket::OWN, $inputs['self user'], false, true];
+    }
+
+    #[DataProvider('assignActorInputKeyWithoutUpdateRightProvider')]
+    public function testAssignActorInputKeyWithoutUpdateRight(
+        int $rights,
+        callable $input,
+        bool $expected,
+        bool $already_assigned = false
+    ): void {
+        $this->login();
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                => __METHOD__,
+            'content'             => __METHOD__,
+            // Ticket in the entity of its test actors (group and supplier), which must be visible there
+            'entities_id'         => $this->getTestRootEntity(true),
+            '_skip_auto_assign'   => true,
+            '_users_id_requester' => getItemByTypeName('User', 'normal', true),
+            '_users_id_assign'    => $already_assigned ? getItemByTypeName('User', 'glpi', true) : 0,
+        ]);
+
+        $this->changeTechRights(['ticket' => $rights]);
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $ticket->update(['id' => $ticket->getID()] + $input());
+
+        $ticket->getFromDB($ticket->getID());
+        $this->assertCount(
+            (int) $already_assigned + (int) $expected,
+            $ticket->getActorsForType(CommonITILActor::ASSIGN)
+        );
+    }
+
+    public function testAssignToMeOnFollowupWithoutUpdateRight(): void
+    {
+        $this->login();
+        $ticket = $this->createItem(Ticket::class, [
+            'name'                => __METHOD__,
+            'content'             => __METHOD__,
+            'entities_id'         => 0,
+            '_skip_auto_assign'   => true,
+            '_users_id_requester' => getItemByTypeName('User', 'normal', true),
+        ]);
+
+        $this->changeTechRights(['ticket' => Ticket::READALL + Ticket::STEAL]);
+        $tech_user = $this->updateItem(User::class, Session::getLoginUserID(), ['set_followup_tech' => 1]);
+        $tech_user->loadPreferencesInSession();
+
+        // Ticket::assignToMe() sends '_users_id_assign' set to the followup author
+        $this->createItem(ITILFollowup::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => __METHOD__,
+            'users_id' => $tech_user->getID(),
+        ]);
+
+        $ticket->getFromDB($ticket->getID());
+        $this->assertTrue($ticket->isUser(CommonITILActor::ASSIGN, $tech_user->getID()));
+    }
+
     public static function mailCollectorFollowupSetAssigneeProvider(): array
     {
         return [
@@ -7343,12 +7880,14 @@ HTML,
             '_skip_auto_assign' => true,
         ]);
         $ticket_id = $ticket->getID();
+        // GLPI zero-pads the ticket id to at least 7 digits in notification subjects.
+        $padded_ticket_id = sprintf('%07d', $ticket_id);
 
         // Build a raw email from the sender replying to the ticket (linked via subject line)
         $raw = implode("\r\n", [
             "From: {$from_user} <{$sender_email}>",
             "To: helpdesk@glpi.com",
-            "Subject: Re: [GLPI #{$ticket_id}]",
+            "Subject: Re: [GLPI #{$padded_ticket_id}]",
             "Message-ID: <test-{$from_user}-followup@glpi-test.com>",
             "Date: Mon, 01 Jan 2024 12:00:00 +0000",
             "",
@@ -8673,6 +9212,48 @@ HTML,
         $this->assertTrue($fn_dropdown_has_id($values['results'], $not_my_tickets_id));
     }
 
+    public function testDropdownValueOrderedByIdForLinkSearch()
+    {
+        $this->login();
+
+        // Names are chosen so that alphabetical order (Alpha, Mid, Zulu) differs
+        // from creation/id order, to distinguish the two sorting strategies.
+        $prefix = $this->getUniqueString();
+        $entities_id = $this->getTestRootEntity(true);
+        $first = $this->createItem(Ticket::class, [
+            'name'        => "$prefix Zulu",
+            'content'     => $prefix,
+            'entities_id' => $entities_id,
+        ]);
+        $second = $this->createItem(Ticket::class, [
+            'name'        => "$prefix Alpha",
+            'content'     => $prefix,
+            'entities_id' => $entities_id,
+        ]);
+        $third = $this->createItem(Ticket::class, [
+            'name'        => "$prefix Mid",
+            'content'     => $prefix,
+            'entities_id' => $entities_id,
+        ]);
+
+        $dropdown_params = [
+            'itemtype'         => Ticket::class,
+            'searchText'       => $prefix,
+            'entity_restrict'  => $entities_id,
+            'page_limit'       => 10,
+        ];
+        $idor = Session::getNewIDORToken(Ticket::class, $dropdown_params);
+        $values = \Dropdown::getDropdownValue($dropdown_params + ['_idor_token' => $idor], false);
+
+        $found_ids = array_column($values['results'], 'id');
+        // Only the 3 tickets created above are expected, sorted by id descending
+        // (most recent first), not alphabetically by name.
+        $this->assertEquals(
+            [$third->getID(), $second->getID(), $first->getID()],
+            $found_ids
+        );
+    }
+
     public function testGetCommonCriteria()
     {
         global $DB;
@@ -9388,7 +9969,7 @@ HTML,
             Ticket::class,
             [
                 'name'        => 'ITILsolution Title',
-                'content'     => '',
+                'content'     => 'content',
                 'entities_id' => 0,
                 '_actors'     => [
                     'requester' => [
@@ -10172,6 +10753,124 @@ HTML,
     }
 
     /**
+     * A ticket created without template input (e.g. from mailcollector) must store the template
+     */
+    public function testTemplateIsStoredOnAddWithoutTemplateInput(): void
+    {
+        $this->login();
+
+        $entity_id = getItemByTypeName(Entity::class, '_test_root_entity', true);
+
+        $template = $this->createItem(TicketTemplate::class, [
+            'name' => 'Dedicated template',
+        ]);
+        $category = $this->createItem(ITILCategory::class, [
+            'name'                        => 'Category with dedicated template',
+            'entities_id'                 => $entity_id,
+            'is_recursive'                => 1,
+            'tickettemplates_id_incident' => $template->getID(),
+            'tickettemplates_id_demand'   => $template->getID(),
+        ]);
+
+        $rule = $this->createItem(Rule::class, [
+            'name'         => 'Set category with dedicated template',
+            'match'        => 'AND',
+            'is_active'    => 1,
+            'sub_type'     => 'RuleTicket',
+            'condition'    => \RuleTicket::ONADD,
+            'entities_id'  => $entity_id,
+            'is_recursive' => 1,
+        ]);
+        $this->createItem(\RuleCriteria::class, [
+            'rules_id'  => $rule->getID(),
+            'criteria'  => 'name',
+            'condition' => Rule::PATTERN_CONTAIN,
+            'pattern'   => 'dedicated template',
+        ]);
+        $this->createItem(\RuleAction::class, [
+            'rules_id'    => $rule->getID(),
+            'action_type' => 'assign',
+            'field'       => 'itilcategories_id',
+            'value'       => $category->getID(),
+        ]);
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'         => 'Ticket with dedicated template',
+            'content'      => 'content',
+            'entities_id'  => $entity_id,
+            '_auto_import' => 1,
+        ], ['_auto_import']);
+        $this->assertEquals($category->getID(), $ticket->fields['itilcategories_id']);
+        $this->assertEquals($template->getID(), $ticket->fields['tickettemplates_id']);
+
+        // Without category template, profile or entity template must not be stored
+        $ticket = $this->createItem(Ticket::class, [
+            'name'         => 'Ticket without category',
+            'content'      => 'content',
+            'entities_id'  => $entity_id,
+            '_auto_import' => 1,
+        ], ['_auto_import']);
+        $this->assertEquals(0, $ticket->fields['itilcategories_id']);
+        $this->assertEquals(0, $ticket->fields['tickettemplates_id']);
+    }
+
+    /**
+     * A mandatory template field added to a ticket after a solution was already submitted
+     * must not prevent that solution from being validated, nor the ticket from being closed.
+     */
+    public function testValidateSolutionNotBlockedByMandatoryTemplateFieldAddedAfterward(): void
+    {
+        $this->login();
+
+        $entity = getItemByTypeName(Entity::class, '_test_root_entity');
+
+        // Create a ticket with an empty category
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'Ticket with empty category',
+            'content'     => 'content',
+            'entities_id' => $entity->getID(),
+        ]);
+        $this->assertEquals(0, (int) $ticket->fields['itilcategories_id']);
+
+        // Add a solution, which is waiting for approval by default
+        $solution = $this->createItem(ITILSolution::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => 'solution content',
+        ]);
+        $this->assertEquals(CommonITILValidation::WAITING, (int) $solution->fields['status']);
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertEquals(Ticket::SOLVED, (int) $ticket->fields['status']);
+
+        // Only now, add a ticket template with the category as a mandatory field,
+        // and assign it to the ticket's entity
+        $template = $this->createItem(TicketTemplate::class, [
+            'name' => 'Template with mandatory category',
+        ]);
+        $mandatory_field = new TicketTemplateMandatoryField();
+        $this->createItem(TicketTemplateMandatoryField::class, [
+            'tickettemplates_id' => $template->getID(),
+            'num'                => $mandatory_field->getFieldNum($template, 'Category'),
+        ]);
+        $this->updateItem(Entity::class, $entity->getID(), [
+            'tickettemplates_id' => $template->getID(),
+        ]);
+
+        // Validate the solution
+        $this->createItem(ITILFollowup::class, [
+            'itemtype'  => Ticket::class,
+            'items_id'  => $ticket->getID(),
+            'add_close' => '1',
+        ], ['add_close']);
+
+        $this->assertTrue($solution->getFromDB($solution->getID()));
+        $this->assertEquals(CommonITILValidation::ACCEPTED, (int) $solution->fields['status'], 'Solution should have been accepted');
+
+        $this->assertTrue($ticket->getFromDB($ticket->getID()));
+        $this->assertEquals(Ticket::CLOSED, (int) $ticket->fields['status'], 'Ticket should have been closed');
+    }
+
+    /**
      * Data provider for testGetAssociatedDocumentsWithoutActiveSession
      * Returns different scenarios with timeline items (followup/task/solution) with various visibility and user rights
      */
@@ -10588,5 +11287,1641 @@ HTML,
         ], ['name']);
 
         $this->assertSame(255, mb_strlen($ticket->fields['name']));
+    }
+
+    public function testGetAssociatedDocumentsOfPrivateTaskWithUnrelatedGroup(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $tech_user_id   = getItemByTypeName(User::class, 'tech', true);
+        $normal_user_id = getItemByTypeName(User::class, 'normal', true);
+
+        // Give the tech profile full visibility on private tasks (seeprivate)
+        // in addition to seeprivategroups
+        $tprofile_id = getItemByTypeName(Profile::class, 'Technician', true);
+        $profile_right = new ProfileRight();
+        $profile_right->getFromDBByCrit([
+            'profiles_id' => $tprofile_id,
+            'name'        => 'task',
+        ]);
+        $this->updateItem(
+            ProfileRight::class,
+            $profile_right->getID(),
+            [
+                'rights' => \CommonITILTask::SEEPUBLIC
+                    + \CommonITILTask::SEEPRIVATE
+                    + \CommonITILTask::SEEPRIVATEGROUPS,
+            ]
+        );
+
+        // Group with no relation at all to the ticket or its tasks
+        $unrelated_group = $this->createItem(Group::class, [
+            'name' => 'Unrelated group',
+        ]);
+        $this->createItem(Group_User::class, [
+            'groups_id' => $unrelated_group->getID(),
+            'users_id'  => $tech_user_id,
+        ]);
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        // Private task neither authored by assigned to nor linked by group to the tech user
+        $task = $this->createItem(TicketTask::class, [
+            'tickets_id'    => $ticket->getID(),
+            'content'       => 'private task unrelated to tech user',
+            'is_private'    => 1,
+            'users_id'      => $normal_user_id,
+            'users_id_tech' => $normal_user_id,
+        ]);
+
+        $doc = $this->createItem(\Document::class, [
+            'name' => 'Doc linked to unrelated private task',
+        ]);
+        $this->createItem(\Document_Item::class, [
+            'items_id'     => $task->getID(),
+            'itemtype'     => TicketTask::class,
+            'documents_id' => $doc->getID(),
+        ]);
+
+        // Tech user has seeprivate but also belongs to an
+        // unrelated group with seeprivategroups enabled. Merely belonging to that
+        // group must not restrict access to documents they are otherwise allowed to see
+        $this->login('tech', 'tech');
+
+        $doc_crit = $ticket->getAssociatedDocumentsCriteria();
+        $doc_items_iterator = $DB->request([
+            'SELECT' => ['documents_id'],
+            'FROM'   => \Document_Item::getTable(),
+            'WHERE'  => $doc_crit,
+        ]);
+        $found_docs = [];
+        foreach ($doc_items_iterator as $doc_item) {
+            $found_docs[] = $doc_item['documents_id'];
+        }
+
+        $this->assertContains($doc->getID(), $found_docs);
+    }
+
+    /**
+     * Data provider for testShowCentralListRights
+     */
+    public static function showCentralListRightsProvider(): iterable
+    {
+        // "waiting": tickets on hold, assigned to the user or their group.
+        yield [
+            'status'           => 'waiting',
+            'rights'           => [],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'waiting',
+            'rights'           => [CREATE],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'waiting',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['waiting_assign', 'waiting_requestbyself_assign', 'waiting_observer_assign', 'waiting_requestbyself_observer_assign'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'waiting',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => ['waiting_assign', 'waiting_requestbyself_assign', 'waiting_observer_assign', 'waiting_requestbyself_observer_assign'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'waiting',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'waiting',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'            => 'waiting',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => ['waiting_assign', 'waiting_requestbyself_assign', 'waiting_observer_assign', 'waiting_requestbyself_observer_assign'],
+            'showgrouptickets'  => false,
+        ];
+
+        yield [
+            'status'           => 'waiting',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['waiting_group_assign', 'waiting_group_requester_assign', 'waiting_group_observer_assign', 'waiting_group_requester_observer_assign'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'waiting',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => ['waiting_group_assign', 'waiting_group_requester_assign', 'waiting_group_observer_assign', 'waiting_group_requester_observer_assign'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'waiting',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'waiting',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'            => 'waiting',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => [],
+            'showgrouptickets'  => true,
+        ];
+
+        // "process": tickets to handle (incoming/planned/assigned), assigned to the user or their group.
+        yield [
+            'status'           => 'process',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['incoming_assign', 'incoming_requestbyself_assign', 'incoming_observer_assign', 'incoming_requestbyself_observer_assign'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'process',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => ['incoming_assign', 'incoming_requestbyself_assign', 'incoming_observer_assign', 'incoming_requestbyself_observer_assign'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'process',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'process',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'            => 'process',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => ['incoming_assign', 'incoming_requestbyself_assign', 'incoming_observer_assign', 'incoming_requestbyself_observer_assign'],
+            'showgrouptickets'  => false,
+        ];
+
+        yield [
+            'status'           => 'process',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['incoming_group_assign', 'incoming_group_requester_assign', 'incoming_group_observer_assign', 'incoming_group_requester_observer_assign'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'process',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => ['incoming_group_assign', 'incoming_group_requester_assign', 'incoming_group_observer_assign', 'incoming_group_requester_observer_assign'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'process',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'process',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'            => 'process',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => [],
+            'showgrouptickets'  => true,
+        ];
+
+        // "toapprove": solved tickets requested by the user (or their group), pending approval.
+        yield [
+            'status'           => 'toapprove',
+            'rights'           => [],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'toapprove',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['solved_requestbyself'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'toapprove',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => ['solved_requestbyself'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'toapprove',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'toapprove',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'            => 'toapprove',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => ['solved_requestbyself'],
+            'showgrouptickets'  => false,
+        ];
+
+        yield [
+            'status'           => 'toapprove',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['solved_group_requester'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'toapprove',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => ['solved_group_requester'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'toapprove',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'toapprove',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'            => 'toapprove',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => [],
+            'showgrouptickets'  => true,
+        ];
+
+        // "tovalidate": tickets awaiting the user's validation, directly or via a group.
+        yield [
+            'status'           => 'tovalidate',
+            'rights'           => [],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'tovalidate',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['tovalidate_user', 'tovalidate_group'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'tovalidate',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => ['tovalidate_user', 'tovalidate_group'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'tovalidate',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => ['tovalidate_user', 'tovalidate_group'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'tovalidate',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => ['tovalidate_user', 'tovalidate_group'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'            => 'tovalidate',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => ['tovalidate_user', 'tovalidate_group'],
+            'showgrouptickets'  => false,
+        ];
+
+        yield [
+            'status'           => 'tovalidate',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['tovalidate_user', 'tovalidate_group'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'tovalidate',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => ['tovalidate_user', 'tovalidate_group'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'tovalidate',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => ['tovalidate_user', 'tovalidate_group'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'tovalidate',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => ['tovalidate_user', 'tovalidate_group'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'            => 'tovalidate',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => ['tovalidate_user', 'tovalidate_group'],
+            'showgrouptickets'  => true,
+        ];
+
+        // "validation.rejected": assigned tickets whose validation was refused.
+        yield [
+            'status'           => 'validation.rejected',
+            'rights'           => [],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'validation.rejected',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['rejected_assign'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'validation.rejected',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => ['rejected_assign'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'validation.rejected',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'validation.rejected',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'            => 'validation.rejected',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => ['rejected_assign'],
+            'showgrouptickets'  => false,
+        ];
+
+        yield [
+            'status'           => 'validation.rejected',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['rejected_group_assign'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'validation.rejected',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => ['rejected_group_assign'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'validation.rejected',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'validation.rejected',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'            => 'validation.rejected',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => [],
+            'showgrouptickets'  => true,
+        ];
+
+        // "solution.rejected": assigned tickets whose solution was refused.
+        yield [
+            'status'           => 'solution.rejected',
+            'rights'           => [],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'solution.rejected',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['solution_rejected_assign'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'solution.rejected',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => ['solution_rejected_assign'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'solution.rejected',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'solution.rejected',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'            => 'solution.rejected',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => ['solution_rejected_assign'],
+            'showgrouptickets'  => false,
+        ];
+
+        yield [
+            'status'           => 'solution.rejected',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['solution_rejected_group_assign'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'solution.rejected',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => ['solution_rejected_group_assign'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'solution.rejected',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'solution.rejected',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'            => 'solution.rejected',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => [],
+            'showgrouptickets'  => true,
+        ];
+
+        // "observed": tickets the user (or their group) observes, excluding ones also requested or assigned.
+        yield [
+            'status'           => 'observed',
+            'rights'           => [],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'observed',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['incoming_observed', 'waiting_observed'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'observed',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => ['incoming_observed', 'waiting_observed'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'observed',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'observed',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'            => 'observed',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => ['incoming_observed', 'waiting_observed'],
+            'showgrouptickets'  => false,
+        ];
+
+        yield [
+            'status'           => 'observed',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['incoming_group_observed', 'waiting_group_observed'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'observed',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => ['incoming_group_observed', 'waiting_group_observed'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'observed',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'observed',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'            => 'observed',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => [],
+            'showgrouptickets'  => true,
+        ];
+
+        // "survey": closed tickets with a pending satisfaction survey.
+        yield [
+            'status'           => 'survey',
+            'rights'           => [],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'survey',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['survey_requester'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'survey',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => ['survey_requester'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'survey',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'survey',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'            => 'survey',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => ['survey_requester'],
+            'showgrouptickets'  => false,
+        ];
+
+        yield [
+            'status'           => 'survey',
+            'rights'           => [Ticket::READASSIGN, Ticket::SURVEY],
+            'expected_tickets' => ['survey_recipient'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'survey',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['survey_group_requester'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'survey',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => ['survey_group_requester'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'survey',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'survey',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'            => 'survey',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => [],
+            'showgrouptickets'  => true,
+        ];
+
+        // "requestbyself": tickets requested by the user (or their group), excluding ones also assigned.
+        yield [
+            'status'           => 'requestbyself',
+            'rights'           => [],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'requestbyself',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['incoming_requestbyself', 'waiting_requestbyself', 'incoming_requestbyself_observer', 'waiting_requestbyself_observer'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'requestbyself',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => ['incoming_requestbyself', 'waiting_requestbyself', 'incoming_requestbyself_observer', 'waiting_requestbyself_observer'],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'requestbyself',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'           => 'requestbyself',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => [],
+            'showgrouptickets' => false,
+        ];
+
+        yield [
+            'status'            => 'requestbyself',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => ['incoming_requestbyself', 'waiting_requestbyself', 'incoming_requestbyself_observer', 'waiting_requestbyself_observer'],
+            'showgrouptickets'  => false,
+        ];
+
+        yield [
+            'status'           => 'requestbyself',
+            'rights'           => [Ticket::READALL],
+            'expected_tickets' => ['incoming_group_requester', 'waiting_group_requester', 'incoming_group_requester_observer', 'waiting_group_requester_observer'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'requestbyself',
+            'rights'           => [Ticket::READGROUP],
+            'expected_tickets' => ['incoming_group_requester', 'waiting_group_requester', 'incoming_group_requester_observer', 'waiting_group_requester_observer'],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'requestbyself',
+            'rights'           => [Ticket::READASSIGN],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'           => 'requestbyself',
+            'rights'           => [Ticket::READMY],
+            'expected_tickets' => [],
+            'showgrouptickets' => true,
+        ];
+
+        yield [
+            'status'            => 'requestbyself',
+            'rights'            => [],
+            'validation_rights' => [TicketValidation::VALIDATEINCIDENT],
+            'expected_tickets'  => [],
+            'showgrouptickets'  => true,
+        ];
+    }
+
+    /**
+     * Test that the central list of tickets shows the correct tickets based on user rights.
+     */
+    public function testShowCentralListRights(): void
+    {
+        $this->login();
+
+        // Create a test user and assign rights
+        $user = $this->createItem(User::class, [
+            'name' => 'testShowCentralListRights_user',
+            'password' => 'testShowCentralListRights_password',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $profile = $this->createItem(Profile::class, [
+            'name' => 'testShowCentralListRights profile',
+        ]);
+
+        $this->createItem(Profile_User::class, [
+            'profiles_id'  => $profile->getID(),
+            'users_id'     => $user->getID(),
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 0,
+        ]);
+
+        // Fetched once so their rights can be reset between provider cases below.
+        $ticket_profile_right = new ProfileRight();
+        $ticket_profile_right->getFromDBByCrit([
+            'profiles_id' => $profile->getID(),
+            'name'        => Ticket::$rightname,
+        ]);
+
+        $validation_profile_right = new ProfileRight();
+        $validation_profile_right->getFromDBByCrit([
+            'profiles_id' => $profile->getID(),
+            'name'        => TicketValidation::$rightname,
+        ]);
+
+        // the assignee needs the Ticket OWN right, reset by each provider case below
+        $this->addRightToProfile($profile->fields['name'], Ticket::$rightname, Ticket::OWN);
+
+        $group = $this->createItem(Group::class, [
+            'name' => 'testShowCentralListRights group',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $this->createItem(Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $user->getID(),
+        ]);
+
+        $entities_id = $this->getTestRootEntity(true);
+
+        // Create tickets with various statuses and assignments
+        $incoming_tickets = $this->createItems(
+            Ticket::class,
+            [
+                [
+                    'name' => 'incoming_requestbyself',
+                    'content' => 'incoming requester ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    'status' => Ticket::INCOMING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_observed',
+                    'content' => 'observer ticket content',
+                    '_users_id_observer' => $user->getID(),
+                    'status' => Ticket::INCOMING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_assign',
+                    'content' => 'assign ticket content',
+                    '_users_id_assign' => $user->getID(),
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_requestbyself_observer',
+                    'content' => 'incoming requester ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    '_users_id_observer' => $user->getID(),
+                    'status' => Ticket::INCOMING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_requestbyself_assign',
+                    'content' => 'incoming requester ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    '_users_id_assign' => $user->getID(),
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_observer_assign',
+                    'content' => 'incoming requester ticket content',
+                    '_users_id_observer' => $user->getID(),
+                    '_users_id_assign' => $user->getID(),
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_requestbyself_observer_assign',
+                    'content' => 'incoming requester ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    '_users_id_observer' => $user->getID(),
+                    '_users_id_assign' => $user->getID(),
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_group_requester',
+                    'content' => 'group requester ticket content',
+                    '_groups_id_requester' => $group->getID(),
+                    'status' => Ticket::INCOMING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_group_observed',
+                    'content' => 'group observer ticket content',
+                    '_groups_id_observer' => $group->getID(),
+                    'status' => Ticket::INCOMING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_group_assign',
+                    'content' => 'group assign ticket content',
+                    '_groups_id_assign' => $group->getID(),
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_group_requester_observer',
+                    'content' => 'incoming group requester ticket content',
+                    '_groups_id_requester' => $group->getID(),
+                    '_groups_id_observer' => $group->getID(),
+                    'status' => Ticket::INCOMING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_group_requester_assign',
+                    'content' => 'incoming group requester ticket content',
+                    '_groups_id_requester' => $group->getID(),
+                    '_groups_id_assign' => $group->getID(),
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_group_observer_assign',
+                    'content' => 'incoming group requester ticket content',
+                    '_groups_id_observer' => $group->getID(),
+                    '_groups_id_assign' => $group->getID(),
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'incoming_group_requester_observer_assign',
+                    'content' => 'incoming group requester ticket content',
+                    '_groups_id_requester' => $group->getID(),
+                    '_groups_id_observer' => $group->getID(),
+                    '_groups_id_assign' => $group->getID(),
+                    'entities_id' => $entities_id,
+                ],
+            ]
+        );
+
+        $waiting_tickets = $this->createItems(
+            Ticket::class,
+            [
+                [
+                    'name' => 'waiting_requestbyself',
+                    'content' => 'waiting requester ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_observed',
+                    'content' => 'waiting observer ticket content',
+                    '_users_id_observer' => $user->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_assign',
+                    'content' => 'waiting assign ticket content',
+                    '_users_id_assign' => $user->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_requestbyself_observer',
+                    'content' => 'waiting requester ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    '_users_id_observer' => $user->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_requestbyself_assign',
+                    'content' => 'waiting requester ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    '_users_id_assign' => $user->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_observer_assign',
+                    'content' => 'waiting observer ticket content',
+                    '_users_id_observer' => $user->getID(),
+                    '_users_id_assign' => $user->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_requestbyself_observer_assign',
+                    'content' => 'waiting requester ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    '_users_id_observer' => $user->getID(),
+                    '_users_id_assign' => $user->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_group_requester',
+                    'content' => 'waiting group requester ticket content',
+                    '_groups_id_requester' => $group->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_group_observed',
+                    'content' => 'waiting group observer ticket content',
+                    '_groups_id_observer' => $group->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_group_assign',
+                    'content' => 'waiting group assign ticket content',
+                    '_groups_id_assign' => $group->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_group_requester_observer',
+                    'content' => 'waiting group requester ticket content',
+                    '_groups_id_requester' => $group->getID(),
+                    '_groups_id_observer' => $group->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_group_requester_assign',
+                    'content' => 'waiting group requester ticket content',
+                    '_groups_id_requester' => $group->getID(),
+                    '_groups_id_assign' => $group->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_group_observer_assign',
+                    'content' => 'waiting group observer ticket content',
+                    '_groups_id_observer' => $group->getID(),
+                    '_groups_id_assign' => $group->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'waiting_group_requester_observer_assign',
+                    'content' => 'waiting group requester ticket content',
+                    '_groups_id_requester' => $group->getID(),
+                    '_groups_id_observer' => $group->getID(),
+                    '_groups_id_assign' => $group->getID(),
+                    'status' => Ticket::WAITING,
+                    'entities_id' => $entities_id,
+                ],
+            ]
+        );
+
+        $solved_tickets = $this->createItems(
+            Ticket::class,
+            [
+                [
+                    'name' => 'solved_requestbyself',
+                    'content' => 'solved requester ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    'status' => Ticket::SOLVED,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'solved_group_requester',
+                    'content' => 'solved group requester ticket content',
+                    '_groups_id_requester' => $group->getID(),
+                    'status' => Ticket::SOLVED,
+                    'entities_id' => $entities_id,
+                ],
+            ]
+        );
+
+        // GLPI modifies changes the status to ASSIGNED when a technician is assigned to a new ticket.
+        // We reassign the "INCOMING" status.
+        foreach ($incoming_tickets as $incoming_ticket) {
+            $this->updateItem(Ticket::class, $incoming_ticket->getID(), [
+                'status' => Ticket::INCOMING,
+            ]);
+        }
+
+        [$tovalidate_user_ticket, $tovalidate_group_ticket, $tovalidate_closed_ticket, $tovalidate_accepted_ticket] = $this->createItems(
+            Ticket::class,
+            [
+                [
+                    'name' => 'tovalidate_user',
+                    'content' => 'tovalidate ticket content',
+                    'status' => Ticket::INCOMING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'tovalidate_group',
+                    'content' => 'tovalidate ticket content',
+                    'status' => Ticket::INCOMING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'tovalidate_closed',
+                    'content' => 'tovalidate ticket content',
+                    'status' => Ticket::INCOMING,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'tovalidate_accepted',
+                    'content' => 'tovalidate ticket content',
+                    'status' => Ticket::INCOMING,
+                    'entities_id' => $entities_id,
+                ],
+            ]
+        );
+        $tovalidate_tickets = [$tovalidate_user_ticket, $tovalidate_group_ticket, $tovalidate_closed_ticket, $tovalidate_accepted_ticket];
+
+        // Waiting validation targeting the user directly.
+        $this->createItem(TicketValidation::class, [
+            'tickets_id'      => $tovalidate_user_ticket->getID(),
+            'entities_id'     => $entities_id,
+            'itemtype_target' => User::class,
+            'items_id_target' => $user->getID(),
+        ]);
+
+        // Waiting validation targeting one of the user's groups
+        $this->createItem(TicketValidation::class, [
+            'tickets_id'      => $tovalidate_group_ticket->getID(),
+            'entities_id'     => $entities_id,
+            'itemtype_target' => Group::class,
+            'items_id_target' => $group->getID(),
+        ]);
+
+        // Waiting validation, but the ticket itself is closed.
+        $this->createItem(TicketValidation::class, [
+            'tickets_id'      => $tovalidate_closed_ticket->getID(),
+            'entities_id'     => $entities_id,
+            'itemtype_target' => User::class,
+            'items_id_target' => $user->getID(),
+        ]);
+        $this->updateItem(Ticket::class, $tovalidate_closed_ticket->getID(), [
+            'status' => Ticket::CLOSED,
+        ]);
+
+        // Validation already answered.
+        $tovalidate_accepted_validation = $this->createItem(TicketValidation::class, [
+            'tickets_id'      => $tovalidate_accepted_ticket->getID(),
+            'entities_id'     => $entities_id,
+            'itemtype_target' => User::class,
+            'items_id_target' => $user->getID(),
+        ]);
+
+        [$rejected_assign_ticket, $rejected_group_assign_ticket, $rejected_closed_ticket] = $this->createItems(
+            Ticket::class,
+            [
+                [
+                    'name' => 'rejected_assign',
+                    'content' => 'rejected ticket content',
+                    '_users_id_assign' => $user->getID(),
+                    'status' => Ticket::SOLVED,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'rejected_group_assign',
+                    'content' => 'rejected group ticket content',
+                    '_groups_id_assign' => $group->getID(),
+                    'status' => Ticket::SOLVED,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'rejected_closed',
+                    'content' => 'rejected closed ticket content',
+                    '_users_id_assign' => $user->getID(),
+                    'status' => Ticket::SOLVED,
+                    'entities_id' => $entities_id,
+                ],
+            ]
+        );
+        $rejected_tickets = [$rejected_assign_ticket, $rejected_group_assign_ticket, $rejected_closed_ticket];
+
+        $rejected_assign_validation = $this->createItem(TicketValidation::class, [
+            'tickets_id'      => $rejected_assign_ticket->getID(),
+            'entities_id'     => $entities_id,
+            'itemtype_target' => User::class,
+            'items_id_target' => $user->getID(),
+        ]);
+
+        $rejected_group_assign_validation = $this->createItem(TicketValidation::class, [
+            'tickets_id'      => $rejected_group_assign_ticket->getID(),
+            'entities_id'     => $entities_id,
+            'itemtype_target' => User::class,
+            'items_id_target' => $user->getID(),
+        ]);
+
+        $rejected_closed_validation = $this->createItem(TicketValidation::class, [
+            'tickets_id'      => $rejected_closed_ticket->getID(),
+            'entities_id'     => $entities_id,
+            'itemtype_target' => User::class,
+            'items_id_target' => $user->getID(),
+        ]);
+        $this->updateItem(Ticket::class, $rejected_closed_ticket->getID(), [
+            'status' => Ticket::CLOSED,
+        ]);
+
+        [$solution_rejected_assign_ticket, $solution_rejected_group_assign_ticket, $solution_rejected_closed_ticket] = $this->createItems(
+            Ticket::class,
+            [
+                [
+                    'name' => 'solution_rejected_assign',
+                    'content' => 'solution rejected ticket content',
+                    '_users_id_assign' => $user->getID(),
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'solution_rejected_group_assign',
+                    'content' => 'solution rejected group ticket content',
+                    '_groups_id_assign' => $group->getID(),
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'solution_rejected_closed',
+                    'content' => 'solution rejected closed ticket content',
+                    '_users_id_assign' => $user->getID(),
+                    'entities_id' => $entities_id,
+                ],
+            ]
+        );
+        $solution_rejected_tickets = [$solution_rejected_assign_ticket, $solution_rejected_group_assign_ticket, $solution_rejected_closed_ticket];
+
+        foreach ($solution_rejected_tickets as $solution_rejected_ticket) {
+            $solution = $this->createItem(ITILSolution::class, [
+                'itemtype' => Ticket::class,
+                'items_id' => $solution_rejected_ticket->getID(),
+                'content'  => 'content',
+            ]);
+            $this->updateItem(ITILSolution::class, $solution->getID(), [
+                'status' => CommonITILValidation::REFUSED,
+            ]);
+        }
+
+        // The solution is refused above, but the ticket itself gets closed:.
+        $this->updateItem(Ticket::class, $solution_rejected_closed_ticket->getID(), [
+            'status' => Ticket::CLOSED,
+        ]);
+
+        [
+            $survey_requester_ticket,
+            $survey_group_requester_ticket,
+            $survey_recipient_ticket,
+            $survey_answered_ticket,
+            $survey_expired_ticket,
+        ] = $this->createItems(
+            Ticket::class,
+            [
+                [
+                    'name' => 'survey_requester',
+                    'content' => 'survey ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    'status' => Ticket::CLOSED,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'survey_group_requester',
+                    'content' => 'survey group ticket content',
+                    '_groups_id_requester' => $group->getID(),
+                    'status' => Ticket::CLOSED,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'survey_recipient',
+                    'content' => 'survey recipient ticket content',
+                    'users_id_recipient' => $user->getID(),
+                    '_skip_auto_assign' => true,
+                    'status' => Ticket::CLOSED,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'survey_answered',
+                    'content' => 'survey answered ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    'status' => Ticket::CLOSED,
+                    'entities_id' => $entities_id,
+                ],
+                [
+                    'name' => 'survey_expired',
+                    'content' => 'survey expired ticket content',
+                    '_users_id_requester' => $user->getID(),
+                    'status' => Ticket::CLOSED,
+                    // Closed more than Entity::MAX_INQUEST_DURATION_DAYS days ago: must NOT appear.
+                    'date' => '2020-01-01 00:00:00',
+                    'closedate' => '2020-01-01 00:00:00',
+                    'entities_id' => $entities_id,
+                ],
+            ]
+        );
+        $survey_tickets = [
+            $survey_requester_ticket,
+            $survey_group_requester_ticket,
+            $survey_recipient_ticket,
+            $survey_answered_ticket,
+            $survey_expired_ticket,
+        ];
+
+        foreach ([$survey_requester_ticket, $survey_group_requester_ticket, $survey_recipient_ticket] as $survey_ticket) {
+            $this->createItem(TicketSatisfaction::class, [
+                'tickets_id' => $survey_ticket->getID(),
+                'type'       => CommonITILSatisfaction::TYPE_INTERNAL,
+                'date_begin' => $_SESSION['glpi_currenttime'],
+            ]);
+        }
+
+        // Survey already answered: must NOT appear.
+        $this->createItem(TicketSatisfaction::class, [
+            'tickets_id'    => $survey_answered_ticket->getID(),
+            'type'          => CommonITILSatisfaction::TYPE_INTERNAL,
+            'date_begin'    => $_SESSION['glpi_currenttime'],
+            'date_answered' => $_SESSION['glpi_currenttime'],
+        ]);
+
+        $this->createItem(TicketSatisfaction::class, [
+            'tickets_id' => $survey_expired_ticket->getID(),
+            'type'       => CommonITILSatisfaction::TYPE_INTERNAL,
+            'date_begin' => '2020-01-01 00:00:00',
+        ]);
+
+        $tickets = array_merge(
+            $incoming_tickets,
+            $waiting_tickets,
+            $solved_tickets,
+            $tovalidate_tickets,
+            $rejected_tickets,
+            $solution_rejected_tickets,
+            $survey_tickets
+        );
+
+        // Log in as the test user and change to the created profile
+        $this->login($user->fields['name'], 'testShowCentralListRights_password');
+
+        Session::changeProfile($profile->getID());
+
+        // Answering a validation is only allowed to its target, so this must happen
+        // once logged in as the test user.
+        $this->updateItem(TicketValidation::class, $tovalidate_accepted_validation->getID(), [
+            'status' => CommonITILValidation::ACCEPTED,
+        ]);
+        foreach ([$rejected_assign_validation, $rejected_group_assign_validation, $rejected_closed_validation] as $validation) {
+            $this->updateItem(TicketValidation::class, $validation->getID(), [
+                'status'             => CommonITILValidation::REFUSED,
+                'comment_validation' => 'refused for test purposes',
+            ]);
+        }
+
+        // Run every provider case
+        foreach (self::showCentralListRightsProvider() as $case) {
+            $status = $case['status'];
+            $rights = $case['rights'];
+            $expected_tickets = $case['expected_tickets'];
+            $showgrouptickets = $case['showgrouptickets'];
+            $validation_rights = $case['validation_rights'] ?? [];
+
+            $this->updateItem(ProfileRight::class, $ticket_profile_right->getID(), ['rights' => 0]);
+            $this->updateItem(ProfileRight::class, $validation_profile_right->getID(), ['rights' => 0]);
+
+            foreach ($rights as $right) {
+                $this->addRightToProfile($profile->fields['name'], Ticket::$rightname, $right);
+            }
+            foreach ($validation_rights as $right) {
+                $this->addRightToProfile($profile->fields['name'], TicketValidation::$rightname, $right);
+            }
+
+            Session::changeProfile($profile->getID());
+
+            // Show the central list of tickets and capture the output
+            $output = Ticket::showCentralList(0, $status, $showgrouptickets, false);
+
+            // Extract ticket IDs from the output using regex
+            preg_match_all('/ticket\.form\.php\?id=(\d+)/', (string) $output, $matches);
+            $found_ids = array_map('intval', $matches[1]);
+
+            // Assert that the number of found tickets matches the expected count
+            $this->assertCount(
+                count($expected_tickets),
+                $found_ids,
+            );
+
+            // Assert that each expected ticket is present in the found IDs
+            foreach ($tickets as $ticket) {
+                $name = $ticket->fields['name'];
+                $this->assertSame(
+                    in_array($name, $expected_tickets, true),
+                    in_array($ticket->getID(), $found_ids, true),
+                );
+            }
+        }
+    }
+
+    public function testUpdateFormRequiresAccessToTheTicket(): void
+    {
+        $this->login();
+        $entity_1 = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $entity_2 = getItemByTypeName(Entity::class, '_test_child_2', true);
+        $ticket_1 = $this->createItem(Ticket::class, ['name' => 'Ticket 1', 'content' => 'Content', 'entities_id' => $entity_1]);
+        $ticket_2 = $this->createItem(Ticket::class, ['name' => 'Ticket 2', 'content' => 'Content', 'entities_id' => $entity_2]);
+
+        // A technician that can only access the first entity
+        $this->createItem(User::class, [
+            'name'          => 'restricted_technician',
+            'password'      => 'Restricted-Pass-123!',
+            'password2'     => 'Restricted-Pass-123!',
+            '_profiles_id'  => getItemByTypeName(Profile::class, 'Technician', true),
+            '_entities_id'  => $entity_1,
+            '_is_recursive' => 0,
+        ], skip_fields: ['password', 'password2']);
+        $this->login('restricted_technician', 'Restricted-Pass-123!');
+        $this->assertTrue(Ticket::canUpdate());
+        $this->assertFalse((new Ticket())->can($ticket_2->getID(), READ));
+
+        $submit = function (Ticket $ticket, string $name): ?\Throwable {
+            $_POST = ['update' => 1, 'id' => $ticket->getID(), 'name' => $name];
+            $exception = null;
+            try {
+                include GLPI_ROOT . '/front/ticket.form.php';
+            } catch (\Throwable $e) {
+                $exception = $e;
+            } finally {
+                $_POST = [];
+            }
+            return $exception;
+        };
+
+        // The ticket of the other entity cannot be updated
+        $this->assertInstanceOf(AccessDeniedHttpException::class, $submit($ticket_2, 'Updated'));
+        $this->assertTrue($ticket_2->getFromDB($ticket_2->getID()));
+        $this->assertSame('Ticket 2', $ticket_2->fields['name']);
+
+        // The ticket of the entity of the technician can be updated
+        $this->assertNotInstanceOf(AccessDeniedHttpException::class, $submit($ticket_1, 'Updated'));
+        $this->assertTrue($ticket_1->getFromDB($ticket_1->getID()));
+        $this->assertSame('Updated', $ticket_1->fields['name']);
+    }
+
+    public function testReassignDoesNotNotifyRemovedTechnician(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['use_notifications'] = 1;
+        $CFG_GLPI['notifications_mailing'] = 1;
+
+        $this->login();
+        $this->setEntity('Root entity', true);
+
+        $old_tech = getItemByTypeName(User::class, 'tech');
+        $new_tech = getItemByTypeName(User::class, TU_USER);
+        foreach ([$old_tech, $new_tech] as $user) {
+            $this->createItem(UserEmail::class, [
+                'users_id'   => $user->getID(),
+                'is_default' => 1,
+                'email'      => $user->fields['name'] . '@reassign.test',
+            ]);
+        }
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'reassign notif',
+            'content'     => 'reassign notif',
+            'entities_id' => 0,
+            '_actors'     => [
+                'assign' => [
+                    ['itemtype' => 'User', 'items_id' => $old_tech->getID(), 'use_notification' => 1],
+                ],
+            ],
+        ]);
+
+        $this->updateItem(Ticket::class, $ticket->getID(), [
+            '_actors' => [
+                'assign' => [
+                    ['itemtype' => 'User', 'items_id' => $new_tech->getID(), 'use_notification' => 1],
+                ],
+            ],
+        ]);
+
+        $recipients = array_column(
+            getAllDataFromTable('glpi_queuednotifications', [
+                'itemtype' => Ticket::class,
+                'items_id' => $ticket->getID(),
+                'event'    => 'assign_user',
+            ]),
+            'recipient'
+        );
+        $this->assertContains($new_tech->fields['name'] . '@reassign.test', $recipients);
+        $this->assertNotContains($old_tech->fields['name'] . '@reassign.test', $recipients);
+    }
+
+    public function testAddingSeveralTechniciansNotifiesEachOnce(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['use_notifications'] = 1;
+        $CFG_GLPI['notifications_mailing'] = 1;
+
+        $this->login();
+        $this->setEntity('Root entity', true);
+
+        $techs = [getItemByTypeName(User::class, 'tech'), getItemByTypeName(User::class, TU_USER)];
+        $actors = [];
+        foreach ($techs as $user) {
+            $this->createItem(UserEmail::class, [
+                'users_id'   => $user->getID(),
+                'is_default' => 1,
+                'email'      => $user->fields['name'] . '@several.test',
+            ]);
+            $actors[] = ['itemtype' => 'User', 'items_id' => $user->getID(), 'use_notification' => 1];
+        }
+
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'several techs',
+            'content'     => 'several techs',
+            'entities_id' => 0,
+        ]);
+        $this->updateItem(Ticket::class, $ticket->getID(), ['_actors' => ['assign' => $actors]]);
+
+        $recipients = array_column(
+            getAllDataFromTable('glpi_queuednotifications', [
+                'itemtype' => Ticket::class,
+                'items_id' => $ticket->getID(),
+                'event'    => 'assign_user',
+            ]),
+            'recipient'
+        );
+        foreach ($techs as $user) {
+            $this->assertCount(1, array_keys($recipients, $user->fields['name'] . '@several.test'));
+        }
+    }
+
+    public static function datatableEntriesLimitAssociatedElementsProvider(): iterable
+    {
+        yield '5 elements, all displayed' => [5, 5, null];
+        yield '6 elements, 4 displayed' => [6, 4, '2 more, see details'];
+        yield '7 elements, 4 displayed' => [7, 4, '3 more, see details'];
+    }
+
+    #[DataProvider('datatableEntriesLimitAssociatedElementsProvider')]
+    public function testDatatableEntriesLimitAssociatedElements(int $count, int $displayed, ?string $more_label): void
+    {
+        $this->login();
+        $entities_id = $this->getTestRootEntity(true);
+
+        $computers = $this->createItems(
+            Computer::class,
+            array_map(
+                static fn($i) => ['name' => 'Computer ' . $i, 'entities_id' => $entities_id],
+                range(1, $count)
+            )
+        );
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $entities_id,
+        ]);
+        foreach ($computers as $computer) {
+            $this->createItem(\Item_Ticket::class, [
+                'tickets_id' => $ticket->getID(),
+                'itemtype'   => Computer::class,
+                'items_id'   => $computer->getID(),
+            ]);
+        }
+
+        $entries = Ticket::getDatatableEntries([
+            [
+                'item_id'  => $ticket->getID(),
+                'id'       => $ticket->getID(),
+                'itemtype' => Ticket::class,
+            ],
+        ]);
+        $associated_elements = $entries[0]['associated_elements'];
+
+        $this->assertSame(5, substr_count($associated_elements, '<div class="text-truncate"'));
+        $this->assertSame($displayed, substr_count($associated_elements, '/front/computer.form.php'));
+        if ($more_label === null) {
+            $this->assertStringNotContainsString('more, see details', $associated_elements);
+        } else {
+            $this->assertStringContainsString($more_label, $associated_elements);
+            $this->assertStringContainsString(htmlescape('&forcetab=Item_Ticket$1'), $associated_elements);
+        }
+    }
+
+    public static function browserTabNameProvider(): iterable
+    {
+        yield [Ticket::class];
+        yield [Change::class];
+        yield [\Problem::class];
+    }
+
+    #[DataProvider('browserTabNameProvider')]
+    public function testBrowserTabNameStartsWithId(string $itemtype): void
+    {
+        $this->login();
+        $item = $this->createItem($itemtype, [
+            'name'        => 'Tab name test',
+            'content'     => 'Tab name test',
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+
+        $this->assertSame(
+            sprintf('%s (#%d) - Tab name test', $itemtype::getTypeName(1), $item->getID()),
+            $item->getBrowserTabName()
+        );
     }
 }

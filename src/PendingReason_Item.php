@@ -182,6 +182,47 @@ class PendingReason_Item extends CommonDBRelation
         return $success;
     }
 
+    public function prepareInputForAdd($input)
+    {
+        if (empty($input['last_bump_date'])) {
+            $input['last_bump_date'] = $_SESSION['glpi_currenttime'];
+        }
+
+        return parent::prepareInputForAdd($input);
+    }
+
+    /**
+     * Get the reference date for bump computations, falling back on the parent waiting start date when none was stored,
+     * else on the current time, which is then stored to keep deadlines from moving forward on each cron run.
+     */
+    private function getLastBumpDate(): string
+    {
+        global $DB;
+
+        if (!empty($this->fields['last_bump_date'])) {
+            return $this->fields['last_bump_date'];
+        }
+
+        $item = getItemForItemtype($this->fields['itemtype']);
+        if (
+            $item instanceof CommonITILObject
+            && $item->getFromDB($this->fields['items_id'])
+            && !empty($item->fields['begin_waiting_date'])
+        ) {
+            return $item->fields['begin_waiting_date'];
+        }
+
+        $DB->update(
+            self::getTable(),
+            ['last_bump_date' => $_SESSION['glpi_currenttime']],
+            ['id' => $this->getID(), 'last_bump_date' => null]
+        );
+        // Another caller may have stored its reference since this item was loaded
+        $this->getFromDB($this->getID());
+
+        return $this->fields['last_bump_date'];
+    }
+
     /**
      * Get auto resolve date
      *
@@ -206,14 +247,14 @@ class PendingReason_Item extends CommonDBRelation
 
         if ($calendar instanceof Calendar) {
             return $calendar->computeEndDate(
-                $this->fields['last_bump_date'],
+                $this->getLastBumpDate(),
                 $this->fields['followup_frequency'],
                 0,
                 true
             );
         }
 
-        $lastBumpDate = new DateTime($this->fields['last_bump_date']);
+        $lastBumpDate = new DateTime($this->getLastBumpDate());
         $lastBumpDate->add(DateInterval::createFromDateString(
             $this->fields['followup_frequency'] . ' seconds'
         ));
@@ -242,14 +283,14 @@ class PendingReason_Item extends CommonDBRelation
 
         if ($calendar instanceof Calendar) {
             return $calendar->computeEndDate(
-                $this->fields['last_bump_date'],
+                $this->getLastBumpDate(),
                 $this->fields['followup_frequency'] * $remaining_bumps,
                 0,
                 true
             );
         }
 
-        $lastBumpDate = new DateTime($this->fields['last_bump_date']);
+        $lastBumpDate = new DateTime($this->getLastBumpDate());
         $lastBumpDate->add(DateInterval::createFromDateString(
             $this->fields['followup_frequency'] * $remaining_bumps . ' seconds'
         ));
@@ -544,23 +585,27 @@ class PendingReason_Item extends CommonDBRelation
             }
         } else {
             // Not pending yet; did it change ?
+            // Without reason, only act on a parent that is not already pending
+            // (the toggle is checked by default on a waiting parent, editing a followup must not change it)
             if (
                 ($timeline_item->input['pending'] ?? 0)
-                && isset($timeline_item->input['pendingreasons_id'])
-                && $timeline_item->input['pendingreasons_id'] > 0
+                && (
+                    ($timeline_item->input['pendingreasons_id'] ?? 0) > 0
+                    || $timeline_item->input['_job']->fields['status'] != CommonITILObject::WAITING
+                )
             ) {
                 // Set parent status
                 $timeline_item->input['_status'] = CommonITILObject::WAITING;
 
                 // Create pending_item data for event and parent
                 self::createForItem($timeline_item->input["_job"], [
-                    'pendingreasons_id' => $timeline_item->input['pendingreasons_id'],
+                    'pendingreasons_id' => $timeline_item->input['pendingreasons_id'] ?? 0,
                     'followup_frequency'         => $timeline_item->input['followup_frequency'] ?? 0,
                     'followups_before_resolution'        => $timeline_item->input['followups_before_resolution'] ?? 0,
                     'previous_status'              => $timeline_item->input["_job"]->fields['status'],
                 ]);
                 self::createForItem($timeline_item, [
-                    'pendingreasons_id' => $timeline_item->input['pendingreasons_id'],
+                    'pendingreasons_id' => $timeline_item->input['pendingreasons_id'] ?? 0,
                     'followup_frequency'         => $timeline_item->input['followup_frequency'] ?? 0,
                     'followups_before_resolution'        => $timeline_item->input['followups_before_resolution'] ?? 0,
                 ]);

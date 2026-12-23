@@ -60,6 +60,7 @@ use Glpi\Exception\ForgetPasswordException;
 use Glpi\Exception\PasswordTooWeakException;
 use Glpi\Search\Provider\SQLProvider;
 use Glpi\Search\SearchOption;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\MarkdownRenderer;
 use GLPIKey;
 use Html;
@@ -359,7 +360,7 @@ abstract class API
             unset($_REQUEST['user_token']);
 
             $auth = new Auth();
-            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '');
+            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '', (bool) $CFG_GLPI['refuse_password_login_for_2fa_users']);
             $error_code    = 'ERROR_GLPI_LOGIN';
             $error_msg     = implode(' ', $auth->getErrors());
         }
@@ -1022,8 +1023,12 @@ abstract class API
                     'glpi_changes_items.itemtype' => $itemtype,
                 ] + getEntitiesRestrictCriteria(Change::getTable());
                 $iterator = $DB->request($criteria);
+                $change = new Change();
                 foreach ($iterator as $data) {
-                    $fields['_changes'][] = $data;
+                    // Keep only the changes the user is allowed to see
+                    if ($change->getFromDB($data['id']) && $change->canViewItem()) {
+                        $fields['_changes'][] = $data;
+                    }
                 }
             }
         }
@@ -1813,6 +1818,10 @@ abstract class API
                     $tmp_fields = [$col_ref_field => $current_values];
                     if (array_key_exists('additionalfields', $col['searchopt'])) {
                         foreach ($col['searchopt']['additionalfields'] as $field_name) {
+                            // The search engine removes the `TABLE.` prefix from the column alias
+                            if (str_starts_with($field_name, 'TABLE.')) {
+                                $field_name = substr($field_name, strlen('TABLE.'));
+                            }
                             $field_value_key = 'ITEM_' . $col['itemtype'] . '_' . $col['id'] . '_' . $field_name;
                             $tmp_fields[$field_name] = $raw[$field_value_key];
                         }
@@ -2534,7 +2543,7 @@ abstract class API
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             <div class='documentation'>{{ md|raw }}</div>
-            <script type="module">
+            <script nonce="{{ csp_nonce() }}" type="module">
                 import('/js/modules/Monaco/MonacoEditor.js').then(() => {
                     const lang_elements = $('code[class^="language-"]');
                     lang_elements.each((index, element) => {
@@ -2588,7 +2597,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
             if (is_array($value)) {
                 $value = self::parseDropdowns($value, $params);
             }
-            if (is_integer($key)) {
+            if (is_int($key)) {
                 continue;
             }
             if (isForeignKeyField($key)) {
@@ -2611,7 +2620,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
                 }
 
                 if (
-                    is_integer($value)
+                    is_int($value)
                     && ($value > 0 || ($key === 'entities_id' && $value >= 0))
                 ) {
                     $tablename = getTableNameForForeignKeyField($key);
@@ -3180,21 +3189,34 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
      */
     protected function userPicture($user_id)
     {
-        // Try to load target user
+        $user_id = (int) $user_id;
         $user = new User();
-        if (!$user->getFromDB($user_id)) {
-            $this->returnError("Bad request: user with id '$user_id' not found");
+
+        // The current user can always get their own picture
+        if ($user_id !== (int) Session::getLoginUserID() || !$user->getFromDB($user_id)) {
+            // Checked before the existence of the user, so that the response does not disclose it
+            if (!User::canView()) {
+                $this->messageRightError();
+            }
+
+            // Unknown and non-visible users get the same answer
+            if ($user_id <= 0 || !$user->can($user_id, READ)) {
+                $this->returnError("Bad request: user with id '$user_id' not found");
+            }
         }
 
         if (!empty($user->fields['picture'])) {
             // Send file
-            $file = GLPI_PICTURE_DIR . '/' . $user->fields['picture'];
+            $file = Filesystem::getPathIfInsideDirectory($user->fields['picture'], GLPI_PICTURE_DIR);
 
-            Toolbox::getFileAsResponse($file, $user->fields['picture'])->send();
-        } else {
-            // No content
-            http_response_code(204); // @phpstan-ignore glpi.forbidHttpResponseCode (API response is streamed)
+            if ($file !== null) {
+                Toolbox::getFileAsResponse($file, $user->fields['picture'])->send();
+                exit(); // @phpstan-ignore glpi.forbidExit (API response is streamed)
+            }
         }
+
+        // No content
+        http_response_code(204); // @phpstan-ignore glpi.forbidHttpResponseCode (API response is streamed)
         exit(); // @phpstan-ignore glpi.forbidExit (API response is streamed)
     }
 

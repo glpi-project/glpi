@@ -36,9 +36,11 @@ namespace tests\units;
 
 use Glpi\Team\Team;
 use Glpi\Tests\DbTestCase;
+use Html;
 use Project;
 use ProjectTask;
 use ProjectTaskTeam;
+use Symfony\Component\DomCrawler\Crawler;
 
 /* Test for inc/projecttask.class.php */
 
@@ -71,6 +73,7 @@ class ProjectTaskTest extends DbTestCase
             0,
             (int) $ptask->add([
                 'name'                     => 'first test, whole period',
+                'entities_id'              => $this->getTestRootEntity(true),
                 'projects_id'              => $pid,
                 'plan_start_date'          => '2019-08-10',
                 'plan_end_date'            => '2019-08-20',
@@ -93,6 +96,7 @@ class ProjectTaskTest extends DbTestCase
             0,
             (int) $ptask->add([
                 'name'                     => 'test, subperiod',
+                'entities_id'              => $this->getTestRootEntity(true),
                 'projects_id'              => $pid,
                 'plan_start_date'          => '2019-08-13',
                 'plan_end_date'            => '2019-08-14',
@@ -123,6 +127,7 @@ class ProjectTaskTest extends DbTestCase
             0,
             (int) $ptask->add([
                 'name'                     => 'test subperiod, out of bounds',
+                'entities_id'              => $this->getTestRootEntity(true),
                 'projects_id'              => $pid,
                 'plan_start_date'          => '2018-08-13',
                 'plan_end_date'            => '2018-08-24',
@@ -449,6 +454,248 @@ class ProjectTaskTest extends DbTestCase
         $this->assertEquals($project->getID(), $clonedSubtask2->fields['projects_id']);
         $this->assertEquals($subtask2->fields['name'] . ' (copy)', $clonedSubtask2->fields['name']);
     }
+
+    public function testCloneProjectTaskClonesSubTreeOnce()
+    {
+        $project = $this->createItem('Project', [
+            'name' => __FUNCTION__,
+        ]);
+
+        // Task to be cloned, with two children, one of them having a child itself
+        $task = $this->createItem('ProjectTask', [
+            'projects_id' => $project->getID(),
+            'name'        => 'Task A',
+        ]);
+        $child1 = $this->createItem('ProjectTask', [
+            'projects_id'     => $project->getID(),
+            'projecttasks_id' => $task->getID(),
+            'name'            => 'Task A.1',
+        ]);
+        $this->createItem('ProjectTask', [
+            'projects_id'     => $project->getID(),
+            'projecttasks_id' => $child1->getID(),
+            'name'            => 'Task A.1.1',
+        ]);
+        $this->createItem('ProjectTask', [
+            'projects_id'     => $project->getID(),
+            'projecttasks_id' => $task->getID(),
+            'name'            => 'Task A.2',
+        ]);
+
+        // Unrelated task, it must not be impacted by the clone
+        $this->createItem('ProjectTask', [
+            'projects_id' => $project->getID(),
+            'name'        => 'Task B',
+        ]);
+
+        $clone_id = $task->clone();
+        $this->assertGreaterThan(0, $clone_id);
+
+        // 5 original tasks + the 4 tasks of the cloned sub-tree
+        $tasks = getAllDataFromTable(ProjectTask::getTable(), ['projects_id' => $project->getID()]);
+        $this->assertCount(9, $tasks);
+
+        // Check the hierarchy, `name => parent name` (0 when the task has no parent)
+        $names = array_column($tasks, 'name', 'id');
+        $hierarchy = [];
+        foreach ($tasks as $row) {
+            $hierarchy[$row['name']] = $row['projecttasks_id'] === 0
+                ? 0
+                : ($names[$row['projecttasks_id']] ?? 'unknown');
+        }
+        $this->assertEquals(
+            [
+                // original tasks, untouched
+                'Task A'              => 0,
+                'Task A.1'            => 'Task A',
+                'Task A.1.1'          => 'Task A.1',
+                'Task A.2'            => 'Task A',
+                'Task B'              => 0,
+                // cloned sub-tree
+                'Task A (copy)'       => 0,
+                'Task A.1 (copy)'     => 'Task A (copy)',
+                'Task A.1.1 (copy)'   => 'Task A.1 (copy)',
+                'Task A.2 (copy)'     => 'Task A (copy)',
+            ],
+            $hierarchy
+        );
+    }
+
+    public function testCloneProjectTaskInTemplate()
+    {
+        $template = $this->createItem('Project', [
+            'name'          => __FUNCTION__,
+            'is_template'   => 1,
+            'template_name' => __FUNCTION__,
+        ]);
+
+        $task = $this->createItem('ProjectTask', [
+            'projects_id' => $template->getID(),
+            'name'        => 'Task A',
+        ]);
+        $this->createItem('ProjectTask', [
+            'projects_id'     => $template->getID(),
+            'projecttasks_id' => $task->getID(),
+            'name'            => 'Task A.1',
+        ]);
+
+        $clone_id = $task->clone();
+        $this->assertGreaterThan(0, $clone_id);
+
+        $child_clone = new ProjectTask();
+        $this->assertTrue($child_clone->getFromDBByCrit(['projecttasks_id' => $clone_id]));
+        $this->assertEquals('Task A.1 (copy)', $child_clone->fields['name']);
+        $this->assertEquals($template->getID(), $child_clone->fields['projects_id']);
+
+        // 2 original tasks + the 2 cloned ones
+        $this->assertEquals(
+            4,
+            countElementsInTable(ProjectTask::getTable(), ['projects_id' => $template->getID()])
+        );
+    }
+
+    public function testCloneProjectTaskIntoAnotherProject()
+    {
+        $source_project = $this->createItem('Project', [
+            'name' => __FUNCTION__ . ' source',
+        ]);
+        $target_project = $this->createItem('Project', [
+            'name' => __FUNCTION__ . ' target',
+        ]);
+
+        $task = $this->createItem('ProjectTask', [
+            'projects_id' => $source_project->getID(),
+            'name'        => 'Task A',
+        ]);
+        $child = $this->createItem('ProjectTask', [
+            'projects_id'     => $source_project->getID(),
+            'projecttasks_id' => $task->getID(),
+            'name'            => 'Task A.1',
+        ]);
+        $this->createItem('ProjectTask', [
+            'projects_id'     => $source_project->getID(),
+            'projecttasks_id' => $child->getID(),
+            'name'            => 'Task A.1.1',
+        ]);
+
+        $clone_id = $task->clone(['projects_id' => $target_project->getID()]);
+        $this->assertGreaterThan(0, $clone_id);
+
+        // Source project is left with its 3 original tasks
+        $this->assertEquals(
+            3,
+            countElementsInTable(ProjectTask::getTable(), ['projects_id' => $source_project->getID()])
+        );
+
+        // The whole sub-tree has been cloned into the target project
+        $cloned_tasks = getAllDataFromTable(
+            ProjectTask::getTable(),
+            ['projects_id' => $target_project->getID()]
+        );
+        $this->assertCount(3, $cloned_tasks);
+
+        $names = array_column($cloned_tasks, 'name', 'id');
+        $hierarchy = [];
+        foreach ($cloned_tasks as $row) {
+            $hierarchy[$row['name']] = $row['projecttasks_id'] === 0
+                ? 0
+                : ($names[$row['projecttasks_id']] ?? 'unknown');
+        }
+        $this->assertEquals(
+            [
+                'Task A (copy)'     => 0,
+                'Task A.1 (copy)'   => 'Task A (copy)',
+                'Task A.1.1 (copy)' => 'Task A.1 (copy)',
+            ],
+            $hierarchy
+        );
+    }
+
+    public function testSortProjectTasksByHierarchy()
+    {
+        $project = $this->createItem('Project', [
+            'name' => __FUNCTION__,
+        ]);
+
+        $task_A = $this->createItem('ProjectTask', [
+            'projects_id'     => $project->getID(),
+            'name'            => 'Task A',
+        ]);
+        $task_B = $this->createItem('ProjectTask', [
+            'projects_id'     => $project->getID(),
+            'name'            => 'Task B',
+        ]);
+
+        $task_B1 = $this->createItem('ProjectTask', [
+            'projects_id'     => $project->getID(),
+            'name'            => 'Task B.1',
+            'projecttasks_id' => $task_B->getID(),
+        ]);
+        $task_A1 = $this->createItem('ProjectTask', [
+            'projects_id'     => $project->getID(),
+            'name'            => 'Task A.1',
+            'projecttasks_id' => $task_A->getID(),
+        ]);
+
+        $task_A2 = $this->createItem('ProjectTask', [
+            'projects_id'     => $project->getID(),
+            'name'            => 'Task A.2',
+            'projecttasks_id' => $task_A1->getID(),
+        ]);
+        $task_B2 = $this->createItem('ProjectTask', [
+            'projects_id'     => $project->getID(),
+            'name'            => 'Task B.2',
+            'projecttasks_id' => $task_B1->getID(),
+        ]);
+
+        $tasks = getAllDataFromTable(ProjectTask::getTable(), ['projects_id' => $project->getID(), 'ORDER' => 'id ASC']);
+
+        // Sort tasks by hierarchy
+        $sorted_tasks = ProjectTask::sortProjectTasksByHierarchy($tasks);
+
+        // Check the order of the sorted tasks
+        $this->assertEquals(
+            [
+                $task_A->fields,
+                $task_A1->fields,
+                $task_A2->fields,
+                $task_B->fields,
+                $task_B1->fields,
+                $task_B2->fields,
+            ],
+            $sorted_tasks
+        );
+    }
+
+    public function testSortProjectTasksByHierarchyWithMutualCycle()
+    {
+        $task_a = ['id' => 10, 'projecttasks_id' => 20, 'name' => 'A'];
+        $task_b = ['id' => 20, 'projecttasks_id' => 10, 'name' => 'B'];
+
+        $sorted_tasks = ProjectTask::sortProjectTasksByHierarchy([$task_a, $task_b]);
+
+        $this->assertEquals([$task_a, $task_b], $sorted_tasks);
+    }
+
+    public function testSortProjectTasksByHierarchyWithCycleAndNormalTasks()
+    {
+        // A normal, well-formed root and child, alongside a corrupted cycle (A and B are each
+        // other's father) that itself has a well-formed child (C) hanging off of it.
+        $root       = ['id' => 1, 'projecttasks_id' => 0, 'name' => 'Root'];
+        $root_child = ['id' => 2, 'projecttasks_id' => 1, 'name' => 'Root child'];
+        $task_a     = ['id' => 10, 'projecttasks_id' => 20, 'name' => 'A'];
+        $task_b     = ['id' => 20, 'projecttasks_id' => 10, 'name' => 'B'];
+        $task_c     = ['id' => 30, 'projecttasks_id' => 10, 'name' => 'C (child of A)'];
+
+        $tasks = [$root, $root_child, $task_a, $task_b, $task_c];
+
+        $sorted_tasks = ProjectTask::sortProjectTasksByHierarchy($tasks);
+
+        // The normal tree is sorted as usual, and the cyclic tasks (plus whatever hangs off of
+        // them) are appended instead of being dropped; nothing is lost nor duplicated.
+        $this->assertEquals($tasks, $sorted_tasks);
+    }
+
     protected function testAutochangeStateProvider()
     {
         $config = new \Config();
@@ -1005,6 +1252,123 @@ class ProjectTaskTest extends DbTestCase
         $this->assertNull($result['real_end_date']);
     }
 
+    public function testAutoSetDateKeepsTypedEffectiveDuration(): void
+    {
+        $project = $this->createItem(Project::class, ['name' => __FUNCTION__]);
+
+        // Typed value on creation is kept
+        $task = $this->createItem(ProjectTask::class, [
+            'projects_id'        => $project->getID(),
+            'name'               => __FUNCTION__,
+            'percent_done'       => 100,
+            'real_start_date'    => '2024-03-08 08:00:00',
+            'real_end_date'      => '2024-03-11 18:00:00',
+            'effective_duration' => 8 * HOUR_TIMESTAMP,
+        ]);
+        $this->assertSame(8 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+        $this->assertSame(8 * HOUR_TIMESTAMP, (int) ProjectTask::getTotalEffectiveDurationForProject($project->getID()));
+
+        // Form posts the unchanged duration with new dates: recalculated from dates
+        $this->updateItem(ProjectTask::class, $task->getID(), [
+            'real_start_date'    => '2024-03-11 08:00:00',
+            'real_end_date'      => '2024-03-11 10:00:00',
+            'effective_duration' => 8 * HOUR_TIMESTAMP,
+        ], ['effective_duration']);
+        $this->assertTrue($task->getFromDB($task->getID()));
+        $this->assertSame(2 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+
+        // Typed value on update with unchanged dates is kept
+        $this->updateItem(ProjectTask::class, $task->getID(), [
+            'real_start_date'    => '2024-03-11 08:00:00',
+            'real_end_date'      => '2024-03-11 10:00:00',
+            'effective_duration' => 5 * HOUR_TIMESTAMP,
+        ]);
+        $this->assertTrue($task->getFromDB($task->getID()));
+        $this->assertSame(5 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+        $this->assertSame(5 * HOUR_TIMESTAMP, (int) ProjectTask::getTotalEffectiveDurationForProject($project->getID()));
+
+        // Later form save posting unchanged values keeps the typed value
+        $this->updateItem(ProjectTask::class, $task->getID(), [
+            'name'               => 'renamed',
+            'real_start_date'    => '2024-03-11 08:00',
+            'real_end_date'      => '2024-03-11 10:00',
+            'effective_duration' => 5 * HOUR_TIMESTAMP,
+        ], ['real_start_date', 'real_end_date']);
+        $this->assertTrue($task->getFromDB($task->getID()));
+        $this->assertSame(5 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+
+        // Empty duration option with new dates: recalculated from dates
+        $this->updateItem(ProjectTask::class, $task->getID(), [
+            'real_start_date'    => '2024-03-11 08:00:00',
+            'real_end_date'      => '2024-03-11 11:00:00',
+            'effective_duration' => 0,
+        ], ['effective_duration']);
+        $this->assertTrue($task->getFromDB($task->getID()));
+        $this->assertSame(3 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+
+        // Empty duration option with unchanged dates: recalculated from dates
+        $this->updateItem(ProjectTask::class, $task->getID(), [
+            'real_start_date'    => '2024-03-11 08:00:00',
+            'real_end_date'      => '2024-03-11 11:00:00',
+            'effective_duration' => 0,
+        ], ['effective_duration']);
+        $this->assertTrue($task->getFromDB($task->getID()));
+        $this->assertSame(3 * HOUR_TIMESTAMP, $task->fields['effective_duration']);
+
+        // Reused instance: a second task with the same dates is not compared with the first one
+        $reused_task = new ProjectTask();
+        $input = [
+            'projects_id'     => $project->getID(),
+            'name'            => __FUNCTION__,
+            'real_start_date' => '2024-03-12 08:00:00',
+            'real_end_date'   => '2024-03-12 10:00:00',
+        ];
+        $this->assertGreaterThan(0, $reused_task->add($input));
+        $second_id = $reused_task->add($input);
+        $this->assertGreaterThan(0, $second_id);
+        $this->assertTrue($reused_task->getFromDB($second_id));
+        $this->assertSame(2 * HOUR_TIMESTAMP, $reused_task->fields['effective_duration']);
+    }
+
+    public function testShowFormKeepsStoredDurationsOutsideDropdownSteps(): void
+    {
+        $this->login();
+        $project = $this->createItem(Project::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $task = $this->createItem(ProjectTask::class, [
+            'projects_id'        => $project->getID(),
+            'name'               => __FUNCTION__,
+            'entities_id'        => $this->getTestRootEntity(true),
+            'planned_duration'   => 123 * MINUTE_TIMESTAMP,
+            'real_start_date'    => '2024-03-11 08:00:00',
+            'real_end_date'      => '2024-03-11 08:13:10',
+        ]);
+        $this->assertSame(13 * MINUTE_TIMESTAMP + 10, $task->fields['effective_duration']);
+
+        ob_start();
+        $task->showForm($task->getID());
+        $crawler = new Crawler(ob_get_clean());
+
+        $this->assertSame((string) (123 * MINUTE_TIMESTAMP), $crawler->filter('select[name=planned_duration] option[selected]')->attr('value'));
+        $effective_option = $crawler->filter('select[name=effective_duration] option[selected]');
+        $this->assertSame((string) (13 * MINUTE_TIMESTAMP + 10), $effective_option->attr('value'));
+        $this->assertSame(Html::timestampToString(13 * MINUTE_TIMESTAMP + 10), $effective_option->text());
+    }
+
+    public function testAutoSetDateWithNullStringStartDate(): void
+    {
+        $project = $this->createItem(Project::class, ['name' => __FUNCTION__]);
+
+        $task = $this->createItem(ProjectTask::class, [
+            'projects_id'     => $project->getID(),
+            'name'            => __FUNCTION__,
+            'real_start_date' => 'NULL',
+        ], ['real_start_date']);
+        $this->assertNull($task->fields['real_start_date']);
+    }
+
     public function testAffectAndUnaffectTeamMember(): void
     {
         $this->login();
@@ -1065,5 +1429,45 @@ class ProjectTaskTest extends DbTestCase
 
         // Toujours une seule entrée en base
         $this->assertSame(1, countElementsInTable(ProjectTaskTeam::getTable(), $criteria));
+    }
+
+    public function testMassiveActionsOnSubTasksList(): void
+    {
+        $this->login();
+
+        $entities_id = $this->getTestRootEntity(true);
+        $project = $this->createItem(Project::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $entities_id,
+        ]);
+        $task    = $this->createItem(ProjectTask::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $entities_id,
+            'projects_id' => $project->getID(),
+        ]);
+        $subtask = $this->createItem(ProjectTask::class, [
+            'name'            => __FUNCTION__ . ' sub',
+            'entities_id'     => $entities_id,
+            'projects_id'     => $project->getID(),
+            'projecttasks_id' => $task->getID(),
+        ]);
+
+        // Sub-tasks list of the parent task
+        ob_start();
+        ProjectTask::showFor($task);
+        $crawler = new Crawler(ob_get_clean());
+
+        $checkboxes = $crawler->filter('input.massive_action_checkbox[name^="item[ProjectTask]"]');
+        $this->assertCount(1, $checkboxes);
+        $this->assertSame("item[ProjectTask][{$subtask->getID()}]", $checkboxes->attr('name'));
+        // "Add a task" link is only displayed on project
+        $this->assertStringNotContainsString(_x('button', 'Add a task'), $crawler->html());
+
+        // Tasks list of the project contains both tasks
+        ob_start();
+        ProjectTask::showFor($project);
+        $crawler = new Crawler(ob_get_clean());
+
+        $this->assertCount(2, $crawler->filter('input.massive_action_checkbox[name^="item[ProjectTask]"]'));
     }
 }

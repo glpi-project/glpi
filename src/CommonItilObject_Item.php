@@ -154,6 +154,10 @@ abstract class CommonItilObject_Item extends CommonDBRelation
         /** @var CommonITILObject $itil */
         $itil = new static::$itemtype_1();
         $item = getItemForItemtype($input["itemtype"]);
+        if (!($item instanceof CommonDBTM)) {
+            // Unknown itemtype (e.g. relation from an uninstalled plugin)
+            return false;
+        }
 
         // Process rules based on linked item location if needed
         if (
@@ -306,7 +310,6 @@ abstract class CommonItilObject_Item extends CommonDBRelation
                         $itemtype,
                         $items_id,
                         [
-                            'rand'      => $rand,
                             'delete'    => $delete,
                             'visible'   => ($count <= 5),
                         ]
@@ -340,7 +343,6 @@ abstract class CommonItilObject_Item extends CommonDBRelation
     public static function showItemToAdd($object_id, $itemtype, $items_id, $options)
     {
         $params = [
-            'rand'      => mt_rand(),
             'delete'    => true,
             'visible'   => true,
             'kblink'    => true,
@@ -356,10 +358,12 @@ abstract class CommonItilObject_Item extends CommonDBRelation
             if ($params['visible']) {
                 $item->getFromDB($items_id);
                 $result =  "<div id='" . htmlescape("{$itemtype}_{$items_id}") . "'>";
-                $result .= htmlescape($item->getTypeName(1)) . " : " . $item->getLink(['comments' => true]);
+                $result .= sprintf('<i class="%1$s me-1" role="img" title="%2$s" aria-label="%2$s"></i>', htmlescape($item::getIcon()), htmlescape($item::getTypeName(1))) . $item->getLink(['comments' => true]);
                 $result .= Html::hidden("items_id[$itemtype][$items_id]", ['value' => $items_id]);
                 if ($params['delete']) {
-                    $result .= " <i class='ti ti-circle-x pointer' onclick=\"itemAction" . htmlescape($params['rand']) . "('delete', '" . htmlescape(jsescape($itemtype)) . "', '" . htmlescape(jsescape($items_id)) . "');\"></i>";
+                    $result .= " <i class='ti ti-circle-x pointer' data-glpi-itil-item-remove"
+                        . " data-itemtype='" . htmlescape($itemtype) . "'"
+                        . " data-items-id='" . htmlescape($items_id) . "'></i>";
                 }
                 if ($params['kblink']) {
                     $result .= ' ' . $item->getKBLinks();
@@ -487,7 +491,7 @@ TWIG, $twig_params);
                     'kb' => $item->getKBLinks(),
                     'showmassiveactions' => $canedit && !$is_closed,
                 ];
-                $name = htmlescape($data["name"]);
+                $name = htmlescape($data["name"] ?? '');
                 if (
                     $_SESSION["glpiis_ids_visible"]
                     || empty($data["name"])
@@ -1301,7 +1305,7 @@ TWIG, $twig_params);
      *                      (see Ajax::updateItemOnSelectEvent for information)
      *                      and may have moreparams)
      *    - used         : array / Already used items ID: not to display in dropdown (default empty)
-     *    - on_change    : string / value to transmit to "onChange"
+     *    - on_change    : string / value to transmit to "onChange" (deprecated, ignored when the CSP is enabled)
      *    - display      : boolean / display or get string (default true)
      *    - width        : specific width needed
      *    - hide_if_no_elements  : boolean / hide dropdown if there is no elements (default false)

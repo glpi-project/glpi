@@ -266,7 +266,11 @@ class DBmysql
         mysqli_report(MYSQLI_REPORT_OFF);
 
         $this->dbh = @new mysqli();
+        // `ssl_set()` alone only enables SSL when at least one of its parameters is set,
+        // `MYSQLI_CLIENT_SSL` must be passed to `real_connect()` to enforce it.
+        $flags = 0;
         if ($this->dbssl) {
+            $flags = MYSQLI_CLIENT_SSL;
             $this->dbh->ssl_set(
                 $this->dbsslkey,
                 $this->dbsslcert,
@@ -290,13 +294,13 @@ class DBmysql
         $hostport = explode(":", $host);
         if (count($hostport) < 2) {
             // Host
-            @$this->dbh->real_connect($host, $this->dbuser, rawurldecode($this->dbpassword), $this->dbdefault);
+            @$this->dbh->real_connect($host, $this->dbuser, rawurldecode($this->dbpassword), $this->dbdefault, null, null, $flags);
         } elseif (intval($hostport[1]) > 0) {
             // Host:port
-            @$this->dbh->real_connect($hostport[0], $this->dbuser, rawurldecode($this->dbpassword), $this->dbdefault, (int) $hostport[1]);
+            @$this->dbh->real_connect($hostport[0], $this->dbuser, rawurldecode($this->dbpassword), $this->dbdefault, (int) $hostport[1], null, $flags);
         } else {
             // :Socket
-            @$this->dbh->real_connect($hostport[0], $this->dbuser, rawurldecode($this->dbpassword), $this->dbdefault, (int) ini_get('mysqli.default_port'), $hostport[1]);
+            @$this->dbh->real_connect($hostport[0], $this->dbuser, rawurldecode($this->dbpassword), $this->dbdefault, (int) ini_get('mysqli.default_port'), $hostport[1], $flags);
         }
 
         if (!$this->dbh->connect_error) {
@@ -1905,6 +1909,13 @@ class DBmysql
         }
     }
 
+    public function setTimezoneForUser(User $user): void
+    {
+        if (!empty($user->fields['timezone']) && 'null' !== strtolower($user->fields['timezone'])) {
+            $this->setTimezone($user->fields['timezone']);
+        }
+    }
+
     /**
      * Defines timezone to use.
      *
@@ -1938,29 +1949,19 @@ class DBmysql
 
         if (!$GLPI_CACHE->has('timezones')) {
             $timezones = DateTimeZone::listIdentifiers();
-            $results_queries = [];
-            foreach ($timezones as $index => $timezone) {
-                $results_queries[] =  new QuerySubQuery([
-                    'SELECT' => ['name', 'value'],
-                    'FROM' => new QueryExpression(
-                        sprintf(
-                            '(SELECT %1$s as %2$s, CONVERT_TZ(%3$s, %4$s, %5$s) as %6$s) as %7$s',
-                            self::quoteValue($timezone),
-                            self::quoteName('name'),
-                            self::quoteValue('2000-01-01 00:00:00'),
-                            self::quoteValue('GMT'),
-                            self::quoteValue($timezone),
-                            self::quoteName('value'),
-                            self::quoteName(sprintf('timezone_%d', $index)),
-                        )
-                    ),
-                    'WHERE' => [
-                        ['NOT' => ['value' => null]],
-                    ],
-                ]);
-            }
+            $iterator = $this->request([
+                'SELECT' => [
+                    'tz.name',
+                    new QueryExpression('CONVERT_TZ(' . self::quoteValue('2000-01-01 00:00:00') . ', ' . self::quoteValue('GMT') . ', tz.name) AS ' . self::quoteName('value')),
+                ],
+                'FROM' => new QueryExpression(
+                    '(SELECT ' . implode(' UNION ALL SELECT ', array_map(fn($tz) => self::quoteValue($tz) . ' AS name', $timezones)) . ') AS tz'
+                ),
+                'HAVING' => [
+                    ['NOT' => ['value' => null]],
+                ],
+            ]);
 
-            $iterator = $this->request(['FROM' => new QueryUnion($results_queries)]);
             foreach ($iterator as $row) {
                 $now = new DateTime();
                 $now->setTimezone(new DateTimeZone($row['name']));

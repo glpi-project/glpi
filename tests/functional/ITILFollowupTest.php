@@ -39,9 +39,13 @@ use CommonITILActor;
 use Glpi\Search\Provider\SQLProvider;
 use Glpi\Search\SearchEngine;
 use Glpi\Tests\DbTestCase;
+use Group;
+use Group_User;
 use ITILFollowup as CoreITILFollowup;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
+use Profile;
+use ProfileRight;
 use Ticket;
 use Ticket_User;
 use User;
@@ -367,6 +371,7 @@ class ITILFollowupTest extends DbTestCase
 
         // Insert a followup
         $fup = new CoreITILFollowup();
+        $fup->keep_input_author = true;
         $fup_id = $fup->add([
             'content'  => "testIsFromSupportAgent",
             'users_id' => $users_id,
@@ -826,5 +831,143 @@ HTML,
             'items_id' => $itil->getID(),
             'content'  => 'Test followup',
         ]);
+    }
+
+    public function testFollowupDoesNotPropagateThroughTicketMergeForProblem(): void
+    {
+        global $DB;
+
+        $this->login();
+        $entity = $this->getTestRootEntity(true);
+
+        // Two tickets; ticket B is merged (SON_OF) into ticket A and soft-deleted.
+        $ticket = new Ticket();
+        $id_a = $ticket->add(['name' => __FUNCTION__ . ' A', 'content' => 'a', 'entities_id' => $entity]);
+        $id_b = $ticket->add(['name' => __FUNCTION__ . ' B', 'content' => 'b', 'entities_id' => $entity]);
+        $this->assertGreaterThan(0, $id_a);
+        $this->assertGreaterThan(0, $id_b);
+        $this->assertTrue($DB->update('glpi_tickets', ['is_deleted' => 1], ['id' => $id_b]));
+        $this->assertTrue((bool) $DB->insert('glpi_tickets_tickets', [
+            'tickets_id_1' => $id_b,
+            'tickets_id_2' => $id_a,
+            'link'         => \Ticket_Ticket::SON_OF,
+        ]));
+        $this->assertSame([$id_a], Ticket::getMergedTickets($id_b));
+
+        // Two problems sharing the ids of the merged ticket (B) and its parent (A).
+        $problem = new Problem();
+        $pb = $problem->add(['name' => __FUNCTION__ . ' PB', 'content' => 'pb', 'entities_id' => $entity]);
+        $this->assertTrue($DB->update('glpi_problems', ['id' => $id_b], ['id' => $pb]));
+        $pn = (new Problem())->add(['name' => __FUNCTION__ . ' PN', 'content' => 'pn', 'entities_id' => $entity]);
+        $this->assertTrue($DB->update('glpi_problems', ['id' => $id_a], ['id' => $pn]));
+
+        // A follow-up on Problem #id_b must not be propagated onto Problem #id_a
+        // through the ticket merge graph.
+        $followup = new CoreITILFollowup();
+        $this->assertGreaterThan(0, $followup->add([
+            'itemtype' => Problem::class,
+            'items_id' => $id_b,
+            'content'  => 'problem followup',
+        ]));
+
+        $this->assertEquals(0, countElementsInTable(CoreITILFollowup::getTable(), ['itemtype' => Problem::class, 'items_id' => $id_a]));
+    }
+
+    public function testSeePrivateOfMyGroups(): void
+    {
+        global $DB;
+
+        $tech_user_id   = getItemByTypeName(User::class, 'tech', true);
+        $normal_user_id = getItemByTypeName(User::class, 'normal', true);
+        $glpi_user_id   = getItemByTypeName(User::class, 'glpi', true);
+
+        // Technician profile can see public followups and private ones of its groups, but not all private ones
+        $profile_right = new ProfileRight();
+        $this->assertTrue($profile_right->getFromDBByCrit([
+            'profiles_id' => getItemByTypeName(Profile::class, 'Technician', true),
+            'name'        => CoreITILFollowup::$rightname,
+        ]));
+        $this->updateItem(ProfileRight::class, $profile_right->getID(), [
+            'rights' => CoreITILFollowup::SEEPUBLIC + CoreITILFollowup::SEEPRIVATEGROUPS,
+        ]);
+
+        $group = $this->createItem(Group::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        foreach ([$tech_user_id, $normal_user_id] as $user_id) {
+            $this->createItem(Group_User::class, [
+                'groups_id' => $group->getID(),
+                'users_id'  => $user_id,
+            ]);
+        }
+
+        $this->login();
+        $ticket = $this->createItem(Ticket::class, [
+            'name'             => __FUNCTION__,
+            'content'          => __FUNCTION__,
+            'entities_id'      => $this->getTestRootEntity(true),
+            '_users_id_assign' => $tech_user_id,
+        ]);
+        $fup_group = $this->createItem(CoreITILFollowup::class, [
+            'itemtype'   => Ticket::class,
+            'items_id'   => $ticket->getID(),
+            'content'    => 'private followup of a group member',
+            'is_private' => 1,
+            'users_id'   => $normal_user_id,
+        ]);
+        $fup_other = $this->createItem(CoreITILFollowup::class, [
+            'itemtype'   => Ticket::class,
+            'items_id'   => $ticket->getID(),
+            'content'    => 'private followup of a user outside the group',
+            'is_private' => 1,
+            'users_id'   => $glpi_user_id,
+        ]);
+        $doc_ids = [];
+        foreach ([$fup_group, $fup_other] as $fup) {
+            $doc = $this->createItem(\Document::class, ['name' => 'doc of followup ' . $fup->getID()]);
+            $this->createItem(\Document_Item::class, [
+                'documents_id' => $doc->getID(),
+                'itemtype'     => CoreITILFollowup::class,
+                'items_id'     => $fup->getID(),
+            ]);
+            $doc_ids[$fup->getID()] = $doc->getID();
+        }
+
+        $assert_visibility = function (bool $group_fup_visible) use ($DB, $ticket, $fup_group, $fup_other, $doc_ids) {
+            $fup = new CoreITILFollowup();
+            $this->assertTrue($fup->getFromDB($fup_group->getID()));
+            $this->assertSame($group_fup_visible, $fup->canViewItem());
+            $this->assertTrue($fup->getFromDB($fup_other->getID()));
+            $this->assertFalse($fup->canViewItem());
+
+            $timeline_fups = [];
+            foreach ($ticket->getTimelineItems() as $timeline_item) {
+                if ($timeline_item['type'] === CoreITILFollowup::class) {
+                    $timeline_fups[] = $timeline_item['item']['id'];
+                }
+            }
+            $this->assertSame($group_fup_visible, in_array($fup_group->getID(), $timeline_fups));
+            $this->assertNotContains($fup_other->getID(), $timeline_fups);
+
+            $visible_docs = array_column(iterator_to_array($DB->request([
+                'SELECT' => 'documents_id',
+                'FROM'   => \Document_Item::getTable(),
+                'WHERE'  => $ticket->getAssociatedDocumentsCriteria(),
+            ]), false), 'documents_id');
+            $this->assertSame($group_fup_visible, in_array($doc_ids[$fup_group->getID()], $visible_docs));
+            $this->assertNotContains($doc_ids[$fup_other->getID()], $visible_docs);
+        };
+
+        // Member of the author's group: sees the private followup of the group member only
+        $this->login('tech', 'tech');
+        $assert_visibility(true);
+
+        // Without the right, private followups of the group are hidden again
+        $this->updateItem(ProfileRight::class, $profile_right->getID(), [
+            'rights' => CoreITILFollowup::SEEPUBLIC,
+        ]);
+        $this->login('tech', 'tech');
+        $assert_visibility(false);
     }
 }

@@ -35,12 +35,21 @@
 
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\ContentTemplates\TemplateManager;
+use Glpi\Features\TimelineItemAuthor;
 
 /**
  * ITILSolution Class
  **/
 class ITILSolution extends CommonDBChild
 {
+    use TimelineItemAuthor;
+
+    /**
+     * Author fields that cannot be set from user input.
+     * @see TimelineItemAuthor
+     */
+    protected const AUTHOR_FIELDS = ['users_id', 'users_id_editor', 'date_creation', 'users_id_approval', 'date_approval'];
+
     // From CommonDBTM
     public $dohistory                   = true;
     private ?CommonITILObject $item = null;
@@ -109,6 +118,10 @@ class ITILSolution extends CommonDBChild
 
     public function canCreateItem(): bool
     {
+        if ($this->isParentAlreadyLoaded()) {
+            return $this->item->canSolve();
+        }
+
         $item = getItemForItemtype($this->fields['itemtype']);
 
         if (!($item instanceof CommonITILObject)) {
@@ -117,6 +130,25 @@ class ITILSolution extends CommonDBChild
 
         $item->getFromDB($this->fields['items_id']);
         return $item->canSolve();
+    }
+
+    /**
+     * Check if $this->item already contains the correct parent item, to avoid
+     * reloading it for no reason.
+     *
+     * @phpstan-assert-if-true !null $this->item
+     *
+     * @return bool
+     */
+    private function isParentAlreadyLoaded(): bool
+    {
+        if (!isset($this->fields['itemtype'], $this->fields['items_id'])) {
+            return false;
+        }
+
+        return $this->item !== null
+            && $this->item->getType() === $this->fields['itemtype']
+            && $this->item->getID() === $this->fields['items_id'];
     }
 
     public function canEdit($ID): bool
@@ -128,11 +160,7 @@ class ITILSolution extends CommonDBChild
     {
         // Bandaid to avoid loading parent item if not needed
         // TODO: replace by proper lazy loading
-        if (
-            $this->item == null // No item loaded
-            || $this->item->getType() !== $this->fields['itemtype'] // Another item is loaded
-            || $this->item->getID() !== $this->fields['items_id']   // Another item is loaded
-        ) {
+        if (!$this->isParentAlreadyLoaded()) {
             $item = getItemForItemtype($this->fields['itemtype']);
             if ($item instanceof CommonITILObject) {
                 $this->item = $item;
@@ -188,6 +216,8 @@ class ITILSolution extends CommonDBChild
 
     public function prepareInputForAdd($input)
     {
+        $input = $this->removeUntrustedAuthorFields($input);
+
         if (!isset($input['users_id']) && !(Session::isCron() || str_contains($_SERVER['REQUEST_URI'] ?? '', 'crontask.form.php'))) {
             $input['users_id'] = Session::getLoginUserID();
         }
@@ -202,6 +232,15 @@ class ITILSolution extends CommonDBChild
         }
 
         $this->item = $parent_item;
+
+        if (!$this->item->checkRequiredFieldsFilled()) {
+            Session::addMessageAfterRedirect(
+                __s('Mandatory fields are not filled.'),
+                false,
+                ERROR
+            );
+            return false;
+        }
 
         // Handle template
         if (isset($input['_solutiontemplates_id'])) {
@@ -226,7 +265,7 @@ class ITILSolution extends CommonDBChild
                 return false;
             }
             $template_fields = $template->fields;
-            unset($template_fields['id']);
+            unset($template_fields['id'], $template_fields['date_creation'], $template_fields['date_mod']);
             if (isset($template_fields['content'])) {
                 $parent_item->getFromDB($input['items_id']);
                 $template_fields['content'] = $template->getRenderedContent($parent_item);
@@ -359,6 +398,8 @@ class ITILSolution extends CommonDBChild
         if (!$input["_job"]->getFromDB($this->fields["items_id"])) {
             return false;
         }
+
+        $input = $this->removeUntrustedAuthorFields($input);
 
         if (isset($input['_update']) && ($uid = Session::getLoginUserID())) {
             $input["users_id_editor"] = $uid;

@@ -41,6 +41,7 @@ use Calendar;
 use Cartridge;
 use Change;
 use ChangeSatisfaction;
+use ChangeValidation;
 use CommonDBTM;
 use CommonITILObject;
 use CommonITILTask;
@@ -48,6 +49,9 @@ use CommonITILValidation;
 use Config;
 use Consumable;
 use CronTask;
+use DateInterval;
+use DateTimeImmutable;
+use DateTimeZone;
 use DBConnection;
 use DBmysql;
 use DBmysqlIterator;
@@ -108,6 +112,7 @@ use Toolbox;
 use User;
 use ValidatorSubstitute;
 
+use function Safe\hex2bin;
 use function Safe\preg_match;
 use function Safe\preg_replace;
 use function Safe\preg_split;
@@ -403,6 +408,16 @@ final class SQLProvider implements SearchProviderInterface
                                 "glpi_profiles_users{$addtable2}.is_recursive",
                                 new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
                                 "glpi_profiles_users{$addtable2}.is_dynamic",
+                                new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
+                                // The profile name is hex-encoded so that it cannot contain the separators
+                                QueryFunction::ifnull(
+                                    new QueryExpression((string) new QuerySubQuery([
+                                        'SELECT' => [new QueryExpression('HEX(' . $DB::quoteName('glpi_profiles.name') . ')')],
+                                        'FROM'   => 'glpi_profiles',
+                                        'WHERE'  => ['glpi_profiles.id' => new QueryExpression($DB::quoteName("glpi_profiles_users{$addtable2}.profiles_id"))],
+                                    ])),
+                                    new QueryExpression($DB::quoteValue(''))
+                                ),
                             ]),
                             distinct: true,
                             separator: Search::LONGSEP,
@@ -960,6 +975,13 @@ final class SQLProvider implements SearchProviderInterface
                     } else {
                         $criteria['OR'][] = new QueryExpression('false');
                     }
+
+                    if (
+                        $itemtype === Change::class
+                        && Session::haveRightsOr('changevalidation', ChangeValidation::getValidateRights())
+                    ) {
+                        $criteria['OR'][] = ChangeValidation::getTargetCriteriaForUser((int) Session::getLoginUserID());
+                    }
                 }
                 break;
 
@@ -1072,6 +1094,15 @@ final class SQLProvider implements SearchProviderInterface
 
             case KnowbaseItem::class:
                 $criteria = KnowbaseItem::getVisibilityCriteria(false)['WHERE'];
+                // Hide articles outside their visibility period, except to KB admins and to their author
+                if (!Session::haveRight(KnowbaseItem::$rightname, KnowbaseItem::KNOWBASEADMIN)) {
+                    $date_criteria = KnowbaseItem::getVisibilityDateCriteria();
+                    // No author exemption when anonymous: `false` would match articles of purged users (users_id = 0)
+                    $users_id = Session::getLoginUserID();
+                    $criteria[] = $users_id === false
+                        ? $date_criteria
+                        : ['OR' => [['glpi_knowbaseitems.users_id' => $users_id], $date_criteria]];
+                }
                 break;
 
             case Form::class:
@@ -1166,21 +1197,20 @@ final class SQLProvider implements SearchProviderInterface
         $is_fkey_composite_on_self = getTableNameForForeignKeyField($opt["linkfield"]) === $table
             && $opt["linkfield"] !== getForeignKeyFieldForTable($table);
         $orig_table = SearchEngine::getOrigTableName($itemtype);
+        $complexjoin = isset($opt['joinparams']) ? Search::computeComplexJoinID($opt['joinparams']) : '';
         if (
-            ($table !== 'asset_types')
-            && ($is_fkey_composite_on_self || $table !== $orig_table)
+            (
+                (($table !== 'asset_types') && ($is_fkey_composite_on_self || $table !== $orig_table))
+                || !empty($complexjoin)
+            )
             && ($opt["linkfield"] !== getForeignKeyFieldForTable($table))
         ) {
             $addtable = "_" . $opt["linkfield"];
             $table   .= $addtable;
         }
 
-        if (isset($opt['joinparams'])) {
-            $complexjoin = Search::computeComplexJoinID($opt['joinparams']);
-
-            if (!empty($complexjoin)) {
-                $table .= "_" . $complexjoin;
-            }
+        if (!empty($complexjoin)) {
+            $table .= "_" . $complexjoin;
         }
 
         $addmeta = "";
@@ -1397,7 +1427,7 @@ final class SQLProvider implements SearchProviderInterface
             if ($SEARCH === []) {
                 return;
             }
-            if (is_a($value, QueryExpression::class)) {
+            if ($value instanceof QueryExpression) {
                 $search_str = '';
                 $iterator = new DBmysqlIterator(null);
                 foreach ($SEARCH as $token) {
@@ -1811,7 +1841,7 @@ final class SQLProvider implements SearchProviderInterface
         $tocompute      = $DB::quoteName("$table.$field");
         $tocomputetrans = $DB::quoteName($table . "_trans_" . $field . ".value");
         if (isset($opt["computation"])) {
-            $is_query_exp = is_a($opt["computation"], QueryExpression::class);
+            $is_query_exp = $opt["computation"] instanceof QueryExpression;
             /** @var string|QueryExpression $tocompute */
             $tocompute = $opt["computation"];
             $tocompute = str_replace($DB::quoteName('TABLE'), 'TABLE', $tocompute);
@@ -1869,10 +1899,20 @@ final class SQLProvider implements SearchProviderInterface
                         // Specific search for datetime
                         if (in_array($searchtype, ['equals', 'notequals'])) {
                             $val = preg_replace("/:00$/", '', $val);
-                            $val = '^' . $val;
                             if ($searchtype === 'notequals') {
                                 $nott = !$nott;
                             }
+
+                            // Search the range matching the value precision (e.g. the whole day for
+                            // `2024-07-28`), as a `LIKE` pattern would not use the column index.
+                            $boundaries = isset($opt["computation"])
+                                ? null // not supported on computed fields
+                                : self::getDateTimeRangeBoundaries((string) $val);
+                            if ($boundaries !== null) {
+                                return self::getDateTimeRangeCriteria("$table.$field", $boundaries, $nott);
+                            }
+
+                            $val = '^' . $val;
                             return [new QueryExpression(self::makeTextCriteria("`$table`.`$field`", $val, $nott, ''))];
                         }
                     }
@@ -1915,9 +1955,6 @@ final class SQLProvider implements SearchProviderInterface
                     if (preg_match("/^\s*([<>])(=?)(.+)$/", $val, $regs)) {
                         $numeric_matches = [];
                         if (preg_match('/^\s*(-?)\s*([0-9]+(.[0-9]+)?)\s*$/', $regs[3], $numeric_matches)) {
-                            if ($searchtype === "notcontains") {
-                                $nott = !$nott;
-                            }
                             if ($nott) {
                                 if ($regs[1] == '<') {
                                     $regs[1] = '>';
@@ -1965,6 +2002,25 @@ final class SQLProvider implements SearchProviderInterface
                     // ELSE standard search
                     // Date format modification if needed
                     $val = preg_replace('@(\d{1,2})(-|/)(\d{1,2})(-|/)(\d{4})@', '\5-\3-\1', $val);
+
+                    // The column string representation has a fixed width, so a partial date can only
+                    // be found at its beginning. It can therefore be searched as a range, which,
+                    // unlike the `LIKE` pattern used below, is able to use the column index.
+                    if (
+                        in_array($searchtype, ['contains', 'notcontains'], true)
+                        && in_array($opt["datatype"], ['date', 'datetime'], true)
+                        && !isset($opt["computation"])
+                        && preg_match('/\$$/', (string) $val) !== 1 // a trailing `$` is not a prefix search
+                    ) {
+                        $boundaries = self::getDateTimeRangeBoundaries(
+                            preg_replace('/^\^/', '', (string) $val),
+                            $opt["datatype"] === 'datetime'
+                        );
+                        if ($boundaries !== null) {
+                            return self::getDateTimeRangeCriteria("$table.$field", $boundaries, $nott);
+                        }
+                    }
+
                     if ($date_computation) {
                         return [
                             new QueryExpression(self::makeTextCriteria($date_computation, $val, $nott, '')),
@@ -2000,7 +2056,8 @@ final class SQLProvider implements SearchProviderInterface
                     $decimal_contains = $searchopt[$ID]["datatype"] === 'decimal' && $searchtype === 'contains';
 
                     if (preg_match("/([<>])(=?)[[:space:]]*(-?)[[:space:]]*([0-9]+(\.[0-9]+)?)/", $val, $regs)) {
-                        if (in_array($searchtype, ["notequals", "notcontains"])) {
+                        // `notcontains` negation has already been applied
+                        if ($searchtype === 'notequals') {
                             $nott = !$nott;
                         }
                         if ($nott) {
@@ -2031,7 +2088,7 @@ final class SQLProvider implements SearchProviderInterface
                     if (is_numeric($val) && !$decimal_contains) {
                         $numeric_val = floatval($val);
 
-                        if (in_array($searchtype, ["notequals", "notcontains"])) {
+                        if ($searchtype === 'notequals') {
                             $nott = !$nott;
                         }
 
@@ -2132,7 +2189,7 @@ final class SQLProvider implements SearchProviderInterface
 
                         if (is_array($value)) {
                             $new_criteria[$new_key] = $replace_placeholders($value);
-                        } elseif (is_a($value, QueryExpression::class)) {
+                        } elseif ($value instanceof QueryExpression) {
                             $value_string = $value->getValue();
                             $new_value = strtr($value_string, $placeholders);
                             $new_criteria[$new_key] = new QueryExpression($new_value);
@@ -2639,6 +2696,22 @@ final class SQLProvider implements SearchProviderInterface
                             ));
                         }
                     }
+
+                    if (
+                        $itemtype === Change::class
+                        && Session::haveRightsOr('changevalidation', ChangeValidation::getValidateRights())
+                    ) {
+                        $out = array_merge_recursive($out, self::getLeftJoinCriteria(
+                            $itemtype,
+                            $ref_table,
+                            $already_link_tables,
+                            "glpi_changevalidations",
+                            "changevalidations_id",
+                            false,
+                            '',
+                            $searchopt[58]['joinparams']['beforejoin']['joinparams']
+                        ));
+                    }
                 }
                 break;
 
@@ -2959,7 +3032,7 @@ final class SQLProvider implements SearchProviderInterface
                 $add_link = 'AND';
                 if (is_array($additional_criteria)) {
                     $first_criteria = reset($additional_criteria) ?? '';
-                    if (is_string($first_criteria) || is_a($first_criteria, QueryExpression::class)) {
+                    if (is_string($first_criteria) || $first_criteria instanceof QueryExpression) {
                         $first_criteria = trim($first_criteria);
                         // If the first criteria starts with AND or OR, use it as a link operator
                         if (preg_match('/^(AND|OR)\s+/', $first_criteria, $matches)) {
@@ -2980,11 +3053,15 @@ final class SQLProvider implements SearchProviderInterface
                     $join_fkey[$last_key]['AND'][] = [$add_link => $additional_criteria];
                 }
             };
+            // `JSON_TABLE()` alias cannot exceed 64 characters
+            $json_table_alias = 'jt_' . md5($nt);
             $placeholders = [
                 $DB::quoteName('REFTABLE')  => $DB::quoteName($rt),
                 'REFTABLE'                  => $DB::quoteName($rt),
                 $DB::quoteName('NEWTABLE')  => $DB::quoteName($nt),
                 'NEWTABLE'                  => $DB::quoteName($nt),
+                $DB::quoteName('JSONTABLE') => $DB::quoteName($json_table_alias),
+                'JSONTABLE'                 => $DB::quoteName($json_table_alias),
             ];
             // Recursively walk through add_criteria array and make the placeholder replacements in the keys and values
             $replace_placeholders = static function ($add_criteria) use (&$replace_placeholders, $placeholders) {
@@ -2994,7 +3071,7 @@ final class SQLProvider implements SearchProviderInterface
                     $replaced_key = (string) $new_key !== (string) $key;
                     if (is_array($value)) {
                         $new_criteria[$new_key] = $replace_placeholders($value);
-                    } elseif (is_a($value, QueryExpression::class)) {
+                    } elseif ($value instanceof QueryExpression) {
                         $value_string = $value->getValue();
                         $new_value = strtr($value_string, $placeholders);
                         $new_criteria[$new_key] = new QueryExpression($new_value);
@@ -3182,7 +3259,29 @@ final class SQLProvider implements SearchProviderInterface
                         break;
 
                     case "custom_condition_only":
-                        $specific_leftjoin_criteria = ['LEFT JOIN' => ["$new_table$AS" => $add_criteria]];
+                        $specific_leftjoin_criteria = ['LEFT JOIN' => []];
+                        if (isset($joinparams['json_table'])) {
+                            // Expand a JSON array of IDs into rows, available through the `JSONTABLE` placeholder.
+                            // An integer value (e.g. stored before the field accepted multiple values) is handled
+                            // as a single item array, as `[*]` does not match scalar values.
+                            // Any other scalar value (e.g. an empty string) is ignored.
+                            $json_value = sprintf(
+                                'JSON_EXTRACT(%s, %s)',
+                                $DB::quoteName($rt . '.' . $joinparams['json_table']['field']),
+                                $DB::quoteValue($joinparams['json_table']['path'])
+                            );
+                            $specific_leftjoin_criteria['LEFT JOIN'][] = new QueryExpression(sprintf(
+                                ' LEFT JOIN JSON_TABLE(CASE JSON_TYPE(%1$s) WHEN %2$s THEN %1$s WHEN %7$s THEN JSON_ARRAY(%1$s) ELSE JSON_ARRAY() END, %3$s COLUMNS (%4$s INT UNSIGNED PATH %5$s)) AS %6$s ON (1)',
+                                $json_value,
+                                $DB::quoteValue('ARRAY'),
+                                $DB::quoteValue('$[*]'),
+                                $DB::quoteName('id'),
+                                $DB::quoteValue('$'),
+                                $DB::quoteName($json_table_alias),
+                                $DB::quoteValue('INTEGER')
+                            ));
+                        }
+                        $specific_leftjoin_criteria['LEFT JOIN']["$new_table$AS"] = $add_criteria;
                         $transitemtype = getItemTypeForTable($new_table);
                         if (Session::haveTranslations($transitemtype, $field)) {
                             $transAS            = $nt . '_trans_' . $field;
@@ -3848,6 +3947,10 @@ final class SQLProvider implements SearchProviderInterface
             }
         }
 
+        if (isset($joinparams['json_table'])) {
+            $complexjoin .= $joinparams['json_table']['field'] . $joinparams['json_table']['path'];
+        }
+
         // For jointype == child
         if (
             isset($joinparams['jointype']) && ($joinparams['jointype'] == 'child')
@@ -4072,6 +4175,30 @@ final class SQLProvider implements SearchProviderInterface
                         ];
                     }
                     break;
+
+                case "itemlink":
+                    if (
+                        in_array($searchtype, ['equals', 'notequals'], true)
+                        && ($searchopt[$ID]['forcegroupby'] ?? false)
+                        && is_numeric($val)
+                    ) {
+                        // Grouped values are concatenated as `name$#$id` and separated by `$$##$$`,
+                        // so the ID has to be matched exactly, not as a substring.
+                        $concat = QueryFunction::concat([
+                            new QueryExpression($DB::quoteValue(Search::LONGSEP)),
+                            QueryFunction::ifnull($NAME, new QueryExpression($DB::quoteValue(''))),
+                            new QueryExpression($DB::quoteValue(Search::LONGSEP)),
+                        ]);
+                        return [
+                            new QueryExpression(sprintf(
+                                '%s %s %s',
+                                $concat,
+                                $NOT ? 'NOT LIKE' : 'LIKE',
+                                $DB::quoteValue('%' . Search::SHORTSEP . (int) $val . Search::LONGSEP . '%')
+                            )),
+                        ];
+                    }
+                    break;
             }
         }
 
@@ -4129,19 +4256,18 @@ final class SQLProvider implements SearchProviderInterface
             $is_fkey_composite_on_self = getTableNameForForeignKeyField($searchopt[$ID]["linkfield"]) == $table
                 && $searchopt[$ID]["linkfield"] != getForeignKeyFieldForTable($table);
             $orig_table = SearchEngine::getOrigTableName($itemtype);
+            $complexjoin = isset($searchopt[$ID]['joinparams'])
+                ? self::computeComplexJoinID($searchopt[$ID]['joinparams'])
+                : '';
             if (
-                ($is_fkey_composite_on_self || $table != $orig_table)
+                (($is_fkey_composite_on_self || $table != $orig_table) || !empty($complexjoin))
                 && ($searchopt[$ID]["linkfield"] != getForeignKeyFieldForTable($table))
             ) {
                 $addtable .= "_" . $searchopt[$ID]["linkfield"];
             }
 
-            if (isset($searchopt[$ID]['joinparams'])) {
-                $complexjoin = self::computeComplexJoinID($searchopt[$ID]['joinparams']);
-
-                if (!empty($complexjoin)) {
-                    $addtable .= "_" . $complexjoin;
-                }
+            if (!empty($complexjoin)) {
+                $addtable .= "_" . $complexjoin;
             }
 
             if (isset($CFG_GLPI["union_search_type"][$itemtype])) {
@@ -4447,11 +4573,9 @@ final class SQLProvider implements SearchProviderInterface
         //// 7 - Manage GROUP BY
         $GROUPBY = "";
         // Meta Search / Search All / Count tickets
-        $criteria_with_meta = array_filter($data['search']['criteria'], fn($criterion) => isset($criterion['meta'])
-            && $criterion['meta']);
         if (
             (count($data['search']['metacriteria']))
-            || count($criteria_with_meta)
+            || !empty($data['meta_toview'])
             || !empty($HAVING)
             || $data['search']['all_search']
         ) {
@@ -4726,6 +4850,7 @@ final class SQLProvider implements SearchProviderInterface
                     if (
                         empty($ORDER) // No sort clause is defined
                         && $data['search']['start'] == 0 // First page of results
+                        && !$data['search']['export_all'] // Full export needs every row
                     ) {
                         $tmpquery .= " LIMIT " . (int) $data['search']['list_limit'];
                     }
@@ -4997,9 +5122,12 @@ final class SQLProvider implements SearchProviderInterface
         &$SELECT = "",
         &$FROM = "",
         &$already_link_tables = [],
-        &$data = []
+        &$data = [],
+        bool $is_recursive_call = false
     ) {
-        $data['meta_toview'] = [];
+        if (!$is_recursive_call) {
+            $data['meta_toview'] = [];
+        }
         foreach ($criteria as $criterion) {
             // manage sub criteria
             if (isset($criterion['criteria'])) {
@@ -5008,7 +5136,8 @@ final class SQLProvider implements SearchProviderInterface
                     $SELECT,
                     $FROM,
                     $already_link_tables,
-                    $data
+                    $data,
+                    true
                 );
                 continue;
             }
@@ -5026,6 +5155,15 @@ final class SQLProvider implements SearchProviderInterface
             }
 
             $m_itemtype = $criterion['itemtype'];
+
+            // If a column for this itemtype's field is already loaded, we go directly to the next iteration.
+            if (
+                isset($data["meta_toview"][$m_itemtype])
+                && in_array($criterion['field'], $data["meta_toview"][$m_itemtype])
+            ) {
+                continue;
+            }
+
             $metaopt = SearchOption::getOptionsForItemtype($m_itemtype);
             $sopt    = $metaopt[$criterion['field']];
 
@@ -5277,6 +5415,7 @@ final class SQLProvider implements SearchProviderInterface
                                     $newrow[$j][0]["profiles_id"] = $split2[1];
                                     $newrow[$j][0]["is_recursive"] = $split2[2];
                                     $newrow[$j][0]["is_dynamic"] = $split2[3];
+                                    $newrow[$j][0]["profile_name"] = self::decodeProfileName($split2[4] ?? '');
                                     $handled = true;
                                 } elseif ($j == "User_20") {
                                     $newrow[$j][0][$fieldname] = $split2[0];
@@ -5313,6 +5452,7 @@ final class SQLProvider implements SearchProviderInterface
                                         $newrow[$j][$key2]["profiles_id"] = $split2[1];
                                         $newrow[$j][$key2]["is_recursive"] = $split2[2];
                                         $newrow[$j][$key2]["is_dynamic"] = $split2[3];
+                                        $newrow[$j][$key2]["profile_name"] = self::decodeProfileName($split2[4] ?? '');
                                         $handled = true;
                                     } elseif ($j == "User_20") {
                                         $newrow[$j][$key2][$fieldname] = $split2[0];
@@ -5429,6 +5569,92 @@ final class SQLProvider implements SearchProviderInterface
     }
 
     /**
+     * Compute the range matching a partial date/time value, e.g. the whole day for `2024-07-28`.
+     *
+     * @param string $val       Partial date/time value, from `YYYY` to `YYYY-MM-DD HH:mm:ss`
+     * @param bool   $with_time Whether the compared column holds a time part
+     *
+     * @return array{0: string, 1: string}|null Lower (included) and upper (excluded) bounds,
+     *                                          or `null` if the value cannot be interpreted.
+     */
+    private static function getDateTimeRangeBoundaries(string $val, bool $with_time = true): ?array
+    {
+        $precisions = [
+            '/^\d{4}$/'                               => ['Y',           'P1Y',  false],
+            '/^\d{4}-\d{2}$/'                         => ['Y-m',         'P1M',  false],
+            '/^\d{4}-\d{2}-\d{2}$/'                   => ['Y-m-d',       'P1D',  false],
+            '/^\d{4}-\d{2}-\d{2} \d{2}$/'             => ['Y-m-d H',     'PT1H', true],
+            '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/'       => ['Y-m-d H:i',   'PT1M', true],
+            '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/' => ['Y-m-d H:i:s', 'PT1S', true],
+        ];
+
+        $val = trim($val);
+
+        foreach ($precisions as $pattern => [$format, $interval, $has_time]) {
+            if (preg_match($pattern, $val) !== 1) {
+                continue;
+            }
+
+            if ($has_time && !$with_time) {
+                // A column without time part cannot match such a value.
+                return null;
+            }
+
+            if (str_starts_with($val, '0000')) {
+                // The legacy `0000-00-00` value would be out of the computed range.
+                return null;
+            }
+
+            // `!` resets unspecified fields to their "zero" value; force UTC as the value has no time offset.
+            $lower_bound = DateTimeImmutable::createFromFormat('!' . $format, $val, new DateTimeZone('UTC'));
+            $errors      = DateTimeImmutable::getLastErrors();
+            if ($lower_bound === false || ($errors !== false && ($errors['warning_count'] + $errors['error_count']) > 0)) {
+                // Out of range value, e.g. `2024-02-30`
+                return null;
+            }
+
+            $output_format = $with_time ? 'Y-m-d H:i:s' : 'Y-m-d';
+
+            return [
+                $lower_bound->format($output_format),
+                $lower_bound->add(new DateInterval($interval))->format($output_format),
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Build a criterion matching the given date/time range.
+     *
+     * @param string                      $column     Column to compare, as `table.field`
+     * @param array{0: string, 1: string} $boundaries Lower (included) and upper (excluded) bounds
+     * @param bool                        $nott       Is a negative search?
+     *
+     * @return array<int|string, mixed>
+     */
+    private static function getDateTimeRangeCriteria(string $column, array $boundaries, bool $nott): array
+    {
+        [$lower_bound, $upper_bound] = $boundaries;
+
+        if ($nott) {
+            // `NULL` values are part of a negative search results
+            return [
+                'OR' => [
+                    [$column => ['<', $lower_bound]],
+                    [$column => ['>=', $upper_bound]],
+                    [$column => null],
+                ],
+            ];
+        }
+
+        return [
+            [$column => ['>=', $lower_bound]],
+            [$column => ['<', $upper_bound]],
+        ];
+    }
+
+    /**
      * Create SQL search value
      *
      * @since 9.4
@@ -5447,8 +5673,8 @@ final class SQLProvider implements SearchProviderInterface
         // At this point, we escape backslashes, that will then be escaped a second time when request will be sent.
         $val = str_replace('\\', '\\\\', $val);
 
-        // escape _ char used as wildcard in mysql likes
-        $val = str_replace('_', '\_', $val);
+        // escape _ char used as wildcard in mysql likes; % stays a wildcard unless typed as \%
+        $val = str_replace(['_', '\\\\%'], ['\_', '\%'], $val);
 
         if ($val === 'NULL' || $val === 'null') {
             return null;
@@ -5701,7 +5927,25 @@ final class SQLProvider implements SearchProviderInterface
                     if ($html_output) {
                         $current_users_id = $data[$ID][0]['id'] ?? 0;
                         if ($current_users_id > 0) {
+                            // Build the user from the search data instead of loading it for each row,
+                            // when the search option selects the fields required to render the picture.
+                            // A null login means that the login could not be read unambiguously from the
+                            // search data (e.g. a login equal to the null placeholder), so the user is loaded.
+                            $user = null;
+                            $user_fields = ['name', 'realname', 'firstname', 'picture'];
+                            if (
+                                array_diff($user_fields, array_keys($data[$ID][0])) === []
+                                && $data[$ID][0]['name'] !== null
+                            ) {
+                                $user = new User();
+                                $user->fields = ['id' => $current_users_id];
+                                foreach ($user_fields as $user_field) {
+                                    $value = $data[$ID][0][$user_field];
+                                    $user->fields[$user_field] = $value === Search::NULLVALUE ? null : $value;
+                                }
+                            }
                             return TemplateRenderer::getInstance()->render('components/user/picture.html.twig', [
+                                'user_object'   => $user,
                                 'users_id'      => $current_users_id,
                                 'display_login' => true,
                                 'force_login'   => true,
@@ -5781,7 +6025,7 @@ final class SQLProvider implements SearchProviderInterface
                                 $text = sprintf(
                                     __s('%1$s - %2$s'),
                                     Entity::badgeCompletename($data[$ID][$k]['name']),
-                                    htmlescape(Dropdown::getDropdownName('glpi_profiles', $data[$ID][$k]['profiles_id']))
+                                    htmlescape($data[$ID][$k]['profile_name'] ?? Dropdown::getDropdownName('glpi_profiles', $data[$ID][$k]['profiles_id']))
                                 );
                                 $comp = '';
                                 if ($data[$ID][$k]['is_recursive']) {
@@ -6076,7 +6320,7 @@ final class SQLProvider implements SearchProviderInterface
                             ));
                             $currenttime = $sla->getActiveTimeBetween(
                                 $item->fields['date'],
-                                date('Y-m-d H:i:s')
+                                $_SESSION['glpi_currenttime']
                             );
                             $totaltime   = $sla->getActiveTimeBetween(
                                 $item->fields['date'],
@@ -6094,14 +6338,14 @@ final class SQLProvider implements SearchProviderInterface
                             if ($calendars_id > 0 && $calendar->getFromDB($calendars_id)) { // Ticket entity have calendar
                                 $currenttime = $calendar->getActiveTimeBetween(
                                     $item->fields['date'],
-                                    date('Y-m-d H:i:s')
+                                    $_SESSION['glpi_currenttime']
                                 );
                                 $totaltime   = $calendar->getActiveTimeBetween(
                                     $item->fields['date'],
                                     $data[$ID][0]['name']
                                 );
                             } else { // No calendar
-                                $currenttime = strtotime(date('Y-m-d H:i:s'))
+                                $currenttime = strtotime($_SESSION['glpi_currenttime'])
                                     - strtotime($item->fields['date']);
                                 $totaltime   = strtotime($data[$ID][0]['name'])
                                     - strtotime($item->fields['date']);
@@ -6804,7 +7048,7 @@ final class SQLProvider implements SearchProviderInterface
                             ) {
                                 $out .= $so['toadd'][$data[$ID][$k]['name']];
                             } else {
-                                $out .= Dropdown::getValueWithUnit($data[$ID][$k]['name'], $unit);
+                                $out .= Dropdown::getValueWithUnit($data[$ID][$k]['name'], $unit, $so['decimals'] ?? 0);
                             }
                         }
                     }
@@ -6992,6 +7236,21 @@ final class SQLProvider implements SearchProviderInterface
         }
 
         return $out;
+    }
+
+    /**
+     * Decode a profile name selected as an hexadecimal string by the user entities search option.
+     *
+     * @param string $encoded_name
+     *
+     * @return string|null The profile name, or null if it was not found
+     */
+    private static function decodeProfileName(string $encoded_name): ?string
+    {
+        if (!ctype_xdigit($encoded_name) || strlen($encoded_name) % 2 !== 0) {
+            return null;
+        }
+        return hex2bin($encoded_name);
     }
 
     /**

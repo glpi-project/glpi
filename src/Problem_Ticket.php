@@ -158,12 +158,21 @@ class Problem_Ticket extends CommonITILObject_CommonITILObject
                     if ($item->can($id, READ)) {
                         if ($item->canSolve()) {
                             $solution = new ITILSolution();
-                            $added = $solution->add([
+
+                            $add_input = [
                                 'itemtype'         => $item::class,
                                 'items_id'         => $item->getID(),
                                 'solutiontypes_id' => $input['solutiontypes_id'],
                                 'content'          => $input['content'],
-                            ]);
+                            ];
+
+                            if (!$solution->can(-1, CREATE, $add_input)) {
+                                $ma->itemDone($item->getType(), $id, MassiveAction::ACTION_NORIGHT);
+                                $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                                continue;
+                            }
+
+                            $added = $solution->add($add_input);
 
                             if ($added) {
                                 $ma->itemDone($item::class, $id, MassiveAction::ACTION_OK);
@@ -220,8 +229,6 @@ class Problem_Ticket extends CommonITILObject_CommonITILObject
                 'link_types' => $link_types,
                 'target_itemtype' => Ticket::class,
                 'dropdown_options' => [
-                    'entity'      => $problem->getEntityID(),
-                    'entity_sons' => $problem->isRecursive(),
                     'used'        => $used,
                     'displaywith' => ['id'],
                 ],
@@ -302,8 +309,6 @@ class Problem_Ticket extends CommonITILObject_CommonITILObject
                 'link_types' => $link_types,
                 'target_itemtype' => Problem::class,
                 'dropdown_options' => [
-                    'entity'      => $ticket->getEntityID(),
-                    'entity_sons' => $ticket->isRecursive(),
                     'condition'   => Problem::getOpenCriteria(),
                     'used'        => $used,
                     'displaywith' => ['id'],

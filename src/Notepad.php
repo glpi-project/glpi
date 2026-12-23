@@ -34,6 +34,7 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Toolbox\Filesystem;
 
 use function Safe\getimagesize;
 
@@ -76,7 +77,8 @@ class Notepad extends CommonDBChild
             isset($this->fields['itemtype'])
             && ($item = getItemForItemtype($this->fields['itemtype']))
         ) {
-            return Session::haveRight($item::$rightname, UPDATENOTE);
+            return Session::haveRight($item::$rightname, UPDATENOTE)
+                && $item->can($this->fields['items_id'], READ);
         }
         return false;
     }
@@ -89,7 +91,8 @@ class Notepad extends CommonDBChild
             isset($this->fields['itemtype'])
             && ($item = getItemForItemtype($this->fields['itemtype']))
         ) {
-            return Session::haveRight($item::$rightname, UPDATENOTE);
+            return Session::haveRight($item::$rightname, UPDATENOTE)
+                && $item->can($this->fields['items_id'], READ);
         }
         return false;
     }
@@ -106,6 +109,10 @@ class Notepad extends CommonDBChild
 
     public function prepareInputForUpdate($input)
     {
+        $input = parent::prepareInputForUpdate($input);
+        if ($input === false) {
+            return false;
+        }
 
         $input['users_id_lastupdater'] = Session::getLoginUserID();
         if (!isset($input['visible_from_ticket'])) {
@@ -203,8 +210,10 @@ class Notepad extends CommonDBChild
                 $item['_can_edit'] = Document::canUpdate() && $document_obj->canUpdateItem();
                 $item['_can_delete'] = Document::canDelete() && $document_obj->canDeleteItem();
 
-                $docpath = GLPI_DOC_DIR . "/" . $item['filepath'];
-                $is_image = Document::isImage($docpath);
+                $docpath = $item['filepath'] !== null
+                    ? Filesystem::getPathIfInsideDirectory($item['filepath'], GLPI_DOC_DIR)
+                    : null;
+                $is_image = $docpath !== null && Document::isImage($docpath);
                 $sub_document = [
                     'type' => 'Document_Item',
                     'item' => $item,

@@ -35,6 +35,7 @@
 namespace Glpi\Tests;
 
 use CommonDBTM;
+use Glpi\Application\View\TemplateRenderer;
 use Glpi\Helpdesk\Tile\Item_Tile;
 use Glpi\Helpdesk\Tile\TileInterface;
 use Glpi\Helpdesk\Tile\TilesManager;
@@ -95,6 +96,17 @@ abstract class AbstractTileRightsTest extends DbTestCase
             '_items_id_item' => $linked_profile->getID(),
         ];
         $this->assertTrue((new $tile_class())->can(-1, CREATE, $create_input));
+
+        // ...and TilesManager must confirm this user is allowed to add at
+        // least one tile type (this is what gates the "Add tile" button
+        // visibility).
+        $this->assertTrue(TilesManager::getInstance()->canAddTile());
+
+        // ...and the "Add tile" button must actually be rendered.
+        $this->assertStringContainsString(
+            'data-glpi-helpdesk-config-action-new-tile',
+            $this->renderTilesTemplate(),
+        );
     }
 
     /**
@@ -136,6 +148,16 @@ abstract class AbstractTileRightsTest extends DbTestCase
             '_items_id_item' => $linked_profile->getID(),
         ];
         $this->assertFalse((new $tile_class())->can(-1, CREATE, $create_input));
+
+        // ...and TilesManager must confirm this user is not allowed to add
+        // any tile type.
+        $this->assertFalse(TilesManager::getInstance()->canAddTile());
+
+        // ...and the "Add tile" button must not be rendered.
+        $this->assertStringNotContainsString(
+            'data-glpi-helpdesk-config-action-new-tile',
+            $this->renderTilesTemplate(),
+        );
     }
 
     /**
@@ -204,6 +226,21 @@ abstract class AbstractTileRightsTest extends DbTestCase
     }
 
     /**
+     * Render the "Add tile" config template for the currently logged in user.
+     */
+    private function renderTilesTemplate(): string
+    {
+        return TemplateRenderer::getInstance()->render(
+            'pages/admin/helpdesk_home_config_tiles.html.twig',
+            [
+                'tiles_manager' => TilesManager::getInstance(),
+                'tiles'         => [],
+                'editable'      => true,
+            ]
+        );
+    }
+
+    /**
      * Create a central user tied to a brand new profile with the given rights.
      *
      * @param array<string, int> $rights Map of right name => right value.
@@ -226,6 +263,8 @@ abstract class AbstractTileRightsTest extends DbTestCase
             ]);
         }
 
+        // The user is granted a recursive authorization on the root entity.
+        $this->setEntity('Root entity', true);
         $this->createItem(User::class, [
             'name'          => $login,
             'password'      => 'password',

@@ -44,18 +44,28 @@ use Glpi\Form\Condition\ConditionHandler\UserDevicesConditionHandler;
 use Glpi\Form\Condition\ConditionValueTransformerInterface;
 use Glpi\Form\Condition\UsedAsCriteriaInterface;
 use Glpi\Form\Question;
+use Glpi\Form\ValidationResult;
 use InvalidArgumentException;
 use Override;
 use Safe\Exceptions\JsonException;
 use Session;
 
 use function Safe\json_decode;
+use function Safe\json_encode;
 use function Safe\preg_match;
 
 final class QuestionTypeUserDevice extends AbstractQuestionType implements
     UsedAsCriteriaInterface,
-    ConditionValueTransformerInterface
+    ConditionValueTransformerInterface,
+    QuestionTypeValidationInterface
 {
+    /**
+     * Devices that can be selected, by user, active entities and profile.
+     *
+     * @var array<string, array<string, true>>
+     */
+    private static array $selectable_devices_keys_cache = [];
+
     #[Override]
     public function validateExtraDataInput(array $input): bool
     {
@@ -82,7 +92,7 @@ final class QuestionTypeUserDevice extends AbstractQuestionType implements
 
         try {
             /** @var ?QuestionTypeUserDevicesConfig $config */
-            $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'], true) ?? []);
+            $config = $this->getExtraDataConfig(json_decode($question->fields['extra_data'] ?? '', true) ?? []);
             if ($config === null) {
                 return false;
             }
@@ -139,6 +149,14 @@ final class QuestionTypeUserDevice extends AbstractQuestionType implements
                     'mb'                 : '',
                 }
             ) }}
+
+            {% if not init %}
+                <script nonce="{{ csp_nonce() }}">
+                    import("/js/modules/Forms/QuestionUserDevice.js").then((m) => {
+                        new m.GlpiFormQuestionTypeUserDevice();
+                    });
+                </script>
+            {% endif %}
 TWIG;
 
         $twig = TemplateRenderer::getInstance();
@@ -154,33 +172,17 @@ TWIG;
     public function renderAdministrationOptionsTemplate(?Question $question): string
     {
         $template = <<<TWIG
-            {% set rand = random() %}
-
-            <div id="is_multiple_devices_{{ rand }}" class="d-flex gap-2">
+            <div class="d-flex gap-2">
                 <label class="form-check form-switch mb-0">
                     <input type="hidden" name="is_multiple_devices" value="0"
                     data-glpi-form-editor-specific-question-extra-data>
                     <input class="form-check-input" type="checkbox" name="is_multiple_devices"
                         value="1" {{ is_multiple_devices ? 'checked' : '' }}
-                        onchange="handleMultipleDevicesCheckbox_{{ rand }}(this)"
+                        data-glpi-form-question-user-device-multiple-toggle
                         data-glpi-form-editor-specific-question-extra-data>
                     <span class="form-check-label">{{ is_multiple_devices_label }}</span>
                 </label>
             </div>
-
-            <script>
-                function handleMultipleDevicesCheckbox_{{ rand }}(input) {
-                    const is_checked = $(input).is(':checked');
-                    const selects = $(input).closest('section[data-glpi-form-editor-question]')
-                        .find('div .devices-dropdown');
-
-                    {# Toggle all selects visibility #}
-                    selects.toggleClass('d-none');
-
-                    {# Handle hidden input for multiple devices #}
-                    selects.find('input[type="hidden"]').prop('disabled', !is_checked);
-                }
-            </script>
 TWIG;
 
         $twig = TemplateRenderer::getInstance();
@@ -228,11 +230,16 @@ TWIG;
             $answer = [$answer];
         }
 
+        // Only the devices offered by the question dropdown can be selected.
+        $selectable_devices = $this->getSelectableDevicesKeys();
+
         $devices = [];
         foreach ($answer as $device) {
             $device_parts = [];
             if (
-                preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $device, $device_parts) !== 1
+                !is_string($device)
+                || !isset($selectable_devices[$device])
+                || preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $device, $device_parts) !== 1
                 || !is_a($device_parts['itemtype'], CommonDBTM::class, true)
                 || $device_parts['itemtype']::getById((int) $device_parts['id']) === false
             ) {
@@ -249,14 +256,134 @@ TWIG;
     }
 
     #[Override]
+    public function validateAnswer(Question $question, mixed $answer): ValidationResult
+    {
+        $result = new ValidationResult(true);
+
+        if (!is_array($answer)) {
+            $answer = [$answer];
+        }
+
+        // The submitted values must be devices offered by the question dropdown.
+        $selectable_devices = null;
+        foreach ($answer as $device) {
+            // Empty choice of the dropdown
+            if ($device === '' || $device === '0' || $device === 0 || $device === null) {
+                continue;
+            }
+
+            $selectable_devices ??= $this->getSelectableDevicesKeys();
+            if (!is_string($device) || !isset($selectable_devices[$device])) {
+                $result->addError($question, __('Item not found'));
+                break;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Get the keys (`<itemtype>_<id>`) of the devices offered to the current user
+     * by the question dropdown.
+     *
+     * The result is cached for the request, as `getMyDevices()` runs many queries
+     * and conditions may be evaluated several times.
+     *
+     * @return array<string, true>
+     */
+    public function getSelectableDevicesKeys(): array
+    {
+        $users_id = Session::getLoginUserID();
+        if (!is_numeric($users_id)) {
+            return [];
+        }
+
+        // `getMyDevices()` result depends on the user, its active entities and its active profile.
+        $entities = Session::getActiveEntities();
+        $cache_key = json_encode([
+            (int) $users_id,
+            $entities,
+            $_SESSION['glpiactiveprofile']['helpdesk_item_type'] ?? [],
+            Session::haveRight('show_group_hardware', READ),
+        ]);
+
+        if (!isset(self::$selectable_devices_keys_cache[$cache_key])) {
+            $keys = [];
+            $grouped_devices = CommonItilObject_Item::getMyDevices((int) $users_id, $entities);
+            foreach ($grouped_devices as $devices) {
+                foreach (array_keys($devices) as $key) {
+                    $keys[$key] = true;
+                }
+            }
+            self::$selectable_devices_keys_cache[$cache_key] = $keys;
+        }
+
+        return self::$selectable_devices_keys_cache[$cache_key];
+    }
+
+    /**
+     * Clear the selectable devices computed by `getSelectableDevicesKeys()`.
+     */
+    public static function resetSelectableDevicesKeysCache(): void
+    {
+        self::$selectable_devices_keys_cache = [];
+    }
+
+    /**
+     * Get the `<itemtype>_<id>` key of a device, whatever its format: submitted by
+     * the end user (`Computer_1`), saved in the answers set
+     * (`['itemtype' => 'Computer', 'items_id' => 1]`) or as an `[itemtype, id]` pair.
+     */
+    public static function getDeviceKey(mixed $device): ?string
+    {
+        if (is_string($device)) {
+            return $device;
+        }
+
+        if (!is_array($device)) {
+            return null;
+        }
+
+        if (isset($device['itemtype'], $device['items_id'])) {
+            $itemtype = $device['itemtype'];
+            $items_id = $device['items_id'];
+        } elseif (isset($device[0], $device[1]) && count($device) === 2) {
+            $itemtype = $device[0];
+            $items_id = $device[1];
+        } else {
+            return null;
+        }
+
+        if (!is_string($itemtype) || !is_numeric($items_id)) {
+            return null;
+        }
+
+        return $itemtype . '_' . (int) $items_id;
+    }
+
+    #[Override]
     public function formatRawAnswer(mixed $answer, Question $question): string
     {
+        global $CFG_GLPI;
+
         if (is_string($answer)) {
             $answer = [$answer];
         }
 
+        // Only devices types that can be linked to an assistance object can be selected.
+        $allowed_itemtypes = array_merge($CFG_GLPI['ticket_types'], $CFG_GLPI['assignable_types']);
+
         $formatted_devices = [];
         foreach ($answer as $device) {
+            if (
+                !is_array($device)
+                || !isset($device['itemtype'], $device['items_id'])
+                || !in_array($device['itemtype'], $allowed_itemtypes, true)
+                || !is_a($device['itemtype'], CommonDBTM::class, true)
+            ) {
+                continue;
+            }
+
             $item = $device['itemtype']::getById($device['items_id']);
             if ($item !== false) {
                 $formatted_devices[] = $item->getName();
@@ -320,22 +447,27 @@ TWIG;
             $value = [$value];
         }
 
+        $selectable_devices = null;
+
         $devices = [];
         foreach ($value as $device) {
-            if (\is_array($device) && isset($device[0]) && isset($device[1]) && count($device) == 2) {
-                // Item is formatted as [itemtype, item_id]
-                $itemtype = $device[0];
-                $item_id = $device[1];
-            } elseif (\is_string($device) && preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $device, $matches)) {
-                // Item is formatted as "itemtype_item_id"
-                $itemtype = $matches['itemtype'];
-                $item_id = $matches['id'];
-            } else {
+            $device_key = self::getDeviceKey($device);
+            if (
+                $device_key === null
+                || preg_match('/^(?<itemtype>.+)_(?<id>\d+)$/', $device_key, $matches) !== 1
+                || !isset($matches['itemtype'], $matches['id'])
+            ) {
                 continue;
             }
 
-            $item = getItemForItemtype($itemtype);
-            if ($item instanceof CommonDBTM && $item->getFromDB($item_id)) {
+            // Only the devices offered by the question dropdown can be selected.
+            $selectable_devices ??= $this->getSelectableDevicesKeys();
+            if (!isset($selectable_devices[$device_key])) {
+                continue;
+            }
+
+            $item = getItemForItemtype($matches['itemtype']);
+            if ($item instanceof CommonDBTM && $item->getFromDB((int) $matches['id'])) {
                 $devices[] = $item->getName();
             }
         }

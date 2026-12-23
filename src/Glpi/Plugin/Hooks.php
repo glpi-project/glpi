@@ -384,6 +384,17 @@ class Hooks
     public const DEFAULT_DISPLAY_PREFS         = 'default_display_prefs';
 
     /**
+     * Register a function to declare the fields that a user can update from their own settings page,
+     * typically the fields that the plugin adds to the user form with the {@link self::PRE_ITEM_FORM} or {@link self::POST_ITEM_FORM} hooks.
+     * Any other field sent by the settings form is ignored.
+     * The function is called with an array containing several properties including:
+     * - 'allowed_fields' => The names of the fields that are currently allowed
+     * - 'input' => The input sent by the settings form
+     * The function is expected to modify the 'allowed_fields' property as needed and return the given array.
+     */
+    public const USER_PREFERENCE_ALLOWED_FIELDS = 'user_preference_allowed_fields';
+
+    /**
      * Must be set to true for some other hooks to function including:
      * - {@link self::AUTO_GET_RULE_CRITERIA}
      * - {@link self::AUTO_GET_RULE_ACTIONS}
@@ -483,6 +494,16 @@ class Hooks
      * @see CommonDBTM::prepareInputForUpdate()
      */
     public const PRE_ITEM_UPDATE           = 'pre_item_update';
+
+    /**
+     * Register a function to handle the 'post_prepareupdate' lifecycle event for an item.
+     * The function is called with the item as a parameter.
+     * The function is expected to return nothing.
+     * This hook is called after the input has been modified, but before the item is added to the database.
+     * The input can be found in the `input` property of the item. Setting the `input` property to false will cancel the update process.
+     * @see CommonDBTM::prepareInputForAdd()
+     */
+    public const POST_PREPAREUPDATE           = 'post_prepareupdate';
 
     /**
      * Register a function to handle the 'item_update' lifecycle event for an item.
@@ -1106,6 +1127,16 @@ class Hooks
      */
     public const MAIL_SERVER_PROTOCOLS = 'mail_server_protocols';
 
+    // Forms hooks
+    /**
+     * Register a function to be called once all the forms of an import are imported.
+     * The function is called with an array containing the following properties:
+     * - 'result' => The {@link \Glpi\Form\Export\Result\ImportResult} of the import.
+     * - 'mapper' => The {@link \Glpi\Form\Export\Context\DatabaseMapper} of the import.
+     * The function is expected to return nothing.
+     */
+    public const POST_FORMS_IMPORT = 'post_forms_import';
+
     // Function hooks that are currently automatically registered. Example: MassiveActions -> plugin_myplugin_MassiveActions
 
     /**
@@ -1397,6 +1428,7 @@ class Hooks
             self::RULE_MATCHED,
             self::UNDISCLOSED_CONFIG_VALUE,
             self::UNLOCK_FIELDS,
+            self::USER_PREFERENCE_ALLOWED_FIELDS,
             self::VCARD_DATA,
             self::ADD_HEADER_TAG,
         ];
@@ -1435,6 +1467,7 @@ class Hooks
             self::POST_SHOW_ITEM,
             self::POST_SHOW_TAB,
             self::POST_PREPAREADD,
+            self::POST_PREPAREUPDATE,
             self::SHOW_ITEM_STATS,
             self::TIMELINE_ACTIONS,
         ];

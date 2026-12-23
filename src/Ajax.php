@@ -366,6 +366,8 @@ class Ajax
                 // Format the badge with parentheses before stripping tags for option and aria-label
                 $title_clean = preg_replace('/<span[^>]*class="[^"]*\bbadge\b[^"]*"[^>]*>(.*?)<\/span>/', '($1)', $title);
                 $title_clean = strip_tags($title_clean);
+                // Since this will land in an HTML attribute, ensure all special chars are properly escaped.
+                $title_clean = htmlescape(html_entity_decode($title_clean));
 
                 // Compute direct link that user can reach in a new tab using
                 // middle mouse click.
@@ -789,7 +791,8 @@ JS;
         $display = true
     ) {
 
-        $out = sprintf('$("#%s").load("%s"', jsescape($toupdate), jsescape($url));
+        $out = sprintf('try { $("#%s").find(".select2-hidden-accessible").select2("destroy"); } catch(e) {}', jsescape($toupdate));
+        $out .= sprintf('$("#%s").load("%s"', jsescape($toupdate), jsescape($url));
         if (count($parameters)) {
             $out .= ",{";
             $first = true;
@@ -808,10 +811,19 @@ JS;
                 $out .= $key . ":";
                 $regs = [];
                 if (is_string($val) && preg_match('/^__VALUE(\d+)__$/', $val, $regs)) {
+                    /**
+                     * @psalm-suppress TaintedInput (output is escaped by `jsescape()`)
+                     */
                     $out .= sprintf('$("#%s").val()', jsescape(Html::cleanId($toobserve[$regs[1]])));
                 } elseif (is_string($val) && $val === "__VALUE__") {
+                    /**
+                     * @psalm-suppress TaintedInput (output is escaped by `jsescape()`)
+                     */
                     $out .= sprintf('$("#%s").val()', jsescape(Html::cleanId($toobserve)));
                 } else {
+                    /**
+                     * @psalm-suppress TaintedInput (output is escaped by `json_encode()`)
+                     */
                     $out .=  json_encode($val);
                 }
             }

@@ -57,7 +57,7 @@ class ITILSolutionTest extends DbTestCase
             (int) $itilobject->add([
                 'name'         => "$itemtype title",
                 'description'  => 'a description',
-                'content'      => '',
+                'content'      => 'content',
                 'entities_id'  => getItemByTypeName('Entity', '_test_root_entity', true),
             ])
         );
@@ -78,7 +78,7 @@ class ITILSolutionTest extends DbTestCase
             (int) $ticket->add([
                 'name'               => 'ticket title',
                 'description'        => 'a description',
-                'content'            => '',
+                'content'            => 'content',
                 '_users_id_assign'   => $uid,
             ])
         );
@@ -530,13 +530,13 @@ HTML,
         $tech_id     = getItemByTypeName('User', 'tech', true);
         $postonly_id = getItemByTypeName('User', 'post-only', true);
 
-        // create ticket
-        $this->login('post-only', 'postonly');
+        // create ticket, as an admin: post-only cannot assign
+        $this->login();
         $ticket = new Ticket();
         $ticket_id = (int) $ticket->add([
             'name'               => 'ticket title',
             'description'        => 'a description',
-            'content'            => '',
+            'content'            => 'content',
             '_users_id_requester' => $postonly_id,
             '_users_id_assign'    => $tech_id,
         ]);

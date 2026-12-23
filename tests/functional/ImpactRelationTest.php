@@ -152,4 +152,37 @@ class ImpactRelationTest extends DbTestCase
         $id2 = \ImpactRelation::getIDFromInput($input);
         $this->assertEquals($id2, $id1);
     }
+
+    public function testCanPurgeItem(): void
+    {
+        $this->login();
+        $this->setEntity('_test_child_1', false);
+
+        $create = fn(string $entity) => $this->createItem(\Computer::class, [
+            'name'        => 'impact ' . $entity,
+            'entities_id' => getItemByTypeName('Entity', $entity, true),
+        ]);
+        $visible_1 = $create('_test_child_1');
+        $visible_2 = $create('_test_child_1');
+        $foreign_1 = $create('_test_child_2');
+        $foreign_2 = $create('_test_child_2');
+
+        $can_purge = function (string $source_type, int $source_id, \CommonDBTM $impacted): bool {
+            $relation = new \ImpactRelation();
+            $relation->fields = [
+                'itemtype_source'   => $source_type,
+                'items_id_source'   => $source_id,
+                'itemtype_impacted' => $impacted::class,
+                'items_id_impacted' => $impacted->getID(),
+            ];
+            return $relation->canPurgeItem();
+        };
+
+        $this->assertTrue($can_purge(\Computer::class, $visible_1->getID(), $visible_2));
+        $this->assertFalse($can_purge(\Computer::class, $visible_1->getID(), $foreign_1));
+        $this->assertFalse($can_purge(\Computer::class, $foreign_1->getID(), $visible_1));
+        $this->assertFalse($can_purge(\Computer::class, $foreign_1->getID(), $foreign_2));
+        $this->assertFalse($can_purge('NotAClass', 1, $visible_1));
+        $this->assertFalse($can_purge(\Computer::class, 999999, $visible_1)); // does not exist
+    }
 }
