@@ -60,6 +60,12 @@ class ReminderTranslation extends CommonDBChild
         return 'ti ti-language';
     }
 
+    public static function canView(): bool
+    {
+        // Follow the parent reminder rights, which also grant access through Reminder::PERSONAL.
+        return static::canChild('canView');
+    }
+
     public function getForbiddenStandardMassiveAction()
     {
 
@@ -199,7 +205,7 @@ TWIG, $twig_params);
 
     public function showForm($ID = -1, array $options = [])
     {
-        if ($this->getID() > 0) {
+        if (!self::isNewID($ID)) {
             $this->check($ID, READ);
         } else {
             // Create item

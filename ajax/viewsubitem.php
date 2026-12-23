@@ -47,11 +47,18 @@ if (
     ($item = getItemForItemtype($_POST['type']))
     && ($parent = getItemForItemtype($_POST['parenttype']))
 ) {
+    $parent_id = $_POST[$parent::getForeignKeyField()] ?? null;
+    $id        = $_POST['id'] ?? null;
+
     if (
-        isset($_POST[$parent::getForeignKeyField()], $_POST["id"])
-        && $parent->getFromDB($_POST[$parent::getForeignKeyField()])
+        $parent_id !== null
+        && $id !== null
+        && $parent->getFromDB($parent_id)
+        && $parent->can($parent_id, READ)
+        // Check READ right on a separate instance so that the form receives an unloaded item, as before.
+        && ($item::isNewID($id) || getItemForItemtype($item::class)->can($id, READ))
     ) {
-        $item->showForm($_POST["id"], ['parent' => $parent]);
+        $item->showForm($id, ['parent' => $parent]);
     } else {
         echo __s('Access denied');
     }
