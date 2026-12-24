@@ -35,7 +35,9 @@
 namespace tests\units\Glpi\Form;
 
 use Change;
+use CommonDBTM;
 use DB;
+use Document;
 use Entity;
 use Glpi\Controller\Form\Condition\EngineController;
 use Glpi\Controller\Form\QuestionActorsDropdownController;
@@ -49,6 +51,7 @@ use Glpi\Form\ApiFormSession;
 use Glpi\Form\Destination\FormDestinationChange;
 use Glpi\Form\Dropdown\FormActorsDropdown;
 use Glpi\Form\Form;
+use Glpi\Form\Question;
 use Glpi\Form\QuestionType\QuestionTypeShortText;
 use Glpi\Kernel\Listener\RequestListener\SessionVariables;
 use Glpi\OAuth\AccessTokenRepository;
@@ -244,6 +247,35 @@ final class ApiFormSessionTest extends DbTestCase
         $this->fetchActors($other_form);
     }
 
+    public function testOnlyDocumentsOfTheOpenedFormAreAvailable(): void
+    {
+        $form = $this->createMandatoryForm();
+        $other_form = $this->createMandatoryForm();
+        $question = Question::getById($this->getQuestionId($form, 'Name'));
+        $form_document = $this->addDocumentToItem('form.txt', 'form', $form);
+        $question_document = $this->addDocumentToItem('question.txt', 'question', $question);
+        $other_document = $this->addDocumentToItem('other.txt', 'other', $other_form);
+
+        $this->login('post-only');
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'My ticket',
+            'content'     => 'My ticket',
+            'entities_id' => Session::getActiveEntity(),
+        ]);
+        $ticket_document = $this->addDocumentToItem('ticket.txt', 'ticket', $ticket);
+        $this->login('post-only');
+        $this->assertTrue($this->canViewDocument($other_document, $other_form));
+        $this->assertTrue($this->canViewDocument($ticket_document, $ticket));
+
+        ApiFormSession::open($this->createCode($form));
+
+        $this->assertTrue($this->canViewDocument($form_document, $form));
+        $this->assertTrue($this->canViewDocument($question_document, $question));
+        $this->assertFalse($this->canViewDocument($other_document, $other_form));
+        $this->assertFalse($this->canViewDocument($ticket_document, $ticket));
+        $this->assertFalse($ticket_document->canViewFile());
+    }
+
     public function testSectionOfAnotherFormCannotBeValidated(): void
     {
         $other_section = current($this->createMandatoryForm()->getSections());
@@ -386,6 +418,11 @@ final class ApiFormSessionTest extends DbTestCase
         $builder->addQuestion('Name', QuestionTypeShortText::class, is_mandatory: true);
 
         return $this->createForm($builder);
+    }
+
+    private function canViewDocument(Document $document, CommonDBTM $item): bool
+    {
+        return $document->canViewFile(['itemtype' => $item::class, 'items_id' => $item->getID()]);
     }
 
     private function fetchActors(Form $form): Response

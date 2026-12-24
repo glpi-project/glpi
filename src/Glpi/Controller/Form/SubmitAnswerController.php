@@ -45,6 +45,8 @@ use Glpi\Form\AnswersHandler\AnswersHandler;
 use Glpi\Form\AnswersHandler\InvalidAnswersException;
 use Glpi\Form\AnswersSet;
 use Glpi\Form\ApiFormSession;
+use Glpi\Form\Condition\Engine;
+use Glpi\Form\Condition\EngineInput;
 use Glpi\Form\DelegationData;
 use Glpi\Form\EndUserInputNameProvider;
 use Glpi\Form\Form;
@@ -203,12 +205,18 @@ final class SubmitAnswerController extends AbstractController
             throw new BadRequestHttpException();
         }
 
+        // Not part of `validateAnswers()`, which also validates each section before the form can be submitted
+        $visibility = (new Engine($form, new EngineInput($answers)))->computeVisibility();
+        if (!$visibility->isFormVisible()) {
+            throw new InvalidAnswersException([__('This form cannot be submitted with the current answers.')]);
+        }
+
         $handler = AnswersHandler::getInstance();
 
         // Check if answers are valid
         $validation = $handler->validateAnswers($form, $answers);
         if (!$validation->isValid()) {
-            throw new InvalidAnswersException($validation);
+            throw InvalidAnswersException::fromValidationResult($validation);
         }
 
         $answers = $handler->removeUnusedAnswers($form, $answers);

@@ -107,6 +107,63 @@ describe('GlpiFormRendererController', () => {
         expect(submit_button.classList.contains('pointer-events-none')).toBeFalsy();
     });
 
+    test.each([
+        ['is refused by the conditions', emptyVisibilityResults(false), 0],
+        ['cannot be checked', undefined, 0],
+        ['is accepted by the conditions', emptyVisibilityResults(true), 1],
+    ])('Outdated conditions are computed again before a submission that %s', async (_label, results, expected_submissions) => {
+        appendFixture();
+        new GlpiFormRendererController('form', 1);
+        const ajax_spy = jest.spyOn($, 'ajax').mockResolvedValue({success: true});
+        const post_spy = jest.spyOn($, 'post').mockResolvedValue({links_to_created_items: []});
+        window.glpi_toast_info = jest.fn();
+
+        compute_visibility_spy.mockResolvedValue(undefined);
+        await triggerRecompute();
+        compute_visibility_spy.mockClear();
+        compute_visibility_spy.mockResolvedValue(results);
+
+        $('[data-glpi-form-renderer-action="submit"]').trigger('click');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(compute_visibility_spy).toHaveBeenCalledTimes(1);
+        expect(post_spy).toHaveBeenCalledTimes(expected_submissions);
+        expect($('[data-glpi-form-renderer-action="submit"]').hasClass('pointer-events-none')).toBeFalse();
+        ajax_spy.mockRestore();
+        post_spy.mockRestore();
+    });
+
+    test('Outdated conditions prevent going to the next section', async () => {
+        $('body').append(`
+            <form>
+                <input type="text" name="test_input" />
+                <section data-glpi-form-renderer-section="0" data-glpi-form-renderer-id="1"></section>
+                <section class="d-none" data-glpi-form-renderer-section="1" data-glpi-form-renderer-id="2"></section>
+                <button type="button" data-glpi-form-renderer-action="next-section"></button>
+                <button type="button" class="d-none" data-glpi-form-renderer-action="submit"></button>
+            </form>
+        `);
+        new GlpiFormRendererController('form', 1);
+        const ajax_spy = jest.spyOn($, 'ajax').mockResolvedValue({success: true});
+
+        compute_visibility_spy.mockResolvedValue(undefined);
+        await triggerRecompute();
+        $('[data-glpi-form-renderer-action="next-section"]').trigger('click');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect($('[data-glpi-form-renderer-section="1"]').hasClass('d-none')).toBeTrue();
+
+        compute_visibility_spy.mockResolvedValue({
+            ...emptyVisibilityResults(true),
+            sections_visibility: {2: false},
+        });
+        $('[data-glpi-form-renderer-action="next-section"]').trigger('click');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect($('[data-glpi-form-renderer-section="1"]').hasClass('d-none')).toBeTrue();
+        expect($('[data-glpi-form-renderer-action="submit"]').hasClass('d-none')).toBeFalse();
+        expect(ajax_spy).not.toHaveBeenCalled();
+        ajax_spy.mockRestore();
+    });
+
     test('Missing altcha widget is ignored without error', async () => {
         appendFixture(false);
         new GlpiFormRendererController('form', 1);

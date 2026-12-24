@@ -64,6 +64,12 @@ export class GlpiFormRendererController
     #render_layout;
 
     /**
+     * Whether the last computation of the conditions failed
+     * @type {boolean}
+     */
+    #has_outdated_visibility = false;
+
+    /**
      * Create a new GlpiFormRendererController instance for the given target.
      * The target must be a valid form.
      *
@@ -288,6 +294,10 @@ export class GlpiFormRendererController
             this.#disableActions();
             submit.addClass('btn-loading');
 
+            if (!await this.#refreshOutdatedVisibility() || !this.#isActionAvailable(submit)) {
+                return;
+            }
+
             // Update tinymce values
             this.#saveTinymceEditors();
 
@@ -375,6 +385,11 @@ export class GlpiFormRendererController
     async #goToNextSection() {
         // Don't navigate in single page mode
         if (this.#render_layout === 'single_page') {
+            return;
+        }
+
+        const next = $(this.#target).find('[data-glpi-form-renderer-action="next-section"]');
+        if (!await this.#refreshOutdatedVisibility() || !this.#isActionAvailable(next)) {
             return;
         }
 
@@ -491,15 +506,37 @@ export class GlpiFormRendererController
     }
 
     async #computeItemsVisibilities() {
+        await this.#refreshVisibility();
+        // Must also be done on failure, or a network error would lock the form.
+        this.#enableActions();
+    }
+
+    async #refreshVisibility() {
         // Update tinymce values
         this.#saveTinymceEditors();
 
         const results = await this.#condition_engine.computeVisiblity(this.#target);
+        this.#has_outdated_visibility = results === undefined;
         if (results !== undefined) {
             this.#applyVisibilityResults(results);
         }
-        // Must also be done on failure, or a network error would lock the form.
-        this.#enableActions();
+    }
+
+    /**
+     * Compute the conditions again if the last attempt failed.
+     *
+     * @returns {Promise<boolean>} Whether the displayed items match the answers
+     */
+    async #refreshOutdatedVisibility() {
+        if (this.#has_outdated_visibility) {
+            await this.#refreshVisibility();
+        }
+
+        return !this.#has_outdated_visibility;
+    }
+
+    #isActionAvailable(button) {
+        return !button.is('.d-none, [data-glpi-form-renderer-hidden-by-condition]');
     }
 
     #applyVisibilityResults(results)

@@ -39,17 +39,23 @@ use RuntimeException;
 
 final class InvalidAnswersException extends RuntimeException
 {
-    public function __construct(private readonly ValidationResult $validation_result)
+    /** @param string[] $messages */
+    public function __construct(private readonly array $messages)
     {
         parent::__construct('Invalid answers');
+    }
+
+    public static function fromValidationResult(ValidationResult $validation_result): self
+    {
+        return new self(array_values(array_map(
+            fn(array $error): string => sprintf(__('%1$s: %2$s'), $error['question_name'], $error['message']),
+            $validation_result->getErrors()
+        )));
     }
 
     /** @return string[] */
     public function getMessages(): array
     {
-        return array_values(array_map(
-            fn(array $error): string => sprintf(__('%1$s: %2$s'), $error['question_name'], $error['message']),
-            $this->validation_result->getErrors()
-        ));
+        return $this->messages;
     }
 }

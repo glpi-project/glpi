@@ -41,6 +41,7 @@ use Glpi\Features\TreeBrowse;
 use Glpi\Features\TreeBrowseInterface;
 use Glpi\Form\AccessControl\FormAccessControlManager;
 use Glpi\Form\AccessControl\FormAccessParameters;
+use Glpi\Form\ApiFormSession;
 use Glpi\Form\Comment;
 use Glpi\Form\Form;
 use Glpi\Form\Question;
@@ -588,6 +589,11 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      **/
     public function canViewFile(array $options = [])
     {
+        if (ApiFormSession::isActive()) {
+            return is_string($options['itemtype'] ?? null)
+                && is_numeric($options['items_id'] ?? null)
+                && $this->canViewFileFromForm($options['itemtype'], (int) $options['items_id']);
+        }
 
         // Check if it is my doc
         if (
@@ -1837,6 +1843,10 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             $section = $comment->getSection();
             $form = $section->getForm();
         } else {
+            return false;
+        }
+
+        if (ApiFormSession::isActive() && !ApiFormSession::isBoundTo($form)) {
             return false;
         }
 

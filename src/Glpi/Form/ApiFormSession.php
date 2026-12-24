@@ -77,7 +77,6 @@ final class ApiFormSession
         '/Form/Question/DropdownValues',
         '/ajax/comments.php',
         '/ajax/displayMessageAfterRedirect.php',
-        '/ajax/dropdownAllItems.php',
         '/ajax/fileupload.php',
         '/ajax/genericdate.php',
         '/ajax/getDropdownNumber.php',

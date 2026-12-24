@@ -74,7 +74,7 @@ final class ApiFormSessionListenerTest extends DbTestCase
         foreach ([
             '/', '/Helpdesk', '/ServiceCatalog', '/Session/ChangeProfile', '/Session/ChangeEntity',
             '/front/preference.php', '/front/user.form.php', '/front/ticket.php', '/front/central.php',
-            '/ajax/common.tabs.php', '/ajax/massiveaction.php', '/ajax/2fa.php', '/ReAuth/Prompt', '/MFA/Verify',
+            '/ajax/common.tabs.php', '/ajax/massiveaction.php', '/ajax/2fa.php', '/ajax/dropdownAllItems.php', '/ReAuth/Prompt', '/MFA/Verify',
             '/Form/Export', '/Form/Import', '/Form/Translation/1/fr_FR', '/Form/Render/{other}', '/Form/Render/{form}/more',
             '/Form/%52ender/{form}', '/front/preference.php/Form/SubmitAnswers', '/Form/SubmitAnswers/../../front/preference.php',
             '/plugins/declaring/Config', '/plugins/declaring/FormWidget/more', '/plugins/silent/FormWidget',
