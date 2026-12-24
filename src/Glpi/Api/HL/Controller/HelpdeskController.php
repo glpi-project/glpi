@@ -398,7 +398,10 @@ final class HelpdeskController extends AbstractController
         $item_request = new ItemRequest(
             access_parameters: new FormAccessParameters(session_info: $session_info),
             category_id: $categories_id,
-            page: max(1, (int) ($request->getParameters()['page'] ?? 1)),
+            page: min(
+                intdiv(PHP_INT_MAX, self::CATALOG_ITEMS_PER_PAGE),
+                max(1, (int) ($request->getParameters()['page'] ?? 1))
+            ),
             items_per_page: self::CATALOG_ITEMS_PER_PAGE,
             sort_strategy: $entity->getServiceCatalogDefaultSortStrategy(),
             excluded_providers: [KnowbaseItemProvider::class],
@@ -427,7 +430,7 @@ final class HelpdeskController extends AbstractController
         responses: [
             new Doc\Response(
                 schema: new Doc\Schema(type: Doc\Schema::TYPE_STRING, format: Doc\Schema::FORMAT_STRING_BINARY),
-                media_type: 'image/svg+xml',
+                media_type: 'image/*',
             ),
         ]
     )]

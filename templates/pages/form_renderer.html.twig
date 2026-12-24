@@ -282,7 +282,7 @@
                 <p class="empty-subtitle text-secondary">
                     {{ __("Your form has been submitted successfully.") }}
                 </p>
-                {% if not unauthenticated_user %}
+                {% if not unauthenticated_user and not (standalone ?? false) %}
                     <div class="mt-3 d-flex">
                         {% if get_current_interface() == 'central' %}
                             <a class="btn btn-outline-secondary me-2" href="{{ path('/ServiceCatalog') }}">

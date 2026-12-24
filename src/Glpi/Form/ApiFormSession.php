@@ -230,7 +230,7 @@ final class ApiFormSession
     /**
      * Whether the given form is the one this session was opened for, in the same profile and entity.
      */
-    public static function canSubmit(Form $form): bool
+    public static function isBoundTo(Form $form): bool
     {
         $context = $_SESSION[self::SESSION_KEY];
 

@@ -108,6 +108,18 @@ class HelpdeskControllerTest extends HLAPITestCase
         });
     }
 
+    public function testPageOutOfRangeIsEmpty(): void
+    {
+        $this->login('post-only', 'postonly');
+        $request = new Request('GET', '/Helpdesk/Catalog/My');
+        $request->setParameter('page', PHP_INT_MAX);
+        $this->api->call($request, function ($call) {
+            $call->response->isOK()->jsonContent(function ($content) {
+                $this->assertSame([], $content['items']);
+            });
+        });
+    }
+
     public function testUnknownCategoryIsNotFound(): void
     {
         $this->login('post-only', 'postonly');

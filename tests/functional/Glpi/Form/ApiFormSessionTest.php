@@ -37,10 +37,17 @@ namespace tests\units\Glpi\Form;
 use Change;
 use DB;
 use Entity;
+use Glpi\Controller\Form\Condition\EngineController;
+use Glpi\Controller\Form\QuestionActorsDropdownController;
+use Glpi\Controller\Form\QuestionDropdownValuesController;
+use Glpi\Controller\Form\RendererController;
 use Glpi\Controller\Form\SubmitAnswerController;
+use Glpi\Controller\Form\ValidateAnswerController;
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Form\ApiFormSession;
 use Glpi\Form\Destination\FormDestinationChange;
+use Glpi\Form\Dropdown\FormActorsDropdown;
 use Glpi\Form\Form;
 use Glpi\Form\QuestionType\QuestionTypeShortText;
 use Glpi\Kernel\Listener\RequestListener\SessionVariables;
@@ -55,6 +62,7 @@ use Psr\Log\NullLogger;
 use Session;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Ticket;
@@ -208,6 +216,60 @@ final class ApiFormSessionTest extends DbTestCase
         $this->submit($other_form, 'John');
     }
 
+    /** @param class-string $controller */
+    #[TestWith([EngineController::class])]
+    #[TestWith([QuestionDropdownValuesController::class])]
+    #[TestWith([ValidateAnswerController::class])]
+    public function testDataOfAnotherFormIsNotAvailable(string $controller): void
+    {
+        $other_form = $this->createMandatoryForm();
+        $this->openMandatoryForm();
+
+        $this->expectException(AccessDeniedHttpException::class);
+        (new $controller())(Request::create('/', 'POST', [
+            'form_id'     => $other_form->getID(),
+            'forms_id'    => $other_form->getID(),
+            'question_id' => $this->getQuestionId($other_form, 'Name'),
+        ]));
+    }
+
+    public function testActorsAreAvailableForTheOpenedFormOnly(): void
+    {
+        $other_form = $this->createMandatoryForm();
+        $form = $this->openMandatoryForm();
+
+        $this->assertSame(200, $this->fetchActors($form)->getStatusCode());
+
+        $this->expectException(AccessDeniedHttpException::class);
+        $this->fetchActors($other_form);
+    }
+
+    public function testSectionOfAnotherFormCannotBeValidated(): void
+    {
+        $other_section = current($this->createMandatoryForm()->getSections());
+        $form = $this->openMandatoryForm();
+
+        $this->expectException(BadRequestHttpException::class);
+        (new ValidateAnswerController())(Request::create('/Form/ValidateAnswers', 'POST', [
+            'forms_id'     => $form->getID(),
+            'section_uuid' => $other_section->fields['uuid'],
+        ]));
+    }
+
+    public function testLinksToOtherPagesAreHidden(): void
+    {
+        $form = $this->createMandatoryForm();
+        $this->login('post-only');
+        $this->assertStringContainsString('See my tickets', $this->render($form));
+
+        ApiFormSession::open($this->createCode($form));
+
+        $embedded_page = $this->render($form);
+        $this->assertStringContainsString('Form submitted', $embedded_page);
+        $this->assertStringNotContainsString('See my tickets', $embedded_page);
+        $this->assertStringNotContainsString('Take me home', $embedded_page);
+    }
+
     public function testFormCannotBeSubmittedFromAnotherEntity(): void
     {
         $form = $this->openMandatoryForm();
@@ -324,6 +386,27 @@ final class ApiFormSessionTest extends DbTestCase
         $builder->addQuestion('Name', QuestionTypeShortText::class, is_mandatory: true);
 
         return $this->createForm($builder);
+    }
+
+    private function fetchActors(Form $form): Response
+    {
+        $options = ['allowed_types' => [User::class], 'right_for_users' => 'all', 'group_conditions' => []];
+
+        return (new QuestionActorsDropdownController())(Request::create('/Form/Question/ActorsDropdown', 'POST', [
+            'form_id'     => $form->getID(),
+            '_idor_token' => Session::getNewIDORToken(FormActorsDropdown::class, $options),
+        ] + $options));
+    }
+
+    private function render(Form $form): string
+    {
+        $request = Request::create('/Form/Render/' . $form->getID());
+        $request->attributes->set('id', $form->getID());
+
+        ob_start();
+        $response = (new RendererController())($request);
+
+        return ob_get_clean() . $response->getContent();
     }
 
     private function submit(Form $form, string $answer): JsonResponse

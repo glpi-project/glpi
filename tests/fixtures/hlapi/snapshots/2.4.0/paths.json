@@ -121004,7 +121004,7 @@
             "responses": {
                 "200": {
                     "content": {
-                        "image/svg+xml": {
+                        "image/*": {
                             "schema": {
                                 "type": "string",
                                 "format": "binary"

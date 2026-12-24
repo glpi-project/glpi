@@ -84,9 +84,6 @@ final class SubmitAnswerController extends AbstractController
         $this->checkFormAccessPolicies($form, $request);
 
         if (ApiFormSession::isActive()) {
-            if (!ApiFormSession::canSubmit($form)) {
-                throw new AccessDeniedHttpException();
-            }
             $previous_result = ApiFormSession::getResult();
             if ($previous_result !== null) {
                 return new JsonResponse($previous_result);
