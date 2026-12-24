@@ -94,6 +94,19 @@ describe('GlpiFormRendererController', () => {
         expect(altcha.hasAttribute('data-glpi-form-renderer-hidden-by-condition')).toBeFalse();
     });
 
+    test('Actions are enabled again when the conditions cannot be computed', async () => {
+        appendFixture();
+        new GlpiFormRendererController('form', 1);
+        const submit_button = document.querySelector('[data-glpi-form-renderer-action="submit"]');
+
+        // What the engine returns after a network error
+        compute_visibility_spy.mockResolvedValue(undefined);
+        await triggerRecompute();
+
+        expect(submit_button.hasAttribute('disabled')).toBeFalsy();
+        expect(submit_button.classList.contains('pointer-events-none')).toBeFalsy();
+    });
+
     test('Missing altcha widget is ignored without error', async () => {
         appendFixture(false);
         new GlpiFormRendererController('form', 1);

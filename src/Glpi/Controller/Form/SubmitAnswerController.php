@@ -39,10 +39,13 @@ use CommonDBTM;
 use Glpi\Altcha\AltchaManager;
 use Glpi\Controller\AbstractController;
 use Glpi\Controller\Form\Utils\CanCheckAccessPolicies;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Form\AnswersHandler\AnswersHandler;
+use Glpi\Form\AnswersHandler\InvalidAnswersException;
 use Glpi\Form\AnswersSet;
+use Glpi\Form\ApiFormSession;
 use Glpi\Form\DelegationData;
 use Glpi\Form\EndUserInputNameProvider;
 use Glpi\Form\Form;
@@ -80,6 +83,16 @@ final class SubmitAnswerController extends AbstractController
         $form = $this->loadSubmittedForm($request);
         $this->checkFormAccessPolicies($form, $request);
 
+        if (ApiFormSession::isActive()) {
+            if (!ApiFormSession::canSubmit($form)) {
+                throw new AccessDeniedHttpException();
+            }
+            $previous_result = ApiFormSession::getResult();
+            if ($previous_result !== null) {
+                return new JsonResponse($previous_result);
+            }
+        }
+
         try {
             $answers = $this->saveSubmittedAnswers($form, $request);
             $created_items = $answers->getCreatedItems();
@@ -89,10 +102,27 @@ final class SubmitAnswerController extends AbstractController
                 AltchaManager::getInstance()->removeChallenge($altcha);
             }
 
-            return new JsonResponse([
+            $result = [
+                'message'                => __("Your form has been submitted successfully."),
+                'created_items'          => array_map(
+                    fn(CommonDBTM $item): array => ['itemtype' => $item::class, 'id' => $item->getID()],
+                    array_values(array_filter(
+                        $created_items,
+                        fn(CommonDBTM $item): bool => $item->can($item->getID(), READ),
+                    )),
+                ),
                 'links_to_created_items' => $links,
                 'redirect_url'           => $this->getRedirectUrl($created_items),
-            ]);
+            ];
+            if (ApiFormSession::isActive()) {
+                ApiFormSession::saveResult($result);
+            }
+
+            return new JsonResponse($result);
+        } catch (InvalidAnswersException $e) {
+            return new JsonResponse([
+                'errors' => $e->getMessages(),
+            ], Response::HTTP_BAD_REQUEST);
         } catch (\Throwable $th) {
             $this->logger->error(
                 sprintf(
@@ -180,8 +210,9 @@ final class SubmitAnswerController extends AbstractController
         $handler = AnswersHandler::getInstance();
 
         // Check if answers are valid
-        if (!$handler->validateAnswers($form, $answers)->isValid()) {
-            throw new BadRequestHttpException();
+        $validation = $handler->validateAnswers($form, $answers);
+        if (!$validation->isValid()) {
+            throw new InvalidAnswersException($validation);
         }
 
         $answers = $handler->removeUnusedAnswers($form, $answers);

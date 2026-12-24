@@ -36,6 +36,7 @@
 namespace Glpi\Form\ServiceCatalog;
 
 use Glpi\Form\AccessControl\FormAccessParameters;
+use Glpi\Form\ServiceCatalog\Provider\ItemProviderInterface;
 use Glpi\Form\ServiceCatalog\SortStrategy\SortStrategyEnum;
 
 final class ItemRequest
@@ -48,6 +49,8 @@ final class ItemRequest
         public int $items_per_page = ServiceCatalogManager::ITEMS_PER_PAGE,
         public SortStrategyEnum $sort_strategy = SortStrategyEnum::POPULARITY,
         public ItemRequestContext $context = ItemRequestContext::SERVICE_CATALOG,
+        /** @var class-string<ItemProviderInterface<covariant ServiceCatalogItemInterface>>[] */
+        public array $excluded_providers = [],
     ) {}
 
     public function getFormAccessParameters(): FormAccessParameters

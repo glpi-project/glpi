@@ -10062,6 +10062,109 @@
                 }
             }
         },
+        "ServiceCatalogPage": {
+            "type": "object",
+            "properties": {
+                "total": {
+                    "type": "integer",
+                    "readOnly": true
+                },
+                "page": {
+                    "type": "integer",
+                    "readOnly": true
+                },
+                "items_per_page": {
+                    "type": "integer",
+                    "readOnly": true
+                },
+                "path": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "readOnly": true
+                            }
+                        }
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true
+                            },
+                            "title": {
+                                "type": "string",
+                                "readOnly": true
+                            },
+                            "description": {
+                                "type": "string",
+                                "description": "Plain text description",
+                                "readOnly": true
+                            },
+                            "icon_url": {
+                                "type": "string",
+                                "description": "Path of the icon, relative to the API root",
+                                "readOnly": true
+                            },
+                            "form_id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true,
+                                "description": "Form to open, for the \"form\" type only"
+                            },
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "form",
+                                    "category",
+                                    "other"
+                                ],
+                                "readOnly": true
+                            },
+                            "category_id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true,
+                                "description": "Category to browse, for the \"category\" type only"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "HelpdeskFormSession": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "readOnly": true
+                },
+                "header": {
+                    "type": "string",
+                    "readOnly": true
+                },
+                "code": {
+                    "type": "string",
+                    "readOnly": true
+                },
+                "expires_in": {
+                    "type": "integer",
+                    "readOnly": true
+                }
+            }
+        },
         "ITILCategory": {
             "x-itemtype": "ITILCategory",
             "type": "object",

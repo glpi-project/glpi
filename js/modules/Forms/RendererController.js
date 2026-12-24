@@ -495,7 +495,10 @@ export class GlpiFormRendererController
         this.#saveTinymceEditors();
 
         const results = await this.#condition_engine.computeVisiblity(this.#target);
-        this.#applyVisibilityResults(results);
+        if (results !== undefined) {
+            this.#applyVisibilityResults(results);
+        }
+        // Must also be done on failure, or a network error would lock the form.
         this.#enableActions();
     }
 
@@ -653,7 +656,7 @@ export class GlpiFormRendererController
             .find('select[name="delegation_users_id"]')
             .val();
 
-        const response = await $.get('/Form/Delegation', {
+        const response = await $.get(`${CFG_GLPI.root_doc}/Form/Delegation`, {
             'selected_user_id': selected_user_id,
         });
 

@@ -21,6 +21,8 @@ The present file will list all changes made to the project; according to the
 ### API changes
 
 #### Added
+- `Glpi\Form\ApiFormSession::registerPluginPath()`, for plugins to declare the pages their questions need when a form is displayed in a session opened by the API.
+- New endpoints for the service catalog, the helpdesk illustrations and single use access to the page of a form, to embed it in a third-party application, in High-Level API v2.4.
 
 #### Changes
 

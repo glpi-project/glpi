@@ -60,7 +60,8 @@
                 class="mb-4"
                 data-glpi-form-renderer-form-header
             >
-                <h1 class="form-title mb-2" aria-label="{{ __('Form title') }}" data-testid="form-title">
+                {# The application that embeds a standalone page already displays the title #}
+                <h1 class="form-title mb-2 {{ (standalone ?? false) ? 'visually-hidden' : '' }}" aria-label="{{ __('Form title') }}" data-testid="form-title">
                     {{ translate_form_item_key(form, constant('TRANSLATION_KEY_NAME', form)) }}
                 </h1>
 
@@ -143,7 +144,7 @@
                                             <section
                                                 aria-label="{{ form_block.fields.name }}"
                                                 class="{{ (is_single_page_layout or is_first_section) ? "" : "d-none" }} mb-3"
-                                                style="flex: 1;"
+                                                style="flex: 1; min-width: 0;"
                                                 data-glpi-form-renderer-parent-section="{{ section_index }}"
                                                 data-glpi-form-renderer-id="{{ form_block.fields.id }}"
                                                 data-glpi-form-renderer-uuid="{{ form_block.fields.uuid }}"

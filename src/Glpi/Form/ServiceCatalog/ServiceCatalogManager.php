@@ -85,7 +85,8 @@ final class ServiceCatalogManager
         $item_request->context = ItemRequestContext::SERVICE_CATALOG;
 
         // Load root items
-        foreach ($this->providers as $provider) {
+        $providers = $this->getProviders($item_request);
+        foreach ($providers as $provider) {
             array_push($all_items, ...$provider->getItems($item_request));
         }
 
@@ -97,7 +98,7 @@ final class ServiceCatalogManager
 
             $children = [];
             $children_request = $item->getChildrenItemRequest($item_request);
-            foreach ($this->providers as $provider) {
+            foreach ($providers as $provider) {
                 array_push($children, ...$provider->getItems($children_request));
             }
 
@@ -189,16 +190,26 @@ final class ServiceCatalogManager
         );
     }
 
+    /** @return ItemProviderInterface<covariant ServiceCatalogItemInterface>[] */
+    private function getProviders(ItemRequest $item_request): array
+    {
+        return array_filter(
+            $this->providers,
+            fn($provider) => !in_array($provider::class, $item_request->excluded_providers, true)
+        );
+    }
+
     private function hasChildren(
         ItemRequest $item_request,
         ?ServiceCatalogCompositeInterface $composite = null,
     ): bool {
+        $providers = $this->getProviders($item_request);
         $leaf_providers = array_filter(
-            $this->providers,
+            $providers,
             fn($p) => $p instanceof LeafProviderInterface
         );
         $composite_providers = array_filter(
-            $this->providers,
+            $providers,
             fn($p) => $p instanceof CompositeProviderInterface
         );
         $child_request = $composite->getChildrenItemRequest($item_request);
