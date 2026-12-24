@@ -362,6 +362,18 @@ class RuleCollection extends CommonDBTM
         return null;
     }
 
+    public function canResetRules(): bool
+    {
+        $rule_class = static::getRuleClassName();
+
+        return $this->canGlobal(UPDATE)
+            && Config::canUpdate()
+            && Session::getActiveEntity() === 0
+            && Session::getIsActiveEntityRecursive()
+            && $rule_class !== ''
+            && $rule_class::hasDefaultRules();
+    }
+
     /**
      * Is a confirmation needed before replay on DB ?
      * If needed need to send 'replay_confirm' in POST
@@ -665,8 +677,7 @@ TWIG, $twig_params);
 
         $twig_params = [
             'rule_class' => $rule::class,
-            'can_reset' => $rule instanceof Rule && $rule::hasDefaultRules() && Config::canUpdate()
-                && Session::getActiveEntity() === 0 && Session::getIsActiveEntityRecursive(),
+            'can_reset' => $this->canResetRules(),
             'can_replay' => $this->can_replay_rules,
             'reset_label' => __('Reset rules'),
             'reset_warning' => __('Rules will be erased and recreated from defaults. All existing rules will be lost.'),
