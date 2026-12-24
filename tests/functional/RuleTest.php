@@ -40,6 +40,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use Rule;
 use RuleCollection;
+use RuleImportAssetCollection;
+use RuleImportEntityCollection;
 use RuleTicket;
 use RuleTicketCollection;
 use Symfony\Component\DomCrawler\Crawler;
@@ -1105,6 +1107,32 @@ class RuleTest extends DbTestCase
             'ranking'  => 1,
         ]);
         $this->assertEquals(1, $rule->fields['ranking']);
+    }
+
+    public function testCanResetRules(): void
+    {
+        $this->login();
+        $collection = new RuleImportAssetCollection();
+        $_SESSION['glpiactive_entity'] = 0;
+        $_SESSION['glpiactive_entity_recursive'] = true;
+        $_SESSION['glpiactiveprofile']['config'] = READ | UPDATE;
+        $_SESSION['glpiactiveprofile']['rule_import'] = READ;
+        $this->assertFalse($collection->canResetRules());
+
+        $_SESSION['glpiactiveprofile']['rule_import'] = READ | UPDATE;
+        $this->assertTrue($collection->canResetRules());
+        $this->assertFalse((new RuleImportEntityCollection())->canResetRules());
+
+        $_SESSION['glpiactiveprofile']['config'] = READ;
+        $this->assertFalse($collection->canResetRules());
+
+        $_SESSION['glpiactiveprofile']['config'] = READ | UPDATE;
+        $_SESSION['glpiactive_entity_recursive'] = false;
+        $this->assertFalse($collection->canResetRules());
+
+        $_SESSION['glpiactive_entity_recursive'] = true;
+        $_SESSION['glpiactive_entity'] = 1;
+        $this->assertFalse($collection->canResetRules());
     }
 
     public function testReinit(): void

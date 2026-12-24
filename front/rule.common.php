@@ -35,6 +35,8 @@
 
 require_once(__DIR__ . '/_check_webserver_config.php');
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
+
 /**
  * Following variables have to be defined before inclusion of this file:
  * @var RuleCollection $rulecollection
@@ -51,9 +53,10 @@ if (isset($_POST["action"])) {
     $rulecollection->changeRuleOrder($_POST["id"], $_POST["action"], $_POST['condition']);
     Html::back();
 } elseif (isset($_POST["reinit"])) {
-    $rulecollection->checkGlobal(UPDATE);
+    if (!$rulecollection->canResetRules()) {
+        throw new AccessDeniedHttpException();
+    }
 
-    //reinitialize current rules
     $ruleclass = $rulecollection->getRuleClass();
     if ($ruleclass->initRules()) {
         Session::addMessageAfterRedirect(
