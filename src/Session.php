@@ -223,7 +223,7 @@ class Session
                     if (isset($_SESSION['glpiprofiles'][$auth->user->fields['profiles_id']])) {
                         self::changeProfile($auth->user->fields['profiles_id']);
                     } else { // Else use first
-                        self::changeProfile(key($_SESSION['glpiprofiles']));
+                        self::changeProfile((int) key($_SESSION['glpiprofiles']));
                     }
 
                     if (!Session::getCurrentInterface()) {

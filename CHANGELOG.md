@@ -14,6 +14,8 @@ The present file will list all changes made to the project; according to the
 
 - Webhooks on ITIL tasks now match the entity of their parent item. A non-recursive task webhook defined in the root entity is no longer triggered by tasks of sub-entities: enable "Sub-entities" on the webhook to keep the previous behavior.
 
+- The submit condition of a form is now also checked by the server: answers that do not match it are refused.
+
 ### Deprecated
 
 ### Removed
@@ -21,6 +23,8 @@ The present file will list all changes made to the project; according to the
 ### API changes
 
 #### Added
+- `Glpi\Form\ApiFormSession::registerPluginPath()`, for plugins to declare the pages their questions need when a form is displayed in a session opened by the API.
+- New endpoints for the service catalog, the helpdesk illustrations and single use access to the page of a form, to embed it in a third-party application, in High-Level API v2.4.
 
 #### Changes
 

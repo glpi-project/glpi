@@ -38,6 +38,7 @@ use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\SessionExpiredException;
 use Glpi\Form\AccessControl\FormAccessControlManager;
 use Glpi\Form\AccessControl\FormAccessParameters;
+use Glpi\Form\ApiFormSession;
 use Glpi\Form\Form;
 use Session;
 use Symfony\Component\HttpFoundation\Request;
@@ -46,6 +47,10 @@ trait CanCheckAccessPolicies
 {
     protected function checkFormAccessPolicies(Form $form, Request $request): void
     {
+        if (ApiFormSession::isActive() && !ApiFormSession::isBoundTo($form)) {
+            throw new AccessDeniedHttpException();
+        }
+
         $form_access_manager = FormAccessControlManager::getInstance();
 
         if (Session::haveRight(Form::$rightname, READ)) {

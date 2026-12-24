@@ -40,6 +40,7 @@ use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Form\AccessControl\FormAccessControlManager;
 use Glpi\Form\AccessControl\FormAccessParameters;
+use Glpi\Form\ApiFormSession;
 use Glpi\Form\Dropdown\FormActorsDropdown;
 use Glpi\Form\Form;
 use Glpi\Http\Firewall;
@@ -104,6 +105,10 @@ final class QuestionActorsDropdownController extends AbstractController
 
     private function checkFormAccessPolicies(Request $request): void
     {
+        if (ApiFormSession::isActive() && !ApiFormSession::isBoundTo($this->loadTargetForm($request))) {
+            throw new AccessDeniedHttpException();
+        }
+
         $form_access_manager = FormAccessControlManager::getInstance();
 
         if (!Session::haveRight(Form::$rightname, READ)) {

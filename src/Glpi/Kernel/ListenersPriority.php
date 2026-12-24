@@ -48,6 +48,7 @@ use Glpi\Kernel\Listener\PostBootListener\LoadLegacyConfiguration;
 use Glpi\Kernel\Listener\PostBootListener\ProfilerStart;
 use Glpi\Kernel\Listener\PostBootListener\SessionStart;
 use Glpi\Kernel\Listener\PostBootListener\SetDbSessionVars;
+use Glpi\Kernel\Listener\RequestListener\ApiFormSessionListener;
 use Glpi\Kernel\Listener\RequestListener\CatchInventoryAgentRequestListener;
 use Glpi\Kernel\Listener\RequestListener\CheckDatabaseStatusListener;
 use Glpi\Kernel\Listener\RequestListener\CheckMaintenanceListener;
@@ -114,6 +115,10 @@ final class ListenersPriority
 
         // This listener will forward to the inventory controller any inventory agent requests made on the index endpoint.
         CatchInventoryAgentRequestListener::class => 420,
+
+        // Restricts the sessions opened by API clients to the pages of a form, and closes the ones that are no longer valid.
+        // Must be executed before any controller, legacy scripts included.
+        ApiFormSessionListener::class     => 415,
 
         // Executes the legacy controller scripts (`/ajax/*.php` or `/front/*.php` scripts) whenever the
         // requested URI matches an existing file.
