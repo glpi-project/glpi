@@ -37,7 +37,6 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\CalDAV\Backend\Calendar;
 use Glpi\DBAL\QueryFunction;
 use Glpi\Exception\Http\AccessDeniedHttpException;
-use Glpi\Features\PlanningEvent;
 use Glpi\RichText\RichText;
 use RRule\RRule;
 use Sabre\VObject\Component\VCalendar;
@@ -156,14 +155,17 @@ class Planning extends CommonGLPI
     public static function getAdditionalMenuOptions()
     {
         if (PlanningExternalEvent::canView()) {
+            $links = [];
+            if (PlanningExternalEvent::canCreate()) {
+                $links['add'] = PlanningExternalEvent::getFormURL(false);
+            }
+            $links['search'] = PlanningExternalEvent::getSearchURL(false);
+
             return [
-                PlanningEvent::class => [
+                PlanningExternalEvent::class => [
                     'title' => PlanningExternalEvent::getTypeName(Session::getPluralNumber()),
                     'page'  => PlanningExternalEvent::getSearchURL(false),
-                    'links' => [
-                        'add'    => '/front/planningexternalevent.form.php',
-                        'search' => '/front/planningexternalevent.php',
-                    ] + static::getAdditionalMenuLinks(),
+                    'links' => $links + static::getAdditionalMenuLinks(),
                 ],
             ];
         }
