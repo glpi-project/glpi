@@ -39,6 +39,7 @@ use AuthMail;
 use CronTask;
 use Glpi\System\Status\StatusChecker;
 use Glpi\Tests\GLPITestCase;
+use MailCollector;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class StatusCheckerTest extends GLPITestCase
@@ -235,6 +236,70 @@ class StatusCheckerTest extends GLPITestCase
             $status = StatusChecker::getServiceStatus(service: $name, public_only: false);
             $this->assertIsArray($status);
             $this->assertArrayHasKey('status', $status);
+        }
+    }
+
+    /**
+     * When a mail collector cannot reach its mail server, the public status only tells that the connection failed, the private status also gives the error details.
+     */
+    public function testMailServerConnectionErrorIsDetailedOnlyInPrivateStatus(): void
+    {
+        // --- arrange ---
+        $collector_name = 'Private mail collector';
+        $mail_server_address = '127.0.0.1';
+
+        // --- act ---
+        [$public_collector_id, $public_servers] = $this->getServersStatusWithUnreachableMailServer($collector_name, $mail_server_address, public_only: true);
+        [, $private_servers] = $this->getServersStatusWithUnreachableMailServer($collector_name, $mail_server_address, public_only: false);
+
+        // --- assert ---
+        $this->assertSame(
+            [
+                'GLPI_COLLECTOR_' . $public_collector_id => [
+                    'status'     => StatusChecker::STATUS_PROBLEM,
+                    'status_msg' => 'Unable to connect to the mail server',
+                ],
+            ],
+            $public_servers
+        );
+
+        $this->assertSame([$collector_name], array_keys($private_servers));
+        $this->assertSame(StatusChecker::STATUS_PROBLEM, $private_servers[$collector_name]['status']);
+        $this->assertArrayHasKey('error_code', $private_servers[$collector_name]);
+        $this->assertStringContainsString($mail_server_address, $private_servers[$collector_name]['status_msg']);
+    }
+
+    /**
+     * Each call uses its own collector: resetting the checker makes it reconnect to the DB, which drops the current transaction.
+     *
+     * @return array{0: int, 1: array<string, array<string, mixed>>} Collector ID, status of each mail server
+     */
+    private function getServersStatusWithUnreachableMailServer(string $collector_name, string $mail_server_address, bool $public_only): array
+    {
+        global $DB;
+
+        StatusChecker::resetInstance();
+        // Check the DB before opening the transaction, the reconnection would drop it.
+        StatusChecker::getDBStatus();
+        $DB->beginTransaction();
+
+        try {
+            assert(countElementsInTable(MailCollector::getTable(), ['is_active' => 1]) === 0, 'No other active mail collector must exist, the status must only describe the unreachable one.');
+
+            // createItem() is not available in GLPITestCase.
+            $collector = new MailCollector();
+            $collector_id = $collector->add([
+                'name'      => $collector_name,
+                'host'      => '{' . $mail_server_address . ':1/imap}', // closed port, the connection is refused immediately
+                'login'     => 'glpi',
+                'passwd'    => 'secret',
+                'is_active' => 1,
+            ]);
+            assert($collector_id > 0, 'An active mail collector must exist for its connection to be checked.');
+
+            return [$collector_id, StatusChecker::getMailCollectorStatus($public_only)['servers']];
+        } finally {
+            $DB->rollBack();
         }
     }
 }
