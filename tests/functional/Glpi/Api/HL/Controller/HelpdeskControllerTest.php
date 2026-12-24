@@ -49,12 +49,16 @@ use Glpi\Http\Request;
 use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
 use Glpi\Tests\HLAPITestCase;
+use Glpi\UI\IllustrationManager;
 use KnowbaseItem;
 use PHPUnit\Framework\Attributes\TestWith;
 use Session;
 
+use function Safe\copy;
+use function Safe\file_get_contents;
 use function Safe\session_start;
 use function Safe\session_write_close;
+use function Safe\unlink;
 
 class HelpdeskControllerTest extends HLAPITestCase
 {
@@ -180,6 +184,31 @@ class HelpdeskControllerTest extends HLAPITestCase
                 $this->assertStringNotContainsString('var(', $content);
             });
         });
+    }
+
+    public function testCustomIllustrationIsReturnedWithItsOwnType(): void
+    {
+        $source = FIXTURE_DIR . '/uploads/foo.png';
+        $illustration_id = uniqid('illustration_', true) . '.png';
+        $uploaded_file = GLPI_TMP_DIR . '/' . $illustration_id;
+        copy($source, $uploaded_file);
+        $manager = new IllustrationManager();
+        $manager->saveCustomIllustration($illustration_id, $uploaded_file);
+
+        try {
+            $this->login('post-only', 'postonly');
+            $this->api->call(
+                new Request('GET', "/Helpdesk/Illustration/custom:$illustration_id"),
+                function ($call) use ($source) {
+                    $call->response
+                        ->isOK()
+                        ->headers(fn(array $headers) => $this->assertSame('image/png', $headers['Content-Type']))
+                        ->content(fn(string $content) => $this->assertSame(file_get_contents($source), $content));
+                }
+            );
+        } finally {
+            unlink((string) $manager->getCustomIllustrationFile($illustration_id));
+        }
     }
 
     #[TestWith(['unknown-icon'])]
