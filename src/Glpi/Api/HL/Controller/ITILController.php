@@ -1292,6 +1292,11 @@ final class ITILController extends AbstractController
             'x-version-introduced' => '2.2',
             'x-itemtype' => TicketSatisfaction::class,
             'type' => Doc\Schema::TYPE_OBJECT,
+            'x-rights-conditions' => [
+                'read' => static fn() => TicketSatisfaction::canView()
+                    ? ['WHERE' => TicketSatisfaction::getVisibilityCriteria('_')]
+                    : false,
+            ],
             'properties' => [
                 'id' => [
                     'type' => Doc\Schema::TYPE_INTEGER,
@@ -1340,6 +1345,11 @@ EOT,
             'x-version-introduced' => '2.2',
             'x-itemtype' => ChangeSatisfaction::class,
             'type' => Doc\Schema::TYPE_OBJECT,
+            'x-rights-conditions' => [
+                'read' => static fn() => ChangeSatisfaction::canView()
+                    ? ['WHERE' => ChangeSatisfaction::getVisibilityCriteria('_')]
+                    : false,
+            ],
             'properties' => [
                 'id' => [
                     'type' => Doc\Schema::TYPE_INTEGER,

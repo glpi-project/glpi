@@ -37,6 +37,7 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QuerySubQuery;
 use Glpi\Toolbox\URL;
 
 use function Safe\preg_replace;
@@ -93,6 +94,44 @@ abstract class CommonITILSatisfaction extends CommonDBTM
     {
         $item = static::getItemInstance();
         return [$item::class, $this->fields[$item::getForeignKeyField()]];
+    }
+
+    #[Override]
+    public static function canView(): bool
+    {
+        $item = static::getItemInstance();
+        return $item::canView();
+    }
+
+    #[Override]
+    public function canViewItem(): bool
+    {
+        $item = static::getItemInstance();
+        $fk = $item::getForeignKeyField();
+        if (!isset($this->fields[$fk])) {
+            return false;
+        }
+        if (!$item->getFromDB($this->fields[$fk])) {
+            return false;
+        }
+        return $item->can($this->fields[$fk], READ);
+    }
+
+    /**
+     * @return array<string, QuerySubQuery>
+     */
+    public static function getVisibilityCriteria(?string $alias = null): array
+    {
+        $item = static::getItemInstance();
+        $field = ($alias ?? static::getTable()) . '.' . static::getIndexName();
+
+        return [
+            $field => new QuerySubQuery([
+                'SELECT' => $item::getTableField('id'),
+                'FROM' => $item::getTable(),
+                'WHERE' => $item->getSurveyParentVisibilityCriteria(),
+            ]),
+        ];
     }
 
     public static function canUpdate(): bool
