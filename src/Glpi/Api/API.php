@@ -1305,7 +1305,10 @@ abstract class API
                     );
                 }
                 if ((string) $filter_value !== '') {
-                    $criteria['WHERE']["$table.$filter_field"] = ['LIKE', SQLProvider::makeTextSearchValue($filter_value)];
+                    // A search filter must narrow the collection even when it targets the route's parent field.
+                    $criteria['WHERE'][] = [
+                        "$table.$filter_field" => ['LIKE', SQLProvider::makeTextSearchValue($filter_value)],
+                    ];
                 }
             }
         }
