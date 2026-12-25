@@ -85,6 +85,7 @@ async function addFrenchTranslations(page: Page): Promise<void> {
 }
 
 async function expectTranslations(page: Page, title: string, description: string): Promise<void> {
+    await expect(page).toHaveTitle(`${title} - GLPI`);
     await expect(page.getByTestId('form-title')).toContainText(title);
     await expect(page.getByTestId('form-description')).toContainText(description);
 }
