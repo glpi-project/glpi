@@ -233,4 +233,81 @@ class GridTest extends DbTestCase
         $_SESSION['last_dashboards']['/front/central.php'] = 'private_of_another_user';
         $this->assertSame('central', $default_for_target($CFG_GLPI['root_doc'] . '/front/central.php'));
     }
+
+    public function testCleanCardOptionsStripsServerSideSearchKeys(): void
+    {
+        $cleaned = Item::cleanCardOptions([
+            'color'                => '#FFFFFF',
+            'widgettype'           => 'searchShowList',
+            'custom_plugin_option' => 'keep-me',
+            'url'                  => '/front/contract.php',
+            'data'                 => ['injected'],
+            'itemtype'             => \Contract::class,
+            's_criteria'           => [['field' => 1, 'searchtype' => 'contains', 'value' => 'Secret']],
+        ]);
+
+        $this->assertSame([
+            'color'                => '#FFFFFF',
+            'widgettype'           => 'searchShowList',
+            'custom_plugin_option' => 'keep-me',
+        ], $cleaned);
+    }
+
+    public function testGetCardHtmlRejectsItemtypeOverrideAndDisallowedWidgettype(): void
+    {
+        $this->login();
+        $this->createItem(\Contract::class, [
+            'name'        => 'Secret Grid Contract 11',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $grid = new Grid('central');
+
+        // Even as an authorized user who CAN view Contract, client-supplied itemtype/s_criteria
+        // must be stripped so the card renders its server-defined Ticket provider, not Contract.
+        $this->assertTrue(\Contract::canView());
+        $html_admin_override = $grid->getCardHtml('table_count_tickets_incoming', [
+            'args' => [
+                'widgettype' => 'searchShowList',
+                'itemtype'   => \Contract::class,
+                's_criteria' => [],
+                'limit'      => 20,
+                'color'      => '#CCCCCC',
+            ],
+        ]);
+        $this->assertStringNotContainsString('Secret Grid Contract 11', $html_admin_override);
+
+        // Disallowed widgettype on a card whose provider DOES return valid search args
+        // (`bn_count_tickets_incoming` only allows `bigNumber`, not `searchShowList`).
+        $html_permitted = $grid->getCardHtml('bn_count_tickets_incoming', [
+            'args' => [
+                'widgettype' => 'bigNumber',
+                'color'      => '#CCCCCC',
+            ],
+        ]);
+        $this->assertStringNotContainsString('empty card!', $html_permitted);
+
+        $html_disallowed = $grid->getCardHtml('bn_count_tickets_incoming', [
+            'args' => [
+                'widgettype' => 'searchShowList',
+                'color'      => '#CCCCCC',
+            ],
+        ]);
+        $this->assertStringContainsString('empty card!', $html_disallowed);
+
+        // Unauthorized user cannot read Contract via searchShowList card override either.
+        $this->login('post-only', 'postonly');
+        $this->assertFalse(\Contract::canView());
+
+        $html_unauth = $grid->getCardHtml('table_count_tickets_incoming', [
+            'args' => [
+                'widgettype' => 'searchShowList',
+                'itemtype'   => \Contract::class,
+                's_criteria' => [],
+                'limit'      => 20,
+                'color'      => '#CCCCCC',
+            ],
+        ]);
+        $this->assertStringNotContainsString('Secret Grid Contract 11', $html_unauth);
+    }
 }
