@@ -36,6 +36,18 @@ window.CustomFlatpickrButtons = (config = {}) => {
     return (fp) => {
         let wrapper;
         let buttonsInitialized = false;
+        let modal;
+
+        const reposition = (event) => {
+            if (event.target.contains(fp.element)) {
+                fp._positionCalendar();
+            }
+        };
+
+        const stopTracking = () => {
+            modal?.removeEventListener('scroll', reposition, true);
+            modal = null;
+        };
 
         const initButtons = () => {
             // Avoid initializing buttons multiple times
@@ -128,9 +140,17 @@ window.CustomFlatpickrButtons = (config = {}) => {
             onOpen: () => {
                 // Initialize buttons when calendar opens to ensure translations are loaded
                 initButtons();
+
+                // The calendar is attached to the page, outside the scrolling modal.
+                // Capture scroll events from the modal body too, since they don't bubble.
+                modal = fp.element.closest('.modal');
+                modal?.addEventListener('scroll', reposition, true);
             },
 
+            onClose: stopTracking,
+
             onDestroy: () => {
+                stopTracking();
                 if (wrapper) {
                     $(wrapper).remove();
                 }
