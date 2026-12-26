@@ -335,15 +335,22 @@ class GLPITestCase extends TestCase
             }
         }
 
-        if ($found) {
-            foreach ($_SESSION['MESSAGE_AFTER_REDIRECT'] as $level => $records) {
-                if ($records === []) {
-                    unset($_SESSION['MESSAGE_AFTER_REDIRECT'][$level]);
-                }
+        $this->assertTrue(
+            $found,
+            sprintf(
+                "Message not found in session messages\n- %s\n+ %s",
+                $message,
+                print_r($_SESSION['MESSAGE_AFTER_REDIRECT'][$level], true)
+            )
+        );
+
+        foreach ($_SESSION['MESSAGE_AFTER_REDIRECT'] as $level => $records) {
+            if ($records === []) {
+                unset($_SESSION['MESSAGE_AFTER_REDIRECT'][$level]);
             }
         }
 
-        $this->has_failed = !$found;
+        $this->has_failed = false;
     }
 
     protected function hasNoSessionMessages(array $levels)
