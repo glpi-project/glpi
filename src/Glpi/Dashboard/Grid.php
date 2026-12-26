@@ -1283,6 +1283,12 @@ HTML;
             // call widget function to construct html
             $all_widgets = Widget::getAllTypes();
             $widgettype = $card_options['args']['widgettype'] ?? "";
+            if (
+                array_key_exists('widgettype', $card)
+                && !in_array($widgettype, (array) $card['widgettype'], true)
+            ) {
+                return $notfound_html;
+            }
             $widgetfct = $all_widgets[$widgettype]['function'] ?? "";
             if ($widgetfct !== '') {
                 // clean urls in embed mode

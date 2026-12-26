@@ -421,4 +421,52 @@ class WidgetTest extends DbTestCase
         $this->assertEquals([440, 558, 581], array_column($serie_data, 'value'));
         $this->assertEquals(['2025-09', '2025-10', '2025-11'], array_column($serie_data, 'meta'));
     }
+
+    public function testSearchShowListEnforcesCanViewRightAndValidItemtype(): void
+    {
+        $this->login();
+        $this->createItem(\Contract::class, [
+            'name'        => 'Authorized QA Contract 11',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        // Positive case: authorized user still sees matching records
+        $this->assertTrue(\Contract::canView());
+        $admin_html = Widget::searchShowList([
+            'itemtype'   => \Contract::class,
+            's_criteria' => [
+                ['field' => 1, 'searchtype' => 'contains', 'value' => 'Authorized QA Contract 11'],
+            ],
+            'limit'      => 20,
+            'color'      => '#CCCCCC',
+        ]);
+        $this->assertStringContainsString('Authorized QA Contract 11', $admin_html);
+
+        // Invalid / non-string itemtypes must return empty string
+        $this->assertSame('', Widget::searchShowList([
+            'itemtype'   => 'NotACommonDBTMClass',
+            's_criteria' => [],
+            'limit'      => 20,
+            'color'      => '#CCCCCC',
+        ]));
+        $this->assertSame('', Widget::searchShowList([
+            'itemtype'   => ['invalid'],
+            's_criteria' => [],
+            'limit'      => 20,
+            'color'      => '#CCCCCC',
+        ]));
+
+        // Negative case: user without Contract::canView() must receive empty string
+        $this->login('post-only', 'postonly');
+        $this->assertFalse(\Contract::canView());
+
+        $html = Widget::searchShowList([
+            'itemtype'   => \Contract::class,
+            's_criteria' => [],
+            'limit'      => 20,
+            'color'      => '#CCCCCC',
+        ]);
+
+        $this->assertSame('', $html);
+    }
 }

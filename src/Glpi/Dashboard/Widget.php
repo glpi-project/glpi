@@ -1780,6 +1780,15 @@ HTML;
         ];
         $p = array_merge($default, $params);
 
+        $itemtype = $p['itemtype'] ?? '';
+        if (
+            !is_string($itemtype)
+            || (!is_a($itemtype, \CommonDBTM::class, true) && $itemtype !== \AllAssets::class)
+            || !$itemtype::canView()
+        ) {
+            return '';
+        }
+
         $id = "search-table-" . Html::sanitizeDomId($p['rand']);
 
         $color = new Color($p['color']);
