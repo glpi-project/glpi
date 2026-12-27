@@ -38,6 +38,7 @@ use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use GLPIKey;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Transfer;
 
@@ -253,7 +254,7 @@ class CoreControllerTest extends HLAPITestCase
         $auth_data = [
             'grant_type' => 'password',
             'client_id' => $client_data['identifier'],
-            'client_secret' => (new \GLPIKey())->decrypt($client_data['secret']),
+            'client_secret' => (new GLPIKey())->decrypt($client_data['secret']),
             'username' => TU_USER,
             'password' => TU_PASS,
             'scope' => '',
@@ -316,7 +317,7 @@ class CoreControllerTest extends HLAPITestCase
         ];
         $request = new Request('POST', '/Token', [
             'Content-Type' => 'application/json',
-            'Authorization' => 'Basic ' . base64_encode($client_data['identifier'] . ':' . (new \GLPIKey())->decrypt($client_data['secret'])),
+            'Authorization' => 'Basic ' . base64_encode($client_data['identifier'] . ':' . (new GLPIKey())->decrypt($client_data['secret'])),
         ], json_encode($auth_data));
         $this->api->call($request, function ($call) {
             $call->response
@@ -353,7 +354,7 @@ class CoreControllerTest extends HLAPITestCase
         $auth_data = [
             'grant_type' => 'client_credentials',
             'client_id' => $client_data['identifier'],
-            'client_secret' => (new \GLPIKey())->decrypt($client_data['secret']),
+            'client_secret' => (new GLPIKey())->decrypt($client_data['secret']),
             'scope' => 'inventory',
         ];
 
@@ -461,5 +462,38 @@ class CoreControllerTest extends HLAPITestCase
                     }
                 });
         });
+    }
+
+    public function testAltchaChallenge()
+    {
+        global $GLPI_CACHE;
+
+        $request = new Request('GET', '/Altcha/Challenge');
+        $challenges = [];
+
+        // No login as challenges must be available to anonymous users
+        for ($i = 0; $i < 2; $i++) {
+            $this->api->call($request, function ($call) use (&$challenges, $GLPI_CACHE) {
+                $call->route->isAnonymousAllowed();
+                $call->response
+                    ->isOK()
+                    ->jsonContent(function ($content) use (&$challenges, $GLPI_CACHE) {
+                        $this->assertSame('SHA-256', $content['algorithm']);
+                        $this->assertSame(GLPI_ALTCHA_MAX_NUMBER, $content['maxNumber']);
+                        $this->assertStringContainsString('expires=', $content['salt']);
+                        // Signed by the server
+                        $this->assertSame(
+                            hash_hmac('sha256', $content['challenge'], (new GLPIKey())->get()),
+                            $content['signature']
+                        );
+                        // API clients are stateless so the challenge must be stored in the cache, not the session
+                        $this->assertTrue($GLPI_CACHE->get('altcha_challenge_' . $content['challenge']));
+                        $this->assertArrayNotHasKey($content['challenge'], $_SESSION['altcha_challenges'] ?? []);
+                        $challenges[] = $content['challenge'];
+                    });
+            });
+        }
+
+        $this->assertNotSame($challenges[0], $challenges[1]);
     }
 }

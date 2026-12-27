@@ -390,6 +390,51 @@
             ]
         }
     },
+    "/Altcha/Challenge": {
+        "get": {
+            "responses": {
+                "200": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "algorithm": {
+                                        "type": "string",
+                                        "format": "string"
+                                    },
+                                    "challenge": {
+                                        "type": "string",
+                                        "format": "string"
+                                    },
+                                    "maxNumber": {
+                                        "type": "integer",
+                                        "format": "int32"
+                                    },
+                                    "salt": {
+                                        "type": "string",
+                                        "format": "string"
+                                    },
+                                    "signature": {
+                                        "type": "string",
+                                        "format": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "parameters": [],
+            "security": [
+                {
+                    "oauth": [
+                        "api"
+                    ]
+                }
+            ]
+        }
+    },
     "/status": {
         "get": {
             "responses": {
