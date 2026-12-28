@@ -638,4 +638,14 @@ class CronTaskTest extends DbTestCase
             $this->assertSame($expected->getID(), (int) $data['data']['rows'][0]['raw']['ITEM_CronTask_2']);
         }
     }
+
+    public function testGetStateName(): void
+    {
+        $this->assertSame('Disabled', CronTask::getStateName(CronTask::STATE_DISABLE));
+        $this->assertSame('Scheduled', CronTask::getStateName(CronTask::STATE_WAITING));
+        $this->assertSame('Running', CronTask::getStateName(CronTask::STATE_RUNNING));
+        $this->assertSame('Error', CronTask::getStateName(CronTask::STATE_ERROR));
+        $this->assertSame('Aborted', CronTask::getStateName(CronTask::STATE_ABORTED));
+        $this->assertSame('???', CronTask::getStateName(99));
+    }
 }
