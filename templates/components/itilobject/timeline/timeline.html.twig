@@ -33,10 +33,12 @@
 {% set is_timeline_reversed = user_pref('timeline_order') == constant('CommonITILObject::TIMELINE_ORDER_REVERSE') %}
 {% set is_helpdesk = get_current_interface() == 'helpdesk' %}
 
-{# Author above the card, only displayed on the first entry of a group (see updateTimelineGroups()) #}
-{% macro meta(users_id, user_object, anonym_user, is_right, info_card = null) %}
-    {% if users_id > 0 %}
+{# Author and date above the card. In a group (see updateTimelineGroups()), the author is only given to
+   screen readers and the date is displayed while the entry is hovered. #}
+{# date: the date of the entry, as rendered by entry_date() #}
+{% macro meta(users_id, user_object, anonym_user, is_right, info_card = null, date = '') %}
     <div class="timeline-meta {{ is_right ? 'timeline-meta-right' : '' }}">
+        {% if users_id > 0 %}
         <span class="timeline-author">
             {{ include('components/user/link_with_tooltip.html.twig', {
                 'users_id': users_id,
@@ -45,8 +47,9 @@
                 'enable_anonymization': anonym_user,
             }, with_context = false) }}
         </span>
+        {% endif %}
+        {{ date }}
     </div>
-    {% endif %}
 {% endmacro %}
 
 {% macro is_edited(date_creation, date_mod, users_id_editor) %}
@@ -63,7 +66,7 @@
     {{- (item_update ? __('Updated %s') : __('Edited %s'))|format(_self.date_label(date_mod)) -}}
 {% endmacro %}
 
-{# Date of an entry, in the header line of its card, next to its actions #}
+{# Date of an entry, after its author above its card (see meta()) #}
 {# date_creation: real creation date compared to date_mod to know if the entry was edited, when it differs from the displayed date #}
 {# item_update: date_mod is the last update of the whole item (description), not an edit of the entry #}
 {% macro entry_date(date, anchor, date_mod = null, users_id_editor = 0, date_creation = null, item_update = false) %}
@@ -303,7 +306,7 @@
                 </span>
             {% endset %}
         {% endif %}
-        {# Date and last update, in the header line of the card (see timeline_item_header.html.twig) #}
+        {# Date and last update, after the author above the card #}
         {% set entry_date = _self.entry_date(date_creation, anchor, date_mod, entry_i['users_id_editor'] ?? 0) %}
         {# Consecutive entries of the same author are grouped, anonymized authors by their displayed name (e.g. a nickname),
            never by their ID, which would identify them across tickets #}
@@ -372,11 +375,11 @@
                     {% endif %}
                 </div>
                 <div class="col-12 col-sm d-flex flex-column content-part">
-                    {{ _self.meta(users_id, entry_user, anonym_user, 'right' in item_position, user_info_card) }}
-                    {# Actions added by plugins, in the header line of the card #}
+                    {{ _self.meta(users_id, entry_user, anonym_user, 'right' in item_position, user_info_card, entry_date) }}
+                    {# Actions added by plugins, the room of their icon buttons is kept on the first line of the content #}
                     {% set plugin_actions = item.getTimelineItemPluginActions(entry, entry_object) %}
                     <div class="timeline-content {{ solution_class }} flex-grow-1 {{ item_position }} card">
-                        <div class="card-body px-1 px-xxl-3">
+                        <div class="card-body px-1 px-xxl-3" {% if plugin_actions['button'] is not empty %}style="--timeline-plugin-buttons: {{ plugin_actions['button']|length }}"{% endif %}>
                             {{ include('components/itilobject/timeline/timeline_item_header.html.twig', {
                                 'user_object': entry_user,
                             }) }}

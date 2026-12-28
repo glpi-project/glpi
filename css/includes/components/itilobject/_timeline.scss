@@ -67,49 +67,18 @@
         }
     }
 
-    // First line of the card: date at the start, actions at the end, content below on the whole width
+    // Actions in the top end corner
     .timeline-header {
-        align-items: center;
+        float: inline-end;
         gap: 2px;
-        min-height: 22px; // Height of the actions, which are hidden until hovered
-        margin-block: -2px 0.25rem;
-
-        .creator {
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 4px;
-            min-width: 0;
-        }
+        margin-block: -1px 0.25rem;
+        margin-inline: 0.75rem 0;
 
         .creator .badge {
             background: transparent;
             color: var(--tblr-secondary);
             font-weight: 400;
             padding-inline-start: 0;
-        }
-
-        // Date of the entry (see entry_date in timeline.html.twig)
-        .timeline-date {
-            display: inline-flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 0.25em;
-            font-size: 0.75rem;
-            color: var(--tblr-secondary);
-
-            a {
-                color: inherit;
-            }
-
-            .timeline-date-edited {
-                cursor: help;
-            }
-        }
-
-        .timeline-item-buttons,
-        .close-edit-content {
-            margin-inline-start: auto;
-            padding-inline-start: 0.75rem;
         }
 
         // Actions added by plugins (see Hooks::TIMELINE_ITEM_ACTIONS) look like the menu button
@@ -169,6 +138,23 @@
                 display: none;
             }
         }
+
+        // Date of the entry and its last update, after the author (see entry_date in timeline.html.twig)
+        .timeline-date {
+            display: inline-flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.25em;
+            color: var(--tblr-secondary);
+
+            a {
+                color: inherit;
+            }
+
+            .timeline-date-edited {
+                cursor: help;
+            }
+        }
     }
 
     .user-part .avatar {
@@ -179,9 +165,10 @@
     }
 
     // Entry following another entry of the same author (see updateTimelineGroups()): it sticks to the
-    // previous one, the avatar keeps its room and the author is only given to screen readers
+    // previous one, the avatar keeps its room and the author is only given to screen readers.
+    // Its date is displayed above the card while it is hovered, in the gap between the cards: nothing moves.
     &.timeline-grouped {
-        margin-block-start: -0.5rem;
+        margin-block-start: 0.25rem;
 
         .user-part > * {
             visibility: hidden;
@@ -194,8 +181,34 @@
             }
         }
 
+        .content-part {
+            position: relative;
+        }
+
+        .timeline-meta {
+            position: absolute;
+            inset-block-end: 100%;
+            inset-inline: calc(var(--tblr-gutter-x) * 0.5);
+            margin-block-end: 2px;
+        }
+
+        // Always displayed without a mouse (touch screens)
+        @media (hover: hover) {
+            .timeline-meta {
+                opacity: 0;
+                transition: opacity 150ms ease;
+            }
+
+            &:hover,
+            &:focus-within {
+                .timeline-meta {
+                    opacity: 1;
+                }
+            }
+        }
+
         // As the .visually-hidden-focusable utility class: the author link is displayed while it has the focus
-        .timeline-meta:not(:focus-within) {
+        .timeline-author:not(:focus-within) {
             position: absolute !important;
             width: 1px !important;
             height: 1px !important;
@@ -277,9 +290,42 @@
         min-width: 0;
         overflow-wrap: anywhere;
 
+        // Actions in the top end corner, content below them on the whole width
         > .card-body {
-            display: flow-root;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: start;
             padding-block-end: 0.5625rem;
+
+            // Room kept for the actions on the first line: menu button, and icon buttons of the plugins
+            // (their number is set on the element, see timeline.html.twig)
+            --timeline-actions-room: calc(var(--timeline-plugin-buttons, 0) * 26px);
+
+            &:has(> .timeline-header .timeline-more-actions) {
+                --timeline-actions-room: calc(34px + var(--timeline-plugin-buttons, 0) * 26px);
+            }
+
+            > *,
+            > .read-only-content:has(> .rich_text_container, > .validation-content) > * {
+                grid-column: 1 / -1;
+            }
+
+            > .timeline-header {
+                grid-column: 2;
+                grid-row: 1;
+                position: relative;
+                z-index: 1;
+            }
+
+            > .read-only-content:has(> .rich_text_container, > .validation-content) {
+                display: contents;
+            }
+
+            > .timeline-refusal-reason,
+            > .read-only-content > .timeline-approval-state {
+                grid-column: 1;
+                grid-row: 1;
+            }
 
             // The date and the actors after the approval state badge: its font, not bold
             > .read-only-content > .timeline-approval-state {
@@ -334,13 +380,27 @@
         }
     }
 
-    // The title bar of the description takes the whole width, the date and the actions float on it
-    &.ITILContent .timeline-content > .card-body > .timeline-header {
-        float: inline-end;
-        position: relative;
-        z-index: 1;
-        margin-block: -1px 0.25rem;
-        margin-inline-start: 0.75rem;
+    // The title bar of the description takes the whole width, the actions float next to it
+    &.ITILContent .timeline-content > .card-body {
+        display: flow-root;
+    }
+
+    // The text starts on the line of the actions, unless a badge is already there
+    // (or a plugin action button with a label, of unknown width)
+    &:not(.ITILContent) .timeline-content > .card-body:not(:has(> .timeline-refusal-reason, > .read-only-content > .timeline-approval-state, > .timeline-header .creator > .badge, > .timeline-header .timeline-item-action:not(.timeline-item-action-icon))) > .read-only-content > :is(.rich_text_container, .validation-content):first-child {
+        grid-row: 1;
+
+        &::before {
+            content: "";
+            float: inline-end;
+            width: var(--timeline-actions-room);
+            height: 20px;
+        }
+
+        // Own formatting context, so that the float counts in the card width and a single line does not wrap
+        > :is(p, div, ul, ol, blockquote, pre, h1, h2, h3, h4, h5, h6):first-child {
+            display: flow-root;
+        }
     }
 
     &.private-item {

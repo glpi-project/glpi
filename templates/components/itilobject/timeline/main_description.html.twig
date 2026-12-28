@@ -54,7 +54,15 @@
     {% endif %}
       </div>
       <div class="col-12 col-sm d-flex flex-column content-part">
-         {{ timeline_macros.meta(users_id, null, anonym_user ?? false, false) }}
+         {# The date of the description (editable) and its last update, compared to its creation as before #}
+         {{ timeline_macros.meta(users_id, null, anonym_user ?? false, false, null, timeline_macros.entry_date(
+            item.fields['date'],
+            get_class(item) ~ '_' ~ item.getID(),
+            item.fields['date_mod'],
+            item.fields['users_id_lastupdater'],
+            item.fields['date_creation'],
+            true
+         )) }}
          {# Actions added by plugins on the description: its entry is the item itself #}
          {% set plugin_actions = item.getTimelineItemPluginActions({'type': item.getType(), 'item': item.fields}, item) %}
          {% import 'components/itilobject/timeline/timeline_item_plugin_actions.html.twig' as plugin_actions_macros %}
@@ -72,15 +80,6 @@
                         'show_creation': false,
                         'show_last_update': false,
                      }, with_context = false) }}
-                     {# The date of the description (editable) and its last update, compared to its creation as before #}
-                     {{ timeline_macros.entry_date(
-                        item.fields['date'],
-                        get_class(item) ~ '_' ~ item.getID(),
-                        item.fields['date_mod'],
-                        item.fields['users_id_lastupdater'],
-                        item.fields['date_creation'],
-                        true
-                     ) }}
                   </div>
 
                   {% if canupdate or plugin_actions['button'] is not empty or plugin_actions['menu'] is not empty %}

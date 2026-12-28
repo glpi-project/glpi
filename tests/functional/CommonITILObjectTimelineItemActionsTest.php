@@ -239,6 +239,7 @@ class CommonITILObjectTimelineItemActionsTest extends DbTestCase
         $this->assertStringContainsString('data-testid="menu-ITILFollowup"', $html);
         $this->assertStringContainsString('data-testid="menu-Ticket"', $html);
         $this->assertStringContainsString('Menu action of ITILFollowup', $html);
+        $this->assertStringContainsString('style="--timeline-plugin-buttons: 2"', $html);
 
         // The tooltip does not replace the toggle of an action
         $crawler = new Crawler('<!DOCTYPE html>' . $html);
