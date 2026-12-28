@@ -33,7 +33,15 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
+
 Html::header_nocache();
+
+Session::checkCentralAccess();
+
+if (!DomainRecord::canView()) {
+    throw new AccessDeniedHttpException();
+}
 
 $domainrecordtype = new DomainRecordType();
 if (
