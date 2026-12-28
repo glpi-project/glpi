@@ -166,9 +166,13 @@
 
     // Entry following another entry of the same author (see updateTimelineGroups()): it sticks to the
     // previous one, the avatar keeps its room and the author is only given to screen readers.
-    // Its date is displayed above the card while it is hovered, in the gap between the cards: nothing moves.
+    // While it is hovered, the gap with the previous card unfolds to display its date above the card
+    // (a padding, not a margin: the gap is part of the entry, which stays hovered).
     &.timeline-grouped {
-        margin-block-start: 0.25rem;
+        // Room of the date: its line (see .timeline-meta), its margins, less the gap left by the margin of the entry
+        --timeline-grouped-date-room: calc(0.75rem * 1.4 + 6px - 0.5rem);
+
+        margin-block-start: -0.5rem;
 
         .user-part > * {
             visibility: hidden;
@@ -192,18 +196,30 @@
             margin-block-end: 2px;
         }
 
-        // Always displayed without a mouse (touch screens)
-        @media (hover: hover) {
-            .timeline-meta {
-                opacity: 0;
-                transition: opacity 150ms ease;
-            }
+        .timeline-meta {
+            opacity: 0;
+            transition: opacity 150ms ease;
+        }
 
-            &:hover,
-            &:focus-within {
-                .timeline-meta {
-                    opacity: 1;
-                }
+        @media (hover: hover) {
+            transition: padding-block-start 150ms ease;
+        }
+
+        &:hover,
+        &:focus-within {
+            padding-block-start: var(--timeline-grouped-date-room);
+
+            .timeline-meta {
+                opacity: 1;
+            }
+        }
+
+        // Always displayed without a mouse (touch screens)
+        @media (hover: none) {
+            padding-block-start: var(--timeline-grouped-date-room);
+
+            .timeline-meta {
+                opacity: 1;
             }
         }
 
