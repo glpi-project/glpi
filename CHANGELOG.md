@@ -6,6 +6,7 @@ The present file will list all changes made to the project; according to the
 ## [11.0.12] unreleased
 
 ### Added
+- New `_permissions` property available on GraphQL schemas backed by a `CommonDBTM` itemtype (almost all of them) to allow checking the current user's permissions on the item without needing to mimic GLPI's own permission checks on the client-side. Applies to all API versions.
 
 ### Changed
 - The "Other financial and administrative information" report now includes the licenses that are not linked to any software, so its totals can change.

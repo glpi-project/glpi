@@ -48,7 +48,10 @@ use Glpi\DBAL\QuerySubQuery;
 use Glpi\Debug\Profiler;
 use GraphQL\Deferred;
 use GraphQL\Error\Error;
+use GraphQL\Type\Definition\InterfaceType;
+use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\ResolveInfo;
+use GraphQL\Type\Definition\Type;
 use stdClass;
 
 use function Safe\json_decode;
@@ -116,6 +119,28 @@ class DefaultResolvers
     }
 
     /**
+     * Get the names of the fields selected under the field being resolved, excluding synthetic fields.
+     * Synthetic fields (marked with `'x-synthetic' => true` in their field config, like `_permissions`) are not backed by the OpenAPI schema
+     * and are never present in the loaded object data. If they were included, they would always look like missing fields to the object cache.
+     *
+     * @param ResolveInfo $info
+     * @return string[]
+     */
+    private function getSchemaBackedSelection(ResolveInfo $info): array
+    {
+        $selection = array_keys($info->getFieldSelection(1));
+        $type = Type::getNamedType($info->returnType);
+        if (!($type instanceof ObjectType || $type instanceof InterfaceType)) {
+            // Unions and scalars have no fields to inspect
+            return $selection;
+        }
+        return array_values(array_filter(
+            $selection,
+            static fn(string $name) => !($type->findField($name)?->config['x-synthetic'] ?? false)
+        ));
+    }
+
+    /**
      * @param mixed $source
      * @param array<string, mixed> $args
      * @param object $context
@@ -124,7 +149,7 @@ class DefaultResolvers
      */
     public function resolveObjectField(mixed $source, array $args, object $context, ResolveInfo $info): array|Deferred|null
     {
-        $fields_requested = array_keys($info->getFieldSelection(1));
+        $fields_requested = $this->getSchemaBackedSelection($info);
         $field_name = $info->fieldName;
         $id = $source[$field_name . chr(0x1F) . 'id'] ?? null;
         if (!is_numeric($id)) {
@@ -190,7 +215,7 @@ class DefaultResolvers
      */
     public function resolveListField(mixed $source, array $args, stdClass $context, ResolveInfo $info): array|Deferred|null
     {
-        $fields_requested = array_keys($info->getFieldSelection(1));
+        $fields_requested = $this->getSchemaBackedSelection($info);
         $field_name = $info->fieldName;
         $ids = explode(chr(0x1D), $source[$field_name . chr(0x1F) . 'id'] ?? '');
 
