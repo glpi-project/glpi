@@ -12931,7 +12931,7 @@ HTML,
             $item->getBrowserTabName()
         );
     }
-    
+
     /**
      * @return iterable<string, array{login: array{string, string}, ticket_right: ?int, expected_status: int, expected_approval: int}>
      */
