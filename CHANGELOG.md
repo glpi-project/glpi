@@ -6,13 +6,13 @@ The present file will list all changes made to the project; according to the
 ## [11.0.12] unreleased
 
 ### Added
+- `x-unicity` HLAPI extension property to define which properties of a schema must be unique for a resource. For example, the `EmailAddress` schema has a unique constraint on the `user` and `email` properties.
 
 ### Changed
 - The "Other financial and administrative information" report now includes the licenses that are not linked to any software, so its totals can change.
-
 - Default behavior when submitting a Form that has only one destination is now redirecting to created item instead of showing the feedback page. Previous behavior is obtained by unchecking "Go to created item after creation" in General configuration > Default values.
-
 - Webhooks on ITIL tasks now match the entity of their parent item. A non-recursive task webhook defined in the root entity is no longer triggered by tasks of sub-entities: enable "Sub-entities" on the webhook to keep the previous behavior.
+- High-Level API now has a standard mechanism for defining unique constraints for resources. As a result, the `title` returned in an "ERROR_ALREADY_EXISTS" error response for `EmailAddress` has changed.
 
 ### Deprecated
 
@@ -85,6 +85,7 @@ The present file will list all changes made to the project; according to the
 - New schemas/endpoints for custom dropdown definitions in High-Level API v2.4.
 - New schema/endpoints to view and change Kanban view state data in High-Level API v2.4.
 - `supervisor` property added for `User` schema in High-Level API v2.4.
+- New schema/properties/endpoints for group memberships (`Group_User`) in High-Level API v2.4.
 - Support for `If-Modified-Since` and `If-Unmodified-Since` HTTP headers for some types of requests in High-Level API. This is not controlled by the API version.
 - Support for `multipart/form-data` requests in the High-Level API (not version-specific).
 - New schema properties to enable file/picture uploads in the High-Level API v2.4.
