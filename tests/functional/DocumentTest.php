@@ -1221,6 +1221,59 @@ class DocumentTest extends DbTestCase
         $this->login();
 
         $user_id = getItemByTypeName(User::class, $login, true);
+        [$ticket, $task_id, $document] = $this->createTicketTaskWithDocument($user_id, $is_private, $is_author, $is_assigned);
+
+        $this->login($login, $password);
+        $_SESSION['glpiactiveprofile'][\Document::$rightname] = 0;
+        $_SESSION['glpiactiveprofile'][\TicketTask::$rightname] = \TicketTask::SEEPUBLIC;
+
+        $this->assertSame($expected, \TicketTask::getById($task_id)->canViewItem());
+        $this->assertSame(
+            $expected,
+            $document->canViewFile(['itemtype' => \Ticket::class, 'items_id' => $ticket->getID()])
+        );
+    }
+
+    #[DataProvider('taskDocumentVisibilityProvider')]
+    public function testTaskDocumentCriteriaForGivenUserWithoutSession(
+        string $login,
+        string $password,
+        bool $is_private,
+        bool $is_author,
+        bool $is_assigned,
+        bool $expected
+    ): void {
+        global $DB;
+
+        $this->login();
+
+        $user = getItemByTypeName(User::class, $login);
+        [$ticket, , $document] = $this->createTicketTaskWithDocument($user->getID(), $is_private, $is_author, $is_assigned);
+        foreach (['Self-Service', 'Technician'] as $profile_name) {
+            \ProfileRight::updateProfileRights(
+                getItemByTypeName(Profile::class, $profile_name, true),
+                [\TicketTask::$rightname => \TicketTask::SEEPUBLIC]
+            );
+        }
+
+        \Session::destroy();
+        $_SESSION['glpiactiveprofile'] = [];
+
+        $document_items = $DB->request([
+            'SELECT' => ['documents_id'],
+            'FROM'   => \Document_Item::getTable(),
+            'WHERE'  => $ticket->getAssociatedDocumentsCriteria(false, $user),
+        ]);
+        $documents_ids = array_column(iterator_to_array($document_items, false), 'documents_id');
+
+        $this->assertSame($expected, in_array($document->getID(), $documents_ids, true));
+    }
+
+    /**
+     * @return array{\Ticket, int, \Document}
+     */
+    private function createTicketTaskWithDocument(int $user_id, bool $is_private, bool $is_author, bool $is_assigned): array
+    {
         $ticket = $this->createItem(\Ticket::class, [
             'name'                => 'Ticket with a task document',
             'content'             => 'Ticket content',
@@ -1250,15 +1303,7 @@ class DocumentTest extends DbTestCase
             'items_id'     => $task_id,
         ]);
 
-        $this->login($login, $password);
-        $_SESSION['glpiactiveprofile'][\Document::$rightname] = 0;
-        $_SESSION['glpiactiveprofile'][\TicketTask::$rightname] = \TicketTask::SEEPUBLIC;
-
-        $this->assertSame($expected, \TicketTask::getById($task_id)->canViewItem());
-        $this->assertSame(
-            $expected,
-            $document->canViewFile(['itemtype' => \Ticket::class, 'items_id' => $ticket->getID()])
-        );
+        return [$ticket, $task_id, $document];
     }
 
     /**

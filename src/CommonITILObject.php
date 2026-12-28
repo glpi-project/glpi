@@ -9059,7 +9059,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         ];
 
                         // Same rule as `CommonITILTask::canViewItem()`, the session cannot be used for a given user
-                        if ($user !== null || Session::getCurrentInterface() === 'central') {
+                        $has_central_interface = $user === null
+                            ? Session::getCurrentInterface() === 'central'
+                            : $this->hasCentralProfileOnEntity($user);
+                        if ($has_central_interface) {
                             $private_task_crit['users_id'] = $user_id;
                         }
 
@@ -9088,6 +9091,21 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             }
         }
         return ['OR' => $or_crits];
+    }
+
+    private function hasCentralProfileOnEntity(User $user): bool
+    {
+        $central_profiles = new QuerySubQuery([
+            'SELECT' => 'id',
+            'FROM'   => Profile::getTable(),
+            'WHERE'  => ['interface' => 'central'],
+        ]);
+
+        return Profile_User::getUserProfiles(
+            $user->getID(),
+            ['profiles_id' => $central_profiles]
+                + getEntitiesRestrictCriteria(Profile_User::getTable(), '', $this->fields['entities_id'], true)
+        ) !== [];
     }
 
     /**
