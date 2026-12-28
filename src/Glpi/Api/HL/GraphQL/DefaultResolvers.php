@@ -397,6 +397,8 @@ class DefaultResolvers
         }
 
         $search->addRSQLCriteria($criteria, fn(SearchContext $context, array $properties) => $this->resolveSchemaFromProperties($context, $properties));
+        $search->addSortingCriteria($criteria);
+        // Must be done after the filters and sorting, as they may require joins that are not in the selection
         $search->addJoinsCriteria($criteria);
 
         if ($request_params['id'] ?? null) {
@@ -410,7 +412,6 @@ class DefaultResolvers
         $search->addVisibilityCriteria($criteria);
         $search->addReadRestrictCriteria($criteria);
         $search->addPaginationCriteria($criteria);
-        $search->addSortingCriteria($criteria);
         Profiler::getInstance()->stop('GraphQL2::getCriteriaForObject');
 
         return $criteria;

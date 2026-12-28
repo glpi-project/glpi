@@ -34,12 +34,16 @@
 
 namespace tests\units\Glpi\Api\HL\Controller;
 
+use Computer;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Api\HL\Router;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use Item_Ticket;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Project;
 use ProjectTask;
+use Ticket;
 
 class GraphQLControllerTest extends HLAPITestCase
 {
@@ -176,7 +180,7 @@ class GraphQLControllerTest extends HLAPITestCase
             'is_visible_computer' => 1,
             'is_visible_monitor' => 0,
         ]));
-        $computer = new \Computer();
+        $computer = new Computer();
         $this->assertGreaterThan(0, $computers_id = $computer->add([
             'name' => __FUNCTION__,
             'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
@@ -495,6 +499,78 @@ class GraphQLControllerTest extends HLAPITestCase
                     $this->assertEquals('_project01', $projects[0]['name']);
                 });
         });
+    }
+
+    public static function unselectedJoinFilterProvider(): iterable
+    {
+        yield 'id of the joined item' => ['ticket.id==%1$d'];
+        yield 'name of the joined item' => ['ticket.name==first_ticket'];
+        yield 'list of ids' => ['ticket.id=in=(%1$d)'];
+        yield 'combined with a property of the main item' => ['itemtype==Computer;ticket.id==%1$d'];
+        yield 'several nested joins of the same item' => ['ticket.id==%1$d;ticket.entity.id==%2$d;ticket.category.id=isnull='];
+    }
+
+    #[DataProvider('unselectedJoinFilterProvider')]
+    public function testFilterOnUnselectedJoin(string $filter): void
+    {
+        [$first_link, , $first_ticket] = $this->createLinkedTickets();
+        $filter = sprintf($filter, $first_ticket, $this->getTestRootEntity(true));
+
+        foreach (['id', 'id ticket { id }'] as $selection) {
+            $this->graphql->call('query { Ticket_Item(filter: "' . $filter . '") { ' . $selection . ' } }', function ($call) use ($first_link) {
+                $call->response
+                    ->isOK()
+                    ->data('Ticket_Item', function ($links) use ($first_link) {
+                        $this->assertSame([$first_link], array_column($links, 'id'));
+                    });
+            });
+        }
+    }
+
+    public function testSortOnUnselectedJoin(): void
+    {
+        [$first_link, $second_link, $first_ticket, $second_ticket] = $this->createLinkedTickets();
+        $filter = "ticket.id=in=($first_ticket,$second_ticket)";
+
+        foreach (['ASC' => [$first_link, $second_link], 'DESC' => [$second_link, $first_link]] as $direction => $expected) {
+            foreach (['ticket.id', 'ticket.name'] as $property) {
+                $this->graphql->call('query { Ticket_Item(filter: "' . $filter . '", sort: "' . $property . ':' . $direction . '") { id } }', function ($call) use ($expected) {
+                    $call->response
+                        ->isOK()
+                        ->data('Ticket_Item', function ($links) use ($expected) {
+                            $this->assertSame($expected, array_column($links, 'id'));
+                        });
+                });
+            }
+        }
+
+        $this->graphql->call('query { Ticket_Item(sort: "ticket.id:DESC", limit: 1) { id } }', function ($call) use ($second_link) {
+            $call->response
+                ->isOK()
+                ->data('Ticket_Item', function ($links) use ($second_link) {
+                    $this->assertSame([$second_link], array_column($links, 'id'));
+                });
+        });
+    }
+
+    /**
+     * @return array{int, int, int, int}
+     */
+    private function createLinkedTickets(): array
+    {
+        $this->login();
+        $entities_id = $this->getTestRootEntity(true);
+        [$first_ticket, $second_ticket] = $this->createItems(Ticket::class, [
+            ['name' => 'first_ticket', 'content' => 'test', 'entities_id' => $entities_id],
+            ['name' => 'second_ticket', 'content' => 'test', 'entities_id' => $entities_id],
+        ]);
+        $link = ['itemtype' => Computer::class, 'items_id' => getItemByTypeName(Computer::class, '_test_pc01', true)];
+        [$first_link, $second_link] = $this->createItems(Item_Ticket::class, [
+            ['tickets_id' => $first_ticket->getID()] + $link,
+            ['tickets_id' => $second_ticket->getID()] + $link,
+        ]);
+
+        return [$first_link->getID(), $second_link->getID(), $first_ticket->getID(), $second_ticket->getID()];
     }
 
     public function testRFC3339DateTimeFormat(): void

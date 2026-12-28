@@ -623,6 +623,7 @@ final class Search
                         code: 400,
                     );
                 }
+                $this->context->requireJoinsForProperty($property);
                 $sql_field = $this->getSQLFieldForProperty($property);
                 $orderby[] = "{$sql_field} {$direction}";
             }

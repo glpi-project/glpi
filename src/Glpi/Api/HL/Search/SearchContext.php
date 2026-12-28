@@ -202,6 +202,18 @@ final class SearchContext
     }
 
     /**
+     * Ensure the joins needed to reach a property are added to the query, even if the property is not selected.
+     */
+    public function requireJoinsForProperty(string $prop_name): void
+    {
+        foreach (array_keys($this->joins) as $join_name) {
+            if (str_starts_with($prop_name . '.', $join_name . '.')) {
+                $this->joins[$join_name]['x-skipped'] = false;
+            }
+        }
+    }
+
+    /**
      * Check if a property is within a join or is itself a join in the case of scalar joined properties.
      * @param string $prop_name The property name
      * @return bool
