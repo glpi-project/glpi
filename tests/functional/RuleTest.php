@@ -34,9 +34,14 @@
 
 namespace tests\units;
 
+use Config;
+use Entity;
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\RedirectException;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use Profile;
 use ReflectionClass;
 use Rule;
 use RuleCollection;
@@ -44,7 +49,9 @@ use RuleImportAssetCollection;
 use RuleImportEntityCollection;
 use RuleTicket;
 use RuleTicketCollection;
+use Session;
 use Symfony\Component\DomCrawler\Crawler;
+use User;
 
 /* Test for inc/rule.class.php */
 
@@ -1133,6 +1140,56 @@ class RuleTest extends DbTestCase
         $_SESSION['glpiactive_entity_recursive'] = true;
         $_SESSION['glpiactive_entity'] = 1;
         $this->assertFalse($collection->canResetRules());
+    }
+
+    /**
+     * User who can update the configuration, working on the whole entity tree, can reset the ticket rules of all entities.
+     * And the opposite: user who only manages the ticket rules of a sub-entity cannot reset them.
+     */
+    #[TestWith(['supervisor_of_child_1', '_test_child_1', false, false])]
+    #[TestWith([TU_USER, 'Root entity', true, true])]
+    public function testResetTicketRulesOfAllEntities(string $login, string $active_entity, bool $is_recursive, bool $expected_reset): void
+    {
+        // --- arrange ---
+        $this->login();
+        // No existing test user has the Supervisor profile
+        $this->createItem(User::class, [
+            'name'          => 'supervisor_of_child_1',
+            '_profiles_id'  => getItemByTypeName(Profile::class, 'Supervisor', true),
+            '_entities_id'  => getItemByTypeName(Entity::class, '_test_child_1', true),
+            '_is_recursive' => 0,
+        ]);
+        $rule_of_other_entity = $this->createItem(RuleTicket::class, [
+            'name'        => 'Ticket rule of another entity',
+            'sub_type'    => RuleTicket::class,
+            'match'       => 'AND',
+            'is_active'   => 1,
+            'entities_id' => getItemByTypeName(Entity::class, '_test_child_2', true),
+        ]);
+
+        $this->login($login);
+        $this->setEntity($active_entity, $is_recursive);
+        assert(RuleTicketCollection::canUpdate(), 'The user must be allowed to update ticket rules, otherwise the reset is refused for a reason unrelated to its scope.');
+        assert(Config::canUpdate() === $expected_reset, 'Only the user expected to reset the rules must be allowed to update the configuration.');
+        assert(Session::haveAccessToEntity($rule_of_other_entity->fields['entities_id']) === $expected_reset, 'The ticket rule must belong to an entity that the refused user cannot access.');
+
+        // --- act ---
+        $exception = null;
+        $_POST = ['reinit' => 1];
+        try {
+            include GLPI_ROOT . '/front/ruleticket.php';
+        } catch (\Throwable $e) {
+            $exception = $e;
+        } finally {
+            $_POST = [];
+        }
+
+        // --- assert ---
+        $rule_still_exists = $rule_of_other_entity->getFromDB($rule_of_other_entity->getID());
+        $this->assertSame(!$expected_reset, $rule_still_exists);
+        $this->assertInstanceOf($expected_reset ? RedirectException::class : AccessDeniedHttpException::class, $exception);
+
+        $this->markTestIncomplete('This test is ai generated, it must be reviewed/rewritten by a human.');
     }
 
     public function testReinit(): void
