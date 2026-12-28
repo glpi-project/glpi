@@ -103,16 +103,12 @@
             }) }}
          </div>
 
-         {% if entry_i['solutiontypes_id'] or (entry_date ?? '') is not empty %}
+         {% if entry_i['solutiontypes_id'] %}
             <div class="timeline-badges">
-               {% if entry_i['solutiontypes_id'] %}
-                  <span class="badge bg-blue-lt">
-                     <i class="ti ti-tag me-1" aria-hidden="true"></i>
-                     {{ get_item_name('SolutionType', entry_i['solutiontypes_id']) }}
-                  </span>
-               {% endif %}
-
-               {{ entry_date ?? '' }}
+               <span class="badge bg-blue-lt">
+                  <i class="ti ti-tag me-1" aria-hidden="true"></i>
+                  {{ get_item_name('SolutionType', entry_i['solutiontypes_id']) }}
+               </span>
             </div>
          {% endif %}
 

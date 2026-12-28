@@ -67,18 +67,49 @@
         }
     }
 
-    // Actions in the top end corner
+    // First line of the card: date at the start, actions at the end, content below on the whole width
     .timeline-header {
-        float: inline-end;
+        align-items: center;
         gap: 2px;
-        margin-block: -1px 0.25rem;
-        margin-inline: 0.75rem 0;
+        min-height: 22px; // Height of the actions, which are hidden until hovered
+        margin-block: -2px 0.25rem;
+
+        .creator {
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+            min-width: 0;
+        }
 
         .creator .badge {
             background: transparent;
             color: var(--tblr-secondary);
             font-weight: 400;
             padding-inline-start: 0;
+        }
+
+        // Date of the entry (see entry_date in timeline.html.twig)
+        .timeline-date {
+            display: inline-flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.25em;
+            font-size: 0.75rem;
+            color: var(--tblr-secondary);
+
+            a {
+                color: inherit;
+            }
+
+            .timeline-date-edited {
+                cursor: help;
+            }
+        }
+
+        .timeline-item-buttons,
+        .close-edit-content {
+            margin-inline-start: auto;
+            padding-inline-start: 0.75rem;
         }
 
         // Actions added by plugins (see Hooks::TIMELINE_ITEM_ACTIONS) look like the menu button
@@ -246,42 +277,9 @@
         min-width: 0;
         overflow-wrap: anywhere;
 
-        // Actions in the top end corner, content below them on the whole width
         > .card-body {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            align-items: start;
+            display: flow-root;
             padding-block-end: 0.5625rem;
-
-            // Room kept for the actions on the first line: menu button, and icon buttons of the plugins
-            // (their number is set on the element, see timeline.html.twig)
-            --timeline-actions-room: calc(var(--timeline-plugin-buttons, 0) * 26px);
-
-            &:has(> .timeline-header .timeline-more-actions) {
-                --timeline-actions-room: calc(34px + var(--timeline-plugin-buttons, 0) * 26px);
-            }
-
-            > *,
-            > .read-only-content:has(> .rich_text_container, > .validation-content) > * {
-                grid-column: 1 / -1;
-            }
-
-            > .timeline-header {
-                grid-column: 2;
-                grid-row: 1;
-                position: relative;
-                z-index: 1;
-            }
-
-            > .read-only-content:has(> .rich_text_container, > .validation-content) {
-                display: contents;
-            }
-
-            > .timeline-refusal-reason,
-            > .read-only-content > .timeline-approval-state {
-                grid-column: 1;
-                grid-row: 1;
-            }
 
             // The date and the actors after the approval state badge: its font, not bold
             > .read-only-content > .timeline-approval-state {
@@ -336,27 +334,13 @@
         }
     }
 
-    // The title bar of the description takes the whole width, the actions float next to it
-    &.ITILContent .timeline-content > .card-body {
-        display: flow-root;
-    }
-
-    // The text starts on the line of the actions, unless a badge is already there
-    // (or a plugin action button with a label, of unknown width)
-    &:not(.ITILContent) .timeline-content > .card-body:not(:has(> .timeline-refusal-reason, > .read-only-content > .timeline-approval-state, > .timeline-header .creator > .badge, > .timeline-header .timeline-item-action:not(.timeline-item-action-icon))) > .read-only-content > :is(.rich_text_container, .validation-content):first-child {
-        grid-row: 1;
-
-        &::before {
-            content: "";
-            float: inline-end;
-            width: var(--timeline-actions-room);
-            height: 20px;
-        }
-
-        // Own formatting context, so that the float counts in the card width and a single line does not wrap
-        > :is(p, div, ul, ol, blockquote, pre, h1, h2, h3, h4, h5, h6):first-child {
-            display: flow-root;
-        }
+    // The title bar of the description takes the whole width, the date and the actions float on it
+    &.ITILContent .timeline-content > .card-body > .timeline-header {
+        float: inline-end;
+        position: relative;
+        z-index: 1;
+        margin-block: -1px 0.25rem;
+        margin-inline-start: 0.75rem;
     }
 
     &.private-item {
@@ -423,47 +407,6 @@
             @include tabler-badge-fix;
 
             display: inline-block;
-        }
-
-        // Date of the entry (see entry_date in timeline.html.twig), at the end of the line
-        .timeline-date {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.25em;
-            margin-inline-start: auto;
-            padding-inline-start: 0.75rem;
-            font-size: 0.75rem;
-            color: var(--tblr-secondary);
-            white-space: nowrap;
-
-            a {
-                color: inherit;
-            }
-
-            .timeline-date-edited {
-                cursor: help;
-            }
-        }
-    }
-
-    // Alone in its line after the text: moved up on the last line of the text, which keeps its room.
-    // Not after a text ending with a script (long text folded by read_more(), images gallery):
-    // the script cannot keep the room, the date stays on its own line.
-    .rich_text_container:not(:has(> script:last-child)) + .timeline-badges:has(> .timeline-date):not(:has(> :not(.timeline-date))) {
-        margin-block-start: -1lh;
-    }
-
-    // Room kept at the end of the last line of the text for the date moved up on it,
-    // as an invisible copy of its label (see entry_date_room in timeline.html.twig)
-    .rich_text_container:not(:has(> script:last-child)):has(+ .timeline-badges > .timeline-date:only-child) {
-        > :last-child::after,
-        &:not(:has(> *))::after {
-            content: var(--timeline-date-text, "");
-            display: inline-block;
-            padding-inline-start: 0.75rem;
-            font-size: 0.75rem;
-            white-space: nowrap;
-            visibility: hidden;
         }
     }
 

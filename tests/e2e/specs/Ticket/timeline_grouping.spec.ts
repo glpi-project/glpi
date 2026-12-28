@@ -39,7 +39,8 @@ test('Consecutive entries of the same author are grouped and follow the timeline
     await profile.set(Profiles.SuperAdmin);
 
     // The worker user writes the description and the task, "glpi" (ID 2) the followups.
-    // Explicit dates keep the order of the timeline: description, two followups, task, followup.
+    // Explicit dates keep the order of the timeline (sorted by creation date): description, two followups,
+    // task, followup, and a last followup more than an hour later.
     const other_author = 2;
     const ticket_id = await api.createItem('Ticket', {
         name: 'Test timeline grouping',
@@ -47,33 +48,33 @@ test('Consecutive entries of the same author are grouped and follow the timeline
         date: '2025-01-01 09:00:00',
         entities_id: getWorkerEntityId(),
     });
-    await api.createItem('ITILFollowup', {
-        items_id: ticket_id,
-        itemtype: 'Ticket',
-        content: 'First followup',
-        users_id: other_author,
-        date: '2025-01-01 10:00:00',
-    });
-    await api.createItem('ITILFollowup', {
-        items_id: ticket_id,
-        itemtype: 'Ticket',
-        content: 'Second followup',
-        users_id: other_author,
-        date: '2025-01-01 11:00:00',
-    });
+    const followup_dates: Record<string, string> = {
+        'First followup': '2025-01-01 09:10:00',
+        'Second followup': '2025-01-01 09:20:00',
+        'Third followup': '2025-01-01 09:40:00',
+        'Late followup': '2025-01-01 10:50:00',
+    };
+    const createFollowup = async (content: string) => {
+        await api.createItem('ITILFollowup', {
+            items_id: ticket_id,
+            itemtype: 'Ticket',
+            content: content,
+            users_id: other_author,
+            date: followup_dates[content],
+            date_creation: followup_dates[content],
+        });
+    };
+    await createFollowup('First followup');
+    await createFollowup('Second followup');
     await api.createItem('TicketTask', {
         tickets_id: ticket_id,
         content: 'Task of the worker',
         users_id: getWorkerUserId(),
-        date: '2025-01-01 12:00:00',
+        date: '2025-01-01 09:30:00',
+        date_creation: '2025-01-01 09:30:00',
     });
-    await api.createItem('ITILFollowup', {
-        items_id: ticket_id,
-        itemtype: 'Ticket',
-        content: 'Third followup',
-        users_id: other_author,
-        date: '2025-01-01 13:00:00',
-    });
+    await createFollowup('Third followup');
+    await createFollowup('Late followup');
 
     const ticket = new TicketPage(page);
     await ticket.goto(ticket_id);
@@ -82,6 +83,7 @@ test('Consecutive entries of the same author are grouped and follow the timeline
     const first_followup = followups.filter({ hasText: 'First followup' });
     const second_followup = followups.filter({ hasText: 'Second followup' });
     const third_followup = followups.filter({ hasText: 'Third followup' });
+    const late_followup = followups.filter({ hasText: 'Late followup' });
     const task = page.getByTestId('timeline-TicketTask').filter({ hasText: 'Task of the worker' });
 
     // Only the second consecutive entry of an author is grouped, not an entry of another author
@@ -89,6 +91,8 @@ test('Consecutive entries of the same author are grouped and follow the timeline
     await expect(second_followup).toHaveClass(/\btimeline-grouped\b/);
     await expect(task).not.toHaveClass(/\btimeline-grouped\b/);
     await expect(third_followup).not.toHaveClass(/\btimeline-grouped\b/);
+    // More than an hour after the previous entry of the same author: a new group
+    await expect(late_followup).not.toHaveClass(/\btimeline-grouped\b/);
 
     // Hiding the tasks makes the third followup follow the second one: it joins the group
     await page.getByRole('button', { name: 'Timeline filter' }).click();

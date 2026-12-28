@@ -13212,6 +13212,10 @@ HTML,
         $this->assertNotSame($keys[1], $keys[2]);
         $this->assertStringNotContainsString((string) $tech->getID(), $keys[0]);
         $this->assertStringContainsString('Agent B', $crawler->filter('#ITILFollowup_' . $followups[2]->getID() . ' .timeline-author')->text());
+        // Side and creation date of the entries, to group only the close entries of a side
+        $entry = $crawler->filter('#ITILFollowup_' . $followups[0]->getID());
+        $this->assertContains($entry->attr('data-timeline-side'), ['left', 'right']);
+        $this->assertSame((string) strtotime($followups[0]->fields['date_creation']), $entry->attr('data-timeline-date'));
     }
 
     public function testTimelineDescriptionOfAnAnonymizedAgent(): void

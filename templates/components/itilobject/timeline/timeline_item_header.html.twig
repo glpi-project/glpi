@@ -45,6 +45,8 @@
          'show_creation': false,
          'show_last_update': false,
       }, with_context = false) }}
+      {# Date and last update of the entry (see entry_date() in timeline.html.twig) #}
+      {{ entry_date ?? '' }}
    </div>
 
    <div class="d-flex ms-auto timeline-item-buttons">
