@@ -9058,7 +9058,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                             'users_id_tech' => $user_id,
                         ];
 
-                        // Same rule as `CommonITILTask::canViewItem()`, the session cannot be used for a given user
+                        // Being the author is not enough on the helpdesk interface; other group members need `SEEPRIVATEGROUPS`, as in the timeline
                         $has_central_interface = $user === null
                             ? Session::getCurrentInterface() === 'central'
                             : $this->hasCentralProfileOnEntity($user);
@@ -9067,7 +9067,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         } else {
                             $groups_ids = $user === null
                                 ? $_SESSION['glpigroups'] ?? []
-                                : array_column(Group_User::getUserGroups($user->getID()), 'id');
+                                : $this->getUserGroupsIdsOnEntity($user);
                             if ($groups_ids !== []) {
                                 $private_task_crit[] = [
                                     'users_id'       => $user_id,
@@ -9116,6 +9116,29 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             ['profiles_id' => $central_profiles]
                 + getEntitiesRestrictCriteria(Profile_User::getTable(), '', $this->fields['entities_id'], true)
         ) !== [];
+    }
+
+    /** @return list<int> Same groups as `Session::loadGroups()`, without relying on the session */
+    private function getUserGroupsIdsOnEntity(User $user): array
+    {
+        global $DB;
+
+        $entity_restriction = getEntitiesRestrictCriteria(Group::getTable(), '', $this->fields['entities_id'], true);
+        $groups = Group_User::getUserGroups($user->getID(), $entity_restriction);
+        $groups_ids = [];
+
+        while ($groups !== []) {
+            array_push($groups_ids, ...array_column($groups, 'id'));
+
+            $recursive_groups = array_filter($groups, static fn(array $group): bool => (bool) $group['recursive_membership']);
+            $groups = $recursive_groups === [] ? [] : iterator_to_array($DB->request([
+                'SELECT' => ['id', 'recursive_membership'],
+                'FROM'   => Group::getTable(),
+                'WHERE'  => ['groups_id' => array_column($recursive_groups, 'id')] + $entity_restriction,
+            ]), false);
+        }
+
+        return $groups_ids;
     }
 
     /**

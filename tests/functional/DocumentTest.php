@@ -1184,6 +1184,16 @@ class DocumentTest extends DbTestCase
             'expected'          => true,
             'is_group_assigned' => true,
         ];
+        yield 'helpdesk user, author of the private task assigned to a child of their recursive group' => [
+            'login'              => 'post-only',
+            'password'           => 'postonly',
+            'is_private'         => true,
+            'is_author'          => true,
+            'is_assigned'        => false,
+            'expected'           => true,
+            'is_group_assigned'  => true,
+            'is_group_inherited' => true,
+        ];
         yield 'helpdesk user, assigned to the private task' => [
             'login'       => 'post-only',
             'password'    => 'postonly',
@@ -1226,12 +1236,13 @@ class DocumentTest extends DbTestCase
         bool $is_author,
         bool $is_assigned,
         bool $expected,
-        bool $is_group_assigned = false
+        bool $is_group_assigned = false,
+        bool $is_group_inherited = false
     ): void {
         $this->login();
 
         $user_id = getItemByTypeName(User::class, $login, true);
-        [$ticket, $task_id, $document] = $this->createTicketTaskWithDocument($user_id, $is_private, $is_author, $is_assigned, $is_group_assigned);
+        [$ticket, $task_id, $document] = $this->createTicketTaskWithDocument($user_id, $is_private, $is_author, $is_assigned, $is_group_assigned, $is_group_inherited);
 
         $this->login($login, $password);
         $_SESSION['glpiactiveprofile'][\Document::$rightname] = 0;
@@ -1252,14 +1263,15 @@ class DocumentTest extends DbTestCase
         bool $is_author,
         bool $is_assigned,
         bool $expected,
-        bool $is_group_assigned = false
+        bool $is_group_assigned = false,
+        bool $is_group_inherited = false
     ): void {
         global $DB;
 
         $this->login();
 
         $user = getItemByTypeName(User::class, $login);
-        [$ticket, , $document] = $this->createTicketTaskWithDocument($user->getID(), $is_private, $is_author, $is_assigned, $is_group_assigned);
+        [$ticket, , $document] = $this->createTicketTaskWithDocument($user->getID(), $is_private, $is_author, $is_assigned, $is_group_assigned, $is_group_inherited);
         foreach (['Self-Service', 'Technician'] as $profile_name) {
             \ProfileRight::updateProfileRights(
                 getItemByTypeName(Profile::class, $profile_name, true),
@@ -1288,14 +1300,21 @@ class DocumentTest extends DbTestCase
         bool $is_private,
         bool $is_author,
         bool $is_assigned,
-        bool $is_group_assigned
+        bool $is_group_assigned,
+        bool $is_group_inherited
     ): array {
+        $parent_group = $this->createItem(\Group::class, [
+            'name'                 => 'Parent group',
+            'entities_id'          => $this->getTestRootEntity(true),
+            'recursive_membership' => 1,
+        ]);
         $group = $this->createItem(\Group::class, [
             'name'        => 'Task group',
             'entities_id' => $this->getTestRootEntity(true),
+            'groups_id'   => $parent_group->getID(),
         ]);
         $this->createItem(\Group_User::class, [
-            'groups_id' => $group->getID(),
+            'groups_id' => $is_group_inherited ? $parent_group->getID() : $group->getID(),
             'users_id'  => $user_id,
         ]);
 
