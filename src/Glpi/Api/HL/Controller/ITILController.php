@@ -1725,7 +1725,28 @@ EOT,
      */
     private static function getTimelineItemDocuments(string $itemtype, int $items_id): array
     {
+        $documents = self::getDocumentsByTimelineItem($itemtype, [$items_id])[$items_id] ?? [];
+        // GraphQL does not check the access to the parent ITIL object, so the item rights must be checked here.
+        if ($documents === [] || !getItemForItemtype($itemtype)->can($items_id, READ)) {
+            return [];
+        }
+        return $documents;
+    }
+
+    /**
+     * Does not check the rights on the items.
+     *
+     * @param class-string<CommonDBTM> $itemtype
+     * @param list<int> $items_ids
+     * @return array<int, list<array{id: int, name: ?string, filename: ?string, mime: ?string, download_url: string, timeline_position: int}>>
+     */
+    private static function getDocumentsByTimelineItem(string $itemtype, array $items_ids): array
+    {
         global $DB;
+
+        if ($items_ids === []) {
+            return [];
+        }
 
         $iterator = $DB->request([
             'SELECT' => [
@@ -1733,6 +1754,7 @@ EOT,
                 'glpi_documents.name',
                 'glpi_documents.filename',
                 'glpi_documents.mime',
+                'glpi_documents_items.items_id',
                 'glpi_documents_items.timeline_position',
             ],
             'FROM' => 'glpi_documents_items',
@@ -1746,24 +1768,20 @@ EOT,
             ],
             'WHERE' => [
                 'glpi_documents_items.itemtype' => $itemtype,
-                'glpi_documents_items.items_id' => $items_id,
+                'glpi_documents_items.items_id' => $items_ids,
                 'glpi_documents.is_deleted' => 0,
             ],
             'ORDERBY' => 'glpi_documents_items.id',
         ]);
-        // GraphQL does not check the access to the parent ITIL object, so the item rights must be checked here.
-        if (count($iterator) === 0 || !getItemForItemtype($itemtype)->can($items_id, READ)) {
-            return [];
-        }
 
         $documents = [];
         foreach ($iterator as $row) {
-            $documents[] = [
+            $documents[$row['items_id']][] = [
                 'id' => $row['id'],
                 'name' => $row['name'],
                 'filename' => $row['filename'],
                 'mime' => $row['mime'],
-                'download_url' => ManagementController::getDocumentDownloadURL($row['id'], $itemtype, $items_id),
+                'download_url' => ManagementController::getDocumentDownloadURL($row['id'], $itemtype, $row['items_id']),
                 'timeline_position' => $row['timeline_position'],
             ];
         }
@@ -1867,6 +1885,10 @@ EOT,
                 $scope = $scope === '' ? 'is_private==0' : $scope . ';is_private==0';
             }
 
+            // Loaded below for all the items at once, instead of one by one by the schema mapper
+            $has_documents = array_key_exists('documents', $schema['properties']);
+            unset($schema['properties']['documents']);
+
             // The scope (parent item, is_private, ...) is passed as a mandatory filter so a user
             // `filter` cannot escape it through operator precedence.
             $subitem_results = ResourceAccessor::searchBySchema($schema, [
@@ -1875,7 +1897,13 @@ EOT,
                 'limit' => 1000,
             ]);
             $decoded_results = json_decode($subitem_results->getBody(), true);
+            $documents = $has_documents
+                ? self::getDocumentsByTimelineItem($schema_itemtype, array_column($decoded_results, 'id'))
+                : [];
             foreach ($decoded_results as $decoded_result) {
+                if ($has_documents) {
+                    $decoded_result['documents'] = $documents[$decoded_result['id']] ?? [];
+                }
                 $results[] = [
                     'type' => $subitem_type,
                     'item' => $decoded_result,

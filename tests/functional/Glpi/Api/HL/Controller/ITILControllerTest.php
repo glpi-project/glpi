@@ -46,6 +46,7 @@ use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Api\HL\Router;
 use Glpi\Form\Form;
 use Glpi\Http\Request;
+use Glpi\Tests\HLAPICallAsserter;
 use Glpi\Tests\HLAPITestCase;
 use ITILFollowup;
 use ITILSolution;
@@ -445,8 +446,8 @@ class ITILControllerTest extends HLAPITestCase
         ]));
 
         $fup = new ITILFollowup();
-        $task = new \TicketTask();
-        $solution = new \ITILSolution();
+        $task = new TicketTask();
+        $solution = new ITILSolution();
         $validation = new TicketValidation();
         $document = new Document();
         $document_item = new Document_Item();
@@ -1170,6 +1171,41 @@ EOT;
         });
     }
 
+    public function testTimelineDocumentsAreGroupedByItem(): void
+    {
+        $this->loginWeb();
+        $ticket = $this->createITILForDocuments(Ticket::class);
+        $first_followup = $this->createTimelineSubitem($ticket, ITILFollowup::class);
+        $second_followup = $this->createTimelineSubitem($ticket, ITILFollowup::class);
+        $empty_followup = $this->createTimelineSubitem($ticket, ITILFollowup::class);
+        $shared = $this->linkNewDocument($first_followup, 'shared');
+        $first_only = $this->linkNewDocument($first_followup, 'first_only');
+        $this->createItem(Document_Item::class, [
+            'documents_id' => $shared->getID(),
+            'itemtype' => ITILFollowup::class,
+            'items_id' => $second_followup->getID(),
+        ]);
+        $this->login();
+
+        $url = static fn(Document $document, CommonDBTM $followup): string
+            => "/Management/Document/{$document->getID()}/Download?itemtype=ITILFollowup&items_id={$followup->getID()}";
+        $expected = [
+            $first_followup->getID() => [$url($shared, $first_followup), $url($first_only, $first_followup)],
+            $second_followup->getID() => [$url($shared, $second_followup)],
+            $empty_followup->getID() => [],
+        ];
+
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/Timeline/Followup"), function ($call) use ($expected) {
+            $call->response->isOK()->jsonContent(function ($content) use ($expected) {
+                $urls_by_followup = [];
+                foreach ($content as $entry) {
+                    $urls_by_followup[$entry['item']['id']] = array_column($entry['item']['documents'], 'download_url');
+                }
+                $this->assertEquals($expected, $urls_by_followup);
+            });
+        });
+    }
+
     public function testTimelineItemDocumentsAreReadOnly(): void
     {
         $this->loginWeb();
@@ -1272,7 +1308,7 @@ EOT;
             $request->setParameter((string) $name, $value);
         }
         $this->api->withVersion($api_version)->call($request, function ($call) use ($allowed, $url) {
-            /** @var \Glpi\Tests\HLAPICallAsserter $call */
+            /** @var HLAPICallAsserter $call */
             if ($allowed) {
                 $call->response->isOK()->content(fn($content) => $this->assertStringStartsWith('content of ', $content, $url));
             } else {
