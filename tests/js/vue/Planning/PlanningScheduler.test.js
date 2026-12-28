@@ -289,11 +289,14 @@ describe('Planning/PlanningScheduler Vue Component', async () => {
         }
     });
 
-    test('custom height is kept when the screen size changes', async () => {
+    test.each([
+        ['prop', { height: 400 }],
+        ['FullCalendar option', { fullcalendar_options: { initialView: 'dayGridMonth', height: 400 } }],
+    ])('custom height given as %s is kept when the screen size changes', async (_label, props) => {
         const initial_size = { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
 
         try {
-            const component = await mountScheduler({ height: 400 });
+            const component = await mountScheduler(props);
             const calendar_api = component.findComponent(BaseFullCalendar).vm.getApi();
 
             window.innerWidth = 390;
