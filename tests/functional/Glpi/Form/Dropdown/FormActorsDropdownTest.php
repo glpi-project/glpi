@@ -291,6 +291,28 @@ final class FormActorsDropdownTest extends DbTestCase
         $this->assertNotContains($unique . '_not_recursive', $text_values);
     }
 
+    public function testFetchValuesExcludesDeletedSuppliers(): void
+    {
+        $this->login();
+        $root_entity_id = $this->getTestRootEntity(only_id: true);
+        $unique = uniqid('fetchvalues_supplier_');
+
+        $this->createItem(Supplier::class, [
+            'name'        => $unique . '_active',
+            'entities_id' => $root_entity_id,
+        ]);
+        $deleted = $this->createItem(Supplier::class, [
+            'name'        => $unique . '_deleted',
+            'entities_id' => $root_entity_id,
+        ]);
+        $this->updateItem(Supplier::class, $deleted->getID(), ['is_deleted' => 1]);
+
+        $values = FormActorsDropdown::fetchValues($unique, ['allowed_types' => [Supplier::class]]);
+        $text_values = $this->extractTextFromOutput($values);
+
+        $this->assertEquals([$unique . '_active'], $text_values);
+    }
+
     private function extractTextFromOutput(array $dropdown_output): array
     {
         // Helper method to compare expected results more easily

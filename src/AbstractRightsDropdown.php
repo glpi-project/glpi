@@ -385,7 +385,8 @@ abstract class AbstractRightsDropdown
         $suppliers = $DB->request([
             'FROM' => Supplier::getTable(),
             'WHERE' => [
-                'name' => ["LIKE", "%$text%"],
+                'name'       => ["LIKE", "%$text%"],
+                'is_deleted' => 0,
             ] + getEntitiesRestrictCriteria(
                 table: Supplier::getTable(),
                 is_recursive: true,
