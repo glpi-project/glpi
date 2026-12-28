@@ -72,6 +72,88 @@ class ResourceAccessorTest extends GLPITestCase
         $this->assertEquals($expected, ResourceAccessor::getInputParamsBySchema($schema, $request_params));
     }
 
+    public static function booleanInputProvider(): iterable
+    {
+        yield 'text true' => ['true', true];
+        yield 'text false' => ['false', false];
+        yield 'text 1' => ['1', true];
+        yield 'text 0' => ['0', false];
+        yield 'native true' => [true, true];
+        yield 'native false' => [false, false];
+        yield 'native 1' => [1, 1];
+        yield 'native 0' => [0, 0];
+    }
+
+    #[DataProvider('booleanInputProvider')]
+    public function testGetInputParamsBySchemaWithBoolean(mixed $value, mixed $expected): void
+    {
+        $schema = [
+            'type' => 'object',
+            'properties' => [
+                'renamed' => ['type' => 'boolean', 'x-field' => 'is_active'],
+                'locked' => ['type' => 'boolean', 'readOnly' => true],
+                'options' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'nested' => ['type' => 'boolean'],
+                    ],
+                ],
+                'name' => ['type' => 'string'],
+            ],
+        ];
+        $input = ResourceAccessor::getInputParamsBySchema($schema, [
+            'renamed' => $value,
+            'locked' => 'true',
+            'options' => ['nested' => $value],
+            'name' => 'true',
+        ]);
+        $this->assertSame([
+            'is_active' => $expected,
+            'options.nested' => $expected,
+            'name' => 'true',
+        ], $input);
+    }
+
+    public function testInvalidBooleanProperties(): void
+    {
+        $schema = [
+            'type' => 'object',
+            'properties' => [
+                'text' => ['type' => 'boolean'],
+                'number' => ['type' => 'boolean'],
+                'list' => ['type' => 'boolean'],
+                'valid' => ['type' => 'boolean'],
+                'empty' => ['type' => 'boolean'],
+                'locked' => ['type' => 'boolean', 'readOnly' => true],
+                'options' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'nested' => ['type' => 'boolean'],
+                    ],
+                ],
+            ],
+        ];
+        $params = [
+            'text' => 'yes',
+            'number' => 2,
+            'list' => ['true'],
+            'valid' => 'true',
+            'empty' => null,
+            'locked' => 'ignored',
+            'options' => ['nested' => 'yes'],
+        ];
+        $responses = [
+            ResourceAccessor::createBySchema($schema, $params, ['', '']),
+            ResourceAccessor::updateBySchema($schema, ['id' => 1], $params),
+        ];
+        foreach ($responses as $response) {
+            $this->assertEquals(400, $response->getStatusCode());
+            $detail = json_decode((string) $response->getBody(), true)['detail'];
+            $this->assertSame(['text', 'number', 'list', 'options.nested'], array_keys($detail));
+            $this->assertSame([['error' => 'type', 'message' => 'This field must be a boolean', 'type' => 'boolean']], $detail['text']);
+        }
+    }
+
     public function testCreateWithInvalidProperties()
     {
         $schema_with_validation = [

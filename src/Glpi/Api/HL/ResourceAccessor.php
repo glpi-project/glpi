@@ -175,10 +175,23 @@ final class ResourceAccessor
             }
 
             if (ArrayPathAccessor::hasElementByArrayPath($request_params, $prop_name)) {
-                $params[$internal_name] = ArrayPathAccessor::getElementByArrayPath($request_params, $prop_name);
+                $value = ArrayPathAccessor::getElementByArrayPath($request_params, $prop_name);
+                if ($prop['type'] === Doc\Schema::TYPE_BOOLEAN && is_string($value)) {
+                    $value = self::parseBooleanInput($value) ?? $value;
+                }
+                $params[$internal_name] = $value;
             }
         }
         return $params;
+    }
+
+    private static function parseBooleanInput(mixed $value): ?bool
+    {
+        return match ($value) {
+            true, 1, '1', 'true' => true,
+            false, 0, '0', 'false' => false,
+            default => null,
+        };
     }
 
     /**
@@ -201,6 +214,21 @@ final class ResourceAccessor
                         'message' => 'This field is required',
                     ];
                 }
+            }
+        }
+
+        foreach ($flattened_properties as $prop_name => $prop) {
+            if (
+                $prop['type'] === Doc\Schema::TYPE_BOOLEAN
+                && !($prop['readOnly'] ?? false)
+                && ArrayPathAccessor::hasElementByArrayPath($input, $prop_name)
+                && self::parseBooleanInput(ArrayPathAccessor::getElementByArrayPath($input, $prop_name)) === null
+            ) {
+                $errors[$prop_name][] = [
+                    'error' => 'type',
+                    'message' => 'This field must be a boolean',
+                    'type' => Doc\Schema::TYPE_BOOLEAN,
+                ];
             }
         }
 

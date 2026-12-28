@@ -40,9 +40,13 @@ use CommonITILObject;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use ITILFollowup;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
 use Ticket;
+use TicketTask;
 use TicketValidation;
+use User;
 
 class ITILControllerTest extends HLAPITestCase
 {
@@ -763,5 +767,108 @@ class ITILControllerTest extends HLAPITestCase
             'date_begin' => date(\DateTimeInterface::RFC3339, strtotime('+3 days')),
             'date_end' => date(\DateTimeInterface::RFC3339, strtotime('+4 days')),
         ]);
+    }
+
+    private function createTicketRequestedByPostOnly(): Ticket
+    {
+        return $this->createItem(Ticket::class, [
+            'name' => 'ticket requested by post-only',
+            'content' => 'test',
+            'entities_id' => $this->getTestRootEntity(true),
+            '_users_id_requester' => getItemByTypeName(User::class, 'post-only', true),
+        ]);
+    }
+
+    private function getPrivateTimelineItemRequest(string $method, string $path, mixed $value): Request
+    {
+        return new Request($method, $path, ['Content-Type' => 'application/json'], json_encode([
+            'content' => 'changed',
+            'is_private' => $value,
+        ]));
+    }
+
+    public static function privateTimelineItemProvider(): iterable
+    {
+        foreach (['Followup' => ITILFollowup::class, 'Task' => TicketTask::class] as $type => $itemtype) {
+            foreach ([['true', 1], ['false', 0], ['1', 1], ['0', 0], [true, 1], [false, 0], [1, 1], [0, 0]] as [$value, $expected]) {
+                yield "$type " . var_export($value, true) => [$type, $itemtype, $value, $expected];
+            }
+        }
+    }
+
+    #[DataProvider('privateTimelineItemProvider')]
+    public function testPrivateTimelineItem(string $type, string $itemtype, mixed $value, int $expected): void
+    {
+        global $DB;
+
+        $this->loginWeb();
+        $path = "/Assistance/Ticket/{$this->createTicketRequestedByPostOnly()->getID()}/Timeline";
+
+        $this->login();
+        $items_id = null;
+        $this->api->call($this->getPrivateTimelineItemRequest('POST', "$path/$type", $value), function ($call) use (&$items_id) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) use (&$items_id) {
+                    $items_id = $content['id'];
+                });
+        });
+        $this->assertSame($expected, $itemtype::getById($items_id)->fields['is_private']);
+
+        $DB->update($itemtype::getTable(), ['is_private' => 1 - $expected], ['id' => $items_id]);
+        $this->api->call($this->getPrivateTimelineItemRequest('PATCH', "$path/$type/$items_id", $value), function ($call) {
+            $call->response->isOK();
+        });
+        $this->assertSame($expected, $itemtype::getById($items_id)->fields['is_private']);
+
+        $this->login('post-only', 'postonly');
+        $this->api->call(new Request('GET', $path), function ($call) use ($items_id, $type, $expected) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) use ($items_id, $type, $expected) {
+                    $visible = array_filter($content, static fn($entry) => $entry['type'] === $type && $entry['item']['id'] === $items_id);
+                    $this->assertCount(1 - $expected, $visible);
+                });
+        });
+    }
+
+    public static function invalidPrivateTimelineItemProvider(): iterable
+    {
+        foreach (['Followup' => ITILFollowup::class, 'Task' => TicketTask::class] as $type => $itemtype) {
+            foreach (['yes', '', 'null', '2', 2] as $value) {
+                yield "$type " . var_export($value, true) => [$type, $itemtype, $value];
+            }
+        }
+    }
+
+    #[DataProvider('invalidPrivateTimelineItemProvider')]
+    public function testInvalidPrivateTimelineItem(string $type, string $itemtype, mixed $value): void
+    {
+        $this->loginWeb();
+        $ticket = $this->createTicketRequestedByPostOnly();
+        $item = $this->createItem($itemtype, [
+            'content' => 'private',
+            'is_private' => 1,
+            ...($type === 'Task' ? ['tickets_id' => $ticket->getID()] : ['itemtype' => Ticket::class, 'items_id' => $ticket->getID()]),
+        ]);
+        $path = "/Assistance/Ticket/{$ticket->getID()}/Timeline/$type";
+        $count = countElementsInTable($itemtype::getTable());
+
+        $this->login();
+        foreach (['POST' => $path, 'PATCH' => "$path/{$item->getID()}"] as $method => $target) {
+            $this->api->call($this->getPrivateTimelineItemRequest($method, $target, $value), function ($call) {
+                $call->response
+                    ->status(fn($status) => $this->assertEquals(400, $status))
+                    ->jsonContent(function ($content) {
+                        $this->assertEquals('ERROR_INVALID_PARAMETER', $content['status']);
+                        $this->assertEquals('type', $content['detail']['is_private'][0]['error']);
+                    });
+            });
+        }
+
+        $this->assertSame($count, countElementsInTable($itemtype::getTable()));
+        $item->getFromDB($item->getID());
+        $this->assertSame(1, $item->fields['is_private']);
+        $this->assertSame('private', $item->fields['content']);
     }
 }
