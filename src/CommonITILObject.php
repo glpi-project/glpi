@@ -9055,9 +9055,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     if (!$can_seeprivate) {
                         $private_task_crit = [
                             'is_private' => 0,
-                            'users_id' => $user_id,
                             'users_id_tech' => $user_id,
                         ];
+
+                        // Same rule as `CommonITILTask::canViewItem()`, the session cannot be used for a given user
+                        if ($user !== null || Session::getCurrentInterface() === 'central') {
+                            $private_task_crit['users_id'] = $user_id;
+                        }
 
                         if (Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATEGROUPS) && !empty($_SESSION["glpigroups"])) {
                             $private_task_crit['groups_id_tech'] = $_SESSION["glpigroups"];

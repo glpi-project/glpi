@@ -1149,6 +1149,118 @@ class DocumentTest extends DbTestCase
         $this->assertTrue($inlinedDocument->canViewFile(['itemtype' => $itil->getType(), 'items_id' => $itil->getID()]));
     }
 
+    public static function taskDocumentVisibilityProvider(): iterable
+    {
+        yield 'helpdesk user, public task' => [
+            'login'       => 'post-only',
+            'password'    => 'postonly',
+            'is_private'  => false,
+            'is_author'   => false,
+            'is_assigned' => false,
+            'expected'    => true,
+        ];
+        yield 'helpdesk user, private task' => [
+            'login'       => 'post-only',
+            'password'    => 'postonly',
+            'is_private'  => true,
+            'is_author'   => false,
+            'is_assigned' => false,
+            'expected'    => false,
+        ];
+        yield 'helpdesk user, author of the private task' => [
+            'login'       => 'post-only',
+            'password'    => 'postonly',
+            'is_private'  => true,
+            'is_author'   => true,
+            'is_assigned' => false,
+            'expected'    => false,
+        ];
+        yield 'helpdesk user, assigned to the private task' => [
+            'login'       => 'post-only',
+            'password'    => 'postonly',
+            'is_private'  => true,
+            'is_author'   => false,
+            'is_assigned' => true,
+            'expected'    => true,
+        ];
+        yield 'central user, private task' => [
+            'login'       => 'tech',
+            'password'    => 'tech',
+            'is_private'  => true,
+            'is_author'   => false,
+            'is_assigned' => false,
+            'expected'    => false,
+        ];
+        yield 'central user, author of the private task' => [
+            'login'       => 'tech',
+            'password'    => 'tech',
+            'is_private'  => true,
+            'is_author'   => true,
+            'is_assigned' => false,
+            'expected'    => true,
+        ];
+        yield 'central user, assigned to the private task' => [
+            'login'       => 'tech',
+            'password'    => 'tech',
+            'is_private'  => true,
+            'is_author'   => false,
+            'is_assigned' => true,
+            'expected'    => true,
+        ];
+    }
+
+    #[DataProvider('taskDocumentVisibilityProvider')]
+    public function testCanViewTaskFileFromTicket(
+        string $login,
+        string $password,
+        bool $is_private,
+        bool $is_author,
+        bool $is_assigned,
+        bool $expected
+    ): void {
+        $this->login();
+
+        $user_id = getItemByTypeName(User::class, $login, true);
+        $ticket = $this->createItem(\Ticket::class, [
+            'name'                => 'Ticket with a task document',
+            'content'             => 'Ticket content',
+            'entities_id'         => $this->getTestRootEntity(true),
+            '_users_id_requester' => $user_id,
+        ]);
+
+        $task = new \TicketTask();
+        $task->keep_input_author = true;
+        $task_id = $task->add([
+            'tickets_id'    => $ticket->getID(),
+            'content'       => 'Task content',
+            'is_private'    => (int) $is_private,
+            'users_id'      => $is_author ? $user_id : \Session::getLoginUserID(),
+            'users_id_tech' => $is_assigned ? $user_id : 0,
+        ]);
+        $this->assertGreaterThan(0, $task_id);
+        $this->assertSame($is_author, $task->fields['users_id'] === $user_id);
+
+        $document = $this->createDocumentWithFilename([
+            'name'     => 'Task document',
+            'filename' => 'doc.xls',
+        ]);
+        $this->createItem(\Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'itemtype'     => \TicketTask::class,
+            'items_id'     => $task_id,
+        ]);
+
+        $this->login($login, $password);
+        $_SESSION['glpiactiveprofile'][\Document::$rightname] = 0;
+        $_SESSION['glpiactiveprofile'][\TicketTask::$rightname] = \TicketTask::SEEPUBLIC;
+
+        $this->assertSame($expected, \TicketTask::getById($task_id)->canViewItem());
+        $this->assertSame(
+            $expected,
+            $document->canViewFile(['itemtype' => \Ticket::class, 'items_id' => $ticket->getID()])
+        );
+    }
+
     /**
      * Check visibility of document attached to an item identified in URL.
      */
