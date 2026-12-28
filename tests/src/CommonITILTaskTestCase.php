@@ -597,4 +597,44 @@ abstract class CommonITILTaskTestCase extends DbTestCase
         $this->assertNotEmpty($output);
 
     }
+
+    public function testParentCannotBeChangedOnUpdate(): void
+    {
+        $this->login();
+
+        $task_class = static::getTaskClass();
+        $itil_class = $task_class::getItilObjectItemType();
+        $itil_fkey  = getForeignKeyFieldForItemType($itil_class);
+
+        $source = $this->createItem($itil_class, [
+            'name'        => 'Source ITIL item',
+            'content'     => __FUNCTION__,
+            'entities_id' => getItemByTypeName(\Entity::class, '_test_root_entity', true),
+        ]);
+        $target = $this->createItem($itil_class, [
+            'name'        => 'Target ITIL item',
+            'content'     => __FUNCTION__,
+            'entities_id' => getItemByTypeName(\Entity::class, '_test_child_1', true),
+        ]);
+        $task = $this->createItem($task_class, [
+            $itil_fkey => $source->getID(),
+            'state'    => \Planning::TODO,
+            'content'  => 'Task content',
+        ]);
+
+        $task = $this->updateItem($task_class, $task->getID(), [
+            $itil_fkey => $target->getID(),
+            'content'  => 'Updated task content',
+            'pending'  => 1,
+        ], [$itil_fkey, 'pending']);
+
+        // The update is applied, but the task stays on its parent
+        $this->assertSame($source->getID(), $task->fields[$itil_fkey]);
+        $this->assertSame('Updated task content', $task->fields['content']);
+        $this->assertSame(0, countElementsInTable($task_class::getTable(), [$itil_fkey => $target->getID()]));
+
+        // The other ITIL item is left untouched
+        $this->assertTrue($target->getFromDB($target->getID()));
+        $this->assertNotEquals(\CommonITILObject::WAITING, $target->fields['status']);
+    }
 }
