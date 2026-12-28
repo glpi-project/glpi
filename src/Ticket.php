@@ -929,6 +929,7 @@ class Ticket extends CommonITILObject implements DefaultSearchRequestInterface
         $this->deleteChildrenAndRelationsFromDb(
             [
                 Change_Ticket::class,
+                Item_Ola::class,
                 Item_Ticket::class,
                 Problem_Ticket::class,
                 ProjectTask_Ticket::class,

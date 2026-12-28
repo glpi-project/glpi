@@ -171,6 +171,12 @@ class Item_Ola extends CommonDBRelation
         $item_ola_data = $item_ola->fields;
         $item_ola_data['id'] = $item_ola->getID(); // for final CommonDBRelation::update
 
+        // start_time may be missing or a zero date (e.g. data migrated from GLPI 11): the due time cannot be computed
+        // from it, the ticket date is used instead, as when the OLA is associated on ticket creation
+        if (empty($item_ola_data['start_time']) || str_starts_with($item_ola_data['start_time'], '0000-00-00')) {
+            $item_ola_data['start_time'] = $ticket->fields['date'];
+        }
+
         // update waiting_time (to do before due_time)
         // update waiting_time for TTR & TTO
         // TTO waiting_time is added only if the OLA group is not assigned to the ticket
@@ -454,24 +460,45 @@ class Item_Ola extends CommonDBRelation
      * - reschedule the pending ola levels (levels todo)
      * - closes ticket (via compute()->doLevelForTicket())
      *
-     * update items_ola which has no end_time of tickets
+     * update items_ola which has no end_time of tickets that are not closed
+     * (a TTO OLA of a closed ticket may never be completed, it must not be recomputed on each run)
      * @used-by CronTask
      *
      * @return int 1 if at least one item_ola has been processed, 0 otherwise
      */
     public static function cronOlaTicket(CronTask $cronTask): int
     {
-        $items_olas = new static();
-        $ios = $items_olas->find(['end_time' => null, 'itemtype' => Ticket::class]);
+        global $DB;
+
+        $ios = $DB->request([
+            'SELECT'     => [self::getTable() . '.id', self::getTable() . '.items_id', self::getTable() . '.olas_id'],
+            'FROM'       => self::getTable(),
+            'INNER JOIN' => [
+                Ticket::getTable() => [
+                    'ON' => [
+                        self::getTable()   => 'items_id',
+                        Ticket::getTable() => 'id',
+                    ],
+                ],
+                OLA::getTable() => [
+                    'ON' => [
+                        self::getTable() => 'olas_id',
+                        OLA::getTable()  => 'id',
+                    ],
+                ],
+            ],
+            'WHERE'      => [
+                self::getTable() . '.end_time' => null,
+                self::getTable() . '.itemtype' => Ticket::class,
+                Ticket::getTable() . '.status' => ['<>', CommonITILObject::CLOSED],
+            ],
+        ]);
 
         $processed = 0;
         foreach ($ios as $item_ola) {
-            $itil = getItemForItemtype($item_ola['itemtype']);
-            if (!$itil instanceof Ticket) {
-                throw new RuntimeException('Item_Ola cron only works for Ticket at the moment. Implemetation needed.');
-            }
-            $itil->getFromDB($item_ola['items_id']);
-            static::compute($itil, (int) $item_ola['olas_id'], (int) $item_ola['id']);
+            $ticket = new Ticket();
+            $ticket->getFromDB($item_ola['items_id']);
+            static::compute($ticket, (int) $item_ola['olas_id'], (int) $item_ola['id']);
             $processed++;
         }
 

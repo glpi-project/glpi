@@ -36,6 +36,7 @@ namespace tests\units;
 
 use CommonITILActor;
 use CommonITILObject;
+use CronTask;
 use DateTime;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\Glpi\ITILTrait;
@@ -195,6 +196,12 @@ use User;
  *      - a level not passed yet is rescheduled after a waiting period and executed once : @see self::testOlaLevelsAreRescheduledAfterWaiting()
  *      - passed levels of an OLA associated to a backdated ticket are executed once : @see self::testPassedOlaLevelsOfBackdatedTicketAreExecutedOnce()
  *      - a level not passed yet is executed once after the ticket is solved then reopened : @see self::testOlaLevelsAreExecutedAfterReopening()
+ *
+ * - cron
+ *      - OLA of a closed ticket are not recomputed : @see self::testOlaOfClosedTicketIsNotRecomputedByCron()
+ *      - OLA of a purged ticket are deleted : @see self::testOlaIsDeletedWhenTicketIsPurged()
+ *      - OLA of a ticket purged before are ignored : @see self::testCronIgnoresOlaOfPurgedTicket()
+ *      - due time is computed from the ticket date when start_time is missing or a zero date : @see self::testCronComputesDueTimeFromTicketDateWhenStartTimeIsInvalid()
  */
 
 class OLATest extends DbTestCase
@@ -2200,6 +2207,77 @@ class OLATest extends DbTestCase
         // assert - nothing executed, no level to do left
         $this->assertSame(0, $this->countOlaRecalls($ticket), 'No level should be executed for a closed ticket.');
         $this->assertSame(0, countElementsInTable(OlaLevel_Ticket::getTable(), ['tickets_id' => $ticket->getID()]), 'Levels to do of a completed OLA should be cleaned.');
+    }
+
+    public function testOlaOfClosedTicketIsNotRecomputedByCron(): void
+    {
+        // arrange - TTO OLA not completed when the ticket is closed
+        $this->login();
+        $ola = $this->createOLA(ola_type: SLM::TTO)['ola'];
+        $ticket = $this->createTicket(['_la_update' => true, '_olas_id' => [$ola->getID()]]);
+        $ticket = $this->updateItem(Ticket::class, $ticket->getID(), ['status' => CommonITILObject::CLOSED]);
+        $this->assertNull($ticket->getOlasData()[0]['end_time']);
+
+        // act & assert - the OLA is not processed on each run
+        $this->assertSame(0, Item_Ola::cronOlaTicket(getItemByTypeName(CronTask::class, 'olaticket')), 'OLA of a closed ticket must not be processed by the cron.');
+    }
+
+    public function testOlaIsDeletedWhenTicketIsPurged(): void
+    {
+        // arrange
+        $this->login();
+        $ola = $this->createOLA(ola_type: SLM::TTO)['ola'];
+        $ticket = $this->createTicket(['_la_update' => true, '_olas_id' => [$ola->getID()]]);
+
+        // act
+        $this->deleteItem(Ticket::class, $ticket->getID(), true);
+
+        // assert
+        $this->assertSame(0, countElementsInTable(Item_Ola::getTable(), ['itemtype' => Ticket::class, 'items_id' => $ticket->getID()]));
+    }
+
+    public function testCronIgnoresOlaOfPurgedTicket(): void
+    {
+        global $DB;
+
+        // arrange - OLA of a ticket purged before the fix
+        $this->login();
+        $ola = $this->createOLA(ola_type: SLM::TTO)['ola'];
+        $ticket = $this->createTicket(['_la_update' => true, '_olas_id' => [$ola->getID()]]);
+        $DB->delete(Ticket::getTable(), ['id' => $ticket->getID()]);
+
+        // act & assert - no exception, nothing processed
+        $this->assertSame(0, Item_Ola::cronOlaTicket(getItemByTypeName(CronTask::class, 'olaticket')));
+    }
+
+    #[TestWith([null])]
+    #[TestWith(['0000-00-00 00:00:00'])]
+    public function testCronComputesDueTimeFromTicketDateWhenStartTimeIsInvalid(?string $start_time): void
+    {
+        global $DB;
+
+        // arrange - TTO OLA (90 min) with an invalid start_time (e.g. migrated from GLPI 11)
+        $this->login();
+        $ola = $this->createOLA(ola_type: SLM::TTO)['ola'];
+        $this->setCurrentTime('2025-06-02 09:00:00');
+        $ticket = $this->createTicket(['_la_update' => true, '_olas_id' => [$ola->getID()]]);
+        // a zero date can only be stored without strict SQL mode
+        $DB->doQuery("SET @previous_sql_mode = @@sql_mode, SESSION sql_mode = ''");
+        $DB->doQuery(sprintf(
+            'UPDATE %s SET start_time = %s, due_time = %2$s WHERE items_id = %d',
+            $DB->quoteName(Item_Ola::getTable()),
+            $start_time === null ? 'NULL' : $DB->quoteValue($start_time),
+            $ticket->getID()
+        ));
+        $DB->doQuery('SET SESSION sql_mode = @previous_sql_mode');
+
+        // act
+        $this->runOlaCron();
+
+        // assert - dates are computed from the ticket date
+        $ola_data = $ticket->getOlasData()[0];
+        $this->assertSame('2025-06-02 09:00:00', $ola_data['start_time']);
+        $this->assertSame('2025-06-02 10:30:00', $ola_data['due_time']);
     }
 
     /**
