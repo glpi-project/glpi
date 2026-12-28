@@ -373,4 +373,19 @@ class OpenAPIGeneratorTest extends HLAPITestCase
             )));
         }
     }
+
+    public function testPropertyNamedComputationIsKept(): void
+    {
+        $schema = [
+            'type' => 'object',
+            'properties' => [
+                'computation' => ['type' => 'string', 'computation' => 'SQL expression'],
+            ],
+        ];
+
+        $this->assertSame(
+            ['type' => 'object', 'properties' => ['computation' => ['type' => 'string']]],
+            $this->callPrivateMethod(new OpenAPIGenerator(Router::getInstance(), Router::API_VERSION), 'cleanVendorExtensions', $schema)
+        );
+    }
 }

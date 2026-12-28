@@ -1725,16 +1725,21 @@ EOT,
      */
     private static function getTimelineItemDocuments(string $itemtype, int $items_id): array
     {
-        $documents = self::getDocumentsByTimelineItem($itemtype, [$items_id])[$items_id] ?? [];
-        // GraphQL does not check the access to the parent ITIL object, so the item rights must be checked here.
-        if ($documents === [] || !getItemForItemtype($itemtype)->can($items_id, READ)) {
-            return [];
-        }
-        return $documents;
+        return self::getDocumentsByTimelineItem($itemtype, [$items_id])[$items_id] ?? [];
     }
 
     /**
-     * Does not check the rights on the items.
+     * @param class-string<CommonDBTM> $itemtype
+     */
+    private static function canViewTimelineItem(string $itemtype, int $items_id): bool
+    {
+        $item = getItemForItemtype($itemtype);
+        // `can()` accepts the author of a private item without checking the access to the parent ITIL object
+        return $item->can($items_id, READ) && $item->canViewItem();
+    }
+
+    /**
+     * Items the user cannot view are omitted.
      *
      * @param class-string<CommonDBTM> $itemtype
      * @param list<int> $items_ids
@@ -1785,7 +1790,11 @@ EOT,
                 'timeline_position' => $row['timeline_position'],
             ];
         }
-        return $documents;
+        return array_filter(
+            $documents,
+            static fn(int $items_id): bool => self::canViewTimelineItem($itemtype, $items_id),
+            ARRAY_FILTER_USE_KEY
+        );
     }
 
     private function getRequiredTimelineItemFields(CommonITILObject $item, Request $request, string $subitem_type): array
@@ -1852,9 +1861,9 @@ EOT,
      * @param CommonITILObject $item The item to get the timeline items for
      * @param Request $request The original request
      * @param array $subitem_types The subitem types to include or all if empty
-     * @return array|null Array of results. Null may be returned if a specific subitem was requested but not found.
+     * @return array|Response|null Array of results. Null may be returned if a specific subitem was requested but not found. An error response is returned if the search failed.
      */
-    private function getITILTimelineItems(CommonITILObject $item, Request $request, array $subitem_types = []): ?array
+    private function getITILTimelineItems(CommonITILObject $item, Request $request, array $subitem_types = []): array|Response|null
     {
         if ($subitem_types === []) {
             $subitem_types = ['Followup', 'Task', 'Document', 'Solution'];
@@ -1896,6 +1905,9 @@ EOT,
                 Search::MANDATORY_FILTER_PARAM => $scope,
                 'limit' => 1000,
             ]);
+            if ($subitem_results->getStatusCode() >= 400) {
+                return $subitem_results;
+            }
             $decoded_results = json_decode($subitem_results->getBody(), true);
             $documents = $has_documents
                 ? self::getDocumentsByTimelineItem($schema_itemtype, array_column($decoded_results, 'id'))
@@ -1930,6 +1942,9 @@ EOT,
         /** @var CommonITILObject $item */
         $item = $request->getParameter('_item');
         $timeline = $this->getITILTimelineItems($item, $request);
+        if ($timeline instanceof Response) {
+            return $timeline;
+        }
         return new JSONResponse($timeline);
     }
 
@@ -1950,6 +1965,9 @@ EOT,
         $friendly_subitem_type = $request->getAttribute('subitem_type');
 
         $timeline = $this->getITILTimelineItems($item, $request, [$friendly_subitem_type]);
+        if ($timeline instanceof Response) {
+            return $timeline;
+        }
         $single_result = $this->isSingleTimelineItemRequest($request);
         if ($single_result && $timeline === null) {
             return self::getNotFoundErrorResponse();
@@ -1971,6 +1989,9 @@ EOT,
         $item = $request->getParameter('_item');
 
         $timeline = $this->getITILTimelineItems($item, $request, ['Task']);
+        if ($timeline instanceof Response) {
+            return $timeline;
+        }
         $single_result = $this->isSingleTimelineItemRequest($request);
         if ($single_result && $timeline === null) {
             return self::getNotFoundErrorResponse();
@@ -1994,6 +2015,9 @@ EOT,
         $item = $request->getParameter('_item');
 
         $timeline = $this->getITILTimelineItems($item, $request, ['Validation']);
+        if ($timeline instanceof Response) {
+            return $timeline;
+        }
         $single_result = $this->isSingleTimelineItemRequest($request);
         if ($single_result && $timeline === null) {
             return self::getNotFoundErrorResponse();

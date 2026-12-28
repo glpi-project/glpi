@@ -1285,6 +1285,64 @@ EOT;
         });
     }
 
+    public function testTimelineItemDocumentsAreHiddenFromPrivateItemAuthorWithoutParentAccess(): void
+    {
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->loginWeb();
+        $unreadable_ticket = $this->createITILForDocuments(Ticket::class);
+        $private_items = [
+            'Followup' => $this->createTimelineSubitem($unreadable_ticket, ITILFollowup::class, ['is_private' => 1, 'users_id' => $post_only_id]),
+            'TicketTask' => $this->createTimelineSubitem($unreadable_ticket, TicketTask::class, ['is_private' => 1, 'users_id' => $post_only_id]),
+        ];
+        foreach ($private_items as $schema_name => $private_item) {
+            $this->linkNewDocument($private_item, "secret_{$schema_name}");
+        }
+
+        $this->login('post-only', 'postonly');
+        foreach ($private_items as $schema_name => $private_item) {
+            $this->graphql->call("query { {$schema_name}(id: {$private_item->getID()}) { id documents { name } } }", function ($call) use ($schema_name, $private_item) {
+                $call->response->isOK()->data($schema_name, fn($items) => $this->assertSame(
+                    [['id' => $private_item->getID(), 'documents' => []]],
+                    $items
+                ));
+            });
+        }
+    }
+
+    public function testTimelineItemDocumentsAreHiddenWhenParentIsUnreadable(): void
+    {
+        $this->loginWeb();
+        $unreadable_ticket = $this->createITILForDocuments(Ticket::class);
+        $followup = $this->createTimelineSubitem($unreadable_ticket, ITILFollowup::class);
+        $this->linkNewDocument($followup, 'secret');
+
+        $this->login('post-only', 'postonly');
+        $ticket_url = "/Assistance/Ticket/{$unreadable_ticket->getID()}";
+        $this->api->call(new Request('GET', $ticket_url), function ($call) {
+            $call->response->isNotFoundError();
+        });
+        foreach (['/Timeline', '/Timeline/Followup', "/Timeline/Followup/{$followup->getID()}"] as $path) {
+            $this->api->call(new Request('GET', $ticket_url . $path), function ($call) {
+                $call->response->content(fn($content) => $this->assertStringNotContainsString('secret', $content));
+            });
+        }
+    }
+
+    public function testTimelineReturnsErrorOnInvalidFilter(): void
+    {
+        $this->loginWeb();
+        $ticket = $this->createITILForDocuments(Ticket::class);
+        $this->login();
+
+        foreach (['', '/Followup', '/Task', '/Solution', '/Validation', '/Document'] as $path) {
+            $request = new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/Timeline{$path}");
+            $request->setParameter('filter', 'id=invalid=1');
+            $this->api->call($request, function ($call) use ($path) {
+                $call->response->status(fn($status) => $this->assertSame(400, $status, $path));
+            });
+        }
+    }
+
     private function linkNewDownloadableDocument(CommonDBTM $item, string $name): Document
     {
         global $DB;

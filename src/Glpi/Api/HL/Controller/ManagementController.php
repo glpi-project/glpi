@@ -1182,7 +1182,7 @@ EOT,
      */
     public static function getDocumentDownloadURL(int $documents_id, string $itemtype, int $items_id): string
     {
-        return "/Management/Document/{$documents_id}/Download?" . http_build_query(['itemtype' => $itemtype, 'items_id' => $items_id]);
+        return "/Management/Document/{$documents_id}/Download?" . http_build_query(['itemtype' => $itemtype, 'items_id' => $items_id], arg_separator: '&');
     }
 
     #[Route(path: '/Document/{id}/Download', methods: ['GET'], requirements: ['id' => '\d+'])]
