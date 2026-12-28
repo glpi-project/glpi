@@ -1186,8 +1186,6 @@ class RuleTest extends DbTestCase
         $rule_still_exists = $rule_of_other_entity->getFromDB($rule_of_other_entity->getID());
         $this->assertSame(!$expected_reset, $rule_still_exists);
         $this->assertInstanceOf($expected_reset ? RedirectException::class : AccessDeniedHttpException::class, $exception);
-
-        $this->markTestIncomplete('This test is ai generated, it must be reviewed/rewritten by a human.');
     }
 
     public function testReinit(): void
