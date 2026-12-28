@@ -434,10 +434,14 @@ final class StatusChecker
                                 ];
                             } catch (Throwable $e) {
                                 $status['servers'][$display_name] = [
-                                    'status'       => self::STATUS_PROBLEM,
-                                    'error_code'   => $e->getCode(),
-                                    'status_msg'      => $e->getMessage(),
+                                    'status'     => self::STATUS_PROBLEM,
+                                    'status_msg' => _x('glpi_status', 'Unable to connect to the mail server'),
                                 ];
+                                if (!$public_only) {
+                                    // The exception exposes the mail server host, port and network state
+                                    $status['servers'][$display_name]['error_code'] = $e->getCode();
+                                    $status['servers'][$display_name]['status_msg'] = $e->getMessage();
+                                }
                                 $total_error++;
                                 $global_status = self::STATUS_PROBLEM;
                             }
