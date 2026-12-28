@@ -617,7 +617,7 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
 
         // The parent of a task is set at creation and cannot be changed afterwards:
         // rights have only been checked against the current parent.
-        if (isset($input[$job_fk])) {
+        if (array_key_exists($job_fk, $input)) {
             $input[$job_fk] = $this->fields[$job_fk];
         }
 

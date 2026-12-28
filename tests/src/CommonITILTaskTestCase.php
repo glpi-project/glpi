@@ -636,5 +636,13 @@ abstract class CommonITILTaskTestCase extends DbTestCase
         // The other ITIL item is left untouched
         $this->assertTrue($target->getFromDB($target->getID()));
         $this->assertNotEquals(\CommonITILObject::WAITING, $target->fields['status']);
+
+        // An explicit null does not detach the task from its parent
+        $task = $this->updateItem($task_class, $task->getID(), [
+            $itil_fkey => null,
+            'content'  => 'Updated task content again',
+        ], [$itil_fkey]);
+        $this->assertSame($source->getID(), $task->fields[$itil_fkey]);
+        $this->assertSame('Updated task content again', $task->fields['content']);
     }
 }
