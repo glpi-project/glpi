@@ -204,7 +204,9 @@ class DefaultResolvers
             throw new Error('Unable to resolve field "' . $field_name . '": schema not found');
         }
         if (array_key_exists('x-mapper', $schema)) {
-            return $source[$field_name];
+            return $schema['x-mapped-from'] === $field_name
+                ? $source[$field_name]
+                : $schema['x-mapper']($source[$schema['x-mapped-from']]);
         }
 
         foreach ($ids as $id) {
@@ -386,6 +388,10 @@ class DefaultResolvers
                         $mapped_from = $schema['properties'][$field_name]['items']['x-mapped-from'];
                         $criteria['SELECT'][] = $search->getSelectCriteriaForProperty($mapped_from);
                     }
+                    continue;
+                }
+                if (isset($schema['properties'][$field_name]['items']['x-mapper'])) {
+                    $criteria['SELECT'][] = $search->getSelectCriteriaForProperty($schema['properties'][$field_name]['items']['x-mapped-from']);
                     continue;
                 }
                 if (array_key_exists('id', $schema['properties'][$field_name]['items']['properties'])) {

@@ -692,6 +692,7 @@ final class ITILController extends AbstractController
         $schemas['TicketTask'] = $base_task_schema;
         $schemas['TicketTask']['x-version-introduced'] = '2.0';
         $schemas['TicketTask']['x-itemtype'] = TicketTask::class;
+        $schemas['TicketTask']['properties']['documents'] = self::getTimelineItemDocumentsSchema(TicketTask::class);
         $schemas['TicketTask']['properties'][Ticket::getForeignKeyField()] = ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64];
         $schemas['TicketTask']['properties']['source_item_id'] = [
             'x-version-introduced' => '2.1.0',
@@ -709,11 +710,13 @@ final class ITILController extends AbstractController
         $schemas['ChangeTask'] = $base_task_schema;
         $schemas['ChangeTask']['x-version-introduced'] = '2.0';
         $schemas['ChangeTask']['x-itemtype'] = ChangeTask::class;
+        $schemas['ChangeTask']['properties']['documents'] = self::getTimelineItemDocumentsSchema(ChangeTask::class);
         $schemas['ChangeTask']['properties'][Change::getForeignKeyField()] = ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64];
 
         $schemas['ProblemTask'] = $base_task_schema;
         $schemas['ProblemTask']['x-version-introduced'] = '2.0';
         $schemas['ProblemTask']['x-itemtype'] = ProblemTask::class;
+        $schemas['ProblemTask']['properties']['documents'] = self::getTimelineItemDocumentsSchema(ProblemTask::class);
         $schemas['ProblemTask']['properties'][Problem::getForeignKeyField()] = ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64];
 
         $schemas['Followup'] = [
@@ -789,6 +792,7 @@ final class ITILController extends AbstractController
                         'x-file-upload-options' => self::getDefaultFileUploadOptions(FileManager::UPLOAD_AS_DOCUMENT),
                     ],
                 ],
+                'documents' => self::getTimelineItemDocumentsSchema(ITILFollowup::class),
             ],
         ];
 
@@ -862,6 +866,7 @@ final class ITILController extends AbstractController
                         'x-file-upload-options' => self::getDefaultFileUploadOptions(FileManager::UPLOAD_AS_DOCUMENT),
                     ],
                 ],
+                'documents' => self::getTimelineItemDocumentsSchema(ITILSolution::class),
             ],
         ];
 
@@ -938,6 +943,7 @@ final class ITILController extends AbstractController
         $schemas['TicketValidation'] = $base_validation_schema;
         $schemas['TicketValidation']['x-version-introduced'] = '2.0';
         $schemas['TicketValidation']['x-itemtype'] = TicketValidation::class;
+        $schemas['TicketValidation']['properties']['documents'] = self::getTimelineItemDocumentsSchema(TicketValidation::class);
         $schemas['TicketValidation']['x-rights-conditions'] = [
             'read' => static fn() => Session::haveRightsOr(
                 TicketValidation::$rightname,
@@ -953,6 +959,7 @@ final class ITILController extends AbstractController
         $schemas['ChangeValidation'] = $base_validation_schema;
         $schemas['ChangeValidation']['x-version-introduced'] = '2.0';
         $schemas['ChangeValidation']['x-itemtype'] = ChangeValidation::class;
+        $schemas['ChangeValidation']['properties']['documents'] = self::getTimelineItemDocumentsSchema(ChangeValidation::class);
         $schemas['ChangeValidation']['x-rights-conditions'] = [
             'read' => static fn() => Session::haveRightsOr(
                 ChangeValidation::$rightname,
@@ -1683,6 +1690,84 @@ EOT,
     {
         $itemtype = $request->getAttribute('itemtype');
         return ResourceAccessor::deleteBySchema($this->getKnownSchema($itemtype, $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
+    }
+
+    /**
+     * @param class-string<CommonDBTM> $itemtype
+     * @return array<string, mixed>
+     */
+    private static function getTimelineItemDocumentsSchema(string $itemtype): array
+    {
+        return [
+            'x-version-introduced' => '2.4.0',
+            'type' => Doc\Schema::TYPE_ARRAY,
+            'readOnly' => true,
+            'description' => 'The documents linked to this item. A timeline position of -1 identifies an image displayed inside the text.',
+            'items' => [
+                'type' => Doc\Schema::TYPE_OBJECT,
+                'x-mapped-from' => 'id',
+                'x-mapper' => static fn($v) => self::getTimelineItemDocuments($itemtype, (int) $v),
+                'properties' => [
+                    'id' => ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64],
+                    'name' => ['type' => Doc\Schema::TYPE_STRING],
+                    'filename' => ['type' => Doc\Schema::TYPE_STRING],
+                    'mime' => ['type' => Doc\Schema::TYPE_STRING],
+                    'download_url' => ['type' => Doc\Schema::TYPE_STRING],
+                    'timeline_position' => ['type' => Doc\Schema::TYPE_INTEGER],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @param class-string<CommonDBTM> $itemtype
+     * @return list<array{id: int, name: ?string, filename: ?string, mime: ?string, download_url: string, timeline_position: int}>
+     */
+    private static function getTimelineItemDocuments(string $itemtype, int $items_id): array
+    {
+        global $DB;
+
+        $iterator = $DB->request([
+            'SELECT' => [
+                'glpi_documents.id',
+                'glpi_documents.name',
+                'glpi_documents.filename',
+                'glpi_documents.mime',
+                'glpi_documents_items.timeline_position',
+            ],
+            'FROM' => 'glpi_documents_items',
+            'INNER JOIN' => [
+                'glpi_documents' => [
+                    'ON' => [
+                        'glpi_documents_items' => 'documents_id',
+                        'glpi_documents' => 'id',
+                    ],
+                ],
+            ],
+            'WHERE' => [
+                'glpi_documents_items.itemtype' => $itemtype,
+                'glpi_documents_items.items_id' => $items_id,
+                'glpi_documents.is_deleted' => 0,
+            ],
+            'ORDERBY' => 'glpi_documents_items.id',
+        ]);
+        // GraphQL does not check the access to the parent ITIL object, so the item rights must be checked here.
+        if (count($iterator) === 0 || !getItemForItemtype($itemtype)->can($items_id, READ)) {
+            return [];
+        }
+
+        $documents = [];
+        foreach ($iterator as $row) {
+            $documents[] = [
+                'id' => $row['id'],
+                'name' => $row['name'],
+                'filename' => $row['filename'],
+                'mime' => $row['mime'],
+                'download_url' => ManagementController::getDocumentDownloadURL($row['id'], $itemtype, $items_id),
+                'timeline_position' => $row['timeline_position'],
+            ];
+        }
+        return $documents;
     }
 
     private function getRequiredTimelineItemFields(CommonITILObject $item, Request $request, string $subitem_type): array
