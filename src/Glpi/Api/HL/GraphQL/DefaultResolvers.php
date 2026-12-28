@@ -336,6 +336,8 @@ class DefaultResolvers
         ];
 
         $schema = ResourceAccessor::applyFieldReadRestrictions($schema, true);
+        // Properties with their own resolver are not backed by the database
+        $schema['properties'] = array_filter($schema['properties'], static fn($property) => !isset($property['x-graphql-resolver']));
 
         if (!in_array('id', $field_selection, true)) {
             // Always select ID to uniquely identify records

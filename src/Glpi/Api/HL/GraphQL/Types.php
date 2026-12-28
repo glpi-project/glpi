@@ -37,6 +37,7 @@ namespace Glpi\Api\HL\GraphQL;
 use Glpi\Api\HL\Doc as Doc;
 use Glpi\Api\HL\GraphQL\Type\DateTimeType;
 use Glpi\Api\HL\Schemas;
+use GraphQL\Type\Definition\InputObjectType;
 use GraphQL\Type\Definition\ListOfType;
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\Type;
@@ -50,8 +51,14 @@ class Types
 
     public static function load(string $type_name, string $api_version): Type
     {
-        if ($type_name === 'RFC3339DateTime') {
-            return DateTimeType::dateTime();
+        $type = match ($type_name) {
+            'RFC3339DateTime' => DateTimeType::dateTime(),
+            'IDValuePairInput' => self::getIDValuePairInputObjectType(),
+            default => null
+        };
+
+        if ($type !== null) {
+            return $type;
         }
         if (!isset(self::$types[$type_name])) {
             $schema = Schemas::getInstance($api_version)->getSchema($type_name);
@@ -61,6 +68,21 @@ class Types
             self::$types[$type_name] = self::convertRESTSchemaToGraphQLSchema($type_name, $schema, $api_version);
         }
         return self::$types[$type_name];
+    }
+
+    private static function getIDValuePairInputObjectType(): InputObjectType
+    {
+        if (!isset(self::$types['IDValuePairInput'])) {
+            self::$types['IDValuePairInput'] = new InputObjectType([
+                'name' => 'IDValuePairInput',
+                'fields' => [
+                    'id' => ['type' => Type::int()],
+                    'value' => ['type' => Type::string()],
+                ],
+            ]);
+        }
+        /** @phpstan-ignore-next-line */
+        return self::$types['IDValuePairInput'];
     }
 
     /**
@@ -97,7 +119,7 @@ class Types
      * @param string|null $name
      * @param string $prefix
      * @param string $api_version
-     * @return array{type: Type|ListOfType|ObjectType|callable}|null
+     * @return array{type: Type|ListOfType|ObjectType|callable, args: array<string, mixed>, resolve?: callable}|null
      */
     private static function convertRESTPropertyToGraphQLType(array $property, ?string $name, string $prefix, string $api_version)
     {
@@ -109,6 +131,13 @@ class Types
             Doc\Schema::TYPE_BOOLEAN => Type::boolean(),
             default => null,
         };
+
+        $field_config = ['args' => $property['x-graphql-args'] ?? []];
+        // A field resolver takes precedence over the parent type's "resolveField"
+        if (isset($property['x-graphql-resolver'])) {
+            $field_config['resolve'] = $property['x-graphql-resolver'];
+        }
+
         if (
             $graphql_type === Type::string()
             && isset($property['format'])
@@ -117,7 +146,7 @@ class Types
             $graphql_type = DateTimeType::dateTime();
         }
         if ($graphql_type !== null) {
-            return ['type' => $graphql_type];
+            return ['type' => $graphql_type, ...$field_config];
         }
 
         // Handle array and object types
@@ -141,7 +170,10 @@ class Types
                 ];
                 /** @phpstan-ignore-next-line */
                 $graphql_type = new UnionType($union_config);
-                return ['type' => new ListOfType($graphql_type)];
+                // Register the union so the schema's type loader can find it by name. It is not a known REST schema,
+                // and webonyx looks it up through the loader when resolving the concrete type of an item.
+                self::$types[$union_config['name']] = $graphql_type;
+                return ['type' => new ListOfType($graphql_type), ...$field_config];
             }
 
             // Regular arrays
@@ -149,27 +181,30 @@ class Types
             if ($graphql_type === null) {
                 return null;
             }
-            return ['type' => new ListOfType($graphql_type['type'])];
+            return ['type' => new ListOfType($graphql_type['type']), ...$field_config];
         }
 
         if ($type === Doc\Schema::TYPE_OBJECT) {
-            $properties = $property['properties'];
-            $fields = [];
-            foreach ($properties as $prop_name => $prop_value) {
-                $fields[$prop_name] = static fn() => self::convertRESTPropertyToGraphQLType($prop_value, $prop_name, $prefix, $api_version);
-            }
             if (isset($property['x-full-schema'])) {
                 $full_schema_name = $property['x-full-schema'];
                 return [
                     'type' => static fn() => self::load($full_schema_name, $api_version),
+                    ...$field_config,
                 ];
             }
-            return [
-                'type' => new ObjectType([
-                    'name' => "_{$prefix}_{$name}",
-                    'fields' => $fields,
-                ]),
-            ];
+            $type_name = "_{$prefix}_{$name}";
+            $fields = [];
+            foreach ($property['properties'] as $prop_name => $prop_value) {
+                // Prefix with the parent type name so that nested inline objects get unique names
+                $fields[$prop_name] = static fn() => self::convertRESTPropertyToGraphQLType($prop_value, $prop_name, "{$prefix}_{$name}", $api_version);
+            }
+            $graphql_type = new ObjectType([
+                'name' => $type_name,
+                'fields' => $fields,
+            ]);
+            // Register the type so the schema's type loader can find it by name, as it is not a known REST schema.
+            self::$types[$type_name] = $graphql_type;
+            return ['type' => $graphql_type, ...$field_config];
         }
         return null;
     }

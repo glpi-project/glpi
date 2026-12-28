@@ -226,6 +226,12 @@ final class Schemas
      */
     public function getSchema(string $schema_name): ?array
     {
+        // Underscore prefixed names are never cached (including the GraphQL types generated for inline objects),
+        // so looking for them would reload all schemas on every call.
+        if (str_starts_with($schema_name, '_')) {
+            return null;
+        }
+
         if (!array_key_exists($schema_name, $this->schemas_cache)) {
             // Schema not found in the cache, see if we at least know which controller it belongs to
             if (array_key_exists($schema_name, $this->controller_schema_hints)) {

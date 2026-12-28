@@ -196,7 +196,7 @@ class Schema implements ArrayAccess
         $pattern = $schema['pattern'] ?? null;
         $properties = [];
         if ($type === self::TYPE_OBJECT) {
-            foreach ($schema['properties'] as $name => $prop) {
+            foreach ($schema['properties'] ?? [] as $name => $prop) {
                 $properties[$name] = self::fromArray($prop);
             }
         }
@@ -319,7 +319,7 @@ class Schema implements ArrayAccess
             if ($collapse_array_types && $prop['type'] === self::TYPE_ARRAY) {
                 $prop = $prop['items'];
             }
-            if (array_key_exists('type', $prop) && $prop['type'] === self::TYPE_OBJECT) {
+            if (array_key_exists('type', $prop) && $prop['type'] === self::TYPE_OBJECT && isset($prop['properties'])) {
                 $is_mapped_obj = isset($prop['x-mapped-from']);
                 $new_props = self::flattenProperties($prop['properties'], $prefix . $name . '.', $collapse_array_types, $prop);
                 if ($is_mapped_obj) {
