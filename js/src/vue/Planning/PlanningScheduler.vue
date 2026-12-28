@@ -36,8 +36,12 @@
             type: Object,
         },
         height: {
-            type: Number,
+            type: [Number, String],
             default: () => {
+                // filters are stacked above the calendar, let the page scroll
+                if (window.matchMedia('(max-width: 575.98px)').matches) {
+                    return 'auto';
+                }
                 const min_height = 300;
                 return Math.max(window.innerHeight - 272, min_height);
             }
