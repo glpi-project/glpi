@@ -1292,6 +1292,55 @@ class DocumentTest extends DbTestCase
         $this->assertSame($expected, in_array($document->getID(), $documents_ids, true));
     }
 
+    public static function taskDocumentRecipientGroupsProvider(): iterable
+    {
+        yield 'only the sender belongs to the assigned group' => [
+            'group_member' => 'tech',
+            'expected'     => false,
+        ];
+        yield 'only the recipient belongs to the assigned group' => [
+            'group_member' => 'post-only',
+            'expected'     => true,
+        ];
+    }
+
+    #[DataProvider('taskDocumentRecipientGroupsProvider')]
+    public function testTaskDocumentCriteriaUsesRecipientGroupsInsteadOfSenderSession(
+        string $group_member,
+        bool $expected
+    ): void {
+        global $DB;
+
+        $this->login();
+
+        [$ticket, , $document] = $this->createTicketTaskWithDocument(
+            getItemByTypeName(User::class, $group_member, true),
+            is_private: true,
+            is_author: false,
+            is_assigned: false,
+            is_group_assigned: true,
+            is_group_inherited: false
+        );
+        foreach (['Self-Service', 'Technician'] as $profile_name) {
+            \ProfileRight::updateProfileRights(
+                getItemByTypeName(Profile::class, $profile_name, true),
+                [\TicketTask::$rightname => \TicketTask::SEEPUBLIC | \TicketTask::SEEPRIVATEGROUPS]
+            );
+        }
+
+        $this->login('tech', 'tech');
+
+        $recipient = getItemByTypeName(User::class, 'post-only');
+        $document_items = $DB->request([
+            'SELECT' => ['documents_id'],
+            'FROM'   => \Document_Item::getTable(),
+            'WHERE'  => $ticket->getAssociatedDocumentsCriteria(false, $recipient),
+        ]);
+        $documents_ids = array_column(iterator_to_array($document_items, false), 'documents_id');
+
+        $this->assertSame($expected, in_array($document->getID(), $documents_ids, true));
+    }
+
     /**
      * @return array{\Ticket, int, \Document}
      */

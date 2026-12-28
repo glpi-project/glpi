@@ -9062,22 +9062,24 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         $has_central_interface = $user === null
                             ? Session::getCurrentInterface() === 'central'
                             : $this->hasCentralProfileOnEntity($user);
+                        $groups_ids = $user === null
+                            ? $_SESSION['glpigroups'] ?? []
+                            : $this->getUserGroupsIdsOnEntity($user);
+                        $can_see_private_groups = $user === null
+                            ? Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATEGROUPS)
+                            : $user->hasRight($task_class::$rightname, CommonITILTask::SEEPRIVATEGROUPS, $this->fields['entities_id']);
+
                         if ($has_central_interface) {
                             $private_task_crit['users_id'] = $user_id;
-                        } else {
-                            $groups_ids = $user === null
-                                ? $_SESSION['glpigroups'] ?? []
-                                : $this->getUserGroupsIdsOnEntity($user);
-                            if ($groups_ids !== []) {
-                                $private_task_crit[] = [
-                                    'users_id'       => $user_id,
-                                    'groups_id_tech' => $groups_ids,
-                                ];
-                            }
+                        } elseif ($groups_ids !== []) {
+                            $private_task_crit[] = [
+                                'users_id'       => $user_id,
+                                'groups_id_tech' => $groups_ids,
+                            ];
                         }
 
-                        if (Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATEGROUPS) && !empty($_SESSION["glpigroups"])) {
-                            $private_task_crit['groups_id_tech'] = $_SESSION["glpigroups"];
+                        if ($can_see_private_groups && $groups_ids !== []) {
+                            $private_task_crit['groups_id_tech'] = $groups_ids;
                         }
                     }
                 }
