@@ -38,6 +38,7 @@ use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Tests\DbTestCase;
 use Item_Kanban;
+use ITILCategory;
 use ITILFollowup;
 use ITILSolution;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -242,6 +243,28 @@ class KanbanAjaxTest extends DbTestCase
             // expected
         }
         $this->assertFalse((new ProjectState())->getFromDBByCrit(['name' => 'Kanban column']));
+    }
+
+    #[TestWith(['_test_child_1', true])]
+    #[TestWith(['_test_root_entity', false])]
+    public function testCreateColumnChecksRightsOnCreatedItem(string $entity, bool $allowed): void
+    {
+        // Only the child entity is active: the dropdown right is global, the entity check is per item
+        $this->login();
+        $this->setEntity('_test_child_1', false);
+        $name = __FUNCTION__ . $entity;
+        try {
+            $this->callCreateColumn([
+                'itemtype'     => Ticket::class,
+                'column_field' => 'itilcategories_id',
+                'column_name'  => $name,
+                'params'       => ['entities_id' => getItemByTypeName('Entity', $entity, true)],
+            ]);
+            $this->assertTrue($allowed, 'Access should have been denied.');
+        } catch (AccessDeniedHttpException) {
+            $this->assertFalse($allowed, 'Access should have been granted.');
+        }
+        $this->assertSame($allowed, (new ITILCategory())->getFromDBByCrit(['name' => $name]));
     }
 
     #[TestWith([['itemtype' => Ticket::class, 'column_field' => 'itilfollowups_id']])]

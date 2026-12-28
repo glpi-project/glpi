@@ -289,7 +289,7 @@ if (($_POST['action'] ?? null) === 'update') {
         throw new BadRequestHttpException("Invalid params parameter");
     }
     $input = ['name' => $_POST['column_name']] + $params;
-    if (!$column_item->can(-1, CREATE, $input)) {
+    if (!$column_item::canView() || !$column_item->can(-1, CREATE, $input)) {
         // Missing rights
         throw new AccessDeniedHttpException();
     }
