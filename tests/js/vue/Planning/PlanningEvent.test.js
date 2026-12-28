@@ -146,6 +146,13 @@ describe('Planning/PlanningEvent Vue Component', () => {
         expect(popoverInstance.dispose).toHaveBeenCalled();
     });
 
+    test('all day event has no time', async () => {
+        const component = await mountEvent({...event_info_noicon, timeText: ''});
+
+        expect(component.find('.fc-time').exists()).toBe(false);
+        expect(component.find('.fc-title').text()).toBe('Test event');
+    });
+
     test('mount event with no icon', async () => {
         const component = await mountEvent(event_info_noicon);
         expect(component.find('i').exists()).toBe(false);
