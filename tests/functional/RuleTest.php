@@ -49,9 +49,7 @@ use RuleImportAssetCollection;
 use RuleImportEntityCollection;
 use RuleTicket;
 use RuleTicketCollection;
-use Session;
 use Symfony\Component\DomCrawler\Crawler;
-use User;
 
 /* Test for inc/rule.class.php */
 
@@ -1153,7 +1151,7 @@ class RuleTest extends DbTestCase
         // --- arrange ---
         $this->login();
         // No existing test user has the Supervisor profile
-        $this->createItem(User::class, [
+        $this->createItem(\User::class, [
             'name'          => 'supervisor_of_child_1',
             '_profiles_id'  => getItemByTypeName(Profile::class, 'Supervisor', true),
             '_entities_id'  => getItemByTypeName(Entity::class, '_test_child_1', true),
@@ -1171,7 +1169,7 @@ class RuleTest extends DbTestCase
         $this->setEntity($active_entity, $is_recursive);
         assert(RuleTicketCollection::canUpdate(), 'The user must be allowed to update ticket rules, otherwise the reset is refused for a reason unrelated to its scope.');
         assert(Config::canUpdate() === $expected_reset, 'Only the user expected to reset the rules must be allowed to update the configuration.');
-        assert(Session::haveAccessToEntity($rule_of_other_entity->fields['entities_id']) === $expected_reset, 'The ticket rule must belong to an entity that the refused user cannot access.');
+        assert(\Session::haveAccessToEntity($rule_of_other_entity->fields['entities_id']) === $expected_reset, 'The ticket rule must belong to an entity that the refused user cannot access.');
 
         // --- act ---
         $exception = null;

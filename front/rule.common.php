@@ -53,10 +53,12 @@ if (isset($_POST["action"])) {
     $rulecollection->changeRuleOrder($_POST["id"], $_POST["action"], $_POST['condition']);
     Html::back();
 } elseif (isset($_POST["reinit"])) {
+    $rulecollection->checkGlobal(UPDATE);
     if (!$rulecollection->canResetRules()) {
-        throw new AccessDeniedHttpException();
+        throw new AccessDeniedHttpException(sprintf('Cannot reset the rules of %s: it requires the UPDATE right on config, the root entity and its sub-entities to be active, and default rules to exist.', $rulecollection::class));
     }
 
+    //reinitialize current rules
     $ruleclass = $rulecollection->getRuleClass();
     if ($ruleclass->initRules()) {
         Session::addMessageAfterRedirect(
