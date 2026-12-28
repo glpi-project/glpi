@@ -9064,6 +9064,16 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                             : $this->hasCentralProfileOnEntity($user);
                         if ($has_central_interface) {
                             $private_task_crit['users_id'] = $user_id;
+                        } else {
+                            $groups_ids = $user === null
+                                ? $_SESSION['glpigroups'] ?? []
+                                : array_column(Group_User::getUserGroups($user->getID()), 'id');
+                            if ($groups_ids !== []) {
+                                $private_task_crit[] = [
+                                    'users_id'       => $user_id,
+                                    'groups_id_tech' => $groups_ids,
+                                ];
+                            }
                         }
 
                         if (Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATEGROUPS) && !empty($_SESSION["glpigroups"])) {

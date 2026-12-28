@@ -1175,6 +1175,15 @@ class DocumentTest extends DbTestCase
             'is_assigned' => false,
             'expected'    => false,
         ];
+        yield 'helpdesk user, author of the private task assigned to their group' => [
+            'login'             => 'post-only',
+            'password'          => 'postonly',
+            'is_private'        => true,
+            'is_author'         => true,
+            'is_assigned'       => false,
+            'expected'          => true,
+            'is_group_assigned' => true,
+        ];
         yield 'helpdesk user, assigned to the private task' => [
             'login'       => 'post-only',
             'password'    => 'postonly',
@@ -1216,12 +1225,13 @@ class DocumentTest extends DbTestCase
         bool $is_private,
         bool $is_author,
         bool $is_assigned,
-        bool $expected
+        bool $expected,
+        bool $is_group_assigned = false
     ): void {
         $this->login();
 
         $user_id = getItemByTypeName(User::class, $login, true);
-        [$ticket, $task_id, $document] = $this->createTicketTaskWithDocument($user_id, $is_private, $is_author, $is_assigned);
+        [$ticket, $task_id, $document] = $this->createTicketTaskWithDocument($user_id, $is_private, $is_author, $is_assigned, $is_group_assigned);
 
         $this->login($login, $password);
         $_SESSION['glpiactiveprofile'][\Document::$rightname] = 0;
@@ -1241,14 +1251,15 @@ class DocumentTest extends DbTestCase
         bool $is_private,
         bool $is_author,
         bool $is_assigned,
-        bool $expected
+        bool $expected,
+        bool $is_group_assigned = false
     ): void {
         global $DB;
 
         $this->login();
 
         $user = getItemByTypeName(User::class, $login);
-        [$ticket, , $document] = $this->createTicketTaskWithDocument($user->getID(), $is_private, $is_author, $is_assigned);
+        [$ticket, , $document] = $this->createTicketTaskWithDocument($user->getID(), $is_private, $is_author, $is_assigned, $is_group_assigned);
         foreach (['Self-Service', 'Technician'] as $profile_name) {
             \ProfileRight::updateProfileRights(
                 getItemByTypeName(Profile::class, $profile_name, true),
@@ -1272,8 +1283,22 @@ class DocumentTest extends DbTestCase
     /**
      * @return array{\Ticket, int, \Document}
      */
-    private function createTicketTaskWithDocument(int $user_id, bool $is_private, bool $is_author, bool $is_assigned): array
-    {
+    private function createTicketTaskWithDocument(
+        int $user_id,
+        bool $is_private,
+        bool $is_author,
+        bool $is_assigned,
+        bool $is_group_assigned
+    ): array {
+        $group = $this->createItem(\Group::class, [
+            'name'        => 'Task group',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem(\Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $user_id,
+        ]);
+
         $ticket = $this->createItem(\Ticket::class, [
             'name'                => 'Ticket with a task document',
             'content'             => 'Ticket content',
@@ -1284,11 +1309,12 @@ class DocumentTest extends DbTestCase
         $task = new \TicketTask();
         $task->keep_input_author = true;
         $task_id = $task->add([
-            'tickets_id'    => $ticket->getID(),
-            'content'       => 'Task content',
-            'is_private'    => (int) $is_private,
-            'users_id'      => $is_author ? $user_id : \Session::getLoginUserID(),
-            'users_id_tech' => $is_assigned ? $user_id : 0,
+            'tickets_id'     => $ticket->getID(),
+            'content'        => 'Task content',
+            'is_private'     => (int) $is_private,
+            'users_id'       => $is_author ? $user_id : \Session::getLoginUserID(),
+            'users_id_tech'  => $is_assigned ? $user_id : 0,
+            'groups_id_tech' => $is_group_assigned ? $group->getID() : 0,
         ]);
         $this->assertGreaterThan(0, $task_id);
         $this->assertSame($is_author, $task->fields['users_id'] === $user_id);
