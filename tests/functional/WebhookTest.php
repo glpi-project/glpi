@@ -38,12 +38,14 @@ use Change;
 use CommonITILActor;
 use CommonITILValidation;
 use Glpi\Api\HL\Controller\AbstractController;
+use Glpi\Debug\Profile;
 use Glpi\Search\CriteriaFilter;
 use Glpi\Tests\DbTestCase;
 use ITILFollowup;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
 use QueuedWebhook;
+use Session;
 use Supplier;
 use Supplier_Ticket;
 use Ticket;
@@ -449,6 +451,47 @@ JSON;
             $base_count + 1,
             $this->countQueuedRequestForWebhook($webhook),
         );
+    }
+
+    public function testQueriesLogTabCount(): void
+    {
+        global $DB;
+
+        $this->login();
+        $entity_id = $this->getTestRootEntity(only_id: true);
+        $this->assertTrue(Session::changeActiveEntities($entity_id, false));
+        $webhook = $this->createItem(Webhook::class, [
+            'name'        => 'Queries log',
+            'entities_id' => $entity_id,
+            'itemtype'    => Ticket::class,
+            'url'         => 'http://glpi-test.invalid/',
+            'event'       => 'new',
+        ]);
+        $this->assertStringNotContainsString('tab-count-badge', $webhook->getTabNameForItem($webhook)[4]);
+
+        $queue = QueuedWebhook::getTable();
+        $record = ['webhooks_id' => $webhook->getID(), 'entities_id' => $entity_id];
+        $DB->insert($queue, $record);
+        $DB->insert($queue, $record + ['sent_time' => $_SESSION['glpi_currenttime']]);
+        $DB->insert($queue, $record + ['is_deleted' => 1]);
+        $DB->insert($queue, ['entities_id' => 0] + $record);
+        $DB->insert($queue, ['webhooks_id' => 0] + $record);
+
+        $profile = Profile::getCurrent();
+        $offset = count($profile->getDebugInfo()['sql']['queries']);
+        $mode = $_SESSION['glpi_use_mode'];
+        try {
+            $_SESSION['glpi_use_mode'] = Session::DEBUG_MODE;
+            $tab = $webhook->getTabNameForItem($webhook)[4];
+        } finally {
+            $_SESSION['glpi_use_mode'] = $mode;
+        }
+
+        $this->assertStringContainsString('tab-count-badge">2</span>', $tab);
+        $queries = array_slice($profile->getDebugInfo()['sql']['queries'], $offset);
+        $queue_queries = array_filter(array_column($queries, 'query'), static fn(string $sql) => str_contains($sql, $queue));
+        $this->assertCount(1, $queue_queries);
+        $this->assertStringStartsWith('SELECT COUNT(', reset($queue_queries));
     }
 
     public function testWebhookFilterWithMetaCriteria(): void

@@ -803,13 +803,10 @@ class Webhook extends CommonDBTM implements FilterableInterface
             $headers_count += 2;
         }
 
-        $queries_count = 0;
-        $params = $item->getSentQueriesSearchParams();
-        $params['export_all'] = true;
-        $data = Search::getDatas(QueuedWebhook::class, $params);
-        if (isset($data['data']['totalcount'])) {
-            $queries_count = $data['data']['totalcount'];
-        }
+        $queries_count = countElementsInTable(QueuedWebhook::getTable(), [
+            'webhooks_id' => $item->getID(),
+            'is_deleted'  => 0,
+        ] + getEntitiesRestrictCriteria(QueuedWebhook::getTable()));
 
         $no_preview = [Event::class];
         $has_preview = !in_array($item->fields['itemtype'], $no_preview, true);
