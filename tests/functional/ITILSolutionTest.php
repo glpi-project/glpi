@@ -679,6 +679,22 @@ HTML,
         $this->assertSame('2026-01-15 10:30:00', $solution->fields['date_approval']);
     }
 
+    public function testSettingSolutionBackToWaitingClearsApproverAndDate(): void
+    {
+        $this->login();
+        $solution = $this->createWaitingSolution();
+        $this->assertTrue($solution->update(['id' => $solution->getID(), 'status' => \CommonITILValidation::ACCEPTED]));
+        $this->assertTrue($solution->getFromDB($solution->getID()));
+        $this->assertSame(getItemByTypeName('User', TU_USER, true), $solution->fields['users_id_approval']);
+
+        $this->assertTrue($solution->update(['id' => $solution->getID(), 'status' => \CommonITILValidation::WAITING]));
+
+        $this->assertTrue($solution->getFromDB($solution->getID()));
+        $this->assertSame(\CommonITILValidation::WAITING, $solution->fields['status']);
+        $this->assertSame(0, $solution->fields['users_id_approval']);
+        $this->assertNull($solution->fields['date_approval']);
+    }
+
     private function createWaitingSolution(): \ITILSolution
     {
         $ticket = $this->createItem(Ticket::class, [

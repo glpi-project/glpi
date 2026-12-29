@@ -500,8 +500,10 @@ abstract class CommonITILValidation extends CommonDBChild
         $forbid_fields[] = 'itemtype_target';
         $forbid_fields[] = 'items_id_target';
         $forbid_fields[] = 'submission_date';
-        // Always computed from the logged-in user when the approval is answered
-        $forbid_fields[] = 'users_id_validate';
+        if (!Session::isRightChecksDisabled()) {
+            // Computed from the logged-in user, only GLPI itself can change it (user purge, ...)
+            $forbid_fields[] = 'users_id_validate';
+        }
 
         if (!$can_answer) {
             $forbid_fields[] = 'status';

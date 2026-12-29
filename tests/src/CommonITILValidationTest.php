@@ -689,6 +689,46 @@ abstract class CommonITILValidationTest extends DbTestCase
         $this->assertSame(0, $validation->fields['users_id_validate']);
     }
 
+    public static function approverReplacementProvider(): iterable
+    {
+        yield 'no replacement' => [null];
+        yield 'replaced by another user' => ['normal'];
+    }
+
+    #[DataProvider('approverReplacementProvider')]
+    public function testPurgingApproverUpdatesAnsweredValidation(?string $replacement_name): void
+    {
+        $this->login();
+        $approver = $this->createItem(User::class, [
+            'name'          => 'approver_to_purge',
+            'password'      => 'approver_to_purge',
+            'password2'     => 'approver_to_purge',
+            '_profiles_id'  => getItemByTypeName(\Profile::class, 'Super-Admin', true),
+            '_entities_id'  => $this->getTestRootEntity(true),
+            '_is_recursive' => 1,
+        ], ['password', 'password2']);
+        $validation = $this->createValidationForUser('approver_to_purge');
+
+        $this->login('approver_to_purge', 'approver_to_purge');
+        $this->assertTrue($validation->update([
+            'id'     => $validation->getID(),
+            'status' => CommonITILValidation::ACCEPTED,
+        ]));
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame($approver->getID(), $validation->fields['users_id_validate']);
+
+        $this->login();
+        $replacement_id = $replacement_name === null ? 0 : getItemByTypeName(User::class, $replacement_name, true);
+        $input = ['id' => $approver->getID()];
+        if ($replacement_id > 0) {
+            $input['_replace_by'] = $replacement_id;
+        }
+        $this->assertTrue($approver->delete($input, true));
+
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame($replacement_id, $validation->fields['users_id_validate']);
+    }
+
     private function createValidationForUser(string $user_name): CommonITILValidation
     {
         $itil = $this->createItem($this->getITILClassname(), [

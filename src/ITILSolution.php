@@ -406,13 +406,15 @@ class ITILSolution extends CommonDBChild
         }
 
         $status = (int) ($input['status'] ?? $this->fields['status']);
-        if (
-            $status !== (int) $this->fields['status']
-            && in_array($status, [CommonITILValidation::ACCEPTED, CommonITILValidation::REFUSED], true)
-        ) {
-            // Values that are still in the input come from a trusted caller, see `TimelineItemAuthor`
-            $input['users_id_approval'] ??= (int) Session::getLoginUserID();
-            $input['date_approval']     ??= $_SESSION['glpi_currenttime'];
+        if ($status !== (int) $this->fields['status']) {
+            if (in_array($status, [CommonITILValidation::ACCEPTED, CommonITILValidation::REFUSED], true)) {
+                // Values that are still in the input come from a trusted caller, see `TimelineItemAuthor`
+                $input['users_id_approval'] ??= (int) Session::getLoginUserID();
+                $input['date_approval']     ??= $_SESSION['glpi_currenttime'];
+            } elseif ($status === CommonITILValidation::WAITING) {
+                $input['users_id_approval'] = 0;
+                $input['date_approval']     = 'NULL';
+            }
         }
 
         return $input;
