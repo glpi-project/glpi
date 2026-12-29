@@ -1149,6 +1149,257 @@ class DocumentTest extends DbTestCase
         $this->assertTrue($inlinedDocument->canViewFile(['itemtype' => $itil->getType(), 'items_id' => $itil->getID()]));
     }
 
+    public static function taskDocumentVisibilityProvider(): iterable
+    {
+        yield 'helpdesk user, public task' => [
+            'login'       => 'post-only',
+            'password'    => 'postonly',
+            'is_private'  => false,
+            'is_author'   => false,
+            'is_assigned' => false,
+            'expected'    => true,
+        ];
+        yield 'helpdesk user, private task' => [
+            'login'       => 'post-only',
+            'password'    => 'postonly',
+            'is_private'  => true,
+            'is_author'   => false,
+            'is_assigned' => false,
+            'expected'    => false,
+        ];
+        yield 'helpdesk user, author of the private task' => [
+            'login'       => 'post-only',
+            'password'    => 'postonly',
+            'is_private'  => true,
+            'is_author'   => true,
+            'is_assigned' => false,
+            'expected'    => false,
+        ];
+        yield 'helpdesk user, author of the private task assigned to their group' => [
+            'login'             => 'post-only',
+            'password'          => 'postonly',
+            'is_private'        => true,
+            'is_author'         => true,
+            'is_assigned'       => false,
+            'expected'          => true,
+            'is_group_assigned' => true,
+        ];
+        yield 'helpdesk user, author of the private task assigned to a child of their recursive group' => [
+            'login'              => 'post-only',
+            'password'           => 'postonly',
+            'is_private'         => true,
+            'is_author'          => true,
+            'is_assigned'        => false,
+            'expected'           => true,
+            'is_group_assigned'  => true,
+            'is_group_inherited' => true,
+        ];
+        yield 'helpdesk user, assigned to the private task' => [
+            'login'       => 'post-only',
+            'password'    => 'postonly',
+            'is_private'  => true,
+            'is_author'   => false,
+            'is_assigned' => true,
+            'expected'    => true,
+        ];
+        yield 'central user, private task' => [
+            'login'       => 'tech',
+            'password'    => 'tech',
+            'is_private'  => true,
+            'is_author'   => false,
+            'is_assigned' => false,
+            'expected'    => false,
+        ];
+        yield 'central user, author of the private task' => [
+            'login'       => 'tech',
+            'password'    => 'tech',
+            'is_private'  => true,
+            'is_author'   => true,
+            'is_assigned' => false,
+            'expected'    => true,
+        ];
+        yield 'central user, assigned to the private task' => [
+            'login'       => 'tech',
+            'password'    => 'tech',
+            'is_private'  => true,
+            'is_author'   => false,
+            'is_assigned' => true,
+            'expected'    => true,
+        ];
+    }
+
+    #[DataProvider('taskDocumentVisibilityProvider')]
+    public function testCanViewTaskFileFromTicket(
+        string $login,
+        string $password,
+        bool $is_private,
+        bool $is_author,
+        bool $is_assigned,
+        bool $expected,
+        bool $is_group_assigned = false,
+        bool $is_group_inherited = false
+    ): void {
+        $this->login();
+
+        $user_id = getItemByTypeName(User::class, $login, true);
+        [$ticket, $task_id, $document] = $this->createTicketTaskWithDocument($user_id, $is_private, $is_author, $is_assigned, $is_group_assigned, $is_group_inherited);
+
+        $this->login($login, $password);
+        $_SESSION['glpiactiveprofile'][\Document::$rightname] = 0;
+        $_SESSION['glpiactiveprofile'][\TicketTask::$rightname] = \TicketTask::SEEPUBLIC;
+
+        $this->assertSame($expected, \TicketTask::getById($task_id)->canViewItem());
+        $this->assertSame(
+            $expected,
+            $document->canViewFile(['itemtype' => \Ticket::class, 'items_id' => $ticket->getID()])
+        );
+    }
+
+    #[DataProvider('taskDocumentVisibilityProvider')]
+    public function testTaskDocumentCriteriaForGivenUserWithoutSession(
+        string $login,
+        string $password,
+        bool $is_private,
+        bool $is_author,
+        bool $is_assigned,
+        bool $expected,
+        bool $is_group_assigned = false,
+        bool $is_group_inherited = false
+    ): void {
+        global $DB;
+
+        $this->login();
+
+        $user = getItemByTypeName(User::class, $login);
+        [$ticket, , $document] = $this->createTicketTaskWithDocument($user->getID(), $is_private, $is_author, $is_assigned, $is_group_assigned, $is_group_inherited);
+        foreach (['Self-Service', 'Technician'] as $profile_name) {
+            \ProfileRight::updateProfileRights(
+                getItemByTypeName(Profile::class, $profile_name, true),
+                [\TicketTask::$rightname => \TicketTask::SEEPUBLIC]
+            );
+        }
+
+        \Session::destroy();
+        $_SESSION['glpiactiveprofile'] = [];
+
+        $document_items = $DB->request([
+            'SELECT' => ['documents_id'],
+            'FROM'   => \Document_Item::getTable(),
+            'WHERE'  => $ticket->getAssociatedDocumentsCriteria(false, $user),
+        ]);
+        $documents_ids = array_column(iterator_to_array($document_items, false), 'documents_id');
+
+        $this->assertSame($expected, in_array($document->getID(), $documents_ids, true));
+    }
+
+    public static function taskDocumentRecipientGroupsProvider(): iterable
+    {
+        yield 'only the sender belongs to the assigned group' => [
+            'group_member' => 'tech',
+            'expected'     => false,
+        ];
+        yield 'only the recipient belongs to the assigned group' => [
+            'group_member' => 'post-only',
+            'expected'     => true,
+        ];
+    }
+
+    #[DataProvider('taskDocumentRecipientGroupsProvider')]
+    public function testTaskDocumentCriteriaUsesRecipientGroupsInsteadOfSenderSession(
+        string $group_member,
+        bool $expected
+    ): void {
+        global $DB;
+
+        $this->login();
+
+        [$ticket, , $document] = $this->createTicketTaskWithDocument(
+            getItemByTypeName(User::class, $group_member, true),
+            is_private: true,
+            is_author: false,
+            is_assigned: false,
+            is_group_assigned: true,
+            is_group_inherited: false
+        );
+        foreach (['Self-Service', 'Technician'] as $profile_name) {
+            \ProfileRight::updateProfileRights(
+                getItemByTypeName(Profile::class, $profile_name, true),
+                [\TicketTask::$rightname => \TicketTask::SEEPUBLIC | \TicketTask::SEEPRIVATEGROUPS]
+            );
+        }
+
+        $this->login('tech', 'tech');
+
+        $recipient = getItemByTypeName(User::class, 'post-only');
+        $document_items = $DB->request([
+            'SELECT' => ['documents_id'],
+            'FROM'   => \Document_Item::getTable(),
+            'WHERE'  => $ticket->getAssociatedDocumentsCriteria(false, $recipient),
+        ]);
+        $documents_ids = array_column(iterator_to_array($document_items, false), 'documents_id');
+
+        $this->assertSame($expected, in_array($document->getID(), $documents_ids, true));
+    }
+
+    /**
+     * @return array{\Ticket, int, \Document}
+     */
+    private function createTicketTaskWithDocument(
+        int $user_id,
+        bool $is_private,
+        bool $is_author,
+        bool $is_assigned,
+        bool $is_group_assigned,
+        bool $is_group_inherited
+    ): array {
+        $parent_group = $this->createItem(\Group::class, [
+            'name'                 => 'Parent group',
+            'entities_id'          => $this->getTestRootEntity(true),
+            'recursive_membership' => 1,
+        ]);
+        $group = $this->createItem(\Group::class, [
+            'name'        => 'Task group',
+            'entities_id' => $this->getTestRootEntity(true),
+            'groups_id'   => $parent_group->getID(),
+        ]);
+        $this->createItem(\Group_User::class, [
+            'groups_id' => $is_group_inherited ? $parent_group->getID() : $group->getID(),
+            'users_id'  => $user_id,
+        ]);
+
+        $ticket = $this->createItem(\Ticket::class, [
+            'name'                => 'Ticket with a task document',
+            'content'             => 'Ticket content',
+            'entities_id'         => $this->getTestRootEntity(true),
+            '_users_id_requester' => $user_id,
+        ]);
+
+        $task = new \TicketTask();
+        $task->keep_input_author = true;
+        $task_id = $task->add([
+            'tickets_id'     => $ticket->getID(),
+            'content'        => 'Task content',
+            'is_private'     => (int) $is_private,
+            'users_id'       => $is_author ? $user_id : \Session::getLoginUserID(),
+            'users_id_tech'  => $is_assigned ? $user_id : 0,
+            'groups_id_tech' => $is_group_assigned ? $group->getID() : 0,
+        ]);
+        $this->assertGreaterThan(0, $task_id);
+        $this->assertSame($is_author, $task->fields['users_id'] === $user_id);
+
+        $document = $this->createDocumentWithFilename([
+            'name'     => 'Task document',
+            'filename' => 'doc.xls',
+        ]);
+        $this->createItem(\Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'itemtype'     => \TicketTask::class,
+            'items_id'     => $task_id,
+        ]);
+
+        return [$ticket, $task_id, $document];
+    }
+
     /**
      * Check visibility of document attached to an item identified in URL.
      */

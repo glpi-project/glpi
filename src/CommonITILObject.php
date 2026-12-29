@@ -9135,12 +9135,31 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     if (!$can_seeprivate) {
                         $private_task_crit = [
                             'is_private' => 0,
-                            'users_id' => $user_id,
                             'users_id_tech' => $user_id,
                         ];
 
-                        if (Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATEGROUPS) && !empty($_SESSION["glpigroups"])) {
-                            $private_task_crit['groups_id_tech'] = $_SESSION["glpigroups"];
+                        // Being the author is not enough on the helpdesk interface; other group members need `SEEPRIVATEGROUPS`, as in the timeline
+                        $has_central_interface = $user === null
+                            ? Session::getCurrentInterface() === 'central'
+                            : $this->hasCentralProfileOnEntity($user);
+                        $groups_ids = $user === null
+                            ? $_SESSION['glpigroups'] ?? []
+                            : $this->getUserGroupsIdsOnEntity($user);
+                        $can_see_private_groups = $user === null
+                            ? Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATEGROUPS)
+                            : $user->hasRight($task_class::$rightname, CommonITILTask::SEEPRIVATEGROUPS, $this->fields['entities_id']);
+
+                        if ($has_central_interface) {
+                            $private_task_crit['users_id'] = $user_id;
+                        } elseif ($groups_ids !== []) {
+                            $private_task_crit[] = [
+                                'users_id'       => $user_id,
+                                'groups_id_tech' => $groups_ids,
+                            ];
+                        }
+
+                        if ($can_see_private_groups && $groups_ids !== []) {
+                            $private_task_crit['groups_id_tech'] = $groups_ids;
                         }
                     }
                 }
@@ -9164,6 +9183,44 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             }
         }
         return ['OR' => $or_crits];
+    }
+
+    private function hasCentralProfileOnEntity(User $user): bool
+    {
+        $central_profiles = new QuerySubQuery([
+            'SELECT' => 'id',
+            'FROM'   => Profile::getTable(),
+            'WHERE'  => ['interface' => 'central'],
+        ]);
+
+        return Profile_User::getUserProfiles(
+            $user->getID(),
+            ['profiles_id' => $central_profiles]
+                + getEntitiesRestrictCriteria(Profile_User::getTable(), '', $this->fields['entities_id'], true)
+        ) !== [];
+    }
+
+    /** @return list<int> Same groups as `Session::loadGroups()`, without relying on the session */
+    private function getUserGroupsIdsOnEntity(User $user): array
+    {
+        global $DB;
+
+        $entity_restriction = getEntitiesRestrictCriteria(Group::getTable(), '', $this->fields['entities_id'], true);
+        $groups = Group_User::getUserGroups($user->getID(), $entity_restriction);
+        $groups_ids = [];
+
+        while ($groups !== []) {
+            array_push($groups_ids, ...array_column($groups, 'id'));
+
+            $recursive_groups = array_filter($groups, static fn(array $group): bool => (bool) $group['recursive_membership']);
+            $groups = $recursive_groups === [] ? [] : iterator_to_array($DB->request([
+                'SELECT' => ['id', 'recursive_membership'],
+                'FROM'   => Group::getTable(),
+                'WHERE'  => ['groups_id' => array_column($recursive_groups, 'id')] + $entity_restriction,
+            ]), false);
+        }
+
+        return $groups_ids;
     }
 
     /**
