@@ -440,7 +440,7 @@ HTML;
     private function getAllowedMethodsForMatchedRoute(Request $request): array
     {
         // Possible methods excluding OPTIONS
-        $methods = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'];
+        $methods = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'QUERY'];
 
         $allowed_methods = [];
         $router = Router::getInstance();
