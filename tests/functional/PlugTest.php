@@ -261,6 +261,18 @@ class PlugTest extends DbTestCase
         $first_plug = new Plug();
         $this->assertGreaterThan(0, $first_plug->add(['name' => 'Outlet A3'] + $input));
 
+        // A second add on the same instance must not exclude the first outlet.
+        $this->assertFalse($first_plug->add(['name' => 'Outlet A4'] + $input));
+        $this->hasSessionMessages(ERROR, [
+            'The selected power supply is already connected to another plug',
+        ]);
+        $this->assertGreaterThan(0, $first_plug->add($this->getPlugBaseInput($pdu, 'Unconnected outlet')));
+        $this->assertSame(0, (int) $first_plug->fields[Plug::POWER_SUPPLY_FIELD]);
+        $this->assertFalse($first_plug->update(['id' => $first_plug->getID()] + $input));
+        $this->hasSessionMessages(ERROR, [
+            'The selected power supply is already connected to another plug',
+        ]);
+
         $second_plug = new Plug();
         $this->assertFalse($second_plug->add(['name' => 'Outlet A4'] + $input));
         $this->hasSessionMessages(ERROR, [
@@ -610,6 +622,7 @@ class PlugTest extends DbTestCase
         $pdu = $this->createItem(PDU::class, $this->getMinimalCreationInput(PDU::class));
         $computer = $this->createItem(Computer::class, $this->getMinimalCreationInput(Computer::class));
         $other_computer = $this->createItem(Computer::class, $this->getMinimalCreationInput(Computer::class));
+        $this->createPowerSupply($computer, 'Remaining PSU', 'remaining');
         foreach (['deleted', 'moved'] as $state) {
             $power_supply = $this->createPowerSupply($computer, 'Unavailable PSU', $state);
             $plug = $this->createItem(Plug::class, $this->getPlugBaseInput($pdu) + [
@@ -627,7 +640,13 @@ class PlugTest extends DbTestCase
             ]);
             $this->assertTrue($plug->getFromDB($plug->getID()));
             $this->assertSame(1, (int) $plug->fields['is_deleted']);
-            $this->assertTrue($plug->update(['id' => $plug->getID(), Plug::POWER_SUPPLY_FIELD => 0]));
+            // The form submits both asset fields even when only the PSU changes.
+            $this->assertTrue($plug->update([
+                'id' => $plug->getID(),
+                'itemtype_asset' => Computer::class,
+                'items_id_asset' => $computer->getID(),
+                Plug::POWER_SUPPLY_FIELD => 0,
+            ]));
             $this->assertTrue($plug->restore(['id' => $plug->getID()]));
             $this->assertTrue($plug->getFromDB($plug->getID()));
             $this->assertSame(0, (int) $plug->fields['is_deleted']);
@@ -644,6 +663,7 @@ class PlugTest extends DbTestCase
         for ($i = 0; $i < 24; $i++) {
             $power_supply = $this->createPowerSupply($computer, "Batch PSU $i", "BATCH-SERIAL-$i");
             $this->createItem(Plug::class, $this->getPlugBaseInput($pdu, "Batch outlet $i") + [
+                'custom_name' => "Private outlet $i",
                 'itemtype_asset' => Computer::class,
                 'items_id_asset' => $computer->getID(),
                 Plug::POWER_SUPPLY_FIELD => $power_supply->getID(),
@@ -695,6 +715,9 @@ class PlugTest extends DbTestCase
         $_SESSION['glpiactiveprofile'][PDU::$rightname] = 0;
         ob_start();
         try {
+            $tab = (new Plug())->getTabNameForItem($computer);
+            $this->assertIsString($tab);
+            $this->assertStringNotContainsString('24', strip_tags($tab));
             $this->assertTrue(Plug::showPowerConnections($computer));
             $output = (string) ob_get_contents();
         } finally {
@@ -702,6 +725,9 @@ class PlugTest extends DbTestCase
             $_SESSION['glpiactiveprofile'][PDU::$rightname] = $previous_right;
         }
         $this->assertStringNotContainsString('Batch PDU', $output);
+        $this->assertStringNotContainsString('Batch outlet', $output);
+        $this->assertStringNotContainsString('Private outlet', $output);
+        $this->assertStringNotContainsString('BATCH-SERIAL-', $output);
 
         // Component serials must follow the associated asset's read permission.
         $previous_right = $_SESSION['glpiactiveprofile'][Computer::$rightname];

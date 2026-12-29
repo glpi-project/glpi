@@ -132,7 +132,7 @@
                         _n('Power supply', 'Power supplies', 1),
                         field_options|merge({
                             display_emptychoice: true,
-                            required: power_supplies is not empty,
+                            required: power_supplies is not empty and not item.isDeleted(),
                             container_id: 'show_power_supply_field' ~ rand,
                         })
                     ) }}
@@ -180,13 +180,22 @@
       const asset_itemtype = '#dropdown_itemtype_asset{{ rand }}';
       const asset_id = '#dropdown_items_id_asset{{ rand }}';
 
+      let latest_request = 0;
       const refreshPowerSupplies = (clear_asset = false) => {
+         const request_id = ++latest_request;
+         const itemtype = $(asset_itemtype).val() ?? '';
+         const items_id = clear_asset ? 0 : ($(asset_id).val() ?? 0);
          $.post('{{ path('/ajax/dropdownPowerSupplies.php')|e('js') }}', {
-            itemtype: $(asset_itemtype).val() ?? '',
-            items_id: clear_asset ? 0 : ($(asset_id).val() ?? 0),
+            itemtype,
+            items_id,
+            allow_disconnect: {{ item.isDeleted() ? 'true' : 'false' }}
+               && itemtype === '{{ item.fields['itemtype_asset']|default('')|e('js') }}'
+               && String(items_id) === '{{ item.fields['items_id_asset']|default(0)|e('js') }}' ? 1 : 0,
             rand: {{ rand }},
          }).done((html) => {
-            $(power_supply_container).html(html);
+            if (request_id === latest_request) {
+               $(power_supply_container).html(html);
+            }
          });
       };
 

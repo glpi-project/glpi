@@ -157,33 +157,38 @@ class Plug extends CommonDBRelation
             return false;
         }
 
+        // CommonDBTM clears the previous record only after prepareInputForAdd().
+        $previous = $on_add ? [] : $this->fields;
         $asset_in_input = isset($input['itemtype_asset']) || isset($input['items_id_asset']);
+        $trashed = (int) ($previous['is_deleted'] ?? 0) !== 0;
+        $deleted = (int) ($input['is_deleted'] ?? $previous['is_deleted'] ?? 0) !== 0;
         $restoring = isset($input['is_deleted'])
             && (int) $input['is_deleted'] === 0
-            && (int) ($this->fields['is_deleted'] ?? 0) !== 0;
+            && $trashed;
         if (!$on_add && !$asset_in_input && !isset($input[self::POWER_SUPPLY_FIELD]) && !$restoring) {
             return $input;
         }
 
         $asset_changed = (
             isset($input['itemtype_asset'])
-            && $input['itemtype_asset'] !== ($this->fields['itemtype_asset'] ?? '')
+            && $input['itemtype_asset'] !== ($previous['itemtype_asset'] ?? '')
         ) || (
             isset($input['items_id_asset'])
-            && (int) $input['items_id_asset'] !== (int) ($this->fields['items_id_asset'] ?? 0)
+            && (int) $input['items_id_asset'] !== (int) ($previous['items_id_asset'] ?? 0)
         );
         if ($asset_changed && !isset($input[self::POWER_SUPPLY_FIELD])) {
             // A component reference cannot be kept if its parent asset changes.
             $input[self::POWER_SUPPLY_FIELD] = 0;
         }
 
-        $itemtype_asset = $input['itemtype_asset'] ?? $this->fields['itemtype_asset'] ?? '';
-        $items_id_asset = (int) ($input['items_id_asset'] ?? $this->fields['items_id_asset'] ?? 0);
-        $power_supply_id = (int) ($input[self::POWER_SUPPLY_FIELD] ?? $this->fields[self::POWER_SUPPLY_FIELD] ?? 0);
+        $itemtype_asset = $input['itemtype_asset'] ?? $previous['itemtype_asset'] ?? '';
+        $items_id_asset = (int) ($input['items_id_asset'] ?? $previous['items_id_asset'] ?? 0);
+        $power_supply_id = (int) ($input[self::POWER_SUPPLY_FIELD] ?? $previous[self::POWER_SUPPLY_FIELD] ?? 0);
 
         if (
             $power_supply_id === 0
             && ($on_add || $asset_in_input)
+            && !($trashed && $deleted && !$asset_changed && isset($input[self::POWER_SUPPLY_FIELD]))
             && self::getPowerSupplyChoices($itemtype_asset, $items_id_asset) !== []
         ) {
             Session::addMessageAfterRedirect(
@@ -198,6 +203,7 @@ class Plug extends CommonDBRelation
             return $input;
         }
 
+        global $DB;
         $power_supply = new Item_DevicePowerSupply();
 
         if (
@@ -218,19 +224,17 @@ class Plug extends CommonDBRelation
             return false;
         }
 
-        if ((int) ($input['is_deleted'] ?? $this->fields['is_deleted'] ?? 0) !== 0) {
+        if ($deleted) {
             return $input;
         }
 
-        $criteria = [
-            self::POWER_SUPPLY_FIELD => $power_supply_id,
-            'is_deleted' => 0,
-        ];
-        $current_id = (int) ($input['id'] ?? $this->getID());
-        if ($current_id > 0) {
-            $criteria['NOT'] = ['id' => $current_id];
-        }
-        if (countElementsInTable(self::getTable(), $criteria) > 0) {
+        // A locking read sees the latest committed owner even under REPEATABLE READ.
+        $statement = $DB->prepare(
+            'SELECT id FROM glpi_plugs WHERE items_devicepowersupplies_id = ? AND is_deleted = 0 AND id <> ? LIMIT 1 FOR UPDATE'
+        );
+        $DB->executeStatement($statement, [$power_supply_id, (int) ($previous['id'] ?? 0)]);
+        $owners = $statement->getResult() ?? throw new RuntimeException('Failed to check power supply connections.');
+        if ($owners->fetchAssoc() !== null) {
             Session::addMessageAfterRedirect(
                 __s('The selected power supply is already connected to another plug'),
                 true,
@@ -296,7 +300,65 @@ class Plug extends CommonDBRelation
         return $input;
     }
 
+    /** Keep the PSU lock until the plug has been written, including on restore. */
+    private function saveConnection(callable $save, ?int $power_supply_id, int $plug_id = 0): mixed
+    {
+        global $DB;
+
+        $DB->beginTransaction();
+        try {
+            if ($plug_id > 0) {
+                // A concurrent edit must not change the stored connection during restore.
+                $statement = $DB->prepare('SELECT items_devicepowersupplies_id FROM glpi_plugs WHERE id = ? FOR UPDATE');
+                $DB->executeStatement($statement, [$plug_id]);
+                $power_supply_id ??= (int) ($statement->getResult()?->fetchAssoc()[self::POWER_SUPPLY_FIELD] ?? 0);
+            }
+            if ($power_supply_id > 0) {
+                // Serialize claims before CommonDBTM or outlet numbering opens a read snapshot.
+                $statement = $DB->prepare('SELECT id FROM glpi_items_devicepowersupplies WHERE id = ? FOR UPDATE');
+                $DB->executeStatement($statement, [$power_supply_id]);
+            }
+            $result = $save();
+        } catch (Throwable $e) {
+            $DB->rollBack();
+            throw $e;
+        }
+        if ($result === false) {
+            $DB->rollBack();
+        } else {
+            $DB->commit();
+        }
+        return $result;
+    }
+
+    public function add(array $input, $options = [], $history = true)
+    {
+        return $this->saveConnection(
+            fn() => parent::add($input, $options, $history),
+            (int) ($input[self::POWER_SUPPLY_FIELD] ?? 0)
+        );
+    }
+
+    public function update(array $input, $history = true, $options = [])
+    {
+        return $this->saveConnection(
+            fn() => parent::update($input, $history, $options),
+            isset($input[self::POWER_SUPPLY_FIELD]) ? (int) $input[self::POWER_SUPPLY_FIELD] : null,
+            (int) ($input['id'] ?? 0)
+        );
+    }
+
     public function restore(array $input, $history = true)
+    {
+        return $this->saveConnection(
+            fn() => $this->restoreConnection($input, $history),
+            null,
+            (int) $input['id']
+        );
+    }
+
+    /** @param array<string, mixed> $input */
+    private function restoreConnection(array $input, bool $history): bool
     {
         if (!$this->getFromDB($input['id'])) {
             return false;
@@ -334,12 +396,7 @@ class Plug extends CommonDBRelation
             $tabs[1] = self::createTabEntry(self::getTypeName(Session::getPluralNumber()), $nb, $item::class);
         }
         if ($has_power_supplies) {
-            $nb = $_SESSION['glpishow_count_on_tabs'] ? countElementsInTable(self::getTable(), [
-                'itemtype_asset' => $item::class,
-                'items_id_asset' => $item->getID(),
-                'is_deleted' => false,
-                self::POWER_SUPPLY_FIELD => ['>', 0],
-            ]) : 0;
+            $nb = $_SESSION['glpishow_count_on_tabs'] ? count(self::getReadablePowerConnections($item)) : 0;
             $tabs[$is_plug_host ? 2 : 1] = self::createTabEntry(__('Power connections'), $nb, $item::class);
         }
 
@@ -508,21 +565,12 @@ class Plug extends CommonDBRelation
         return true;
     }
 
-    /**
-     * Print the PDU plugs connected to an asset.
-     */
-    public static function showPowerConnections(CommonDBTM $item): bool
+    /** @return list<array{self, CommonDBTM}> */
+    private static function getReadablePowerConnections(CommonDBTM $item): array
     {
         global $DB;
 
         $ID = $item->getID();
-        if (
-            !$item->getFromDB($ID)
-            || !$item->can($ID, READ)
-        ) {
-            return false;
-        }
-
         $items = iterator_to_array($DB->request([
             'SELECT' => ['*'],
             'FROM'   => self::getTable(),
@@ -534,23 +582,46 @@ class Plug extends CommonDBRelation
             ],
             'ORDER' => ['id'],
         ]), false);
-        $power_supplies = self::getPowerSupplyLabelsForPlugs($items);
         $linked_items = self::loadLinkedItemsForPlugs($items, 'main');
-        $host_links = self::getLinkedItemLinks($linked_items);
         $linked_items[$item::class][$ID] = $item;
 
-        $entries = [];
+        $plugs = [];
         foreach ($items as $row) {
             $plug = new Plug();
             $plug->fields = $row;
             $plug->preloaded_items = $linked_items;
+            $host = $linked_items[$row['itemtype_main']][$row['items_id_main']] ?? null;
+            if ($host !== null && $host->can($host->getID(), READ) && $plug->can($plug->getID(), READ)) {
+                $plugs[] = [$plug, $host];
+            }
+        }
+        return $plugs;
+    }
 
+    /**
+     * Print the PDU plugs connected to an asset.
+     */
+    public static function showPowerConnections(CommonDBTM $item): bool
+    {
+        $ID = $item->getID();
+        if (
+            !$item->getFromDB($ID)
+            || !$item->can($ID, READ)
+        ) {
+            return false;
+        }
+
+        $plugs = self::getReadablePowerConnections($item);
+        $power_supplies = self::getPowerSupplyLabelsForPlugs(array_map(static fn(array $pair) => $pair[0]->fields, $plugs));
+        $entries = [];
+        foreach ($plugs as [$plug, $host]) {
+            $row = $plug->fields;
             $entries[] = [
                 'itemtype'    => $plug::class,
                 'id'          => $plug->getID(),
-                'plug_host'   => $host_links[$row['itemtype_main']][$row['items_id_main']] ?? '',
+                'plug_host'   => $host->getLink(),
                 'plug'        => $plug->getLink(),
-                'custom_name' => $plug->fields['custom_name'],
+                'custom_name' => $row['custom_name'],
                 'connected_to' => $power_supplies[$row['id']] ?? '',
             ];
         }

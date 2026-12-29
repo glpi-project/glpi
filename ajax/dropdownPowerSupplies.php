@@ -52,7 +52,7 @@ if (is_string($itemtype) && is_a($itemtype, CommonDBTM::class, true)) {
 Dropdown::showFromArray(Plug::POWER_SUPPLY_FIELD, $choices, [
     'value'               => 0,
     'display_emptychoice' => true,
-    'required'            => $choices !== [],
+    'required'            => $choices !== [] && empty($_POST['allow_disconnect']),
     'rand'                => $rand,
     'width'               => '100%',
 ]);
