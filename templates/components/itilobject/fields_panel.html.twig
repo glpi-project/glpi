@@ -257,7 +257,11 @@
                ) }}
             {% endif %}
 
-            {% if (item.getType() == 'Ticket' and item.isNewItem()) or not item.isNewItem() %}
+            {% set task_class = item.getTaskClass() %}
+            {% if
+               (item.getType() == 'Ticket' and item.isNewItem() and call(task_class ~ '::canCreate'))
+               or (not item.isNewItem() and call(task_class ~ '::canView'))
+            %}
                {{ fields.dropdownTimestampField(
                   'actiontime',
                   item.fields['actiontime'],
