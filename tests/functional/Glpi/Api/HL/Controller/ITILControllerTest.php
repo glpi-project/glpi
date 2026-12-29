@@ -37,6 +37,7 @@ namespace tests\units\Glpi\Api\HL\Controller;
 use Change;
 use ChangeValidation;
 use CommonITILObject;
+use CommonITILTask;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
@@ -675,6 +676,21 @@ class ITILControllerTest extends HLAPITestCase
         }
     }
 
+    /**
+     * Check that a timeline item is readable, or not, both with its timeline route and with GraphQL.
+     */
+    private function checkTimelineItemReadability(string $path, string $schema, int $subitem_id, bool $is_readable): void
+    {
+        $this->api->call(new Request('GET', $path), function ($call) use ($is_readable) {
+            $is_readable ? $call->response->isOK() : $call->response->isNotFoundError();
+        });
+        $this->graphql->call("query { $schema(limit: 1000) { id } }", function ($call) use ($schema, $subitem_id, $is_readable) {
+            $call->response->isOK()->data($schema, function ($items) use ($subitem_id, $is_readable) {
+                $this->assertSame($is_readable, in_array($subitem_id, array_column($items, 'id'), true));
+            });
+        });
+    }
+
     public static function restrictedTimelineReaderProvider(): iterable
     {
         yield 'approver without any ticket right' => [
@@ -731,14 +747,79 @@ class ITILControllerTest extends HLAPITestCase
         $_SESSION['glpiactiveprofile'][Ticket::$rightname] = $ticket_right;
         $_SESSION['glpiactiveprofile'][TicketValidation::$rightname] = $validation_right;
 
-        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Followup/$followups_id"), function ($call) use ($is_readable) {
-            $is_readable ? $call->response->isOK() : $call->response->isNotFoundError();
-        });
-        $this->graphql->call('query { Followup(limit: 1000) { id } }', function ($call) use ($followups_id, $is_readable) {
-            $call->response->isOK()->data('Followup', function ($items) use ($followups_id, $is_readable) {
-                $this->assertSame($is_readable, in_array($followups_id, array_column($items, 'id'), true));
-            });
-        });
+        $this->checkTimelineItemReadability("/Assistance/Ticket/$tickets_id/Timeline/Followup/$followups_id", 'Followup', $followups_id, $is_readable);
+    }
+
+    public static function privateTimelineItemReaderProvider(): iterable
+    {
+        foreach ([Ticket::class, Change::class, Problem::class] as $itil_type) {
+            foreach (['Followup', 'Task'] as $subitem_type) {
+                yield "$itil_type $subitem_type of the author" => [$itil_type, $subitem_type, 'author', 'central', 0, true];
+                yield "$itil_type $subitem_type of the author in helpdesk" => [$itil_type, $subitem_type, 'author', 'helpdesk', 0, false];
+                yield "$itil_type $subitem_type of others" => [$itil_type, $subitem_type, 'none', 'central', 0, false];
+                yield "$itil_type $subitem_type of others in helpdesk" => [$itil_type, $subitem_type, 'none', 'helpdesk', 0, false];
+            }
+            $groups_right = CommonITILTask::SEEPRIVATEGROUPS;
+            yield "$itil_type Task assigned to the user" => [$itil_type, 'Task', 'tech', 'central', 0, true];
+            yield "$itil_type Task assigned to the user in helpdesk" => [$itil_type, 'Task', 'tech', 'helpdesk', 0, false];
+            yield "$itil_type Task assigned to a group of the user" => [$itil_type, 'Task', 'group', 'central', $groups_right, true];
+            yield "$itil_type Task assigned to a group of the user without the right" => [$itil_type, 'Task', 'group', 'central', 0, false];
+            yield "$itil_type Task assigned to a group of the user in helpdesk" => [$itil_type, 'Task', 'group', 'helpdesk', $groups_right, false];
+            yield "$itil_type Task assigned to another group" => [$itil_type, 'Task', 'other_group', 'central', $groups_right, false];
+        }
+    }
+
+    #[DataProvider('privateTimelineItemReaderProvider')]
+    public function testPrivateTimelineItemReadableByRelatedUsers(
+        string $itil_type,
+        string $subitem_type,
+        string $reader_role,
+        string $interface,
+        int $groups_right,
+        bool $is_readable
+    ): void {
+        global $DB;
+
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $parent_id = $this->createItem($itil_type, [
+            'name' => __FUNCTION__,
+            'content' => 'test',
+            'entities_id' => $this->getTestRootEntity(true),
+        ])->getID();
+        $groups_id = getItemByTypeName('Group', '_test_group_1', true);
+        $users_id = $_SESSION['glpiID'];
+
+        $input = [
+            'content' => 'test',
+            'is_private' => 1,
+            'users_id' => $reader_role === 'author' ? $users_id : getItemByTypeName('User', 'normal', true),
+        ];
+        if ($subitem_type === 'Followup') {
+            $class = ITILFollowup::class;
+            $schema = 'Followup';
+            $input += ['itemtype' => $itil_type, 'items_id' => $parent_id];
+        } else {
+            $class = $schema = $itil_type::getTaskClass();
+            $input += [
+                $itil_type::getForeignKeyField() => $parent_id,
+                'users_id_tech' => $reader_role === 'tech' ? $users_id : 0,
+                'groups_id_tech' => match ($reader_role) {
+                    'group' => $groups_id,
+                    'other_group' => getItemByTypeName('Group', '_test_group_2', true),
+                    default => 0,
+                },
+            ];
+        }
+        $this->assertTrue($DB->insert($class::getTable(), $input));
+        $subitem_id = $DB->insertId();
+
+        $_SESSION['glpigroups'] = [$groups_id];
+        $_SESSION['glpiactiveprofile']['interface'] = $interface;
+        $_SESSION['glpiactiveprofile'][$class::$rightname] = $class::SEEPUBLIC | $groups_right;
+
+        $this->checkTimelineItemReadability("/Assistance/$itil_type/$parent_id/Timeline/$subitem_type/$subitem_id", $schema, $subitem_id, $is_readable);
     }
 
     public function testTimelineItemsSearchWithoutRight(): void

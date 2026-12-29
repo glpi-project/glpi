@@ -1744,10 +1744,14 @@ EOT,
 
         $where = ['_.' . $itil_type::getForeignKeyField() => new QuerySubQuery($parent_criteria)];
         if (!Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATE)) {
-            $where['OR'] = [
-                'is_private' => 0,
-                'users_id' => Session::getLoginUserID(),
-            ];
+            $where['OR'] = self::getPublicOrOwnCriteria(['users_id', 'users_id_tech']);
+            if (
+                Session::getCurrentInterface() === 'central'
+                && !empty($_SESSION['glpigroups'])
+                && Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATEGROUPS)
+            ) {
+                $where['OR']['groups_id_tech'] = $_SESSION['glpigroups'];
+            }
         }
         return ['WHERE' => $where];
     }
@@ -1766,12 +1770,23 @@ EOT,
 
         $criteria = self::getReadableParentCriteria($itil_read_conditions);
         if ($criteria !== false && !Session::haveRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE)) {
-            $criteria['WHERE'][] = [
-                'OR' => [
-                    'is_private' => 0,
-                    'users_id' => Session::getLoginUserID(),
-                ],
-            ];
+            $criteria['WHERE'][] = ['OR' => self::getPublicOrOwnCriteria(['users_id'])];
+        }
+        return $criteria;
+    }
+
+    /**
+     * Get the criteria, to combine with `OR`, to read the public items and the private items of the current user.
+     * As in the web timeline, users only see their own private items in the central interface.
+     *
+     * @param string[] $user_fields The fields that link an item to its users
+     * @return array<string, mixed>
+     */
+    private static function getPublicOrOwnCriteria(array $user_fields): array
+    {
+        $criteria = ['is_private' => 0];
+        if (Session::getCurrentInterface() === 'central') {
+            $criteria += array_fill_keys($user_fields, Session::getLoginUserID());
         }
         return $criteria;
     }
@@ -1813,33 +1828,35 @@ EOT,
         ];
 
         $read_criteria = $read_condition();
-        if ($read_criteria !== true) {
-            $allowed = [];
-            if ($read_criteria !== false) {
-                $criteria['LEFT JOIN'] = $read_criteria['LEFT JOIN'];
-                $allowed[] = $read_criteria['WHERE'];
-            }
-
-            // Approvers can read the items they have to validate, but the schema read conditions do not handle them
-            $validation_class = $itil_type::getValidationClassName();
-            if (
-                $validation_class !== null
-                && Session::haveRightsOr($validation_class::$rightname, $validation_class::getValidateRights())
-            ) {
-                $allowed[] = [
-                    '_.id' => new QuerySubQuery([
-                        'SELECT' => $itil_type::getForeignKeyField(),
-                        'FROM'   => $validation_class::getTable(),
-                        'WHERE'  => $validation_class::getTargetCriteriaForUser((int) Session::getLoginUserID()),
-                    ]),
-                ];
-            }
-
-            if ($allowed === []) {
-                return false;
-            }
-            $criteria['WHERE'][] = ['OR' => $allowed];
+        if ($read_criteria === true) {
+            return $criteria;
         }
+
+        $allowed = [];
+        if ($read_criteria !== false) {
+            $criteria['LEFT JOIN'] = $read_criteria['LEFT JOIN'];
+            $allowed[] = $read_criteria['WHERE'];
+        }
+
+        // Approvers can read the items they have to validate, but the schema read conditions do not handle them
+        $validation_class = $itil_type::getValidationClassName();
+        if (
+            $validation_class !== null
+            && Session::haveRightsOr($validation_class::$rightname, $validation_class::getValidateRights())
+        ) {
+            $allowed[] = [
+                '_.id' => new QuerySubQuery([
+                    'SELECT' => $itil_type::getForeignKeyField(),
+                    'FROM'   => $validation_class::getTable(),
+                    'WHERE'  => $validation_class::getTargetCriteriaForUser((int) Session::getLoginUserID()),
+                ]),
+            ];
+        }
+
+        if ($allowed === []) {
+            return false;
+        }
+        $criteria['WHERE'][] = ['OR' => $allowed];
 
         return $criteria;
     }
@@ -1883,11 +1900,8 @@ EOT,
             if (!$schema_itemtype::canView()) {
                 continue;
             }
-            if (array_key_exists('is_private', $schema['properties']) && !Session::haveRight($schema_itemtype::$rightname, $schema_itemtype::SEEPRIVATE)) {
-                $scope = $scope === '' ? 'is_private==0' : $scope . ';is_private==0';
-            }
 
-            // The scope (parent item, is_private, ...) is passed as a mandatory filter so a user
+            // The scope (parent item, ...) is passed as a mandatory filter so a user
             // `filter` cannot escape it through operator precedence.
             $subitem_results = ResourceAccessor::searchBySchema($schema, [
                 'filter' => $user_filter,
