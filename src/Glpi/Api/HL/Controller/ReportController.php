@@ -340,14 +340,22 @@ class ReportController extends AbstractController
      */
     private static function checkStatField(mixed $field, array $grouped_fields): ?Response
     {
-        if (is_string($field) && array_key_exists($field, array_merge(...array_values($grouped_fields)))) {
+        $allowed_fields = array_keys(array_merge(...array_values($grouped_fields)));
+        if (in_array($field, $allowed_fields, true)) {
             return null;
         }
-        return self::getInvalidParametersErrorResponse([
-            'invalid' => [
-                ['name' => 'field'],
-            ],
-        ]);
+        return new JSONResponse(
+            self::getErrorResponseBody(self::ERROR_INVALID_PARAMETER, 'Invalid input parameters', [
+                'field' => [
+                    [
+                        'error' => 'enum',
+                        'message' => 'This field must be one of: ' . implode(', ', $allowed_fields),
+                        'enum' => $allowed_fields,
+                    ],
+                ],
+            ]),
+            400
+        );
     }
 
     #[Route(path: '/Assistance/Stat', methods: ['GET'], tags: ['Statistics', 'Assistance'], middlewares: [ResultFormatterMiddleware::class])]

@@ -89,10 +89,16 @@ class ReportControllerTest extends HLAPITestCase
         $this->api->call($request, function ($call) {
             $call->response
                 ->status(fn($status) => $this->assertEquals(400, $status))
-                ->jsonContent(fn($content) => $this->assertEquals(
-                    'Invalid parameter: field',
-                    $content['additional_messages'][0]['message']
-                ));
+                ->jsonContent(function ($content) {
+                    $this->assertSame('ERROR_INVALID_PARAMETER', $content['status']);
+                    $this->assertSame('Invalid input parameters', $content['title']);
+                    $this->assertSame(['field'], array_keys($content['detail']));
+                    $this->assertCount(1, $content['detail']['field']);
+                    $error = $content['detail']['field'][0];
+                    $this->assertSame('enum', $error['error']);
+                    $this->assertNotEmpty($error['enum']);
+                    $this->assertSame('This field must be one of: ' . implode(', ', $error['enum']), $error['message']);
+                });
         });
     }
 
