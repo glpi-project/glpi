@@ -371,7 +371,7 @@ final class ResourceAccessor
                 ) {
                     $errors[$key][] = [
                         'error' => 'invalid_file_type',
-                        'message' => 'This file type is not allowed for upload as a picture.',
+                        'message' => 'This file type is not allowed.',
                     ];
                 }
             }

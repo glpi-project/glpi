@@ -473,6 +473,7 @@ EOT;
                 ->jsonContent(function ($content) {
                     $this->assertEquals(AbstractController::ERROR_INVALID_PARAMETER, $content['status']);
                     $this->assertEquals('invalid_file_type', $content['detail']['file'][0]['error']);
+                    $this->assertEquals('This file type is not allowed.', $content['detail']['file'][0]['message']);
                 });
         });
     }
