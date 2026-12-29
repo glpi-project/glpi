@@ -3684,15 +3684,19 @@ HTML;
         foreach ([$this->getTestRootEntity(true), $delegated_entity] as $active_entity) {
             $this->setEntity($active_entity, true);
 
-            $result = Dropdown::getDropdownMyDevices([
-                'userID'          => $users_id,
-                'entity_restrict' => [$delegated_entity, $other_entity],
-            ], false);
+            $entity_params = [
+                ['entity_restrict' => [$delegated_entity, $other_entity]],
+                ['entity_restrict' => -1], // all active entities
+                [], // defaults to all active entities
+            ];
+            foreach ($entity_params as $params) {
+                $result = Dropdown::getDropdownMyDevices(['userID' => $users_id] + $params, false);
 
-            $this->assertSame(
-                [$computers[$delegated_entity]],
-                array_column(array_merge(...array_column($result['results'], 'children')), 'items_id')
-            );
+                $this->assertSame(
+                    [$computers[$delegated_entity]],
+                    array_column(array_merge(...array_column($result['results'], 'children')), 'items_id')
+                );
+            }
         }
     }
 

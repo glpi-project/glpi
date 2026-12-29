@@ -4310,6 +4310,11 @@ HTML;
             ];
         }
 
+        // `-1` means all active entities
+        if (array_map('intval', (array) $entity_restrict) === [-1]) {
+            $entity_restrict = $_SESSION['glpiactiveentities'];
+        }
+
         // Keep only the entities in which the current user can act on behalf of the requested user
         $entity_restrict = array_filter(
             (array) $entity_restrict,
