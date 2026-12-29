@@ -40,6 +40,9 @@ use CommonITILObject;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use ITILFollowup;
+use ITILSolution;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
 use Ticket;
 use TicketValidation;
@@ -273,9 +276,9 @@ class ITILControllerTest extends HLAPITestCase
             'entities_id' => getItemByTypeName('Entity', '_test_root_entity', true),
         ]));
 
-        $fup = new \ITILFollowup();
+        $fup = new ITILFollowup();
         $task = new \TicketTask();
-        $solution = new \ITILSolution();
+        $solution = new ITILSolution();
         $validation = new TicketValidation();
         $document = new \Document();
         $document_item = new \Document_Item();
@@ -584,6 +587,191 @@ class ITILControllerTest extends HLAPITestCase
                             $this->assertContains($func_name . '4', $readable_names);
                             $this->assertContains($func_name . '5', $readable_names);
                         });
+                });
+            }
+        }
+    }
+
+    public static function timelineParentProvider(): iterable
+    {
+        foreach ([Ticket::class, Change::class, Problem::class] as $itil_type) {
+            yield "$itil_type in another entity" => [$itil_type, '_test_child_2', CommonITILObject::READALL];
+            yield "$itil_type of another user" => [$itil_type, '_test_child_1', CommonITILObject::READMY];
+        }
+    }
+
+    /**
+     * Timeline items must not be readable when their parent item is not readable.
+     */
+    #[DataProvider('timelineParentProvider')]
+    public function testTimelineItemsNotReadableWithoutParent(string $itil_type, string $hidden_entity, int $right): void
+    {
+        global $DB;
+
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $parents = [];
+        $subitems = [];
+        foreach (['readable' => '_test_child_1', 'hidden' => $hidden_entity] as $case => $entity) {
+            // The current user must not be an actor of the hidden item
+            $users_id = getItemByTypeName('User', $case === 'hidden' ? 'normal' : TU_USER, true);
+            $parent_id = $this->createItem($itil_type, [
+                'name' => $case,
+                'content' => 'test',
+                'entities_id' => getItemByTypeName('Entity', $entity, true),
+                'users_id_recipient' => $users_id,
+                '_users_id_requester' => $users_id,
+                '_skip_auto_assign' => 1,
+            ])->getID();
+            $parents[$case] = $parent_id;
+
+            $polymorphic_link = ['itemtype' => $itil_type, 'items_id' => $parent_id];
+            $inputs = [
+                'Followup' => [ITILFollowup::class, $polymorphic_link],
+                'Task' => [$itil_type::getTaskClass(), [$itil_type::getForeignKeyField() => $parent_id]],
+                'Solution' => [ITILSolution::class, $polymorphic_link],
+            ];
+            foreach ($inputs as $subtype => [$subitem_class, $link]) {
+                // Direct insertion, the parent status and actors must not be altered
+                $this->assertTrue($DB->insert($subitem_class::getTable(), $link + ['content' => 'test']));
+                $subitems[$case][$subtype] = $DB->insertId();
+            }
+        }
+
+        $this->setEntity('_test_child_1', false);
+        $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = $right;
+
+        $readable_path = "/Assistance/$itil_type/{$parents['readable']}";
+        $hidden_path = "/Assistance/$itil_type/{$parents['hidden']}";
+
+        $this->api->call(new Request('GET', $readable_path), fn($call) => $call->response->isOK());
+        $this->api->call(new Request('GET', $hidden_path), fn($call) => $call->response->isNotFoundError());
+
+        $this->api->call(new Request('GET', "$readable_path/Timeline"), function ($call) {
+            $call->response->isOK()->jsonContent(function ($content) {
+                $this->assertEqualsCanonicalizing(['Followup', 'Task', 'Solution'], array_column($content, 'type'));
+            });
+        });
+        $this->api->call(new Request('GET', "$hidden_path/Timeline"), fn($call) => $call->response->isNotFoundError());
+
+        foreach (['Followup', 'Task', 'Solution'] as $subtype) {
+            $readable_subitem_id = $subitems['readable'][$subtype];
+            $hidden_subitem_id = $subitems['hidden'][$subtype];
+
+            $this->api->call(new Request('GET', "$readable_path/Timeline/$subtype/$readable_subitem_id"), fn($call) => $call->response->isOK());
+            $this->api->call(new Request('GET', "$hidden_path/Timeline/$subtype"), fn($call) => $call->response->isNotFoundError());
+            $this->api->call(new Request('GET', "$hidden_path/Timeline/$subtype/$hidden_subitem_id"), fn($call) => $call->response->isNotFoundError());
+
+            // Same boundary for the searches that are not done through the parent
+            $schema = $subtype === 'Task' ? $itil_type::getTaskClass() : $subtype;
+            $this->graphql->call("query { $schema(limit: 1000) { id } }", function ($call) use ($schema, $readable_subitem_id, $hidden_subitem_id) {
+                $call->response->isOK()->data($schema, function ($items) use ($readable_subitem_id, $hidden_subitem_id) {
+                    $ids = array_column($items, 'id');
+                    $this->assertContains($readable_subitem_id, $ids);
+                    $this->assertNotContains($hidden_subitem_id, $ids);
+                });
+            });
+        }
+    }
+
+    public static function restrictedTimelineReaderProvider(): iterable
+    {
+        yield 'approver without any ticket right' => [
+            'ticket_right' => 0,
+            'validation_right' => TicketValidation::VALIDATEREQUEST,
+            'is_approver' => true,
+            'is_readable' => true,
+        ];
+        yield 'approver of another ticket' => [
+            'ticket_right' => 0,
+            'validation_right' => TicketValidation::VALIDATEREQUEST,
+            'is_approver' => false,
+            'is_readable' => false,
+        ];
+        yield 'not assigned technician without group' => [
+            'ticket_right' => Ticket::READASSIGN,
+            'validation_right' => 0,
+            'is_approver' => false,
+            'is_readable' => false,
+        ];
+    }
+
+    #[DataProvider('restrictedTimelineReaderProvider')]
+    public function testTimelineReadableByRestrictedUsers(int $ticket_right, int $validation_right, bool $is_approver, bool $is_readable): void
+    {
+        global $DB;
+
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $other_users_id = getItemByTypeName('User', 'normal', true);
+        $tickets_id = $this->createItem(Ticket::class, [
+            'name' => __FUNCTION__,
+            'content' => 'test',
+            'entities_id' => $this->getTestRootEntity(true),
+            'users_id_recipient' => $other_users_id,
+            '_users_id_requester' => $other_users_id,
+            '_skip_auto_assign' => 1,
+        ])->getID();
+        $this->assertTrue($DB->insert(ITILFollowup::getTable(), [
+            'itemtype' => Ticket::class,
+            'items_id' => $tickets_id,
+            'content' => 'test',
+        ]));
+        $followups_id = $DB->insertId();
+        $this->assertTrue($DB->insert(TicketValidation::getTable(), [
+            'entities_id' => $this->getTestRootEntity(true),
+            'tickets_id' => $tickets_id,
+            'itemtype_target' => 'User',
+            'items_id_target' => $is_approver ? $_SESSION['glpiID'] : $other_users_id,
+        ]));
+
+        $_SESSION['glpigroups'] = [];
+        $_SESSION['glpiactiveprofile'][Ticket::$rightname] = $ticket_right;
+        $_SESSION['glpiactiveprofile'][TicketValidation::$rightname] = $validation_right;
+
+        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Timeline/Followup/$followups_id"), function ($call) use ($is_readable) {
+            $is_readable ? $call->response->isOK() : $call->response->isNotFoundError();
+        });
+        $this->graphql->call('query { Followup(limit: 1000) { id } }', function ($call) use ($followups_id, $is_readable) {
+            $call->response->isOK()->data('Followup', function ($items) use ($followups_id, $is_readable) {
+                $this->assertSame($is_readable, in_array($followups_id, array_column($items, 'id'), true));
+            });
+        });
+    }
+
+    public function testTimelineItemsSearchWithoutRight(): void
+    {
+        global $DB;
+
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        foreach ([Ticket::class, Change::class, Problem::class] as $itil_type) {
+            $parent_id = $this->createItem($itil_type, [
+                'name' => __FUNCTION__,
+                'content' => 'test',
+                'entities_id' => $this->getTestRootEntity(true),
+            ])->getID();
+            $task_class = $itil_type::getTaskClass();
+            $links = [
+                'Followup' => [ITILFollowup::class, ['itemtype' => $itil_type, 'items_id' => $parent_id]],
+                $task_class => [$task_class, [$itil_type::getForeignKeyField() => $parent_id]],
+            ];
+
+            foreach ($links as $schema => [$class, $link]) {
+                $this->assertTrue($DB->insert($class::getTable(), $link + ['content' => 'test']));
+                $query = "query { $schema(limit: 1000) { id content } }";
+
+                $_SESSION['glpiactiveprofile'][$class::$rightname] = $class::SEEPUBLIC;
+                $this->graphql->call($query, function ($call) use ($schema) {
+                    $call->response->isOK()->data($schema, fn($items) => $this->assertNotEmpty($items));
+                });
+
+                $_SESSION['glpiactiveprofile'][$class::$rightname] = 0;
+                $this->graphql->call($query, function ($call) {
+                    $call->response->isCompletelyError();
                 });
             }
         }

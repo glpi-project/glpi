@@ -60,6 +60,7 @@ use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Route;
 use Glpi\Api\HL\RouteVersion;
 use Glpi\Api\HL\Search;
+use Glpi\DBAL\QuerySubQuery;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
@@ -373,7 +374,7 @@ final class ITILController extends AbstractController
                                 ],
                             ];
                         }
-                        if (Session::haveRight(Ticket::$rightname, Ticket::READASSIGN)) {
+                        if (!empty($_SESSION['glpigroups']) && Session::haveRight(Ticket::$rightname, Ticket::READASSIGN)) {
                             $criteria['WHERE']['OR'][] = [
                                 'AND' => [
                                     'glpi_groups_tickets.groups_id' => $_SESSION['glpigroups'],
@@ -600,23 +601,14 @@ final class ITILController extends AbstractController
             - 5: Right
             EOT;
 
+        // Read conditions of the ITIL items, used to restrict their timeline items
+        $itil_read_conditions = [];
+        foreach ($itil_types as $itil_type) {
+            $itil_read_conditions[$itil_type] = $schemas[$itil_type]['x-rights-conditions']['read'];
+        }
+
         $base_task_schema = [
             'type' => Doc\Schema::TYPE_OBJECT,
-            'x-rights-conditions' => [ // Object-level extra permissions
-                'read' => static function () {
-                    if (!Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATE)) {
-                        return [
-                            'WHERE' => [
-                                'OR' => [
-                                    'is_private' => 0,
-                                    'users_id' => Session::getLoginUserID(),
-                                ],
-                            ],
-                        ];
-                    }
-                    return true; // Allow reading by default. No extra SQL conditions needed.
-                },
-            ],
             'properties' => [
                 'id' => [
                     'type' => Doc\Schema::TYPE_INTEGER,
@@ -696,6 +688,9 @@ final class ITILController extends AbstractController
         $schemas['TicketTask'] = $base_task_schema;
         $schemas['TicketTask']['x-version-introduced'] = '2.0';
         $schemas['TicketTask']['x-itemtype'] = TicketTask::class;
+        $schemas['TicketTask']['x-rights-conditions'] = [
+            'read' => static fn() => self::getTaskReadCriteria(Ticket::class, $itil_read_conditions[Ticket::class]),
+        ];
         $schemas['TicketTask']['properties'][Ticket::getForeignKeyField()] = ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64];
         $schemas['TicketTask']['properties']['source_item_id'] = [
             'x-version-introduced' => '2.1.0',
@@ -713,11 +708,17 @@ final class ITILController extends AbstractController
         $schemas['ChangeTask'] = $base_task_schema;
         $schemas['ChangeTask']['x-version-introduced'] = '2.0';
         $schemas['ChangeTask']['x-itemtype'] = ChangeTask::class;
+        $schemas['ChangeTask']['x-rights-conditions'] = [
+            'read' => static fn() => self::getTaskReadCriteria(Change::class, $itil_read_conditions[Change::class]),
+        ];
         $schemas['ChangeTask']['properties'][Change::getForeignKeyField()] = ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64];
 
         $schemas['ProblemTask'] = $base_task_schema;
         $schemas['ProblemTask']['x-version-introduced'] = '2.0';
         $schemas['ProblemTask']['x-itemtype'] = ProblemTask::class;
+        $schemas['ProblemTask']['x-rights-conditions'] = [
+            'read' => static fn() => self::getTaskReadCriteria(Problem::class, $itil_read_conditions[Problem::class]),
+        ];
         $schemas['ProblemTask']['properties'][Problem::getForeignKeyField()] = ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64];
 
         $schemas['Followup'] = [
@@ -725,19 +726,7 @@ final class ITILController extends AbstractController
             'x-itemtype' => ITILFollowup::class,
             'type' => Doc\Schema::TYPE_OBJECT,
             'x-rights-conditions' => [ // Object-level extra permissions
-                'read' => static function () {
-                    if (!Session::haveRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE)) {
-                        return [
-                            'WHERE' => [
-                                'OR' => [
-                                    'is_private' => 0,
-                                    'users_id' => Session::getLoginUserID(),
-                                ],
-                            ],
-                        ];
-                    }
-                    return true; // Allow reading by default. No extra SQL conditions needed.
-                },
+                'read' => static fn() => self::getFollowupReadCriteria($itil_read_conditions),
             ],
             'properties' => [
                 'id' => [
@@ -790,6 +779,9 @@ final class ITILController extends AbstractController
             'x-version-introduced' => '2.0',
             'type' => Doc\Schema::TYPE_OBJECT,
             'x-itemtype' => ITILSolution::class,
+            'x-rights-conditions' => [
+                'read' => static fn() => self::getReadableParentCriteria($itil_read_conditions),
+            ],
             'properties' => [
                 'id' => [
                     'type' => Doc\Schema::TYPE_INTEGER,
@@ -1732,14 +1724,140 @@ EOT,
     }
 
     /**
+     * Get the criteria to read the tasks: the parent must be readable, and private tasks require a specific right.
+     *
+     * @param class-string<CommonITILObject> $itil_type
+     * @param callable $itil_read_condition The read condition of the schema of the ITIL type
+     * @return array<string, mixed>|false False if the user cannot read any task
+     */
+    private static function getTaskReadCriteria(string $itil_type, callable $itil_read_condition): array|false
+    {
+        $task_class = $itil_type::getTaskClass();
+        if ($task_class === null || !$task_class::canView()) {
+            return false;
+        }
+
+        $parent_criteria = self::getReadableITILItemsCriteria($itil_type, $itil_read_condition);
+        if ($parent_criteria === false) {
+            return false;
+        }
+
+        $where = ['_.' . $itil_type::getForeignKeyField() => new QuerySubQuery($parent_criteria)];
+        if (!Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATE)) {
+            $where['OR'] = [
+                'is_private' => 0,
+                'users_id' => Session::getLoginUserID(),
+            ];
+        }
+        return ['WHERE' => $where];
+    }
+
+    /**
+     * Get the criteria to read the followups: the parent must be readable, and private followups require a specific right.
+     *
+     * @param array<class-string<CommonITILObject>, callable> $itil_read_conditions The read condition of each ITIL type
+     * @return array<string, mixed>|false False if the user cannot read any followup
+     */
+    private static function getFollowupReadCriteria(array $itil_read_conditions): array|false
+    {
+        if (!ITILFollowup::canView()) {
+            return false;
+        }
+
+        $criteria = self::getReadableParentCriteria($itil_read_conditions);
+        if ($criteria !== false && !Session::haveRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE)) {
+            $criteria['WHERE'][] = [
+                'OR' => [
+                    'is_private' => 0,
+                    'users_id' => Session::getLoginUserID(),
+                ],
+            ];
+        }
+        return $criteria;
+    }
+
+    /**
+     * Get the criteria to read only the items whose parent, linked by `itemtype` and `items_id`, is readable.
+     *
+     * @param array<class-string<CommonITILObject>, callable> $itil_read_conditions The read condition of each ITIL type
+     * @return array<string, mixed>|false False if the user cannot read any parent
+     */
+    private static function getReadableParentCriteria(array $itil_read_conditions): array|false
+    {
+        $parents = [];
+        foreach ($itil_read_conditions as $itil_type => $itil_read_condition) {
+            $parent_criteria = self::getReadableITILItemsCriteria($itil_type, $itil_read_condition);
+            if ($parent_criteria !== false) {
+                $parents[] = [
+                    '_.itemtype' => $itil_type,
+                    '_.items_id' => new QuerySubQuery($parent_criteria),
+                ];
+            }
+        }
+        return $parents === [] ? false : ['WHERE' => ['OR' => $parents]];
+    }
+
+    /**
+     * Get the criteria of the query that returns the IDs of the ITIL items the current user can read.
+     *
+     * @param class-string<CommonITILObject> $itil_type
+     * @param callable $read_condition The read condition of the schema of the ITIL type
+     * @return array<string, mixed>|false False if the user cannot read any item of this type
+     */
+    private static function getReadableITILItemsCriteria(string $itil_type, callable $read_condition): array|false
+    {
+        $criteria = [
+            'SELECT' => '_.id',
+            'FROM'   => $itil_type::getTable() . ' AS _',
+            'WHERE'  => getEntitiesRestrictCriteria('_', is_recursive: getItemForItemtype($itil_type)->maybeRecursive()),
+        ];
+
+        $read_criteria = $read_condition();
+        if ($read_criteria !== true) {
+            $allowed = [];
+            if ($read_criteria !== false) {
+                $criteria['LEFT JOIN'] = $read_criteria['LEFT JOIN'];
+                $allowed[] = $read_criteria['WHERE'];
+            }
+
+            // Approvers can read the items they have to validate, but the schema read conditions do not handle them
+            $validation_class = $itil_type::getValidationClassName();
+            if (
+                $validation_class !== null
+                && Session::haveRightsOr($validation_class::$rightname, $validation_class::getValidateRights())
+            ) {
+                $allowed[] = [
+                    '_.id' => new QuerySubQuery([
+                        'SELECT' => $itil_type::getForeignKeyField(),
+                        'FROM'   => $validation_class::getTable(),
+                        'WHERE'  => $validation_class::getTargetCriteriaForUser((int) Session::getLoginUserID()),
+                    ]),
+                ];
+            }
+
+            if ($allowed === []) {
+                return false;
+            }
+            $criteria['WHERE'][] = ['OR' => $allowed];
+        }
+
+        return $criteria;
+    }
+
+    /**
      * Get the timeline items for a given item
      * @param CommonITILObject $item The item to get the timeline items for
      * @param Request $request The original request
      * @param array $subitem_types The subitem types to include or all if empty
-     * @return array|null Array of results. Null may be returned if a specific subitem was requested but not found.
+     * @return array|null Array of results. Null is returned if the parent item is not readable, or if a specific subitem was requested but not found.
      */
     private function getITILTimelineItems(CommonITILObject $item, Request $request, array $subitem_types = []): ?array
     {
+        // The entity check of `can()` fails when the rights checks are disabled (webhooks)
+        if (!Session::isRightChecksDisabled() && !$item->can($item->getID(), READ)) {
+            return null;
+        }
+
         if ($subitem_types === []) {
             $subitem_types = ['Followup', 'Task', 'Document', 'Solution'];
             if ($item::getValidationClassName() !== null) {
@@ -1804,6 +1922,9 @@ EOT,
         /** @var CommonITILObject $item */
         $item = $request->getParameter('_item');
         $timeline = $this->getITILTimelineItems($item, $request);
+        if ($timeline === null) {
+            return self::getNotFoundErrorResponse();
+        }
         return new JSONResponse($timeline);
     }
 
@@ -1824,8 +1945,7 @@ EOT,
         $friendly_subitem_type = $request->getAttribute('subitem_type');
 
         $timeline = $this->getITILTimelineItems($item, $request, [$friendly_subitem_type]);
-        $single_result = $this->isSingleTimelineItemRequest($request);
-        if ($single_result && $timeline === null) {
+        if ($timeline === null) {
             return self::getNotFoundErrorResponse();
         }
         return new JSONResponse($timeline);
@@ -1845,8 +1965,7 @@ EOT,
         $item = $request->getParameter('_item');
 
         $timeline = $this->getITILTimelineItems($item, $request, ['Task']);
-        $single_result = $this->isSingleTimelineItemRequest($request);
-        if ($single_result && $timeline === null) {
+        if ($timeline === null) {
             return self::getNotFoundErrorResponse();
         }
         return new JSONResponse($timeline);
@@ -1868,8 +1987,7 @@ EOT,
         $item = $request->getParameter('_item');
 
         $timeline = $this->getITILTimelineItems($item, $request, ['Validation']);
-        $single_result = $this->isSingleTimelineItemRequest($request);
-        if ($single_result && $timeline === null) {
+        if ($timeline === null) {
             return self::getNotFoundErrorResponse();
         }
         return new JSONResponse($timeline);
