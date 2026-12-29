@@ -872,7 +872,7 @@ final class ITILController extends AbstractController
                     'readOnly' => true,
                 ],
                 'requester' => self::getDropdownTypeSchema(class: User::class, full_schema: 'User'),
-                'approver' => self::getDropdownTypeSchema(class: User::class, field: 'users_id_validate', full_schema: 'User'),
+                'approver' => self::getDropdownTypeSchema(class: User::class, field: 'users_id_validate', full_schema: 'User') + ['readOnly' => true],
                 'requested_approver_type' => [
                     'type' => Doc\Schema::TYPE_STRING,
                     'x-field' => 'itemtype_target',

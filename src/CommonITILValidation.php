@@ -536,6 +536,7 @@ abstract class CommonITILValidation extends CommonDBChild
             if ($input["status"] == self::WAITING) {
                 // $input["comment_validation"] = '';
                 $input["validation_date"] = 'NULL';
+                $input["users_id_validate"] = 0;
             } else {
                 $input["validation_date"] = $_SESSION["glpi_currenttime"];
                 $input["users_id_validate"] = Session::getLoginUserID();

@@ -689,6 +689,22 @@ abstract class CommonITILValidationTest extends DbTestCase
         $this->assertSame(0, $validation->fields['users_id_validate']);
     }
 
+    public function testSettingValidationBackToWaitingClearsApproverAndDate(): void
+    {
+        $this->login();
+        $validation = $this->createValidationForUser(TU_USER);
+        $this->assertTrue($validation->update(['id' => $validation->getID(), 'status' => CommonITILValidation::ACCEPTED]));
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame(getItemByTypeName(User::class, TU_USER, true), $validation->fields['users_id_validate']);
+
+        $this->assertTrue($validation->update(['id' => $validation->getID(), 'status' => CommonITILValidation::WAITING]));
+
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame(CommonITILValidation::WAITING, $validation->fields['status']);
+        $this->assertSame(0, $validation->fields['users_id_validate']);
+        $this->assertNull($validation->fields['validation_date']);
+    }
+
     public static function approverReplacementProvider(): iterable
     {
         yield 'no replacement' => [null];
