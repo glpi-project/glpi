@@ -38,8 +38,12 @@ use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Tests\DbTestCase;
 use Item_Kanban;
+use ITILCategory;
+use ITILFollowup;
+use ITILSolution;
 use PHPUnit\Framework\Attributes\TestWith;
 use Project;
+use ProjectState;
 use Throwable;
 use Ticket;
 
@@ -198,5 +202,98 @@ class KanbanAjaxTest extends DbTestCase
         $this->assertFalse(Item_Kanban::saveStateForItem(Project::class, $project->getID(), []));
         $this->assertFalse(Item_Kanban::clearStateForItem(Project::class, $project->getID()));
         $this->assertEquals(self::STATE, Item_Kanban::loadStateForItem(Project::class, $project->getID()));
+    }
+
+    private function callCreateColumn(array $post): void
+    {
+        $_POST = $post + ['action' => 'create_column', 'items_id' => 0, 'column_name' => __FUNCTION__];
+        $_REQUEST = $_POST;
+        ob_start();
+        try {
+            include GLPI_ROOT . '/ajax/kanban.php';
+        } finally {
+            ob_end_clean();
+            $_POST = $_REQUEST = [];
+        }
+    }
+
+    public function testCreateColumn(): void
+    {
+        $this->login();
+        $this->callCreateColumn([
+            'itemtype'     => Project::class,
+            'column_field' => 'projectstates_id',
+            'column_name'  => 'Kanban column',
+            'params'       => ['color' => '#ff0000'],
+        ]);
+        $this->assertTrue((new ProjectState())->getFromDBByCrit(['name' => 'Kanban column', 'color' => '#ff0000']));
+    }
+
+    public function testCreateColumnRequiresDropdownRight(): void
+    {
+        $this->login('post-only', 'postonly');
+        try {
+            $this->callCreateColumn([
+                'itemtype'     => Project::class,
+                'column_field' => 'projectstates_id',
+                'column_name'  => 'Kanban column',
+            ]);
+            $this->fail('Access should have been denied.');
+        } catch (AccessDeniedHttpException) {
+            // expected
+        }
+        $this->assertFalse((new ProjectState())->getFromDBByCrit(['name' => 'Kanban column']));
+    }
+
+    #[TestWith(['_test_child_1', true])]
+    #[TestWith(['_test_root_entity', false])]
+    public function testCreateColumnChecksRightsOnCreatedItem(string $entity, bool $allowed): void
+    {
+        // Only the child entity is active: the dropdown right is global, the entity check is per item
+        $this->login();
+        $this->setEntity('_test_child_1', false);
+        $name = __FUNCTION__ . $entity;
+        try {
+            $this->callCreateColumn([
+                'itemtype'     => Ticket::class,
+                'column_field' => 'itilcategories_id',
+                'column_name'  => $name,
+                'params'       => ['entities_id' => getItemByTypeName('Entity', $entity, true)],
+            ]);
+            $this->assertTrue($allowed, 'Access should have been denied.');
+        } catch (AccessDeniedHttpException) {
+            $this->assertFalse($allowed, 'Access should have been granted.');
+        }
+        $this->assertSame($allowed, (new ITILCategory())->getFromDBByCrit(['name' => $name]));
+    }
+
+    #[TestWith([['itemtype' => Ticket::class, 'column_field' => 'itilfollowups_id']])]
+    #[TestWith([['itemtype' => Ticket::class, 'column_field' => 'itilsolutions_id']])]
+    #[TestWith([['itemtype' => Ticket::class, 'column_field' => 'users_id_recipient']])]
+    #[TestWith([['column_field' => 'itilfollowups_id']])]
+    #[TestWith([['itemtype' => Project::class, 'column_field' => 'projectstates_id', 'params' => 'invalid']])]
+    public function testCreateColumnCannotCreateArbitraryItems(array $post): void
+    {
+        $this->login();
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $count = countElementsInTable(ITILFollowup::getTable()) + countElementsInTable(ITILSolution::getTable());
+
+        $this->login('post-only', 'postonly');
+        try {
+            $this->callCreateColumn($post + [
+                'params' => ['itemtype' => Ticket::class, 'items_id' => $ticket->getID(), 'content' => 'injected'],
+            ]);
+            $this->fail('The request should have been refused.');
+        } catch (BadRequestHttpException) {
+            // expected
+        }
+        $this->assertSame(
+            $count,
+            countElementsInTable(ITILFollowup::getTable()) + countElementsInTable(ITILSolution::getTable())
+        );
     }
 }
