@@ -32,7 +32,7 @@
 
 {% import 'components/form/fields_macros.html.twig' as fields %}
 
-{% if itiltemplate.isReadonlyField('status') %}
+{% if itiltemplate.isReadonlyField('status') or (item.isNewItem() and not item.canDefineStatus()) %}
    {% set field_options = field_options|merge({'readonly': true}) %}
 {% endif %}
 
