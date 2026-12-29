@@ -1369,6 +1369,8 @@ export class GlpiKnowbaseArticleController
                 can_comment: this.#can_comment,
                 comment_anchors: this.#comment_anchors,
                 comment_anchor_max_length: this.#comment_anchor_max_length,
+                // P0.2 spike: lets a test provide the shared document and play the relay.
+                collaboration_document: window.GLPI_KB_COLLAB_SPIKE?.(this.#original_content) ?? null,
                 onUpdate: () => {
                     setHasUnsavedChanges(true);
                     this.#resolved_anchors = this.#editor?.getResolvedCommentAnchors() ?? [];
