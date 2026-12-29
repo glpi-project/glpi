@@ -245,17 +245,24 @@ class Item_DevicesTest extends DbTestCase
         ]);
     }
 
-    /**
-     * Create a hard drive link in the given entity, attached to the given computer or left free.
-     * The hard drive model is shared from the root entity.
-     */
-    private function createHardDriveLink(string $entity_name, ?Computer $owner): Item_DeviceHardDrive
+    private function createHardDrive(): DeviceHardDrive
     {
-        $device = $this->createItem(DeviceHardDrive::class, [
+        return $this->createItem(DeviceHardDrive::class, [
             'designation'  => __FUNCTION__,
             'entities_id'  => $this->getTestRootEntity(true),
             'is_recursive' => 1,
         ]);
+    }
+
+    /**
+     * Create a hard drive link in the given entity, attached to the given computer or left free.
+     */
+    private function createHardDriveLink(
+        string $entity_name,
+        ?Computer $owner,
+        ?DeviceHardDrive $device = null
+    ): Item_DeviceHardDrive {
+        $device ??= $this->createHardDrive();
 
         return $this->createItem(Item_DeviceHardDrive::class, [
             'itemtype'            => $owner !== null ? Computer::class : '',
@@ -277,6 +284,22 @@ class Item_DevicesTest extends DbTestCase
             'devicetype'                => DeviceHardDrive::class,
             'devices_id'                => $link->fields['deviceharddrives_id'],
             'items_deviceharddrives_id' => [$link->getID()],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getUpdateAllInput(
+        string $itemtype,
+        int $items_id,
+        Item_DeviceHardDrive $link,
+        string $link_key = ''
+    ): array {
+        return [
+            'itemtype' => $itemtype,
+            'items_id' => $items_id,
+            'value_DeviceHardDrive_' . $link->getID() . $link_key . '_serial' => 'changed',
         ];
     }
 
@@ -338,11 +361,7 @@ class Item_DevicesTest extends DbTestCase
         $link = $this->createHardDriveLink('_test_child_1', $computer);
         $this->setEntity('_test_child_1', false);
 
-        Item_Devices::updateAll([
-            'itemtype'                                            => Computer::class,
-            'items_id'                                            => $computer->getID(),
-            'value_DeviceHardDrive_' . $link->getID() . '_serial' => 'changed',
-        ]);
+        Item_Devices::updateAll($this->getUpdateAllInput(Computer::class, $computer->getID(), $link));
 
         $this->assertTrue($link->getFromDB($link->getID()));
         $this->assertSame('changed', $link->fields['serial']);
@@ -354,11 +373,7 @@ class Item_DevicesTest extends DbTestCase
         $link = $this->createHardDriveLink('_test_child_2', null);
         $this->setEntity('_test_root_entity', false);
 
-        Item_Devices::updateAll([
-            'itemtype'                                            => DeviceHardDrive::class,
-            'items_id'                                            => $link->fields['deviceharddrives_id'],
-            'value_DeviceHardDrive_' . $link->getID() . '_serial' => 'changed',
-        ]);
+        Item_Devices::updateAll($this->getUpdateAllInput(DeviceHardDrive::class, $link->fields['deviceharddrives_id'], $link));
 
         $this->assertTrue($link->getFromDB($link->getID()));
         $this->assertSame('SN-_test_child_2', $link->fields['serial']);
@@ -367,11 +382,7 @@ class Item_DevicesTest extends DbTestCase
     public function testRecursiveLink(): void
     {
         $this->login();
-        $device = $this->createItem(DeviceHardDrive::class, [
-            'designation'  => __FUNCTION__,
-            'entities_id'  => $this->getTestRootEntity(true),
-            'is_recursive' => 1,
-        ]);
+        $device = $this->createHardDrive();
         // Links take the entity of the device
         $free_link = $this->createItem(Item_DeviceHardDrive::class, [
             'itemtype'            => '',
@@ -387,11 +398,7 @@ class Item_DevicesTest extends DbTestCase
         $this->setEntity('_test_child_1', false);
 
         Item_Devices::addDevicesFromPOST($this->getAddDevicesInput($computer, $free_link));
-        Item_Devices::updateAll([
-            'itemtype'                                                     => Computer::class,
-            'items_id'                                                     => $computer->getID(),
-            'value_DeviceHardDrive_' . $attached_link->getID() . '_serial' => 'changed',
-        ]);
+        Item_Devices::updateAll($this->getUpdateAllInput(Computer::class, $computer->getID(), $attached_link));
 
         $this->assertTrue($free_link->getFromDB($free_link->getID()));
         $this->assertSame($computer->getID(), $free_link->fields['items_id']);
@@ -406,11 +413,7 @@ class Item_DevicesTest extends DbTestCase
         $link = $this->createHardDriveLink('_test_child_1', $computer);
         $this->setEntity('_test_child_1', false);
 
-        Item_Devices::updateAll([
-            'itemtype'                                              => Computer::class,
-            'items_id'                                              => $computer->getID(),
-            'value_DeviceHardDrive_' . $link->getID() . 'x1_serial' => 'changed',
-        ]);
+        Item_Devices::updateAll($this->getUpdateAllInput(Computer::class, $computer->getID(), $link, 'x1'));
 
         $this->assertTrue($link->getFromDB($link->getID()));
         $this->assertSame('changed', $link->fields['serial']);
@@ -435,20 +438,11 @@ class Item_DevicesTest extends DbTestCase
     {
         $this->login();
         $computer = $this->createComputer('_test_child_1');
-        $device = $this->createItem(DeviceHardDrive::class, [
-            'designation'  => __FUNCTION__,
-            'entities_id'  => $this->getTestRootEntity(true),
-            'is_recursive' => 1,
-        ]);
+        $device = $this->createHardDrive();
         $this->setEntity('_test_child_1', false);
 
-        Item_Devices::addDevicesFromPOST([
-            'itemtype'    => Computer::class,
-            'items_id'    => $computer->getID() . '.6',
-            'devicetype'  => DeviceHardDrive::class,
-            'devices_id'  => $device->getID(),
-            'new_devices' => 1,
-        ]);
+        // @phpstan-ignore argument.type (a non-integer id is sent on purpose)
+        (new Item_DeviceHardDrive())->addDevices(1, Computer::class, $computer->getID() . '.6', $device->getID());
 
         $this->assertSame(1, countElementsInTable(Item_DeviceHardDrive::getTable(), [
             'deviceharddrives_id' => $device->getID(),
@@ -460,15 +454,94 @@ class Item_DevicesTest extends DbTestCase
     public function testUpdateItem(): void
     {
         $this->login();
-        $link = $this->createHardDriveLink('_test_child_1', $this->createComputer('_test_child_1'));
+        $owner = $this->createComputer('_test_child_1');
+        $link = $this->createHardDriveLink('_test_child_1', $owner);
         $computer = $this->createComputer('_test_child_1');
         $other_computer = $this->createComputer('_test_child_2');
         $this->setEntity('_test_child_1', false);
+        // The update right on devices is enough to attach a device to another item
+        $_SESSION['glpiactiveprofile']['device'] = READ | UPDATE;
 
         $this->assertFalse($link->update(['id' => $link->getID(), 'items_id' => $other_computer->getID()]));
+        $this->hasSessionMessages(ERROR, [
+            sprintf(
+                'Cannot update item %s #%s: not enough right on the parent(s) item(s)',
+                Item_DeviceHardDrive::getTypeName(1),
+                $link->getID()
+            ),
+        ]);
         $this->assertTrue($link->getFromDB($link->getID()));
-        $this->assertNotSame($other_computer->getID(), $link->fields['items_id']);
+        $this->assertSame($owner->getID(), $link->fields['items_id']);
 
         $this->updateItem(Item_DeviceHardDrive::class, $link->getID(), ['items_id' => $computer->getID()]);
+
+        $this->updateItem(Item_DeviceHardDrive::class, $link->getID(), ['items_id' => $owner->getID() . '.4'], ['items_id']);
+        $this->assertTrue($link->getFromDB($link->getID()));
+        $this->assertSame($owner->getID(), $link->fields['items_id']);
+    }
+
+    public function testAddDevicesFromPOSTNewDevicesItem(): void
+    {
+        $this->login();
+        $computer = $this->createComputer('_test_child_1');
+        $device = $this->createHardDrive();
+        $this->setEntity('_test_child_1', false);
+        $_SESSION['glpiactiveprofile']['computer'] = READ;
+
+        $this->expectException(AccessDeniedHttpException::class);
+        Item_Devices::addDevicesFromPOST([
+            'itemtype'    => Computer::class,
+            'items_id'    => $computer->getID(),
+            'devicetype'  => DeviceHardDrive::class,
+            'devices_id'  => $device->getID(),
+            'new_devices' => 1,
+        ]);
+    }
+
+    private function getUnaffectedDevicesDropdown(DeviceHardDrive $device): string
+    {
+        $_POST = [
+            'itemtype' => DeviceHardDrive::class,
+            'items_id' => $device->getID(),
+        ];
+
+        // isCommandLine() makes Session::canViewAllEntities() true under PHPUnit:
+        // simulate a web request so that the entity restriction applies
+        $GLOBALS['GLPI_IS_COMMAND_LINE'] = false;
+
+        ob_start();
+        try {
+            include GLPI_ROOT . '/ajax/selectUnaffectedOrNewItem_Device.php';
+        } finally {
+            $output = ob_get_clean();
+            $_POST = [];
+            unset($GLOBALS['GLPI_IS_COMMAND_LINE']);
+        }
+
+        return $output;
+    }
+
+    public function testUnaffectedDevicesDropdown(): void
+    {
+        $this->login();
+        $device = $this->createHardDrive();
+        $this->createHardDriveLink('_test_child_1', null, $device);
+        $this->createHardDriveLink('_test_child_2', null, $device);
+        $this->setEntity('_test_child_1', false);
+
+        $dropdown = $this->getUnaffectedDevicesDropdown($device);
+
+        $this->assertStringContainsString('SN-_test_child_1', $dropdown);
+        $this->assertStringNotContainsString('SN-_test_child_2', $dropdown);
+    }
+
+    public function testUnaffectedDevicesDropdownRight(): void
+    {
+        $this->login();
+        $device = $this->createHardDrive();
+        $_SESSION['glpiactiveprofile']['device'] = 0;
+
+        $this->expectException(AccessDeniedHttpException::class);
+        $this->getUnaffectedDevicesDropdown($device);
     }
 }
