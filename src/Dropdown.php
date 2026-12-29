@@ -4287,7 +4287,7 @@ HTML;
         // Basic security check - ensure user is logged in
         Session::checkLoginUser();
 
-        $userID = $post['userID'] ?? Session::getLoginUserID();
+        $userID = (int) ($post['userID'] ?? Session::getLoginUserID());
         $entity_restrict = Session::getMatchingActiveEntities($post['entity_restrict'] ?? -1);
         $used = $post['used'] ?? [];
 
@@ -4310,8 +4310,11 @@ HTML;
             ];
         }
 
-        // Check helpdesk hardware permission
-        if (!($_SESSION["glpiactiveprofile"]["helpdesk_hardware"] & 2 ** Ticket::HELPDESK_MY_HARDWARE)) {
+        // Check helpdesk hardware permission, and that the current user can act on behalf of the requested user
+        if (
+            !($_SESSION["glpiactiveprofile"]["helpdesk_hardware"] & 2 ** Ticket::HELPDESK_MY_HARDWARE)
+            || !Ticket::canDelegateeCreateTicket($userID, is_int($entity_restrict) && $entity_restrict >= 0 ? $entity_restrict : null)
+        ) {
             $ret['count']   = $count;
             $ret['results'] = $results;
             return ($json === true) ? json_encode($ret) : $ret;

@@ -3564,6 +3564,86 @@ HTML;
         $this->assertTrue($has_match);
     }
 
+    public static function getDropdownMyDevicesRequestedUserProvider(): iterable
+    {
+        yield 'self-service user cannot list devices of another user' => [
+            'login'          => 'post-only',
+            'password'       => 'postonly',
+            'requested_user' => 'normal',
+            'is_delegate'    => false,
+            'expected'       => false,
+        ];
+        yield 'self-service user can list its own devices' => [
+            'login'          => 'post-only',
+            'password'       => 'postonly',
+            'requested_user' => 'post-only',
+            'is_delegate'    => false,
+            'expected'       => true,
+        ];
+        yield 'self-service delegate can list devices of a delegating user' => [
+            'login'          => 'post-only',
+            'password'       => 'postonly',
+            'requested_user' => 'normal',
+            'is_delegate'    => true,
+            'expected'       => true,
+        ];
+        yield 'technician can list devices of the requester' => [
+            'login'          => 'tech',
+            'password'       => 'tech',
+            'requested_user' => 'normal',
+            'is_delegate'    => false,
+            'expected'       => true,
+        ];
+    }
+
+    #[DataProvider('getDropdownMyDevicesRequestedUserProvider')]
+    public function testGetDropdownMyDevicesChecksRequestedUser(
+        string $login,
+        string $password,
+        string $requested_user,
+        bool $is_delegate,
+        bool $expected
+    ): void {
+        $this->login();
+        // Use a child entity, to check that delegation is not evaluated on the active entity
+        $entities_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $users_id    = getItemByTypeName(User::class, $requested_user, true);
+
+        $computer = $this->createItem(Computer::class, [
+            'name'        => 'Requested user laptop',
+            'users_id'    => $users_id,
+            'entities_id' => $entities_id,
+        ]);
+
+        if ($is_delegate) {
+            $group = $this->createItem(Group::class, [
+                'name'        => 'Delegation group',
+                'entities_id' => $entities_id,
+            ]);
+            $this->createItem(Group_User::class, [
+                'groups_id'       => $group->getID(),
+                'users_id'        => getItemByTypeName(User::class, $login, true),
+                'is_userdelegate' => 1,
+            ]);
+            $this->createItem(Group_User::class, [
+                'groups_id' => $group->getID(),
+                'users_id'  => $users_id,
+            ]);
+        }
+
+        $this->login($login, $password);
+        $this->setEntity($this->getTestRootEntity(true), true);
+
+        $result = Dropdown::getDropdownMyDevices([
+            'userID'          => $users_id,
+            'entity_restrict' => $entities_id,
+        ], false);
+
+        $ids = array_column(array_merge(...array_column($result['results'], 'children')), 'id');
+
+        $this->assertSame($expected, in_array('Computer_' . $computer->getID(), $ids, true));
+    }
+
     public function testGetDropdownConnectRespectsAssignedRight(): void
     {
         $this->login();
