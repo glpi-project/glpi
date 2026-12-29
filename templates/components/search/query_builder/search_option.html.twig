@@ -78,7 +78,7 @@
          disabled: not scope_enabled,
       }) }}
    </div>
-   <script>
+   <script nonce="{{ csp_nonce() }}">
       $(function() {
          const operator = document.getElementById({{ call('Html::cleanId', ['dropdown_' ~ searchtype_name ~ rand])|json_encode|raw }});
          const container = $('#history-scope-{{ rand }}');
