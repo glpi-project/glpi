@@ -43,6 +43,47 @@ class Item_DevicePowerSupply extends Item_Devices
 
     protected static bool $notable = false;
 
+    public function updateInDB($updates, $oldvalues = [])
+    {
+        global $DB;
+
+        if (!array_intersect(['itemtype', 'items_id'], $updates)) {
+            return parent::updateInDB($updates, $oldvalues);
+        }
+
+        return $DB->getConnection()->transactional(function () use ($updates, $oldvalues) {
+            if (!parent::updateInDB($updates, $oldvalues)) {
+                return false;
+            }
+            Plug::disconnectPowerSupply($this, false);
+            return true;
+        });
+    }
+
+    public function deleteFromDB($force = false)
+    {
+        global $DB;
+
+        return $DB->getConnection()->transactional(function () use ($DB, $force) {
+            // Wait for pending claims before purge hooks establish a read snapshot.
+            if (!$DB->request([
+                'SELECT' => ['id'],
+                'FROM' => self::getTable(),
+                'WHERE' => ['id' => $this->getID()],
+                'FOR UPDATE' => true,
+            ])->valid()) {
+                return false;
+            }
+            return parent::deleteFromDB($force);
+        });
+    }
+
+    public function post_deleteFromDB()
+    {
+        Plug::disconnectPowerSupply($this, true);
+        parent::post_deleteFromDB();
+    }
+
     public static function getSpecificities($specif = '')
     {
 

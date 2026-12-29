@@ -477,6 +477,42 @@ class PDUTest extends AbstractInventoryAsset
         $this->assertCount(1, $pdu->find(['serial' => 'ZA133456789']));
     }
 
+    public function testReinventoryPreservesManuallyConnectedPowerSupply(): void
+    {
+        $pdu = $this->doInventory(self::XML_THREE_PLUGS, true)->getItem();
+        $plug = new \Plug();
+        $this->assertTrue($plug->getFromDBByCrit([
+            'itemtype_main' => \PDU::class,
+            'items_id_main' => $pdu->getID(),
+            'name' => 'Server_Blade_01',
+        ]));
+        $computer = $this->createItem(\Computer::class, [
+            'name' => 'Server blade',
+            'entities_id' => $pdu->getEntityID(),
+        ]);
+        $model = $this->createItem(\DevicePowerSupply::class, [
+            'designation' => 'Server PSU',
+            'entities_id' => $pdu->getEntityID(),
+        ]);
+        $psu = $this->createItem(\Item_DevicePowerSupply::class, [
+            'itemtype' => \Computer::class,
+            'items_id' => $computer->getID(),
+            'devicepowersupplies_id' => $model->getID(),
+            'entities_id' => $pdu->getEntityID(),
+        ]);
+        $this->assertTrue($plug->update([
+            'id' => $plug->getID(),
+            'itemtype_asset' => \Computer::class,
+            'items_id_asset' => $computer->getID(),
+            \Plug::POWER_SUPPLY_FIELD => $psu->getID(),
+        ]));
+
+        $this->doInventory(self::XML_TWO_PLUGS, true);
+        $this->assertTrue($plug->getFromDB($plug->getID()));
+        $this->assertSame($computer->getID(), (int) $plug->fields['items_id_asset']);
+        $this->assertSame($psu->getID(), (int) $plug->fields[\Plug::POWER_SUPPLY_FIELD]);
+    }
+
     public function testInventoryUpdate(): void
     {
         $plug = new \Plug();

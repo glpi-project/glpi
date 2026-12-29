@@ -97,6 +97,17 @@ class DBmysqlIteratorTest extends DbTestCase
         $this->assertSame(['core'], $it->getValues());
     }
 
+    public function testForUpdate(): void
+    {
+        $it = new \DBmysqlIterator(null);
+        $criteria = ['FROM' => 'glpi_configs', 'WHERE' => ['id' => 1], 'LIMIT' => 1];
+        $it->buildQuery($criteria + ['FOR UPDATE' => true]);
+        $this->assertSame('SELECT * FROM `glpi_configs` WHERE `id` = ? LIMIT 1 FOR UPDATE', $it->getSql());
+        $this->assertSame([1], $it->getValues());
+        $it->buildQuery($criteria + ['FOR UPDATE' => false]);
+        $this->assertSame('SELECT * FROM `glpi_configs` WHERE `id` = ? LIMIT 1', $it->getSql());
+    }
+
     public function testOnlyTable(): void
     {
         $it = $this->it->execute(['FROM' => 'foo']);
