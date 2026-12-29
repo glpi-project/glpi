@@ -45,6 +45,7 @@ use Glpi\Debug\Profile;
 use Glpi\Features\Clonable;
 use Glpi\Tests\DbTestCase;
 use Item_DevicePowerSupply;
+use Log;
 use PDU;
 use Plug;
 use Psr\Log\LogLevel;
@@ -307,6 +308,15 @@ class PlugTest extends DbTestCase
         $this->assertSame(0, (int) $plug->fields[Plug::POWER_SUPPLY_FIELD]);
         $this->assertSame(Computer::class, $plug->fields['itemtype_asset']);
         $this->assertSame($computer->getID(), (int) $plug->fields['items_id_asset']);
+
+        $this->assertSame(1, countElementsInTable(Log::getTable(), [
+            'itemtype'      => PDU::class,
+            'items_id'      => $pdu->getID(),
+            'itemtype_link' => Plug::class . '#' . Plug::POWER_SUPPLY_FIELD,
+            'linked_action' => Log::HISTORY_UPDATE_RELATION,
+            'old_value'     => (string) $power_supply->getID(),
+            'new_value'     => '0',
+        ]));
 
         // Inventory can recreate the component without breaking the existing asset connection.
         $this->createPowerSupply($computer, 'PSU replacement', '');
