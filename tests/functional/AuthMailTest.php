@@ -191,9 +191,6 @@ class AuthMailTest extends DbTestCase
         $this->assertSame('', $authmail->getTabNameForItem($authmail));
     }
 
-    /**
-     * Create first Default AuthMail
-     */
     public function testTryMailAuthSpecifyDisabledAuth(): void
     {
         $authmail = $this->createItem(AuthMail::class, [
@@ -212,6 +209,9 @@ class AuthMailTest extends DbTestCase
         $this->assertFalse($auth->auth_succeded);
     }
 
+    /**
+     * Create first Default AuthMail
+     */
     private function createDefaultAuthMail(): void
     {
         $this->createItem(
