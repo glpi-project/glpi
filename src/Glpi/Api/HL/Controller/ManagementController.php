@@ -1186,24 +1186,7 @@ EOT,
     }
 
     #[Route(path: '/Document/{id}/Download', methods: ['GET'], requirements: ['id' => '\d+'])]
-    #[RouteVersion(introduced: '2.0', removed: '2.4')]
-    #[Doc\Route(
-        description: 'Download a document',
-        parameters: [
-            new Doc\Parameter(name: 'HTTP_IF_NONE_MATCH', schema: new Doc\Schema(type: Doc\Schema::TYPE_STRING), location: Doc\Parameter::LOCATION_HEADER),
-            new Doc\Parameter(name: 'HTTP_IF_MODIFIED_SINCE', schema: new Doc\Schema(type: Doc\Schema::TYPE_STRING), location: Doc\Parameter::LOCATION_HEADER),
-        ],
-        responses: [
-            new Doc\Response(schema: new Doc\SchemaReference('Document'), media_type: 'application/octet-stream'),
-        ]
-    )]
-    public function downloadDocument(Request $request): Response
-    {
-        return $this->getDocumentDownloadResponse($request);
-    }
-
-    #[Route(path: '/Document/{id}/Download', methods: ['GET'], requirements: ['id' => '\d+'])]
-    #[RouteVersion(introduced: '2.4')]
+    #[RouteVersion(introduced: '2.0')]
     #[Doc\Route(
         description: 'Download a document',
         parameters: [
@@ -1226,21 +1209,13 @@ EOT,
             new Doc\Response(schema: new Doc\SchemaReference('Document'), media_type: 'application/octet-stream'),
         ]
     )]
-    public function downloadDocumentFromItem(Request $request): Response
-    {
-        return $this->getDocumentDownloadResponse($request, $this->getDocumentParentOptions($request));
-    }
-
-    /**
-     * @param array{itemtype?: class-string<CommonDBTM>, items_id?: int} $view_options
-     */
-    private function getDocumentDownloadResponse(Request $request, array $view_options = []): Response
+    public function downloadDocument(Request $request): Response
     {
         $document = new Document();
         if (!$document->getFromDB($request->getAttribute('id'))) {
             return self::getNotFoundErrorResponse();
         }
-        if (!$document->canViewFile($view_options)) {
+        if (!$document->canViewFile($this->getDocumentParentOptions($request))) {
             return self::getAccessDeniedErrorResponse();
         }
         return $this->downloadFile($request, GLPI_DOC_DIR . "/" . $document->fields['filepath'], $document->fields['filename'], $document->fields['mime']);

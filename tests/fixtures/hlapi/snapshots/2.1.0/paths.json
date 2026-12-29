@@ -32135,6 +32135,28 @@
             },
             "parameters": [
                 {
+                    "name": "itemtype",
+                    "description": "The type of the item the document is linked to. If the user can view this item, they can download the document.",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "string"
+                    },
+                    "example": null
+                },
+                {
+                    "name": "items_id",
+                    "description": "The ID of the item the document is linked to",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "example": null
+                },
+                {
                     "name": "HTTP_IF_NONE_MATCH",
                     "description": "",
                     "in": "header",

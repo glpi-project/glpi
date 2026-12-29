@@ -1401,7 +1401,7 @@ EOT;
             });
         });
         $this->assertDownload($returned_url, true);
-        $this->assertDownload($returned_url, false, '2.3.0');
+        $this->assertDownload($returned_url, true, '2.3.0');
 
         $url = static fn(int $id, string $itemtype, int|string $items_id): string => "/Management/Document/{$id}/Download?" . http_build_query([
             'itemtype' => $itemtype,
