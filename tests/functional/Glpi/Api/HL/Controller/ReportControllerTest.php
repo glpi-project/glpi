@@ -70,6 +70,49 @@ class ReportControllerTest extends HLAPITestCase
         });
     }
 
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics', 'OAuthClient'])]
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics', 'KnowbaseItem'])]
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics', 'ComputerType'])]
+    #[TestWith(['/Assistance/Stat/Change/Characteristics', 'requesttypes_id'])]
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics/Export', 'OAuthClient'])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics', 'User'])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics', 'user'])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics/Export', 'OAuthClient'])]
+    public function testStatRoutesRejectUnknownField(string $path, string $field): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $headers = str_ends_with($path, '/Export') ? ['Accept' => 'text/csv'] : [];
+        $request = new Request('GET', $path, $headers);
+        $request->setParameter('field', $field);
+
+        $this->api->call($request, function ($call) {
+            $call->response
+                ->status(fn($status) => $status === 400)
+                ->jsonContent(fn($content) => $this->assertEquals(
+                    'Invalid parameter: field',
+                    $content['additional_messages'][0]['message']
+                ));
+        });
+    }
+
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics', 'requesttypes_id'])]
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics/Export', 'user'])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics', 'DeviceProcessor'])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics/Export', 'ComputerType'])]
+    public function testStatRoutesAcceptListedField(string $path, string $field): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $headers = str_ends_with($path, '/Export') ? ['Accept' => 'text/csv'] : [];
+        $request = new Request('GET', $path, $headers);
+        $request->setParameter('field', $field);
+
+        $this->api->call($request, function ($call) {
+            $call->response->isOK();
+        });
+    }
+
     public function testListStatisticReports()
     {
         $this->login();
@@ -186,7 +229,7 @@ class ReportControllerTest extends HLAPITestCase
                     ], $content));
             });
             $request = new Request('GET', "/Assistance/Stat/$itil_type/AssetCharacteristics");
-            $request->setParameter('field', 'user');
+            $request->setParameter('field', 'ComputerType');
             $this->api->call($request, function ($call) {
                 $call->response
                     ->isOK()

@@ -335,6 +335,14 @@ class ReportController extends AbstractController
         ];
     }
 
+    /**
+     * @param array<string, array<string, string>> $grouped_fields
+     */
+    private static function isListedField(mixed $field, array $grouped_fields): bool
+    {
+        return is_string($field) && array_key_exists($field, array_merge(...array_values($grouped_fields)));
+    }
+
     #[Route(path: '/Assistance/Stat', methods: ['GET'], tags: ['Statistics', 'Assistance'], middlewares: [ResultFormatterMiddleware::class])]
     #[RouteVersion(introduced: '2.0')]
     #[Doc\Route(
@@ -510,6 +518,13 @@ class ReportController extends AbstractController
             ? $request->getParameter('date_start')
             : date('Y-m-d', strtotime('-1 year', strtotime($date_end)));
         $field = $request->getParameter('field');
+        if (!self::isListedField($field, Stat::getITILStatFields($itemtype))) {
+            return self::getInvalidParametersErrorResponse([
+                'invalid' => [
+                    ['name' => 'field'],
+                ],
+            ]);
+        }
 
         $items = Stat::getItems(
             $itemtype,
@@ -643,6 +658,13 @@ class ReportController extends AbstractController
         $start = $request->hasParameter('date_start') ? $request->getParameter('date_start') : null;
         $end = $request->hasParameter('date_end') ? $request->getParameter('date_end') : null;
         $field = $request->getParameter('field');
+        if (!self::isListedField($field, Stat::getITILStatFields($itemtype))) {
+            return self::getInvalidParametersErrorResponse([
+                'invalid' => [
+                    ['name' => 'field'],
+                ],
+            ]);
+        }
         $value = Stat::getItems(
             $itemtype,
             $start,
@@ -867,6 +889,16 @@ class ReportController extends AbstractController
             ? $request->getParameter('date_start')
             : date('Y-m-d', strtotime('-1 year', strtotime($date_end)));
         $field = $request->getParameter('field');
+        if (
+            !self::isListedField($field, Stat::getItemCharacteristicStatFields())
+            || !($param_item = getItemForItemtype($field))
+        ) {
+            return self::getInvalidParametersErrorResponse([
+                'invalid' => [
+                    ['name' => 'field'],
+                ],
+            ]);
+        }
 
         $items = Stat::getItems(
             $itemtype,
@@ -874,14 +906,6 @@ class ReportController extends AbstractController
             $date_end,
             $field,
         );
-        $param_item = getItemForItemtype($field);
-        if (!$param_item) {
-            return self::getInvalidParametersErrorResponse([
-                'invalid' => [
-                    ['name' => 'field'],
-                ],
-            ]);
-        }
         $param = $param_item instanceof CommonDevice ? 'device' : 'comp_champ';
 
         $results = [];
@@ -1011,6 +1035,13 @@ class ReportController extends AbstractController
         $start = $request->hasParameter('date_start') ? $request->getParameter('date_start') : null;
         $end = $request->hasParameter('date_end') ? $request->getParameter('date_end') : null;
         $field = $request->getParameter('field');
+        if (!self::isListedField($field, Stat::getItemCharacteristicStatFields())) {
+            return self::getInvalidParametersErrorResponse([
+                'invalid' => [
+                    ['name' => 'field'],
+                ],
+            ]);
+        }
         $value = Stat::getItems(
             $itemtype,
             $start,
