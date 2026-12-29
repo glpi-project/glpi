@@ -57,6 +57,7 @@ use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
 use Glpi\Debug\Profiler;
 use Glpi\Toolbox\ArrayPathAccessor;
+use KnowbaseItem;
 use RuntimeException;
 use Session;
 
@@ -515,7 +516,8 @@ final class Search
             }
 
             // Entity management in GLPI is a mess...
-            $entity_assign = $item->isEntityAssign();
+            // Knowledge base articles can be shared outside their own entity, their visibility criteria are enough.
+            $entity_assign = $item->isEntityAssign() && !($item instanceof KnowbaseItem);
             if ($entity_assign && $item->isField('entities_id') && !in_array($itemtype, ['Consumable', 'Cartridge', 'ProblemCost', 'QueuedWebhook'], true)) {
                 $entity_restrict[] = getEntitiesRestrictCriteria(table: '_', is_recursive: $item->maybeRecursive() && !($item instanceof Entity));
             } elseif ($entity_assign && $item instanceof CommonDBChild && !str_starts_with($item::$itemtype, 'itemtype')) {

@@ -35,12 +35,22 @@
 namespace tests\units\Glpi\Api\HL\Controller;
 
 use Budget;
+use Entity;
+use Entity_KnowbaseItem;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use Group;
+use Group_KnowbaseItem;
+use Group_User;
 use KnowbaseItem;
+use KnowbaseItem_Profile;
+use KnowbaseItem_User;
 use KnowbaseItemTranslation;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Profile;
 use Project;
 use Ticket;
+use User;
 
 class KnowbaseControllerTest extends HLAPITestCase
 {
@@ -189,5 +199,112 @@ class KnowbaseControllerTest extends HLAPITestCase
         ], [
             'date_creation' => '2026-03-01T10:00:00+00:00',
         ]);
+    }
+
+    /**
+     * @return iterable<string, array{article_entity: string, is_recursive: bool, shared_with: string, is_visible: bool}>
+     */
+    public static function articleVisibilityProvider(): iterable
+    {
+        $placements = [
+            'parent entity, not recursive' => ['_test_root_entity', false],
+            'parent entity, recursive'     => ['_test_root_entity', true],
+            'user entity'                  => ['_test_child_1', false],
+        ];
+        $expected_visibility = [
+            'entity'       => true,
+            'user'         => true,
+            'group'        => true,
+            'profile'      => true,
+            'author'       => true,
+            'admin'        => true,
+            'other_entity' => false,
+            'nobody'       => false,
+        ];
+
+        foreach ($placements as $placement => [$article_entity, $is_recursive]) {
+            foreach ($expected_visibility as $shared_with => $is_visible) {
+                yield "$placement, $shared_with" => [
+                    'article_entity' => $article_entity,
+                    'is_recursive'   => $is_recursive,
+                    'shared_with'    => $shared_with,
+                    'is_visible'     => $is_visible,
+                ];
+            }
+        }
+    }
+
+    #[DataProvider('articleVisibilityProvider')]
+    public function testArticleVisibilityMatchesCore(
+        string $article_entity,
+        bool $is_recursive,
+        string $shared_with,
+        bool $is_visible
+    ): void {
+        $this->loginWeb();
+
+        $child_entity_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $technician_profile_id = getItemByTypeName(Profile::class, 'Technician', true);
+        $user_name = $this->getUniqueString();
+        $user_id = $this->createItem(User::class, [
+            'name'          => $user_name,
+            'password'      => 'Kb-Reader-Passw0rd',
+            'password2'     => 'Kb-Reader-Passw0rd',
+            '_profiles_id'  => $technician_profile_id,
+            '_entities_id'  => $child_entity_id,
+            '_is_recursive' => 0,
+        ], ['password', 'password2'])->getID();
+        $group_id = $this->createItem(Group::class, [
+            'name'        => $this->getUniqueString(),
+            'entities_id' => $child_entity_id,
+        ])->getID();
+        $this->createItem(Group_User::class, ['groups_id' => $group_id, 'users_id' => $user_id]);
+
+        $article_id = $this->createItem(KnowbaseItem::class, [
+            'name'         => $this->getUniqueString(),
+            'answer'       => 'Shared article content',
+            'entities_id'  => getItemByTypeName(Entity::class, $article_entity, true),
+            'is_recursive' => (int) $is_recursive,
+            'users_id'     => $shared_with === 'author' ? $user_id : getItemByTypeName(User::class, TU_USER, true),
+        ])->getID();
+
+        $target_entity = ['entities_id' => $child_entity_id, 'is_recursive' => 0];
+        match ($shared_with) {
+            'entity'       => $this->createItem(Entity_KnowbaseItem::class, ['knowbaseitems_id' => $article_id] + $target_entity),
+            'user'         => $this->createItem(KnowbaseItem_User::class, ['knowbaseitems_id' => $article_id, 'users_id' => $user_id]),
+            'group'        => $this->createItem(Group_KnowbaseItem::class, ['knowbaseitems_id' => $article_id, 'groups_id' => $group_id] + $target_entity),
+            'profile'      => $this->createItem(KnowbaseItem_Profile::class, ['knowbaseitems_id' => $article_id, 'profiles_id' => $technician_profile_id] + $target_entity),
+            'admin'        => $this->addRightToProfile('Technician', KnowbaseItem::$rightname, KnowbaseItem::KNOWBASEADMIN),
+            'other_entity' => $this->createItem(Entity_KnowbaseItem::class, [
+                'knowbaseitems_id' => $article_id,
+                'entities_id'      => getItemByTypeName(Entity::class, '_test_child_2', true),
+                'is_recursive'     => 0,
+            ]),
+            'author', 'nobody' => null,
+        };
+
+        $this->loginWeb($user_name, 'Kb-Reader-Passw0rd');
+        $this->assertSame($is_visible, (new KnowbaseItem())->can($article_id, READ));
+
+        $this->login($user_name, 'Kb-Reader-Passw0rd');
+
+        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $article_id), function ($call) use ($is_visible) {
+            $is_visible ? $call->response->isOK() : $call->response->isNotFoundError();
+        });
+
+        $expected_ids = $is_visible ? [$article_id] : [];
+        $search_request = new Request('GET', '/Knowledgebase/Article');
+        $search_request->setParameter('filter', 'id==' . $article_id);
+        $this->api->call($search_request, function ($call) use ($expected_ids) {
+            $call->response
+                ->isOK()
+                ->jsonContent(fn($content) => $this->assertSame($expected_ids, array_column($content, 'id')));
+        });
+
+        $this->graphql->call('query { KBArticle(id: ' . $article_id . ') { id } }', function ($call) use ($expected_ids) {
+            $call->response
+                ->isOK()
+                ->data('KBArticle', fn($articles) => $this->assertSame($expected_ids, array_column($articles, 'id')));
+        });
     }
 }

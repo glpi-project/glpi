@@ -9,6 +9,7 @@ The present file will list all changes made to the project; according to the
 
 ### Changed
 - The "remember me" cookie of a user is now revoked when their password or authentication method is changed, or when their two-factor authentication is enabled or disabled.
+- Knowledge base articles shared with a user are now returned by the High-Level API even when they belong to an entity the user cannot access.
 
 ### Deprecated
 
