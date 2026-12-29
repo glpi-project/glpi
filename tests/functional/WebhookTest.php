@@ -45,7 +45,6 @@ use ITILFollowup;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
 use QueuedWebhook;
-use Session;
 use Supplier;
 use Supplier_Ticket;
 use Ticket;
@@ -459,7 +458,7 @@ JSON;
 
         $this->login();
         $entity_id = $this->getTestRootEntity(only_id: true);
-        $this->assertTrue(Session::changeActiveEntities($entity_id, false));
+        $this->assertTrue(\Session::changeActiveEntities($entity_id, false));
         $webhook = $this->createItem(Webhook::class, [
             'name'        => 'Queries log',
             'entities_id' => $entity_id,
@@ -481,7 +480,7 @@ JSON;
         $offset = count($profile->getDebugInfo()['sql']['queries']);
         $mode = $_SESSION['glpi_use_mode'];
         try {
-            $_SESSION['glpi_use_mode'] = Session::DEBUG_MODE;
+            $_SESSION['glpi_use_mode'] = \Session::DEBUG_MODE;
             $tab = $webhook->getTabNameForItem($webhook)[4];
         } finally {
             $_SESSION['glpi_use_mode'] = $mode;
