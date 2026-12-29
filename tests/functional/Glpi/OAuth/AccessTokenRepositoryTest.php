@@ -94,9 +94,10 @@ class AccessTokenRepositoryTest extends DbTestCase
     {
         global $DB;
 
+        $client = $this->createItem(\OAuthClient::class, ['name' => 'Test client']);
         $this->assertTrue($DB->insert('glpi_oauth_access_tokens', [
             'identifier' => 'access_token_1',
-            'client' => 'client_1',
+            'client' => $client->fields['identifier'],
             'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
         ]));
         $repo = new AccessTokenRepository();
