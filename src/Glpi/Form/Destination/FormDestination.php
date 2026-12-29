@@ -38,7 +38,6 @@ namespace Glpi\Form\Destination;
 use CommonDBChild;
 use CommonGLPI;
 use Glpi\Application\View\TemplateRenderer;
-use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Features\CloneWithoutNameSuffix;
 use Glpi\Form\Clone\FormCloneHelper;
 use Glpi\Form\Condition\ConditionableCreationInterface;
@@ -190,7 +189,7 @@ final class FormDestination extends CommonDBChild implements ConditionableCreati
     }
 
     #[Override]
-    public function prepareInputForAdd($input): array
+    public function prepareInputForAdd($input): array|false
     {
         $input = $this->prepareInput($input);
 
@@ -203,9 +202,17 @@ final class FormDestination extends CommonDBChild implements ConditionableCreati
 
         // Use the default strategy if the target entity is not accessible
         $config = json_decode($input['config'], associative: true);
+        if (!is_array($config)) {
+            return false;
+        }
         if (!$this->checkTargetEntity($config)) {
             unset($config[EntityField::getKey()]);
             $input['config'] = json_encode($config);
+            Session::addMessageAfterRedirect(
+                __s("You don't have access to the entity targeted by the destination."),
+                true,
+                WARNING
+            );
         }
 
         // JSON fields must have a value when created to prevent SQL errors
@@ -217,19 +224,27 @@ final class FormDestination extends CommonDBChild implements ConditionableCreati
     }
 
     #[Override]
-    public function prepareInputForUpdate($input): array
+    public function prepareInputForUpdate($input): array|false
     {
         $input = $this->prepareInput($input);
 
         if (isset($input['config'])) {
             $config = json_decode($input['config'], associative: true);
+            if (!is_array($config)) {
+                return false;
+            }
 
             // An unchanged value may have been defined by someone with more rights
             if (
                 !$this->checkTargetEntity($config)
                 && $this->getTargetEntityId($config) !== $this->getTargetEntityId($this->getConfig())
             ) {
-                throw new AccessDeniedHttpException();
+                Session::addMessageAfterRedirect(
+                    __s("You don't have access to the entity targeted by the destination."),
+                    true,
+                    ERROR
+                );
+                return false;
             }
         }
 

@@ -35,7 +35,6 @@
 namespace tests\units\Glpi\Form\Destination\CommonITILField;
 
 use Entity;
-use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Form\AnswersHandler\AnswersHandler;
 use Glpi\Form\Destination\CommonITILField\EntityField;
 use Glpi\Form\Destination\CommonITILField\EntityFieldConfig;
@@ -43,6 +42,8 @@ use Glpi\Form\Destination\CommonITILField\EntityFieldStrategy;
 use Glpi\Form\Destination\CommonITILField\ITILActorFieldStrategy;
 use Glpi\Form\Destination\CommonITILField\RequesterField;
 use Glpi\Form\Destination\CommonITILField\RequesterFieldConfig;
+use Glpi\Form\Destination\FormDestination;
+use Glpi\Form\Destination\FormDestinationTicket;
 use Glpi\Form\Form;
 use Glpi\Form\QuestionType\QuestionTypeItem;
 use Glpi\Form\QuestionType\QuestionTypeRequester;
@@ -188,10 +189,41 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
             EntityFieldStrategy::SPECIFIC_VALUE,
             specific_entity_id: $entities[1]->getId()
         );
-        $this->expectException(AccessDeniedHttpException::class);
-        $destination->update([
+        $updated = $destination->update([
             'id'     => $destination->getID(),
             'config' => [EntityField::getKey() => $config->jsonSerialize()],
+        ]);
+
+        // Assert: the update is refused
+        $this->assertFalse($updated);
+        $this->hasSessionMessages(ERROR, [
+            "You don&#039;t have access to the entity targeted by the destination.",
+        ]);
+    }
+
+    public function testInaccessibleSpecificEntityIsResetOnCreation(): void
+    {
+        // Restrict the session to the first entity
+        $form = $this->createAndGetFormWithMultipleEntityAndRequesterQuestions();
+        $entities = $this->getAnswers()['entities'];
+        $this->setEntity($entities[0]->getName(), false);
+
+        // Create a destination that targets the second entity
+        $config = new EntityFieldConfig(
+            EntityFieldStrategy::SPECIFIC_VALUE,
+            specific_entity_id: $entities[1]->getId()
+        );
+        $destination = $this->createItem(FormDestination::class, [
+            'forms_forms_id' => $form->getID(),
+            'itemtype'       => FormDestinationTicket::class,
+            'name'           => 'My destination',
+            'config'         => [EntityField::getKey() => $config->jsonSerialize()],
+        ], ['config']);
+
+        // The entity is not kept and the user is warned
+        $this->assertArrayNotHasKey(EntityField::getKey(), $destination->getConfig());
+        $this->hasSessionMessages(WARNING, [
+            "You don&#039;t have access to the entity targeted by the destination.",
         ]);
     }
 
