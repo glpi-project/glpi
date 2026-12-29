@@ -479,6 +479,19 @@ final class SessionTracker
     }
 
     /**
+     * Revokes all the "remember me" tokens of a user, whether or not they match a tracked session.
+     */
+    public static function revokeRememberMeTokens(int $users_id): void
+    {
+        global $DB;
+
+        $DB->delete('glpi_usertokens', [
+            'type'     => 'rememberme',
+            'users_id' => $users_id,
+        ]);
+    }
+
+    /**
      * Revokes sessions that have been inactive for longer than the specified age.
      * @param int $max_age_seconds The maximum age of sessions in seconds.
      * @return void

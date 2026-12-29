@@ -42,6 +42,7 @@ use DBmysql;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Exception\ForgetPasswordException;
+use Glpi\Plugin\Hooks;
 use Glpi\Tests\DbTestCase;
 use Group;
 use Group_User;
@@ -50,6 +51,7 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Profile_User;
 use Psr\Log\LogLevel;
 use ReflectionClass;
+use RuntimeException;
 use User;
 use UserCategory;
 
@@ -233,6 +235,157 @@ class UserTest extends DbTestCase
         $user = getItemByTypeName('User', TU_USER);
         $token = $user->fields['password_forget_token'];
         $this->assertEmpty($token);
+    }
+
+    private function addRememberMeToken(int $users_id): void
+    {
+        global $DB;
+
+        $this->assertNotFalse($DB->insert('glpi_usertokens', [
+            'type'            => 'rememberme',
+            'users_id'        => $users_id,
+            'token_uid'       => bin2hex(random_bytes(8)),
+            'token_hash'      => 'hash',
+            'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
+        ]));
+    }
+
+    private function countRememberMeTokens(int $users_id): int
+    {
+        return countElementsInTable('glpi_usertokens', ['type' => 'rememberme', 'users_id' => $users_id]);
+    }
+
+    public function testRememberMeTokensAreRevokedOnPasswordReset(): void
+    {
+        $user = getItemByTypeName(User::class, TU_USER);
+        $this->addRememberMeToken($user->getID());
+        $this->assertTrue($user->forgetPassword($user->getDefaultEmail()));
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertSame(1, $this->countRememberMeTokens($user->getID()));
+
+        $this->assertTrue($user->updateForgottenPassword([
+            'password_forget_token' => (new \GLPIKey())->decrypt($user->fields['password_forget_token']),
+            'password'              => 'NewPassword',
+            'password2'             => 'NewPassword',
+        ]));
+
+        $this->assertSame(0, $this->countRememberMeTokens($user->getID()));
+    }
+
+    public function testRememberMeTokensAreRevokedOnlyOnPasswordUpdate(): void
+    {
+        $this->login();
+
+        $user = $this->createItem(
+            User::class,
+            [
+                'name'         => __FUNCTION__,
+                'password'     => 'initial_pass',
+                'password2'    => 'initial_pass',
+                '_profiles_id' => 1,
+            ],
+            ['password', 'password2']
+        );
+        $other_users_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->addRememberMeToken($user->getID());
+        $this->addRememberMeToken($user->getID());
+        $this->addRememberMeToken($other_users_id);
+
+        // Unrelated update
+        $this->updateItem(User::class, $user->getID(), ['realname' => 'Doe']);
+        $this->assertSame(2, $this->countRememberMeTokens($user->getID()));
+
+        // Password update
+        $this->updateItem(
+            User::class,
+            $user->getID(),
+            [
+                'password'  => 'updated_pass',
+                'password2' => 'updated_pass',
+            ],
+            ['password', 'password2']
+        );
+        $this->assertSame(0, $this->countRememberMeTokens($user->getID()));
+        $this->assertSame(1, $this->countRememberMeTokens($other_users_id));
+    }
+
+    public function testRememberMeTokensAreRevokedOnAuthMethodChange(): void
+    {
+        $user = getItemByTypeName(User::class, TU_USER);
+        $external_user = $this->createItem(User::class, [
+            'name'     => __FUNCTION__,
+            'authtype' => \Auth::EXTERNAL,
+            'auths_id' => 0,
+        ]);
+        $this->addRememberMeToken($user->getID());
+        $this->addRememberMeToken($external_user->getID());
+
+        // Same authentication method, nothing changes
+        $this->assertTrue(User::changeAuthMethod([$user->getID()], $user->fields['authtype'], $user->fields['auths_id']));
+        $this->assertSame(1, $this->countRememberMeTokens($user->getID()));
+
+        // Only the user whose authentication method changes is affected
+        $this->assertTrue(User::changeAuthMethod([$user->getID(), $external_user->getID()], \Auth::EXTERNAL));
+        $this->assertSame(0, $this->countRememberMeTokens($user->getID()));
+        $this->assertSame(1, $this->countRememberMeTokens($external_user->getID()));
+    }
+
+    public function testRememberMeTokensAreRevokedOnAuthSourceUpdate(): void
+    {
+        // The password of an external user is already empty, so it is not part of the updated fields
+        $user = $this->createItem(User::class, [
+            'name'     => __FUNCTION__,
+            'authtype' => \Auth::LDAP,
+            'auths_id' => 1,
+        ]);
+
+        $this->addRememberMeToken($user->getID());
+        $this->updateItem(User::class, $user->getID(), ['auths_id' => 2]);
+        $this->assertSame(0, $this->countRememberMeTokens($user->getID()));
+
+        $this->addRememberMeToken($user->getID());
+        $this->updateItem(User::class, $user->getID(), ['authtype' => \Auth::EXTERNAL]);
+        $this->assertSame(0, $this->countRememberMeTokens($user->getID()));
+    }
+
+    public function testRememberMeTokensAreKeptOnLogin(): void
+    {
+        $users_id = getItemByTypeName(User::class, TU_USER, true);
+        $this->addRememberMeToken($users_id);
+        $this->realLogin();
+        $this->assertSame(1, $this->countRememberMeTokens($users_id));
+    }
+
+    public function testRememberMeTokensAreRevokedBeforePasswordUpdate(): void
+    {
+        global $PLUGIN_HOOKS;
+
+        $this->login();
+        $user = getItemByTypeName(User::class, 'post-only');
+        $this->addRememberMeToken($user->getID());
+
+        // Interrupt the process right after the credentials have been saved
+        $hooks_backup = $PLUGIN_HOOKS[Hooks::ITEM_UPDATE] ?? null;
+        $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['tester'][User::class] = static function (): void {
+            throw new RuntimeException('Interrupted');
+        };
+        $interrupted = false;
+        try {
+            $user->update([
+                'id'        => $user->getID(),
+                'password'  => 'updated_pass',
+                'password2' => 'updated_pass',
+            ]);
+        } catch (RuntimeException) {
+            $interrupted = true;
+        } finally {
+            $PLUGIN_HOOKS[Hooks::ITEM_UPDATE] = $hooks_backup;
+        }
+        $this->assertTrue($interrupted);
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertTrue(\Auth::checkPassword('updated_pass', $user->fields['password']));
+        $this->assertSame(0, $this->countRememberMeTokens($user->getID()));
     }
 
     public function testGetDefaultEmail()

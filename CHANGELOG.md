@@ -10,6 +10,7 @@ The present file will list all changes made to the project; according to the
 
 ### Changed
 - New `is_body_disclosed` propery for `QueuedNotification` in High-Level API v3.0.0 to indicate if the body of the notification is disclosed. If undisclosed, the text and html content will be an empty string.
+- The "remember me" cookies of a user are now revoked when their password or authentication method is changed, or when their two-factor authentication is enabled or disabled.
 
 ### Deprecated
 

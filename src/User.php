@@ -3529,6 +3529,11 @@ HTML;
                 ? md5($this->input['user_dn'])
                 : null;
         }
+
+        // Done before the update, so a failure cannot leave valid tokens after a credential change
+        if (array_intersect(['password', '2fa', 'authtype', 'auths_id'], $this->updates) !== []) {
+            SessionTracker::revokeRememberMeTokens($this->getID());
+        }
     }
 
     public function getSpecificMassiveActions($checkitem = null)
@@ -5138,6 +5143,23 @@ HTML;
             $IDs !== []
             && in_array($authtype, [Auth::DB_GLPI, Auth::LDAP, Auth::MAIL, Auth::EXTERNAL])
         ) {
+            $criteria = [
+                'id' => $IDs,
+                'OR' => [
+                    'authtype' => ['<>', $authtype],
+                    'auths_id' => ['<>', $server],
+                ],
+            ];
+            // Done before the update, so a failure cannot leave valid tokens after a credential change
+            $users_to_update = $DB->request([
+                'SELECT' => ['id'],
+                'FROM'   => self::getTable(),
+                'WHERE'  => $criteria,
+            ]);
+            foreach ($users_to_update as $user_to_update) {
+                SessionTracker::revokeRememberMeTokens((int) $user_to_update['id']);
+            }
+
             $result = $DB->update(
                 self::getTable(),
                 [
@@ -5146,13 +5168,7 @@ HTML;
                     'password'        => '',
                     'is_deleted_ldap' => 0,
                 ],
-                [
-                    'id' => $IDs,
-                    'OR' => [
-                        'authtype' => ['<>', $authtype],
-                        'auths_id' => ['<>', $server],
-                    ],
-                ]
+                $criteria
             );
             if ($result) {
                 foreach ($IDs as $ID) {
