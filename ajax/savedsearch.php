@@ -108,16 +108,17 @@ if ($action == 'create') {
     $id = 0;
     $saved_search = new SavedSearch();
 
-    // If an id was supplied in the query and that the matching saved search
-    // is private OR the current user is allowed to edit public searches, then
-    // pass the id to showForm
-    if (($requested_id = $_REQUEST['id'] ?? 0) > 0 && $saved_search->getFromDB($requested_id)) {
-        $is_private = $saved_search->fields['is_private'];
-        $can_update_public = Session::haveRight(SavedSearch::$rightname, UPDATE);
-
-        if ($is_private || $can_update_public) {
-            $id = $saved_search->getID();
-        }
+    // Pass the id to showForm only when the current user can both read and
+    // update the matching saved search. This keeps the form's READ check from
+    // failing for records that are updatable but not readable (for example a
+    // public search outside the active entities).
+    if (
+        ($requested_id = $_REQUEST['id'] ?? 0) > 0
+        && $saved_search->getFromDB($requested_id)
+        && $saved_search->can($requested_id, READ)
+        && $saved_search->can($requested_id, UPDATE)
+    ) {
+        $id = $saved_search->getID();
     }
 
     $input = [
