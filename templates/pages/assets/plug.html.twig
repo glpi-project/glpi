@@ -174,7 +174,7 @@
    {% endif %}
 </div>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
    $(function() {
       const power_supply_container = '#show_power_supply_field{{ rand }}';
       const asset_itemtype = '#dropdown_itemtype_asset{{ rand }}';
