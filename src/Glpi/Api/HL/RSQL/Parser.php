@@ -308,6 +308,7 @@ final class Parser
                         'field' => null,
                     ];
                 } else {
+                    $this->search->getContext()->requireJoinsForProperty($value);
                     $buffer = [
                         'property' => $value,
                         'field' => $this->search->getSQLFieldForProperty($value),
