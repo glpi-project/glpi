@@ -41,12 +41,14 @@ use CommonITILTask;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use Group_User;
 use ITILFollowup;
 use ITILSolution;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
 use Ticket;
 use TicketValidation;
+use User;
 
 class ITILControllerTest extends HLAPITestCase
 {
@@ -760,6 +762,10 @@ class ITILControllerTest extends HLAPITestCase
                 yield "$itil_type $subitem_type of others in helpdesk" => [$itil_type, $subitem_type, 'none', 'helpdesk', 0, false];
             }
             $groups_right = CommonITILTask::SEEPRIVATEGROUPS;
+            yield "$itil_type Followup of a group member" => [$itil_type, 'Followup', 'group', 'central', $groups_right, true];
+            yield "$itil_type Followup of a group member without the right" => [$itil_type, 'Followup', 'group', 'central', 0, false];
+            yield "$itil_type Followup of a group member in helpdesk" => [$itil_type, 'Followup', 'group', 'helpdesk', $groups_right, true];
+            yield "$itil_type Followup of a member of another group" => [$itil_type, 'Followup', 'other_group', 'central', $groups_right, false];
             yield "$itil_type Task assigned to the user" => [$itil_type, 'Task', 'tech', 'central', 0, true];
             yield "$itil_type Task assigned to the user in helpdesk" => [$itil_type, 'Task', 'tech', 'helpdesk', 0, false];
             yield "$itil_type Task assigned to a group of the user" => [$itil_type, 'Task', 'group', 'central', $groups_right, true];
@@ -800,6 +806,14 @@ class ITILControllerTest extends HLAPITestCase
             $class = ITILFollowup::class;
             $schema = 'Followup';
             $input += ['itemtype' => $itil_type, 'items_id' => $parent_id];
+            if (in_array($reader_role, ['group', 'other_group'], true)) {
+                $author = $this->createItem(User::class, ['name' => __FUNCTION__]);
+                $this->createItem(Group_User::class, [
+                    'users_id' => $author->getID(),
+                    'groups_id' => $reader_role === 'group' ? $groups_id : getItemByTypeName('Group', '_test_group_2', true),
+                ]);
+                $input['users_id'] = $author->getID();
+            }
         } else {
             $class = $schema = $itil_type::getTaskClass();
             $input += [

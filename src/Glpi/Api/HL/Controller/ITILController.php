@@ -1770,7 +1770,12 @@ EOT,
 
         $criteria = self::getReadableParentCriteria($itil_read_conditions);
         if ($criteria !== false && !Session::haveRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE)) {
-            $criteria['WHERE'][] = ['OR' => self::getPublicOrOwnCriteria(['users_id'])];
+            $private_criteria = self::getPublicOrOwnCriteria(['users_id']);
+            // The followups table is aliased in the API queries
+            foreach (ITILFollowup::getPrivateOfMyGroupsCriteria() as $authors_criteria) {
+                $private_criteria['_.users_id'] = $authors_criteria;
+            }
+            $criteria['WHERE'][] = ['OR' => $private_criteria];
         }
         return $criteria;
     }
