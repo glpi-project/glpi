@@ -1,0 +1,72 @@
+<?php
+
+/**
+ * ---------------------------------------------------------------------
+ *
+ * GLPI - Gestionnaire Libre de Parc Informatique
+ *
+ * http://glpi-project.org
+ *
+ * @copyright 2015-2026 Teclib' and contributors.
+ * @licence   https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * ---------------------------------------------------------------------
+ *
+ * LICENSE
+ *
+ * This file is part of GLPI.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * ---------------------------------------------------------------------
+ */
+
+namespace Glpi\Controller;
+
+use CommonDBTM;
+use Dropdown;
+use Plug;
+use Session;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class PowerSupplyDropdownController extends AbstractController
+{
+    #[Route('/Plug/PowerSupplyDropdown', name: 'plug_power_supply_dropdown', methods: 'POST')]
+    public function __invoke(Request $request): Response
+    {
+        Session::checkCentralAccess();
+
+        $payload = $request->request;
+        $itemtype = $payload->getString('itemtype');
+        $items_id = $payload->getInt('items_id');
+        $choices = [];
+        if ($items_id > 0 && is_a($itemtype, CommonDBTM::class, true)) {
+            $asset = getItemForItemtype($itemtype);
+            if ($asset instanceof CommonDBTM && $asset->getFromDB($items_id) && $asset->can($items_id, READ)) {
+                $choices = Plug::getPowerSupplyChoices($itemtype, $items_id);
+            }
+        }
+
+        return new Response(Dropdown::showFromArray(Plug::POWER_SUPPLY_FIELD, $choices, [
+            'value'               => 0,
+            'display_emptychoice' => true,
+            'required'            => $choices !== [] && !$payload->getBoolean('allow_disconnect'),
+            'rand'                => $payload->getInt('rand', mt_rand()),
+            'width'               => '100%',
+            'display'             => false,
+        ]));
+    }
+}

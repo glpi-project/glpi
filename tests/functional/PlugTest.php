@@ -41,6 +41,7 @@ use Glpi\Asset\AssetDefinition;
 use Glpi\Asset\Capacity;
 use Glpi\Asset\Capacity\HasDevicesCapacity;
 use Glpi\Asset\Capacity\HasPlugCapacity;
+use Glpi\Controller\PowerSupplyDropdownController;
 use Glpi\Debug\Profile;
 use Glpi\Features\Clonable;
 use Glpi\Tests\DbTestCase;
@@ -49,6 +50,7 @@ use Log;
 use PDU;
 use Plug;
 use Psr\Log\LogLevel;
+use Symfony\Component\HttpFoundation\Request;
 use Toolbox;
 
 class PlugTest extends DbTestCase
@@ -617,6 +619,28 @@ class PlugTest extends DbTestCase
         }
     }
 
+    public function testRestoreRejectsConnectionChangedAfterLoading(): void
+    {
+        $pdu = $this->createItem(PDU::class, $this->getMinimalCreationInput(PDU::class));
+        $computer = $this->createItem(Computer::class, $this->getMinimalCreationInput(Computer::class));
+        $plug = $this->createItem(Plug::class, $this->getPlugBaseInput($pdu) + [
+            'itemtype_asset' => Computer::class,
+            'items_id_asset' => $computer->getID(),
+        ]);
+        $id = $plug->getID();
+        $this->assertTrue($plug->delete(['id' => $id]));
+        $this->assertTrue($plug->getFromDB($id));
+
+        // Another request selects a PSU between restore() loading the plug and restoreInDB().
+        $psu = $this->createPowerSupply($computer, 'Replacement PSU', 'replacement');
+        $this->assertTrue((new Plug())->update(['id' => $id, Plug::POWER_SUPPLY_FIELD => $psu->getID()]));
+        $this->assertFalse($plug->restoreInDB());
+        $this->hasSessionMessages(ERROR, ['The plug connection has changed. Reload the page and try again.']);
+        $this->assertTrue($plug->getFromDB($id));
+        $this->assertTrue($plug->isDeleted());
+        $this->assertSame($psu->getID(), (int) $plug->fields[Plug::POWER_SUPPLY_FIELD]);
+    }
+
     public function testRestoringPlugWithUnavailablePowerSupplyExplainsRecovery(): void
     {
         $pdu = $this->createItem(PDU::class, $this->getMinimalCreationInput(PDU::class));
@@ -746,25 +770,43 @@ class PlugTest extends DbTestCase
     public function testPowerSupplyDropdownRejectsAbstractItemtypes(): void
     {
         $this->login();
-        $previous_post = $_POST;
+        $controller = new PowerSupplyDropdownController();
+        foreach ([\CommonITILObject::class, \CommonDropdown::class] as $itemtype) {
+            $response = $controller(Request::create('/Plug/PowerSupplyDropdown', 'POST', [
+                'itemtype' => $itemtype,
+                'items_id' => 1,
+            ]));
+            $this->assertStringContainsString(Plug::POWER_SUPPLY_FIELD, (string) $response->getContent());
+            $this->hasPhpLogRecordThatContains(
+                sprintf('Cannot instanciate "%s" as it is an abstract class.', $itemtype),
+                LogLevel::WARNING
+            );
+        }
+    }
+
+    public function testPowerSupplyDropdownRequiresAssetReadAccess(): void
+    {
+        $this->login();
+        $computer = $this->createItem(Computer::class, $this->getMinimalCreationInput(Computer::class));
+        $this->createPowerSupply($computer, 'Dropdown PSU', 'PSU-PRIVATE');
+        $controller = new PowerSupplyDropdownController();
+        $request = Request::create('/Plug/PowerSupplyDropdown', 'POST', [
+            'itemtype' => Computer::class,
+            'items_id' => $computer->getID(),
+            'rand' => 123,
+        ]);
+        $html = (string) $controller($request)->getContent();
+        $this->assertStringContainsString('PSU-PRIVATE', $html);
+        $this->assertStringContainsString('required', $html);
+        $request->request->set('allow_disconnect', '1');
+        $this->assertStringNotContainsString('required=', (string) $controller($request)->getContent());
+
+        $previous_right = $_SESSION['glpiactiveprofile'][Computer::$rightname];
         try {
-            foreach ([\CommonITILObject::class, \CommonDropdown::class] as $itemtype) {
-                $_POST = ['itemtype' => $itemtype, 'items_id' => 1];
-                ob_start();
-                try {
-                    include GLPI_ROOT . '/ajax/dropdownPowerSupplies.php';
-                    $output = (string) ob_get_contents();
-                } finally {
-                    ob_end_clean();
-                }
-                $this->assertStringContainsString(Plug::POWER_SUPPLY_FIELD, $output);
-                $this->hasPhpLogRecordThatContains(
-                    sprintf('Cannot instanciate "%s" as it is an abstract class.', $itemtype),
-                    LogLevel::WARNING
-                );
-            }
+            $_SESSION['glpiactiveprofile'][Computer::$rightname] = 0;
+            $this->assertStringNotContainsString('PSU-PRIVATE', (string) $controller($request)->getContent());
         } finally {
-            $_POST = $previous_post;
+            $_SESSION['glpiactiveprofile'][Computer::$rightname] = $previous_right;
         }
     }
 

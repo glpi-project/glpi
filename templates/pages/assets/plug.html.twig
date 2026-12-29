@@ -185,7 +185,7 @@
          const request_id = ++latest_request;
          const itemtype = $(asset_itemtype).val() ?? '';
          const items_id = clear_asset ? 0 : ($(asset_id).val() ?? 0);
-         $.post('{{ path('/ajax/dropdownPowerSupplies.php')|e('js') }}', {
+         $.post('{{ path('/Plug/PowerSupplyDropdown')|e('js') }}', {
             itemtype,
             items_id,
             allow_disconnect: {{ item.isDeleted() ? 'true' : 'false' }}

@@ -181,6 +181,7 @@ class DBmysqlIterator implements SeekableIterator, Countable
         // Check field, orderby, limit, start in criteria
         $field    = "";
         $distinct = false;
+        $for_update = false;
         $orderby  = null;
         $limit    = 0;
         $start    = 0;
@@ -202,6 +203,11 @@ class DBmysqlIterator implements SeekableIterator, Countable
                         if ($val) {
                             $distinct = true;
                         }
+                        unset($criteria[$key]);
+                        break;
+
+                    case 'FOR UPDATE':
+                        $for_update = $val === true;
                         unset($criteria[$key]);
                         break;
 
@@ -369,6 +375,10 @@ class DBmysqlIterator implements SeekableIterator, Countable
             if (is_numeric($start) && $start > 0) {
                 $query_builder->setFirstResult((int) $start);
             }
+        }
+
+        if ($for_update) {
+            $query_builder->forUpdate();
         }
 
         // Parameters are collected in the order of their placeholders in the generated SQL query.

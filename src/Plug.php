@@ -162,10 +162,7 @@ class Plug extends CommonDBRelation
         $asset_in_input = isset($input['itemtype_asset']) || isset($input['items_id_asset']);
         $trashed = (int) ($previous['is_deleted'] ?? 0) !== 0;
         $deleted = (int) ($input['is_deleted'] ?? $previous['is_deleted'] ?? 0) !== 0;
-        $restoring = isset($input['is_deleted'])
-            && (int) $input['is_deleted'] === 0
-            && $trashed;
-        if (!$on_add && !$asset_in_input && !isset($input[self::POWER_SUPPLY_FIELD]) && !$restoring) {
+        if (!$on_add && !$asset_in_input && !isset($input[self::POWER_SUPPLY_FIELD])) {
             return $input;
         }
 
@@ -193,50 +190,6 @@ class Plug extends CommonDBRelation
         ) {
             Session::addMessageAfterRedirect(
                 __s('A specific power supply must be selected for this asset'),
-                true,
-                ERROR
-            );
-            return false;
-        }
-
-        if ($power_supply_id === 0) {
-            return $input;
-        }
-
-        global $DB;
-        $power_supply = new Item_DevicePowerSupply();
-
-        if (
-            $itemtype_asset === ''
-            || $items_id_asset === 0
-            || !$power_supply->getFromDB($power_supply_id)
-            || (int) $power_supply->fields['is_deleted'] !== 0
-            || $power_supply->fields['itemtype'] !== $itemtype_asset
-            || (int) $power_supply->fields['items_id'] !== $items_id_asset
-        ) {
-            Session::addMessageAfterRedirect(
-                $restoring
-                    ? __s('The selected power supply is no longer available for this asset. Clear or replace the power supply connection and save the plug before restoring it.')
-                    : __s('The selected power supply does not belong to the associated asset'),
-                true,
-                ERROR
-            );
-            return false;
-        }
-
-        if ($deleted) {
-            return $input;
-        }
-
-        // A locking read sees the latest committed owner even under REPEATABLE READ.
-        $statement = $DB->prepare(
-            'SELECT id FROM glpi_plugs WHERE items_devicepowersupplies_id = ? AND is_deleted = 0 AND id <> ? LIMIT 1 FOR UPDATE'
-        );
-        $DB->executeStatement($statement, [$power_supply_id, (int) ($previous['id'] ?? 0)]);
-        $owners = $statement->getResult() ?? throw new RuntimeException('Failed to check power supply connections.');
-        if ($owners->fetchAssoc() !== null) {
-            Session::addMessageAfterRedirect(
-                __s('The selected power supply is already connected to another plug'),
                 true,
                 ERROR
             );
@@ -300,25 +253,49 @@ class Plug extends CommonDBRelation
         return $input;
     }
 
-    /** Keep the PSU lock until the plug has been written, including on restore. */
-    private function saveConnection(callable $save, ?int $power_supply_id, int $plug_id = 0): mixed
+    public function addToDB()
+    {
+        return $this->saveConnection(fn() => parent::addToDB());
+    }
+
+    public function updateInDB($updates, $oldvalues = [])
+    {
+        if (!array_intersect($updates, [self::POWER_SUPPLY_FIELD, 'itemtype_asset', 'items_id_asset', 'is_deleted'])) {
+            return parent::updateInDB($updates, $oldvalues);
+        }
+
+        return $this->saveConnection(
+            fn() => parent::updateInDB($updates, $oldvalues),
+            $updates,
+            in_array('is_deleted', $updates, true) && !$this->fields['is_deleted']
+        );
+    }
+
+    public function restoreInDB()
+    {
+        return $this->saveConnection(fn() => parent::restoreInDB(), ['is_deleted'], true);
+    }
+
+    /**
+     * Serialize claims at the write boundary, after hooks have finalized the fields.
+     *
+     * @template T of int|bool
+     * @param callable(): T $save
+     * @param array<string> $updates Empty on insert.
+     * @return T|false
+     */
+    private function saveConnection(callable $save, array $updates = [], bool $restoring = false): int|bool
     {
         global $DB;
 
+        $psu_id = (int) ($this->fields[self::POWER_SUPPLY_FIELD] ?? 0);
+        if ($psu_id === 0 && ($updates === [] || in_array(self::POWER_SUPPLY_FIELD, $updates, true))) {
+            return $save();
+        }
+
         $DB->beginTransaction();
         try {
-            if ($plug_id > 0) {
-                // A concurrent edit must not change the stored connection during restore.
-                $statement = $DB->prepare('SELECT items_devicepowersupplies_id FROM glpi_plugs WHERE id = ? FOR UPDATE');
-                $DB->executeStatement($statement, [$plug_id]);
-                $power_supply_id ??= (int) ($statement->getResult()?->fetchAssoc()[self::POWER_SUPPLY_FIELD] ?? 0);
-            }
-            if ($power_supply_id > 0) {
-                // Serialize claims before CommonDBTM or outlet numbering opens a read snapshot.
-                $statement = $DB->prepare('SELECT id FROM glpi_items_devicepowersupplies WHERE id = ? FOR UPDATE');
-                $DB->executeStatement($statement, [$power_supply_id]);
-            }
-            $result = $save();
+            $result = $this->lockConnection($psu_id, $updates, $restoring) ? $save() : false;
         } catch (Throwable $e) {
             $DB->rollBack();
             throw $e;
@@ -331,49 +308,89 @@ class Plug extends CommonDBRelation
         return $result;
     }
 
-    public function add(array $input, $options = [], $history = true)
+    /** @param array<string> $updates */
+    private function lockConnection(int $psu_id, array $updates, bool $restoring): bool
     {
-        return $this->saveConnection(
-            fn() => parent::add($input, $options, $history),
-            (int) ($input[self::POWER_SUPPLY_FIELD] ?? 0)
-        );
-    }
+        global $DB;
 
-    public function update(array $input, $history = true, $options = [])
-    {
-        return $this->saveConnection(
-            fn() => parent::update($input, $history, $options),
-            isset($input[self::POWER_SUPPLY_FIELD]) ? (int) $input[self::POWER_SUPPLY_FIELD] : null,
-            (int) ($input['id'] ?? 0)
-        );
-    }
-
-    public function restore(array $input, $history = true)
-    {
-        return $this->saveConnection(
-            fn() => $this->restoreConnection($input, $history),
-            null,
-            (int) $input['id']
-        );
-    }
-
-    /** @param array<string, mixed> $input */
-    private function restoreConnection(array $input, bool $history): bool
-    {
-        if (!$this->getFromDB($input['id'])) {
-            return false;
+        // Always lock the PSU before any plug, including on edit and restore.
+        if ($psu_id !== 0) {
+            $psu = $DB->request([
+                'SELECT' => ['itemtype', 'items_id', 'is_deleted'],
+                'FROM' => Item_DevicePowerSupply::getTable(),
+                'WHERE' => ['id' => $psu_id],
+                'FOR UPDATE' => true,
+            ])->current();
+            if (
+                !$psu
+                || $psu['is_deleted']
+                || empty($this->fields['itemtype_asset'])
+                || empty($this->fields['items_id_asset'])
+                || $psu['itemtype'] !== $this->fields['itemtype_asset']
+                || (int) $psu['items_id'] !== (int) $this->fields['items_id_asset']
+            ) {
+                Session::addMessageAfterRedirect(
+                    $restoring
+                        ? __s('The selected power supply is no longer available for this asset. Clear or replace the power supply connection and save the plug before restoring it.')
+                        : __s('The selected power supply does not belong to the associated asset'),
+                    true,
+                    ERROR
+                );
+                return false;
+            }
         }
 
-        // Restoring bypasses prepareInputForUpdate(), but must not reconnect an occupied PSU.
-        if ($this->prepareInput([
-            'id' => $this->getID(),
-            'is_deleted' => 0,
-            self::POWER_SUPPLY_FIELD => $this->fields[self::POWER_SUPPLY_FIELD],
-        ]) === false) {
-            return false;
+        $plug_id = $updates === [] ? 0 : (int) $this->getID();
+        if ($psu_id !== 0 && ($restoring || empty($this->fields['is_deleted']))) {
+            // A locking read sees the latest committed owner even under REPEATABLE READ.
+            $owners = $DB->request([
+                'SELECT' => ['id'],
+                'FROM' => self::getTable(),
+                'WHERE' => [
+                    self::POWER_SUPPLY_FIELD => $psu_id,
+                    'is_deleted' => 0,
+                    'NOT' => ['id' => $plug_id],
+                ],
+                'LIMIT' => 1,
+                'FOR UPDATE' => true,
+            ]);
+            if ($owners->isFailed()) {
+                throw new RuntimeException('Failed to check power supply connections.');
+            }
+            if ($owners->valid()) {
+                Session::addMessageAfterRedirect(
+                    __s('The selected power supply is already connected to another plug'),
+                    true,
+                    ERROR
+                );
+                return false;
+            }
         }
 
-        return parent::restore($input, $history);
+        if ($plug_id > 0) {
+            // Reject stale edits if another request changed a field this write will retain.
+            $fields = [self::POWER_SUPPLY_FIELD, 'itemtype_asset', 'items_id_asset', 'is_deleted'];
+            $stored = $DB->request([
+                'SELECT' => $fields,
+                'FROM' => self::getTable(),
+                'WHERE' => ['id' => $plug_id],
+                'FOR UPDATE' => true,
+            ])->current();
+            if (!$stored) {
+                return false;
+            }
+            foreach (array_diff($fields, $updates) as $field) {
+                if ((string) $stored[$field] !== (string) $this->fields[$field]) {
+                    Session::addMessageAfterRedirect(
+                        __s('The plug connection has changed. Reload the page and try again.'),
+                        true,
+                        ERROR
+                    );
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
