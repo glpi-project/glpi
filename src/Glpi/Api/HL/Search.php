@@ -486,6 +486,9 @@ final class Search
             if ($item instanceof ExtraVisibilityCriteria) {
                 $main_table = $item::getTable();
                 $visibility_restrict = $item::getVisibilityCriteria();
+                if ($item instanceof KnowbaseItem) {
+                    $visibility_restrict['WHERE'][] = $item::getPublicationWindowCriteria();
+                }
                 $fn_update_keys = static function ($restrict) use (&$fn_update_keys, $main_table) {
                     $new_restrict = [];
                     foreach ($restrict as $key => $value) {
@@ -516,7 +519,7 @@ final class Search
             }
 
             // Entity management in GLPI is a mess...
-            // Knowledge base articles can be shared outside their own entity, their visibility criteria are enough.
+            // Knowledge base articles can be shared outside their own entity, so only their visibility criteria apply.
             $entity_assign = $item->isEntityAssign() && !($item instanceof KnowbaseItem);
             if ($entity_assign && $item->isField('entities_id') && !in_array($itemtype, ['Consumable', 'Cartridge', 'ProblemCost', 'QueuedWebhook'], true)) {
                 $entity_restrict[] = getEntitiesRestrictCriteria(table: '_', is_recursive: $item->maybeRecursive() && !($item instanceof Entity));

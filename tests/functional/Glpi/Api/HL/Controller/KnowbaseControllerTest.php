@@ -246,14 +246,7 @@ class KnowbaseControllerTest extends HLAPITestCase
         $child_entity_id = getItemByTypeName(Entity::class, '_test_child_1', true);
         $technician_profile_id = getItemByTypeName(Profile::class, 'Technician', true);
         $user_name = $this->getUniqueString();
-        $user_id = $this->createItem(User::class, [
-            'name'          => $user_name,
-            'password'      => 'Kb-Reader-Passw0rd',
-            'password2'     => 'Kb-Reader-Passw0rd',
-            '_profiles_id'  => $technician_profile_id,
-            '_entities_id'  => $child_entity_id,
-            '_is_recursive' => 0,
-        ], ['password', 'password2'])->getID();
+        $user_id = $this->createTechnician($user_name);
         $group_id = $this->createItem(Group::class, [
             'name'        => $this->getUniqueString(),
             'entities_id' => $child_entity_id,
@@ -283,6 +276,94 @@ class KnowbaseControllerTest extends HLAPITestCase
             'author', 'nobody' => null,
         };
 
+        $this->assertArticleVisibility($article_id, $user_name, $is_visible);
+    }
+
+    /**
+     * @return iterable<string, array{begin_date: ?string, end_date: ?string, is_faq: bool, reader: string, is_visible: bool}>
+     */
+    public static function articlePublicationWindowProvider(): iterable
+    {
+        $past = '2020-01-01 00:00:00';
+        $future = '2037-01-01 00:00:00';
+        $windows = [
+            'scheduled' => [$future, null, false],
+            'expired'   => [null, $past, false],
+            'published' => [$past, $future, true],
+            'no window' => [null, null, true],
+        ];
+        $can_bypass_window = [
+            'reader'     => ['article' => false, 'faq' => false],
+            'author'     => ['article' => true, 'faq' => true],
+            'editor'     => ['article' => true, 'faq' => false],
+            'faq_editor' => ['article' => false, 'faq' => true],
+            'admin'      => ['article' => true, 'faq' => true],
+        ];
+
+        foreach ($windows as $window => [$begin_date, $end_date, $is_published]) {
+            foreach ($can_bypass_window as $reader => $bypass_by_type) {
+                foreach ($bypass_by_type as $type => $can_bypass) {
+                    yield "$window $type, $reader" => [
+                        'begin_date' => $begin_date,
+                        'end_date'   => $end_date,
+                        'is_faq'     => $type === 'faq',
+                        'reader'     => $reader,
+                        'is_visible' => $is_published || $can_bypass,
+                    ];
+                }
+            }
+        }
+    }
+
+    #[DataProvider('articlePublicationWindowProvider')]
+    public function testArticlePublicationWindowMatchesCore(
+        ?string $begin_date,
+        ?string $end_date,
+        bool $is_faq,
+        string $reader,
+        bool $is_visible
+    ): void {
+        $this->loginWeb();
+
+        $manage_rights = UPDATE | KnowbaseItem::PUBLISHFAQ | KnowbaseItem::KNOWBASEADMIN;
+        $this->removeRightFromProfile('Technician', KnowbaseItem::$rightname, $manage_rights);
+        $this->addRightToProfile('Technician', KnowbaseItem::$rightname, READ | KnowbaseItem::READFAQ | match ($reader) {
+            'editor'           => UPDATE,
+            'faq_editor'       => KnowbaseItem::PUBLISHFAQ,
+            'admin'            => KnowbaseItem::KNOWBASEADMIN,
+            'reader', 'author' => 0,
+        });
+
+        $user_name = $this->getUniqueString();
+        $user_id = $this->createTechnician($user_name);
+        $article_id = $this->createItem(KnowbaseItem::class, [
+            'name'        => $this->getUniqueString(),
+            'answer'      => 'Article content',
+            'entities_id' => getItemByTypeName(Entity::class, '_test_root_entity', true),
+            'is_faq'      => (int) $is_faq,
+            'begin_date'  => $begin_date,
+            'end_date'    => $end_date,
+            'users_id'    => $reader === 'author' ? $user_id : getItemByTypeName(User::class, TU_USER, true),
+        ])->getID();
+        $this->createItem(KnowbaseItem_User::class, ['knowbaseitems_id' => $article_id, 'users_id' => $user_id]);
+
+        $this->assertArticleVisibility($article_id, $user_name, $is_visible);
+    }
+
+    private function createTechnician(string $user_name): int
+    {
+        return $this->createItem(User::class, [
+            'name'          => $user_name,
+            'password'      => 'Kb-Reader-Passw0rd',
+            'password2'     => 'Kb-Reader-Passw0rd',
+            '_profiles_id'  => getItemByTypeName(Profile::class, 'Technician', true),
+            '_entities_id'  => getItemByTypeName(Entity::class, '_test_child_1', true),
+            '_is_recursive' => 0,
+        ], ['password', 'password2'])->getID();
+    }
+
+    private function assertArticleVisibility(int $article_id, string $user_name, bool $is_visible): void
+    {
         $this->loginWeb($user_name, 'Kb-Reader-Passw0rd');
         $this->assertSame($is_visible, (new KnowbaseItem())->can($article_id, READ));
 
