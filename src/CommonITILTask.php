@@ -613,10 +613,17 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
         }
 
         $input["_job"] = static::getItilObjectItemInstance();
+        $job_fk        = $input["_job"]->getForeignKeyField();
+
+        // The parent of a task is set at creation and cannot be changed afterwards:
+        // rights have only been checked against the current parent.
+        if (array_key_exists($job_fk, $input)) {
+            $input[$job_fk] = $this->fields[$job_fk];
+        }
 
         if (
-            isset($input[$input["_job"]->getForeignKeyField()])
-            && !$input["_job"]->getFromDB($input[$input["_job"]->getForeignKeyField()])
+            isset($input[$job_fk])
+            && !$input["_job"]->getFromDB($input[$job_fk])
         ) {
             return false;
         }
