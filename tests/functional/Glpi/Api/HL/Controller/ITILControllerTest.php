@@ -35,18 +35,35 @@
 namespace tests\units\Glpi\Api\HL\Controller;
 
 use Change;
+use ChangeTask;
 use ChangeValidation;
+use CommonDBTM;
 use CommonITILObject;
 use Document;
 use Document_Item;
 use Entity;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
+use Glpi\Api\HL\Router;
+use Glpi\Form\Form;
 use Glpi\Http\Request;
+use Glpi\Tests\HLAPICallAsserter;
 use Glpi\Tests\HLAPITestCase;
 use ITILFollowup;
+use ITILSolution;
+use NotificationEvent;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
+use ProblemTask;
+use Profile;
+use ProfileRight;
 use Ticket;
+use TicketTask;
 use TicketValidation;
+use User;
+
+use function Safe\file_put_contents;
+use function Safe\json_encode;
+use function Safe\mkdir;
 
 class ITILControllerTest extends HLAPITestCase
 {
@@ -429,8 +446,8 @@ class ITILControllerTest extends HLAPITestCase
         ]));
 
         $fup = new ITILFollowup();
-        $task = new \TicketTask();
-        $solution = new \ITILSolution();
+        $task = new TicketTask();
+        $solution = new ITILSolution();
         $validation = new TicketValidation();
         $document = new Document();
         $document_item = new Document_Item();
@@ -1020,5 +1037,450 @@ EOT;
         });
 
         $this->assertEquals(1, countElementsInTable(Document_Item::getTable(), ['itemtype' => 'ITILFollowup', 'items_id' => $fup->getID()]));
+    }
+
+    /**
+     * @param class-string<CommonITILObject> $itil_type
+     * @param array<string, mixed> $input
+     */
+    private function createITILForDocuments(string $itil_type, array $input = []): CommonITILObject
+    {
+        return $this->createItem($itil_type, $input + [
+            'name' => 'Timeline documents',
+            'content' => 'test',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+    }
+
+    /**
+     * @param class-string<CommonDBTM> $subitem_type
+     * @param array<string, mixed> $input
+     */
+    private function createTimelineSubitem(CommonITILObject $itil, string $subitem_type, array $input = []): CommonDBTM
+    {
+        $parent = match ($subitem_type) {
+            ITILFollowup::class, ITILSolution::class => ['itemtype' => $itil::class, 'items_id' => $itil->getID()],
+            default => [$itil::getForeignKeyField() => $itil->getID()],
+        };
+        $specific = match ($subitem_type) {
+            TicketValidation::class, ChangeValidation::class => [
+                'itemtype_target' => User::class,
+                'items_id_target' => getItemByTypeName(User::class, TU_USER, true),
+                'comment_submission' => 'test',
+            ],
+            default => ['content' => 'test'],
+        };
+        return $this->createItem($subitem_type, $input + $parent + $specific);
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     */
+    private function linkNewDocument(CommonDBTM $item, string $name, array $input = [], int $timeline_position = CommonITILObject::TIMELINE_LEFT): Document
+    {
+        $document = $this->createItem(Document::class, $input + [
+            'name' => $name,
+            'filename' => "$name.txt",
+            'mime' => 'text/plain',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $this->createItem(Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'itemtype' => $item::class,
+            'items_id' => $item->getID(),
+            'timeline_position' => $timeline_position,
+        ]);
+        return $document;
+    }
+
+    /**
+     * @return array<string, array{class-string<CommonITILObject>, class-string<CommonDBTM>, string}>
+     */
+    public static function timelineSubitemProvider(): array
+    {
+        return [
+            'ticket followup' => [Ticket::class, ITILFollowup::class, 'Followup'],
+            'ticket task' => [Ticket::class, TicketTask::class, 'Task'],
+            'ticket solution' => [Ticket::class, ITILSolution::class, 'Solution'],
+            'ticket validation' => [Ticket::class, TicketValidation::class, 'Validation'],
+            'change followup' => [Change::class, ITILFollowup::class, 'Followup'],
+            'change task' => [Change::class, ChangeTask::class, 'Task'],
+            'change solution' => [Change::class, ITILSolution::class, 'Solution'],
+            'change validation' => [Change::class, ChangeValidation::class, 'Validation'],
+            'problem followup' => [Problem::class, ITILFollowup::class, 'Followup'],
+            'problem task' => [Problem::class, ProblemTask::class, 'Task'],
+            'problem solution' => [Problem::class, ITILSolution::class, 'Solution'],
+        ];
+    }
+
+    /**
+     * @param class-string<CommonITILObject> $itil_type
+     * @param class-string<CommonDBTM> $subitem_type
+     */
+    #[DataProvider('timelineSubitemProvider')]
+    public function testTimelineItemDocuments(string $itil_type, string $subitem_type, string $friendly_type): void
+    {
+        $this->loginWeb();
+        $itil = $this->createITILForDocuments($itil_type);
+        $subitem = $this->createTimelineSubitem($itil, $subitem_type);
+        $this->login();
+        $timeline_url = "/Assistance/{$itil_type}/{$itil->getID()}/Timeline";
+        $item_url = "{$timeline_url}/{$friendly_type}/{$subitem->getID()}";
+
+        $this->api->call(new Request('GET', $item_url), function ($call) {
+            $call->response->isOK()->jsonContent(fn($content) => $this->assertSame([], $content['documents']));
+        });
+
+        $first = $this->linkNewDocument($subitem, 'first');
+        $inline = $this->linkNewDocument($subitem, 'inline', timeline_position: CommonITILObject::NO_TIMELINE);
+        $this->linkNewDocument($subitem, 'trashed', ['is_deleted' => 1]);
+        $this->linkNewDocument($itil, 'direct');
+
+        $expected = [];
+        foreach ([[$first, 'first', CommonITILObject::TIMELINE_LEFT], [$inline, 'inline', CommonITILObject::NO_TIMELINE]] as [$document, $name, $position]) {
+            $expected[] = [
+                'id' => $document->getID(),
+                'name' => $name,
+                'filename' => "$name.txt",
+                'mime' => 'text/plain',
+                'download_url' => "/Management/Document/{$document->getID()}/Download?itemtype={$subitem_type}&items_id={$subitem->getID()}",
+                'timeline_position' => $position,
+            ];
+        }
+
+        $this->api->call(new Request('GET', $item_url), function ($call) use ($expected) {
+            $call->response->isOK()->jsonContent(fn($content) => $this->assertSame($expected, $content['documents']));
+        });
+        $this->api->call(new Request('GET', $timeline_url), function ($call) use ($expected, $friendly_type, $subitem) {
+            $call->response->isOK()->jsonContent(function ($content) use ($expected, $friendly_type, $subitem) {
+                $entries = array_values(array_filter(
+                    $content,
+                    static fn($entry) => $entry['type'] === $friendly_type && $entry['item']['id'] === $subitem->getID()
+                ));
+                $this->assertCount(1, $entries);
+                $this->assertSame($expected, $entries[0]['item']['documents']);
+            });
+        });
+        $schema_name = in_array($friendly_type, ['Followup', 'Solution'], true) ? $friendly_type : $subitem_type;
+        $query = "query { {$schema_name}(id: {$subitem->getID()}) { documents { id name filename mime download_url timeline_position } } }";
+        $this->graphql->call($query, function ($call) use ($schema_name, $expected) {
+            $call->response->isOK()->data($schema_name, function ($items) use ($expected) {
+                $this->assertCount(1, $items);
+                $this->assertEquals($expected, $items[0]['documents']);
+            });
+        });
+    }
+
+    public function testTimelineDocumentsAreGroupedByItem(): void
+    {
+        $this->loginWeb();
+        $ticket = $this->createITILForDocuments(Ticket::class);
+        $first_followup = $this->createTimelineSubitem($ticket, ITILFollowup::class);
+        $second_followup = $this->createTimelineSubitem($ticket, ITILFollowup::class);
+        $empty_followup = $this->createTimelineSubitem($ticket, ITILFollowup::class);
+        $shared = $this->linkNewDocument($first_followup, 'shared');
+        $first_only = $this->linkNewDocument($first_followup, 'first_only');
+        $this->createItem(Document_Item::class, [
+            'documents_id' => $shared->getID(),
+            'itemtype' => ITILFollowup::class,
+            'items_id' => $second_followup->getID(),
+        ]);
+        $this->login();
+
+        $url = static fn(Document $document, CommonDBTM $followup): string
+            => "/Management/Document/{$document->getID()}/Download?itemtype=ITILFollowup&items_id={$followup->getID()}";
+        $expected = [
+            $first_followup->getID() => [$url($shared, $first_followup), $url($first_only, $first_followup)],
+            $second_followup->getID() => [$url($shared, $second_followup)],
+            $empty_followup->getID() => [],
+        ];
+
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/Timeline/Followup"), function ($call) use ($expected) {
+            $call->response->isOK()->jsonContent(function ($content) use ($expected) {
+                $urls_by_followup = [];
+                foreach ($content as $entry) {
+                    $urls_by_followup[$entry['item']['id']] = array_column($entry['item']['documents'], 'download_url');
+                }
+                $this->assertEquals($expected, $urls_by_followup);
+            });
+        });
+    }
+
+    public function testTimelineItemDocumentsAreReadOnly(): void
+    {
+        $this->loginWeb();
+        $itil = $this->createITILForDocuments(Ticket::class);
+        $followup = $this->createTimelineSubitem($itil, ITILFollowup::class);
+        $linked = $this->linkNewDocument($followup, 'linked');
+        $other = $this->linkNewDocument($itil, 'other');
+        $this->login();
+        $timeline_url = "/Assistance/Ticket/{$itil->getID()}/Timeline/Followup";
+
+        $request = new Request('PATCH', "{$timeline_url}/{$followup->getID()}");
+        $request->setParameter('content', 'updated');
+        $request->setParameter('documents', [['id' => $other->getID()]]);
+        $this->api->call($request, function ($call) use ($linked) {
+            $call->response->isOK()->jsonContent(function ($content) use ($linked) {
+                $this->assertStringContainsString('updated', $content['content']);
+                $this->assertSame([$linked->getID()], array_column($content['documents'], 'id'));
+            });
+        });
+
+        $request = new Request('POST', $timeline_url);
+        $request->setParameter('content', 'created');
+        $request->setParameter('documents', [['id' => $other->getID()]]);
+        $created_id = null;
+        $this->api->call($request, function ($call) use (&$created_id) {
+            $call->response->isOK()->jsonContent(function ($content) use (&$created_id) {
+                $created_id = $content['id'];
+            });
+        });
+        $this->assertSame(0, countElementsInTable(Document_Item::getTable(), [
+            'itemtype' => ITILFollowup::class,
+            'items_id' => $created_id,
+        ]));
+    }
+
+    public function testTimelineItemDocumentsVisibilityForSelfService(): void
+    {
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->loginWeb();
+        $ticket = $this->createITILForDocuments(Ticket::class, ['_users_id_requester' => $post_only_id]);
+        $other_ticket = $this->createITILForDocuments(Ticket::class);
+
+        $public_followup = $this->createTimelineSubitem($ticket, ITILFollowup::class);
+        $public_document = $this->linkNewDocument($public_followup, 'public');
+        $private_followup = $this->createTimelineSubitem($ticket, ITILFollowup::class, ['is_private' => 1]);
+        $this->linkNewDocument($private_followup, 'secret_followup');
+        $private_task = $this->createTimelineSubitem($ticket, TicketTask::class, ['is_private' => 1]);
+        $this->linkNewDocument($private_task, 'secret_task');
+        $unreachable_followup = $this->createTimelineSubitem($other_ticket, ITILFollowup::class);
+        $this->linkNewDocument($unreachable_followup, 'secret_ticket');
+
+        $this->login('post-only', 'postonly');
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/Timeline"), function ($call) use ($public_document) {
+            $call->response->isOK()->jsonContent(function ($content) use ($public_document) {
+                $documents = array_merge(...array_map(static fn($entry) => $entry['item']['documents'] ?? [], $content));
+                $this->assertSame([$public_document->getID()], array_column($documents, 'id'));
+            });
+        });
+        foreach (["Followup/{$private_followup->getID()}", "Task/{$private_task->getID()}"] as $path) {
+            $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/Timeline/{$path}"), function ($call) {
+                $call->response->isNotFoundError();
+            });
+        }
+
+        $query = 'query {
+            Followup(limit: 1000) { id documents { name } }
+            TicketTask(limit: 1000) { id documents { name } }
+        }';
+        $this->graphql->call($query, function ($call) {
+            $call->response->isOK()
+                ->data('Followup', function ($items) {
+                    $encoded = json_encode($items);
+                    $this->assertStringContainsString('public', $encoded);
+                    $this->assertStringNotContainsString('secret', $encoded);
+                })
+                ->data('TicketTask', fn($items) => $this->assertStringNotContainsString('secret', json_encode($items)));
+        });
+    }
+
+    public function testTimelineItemDocumentsAreHiddenFromPrivateItemAuthorWithoutParentAccess(): void
+    {
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->loginWeb();
+        $unreadable_ticket = $this->createITILForDocuments(Ticket::class);
+        $private_items = [
+            'Followup' => $this->createTimelineSubitem($unreadable_ticket, ITILFollowup::class, ['is_private' => 1, 'users_id' => $post_only_id]),
+            'TicketTask' => $this->createTimelineSubitem($unreadable_ticket, TicketTask::class, ['is_private' => 1, 'users_id' => $post_only_id]),
+        ];
+        foreach ($private_items as $schema_name => $private_item) {
+            $this->linkNewDocument($private_item, "secret_{$schema_name}");
+        }
+
+        $this->login('post-only', 'postonly');
+        foreach ($private_items as $schema_name => $private_item) {
+            $this->graphql->call("query { {$schema_name}(id: {$private_item->getID()}) { id documents { name } } }", function ($call) use ($schema_name, $private_item) {
+                $call->response->isOK()->data($schema_name, fn($items) => $this->assertSame(
+                    [['id' => $private_item->getID(), 'documents' => []]],
+                    $items
+                ));
+            });
+        }
+    }
+
+    public function testTimelineItemDocumentsAreHiddenWhenParentIsUnreadable(): void
+    {
+        $this->loginWeb();
+        $unreadable_ticket = $this->createITILForDocuments(Ticket::class);
+        $followup = $this->createTimelineSubitem($unreadable_ticket, ITILFollowup::class);
+        $this->linkNewDocument($followup, 'secret');
+
+        $this->login('post-only', 'postonly');
+        $ticket_url = "/Assistance/Ticket/{$unreadable_ticket->getID()}";
+        $this->api->call(new Request('GET', $ticket_url), function ($call) {
+            $call->response->isNotFoundError();
+        });
+        foreach (['/Timeline', '/Timeline/Followup', "/Timeline/Followup/{$followup->getID()}"] as $path) {
+            $this->api->call(new Request('GET', $ticket_url . $path), function ($call) {
+                $call->response->content(fn($content) => $this->assertStringNotContainsString('secret', $content));
+            });
+        }
+    }
+
+    public function testTimelineReturnsErrorOnInvalidFilter(): void
+    {
+        $this->loginWeb();
+        $ticket = $this->createITILForDocuments(Ticket::class);
+        $this->login();
+
+        foreach (['', '/Followup', '/Task', '/Solution', '/Validation', '/Document'] as $path) {
+            $request = new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/Timeline{$path}");
+            $request->setParameter('filter', 'id=invalid=1');
+            $this->api->call($request, function ($call) use ($path) {
+                $call->response->status(fn($status) => $this->assertSame(400, $status, $path));
+            });
+        }
+    }
+
+    private function linkNewDownloadableDocument(CommonDBTM $item, string $name): Document
+    {
+        global $DB;
+
+        $filepath = "TXT/hlapi_{$name}.txt";
+        if (!is_dir(GLPI_DOC_DIR . '/TXT')) {
+            mkdir(GLPI_DOC_DIR . '/TXT');
+        }
+        file_put_contents(GLPI_DOC_DIR . '/' . $filepath, "content of $name");
+        $document = $this->linkNewDocument($item, $name);
+        // `Document` ignores the file path outside of an API request
+        $DB->update(Document::getTable(), ['filepath' => $filepath], ['id' => $document->getID()]);
+        return $document;
+    }
+
+    private function assertDownload(string $url, bool $allowed, string $api_version = Router::API_VERSION): void
+    {
+        $request = new Request('GET', $url);
+        parse_str($request->getUri()->getQuery(), $query_params);
+        foreach ($query_params as $name => $value) {
+            $request->setParameter((string) $name, $value);
+        }
+        $this->api->withVersion($api_version)->call($request, function ($call) use ($allowed, $url) {
+            /** @var HLAPICallAsserter $call */
+            if ($allowed) {
+                $call->response->isOK()->content(fn($content) => $this->assertStringStartsWith('content of ', $content, $url));
+            } else {
+                $call->response->isAccessDenied();
+            }
+        });
+    }
+
+    public function testDownloadTimelineDocumentAsSelfService(): void
+    {
+        $post_only_id = getItemByTypeName(User::class, 'post-only', true);
+        $this->loginWeb();
+        $ticket = $this->createITILForDocuments(Ticket::class, ['_users_id_requester' => $post_only_id]);
+        $other_ticket = $this->createITILForDocuments(Ticket::class);
+        $followup = $this->createTimelineSubitem($ticket, ITILFollowup::class);
+        $private_followup = $this->createTimelineSubitem($ticket, ITILFollowup::class, ['is_private' => 1]);
+        $private_task = $this->createTimelineSubitem($ticket, TicketTask::class, ['is_private' => 1]);
+        $other_followup = $this->createTimelineSubitem($other_ticket, ITILFollowup::class);
+
+        $document_id = $this->linkNewDownloadableDocument($followup, 'public')->getID();
+        $direct_id = $this->linkNewDownloadableDocument($ticket, 'direct')->getID();
+        $private_id = $this->linkNewDownloadableDocument($private_followup, 'private')->getID();
+        $private_task_document_id = $this->linkNewDownloadableDocument($private_task, 'private_task')->getID();
+        $other_id = $this->linkNewDownloadableDocument($other_followup, 'other')->getID();
+
+        $this->login('post-only', 'postonly');
+
+        $returned_url = null;
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/Timeline/Followup/{$followup->getID()}"), function ($call) use (&$returned_url) {
+            $call->response->isOK()->jsonContent(function ($content) use (&$returned_url) {
+                $returned_url = $content['documents'][0]['download_url'];
+            });
+        });
+        $this->assertDownload($returned_url, true);
+        $this->assertDownload($returned_url, true, '2.3.0');
+
+        $url = static fn(int $id, string $itemtype, int|string $items_id): string => "/Management/Document/{$id}/Download?" . http_build_query([
+            'itemtype' => $itemtype,
+            'items_id' => $items_id,
+        ]);
+        $this->assertDownload($url($direct_id, Ticket::class, $ticket->getID()), true);
+        $this->assertDownload($url($document_id, Ticket::class, $ticket->getID()), true);
+
+        $refused = [
+            'no parent' => "/Management/Document/{$document_id}/Download",
+            'itemtype only' => "/Management/Document/{$document_id}/Download?itemtype=ITILFollowup",
+            'array parameters' => "/Management/Document/{$document_id}/Download?itemtype[]=ITILFollowup&items_id[]={$followup->getID()}",
+            'unlinked item' => $url($other_id, ITILFollowup::class, $followup->getID()),
+            'unlinked ticket' => $url($other_id, Ticket::class, $ticket->getID()),
+            'item the user cannot see' => $url($other_id, ITILFollowup::class, $other_followup->getID()),
+            'ticket the user cannot see' => $url($other_id, Ticket::class, $other_ticket->getID()),
+            'private followup' => $url($private_id, ITILFollowup::class, $private_followup->getID()),
+            'private followup through its ticket' => $url($private_id, Ticket::class, $ticket->getID()),
+            'private task' => $url($private_task_document_id, TicketTask::class, $private_task->getID()),
+            'private task through its ticket' => $url($private_task_document_id, Ticket::class, $ticket->getID()),
+            'unknown itemtype' => $url($document_id, 'NotAnItemtype', $followup->getID()),
+            'not a CommonDBTM' => $url($document_id, \stdClass::class, $followup->getID()),
+            'abstract itemtype' => $url($document_id, CommonITILObject::class, $followup->getID()),
+            'itemtype without table' => $url($document_id, CommonDBTM::class, $followup->getID()),
+            'itemtype with an empty table name' => $url($document_id, NotificationEvent::class, $followup->getID()),
+            'missing item' => $url($document_id, ITILFollowup::class, 999999999),
+            'text ID' => $url($document_id, ITILFollowup::class, 'abc'),
+            'zero ID' => $url($document_id, ITILFollowup::class, 0),
+            'negative ID' => $url($document_id, ITILFollowup::class, -1),
+        ];
+        foreach ($refused as $refused_url) {
+            $this->assertDownload($refused_url, false);
+        }
+    }
+
+    public function testDownloadTimelineDocumentAsTechnicianWithoutDocumentRight(): void
+    {
+        $this->loginWeb();
+        $ticket = $this->createITILForDocuments(Ticket::class);
+        $followup = $this->createTimelineSubitem($ticket, ITILFollowup::class, ['is_private' => 1]);
+        $document = $this->linkNewDownloadableDocument($followup, 'private');
+        ProfileRight::updateProfileRights(getItemByTypeName(Profile::class, 'Technician', true), ['document' => 0]);
+
+        $this->login('tech', 'tech');
+        $url = "/Management/Document/{$document->getID()}/Download";
+        $this->assertDownload($url . "?itemtype=ITILFollowup&items_id={$followup->getID()}", true);
+        $this->assertDownload($url, false);
+    }
+
+    public function testDownloadTimelineDocumentAsTechnician(): void
+    {
+        $this->loginWeb();
+        $ticket = $this->createITILForDocuments(Ticket::class);
+        $document = $this->linkNewDownloadableDocument($ticket, 'direct');
+
+        $this->login('tech', 'tech');
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$ticket->getID()}/Timeline/Document"), function ($call) use ($document, $ticket) {
+            $call->response->isOK()->jsonContent(function ($content) use ($document, $ticket) {
+                $this->assertSame(
+                    ["/Management/Document/{$document->getID()}/Download?itemtype=Ticket&items_id={$ticket->getID()}"],
+                    array_column(array_column($content, 'item'), 'download_url')
+                );
+            });
+        });
+        $this->assertDownload("/Management/Document/{$document->getID()}/Download", true);
+    }
+
+    public function testDocumentItemDownloadURLEncodesNamespacedItemtype(): void
+    {
+        $this->loginWeb();
+        $form = $this->createItem(Form::class, ['name' => 'test', 'entities_id' => $this->getTestRootEntity(true)]);
+        $document = $this->linkNewDocument($form, 'form');
+
+        $this->login();
+        $this->graphql->call("query { Document_Item(filter: \"documents_id=={$document->getID()}\") { download_url } }", function ($call) use ($document, $form) {
+            $call->response->isOK()->data('Document_Item', fn($items) => $this->assertSame(
+                ["/Management/Document/{$document->getID()}/Download?itemtype=Glpi%5CForm%5CForm&items_id={$form->getID()}"],
+                array_column($items, 'download_url')
+            ));
+        });
     }
 }

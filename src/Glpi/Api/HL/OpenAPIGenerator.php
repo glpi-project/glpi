@@ -122,7 +122,8 @@ final class OpenAPIGenerator
         foreach ($schema as $key => &$value) {
             // If the key is a vendor extension
             // If the key is not a public vendor extension
-            if (str_starts_with($key, 'x-') && !in_array($key, $to_keep, true)) {
+            // A schema property may be named `computation`
+            if (($key === 'computation' && $parent_key !== 'properties') || (str_starts_with($key, 'x-') && !in_array($key, $to_keep, true))) {
                 // Remove the key from the schema
                 unset($schema[$key]);
                 continue;

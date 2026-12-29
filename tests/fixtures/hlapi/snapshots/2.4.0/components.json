@@ -3491,6 +3491,35 @@
                         "writeOnly": true
                     }
                 },
+                "documents": {
+                    "type": "array",
+                    "readOnly": true,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "filename": {
+                                "type": "string"
+                            },
+                            "mime": {
+                                "type": "string"
+                            },
+                            "download_url": {
+                                "type": "string"
+                            },
+                            "timeline_position": {
+                                "type": "integer"
+                            }
+                        }
+                    }
+                },
                 "changes_id": {
                     "type": "integer",
                     "format": "int64"
@@ -3627,6 +3656,35 @@
                         "type": "string",
                         "format": "binary",
                         "writeOnly": true
+                    }
+                },
+                "documents": {
+                    "type": "array",
+                    "readOnly": true,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "filename": {
+                                "type": "string"
+                            },
+                            "mime": {
+                                "type": "string"
+                            },
+                            "download_url": {
+                                "type": "string"
+                            },
+                            "timeline_position": {
+                                "type": "integer"
+                            }
+                        }
                     }
                 },
                 "changes_id": {
@@ -8989,6 +9047,35 @@
                         "type": "string",
                         "format": "binary",
                         "writeOnly": true
+                    }
+                },
+                "documents": {
+                    "type": "array",
+                    "readOnly": true,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "filename": {
+                                "type": "string"
+                            },
+                            "mime": {
+                                "type": "string"
+                            },
+                            "download_url": {
+                                "type": "string"
+                            },
+                            "timeline_position": {
+                                "type": "integer"
+                            }
+                        }
                     }
                 }
             }
@@ -18195,6 +18282,35 @@
                         "writeOnly": true
                     }
                 },
+                "documents": {
+                    "type": "array",
+                    "readOnly": true,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "filename": {
+                                "type": "string"
+                            },
+                            "mime": {
+                                "type": "string"
+                            },
+                            "download_url": {
+                                "type": "string"
+                            },
+                            "timeline_position": {
+                                "type": "integer"
+                            }
+                        }
+                    }
+                },
                 "problems_id": {
                     "type": "integer",
                     "format": "int64"
@@ -23990,6 +24106,35 @@
                         "format": "binary",
                         "writeOnly": true
                     }
+                },
+                "documents": {
+                    "type": "array",
+                    "readOnly": true,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "filename": {
+                                "type": "string"
+                            },
+                            "mime": {
+                                "type": "string"
+                            },
+                            "download_url": {
+                                "type": "string"
+                            },
+                            "timeline_position": {
+                                "type": "integer"
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -25737,6 +25882,35 @@
                         "writeOnly": true
                     }
                 },
+                "documents": {
+                    "type": "array",
+                    "readOnly": true,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "filename": {
+                                "type": "string"
+                            },
+                            "mime": {
+                                "type": "string"
+                            },
+                            "download_url": {
+                                "type": "string"
+                            },
+                            "timeline_position": {
+                                "type": "integer"
+                            }
+                        }
+                    }
+                },
                 "tickets_id": {
                     "type": "integer",
                     "format": "int64"
@@ -25881,6 +26055,35 @@
                         "type": "string",
                         "format": "binary",
                         "writeOnly": true
+                    }
+                },
+                "documents": {
+                    "type": "array",
+                    "readOnly": true,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "filename": {
+                                "type": "string"
+                            },
+                            "mime": {
+                                "type": "string"
+                            },
+                            "download_url": {
+                                "type": "string"
+                            },
+                            "timeline_position": {
+                                "type": "integer"
+                            }
+                        }
                     }
                 },
                 "tickets_id": {

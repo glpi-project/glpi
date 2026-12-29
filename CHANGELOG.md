@@ -93,6 +93,8 @@ The present file will list all changes made to the project; according to the
 - New schema properties to enable the selective removal of files/pictures for fields that accept multiple files/pictures in the High-Level API v2.4.
 - Support for converting inline images in rich text fields to attachments in the High-Level API v2.4.
 - New schema/endpoints for managing profile authorizations in High-Level API v2.4. New GraphQL-only properties on User, Profile and Entity schemas to link each other via the created profile authorizations.
+- `documents` read-only property added to the followup, task, solution and validation schemas in High-Level API v2.4.
+- Optional `itemtype` and `items_id` parameters added to the document download endpoint in the High-Level API, to download a document through an item it is linked to. The `download_url` properties of linked documents include them.
 
 ### Changed
 - Fixed searching values with multiple concurrent spaces.

@@ -656,4 +656,15 @@ EOT;
         $this->assertEquals(0, countElementsInTable(Document::getTable(), ['sha1sum' => $sha1sum]));
         $this->assertFileDoesNotExist($this->getDocumentFilePath($sha1sum));
     }
+
+    public function testDocumentDownloadURLIgnoresConfiguredArgSeparator(): void
+    {
+        $previous_separator = ini_set('arg_separator.output', '&amp;');
+        try {
+            $url = ManagementController::getDocumentDownloadURL(1, Computer::class, 2);
+        } finally {
+            ini_set('arg_separator.output', $previous_separator);
+        }
+        $this->assertSame('/Management/Document/1/Download?itemtype=Computer&items_id=2', $url);
+    }
 }

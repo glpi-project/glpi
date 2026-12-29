@@ -71,6 +71,8 @@ use Glpi\Api\HL\Middleware\ResultFormatterMiddleware;
 use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Route;
 use Glpi\Api\HL\RouteVersion;
+use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QueryFunction;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
@@ -81,6 +83,7 @@ use LineOperator;
 use LineType;
 use Location;
 use Manufacturer;
+use ReflectionClass;
 use SoftwareLicense;
 use SoftwareLicenseType;
 use State;
@@ -199,7 +202,7 @@ final class ManagementController extends AbstractController
 
     protected static function getRawKnownSchemas(): array
     {
-        global $CFG_GLPI;
+        global $CFG_GLPI, $DB;
 
         $fn_get_assignable_restriction = static function (string $itemtype) {
             if (method_exists($itemtype, 'getAssignableVisiblityCriteria')) {
@@ -869,8 +872,15 @@ EOT,
                 'download_url' => [
                     'x-version-introduced' => '2.4.0',
                     'type' => Doc\Schema::TYPE_STRING,
-                    'x-mapped-from' => 'documents_id',
-                    'x-mapper' => static fn($v) => '/Management/Document/' . $v . '/Download',
+                    'computation' => QueryFunction::concat([
+                        new QueryExpression($DB::quoteValue('/Management/Document/')),
+                        '_.documents_id',
+                        new QueryExpression($DB::quoteValue('/Download?itemtype=')),
+                        // Namespace separators must be URL encoded
+                        QueryFunction::replace('_.itemtype', new QueryExpression($DB::quoteValue('\\')), new QueryExpression($DB::quoteValue('%5C'))),
+                        new QueryExpression($DB::quoteValue('&items_id=')),
+                        '_.items_id',
+                    ]),
                     'readOnly' => true,
                 ],
                 'user' => self::getDropdownTypeSchema(class: User::class, full_schema: 'User', params: ['x-version-introduced' => '2.4.0']),
@@ -1167,11 +1177,31 @@ EOT,
         return new JSONResponse($management_paths);
     }
 
+    /**
+     * @param class-string<CommonDBTM> $itemtype
+     */
+    public static function getDocumentDownloadURL(int $documents_id, string $itemtype, int $items_id): string
+    {
+        return "/Management/Document/{$documents_id}/Download?" . http_build_query(['itemtype' => $itemtype, 'items_id' => $items_id], arg_separator: '&');
+    }
+
     #[Route(path: '/Document/{id}/Download', methods: ['GET'], requirements: ['id' => '\d+'])]
     #[RouteVersion(introduced: '2.0')]
     #[Doc\Route(
         description: 'Download a document',
         parameters: [
+            new Doc\Parameter(
+                name: 'itemtype',
+                schema: new Doc\Schema(type: Doc\Schema::TYPE_STRING),
+                description: 'The type of the item the document is linked to. If the user can view this item, they can download the document.',
+                location: Doc\Parameter::LOCATION_QUERY,
+            ),
+            new Doc\Parameter(
+                name: 'items_id',
+                schema: new Doc\Schema(type: Doc\Schema::TYPE_INTEGER, format: Doc\Schema::FORMAT_INTEGER_INT64),
+                description: 'The ID of the item the document is linked to',
+                location: Doc\Parameter::LOCATION_QUERY,
+            ),
             new Doc\Parameter(name: 'HTTP_IF_NONE_MATCH', schema: new Doc\Schema(type: Doc\Schema::TYPE_STRING), location: Doc\Parameter::LOCATION_HEADER),
             new Doc\Parameter(name: 'HTTP_IF_MODIFIED_SINCE', schema: new Doc\Schema(type: Doc\Schema::TYPE_STRING), location: Doc\Parameter::LOCATION_HEADER),
         ],
@@ -1182,13 +1212,34 @@ EOT,
     public function downloadDocument(Request $request): Response
     {
         $document = new Document();
-        if ($document->getFromDB($request->getAttribute('id'))) {
-            if ($document->canViewFile()) {
-                return $this->downloadFile($request, GLPI_DOC_DIR . "/" . $document->fields['filepath'], $document->fields['filename'], $document->fields['mime']);
-            }
+        if (!$document->getFromDB($request->getAttribute('id'))) {
+            return self::getNotFoundErrorResponse();
+        }
+        if (!$document->canViewFile($this->getDocumentParentOptions($request))) {
             return self::getAccessDeniedErrorResponse();
         }
-        return self::getNotFoundErrorResponse();
+        return $this->downloadFile($request, GLPI_DOC_DIR . "/" . $document->fields['filepath'], $document->fields['filename'], $document->fields['mime']);
+    }
+
+    /**
+     * @return array{itemtype?: class-string<CommonDBTM>, items_id?: int}
+     */
+    private function getDocumentParentOptions(Request $request): array
+    {
+        global $DB;
+
+        $itemtype = $request->getParameter('itemtype');
+        $items_id = filter_var($request->getParameter('items_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (
+            $items_id === false
+            || !is_string($itemtype)
+            || !is_a($itemtype, CommonDBTM::class, true)
+            || (new ReflectionClass($itemtype))->isAbstract()
+            || !$DB->tableExists($itemtype::getTable()) // Some concrete classes, like `CommonDBTM`, have no table
+        ) {
+            return [];
+        }
+        return ['itemtype' => $itemtype, 'items_id' => $items_id];
     }
 
     #[Route(path: '/{itemtype}', methods: ['GET'], requirements: [

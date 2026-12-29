@@ -164,12 +164,13 @@ class Types
                     'type' => static fn() => self::load($full_schema_name, $api_version),
                 ];
             }
-            return [
-                'type' => new ObjectType([
-                    'name' => "_{$prefix}_{$name}",
-                    'fields' => $fields,
-                ]),
-            ];
+            // Must be registered, as GraphQL loads the type again by its name when resolving it
+            $type_name = "_{$prefix}_{$name}";
+            self::$types[$type_name] ??= new ObjectType([
+                'name' => $type_name,
+                'fields' => $fields,
+            ]);
+            return ['type' => self::$types[$type_name]];
         }
         return null;
     }
