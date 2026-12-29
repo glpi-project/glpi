@@ -139,7 +139,7 @@ final class FormAccessControlManager
                 return false;
             }
 
-            // Outside of its entities, a user has no more rights than an anonymous visitor.
+            // Outside of the form entities, access policies must treat the user as an anonymous visitor.
             $parameters = new FormAccessParameters(url_parameters: $parameters->getUrlParameters());
         }
 

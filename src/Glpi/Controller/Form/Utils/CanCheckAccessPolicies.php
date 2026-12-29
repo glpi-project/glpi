@@ -48,7 +48,7 @@ trait CanCheckAccessPolicies
     {
         $form_access_manager = FormAccessControlManager::getInstance();
 
-        if (Session::haveRight(Form::$rightname, READ)) {
+        if ($form->can($form->getID(), READ)) {
             // Form administrators can bypass restrictions while previewing forms.
             $parameters = new FormAccessParameters(bypass_restriction: true);
         } else {
