@@ -80,6 +80,21 @@ final class ProjectController extends AbstractController
 {
     protected static function getRawKnownSchemas(): array
     {
+        // Part of the partial schema so they are readable without the right to view the project states
+        $status_properties = [
+            'color' => [
+                'type' => Doc\Schema::TYPE_STRING,
+                'pattern' => Doc\Schema::PATTERN_COLOR_HEX,
+                'readOnly' => true,
+                'x-version-introduced' => '2.4',
+            ],
+            'is_finished' => [
+                'type' => Doc\Schema::TYPE_BOOLEAN,
+                'readOnly' => true,
+                'x-version-introduced' => '2.4',
+            ],
+        ];
+
         return [
             'Project' => [
                 'x-version-introduced' => '2.0',
@@ -165,7 +180,14 @@ final class ProjectController extends AbstractController
                         full_schema: 'ProjectCost',
                         params: ['x-version-introduced' => '2.3.0']
                     ),
-                    'status' => self::getDropdownTypeSchema(class: ProjectState::class, full_schema: 'ProjectState', params: ['x-version-introduced' => '2.3']),
+                    'status' => self::getDropdownTypeSchema(
+                        class: ProjectState::class,
+                        full_schema: 'ProjectState',
+                        params: [
+                            'x-version-introduced' => '2.3',
+                            'additional_properties' => $status_properties,
+                        ]
+                    ),
                     'is_recursive' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'x-version-introduced' => '2.3'],
                     'parent' => self::getDropdownTypeSchema(class: Project::class, full_schema: 'Project', params: ['x-version-introduced' => '2.3']),
                     'type' => self::getDropdownTypeSchema(class: ProjectType::class, full_schema: 'ProjectType', params: ['x-version-introduced' => '2.3']),
@@ -380,7 +402,14 @@ final class ProjectController extends AbstractController
                     'content' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_HTML],
                     'project' => self::getDropdownTypeSchema(class: Project::class, full_schema: 'Project'),
                     'parent_task' => self::getDropdownTypeSchema(class: ProjectTask::class, full_schema: 'ProjectTask'),
-                    'status' => self::getDropdownTypeSchema(class: ProjectState::class, full_schema: 'ProjectState', params: ['x-version-introduced' => '2.3']),
+                    'status' => self::getDropdownTypeSchema(
+                        class: ProjectState::class,
+                        full_schema: 'ProjectState',
+                        params: [
+                            'x-version-introduced' => '2.3',
+                            'additional_properties' => $status_properties,
+                        ]
+                    ),
                     'entity' => self::getDropdownTypeSchema(class: Entity::class, full_schema: 'Entity', params: ['x-version-introduced' => '2.3']),
                     'is_recursive' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'x-version-introduced' => '2.3'],
                     'is_deleted' => ['type' => Doc\Schema::TYPE_BOOLEAN, 'default' => false, 'x-version-introduced' => '2.3'],

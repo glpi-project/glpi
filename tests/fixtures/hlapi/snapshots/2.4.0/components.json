@@ -18806,6 +18806,15 @@
                         "name": {
                             "type": "string",
                             "readOnly": true
+                        },
+                        "color": {
+                            "type": "string",
+                            "pattern": "/^#([A-Fa-f0-9]{6})$/",
+                            "readOnly": true
+                        },
+                        "is_finished": {
+                            "type": "boolean",
+                            "readOnly": true
                         }
                     },
                     "x-full-schema": "ProjectState"
@@ -19168,6 +19177,15 @@
                         },
                         "name": {
                             "type": "string",
+                            "readOnly": true
+                        },
+                        "color": {
+                            "type": "string",
+                            "pattern": "/^#([A-Fa-f0-9]{6})$/",
+                            "readOnly": true
+                        },
+                        "is_finished": {
+                            "type": "boolean",
                             "readOnly": true
                         }
                     },
