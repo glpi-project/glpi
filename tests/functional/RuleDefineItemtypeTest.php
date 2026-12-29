@@ -254,12 +254,12 @@ class RuleDefineItemtypeTest extends DbTestCase
         //  - entityrestrict
         //  - link_criteria_port
         //  - only_these_criteria
-        $this->assertSame(count($ruleimportinstance->getCriterias()) - 4, count($instance->getCriterias()));
+        $this->assertCount(count($ruleimportinstance->getCriterias()) - 4, $instance->getCriterias());
     }
 
     public function testGetActions()
     {
         $instance = new \RuleDefineItemtype();
-        $this->assertSame(1, count($instance->getActions()));
+        $this->assertCount(1, $instance->getActions());
     }
 }

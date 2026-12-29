@@ -40,6 +40,7 @@ use GLPINetwork;
 use Planning;
 use Psr\Log\LogLevel;
 use RSSFeed;
+use Toolbox;
 use UnexpectedValueException;
 use Webhook;
 
@@ -192,27 +193,43 @@ enum Environment: string
      * Will the files of this environment change ?
      * This may affect which cache we decide to set (twig, http cache on the
      * generated css and locale, ...)
+     *
+     * Only production/staging environment are considered as environments
+     * where resources are not supposed to change.
+     * In other environments, we must watch for changes.
+     *
+     * An instance running from a git checkout does not need to watch for changes: the cache
+     * directory depends on the checked out revision (see `getCacheVersion()`).
+     * If this revision cannot be read, the cache directory would be shared by all the revisions,
+     * so changes must be watched.
      */
     public function shouldExpectResourcesToChange(string $root_dir = GLPI_ROOT): bool
     {
-        // Only production/staging environment are considered as environments
-        // where resources are not supposed to change.
-        // In other environments, we must watch for changes.
-        if (
-            $this === self::TESTING
-            || $this === self::DEVELOPMENT
-            || $this === self::E2E
-        ) {
-            return true;
+        return match ($this) {
+            self::TESTING, self::DEVELOPMENT, self::E2E => true,
+            self::STAGING, self::PRODUCTION             => GitCheckout::isGitCheckout($root_dir)
+                && GitCheckout::getRevision($root_dir) === null,
+        };
+    }
+
+    /**
+     * Returns the version of the source code, used to build the cache keys.
+     *
+     * On an instance running from a git checkout, the source code can change without `GLPI_VERSION` being changed.
+     * When changes are not watched (see `shouldExpectResourcesToChange()`), the checked out revision is appended,
+     * to get a distinct cache for each revision.
+     * When changes are watched, the cache is refreshed anyway: appending the revision would only create
+     * a new cache directory on each commit or branch change.
+     */
+    public function getCacheVersion(string $root_dir = GLPI_ROOT): string
+    {
+        if ($this->shouldExpectResourcesToChange($root_dir)) {
+            return GLPI_FILES_VERSION;
         }
 
-        // If GLPI is install direcly by cloning the git repository, then it is preferable to check
-        // resources state.
-        if (is_dir($root_dir . '/.git')) {
-            return true;
-        }
+        $git_revision = GitCheckout::getRevision($root_dir);
 
-        return false;
+        return GLPI_FILES_VERSION . ($git_revision !== null ? '-' . \substr($git_revision, 0, 12) : '');
     }
 
     /**
@@ -246,21 +263,40 @@ enum Environment: string
         };
     }
 
-    public function shouldAddExtraE2EDataDuringInstallation(): bool
+    /**
+     * Get the options to pass to `password_hash()` and `password_needs_rehash()`.
+     *
+     * @return array{cost?: int}
+     */
+    public function getPasswordHashOptions(): array
     {
-        return
-            $this->shouldAddExtraCypressDataDuringInstallation()
-            || $this->shouldAddExtraPlaywrightDataDuringInstallation()
-        ;
+        // Specific for tests, should never be used anywhere else.
+        // The lowest bcrypt cost makes the hash computation and verification
+        // hundreds of times faster, which greatly reduces the tests duration.
+        return match ($this) {
+            default       => [],
+            self::TESTING => ['cost' => 4],
+        };
     }
 
+    /**
+     * @deprecated 11.0.12
+     */
+    public function shouldAddExtraE2EDataDuringInstallation(): bool
+    {
+        Toolbox::deprecated('Use `Environment::shouldAddExtraPlaywrightDataDuringInstallation()` instead.');
+
+        return $this->shouldAddExtraPlaywrightDataDuringInstallation();
+    }
+
+    /**
+     * @deprecated 11.0.12
+     */
     public function shouldAddExtraCypressDataDuringInstallation(): bool
     {
-        // Note: this will be removed when we switch to playwright.
-        return match ($this) {
-            default       => false,
-            self::TESTING => true,
-        };
+        Toolbox::deprecated('The Cypress data is no longer added during installation.');
+
+        return false;
     }
 
     public function shouldAddExtraPlaywrightDataDuringInstallation(): bool

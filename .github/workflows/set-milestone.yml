@@ -1,0 +1,47 @@
+name: "Set milestone on merged PR"
+
+# Assigns the open milestone matching the `version/` file of the target branch at merge time.
+# `pull_request_target` grants write access on PRs from forks; no PR code is checked out or executed.
+# GitHub reads `pull_request_target` workflows from the default branch only, so this file must live on it.
+
+on:
+  pull_request_target:
+    types:
+      - "closed"
+    branches:
+      - "main"
+      - "*/bugfixes"
+
+permissions:
+  contents: "read"
+
+jobs:
+  set-milestone:
+    if: ${{ github.event.pull_request.merged && github.event.pull_request.milestone == null }}
+    permissions:
+      contents: "read"
+      issues: "write" # needed to set the milestone
+      pull-requests: "write" # needed to set the milestone
+    name: "Set milestone"
+    runs-on: "ubuntu-latest"
+    steps:
+      - name: "Set milestone"
+        uses: "actions/github-script@v9.0.0"
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const { data: files } = await github.rest.repos.getContent({ owner, repo, path: 'version', ref: pr.merge_commit_sha });
+            if (!Array.isArray(files) || files.length !== 1) {
+              core.setFailed('Expected exactly one file in version/');
+              return;
+            }
+            const version = files[0].name;
+            const milestones = await github.paginate(github.rest.issues.listMilestones, { owner, repo, state: 'open' });
+            const milestone = milestones.find(m => m.title === version);
+            if (!milestone) {
+              core.warning(`No open milestone "${version}"`);
+              return;
+            }
+            await github.rest.issues.update({ owner, repo, issue_number: pr.number, milestone: milestone.number });
+            core.info(`Milestone "${version}" set on #${pr.number}`);

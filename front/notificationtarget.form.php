@@ -33,9 +33,25 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\BadRequestHttpException;
+
 require_once(__DIR__ . '/_check_webserver_config.php');
 
-Session::checkCentralAccess();
+if (!isset($_POST['notifications_id'])) {
+    throw new BadRequestHttpException('notifications_id not set');
+}
 
-NotificationTarget::updateTargets($_POST);
+$notification = new Notification();
+$notification->check((int) $_POST['notifications_id'], UPDATE);
+
+$input = [
+    'itemtype'         => $notification->fields['itemtype'],
+    'notifications_id' => $notification->getID(),
+];
+foreach (['_targets', '_exclusions'] as $field) {
+    if (isset($_POST[$field])) {
+        $input[$field] = $_POST[$field];
+    }
+}
+NotificationTarget::updateTargets($input);
 Html::back();

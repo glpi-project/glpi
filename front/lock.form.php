@@ -35,6 +35,7 @@
 
 require_once(__DIR__ . '/_check_webserver_config.php');
 
+use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Plugin\Hooks;
 
 global $CFG_GLPI;
@@ -45,6 +46,9 @@ global $CFG_GLPI;
 
 if (isset($_POST['itemtype'])) {
     $source_item = getItemForItemtype($_POST['itemtype']);
+    if ($source_item === false) {
+        throw new BadRequestHttpException();
+    }
     if ($source_item->can($_POST['id'], UPDATE)) {
         $devices = Item_Devices::getDeviceTypes();
         $actions = array_merge($CFG_GLPI['inventory_lockable_objects'], array_values($devices));
@@ -53,8 +57,11 @@ if (isset($_POST['itemtype'])) {
             foreach ($actions as $type) {
                 if (isset($_POST[$type]) && count($_POST[$type])) {
                     $item = getItemForItemtype($type);
+                    if ($item === false) {
+                        throw new RuntimeException(sprintf('Invalid lockable itemtype `%s`.', $type));
+                    }
                     foreach (array_keys($_POST[$type]) as $key) {
-                        if (!$item->can($key, UPDATE)) {
+                        if (!$item->can((int) $key, UPDATE)) {
                             Session::addMessageAfterRedirect(
                                 htmlescape(sprintf(
                                     __('You do not have rights to restore %s item.'),
@@ -78,8 +85,11 @@ if (isset($_POST['itemtype'])) {
             foreach ($actions as $type) {
                 if (isset($_POST[$type]) && count($_POST[$type])) {
                     $item = getItemForItemtype($type);
+                    if ($item === false) {
+                        throw new RuntimeException(sprintf('Invalid lockable itemtype `%s`.', $type));
+                    }
                     foreach (array_keys($_POST[$type]) as $key) {
-                        if (!$item->can($key, PURGE)) {
+                        if (!$item->can((int) $key, PURGE)) {
                             Session::addMessageAfterRedirect(
                                 htmlescape(sprintf(
                                     __('You do not have rights to delete %s item.'),

@@ -35,6 +35,7 @@
 
 use Glpi\Api\HL\Router;
 use Glpi\Application\Environment;
+use Glpi\Application\GitCheckout;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Cache\CacheManager;
 use Glpi\Config\ConfigContainer;
@@ -46,9 +47,11 @@ use Glpi\Kernel\Kernel;
 use Glpi\Locale\LanguageRegistry;
 use Glpi\Mail\SMTP\OauthConfig;
 use Glpi\Plugin\Hooks;
+use Glpi\Security\TOTPManager;
 use Glpi\System\Diagnostic\SourceCodeIntegrityChecker;
 use Glpi\System\RequirementsManager;
 use Glpi\Toolbox\ArrayNormalizer;
+use Glpi\Toolbox\Filesystem;
 use Glpi\UI\ThemeManager;
 use Safe\Exceptions\OpcacheException;
 
@@ -209,6 +212,24 @@ class Config extends CommonDBTM
             }
         }
 
+        // Check CAS certificate file path validity.
+        if (
+            isset($input['cas_certificate_filepath'])
+            && $input['cas_certificate_filepath'] !== ''
+            && (
+                !Filesystem::isFilepathSafe($input['cas_certificate_filepath'])
+                || !is_file($input['cas_certificate_filepath'])
+                || !is_readable($input['cas_certificate_filepath'])
+            )
+        ) {
+            Session::addMessageAfterRedirect(
+                __s('The CAS certificate file path is not valid.'),
+                false,
+                ERROR
+            );
+            return false;
+        }
+
         if (isset($input['ssologout_url']) && !empty($input['ssologout_url'])) {
             if (!Toolbox::isValidWebUrl($input['ssologout_url'])) {
                 Session::addMessageAfterRedirect(__s('Invalid SSO logout URL.'), false, ERROR);
@@ -367,7 +388,7 @@ class Config extends CommonDBTM
             $enforced = $input['2fa_enforced'] ?? $CFG_GLPI['2fa_enforced'];
             $grace_period = $input['2fa_grace_days'] ?? $CFG_GLPI['2fa_grace_days'];
             if ($enforced && $grace_period > 0) {
-                $input['2fa_grace_date_start'] = $_SESSION['glpi_currenttime'];
+                $input['2fa_grace_date_start'] = Session::getCurrentTime();
             } else {
                 $input['2fa_grace_date_start'] = null;
             }
@@ -438,12 +459,19 @@ class Config extends CommonDBTM
             if ($has_oauth_settings_changed) {
                 // clean credentials, they will have to be replaced by new ones
                 $input['smtp_oauth_refresh_token'] = '';
-                $input['smtp_username']            = '';
+                if (!array_key_exists('smtp_username', $input)) {
+                    // SMTP login will be retrieved from the new token, unless explicitly defined
+                    $input['smtp_username'] = '';
+                }
             }
+
+            // an empty SMTP login has to be retrieved from a new token
+            $is_smtp_username_empty = array_key_exists('smtp_username', $input) && (string) $input['smtp_username'] === '';
 
             // remember whether the SMTP Oauth flow has to be triggered
             $_SESSION['redirect_to_smtp_oauth'] = (bool) ($input['_force_redirect_to_smtp_oauth'] ?? false) === true
                 || $has_oauth_settings_changed
+                || $is_smtp_username_empty
                 || (string) $CFG_GLPI['smtp_oauth_refresh_token'] === '';
 
             // ensure value is not saved in DB
@@ -596,6 +624,8 @@ class Config extends CommonDBTM
             return;
         }
 
+        $is_2fa_used = (new TOTPManager())->is2FAUsed();
+
         // Options just for new API
         $api_versions = Router::getAPIVersions();
         $legacy_version = array_values(array_filter($api_versions, static fn($version) => $version['api_version'] === '1'))[0];
@@ -607,6 +637,7 @@ class Config extends CommonDBTM
             'config_object' => new Config(),
             'config' => $CFG_GLPI,
             'canedit' => static::canUpdate(),
+            'is_2fa_used' => $is_2fa_used,
             'getting_started_doc_url' => $getting_started_doc,
             'endpoint_doc_url' => $endpoint_doc,
             'api_url' => $current_version['endpoint'],
@@ -765,11 +796,11 @@ class Config extends CommonDBTM
         $opcache_version = $opcache_enabled ? phpversion($opcache_ext) : '';
 
         $cache_manager = new CacheManager();
-        $user_cache_ext = strtolower(get_class($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_CORE)));
+        $user_cache_ext = strtolower($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_CORE)::class);
         $user_cache_ext = preg_replace('/^.*\\\([a-z]+?)(?:adapter)?$/', '$1', $user_cache_ext);
         $user_cache_version = phpversion($user_cache_ext);
 
-        $trans_cache_adapter = strtolower(get_class($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_TRANSLATIONS)));
+        $trans_cache_adapter = strtolower($cache_manager->getCacheStorageAdapter(CacheManager::CONTEXT_TRANSLATIONS)::class);
         $trans_cache_adapter = preg_replace('/^.*\\\([a-z]+?)(?:adapter)?$/', '$1', $trans_cache_adapter);
 
         TemplateRenderer::getInstance()->display('pages/setup/general/performance.html.twig', [
@@ -790,7 +821,7 @@ class Config extends CommonDBTM
     {
         global $CFG_GLPI, $DB;
 
-        $oldlang = $_SESSION['glpilanguage'];
+        $oldlang = Session::getLanguage();
         // Keep this, for some function call which still use translation (ex showAllReplicateDelay)
         Session::loadLanguage('en_GB');
 
@@ -846,7 +877,11 @@ class Config extends CommonDBTM
 
         // Compute code integrity summary
         $code_integrity = null;
-        if (Environment::get()->shouldExpectResourcesToChange() === false) {
+        if (
+            Environment::get()->shouldExpectResourcesToChange() === false
+            // The source code manifest is generated during the release build, it is empty in a git checkout.
+            && !GitCheckout::isGitCheckout(GLPI_ROOT)
+        ) {
             try {
                 $code_integrity = (new SourceCodeIntegrityChecker())->getSummary();
             } catch (Throwable $e) {
@@ -1003,7 +1038,7 @@ class Config extends CommonDBTM
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
     {
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case Preference::class:
                 return self::createTabEntry(text: __('Personalization'), icon: 'ti ti-adjustments');
 
@@ -1525,9 +1560,9 @@ class Config extends CommonDBTM
         }
 
         //reload config for logged user
-        if ($_SESSION['glpiID'] ?? false) {
+        if (Session::getLoginUserID()) {
             $user = new User();
-            if ($user->getFromDB($_SESSION['glpiID'])) {
+            if ($user->getFromDB(Session::getLoginUserID())) {
                 $user->loadPreferencesInSession();
             }
         }
@@ -1714,7 +1749,7 @@ class Config extends CommonDBTM
             // As passwords will now expire, consider that "now" is the reference date of expiration delay
             $DB->update(
                 User::getTable(),
-                ['password_last_update' => $_SESSION['glpi_currenttime']],
+                ['password_last_update' => Session::getCurrentTime()],
                 ['authtype' => Auth::DB_GLPI]
             );
 

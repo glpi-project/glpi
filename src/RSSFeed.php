@@ -246,7 +246,7 @@ class RSSFeed extends CommonDBVisible implements ExtraVisibilityCriteria
         // Entities
         if (
             $forceall
-            || (isset($_SESSION["glpiactiveentities"]) && count($_SESSION["glpiactiveentities"]))
+            || (isset($_SESSION["glpiactiveentities"]) && count(Session::getActiveEntities()))
         ) {
             $join['glpi_entities_rssfeeds'] = [
                 'ON' => [
@@ -256,7 +256,7 @@ class RSSFeed extends CommonDBVisible implements ExtraVisibilityCriteria
             ];
         }
 
-        if (isset($_SESSION["glpiactiveentities"]) && count($_SESSION["glpiactiveentities"])) {
+        if (isset($_SESSION["glpiactiveentities"]) && count(Session::getActiveEntities())) {
             // Force complete SQL not summary when access to all entities
             $restrict = getEntitiesRestrictCriteria('glpi_entities_rssfeeds', '', '', true, true);
             if (count($restrict)) {
@@ -415,7 +415,7 @@ class RSSFeed extends CommonDBVisible implements ExtraVisibilityCriteria
         ];
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(static::class));
 
         return $tab;
     }
@@ -538,7 +538,7 @@ class RSSFeed extends CommonDBVisible implements ExtraVisibilityCriteria
     {
         try {
             parse_url($url);
-        } catch (UrlException $e) {
+        } catch (UrlException) {
             Session::addMessageAfterRedirect(__s('Feed URL is invalid.'), false, ERROR);
             return false;
         }
@@ -664,7 +664,7 @@ TWIG, ['msg' => __('Check permissions to the directory: %s', GLPI_RSS_DIR)]);
             try {
                 $response = $http_client->get($url);
                 $raw_data = $response->getContent();
-            } catch (ExceptionInterface $e) {
+            } catch (ExceptionInterface) {
                 return false;
             }
 

@@ -212,7 +212,7 @@ class GLPIKeyTest extends DbTestCase
         $this->assertTrue($success);
 
         // key file exists and key can be retrieved
-        $this->assertTrue(file_exists(vfsStream::url('glpi/config/glpicrypt.key')));
+        $this->assertFileExists(vfsStream::url('glpi/config/glpicrypt.key'));
         $this->assertNotEmpty($glpikey->get());
     }
 
@@ -228,7 +228,7 @@ class GLPIKeyTest extends DbTestCase
         $this->assertTrue($success);
 
         // key file exists and key can be retrieved
-        $this->assertTrue(file_exists(vfsStream::url('glpi/config/glpicrypt.key')));
+        $this->assertFileExists(vfsStream::url('glpi/config/glpicrypt.key'));
         $this->assertNotEmpty($glpikey->get());
 
         // check that decrypted value of _local_ldap.rootdn_passwd is correct

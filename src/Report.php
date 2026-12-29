@@ -39,6 +39,7 @@ use Glpi\Dashboard\Widget;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 use Glpi\Socket;
 
 use function Safe\mktime;
@@ -139,10 +140,12 @@ class Report extends CommonGLPI
      */
     public static function title()
     {
+        global $CFG_GLPI;
+
         $twig_params = [
             'title' => __('Select the report you want to generate'),
             'selected' => -1,
-            'values'   => ['/front/report.php' => Dropdown::EMPTY_VALUE],
+            'values'   => [$CFG_GLPI['root_doc'] . '/front/report.php' => Dropdown::EMPTY_VALUE],
         ];
 
         $report_list = self::getReports();
@@ -187,7 +190,7 @@ class Report extends CommonGLPI
                 <div class="card-body">
                     {{ fields.dropdownArrayField('statmenu', selected, values, null, {
                         no_label: true,
-                        on_change: "window.location=this.options[this.selectedIndex].value"
+                        add_data_attributes: {'glpi-navigate-on-change': ''}
                     }) }}
                 </div>
             </div>
@@ -716,7 +719,7 @@ TWIG, ['title' => $report['title'], 'counts' => $counts]);
     /**
      * Show network report
      *
-     * @param 'Location'|'NetworkEquioment'|'Glpi\Socket'|null $by_itemtype
+     * @param 'Location'|'NetworkEquipment'|'Glpi\Socket'|null $by_itemtype
      * @param int $by_items_id
      *
      * @return void
@@ -965,10 +968,10 @@ TWIG, $twig_params);
             $criteria['SELECT'][] = "$deleted_field AS itemdeleted";
             $criteria['SELECT'][] = ($location_field !== null
                 ? "$location_field AS locationname"
-                : new QueryExpression($DB::quoteValue(''), 'locationname'));
+                : new QueryExpression(new QueryValue(''), 'locationname'));
             $criteria['SELECT'][] = ($location_field !== null
                 ? "glpi_locations.id AS locationID"
-                : new QueryExpression($DB::quoteValue(''), 'locationID'));
+                : new QueryExpression(new QueryValue(''), 'locationID'));
 
             $criteria['LEFT JOIN'] += [
                 'glpi_contracts_items'  => [
@@ -1219,7 +1222,7 @@ TWIG, $twig_params);
             if ($DB->fieldExists($itemtable, 'name')) {
                 $criteria['SELECT'][] = "$itemtable.name AS itemname";
             } else {
-                $criteria['SELECT'][] = new QueryExpression($DB::quoteValue(''), 'itemname');
+                $criteria['SELECT'][] = new QueryExpression(new QueryValue(''), 'itemname');
             }
 
             if ($itemtype === Project::class || $itemtype === SoftwareLicense::class) {

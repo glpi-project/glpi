@@ -368,7 +368,7 @@ final class Engine
                 try {
                     $raw_config = json_decode($question->fields['extra_data'] ?? '', true);
                     $config = $item->getExtraDataConfig($raw_config);
-                } catch (JsonException $e) {
+                } catch (JsonException) {
                     $config = null;
                 }
 

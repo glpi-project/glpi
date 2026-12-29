@@ -34,6 +34,7 @@
  */
 
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Socket;
 
 global $CFG_GLPI;
@@ -47,6 +48,10 @@ $action = $_POST['action'] ?? $_GET["action"];
 
 $itemtype = $_POST['itemtype'] ?? $_GET["itemtype"] ?? null;
 $item = getItemForItemtype($itemtype);
+if ($item === false) {
+    throw new BadRequestHttpException();
+}
+
 if (
     !$item->canView()
     || (isset($_GET['items_id']) && !$item->can($_GET['items_id'], READ))

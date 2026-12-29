@@ -34,11 +34,42 @@
 
 namespace tests\units\Glpi\Api\HL\Controller;
 
+use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use PHPUnit\Framework\Attributes\TestWith;
+use Stat;
 
 class ReportControllerTest extends HLAPITestCase
 {
+    #[TestWith(['/Assistance/Stat', null])]
+    #[TestWith(['/Assistance/Stat/Ticket/Global', null])]
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics', 'user'])]
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics/Export', 'user'])]
+    #[TestWith(['/Assistance/Stat/Ticket/Asset', null])]
+    #[TestWith(['/Assistance/Stat/Ticket/Asset/Export', null])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics', 'ComputerType'])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics/Export', 'ComputerType'])]
+    public function testStatRoutesRequireStatisticRight(string $path, ?string $field): void
+    {
+        // --- arrange ---
+        $this->loginWeb();
+        $_SESSION['glpiactiveprofile'][Stat::$rightname] = 0;
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        // export routes need an output format; on the other routes it would make the result formatter rewrite the response
+        $headers = str_ends_with($path, '/Export') ? ['Accept' => 'text/csv'] : [];
+        $request = new Request('GET', $path, $headers);
+        if ($field !== null) {
+            // "field" is a required parameter: without it the router answers 400 before reaching the right check
+            $request->setParameter('field', $field);
+        }
+
+        // --- act + assert ---
+        $this->api->call($request, function ($call) {
+            $call->response->isAccessDenied();
+        });
+    }
+
     public function testListStatisticReports()
     {
         $this->login();

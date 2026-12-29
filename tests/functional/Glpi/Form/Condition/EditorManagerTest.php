@@ -194,13 +194,13 @@ final class EditorManagerTest extends GLPITestCase
 
         // Assert: the dropdown values should not contains the "Question 2"
         // question that do not support conditions.
-        $this->assertEquals($dropdown_values, [
+        $this->assertEquals([
             'Questions' => [
                 'question-1' => 'Question 1',
                 'question-2' => 'Question 2',
                 'question-3' => 'Question 3',
             ],
-        ]);
+        ], $dropdown_values);
     }
 
     public function testQuestionsAndCommentsAreGroupedBySection(): void

@@ -233,6 +233,7 @@ class ITILTemplateTest extends DbTestCase
                     155 => 'Time to own',
                     193 => 'Contract',
                     87 => 'External ID',
+                    199 => 'SLA status',
                 ],
             ], [
                 'Change',
@@ -1168,7 +1169,7 @@ class ITILTemplateTest extends DbTestCase
         $this->assertFalse($result_itilsolution, 'Adding a solution should be rejected: mandatory category is not filled');
         $this->hasSessionMessageThatContains('Mandatory fields are not filled', ERROR);
         $item->getFromDB($item->getID());
-        $this->assertEquals($item->fields['status'], Ticket::INCOMING, 'Status should not have been updated');
+        $this->assertEquals(Ticket::INCOMING, $item->fields['status'], 'Status should not have been updated');
 
         // Filling the mandatory category should let the update succeed.
         $this->updateItem($itiltype, $item->getID(), [

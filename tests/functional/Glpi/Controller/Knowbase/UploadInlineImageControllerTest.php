@@ -102,7 +102,7 @@ class UploadInlineImageControllerTest extends DbTestCase
                 'items_id' => $kb_id,
             ],
         ]);
-        $this->assertEquals(1, count($iterator));
+        $this->assertCount(1, $iterator);
         $row = $iterator->current();
         $this->assertEquals(CommonITILObject::NO_TIMELINE, (int) $row['timeline_position']);
     }

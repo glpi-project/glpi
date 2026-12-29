@@ -33,6 +33,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
+
 Html::header_nocache();
 
 if (
@@ -43,11 +45,14 @@ if (
 }
 
 $item = getItemForItemtype($_REQUEST['itemtype']);
-$item->getFromDB((int) $_REQUEST['items_id']);
+
+if ($item && !$item->can((int) $_REQUEST['items_id'], READ)) {
+    throw new AccessDeniedHttpException();
+}
 
 $locations_id = $item->fields['locations_id'] ?? 0;
 
-$entities_id = $item->fields['entities_id'] ?? $_SESSION['glpiactive_entity'];
+$entities_id = $item->fields['entities_id'] ?? Session::getActiveEntity();
 
 $is_recursive = $_SESSION['glpiactive_entity_recursive'];
 if (isset($_REQUEST['is_recursive'])) {

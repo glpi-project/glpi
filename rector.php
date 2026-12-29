@@ -35,19 +35,17 @@
 use Rector\Caching\ValueObject\Storage\FileCacheStorage;
 use Rector\CodeQuality\Rector as CodeQuality;
 use Rector\Config\RectorConfig;
-use Rector\Configuration\PhpLevelSetResolver;
 use Rector\DeadCode\Rector as DeadCode;
 use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
 use Rector\Php74\Rector\If_\IfToNullCoalescingAssignRector;
+use Rector\Php80\Rector\Class_\ClassPropertyAssignToConstructorPromotionRector;
+use Rector\Php80\Rector\Switch_\ChangeSwitchToMatchRector;
 use Rector\ValueObject\PhpVersion;
 use RectorGlpi\Set\GlpiSetList;
 
 return RectorConfig::configure()
     ->withSets([
         GlpiSetList::GLPI_DEFAULT_SET,
-
-        // apply PHP sets up to PHP 7.4
-        ...PhpLevelSetResolver::resolveFromPhpVersion(PhpVersion::PHP_74),
     ])
     ->withImportNames(importNames: false, importDocBlockNames: false, importShortClasses: false, removeUnusedImports: true)
     ->withPaths([
@@ -66,6 +64,8 @@ return RectorConfig::configure()
             __DIR__ . '/install/migrations',
         ],
         IfToNullCoalescingAssignRector::class, // Too much changes, may be done in another PR
+        ClassPropertyAssignToConstructorPromotionRector::class, // may be done in another PR
+        ChangeSwitchToMatchRector::class, // may be done in another PR
     ])
     ->withPhpVersion(PhpVersion::PHP_83)
     ->withCache(
@@ -73,18 +73,15 @@ return RectorConfig::configure()
         cacheDirectory: 'files/_cache/rector',
     )
     ->withParallel(timeoutSeconds: 300)
+    ->withPhpSets(php80: true) // apply PHP sets up to PHP 8.0
     // handled by PHP-CS-Fixer with `fully_qualified_strict_types` rule ->withImportNames()
     ->withRules([
         CodeQuality\Assign\CombinedAssignRector::class,
-        CodeQuality\BooleanAnd\RemoveUselessIsObjectCheckRector::class,
         CodeQuality\BooleanAnd\SimplifyEmptyArrayCheckRector::class,
         CodeQuality\BooleanNot\ReplaceMultipleBooleanNotRector::class,
         CodeQuality\Catch_\ThrowWithPreviousExceptionRector::class,
         CodeQuality\Empty_\SimplifyEmptyCheckOnEmptyArrayRector::class,
         CodeQuality\Expression\InlineIfToExplicitIfRector::class,
-        CodeQuality\Expression\TernaryFalseExpressionToIfRector::class,
-        CodeQuality\For_\ForRepeatedCountToOwnVariableRector::class,
-        CodeQuality\Foreach_\ForeachItemsAssignToEmptyArrayToAssignRector::class,
         CodeQuality\Foreach_\ForeachToInArrayRector::class,
         CodeQuality\Foreach_\SimplifyForeachToCoalescingRector::class,
         CodeQuality\FuncCall\ChangeArrayPushToArrayAssignRector::class,
@@ -92,10 +89,8 @@ return RectorConfig::configure()
         CodeQuality\FuncCall\InlineIsAInstanceOfRector::class,
         CodeQuality\FuncCall\IsAWithStringWithThirdArgumentRector::class,
         CodeQuality\FuncCall\RemoveSoleValueSprintfRector::class,
-        CodeQuality\FuncCall\SetTypeToCastRector::class,
         CodeQuality\FuncCall\SimplifyFuncGetArgsCountRector::class,
         CodeQuality\FuncCall\SimplifyInArrayValuesRector::class,
-        CodeQuality\FuncCall\SimplifyStrposLowerRector::class,
         CodeQuality\FuncCall\UnwrapSprintfOneArgumentRector::class,
         CodeQuality\Identical\BooleanNotIdenticalToNotIdenticalRector::class,
         CodeQuality\Identical\SimplifyArraySearchRector::class,

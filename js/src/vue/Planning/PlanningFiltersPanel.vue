@@ -71,7 +71,7 @@
                 <PlanningFiltersList v-show="!filters_collapsed" :active_entity="active_entity" :filters="filters.filters"
                                      :can_delete="false" @filtersUpdated="emits('filtersUpdated')"/>
             </div>
-            <div v-show="!filters_collapsed" v-if="Object.keys(filters).includes('plannings')">
+            <div v-show="!filters_collapsed">
                 <h3 class="d-flex justify-content-between fw-normal">
                     {{ __('Plannings') }}
                     <button class="btn btn-sm btn-icon btn-ghost-secondary me-1"
@@ -80,7 +80,7 @@
                         <i class="ti ti-circle-plus" aria-hidden="true"></i>
                     </button>
                 </h3>
-                <PlanningFiltersList v-show="!filters_collapsed" :active_entity="active_entity" :filters="filters.plannings"
+                <PlanningFiltersList v-show="!filters_collapsed" :active_entity="active_entity" :filters="filters.plannings ?? {}"
                                      :can_delete="true" @filtersUpdated="emits('filtersUpdated')"/>
             </div>
         </div>

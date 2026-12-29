@@ -38,8 +38,10 @@ use Auth;
 use AuthLDAP;
 use AuthMail;
 use Config;
+use Glpi\Config\ConfigContainer;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Session;
 use User;
 
 /* Test for inc/auth.class.php */
@@ -86,17 +88,17 @@ class AuthTest extends DbTestCase
     {
         $this->login('tech', 'tech');
         $this->removeRightFromProfile('Technician', Config::$rightname, READ | UPDATE);
-        \Session::reloadCurrentProfile();
+        Session::reloadCurrentProfile();
         $this->assertFalse(Auth::getMenuContent());
 
         // Update right alone must not expose the menu, as the target page only checks READ
         $this->addRightToProfile('Technician', Config::$rightname, UPDATE);
-        \Session::reloadCurrentProfile();
+        Session::reloadCurrentProfile();
         $this->assertFalse(Auth::getMenuContent());
 
         $this->removeRightFromProfile('Technician', Config::$rightname, UPDATE);
         $this->addRightToProfile('Technician', Config::$rightname, READ);
-        \Session::reloadCurrentProfile();
+        Session::reloadCurrentProfile();
         $menu = Auth::getMenuContent();
         $this->assertIsArray($menu);
         $this->assertArrayNotHasKey('add', $menu['options'][AuthLDAP::class]['links']);
@@ -105,7 +107,7 @@ class AuthTest extends DbTestCase
         $this->assertArrayNotHasKey('settings', $menu['options']);
 
         $this->addRightToProfile('Technician', Config::$rightname, UPDATE);
-        \Session::reloadCurrentProfile();
+        Session::reloadCurrentProfile();
         $menu = Auth::getMenuContent();
         $this->assertArrayHasKey('add', $menu['options'][AuthLDAP::class]['links']);
         $this->assertArrayHasKey('others', $menu['options']);
@@ -313,12 +315,11 @@ class AuthTest extends DbTestCase
         $user->getFromDB($user->getID());
         $this->assertStringStartsWith('$2y$05$', $user->fields['password']);
 
-        //log in should update password to default PHP (BCRYPT currently, with a higher default than 5)
+        //log in should update password to use the cost of the current environment (4 in the testing environment)
         $this->assertTrue($auth->login('BCRYPT low cost Passwd test', 'dapass'));
         $user->getFromDB($user->getID());
-        $new_cost = null;
-        preg_match('/\$2y\$(\d+)\$.+/', $user->fields['password'], $new_cost);
-        $this->assertGreaterThan(5, (int) $new_cost[1]);
+        $this->assertStringStartsWith('$2y$04$', $user->fields['password']);
+        $this->assertFalse(Auth::needRehash($user->fields['password']));
     }
 
     public function testCheckPasswordWithCurrentHash(): void
@@ -394,7 +395,7 @@ class AuthTest extends DbTestCase
 
         $CFG_GLPI['login_remember_time'] = 3600;
 
-        $cookie_name = session_name() . '_rememberme';
+        $cookie_name = Auth::getRememberMeCookieName();
         $user = getItemByTypeName(User::class, TU_USER);
         $this->assertnull($user->fields['last_login']);
 
@@ -416,6 +417,33 @@ class AuthTest extends DbTestCase
         $this->assertTrue((new Auth())->login('', ''));
 
         //Clean cookie
+        unset($_COOKIE[$cookie_name]);
+    }
+
+    /**
+     * Non-regression test: logging in again (e.g. OAuth SSO link) with "remember me"
+     * while a "remember me" cookie already exists must not reuse the cookie token UID.
+     */
+    public function testRememberMeLoginWithExistingCookie(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['login_remember_time'] = 3600;
+
+        $cookie_name = Auth::getRememberMeCookieName();
+        $this->assertTrue((new Auth())->login(TU_USER, TU_PASS, true, true));
+        $first_cookie_value = $_COOKIE[$cookie_name];
+        $first_uid = explode(':', $first_cookie_value)[0];
+
+        $this->assertTrue((new Auth())->login(TU_USER, TU_PASS, true, true));
+        $second_uid = explode(':', $_COOKIE[$cookie_name])[0];
+        $this->assertNotSame($first_uid, $second_uid);
+        $this->assertSame($second_uid, Session::getLoginSessionUID());
+
+        // The replaced cookie must not be usable anymore
+        $_COOKIE[$cookie_name] = $first_cookie_value;
+        $this->assertFalse((new Auth())->login('', ''));
+
         unset($_COOKIE[$cookie_name]);
     }
 
@@ -444,7 +472,7 @@ class AuthTest extends DbTestCase
 
         $ssovariable_row = $DB->request([
             'FROM'  => 'glpi_ssovariables',
-            'WHERE' => ['name' => 'HTTP_AUTH_USER'],
+            'WHERE' => ['name' => 'REMOTE_USER'],
         ])->current();
         $this->assertNotEmpty($ssovariable_row);
 
@@ -454,13 +482,13 @@ class AuthTest extends DbTestCase
 
         // Simulate what the oauthsso plugin (or any external auth) does:
         // it sets the SSO server variable and calls login() with an empty login_name.
-        $_SERVER['HTTP_AUTH_USER'] = $username;
+        $_SERVER['REMOTE_USER'] = $username;
 
         $auth = new Auth();
         $logged_in = $auth->login('', '', false);
 
         $CFG_GLPI = $cfg_backup;
-        unset($_SERVER['HTTP_AUTH_USER']);
+        unset($_SERVER['REMOTE_USER']);
 
         $this->assertTrue($logged_in);
 
@@ -476,6 +504,99 @@ class AuthTest extends DbTestCase
             ),
             "Event log must contain the resolved login name '{$username}', not an empty string"
         );
+    }
+
+    /**
+     * Sets up a SSO server variable based external authentication for the given login name,
+     * and returns the backup of $CFG_GLPI that the caller has to restore.
+     *
+     * @param string $username Login name that the SSO server will report
+     * @param bool   $auto_add Value to set for the `is_users_auto_add` configuration entry
+     *
+     * @return ConfigContainer Backup of $CFG_GLPI
+     */
+    private function setUpSsoAuth(string $username, bool $auto_add): ConfigContainer
+    {
+        global $CFG_GLPI, $DB;
+
+        $ssovariable_row = $DB->request([
+            'FROM'  => 'glpi_ssovariables',
+            'WHERE' => ['name' => 'REMOTE_USER'],
+        ])->current();
+        $this->assertNotEmpty($ssovariable_row);
+
+        $cfg_backup = $CFG_GLPI;
+        $CFG_GLPI['ssovariables_id'] = $ssovariable_row['id'];
+        $CFG_GLPI['existing_auth_server_field_clean_domain'] = 0;
+        $CFG_GLPI['is_users_auto_add'] = $auto_add ? 1 : 0;
+
+        $_SERVER['REMOTE_USER'] = $username;
+
+        return $cfg_backup;
+    }
+
+    /**
+     * `validateLogin()` only validates the credentials: an externally authenticated user that is
+     * not known by GLPI yet has no `id` once it returns. Creating the user is the job of
+     * `applyValidatedLogin()`, which callers that do not use `login()` (OAuth, CalDAV) must call.
+     */
+    public function testApplyValidatedLoginAddsUnknownExternalUser(): void
+    {
+        global $CFG_GLPI;
+
+        $this->login();
+
+        $username = 'sso_autoadd_' . mt_rand();
+        $this->assertFalse(User::getIdByName($username));
+
+        $cfg_backup = $this->setUpSsoAuth($username, true);
+
+        $auth = new Auth();
+        $validated = $auth->validateLogin('', '', false);
+        // The credentials are valid, but nothing has been written to the database yet.
+        $user_id_after_validation = $auth->user->fields['id'] ?? null;
+
+        $applied = $auth->applyValidatedLogin();
+
+        $CFG_GLPI = $cfg_backup;
+        unset($_SERVER['REMOTE_USER']);
+
+        $this->assertTrue($validated, implode(' ', $auth->getErrors()));
+        $this->assertNull($user_id_after_validation, 'validateLogin() must not create the user');
+
+        $this->assertTrue($applied, implode(' ', $auth->getErrors()));
+        $this->assertGreaterThan(0, $auth->user->fields['id'] ?? 0);
+
+        $user = new User();
+        $this->assertTrue($user->getFromDB($auth->user->fields['id']));
+        $this->assertSame($username, $user->fields['name']);
+        $this->assertEquals(Auth::EXTERNAL, $user->fields['authtype']);
+    }
+
+    /**
+     * When the auto add feature is disabled, an unknown externally authenticated user must be
+     * rejected rather than left half-authenticated without a database row.
+     */
+    public function testApplyValidatedLoginFailsForUnknownUserWhenAutoAddIsDisabled(): void
+    {
+        global $CFG_GLPI;
+
+        $this->login();
+
+        $username = 'sso_noautoadd_' . mt_rand();
+        $cfg_backup = $this->setUpSsoAuth($username, false);
+
+        $auth = new Auth();
+        $validated = $auth->validateLogin('', '', false);
+        $applied = $auth->applyValidatedLogin();
+
+        $CFG_GLPI = $cfg_backup;
+        unset($_SERVER['REMOTE_USER']);
+
+        $this->assertTrue($validated);
+        $this->assertFalse($applied);
+        $this->assertContains(__('User not authorized to connect in GLPI'), $auth->getErrors());
+        $this->assertFalse(User::getIdByName($username));
     }
 
     /**
@@ -497,7 +618,7 @@ class AuthTest extends DbTestCase
         $_SERVER['SSL_CLIENT_S_DN'] = 'CN=Forged/Email=attacker@example.com/';
 
         try {
-            unset($_COOKIE[session_name() . '_rememberme']);
+            unset($_COOKIE[Auth::getRememberMeCookieName()]);
 
             // No verification performed at all: forged DN must not select X509.
             unset($_SERVER['SSL_CLIENT_VERIFY']);

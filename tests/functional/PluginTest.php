@@ -43,9 +43,7 @@ namespace tests\units {
     use PHPUnit\Framework\Attributes\DataProvider;
     use PHPUnit\Framework\Attributes\RunInSeparateProcess;
     use Plugin;
-    use Psr\Log\LogLevel;
     use Random\RandomException;
-    use Symfony\Component\Filesystem\Filesystem;
 
     class PluginTest extends DbTestCase
     {
@@ -356,6 +354,49 @@ namespace tests\units {
             // check also Plugin::isUpdatable method
             $plugin_inst = $this->getPluginMock();
             $this->assertTrue($plugin_inst->isUpdatable($directory));
+        }
+
+        /**
+         * The check of the active plugins done on each request detects a new version on disk.
+         */
+        public function testCheckStatesDetectsVersionChangeOfActivePlugin(): void
+        {
+            $directory = $this->getRandomPluginName();
+            $plugin = new class extends Plugin {
+                protected static function getPluginDirectories(): array
+                {
+                    // The test plugin, plus the real directories of the other active plugins.
+                    return [vfsStream::url('glpi/plugins'), ...parent::getPluginDirectories()];
+                }
+            };
+
+            $this->assertGreaterThan(0, (int) $plugin->add([
+                'directory' => $directory,
+                'name'      => 'Test plugin',
+                'version'   => '1.0',
+                'state'     => Plugin::ACTIVATED,
+            ]));
+            $this->createTestPluginFiles(
+                informations: ['name' => 'Test plugin', 'version' => '2.0'],
+                directory: $directory
+            );
+
+            $errors = [];
+            // PHPUnit won't let us expect errors so we need our own handler
+            set_error_handler(static function (int $errno, string $errstr) use (&$errors): bool {
+                $errors[] = $errstr;
+                return true;
+            }, E_USER_WARNING);
+            $plugin->checkStates();
+            restore_error_handler();
+
+            $this->assertContains(
+                'Plugin "' . $directory . '" version changed. It has been deactivated as its update process has to be launched.',
+                $errors
+            );
+            $this->assertTrue($plugin->getFromDBByCrit(['directory' => $directory]));
+            $this->assertSame(Plugin::NOTUPDATED, (int) $plugin->fields['state']);
+            $this->assertSame('2.0', $plugin->fields['version']);
         }
 
         /**
@@ -904,116 +945,6 @@ PHP
             $this->assertEmpty($plugin->getPluginOptions('thisplugindoesnotexists'));
         }
 
-        public function testHasConflictingAutoloaderReturnsFalseWhenNoVendorDir(): void
-        {
-            $this->assertFalse(Plugin::hasConflictingAutoloader('aplugintheydonotexist'));
-        }
-
-        public function testHasConflictingAutoloaderReturnsFalseWhenClassNotYetLoaded(): void
-        {
-            $plugin_root = $this->createPluginAutoloaderFixture('testautoloaderfixtureunloaded', 'ComposerAutoloaderInitUnloaded');
-
-            try {
-                $conflict = Plugin::hasConflictingAutoloader('testautoloaderfixtureunloaded');
-            } finally {
-                (new Filesystem())->remove($plugin_root);
-            }
-
-            $this->assertFalse($conflict);
-        }
-
-        public function testHasConflictingAutoloaderReturnsFalseForItsOwnAlreadyLoadedAutoloader(): void
-        {
-            $plugin_root = $this->createPluginAutoloaderFixture('testautoloaderfixtureown', 'ComposerAutoloaderInitOwn');
-
-            try {
-                require $plugin_root . '/vendor/composer/autoload_real.php';
-
-                $conflict = Plugin::hasConflictingAutoloader('testautoloaderfixtureown');
-            } finally {
-                (new Filesystem())->remove($plugin_root);
-            }
-
-            $this->assertFalse($conflict);
-        }
-
-        public function testHasConflictingAutoloaderReturnsTrueWhenClassDeclaredByAnotherPlugin(): void
-        {
-            $shared_class = 'ComposerAutoloaderInitShared' . \bin2hex(\random_bytes(4));
-            $plugin_root_a = $this->createPluginAutoloaderFixture('testautoloaderfixturea', $shared_class);
-            $plugin_root_b = $this->createPluginAutoloaderFixture('testautoloaderfixtureb', $shared_class);
-
-            try {
-                require $plugin_root_a . '/vendor/composer/autoload_real.php';
-
-                $conflict = Plugin::hasConflictingAutoloader('testautoloaderfixtureb');
-            } finally {
-                $filesystem = new Filesystem();
-                $filesystem->remove($plugin_root_a);
-                $filesystem->remove($plugin_root_b);
-            }
-
-            $this->assertTrue($conflict);
-        }
-
-        #[RunInSeparateProcess]
-        public function testLoadSkipsPluginWithConflictingAutoloaderWithoutCrashing(): void
-        {
-            $shared_class = 'ComposerAutoloaderInitShared' . \bin2hex(\random_bytes(4));
-            $plugin_root_a = $this->createPluginAutoloaderFixture('testloadautoloadera', $shared_class, withsetup: true);
-            $plugin_root_b = $this->createPluginAutoloaderFixture('testloadautoloaderb', $shared_class, withsetup: true);
-
-            try {
-                require $plugin_root_a . '/vendor/composer/autoload_real.php';
-
-                Plugin::load('testloadautoloaderb');
-            } finally {
-                $filesystem = new Filesystem();
-                $filesystem->remove($plugin_root_a);
-                $filesystem->remove($plugin_root_b);
-            }
-
-            $this->assertFalse(function_exists('plugin_version_testloadautoloaderb'));
-
-            $this->hasPhpLogRecordThatContains(
-                'Plugin `testloadautoloaderb` was not loaded because its vendored Composer autoloader class collides with one already loaded by another plugin.',
-                LogLevel::ERROR
-            );
-        }
-
-        #[RunInSeparateProcess]
-        public function testLoadStillLoadsPluginWithoutConflictingAutoloader(): void
-        {
-            $plugin_root = $this->createPluginAutoloaderFixture('testloadautoloadersafe', 'ComposerAutoloaderInitSafe', withsetup: true);
-
-            try {
-                Plugin::load('testloadautoloadersafe');
-            } finally {
-                (new Filesystem())->remove($plugin_root);
-            }
-
-            $this->assertTrue(function_exists('plugin_version_testloadautoloadersafe'));
-        }
-
-        private function createPluginAutoloaderFixture(string $plugin_key, string $class_name, bool $withsetup = false): string
-        {
-            $plugin_root = GLPI_ROOT . '/plugins/' . $plugin_key;
-            \mkdir($plugin_root . '/vendor/composer', 0o777, true);
-            \file_put_contents(
-                $plugin_root . '/vendor/composer/autoload_real.php',
-                "<?php\n\nclass {$class_name}\n{\n}\n"
-            );
-
-            if ($withsetup) {
-                \file_put_contents(
-                    $plugin_root . '/setup.php',
-                    "<?php\n\nfunction plugin_version_{$plugin_key}()\n{\n    return ['name' => '{$plugin_key}', 'version' => '1.0'];\n}\n"
-                );
-            }
-
-            return $plugin_root;
-        }
-
         protected static function pluginDirectoryProvider(): iterable
         {
             yield [
@@ -1199,6 +1130,50 @@ PHP
                     )
                 );
             }
+        }
+
+        /**
+         * A plugin present in several plugins directories must be booted only once, from the first directory
+         * where it is found.
+         */
+        #[RunInSeparateProcess]
+        public function testBootPluginsBootsPluginOnlyOnceWhenFoundInSeveralDirectories(): void
+        {
+            $directory = $this->getRandomPluginName();
+
+            vfsStream::setup('glpi', null, [
+                'marketplace' => [
+                    $directory => ['setup.php' => '<?php'],
+                ],
+                'plugins' => [
+                    $directory => ['setup.php' => '<?php'],
+                ],
+            ]);
+
+            $this->createItem(Plugin::class, [
+                'directory' => $directory,
+                'name'      => 'Test plugin',
+                'version'   => '1.0',
+                'state'     => Plugin::ACTIVATED,
+            ]);
+
+            $plugin = new class extends Plugin {
+                protected static function getPluginDirectories(): array
+                {
+                    return [
+                        vfsStream::url('glpi/marketplace'),
+                        vfsStream::url('glpi/plugins'),
+                        // keep real directories, to not deactivate the `tester` plugin
+                        ...GLPI_PLUGINS_DIRECTORIES,
+                    ];
+                }
+            };
+
+            $plugin->bootPlugins();
+
+            $activated_plugins = Plugin::getPlugins();
+            $this->assertCount(1, array_keys($activated_plugins, $directory, true));
+            $this->assertSame(array_values(array_unique($activated_plugins)), array_values($activated_plugins));
         }
 
         private function getPluginMock(array $options = [])

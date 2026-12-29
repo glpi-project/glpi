@@ -33,6 +33,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\BadRequestHttpException;
+
 /**
  * @since 0.85
  */
@@ -41,6 +43,10 @@ header("Content-Type: text/html; charset=UTF-8");
 Html::header_nocache();
 
 Session::checkRight(Reservation::$rightname, ReservationItem::RESERVEANITEM);
+
+if (!isset($_POST['idtable']) || !isset($_POST['name'])) {
+    throw new BadRequestHttpException();
+}
 
 // Make a select box
 ReservationItem::ajaxDropdown($_POST);

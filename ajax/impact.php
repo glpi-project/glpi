@@ -61,6 +61,10 @@ switch ($_SERVER['REQUEST_METHOD']) {
         }
 
         $item = getItemForItemtype($itemtype);
+        if ($item === false) {
+            throw new BadRequestHttpException();
+        }
+
         if (!$item->canView()) {
             throw new AccessDeniedHttpException();
         }
@@ -151,6 +155,9 @@ switch ($_SERVER['REQUEST_METHOD']) {
 
         // Get impact_item for this node
         $item = getItemForItemtype($start_node_details[0]);
+        if ($item === false) {
+            throw new BadRequestHttpException();
+        }
         $item->getFromDB($start_node_details[1]);
         $impact_item = ImpactItem::findForItem($item);
         $start_node_impact_item_id = (int) $impact_item->fields['id'];

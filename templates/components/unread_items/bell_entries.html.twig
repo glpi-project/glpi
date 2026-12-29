@@ -1,0 +1,76 @@
+{#
+ # ---------------------------------------------------------------------
+ #
+ # GLPI - Gestionnaire Libre de Parc Informatique
+ #
+ # http://glpi-project.org
+ #
+ # @copyright 2015-2026 Teclib' and contributors.
+ # @licence   https://www.gnu.org/licenses/gpl-3.0.html
+ #
+ # ---------------------------------------------------------------------
+ #
+ # LICENSE
+ #
+ # This file is part of GLPI.
+ #
+ # This program is free software: you can redistribute it and/or modify
+ # it under the terms of the GNU General Public License as published by
+ # the Free Software Foundation, either version 3 of the License, or
+ # (at your option) any later version.
+ #
+ # This program is distributed in the hope that it will be useful,
+ # but WITHOUT ANY WARRANTY; without even the implied warranty of
+ # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ # GNU General Public License for more details.
+ #
+ # You should have received a copy of the GNU General Public License
+ # along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #
+ # ---------------------------------------------------------------------
+ #}
+
+{% set anonymize = get_current_interface() == 'helpdesk' and entity_config('anonymize_support_agents', session('glpiactive_entity')) != constant('Entity::ANONYMIZE_DISABLED') %}
+
+{% for entry in entries %}
+    {% set author = entry.author %}
+    {% set anonym_user = anonymize and entry.users_id != session('glpiID') %}
+    <div class="list-group-item {{ entry.is_read ? 'opacity-50' : '' }}"
+         data-glpi-unread-bell-entry="{{ entry.id }}"
+         data-glpi-unread-bell-read="{{ entry.is_read ? 1 : 0 }}"
+         data-glpi-unread-bell-parent-itemtype="{{ entry.parent_itemtype }}"
+         data-glpi-unread-bell-parent-items-id="{{ entry.parent_items_id }}"
+         data-testid="unread-bell-entry-{{ entry.parent_itemtype }}-{{ entry.parent_items_id }}">
+        <div class="row align-items-center flex-nowrap">
+            <div class="col-auto">
+                {{ include('components/user/picture.html.twig', {
+                    'users_id': entry.users_id,
+                    'user_object': author,
+                    'enable_anonymization': anonym_user,
+                    'with_link': false,
+                }, with_context = false) }}
+            </div>
+            <div class="col text-truncate">
+                <a href="{{ entry.link }}" class="text-body d-block text-truncate">
+                    <i class="{{ entry.icon }} me-1" title="{{ entry.type_name }}" aria-hidden="true"></i>
+                    {{ entry.title }}
+                </a>
+                <div class="text-secondary text-truncate">{{ entry.content|html_to_text }}</div>
+                <div class="text-secondary small text-truncate">
+                    {% if author is not null %}
+                        {% set author_name = anonym_user ? author.getAnonymizedName() : null %}
+                        {{ author_name ?? author.getFriendlyName() }} &middot;
+                    {% endif %}
+                    {{ entry.date|relative_datetime }}
+                </div>
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-ghost-secondary btn-icon"
+                        data-glpi-unread-bell-toggle="{{ entry.id }}"
+                        title="{{ entry.is_read ? __('Mark as unread') : __('Mark as read') }}">
+                    <i class="ti {{ entry.is_read ? 'ti-mail' : 'ti-mail-opened' }}" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+{% endfor %}

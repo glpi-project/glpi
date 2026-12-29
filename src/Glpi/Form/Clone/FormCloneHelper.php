@@ -385,7 +385,7 @@ final class FormCloneHelper
             $type = Type::from($raw_type);
             try {
                 $new_uuid = $this->getMappedUuidForConditionItem($type, $uuid);
-            } catch (MappedItemNotFoundException $e) {
+            } catch (MappedItemNotFoundException) {
                 // We try to prevent invalid conditions from happening on forms
                 // but if it happens we prefer to ignore them rather than block
                 // the form export
@@ -549,6 +549,11 @@ final class FormCloneHelper
         $reflection = new ReflectionClass($field_type);
         $attributes = $reflection->getAttributes(HasFormTags::class);
         if (!count($attributes)) {
+            return $input;
+        }
+
+        // The value may be missing, e.g. for a strategy that doesn't use it
+        if (!is_string($input['value'] ?? null)) {
             return $input;
         }
 

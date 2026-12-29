@@ -38,6 +38,7 @@ require_once(__DIR__ . '/_check_webserver_config.php');
 use Glpi\Csv\CsvResponse;
 use Glpi\Csv\ImpactCsvExport;
 use Glpi\Exception\Http\BadRequestHttpException;
+use Glpi\Exception\Http\NotFoundHttpException;
 
 $itemtype = $_GET['itemtype'] ?? '';
 $items_id = $_GET['items_id'] ?? '';
@@ -52,6 +53,11 @@ Session::checkRight($itemtype::$rightname, READ);
 
 // Load item
 $item = getItemForItemtype($itemtype);
-$item->getFromDB($items_id);
+if ($item === false) {
+    throw new BadRequestHttpException();
+}
+if (!$item->getFromDB($items_id)) {
+    throw new NotFoundHttpException();
+}
 
 CsvResponse::output(new ImpactCsvExport($item));

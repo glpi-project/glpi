@@ -41,8 +41,13 @@ export type SlashCommand =
     | 'Numbered List'
     | 'Quote'
     | 'Code Block'
+    | 'Diagram'
     | 'Table'
     | 'Divider'
+    | 'Info notice'
+    | 'Success notice'
+    | 'Warning notice'
+    | 'Danger notice'
     | 'Image'
     | 'Video';
 
@@ -156,6 +161,10 @@ export class SlashMenuHelper {
         // eslint-disable-next-line playwright/no-raw-locators
         const selected = this.page.locator('.slash-menu-item.is-selected');
         await expect(selected).toContainText(expectedText);
+    }
+
+    async assertSeparatorCount(count: number): Promise<void> {
+        await expect(this.getMenu().getByRole('separator')).toHaveCount(count);
     }
 
     async assertNoResults(): Promise<void> {

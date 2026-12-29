@@ -36,6 +36,7 @@
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 
 class Item_SoftwareVersion extends CommonDBRelation
 {
@@ -177,7 +178,7 @@ class Item_SoftwareVersion extends CommonDBRelation
             case 'add':
                 Software::dropdownSoftwareToInstall(
                     'peer_softwareversions_id',
-                    $_SESSION["glpiactive_entity"]
+                    Session::getActiveEntity()
                 );
                 echo Html::submit(_x('button', 'Post'), ['name' => 'massiveaction']) . "</span>";
                 return true;
@@ -559,7 +560,7 @@ class Item_SoftwareVersion extends CommonDBRelation
                     'glpi_softwareversions.id AS vID',
                     "{$itemtable}.name AS itemname",
                     "{$itemtable}.id AS iID",
-                    new QueryExpression($DB::quoteValue($itemtype), 'item_type'),
+                    new QueryExpression(new QueryValue($itemtype), 'item_type'),
                 ],
                 'FROM'   => $item_version_table,
                 'INNER JOIN' => [
@@ -590,12 +591,12 @@ class Item_SoftwareVersion extends CommonDBRelation
             if ($DB->fieldExists($itemtable, 'serial')) {
                 $query['SELECT'][] = $itemtable . '.serial';
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), $itemtable . ".serial");
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), $itemtable . ".serial");
             }
             if ($DB->fieldExists($itemtable, 'otherserial')) {
                 $query['SELECT'][] = $itemtable . '.otherserial';
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), $itemtable . ".otherserial");
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), $itemtable . ".otherserial");
             }
             if ($DB->fieldExists($itemtable, 'users_id')) {
                 $query['SELECT'][] = 'glpi_users.name AS username';
@@ -609,10 +610,10 @@ class Item_SoftwareVersion extends CommonDBRelation
                     ],
                 ];
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), $itemtable . ".username");
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue('-1'), $itemtable . ".userid");
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), $itemtable . ".userrealname");
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), $itemtable . ".userfirstname");
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), $itemtable . ".username");
+                $query['SELECT'][] = new QueryExpression(new QueryValue('-1'), $itemtable . ".userid");
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), $itemtable . ".userrealname");
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), $itemtable . ".userfirstname");
             }
             if ($DB->fieldExists($itemtable, 'entities_id')) {
                 $query['SELECT'][] = 'glpi_entities.completename AS entity';
@@ -624,7 +625,7 @@ class Item_SoftwareVersion extends CommonDBRelation
                 ];
                 $query['WHERE'] += getEntitiesRestrictCriteria($itemtable, '', '', true);
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), 'entity');
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), 'entity');
             }
             if ($DB->fieldExists($itemtable, 'locations_id')) {
                 $query['SELECT'][] = 'glpi_locations.completename AS location';
@@ -635,7 +636,7 @@ class Item_SoftwareVersion extends CommonDBRelation
                     ],
                 ];
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), 'location');
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), 'location');
             }
             if ($DB->fieldExists($itemtable, 'states_id')) {
                 $query['SELECT'][] = 'glpi_states.name AS state';
@@ -646,7 +647,7 @@ class Item_SoftwareVersion extends CommonDBRelation
                     ],
                 ];
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), 'state');
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), 'state');
             }
             if ($DB->fieldExists($itemtable, 'groups_id')) {
                 $query['SELECT'][] = 'glpi_groups.name AS groupe';
@@ -657,7 +658,7 @@ class Item_SoftwareVersion extends CommonDBRelation
                     ],
                 ];
             } else {
-                $query['SELECT'][] = new QueryExpression($DB::quoteValue(''), 'groupe');
+                $query['SELECT'][] = new QueryExpression(new QueryValue(''), 'groupe');
             }
             if ($DB->fieldExists($itemtable, 'is_deleted')) {
                 $query['WHERE']["{$itemtable}.is_deleted"] = 0;
@@ -746,7 +747,7 @@ class Item_SoftwareVersion extends CommonDBRelation
             foreach ($columns as $key => $val) {
                 $header_end .= "<th" . ($sort == "`$key`" ? " class='order_$order'" : '') . ">";
                 $header_end .= $key !== 'lname'
-                    ? "<a href='javascript:reloadTab(\"sort=$key&amp;order=" . (($order == "ASC") ? "DESC" : "ASC") . "&amp;start=0\");'>" . htmlescape($val) . "</a>"
+                    ? "<button type='button' class='btn-as-link' data-glpi-reload-tab='" . htmlescape("sort=$key&order=" . (($order == "ASC") ? "DESC" : "ASC") . "&start=0") . "'>" . htmlescape($val) . "</button>"
                     : htmlescape($val);
                 $header_end .= "</th>";
             }
@@ -1043,7 +1044,7 @@ class Item_SoftwareVersion extends CommonDBRelation
             echo "</div>";
             echo "<div class='col-auto'>";
             echo "<button type='submit' name='add' class='btn btn-primary ms-1'>";
-            echo "<i class='ti ti-link' aria-hidden='true'></i>" . _sx('button', 'Install');
+            echo "<i class='ti ti-link' aria-hidden='true'></i><span>" . _sx('button', 'Install') . "</span>";
             echo "</button>";
             echo "</div>";
             echo "</div>"; // d-flex
@@ -1081,7 +1082,9 @@ class Item_SoftwareVersion extends CommonDBRelation
         SoftwareCategory::dropdown(['value'      => $crit,
             'toadd'      => ['-1' =>  __('All categories')],
             'emptylabel' => __('Uncategorized software'),
-            'on_change'  => 'reloadTab("start=0&criterion="+this.value)',
+            'specific_tags' => [
+                'data-glpi-reload-tab-on-change' => 'start=0&criterion=%value%',
+            ],
         ]);
         echo "</td></tr></table></div>";
         $number = count($iterator);
@@ -1253,7 +1256,7 @@ class Item_SoftwareVersion extends CommonDBRelation
             echo "</div>";
             echo "<div class='col-auto'>";
             echo "<button type='submit' name='add' class='btn btn-primary ms-1'>";
-            echo "<i class='ti ti-link' aria-hidden='true'></i>" . _sx('button', 'Add');
+            echo "<i class='ti ti-link' aria-hidden='true'></i><span>" . _sx('button', 'Add') . "</span>";
             echo "</button>";
             echo "</div>";
             echo "</div>"; // d-flex

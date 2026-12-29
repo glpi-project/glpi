@@ -33,6 +33,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\BadRequestHttpException;
+
 /**
  * @since 0.85
  */
@@ -43,6 +45,9 @@ Html::header_nocache();
 Session::checkRight(DropdownTranslation::$rightname, UPDATE);
 if (isset($_POST['itemtype']) && isset($_POST['language'])) {
     $item = getItemForItemtype($_POST['itemtype']);
+    if ($item === false) {
+        throw new BadRequestHttpException();
+    }
     $item->getFromDB($_POST['items_id']);
     DropdownTranslation::dropdownFields($item, $_POST['language']);
 }

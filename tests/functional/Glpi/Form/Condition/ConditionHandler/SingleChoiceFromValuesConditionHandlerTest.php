@@ -224,6 +224,20 @@ final class SingleChoiceFromValuesConditionHandlerTest extends AbstractCondition
         ];
     }
 
+    public function testComparisonIsCaseAndAccentInsensitive(): void
+    {
+        $handler = new SingleChoiceFromValuesConditionHandler(['Éléphant', 'Привет']);
+
+        $this->assertTrue($handler->applyValueOperator('ÉLÉPHANT', ValueOperator::EQUALS, 'éléphant', null));
+        $this->assertTrue($handler->applyValueOperator('привет', ValueOperator::EQUALS, 'ПРИВЕТ', null));
+        $this->assertTrue($handler->applyValueOperator(['ÉLÉPHANT'], ValueOperator::EQUALS, ['éléphant'], null));
+        $this->assertFalse($handler->applyValueOperator('ÉLÉPHANT', ValueOperator::NOT_EQUALS, 'éléphant', null));
+
+        // Accents are ignored
+        $this->assertTrue($handler->applyValueOperator('éléphant', ValueOperator::EQUALS, 'elephant', null));
+        $this->assertFalse($handler->applyValueOperator('éléphant', ValueOperator::NOT_EQUALS, 'elephant', null));
+    }
+
     public function testConvertConditionValue(): void
     {
         $handler = new SingleChoiceFromValuesConditionHandler(['Option A', 'Option B']);

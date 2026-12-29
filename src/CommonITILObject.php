@@ -55,6 +55,7 @@ use Glpi\RichText\UserMention;
 use Glpi\Search\Output\HTMLSearchOutput;
 use Glpi\Search\Provider\SQLProvider;
 use Glpi\Team\Team;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Urgency;
 use Safe\Exceptions\DatetimeException;
 
@@ -84,7 +85,17 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
     /// Users by type
     /**
-     * @var array|null
+     * Rows of the user link table (e.g. `glpi_tickets_users`), by actor type.
+     * A type key is only set if the object has at least one actor of this type.
+     * Only one of `tickets_id`, `changes_id`, `problems_id` is set, depending on the ITIL object.
+     * `users_id` is 0 for an "email" actor, identified by `alternative_email`.
+     * `null` until loaded by `loadUsers()`.
+     *
+     * @var array{
+     *     CommonITILActor::REQUESTER?: array,
+     *     CommonITILActor::ASSIGN?: array,
+     *     CommonITILActor::OBSERVER?: array
+     * }|null
      */
     protected ?array $lazy_loaded_users = null;
     /** @var class-string<CommonITILActor>  */
@@ -376,7 +387,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $actortypestring = self::getActorFieldNameType($actortype);
 
         if ($this->isNewItem()) {
-            $entities_id = $params['entities_id'] ?? $_SESSION['glpiactive_entity'];
+            $entities_id = $params['entities_id'] ?? Session::getActiveEntity();
             $default_use_notif = Entity::getUsedConfig('is_notif_enable_default', $entities_id, '', 1);
 
             // load default user from preference only at the first load of new ticket form
@@ -677,7 +688,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         }
 
         $type = null;
-        if (is_a($this, Ticket::class)) {
+        if ($this instanceof Ticket) {
             $type = ($ID ? $this->fields['type'] : $options['type']);
         }
         // Load template if available
@@ -859,11 +870,14 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         }
 
         // Recompute priority if not predefined and impact/urgency was changed
+        // or if the priority is not editable (its disabled field is not submitted on form reload)
+        $canpriority = !($this instanceof Ticket) || Session::haveRight(Ticket::$rightname, Ticket::CHANGEPRIORITY);
         if (
             !isset($predefined_fields['priority'])
             && (
                 isset($predefined_fields['urgency'])
                 || isset($predefined_fields['impact'])
+                || ($this->isNewItem() && !$canpriority)
             )
         ) {
             $this->fields['priority'] = self::computePriority(
@@ -949,7 +963,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             }
         }
 
-        $entities = $_SESSION['glpiactiveentities'] ?? [];
+        $entities = Session::getActiveEntities();
         foreach ($requesters as $users_id) {
             $user_entities = Profile_User::getUserEntities($users_id, true, true);
             $entities = array_intersect($user_entities, $entities);
@@ -1030,6 +1044,15 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         return Session::haveRight(static::$rightname, UPDATE);
     }
 
+    /**
+     * Check whether the current user can assign the given user, or any actor when `$users_id` is null.
+     */
+    public function canAssignActor(?int $users_id): bool
+    {
+        return $this->canAssign()
+            || ($users_id !== null && $users_id === Session::getLoginUserID() && $this->canAssignToMe());
+    }
+
 
     /**
      * Is the current user have right to approve solution of the current ITIL object.
@@ -1045,6 +1068,128 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
               || $this->isUser(CommonITILActor::REQUESTER, Session::getLoginUserID())
               || (isset($_SESSION["glpigroups"])
                   && $this->haveAGroup(CommonITILActor::REQUESTER, $_SESSION["glpigroups"])));
+    }
+
+    /**
+     * Can the writer of this ITIL object approve its solution? See canApprove().
+     *
+     * @param int $users_id ID of the writer, not necessarily the current user
+     *
+     * @return bool
+     */
+    protected function canRecipientApprove(int $users_id): bool
+    {
+        return true;
+    }
+
+    /**
+     * Get the actors allowed to approve the solution: requesters, requester groups and writer.
+     *
+     * @return array{users: int[], groups: int[]}
+     */
+    public function getSolutionApprovers(): array
+    {
+        $ids = static fn(array $actors, string $key): array
+            => array_values(array_unique(array_filter(array_map('intval', array_column($actors, $key)))));
+
+        $users = $ids($this->getUsers(CommonITILActor::REQUESTER), 'users_id');
+
+        $users_id_recipient = (int) ($this->fields['users_id_recipient'] ?? 0);
+        if (
+            $users_id_recipient > 0
+            && !in_array($users_id_recipient, $users, true)
+            && $this->canRecipientApprove($users_id_recipient)
+        ) {
+            $users[] = $users_id_recipient;
+        }
+
+        return [
+            'users'  => $users,
+            'groups' => $ids($this->getGroups(CommonITILActor::REQUESTER), 'groups_id'),
+        ];
+    }
+
+    /**
+     * Can the given user approve the solution? Same rules as canApprove(), which is for the current user.
+     *
+     * @param int $users_id
+     *
+     * @return bool
+     */
+    public function canUserApproveSolution(int $users_id): bool
+    {
+        if ($users_id <= 0) {
+            return false;
+        }
+
+        if ($users_id === (int) Session::getLoginUserID()) {
+            return $this->canApprove();
+        }
+
+        if (
+            $this->isUser(CommonITILActor::REQUESTER, $users_id)
+            || ((int) ($this->fields['users_id_recipient'] ?? 0) === $users_id && $this->canRecipientApprove($users_id))
+        ) {
+            return true;
+        }
+
+        // Requester groups and their parents with recursive membership (see Session::loadGroups())
+        $groups_ids = [];
+        foreach ($this->getGroups(CommonITILActor::REQUESTER) as $actor) {
+            $group = Group::getById((int) $actor['groups_id']);
+            while ($group instanceof Group && !in_array($group->getID(), $groups_ids, true)) {
+                $groups_ids[] = $group->getID();
+                $parent = $group->fields['groups_id'] > 0 ? Group::getById((int) $group->fields['groups_id']) : false;
+                $group = $parent instanceof Group && $parent->fields['recursive_membership'] ? $parent : null;
+            }
+        }
+
+        return $groups_ids !== []
+            && countElementsInTable(Group_User::getTable(), ['users_id' => $users_id, 'groups_id' => $groups_ids]) > 0;
+    }
+
+    /**
+     * Update the approval of the last solution, and link it to the followup answering it.
+     *
+     * @param array{status: int, users_id_approval: mixed, date_approval: string} $approval
+     */
+    private function updateLastSolutionApproval(array $approval): void
+    {
+        global $DB;
+
+        $solution = $DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => ITILSolution::getTable(),
+            'WHERE'  => [
+                'itemtype' => static::class,
+                'items_id' => $this->getID(),
+            ],
+            'ORDER'  => ['date_creation DESC', 'id DESC'],
+            'LIMIT'  => 1,
+        ])->current();
+        if ($solution === null) {
+            return;
+        }
+
+        // The followup answering a former approval or refusal does not answer the new one,
+        // even when the solution is refused (or approved) again
+        $approval['itilfollowups_id'] = null;
+
+        // Only a followup answering a solved item (not a closed one) answers its solution
+        $trigger = $this->input['_trigger'] ?? null;
+        if (
+            $trigger instanceof ITILFollowup
+            && in_array($this->oldvalues['status'] ?? null, static::getSolvedStatusArray())
+            && $this->canUserApproveSolution((int) $trigger->fields['users_id'])
+        ) {
+            $approval['itilfollowups_id'] = $trigger->getID();
+        }
+
+        $DB->update(
+            ITILSolution::getTable(),
+            $approval,
+            ['id' => $solution['id']]
+        );
     }
 
     /**
@@ -1174,6 +1319,16 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     public function canReopen()
     {
         return true;
+    }
+
+    /**
+     * Statuses a closed ITIL object can be reopened to.
+     *
+     * @return int[]
+     */
+    public static function getReopeningStatuses(): array
+    {
+        return [self::INCOMING, self::ASSIGNED];
     }
 
 
@@ -1838,6 +1993,17 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     }
 
     /**
+     * Can the ITIL object be moved to the entity of the input? The target entity must be accessible.
+     */
+    protected function canMoveToEntity(int $entities_id): bool
+    {
+        return $entities_id === (int) $this->fields['entities_id']
+            || Session::isCron()
+            || Session::isInventory()
+            || Session::haveAccessToEntity($entities_id);
+    }
+
+    /**
      * Handle template mandatory fields on update
      *
      * @param array $input Input
@@ -1847,6 +2013,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
      */
     protected function handleTemplateFields(array $input, bool $show_error_message = true)
     {
+        // the target entity must be accessible by the user
+        if (isset($input['entities_id']) && !$this->canMoveToEntity((int) $input['entities_id'])) {
+            unset($input['entities_id']);
+        }
+
         //// check mandatory fields
 
         $check_allowed_fields_for_template = false;
@@ -1861,13 +2032,30 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             $check_allowed_fields_for_template = true;
 
             if (in_array($this->fields['status'], static::getClosedStatusArray())) {
-                $allowed_fields[] = 'status';
+                if (
+                    // a task added to the item reopens it without the followup right of canReopen(): the rights of the task are checked on its creation (see ParentStatus)
+                    ($this->canReopen() || ($input['_trigger'] ?? null) instanceof CommonITILTask)
+                    && isset($input['status']) && in_array($input['status'], static::getReopeningStatuses())
+                    && self::isAllowedStatus($this->fields['status'], $input['status'])
+                ) {
+                    $allowed_fields[] = 'status';
+                }
 
-                // probably transfer
-                $allowed_fields[] = 'entities_id';
-                $allowed_fields[] = 'itilcategories_id';
-                $allowed_fields[] = 'locations_id';
-            } else {
+                $is_transfer = isset($input['_transfer']) && $input['_transfer'] == 1
+                    && Session::haveRight(Transfer::$rightname, READ);
+
+                // fields only for transfer
+                if ($is_transfer) {
+                    $allowed_fields[] = 'entities_id';
+                }
+
+                // transfer, or replacement of a deleted dropdown value (see CommonDBTM::cleanRelationData())
+                if ($is_transfer || Session::haveRight(static::$rightname, UPDATE)) {
+                    $allowed_fields[] = 'itilcategories_id';
+                    $allowed_fields[] = 'locations_id';
+                }
+            } else { // fields for other status
+
                 if (
                     $this->canApprove()
                     || $this->canAssign()
@@ -1892,12 +2080,23 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     $allowed_fields[] = 'global_validation';
                     $allowed_fields[] = '_validationsteps_id';
                 }
-                // Manage assign and steal right
-                if (static::class === Ticket::class && Session::haveRightsOr(static::$rightname, [Ticket::ASSIGN, Ticket::STEAL])) {
-                    $allowed_fields[] = '_itil_assign';
-                    $allowed_fields[] = '_users_id_assign';
-                    $allowed_fields[] = '_groups_id_assign';
-                    $allowed_fields[] = '_suppliers_id_assign';
+                // Manage assign, steal and own rights
+                if (static::class === Ticket::class) {
+                    if ($this->canAssign()) {
+                        $allowed_fields[] = '_itil_assign';
+                        $allowed_fields[] = '_users_id_assign';
+                        $allowed_fields[] = '_groups_id_assign';
+                        $allowed_fields[] = '_suppliers_id_assign';
+                    } elseif ($this->canAssignToMe()) {
+                        // '_itil_assign' is restricted to self-assignment later; '_users_id_assign' is added without rights check
+                        $allowed_fields[] = '_itil_assign';
+                        if (
+                            is_numeric($input['_users_id_assign'] ?? null)
+                            && (int) $input['_users_id_assign'] === Session::getLoginUserID()
+                        ) {
+                            $allowed_fields[] = '_users_id_assign';
+                        }
+                    }
                 }
 
                 // Can only update initial fields if no followup or task already added
@@ -1922,19 +2121,28 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 }
             }
 
-            $ret = [];
-
+            // rebuild $input with non empty allowed fields
+            $_filtered_input = [];
             foreach ($allowed_fields as $field) {
                 if (isset($input[$field])) {
-                    $ret[$field] = $input[$field];
+                    $_filtered_input[$field] = $input[$field];
                 }
             }
 
-            $input = $ret;
+            // Followup or task triggering this update (an object, so never from a form)
+            $trigger = $input['_trigger'] ?? null;
+
+            $input = $_filtered_input;
 
             // Only ID return false
             if (count($input) == 1) {
                 return false;
+            }
+
+            // Not a private trigger: the notifications of this update would attach its documents
+            // for recipients who cannot see it.
+            if ($trigger instanceof CommonDBTM && empty($trigger->fields['is_private'])) {
+                $input['_trigger'] = $trigger;
             }
         }
 
@@ -2111,7 +2319,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
                 if ($docitem->add($docitem_input)) {
                     // Force date_mod of tracking
-                    $input["date_mod"]     = $_SESSION["glpi_currenttime"];
+                    $input["date_mod"]     = Session::getCurrentTime();
                     $input['_doc_added'][] = $doc->fields["name"];
                 }
             }
@@ -2308,6 +2516,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                             $useractors = $this->getActorObjectForItem(User::class);
                             if (
                                 isset($input['_auto_update'])
+                                // Assign right does not require the right to update the item
+                                || $this->canAssign()
+                                // Self-assignment ("Associate myself") does not require the right to update the item
+                                || (
+                                    $this->canAssignToMe()
+                                    && (int) ($input['_itil_assign']['users_id'] ?? 0) === Session::getLoginUserID()
+                                )
                                 || $useractors->can(-1, CREATE, $input['_itil_assign'])
                             ) {
                                 $useractors->add($input['_itil_assign']);
@@ -2336,6 +2551,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
                             if (
                                 isset($input['_auto_update'])
+                                || $this->canAssign()
                                 || $groupactors->can(-1, CREATE, $input['_itil_assign'])
                             ) {
                                 $groupactors->add($input['_itil_assign']);
@@ -2365,6 +2581,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                             $supplieractors = $this->getActorObjectForItem(Supplier::class);
                             if (
                                 isset($input['_auto_update'])
+                                || $this->canAssign()
                                 || $supplieractors->can(-1, CREATE, $input['_itil_assign'])
                             ) {
                                 $supplieractors->add($input['_itil_assign']);
@@ -2461,13 +2678,30 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             $existing_object = $this;
         }
 
-        $tt = $this->getITILTemplateFromInput($input, $existing_object);
+        // a target entity that update() will refuse must not select the template: the object stays in its entity
+        $template_input = $input;
+        if (!$isAdd && isset($template_input['entities_id']) && !$existing_object->canMoveToEntity((int) $template_input['entities_id'])) {
+            unset($template_input['entities_id']);
+        }
+
+        $tt = $this->getITILTemplateFromInput($template_input, $existing_object);
         if (!$tt) {
             return $input;
         }
 
         $tt->getFromDBWithData($tt->getID()); // We load the fields (predefined and readonly)
 
+        // Loop for actor fields: same enumeration as updateActors() - needed because actors can be defined in multiple ways
+        foreach (['requester', 'observer', 'assign'] as $role) {
+            foreach ([User::class, Group::class, Supplier::class] as $actor_itemtype) {
+                $readonly_field = sprintf('_%s_%s', getForeignKeyFieldForItemType($actor_itemtype), $role);
+                if (array_key_exists($readonly_field, $tt->readonly)) {
+                    $input = $this->removeReadonlyActorChanges($input, $existing_object, $actor_itemtype, $role);
+                }
+            }
+        }
+
+        // Simple loop, the field defined as readonly is reset or unset
         foreach (array_keys($tt->readonly) as $read_only_field) {
             if ($isAdd && array_key_exists($read_only_field, $tt->predefined)) {
                 $input[$read_only_field] = $tt->predefined[$read_only_field];
@@ -2480,6 +2714,59 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 unset($input[$read_only_field]);
             }
         }
+        return $input;
+    }
+
+    /**
+     * Remove from the input every change of a read-only actor field made through another format
+     * than its own key (`_<fk>_<type>`, handled by enforceReadonlyFields()).
+     *
+     * @param array<string, mixed>              $input
+     * @param class-string<User|Group|Supplier> $actor_itemtype
+     *
+     * @return array<string, mixed> filtered $input
+     */
+    private function removeReadonlyActorChanges(array $input, CommonITILObject $existing_object, string $actor_itemtype, string $role): array
+    {
+        $actor_key = sprintf('_%s_%s', getForeignKeyFieldForItemType($actor_itemtype), $role); // _<fk>_<type> ex _users_id_requester
+
+        // deletion of existing actors - ex _users_id_requester_deleted
+        unset($input[$actor_key . '_deleted']);
+
+        // single actor format (e.g. `_itil_assign` with `_type` => 'user') - ex _itil_requester
+        $single_actor_key = '_itil_' . $role;
+        if (
+            isset($input[$single_actor_key]['_type'])
+            && strcasecmp((string) $input[$single_actor_key]['_type'], $actor_itemtype) === 0
+        ) {
+            unset($input[$single_actor_key]);
+        }
+
+        // `actors`: drop submitted entries of this itemtype (any case), keep the stored ones on update
+        // ex $input['_actors']['requester']
+        if (isset($input['_actors']) && is_array($input['_actors']) && count($input['_actors'])) {
+            $actors = is_array($input['_actors'][$role] ?? null) ? $input['_actors'][$role] : [];
+            $actors = array_values(array_filter(
+                $actors,
+                static fn($actor) => !is_array($actor) || strcasecmp((string) ($actor['itemtype'] ?? ''), $actor_itemtype) !== 0
+            ));
+
+            if (!$existing_object->isNewItem()) {
+                $existing_object->loadActors();
+                $actor_type_value = constant(CommonITILActor::class . '::' . strtoupper($role)); // ex CommonITILActor::REQUESTER
+                foreach ($existing_object->getActorsForType($actor_type_value) as $existing_actor) {
+                    if ($existing_actor['itemtype'] === $actor_itemtype) {
+                        $actors[] = array_intersect_key(
+                            $existing_actor,
+                            array_flip(['itemtype', 'items_id', 'use_notification', 'alternative_email'])
+                        );
+                    }
+                }
+            }
+
+            $input['_actors'][$role] = $actors;
+        }
+
         return $input;
     }
 
@@ -2515,8 +2802,6 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
     public function pre_updateInDB()
     {
-        global $DB;
-
         // get again object to reload actors
         $this->loadActors();
 
@@ -2568,7 +2853,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             ) {
                 $this->updates[]              = "solvedate";
                 $this->oldvalues['solvedate'] = $this->fields["solvedate"];
-                $this->fields["solvedate"]    = $_SESSION["glpi_currenttime"];
+                $this->fields["solvedate"]    = Session::getCurrentTime();
                 // If invalid date : set open date
                 if ($this->fields["solvedate"] < $this->fields["date"]) {
                     $this->fields["solvedate"] = $this->fields["date"];
@@ -2582,7 +2867,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             ) {
                 $this->updates[]              = "closedate";
                 $this->oldvalues['closedate'] = $this->fields["closedate"];
-                $this->fields["closedate"]    = $_SESSION["glpi_currenttime"];
+                $this->fields["closedate"]    = Session::getCurrentTime();
                 // If invalid date : set open date
                 if ($this->fields["closedate"] < $this->fields["date"]) {
                     $this->fields["closedate"] = $this->fields["date"];
@@ -2714,10 +2999,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             ) {
                 $delay_time = $calendar->getActiveTimeBetween(
                     $this->fields['begin_waiting_date'],
-                    $_SESSION["glpi_currenttime"]
+                    Session::getCurrentTime()
                 );
             } else { // Not calendar defined
-                $delay_time = strtotime($_SESSION["glpi_currenttime"])
+                $delay_time = strtotime(Session::getCurrentTime())
                            - strtotime($this->fields['begin_waiting_date']);
             }
 
@@ -2730,7 +3015,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     $sla->setTicketCalendar($calendars_id);
                     $delay_time_sla  = $sla->getActiveTimeBetween(
                         $this->fields['begin_waiting_date'],
-                        $_SESSION["glpi_currenttime"]
+                        Session::getCurrentTime()
                     );
                     $this->updates[] = "sla_waiting_duration";
                     $this->fields["sla_waiting_duration"] += $delay_time_sla;
@@ -2790,15 +3075,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
               || in_array($this->fields["status"], static::getSolvedStatusArray()))
         ) {
             $this->updates[]                    = "begin_waiting_date";
-            $this->fields["begin_waiting_date"] = $_SESSION["glpi_currenttime"];
+            $this->fields["begin_waiting_date"] = Session::getCurrentTime();
 
             // Specific for tickets
             if ($this instanceof Ticket) { // TODO: rewrite with polymorphism...
                 if (isset($this->fields['slas_id_ttr']) && ($this->fields['slas_id_ttr'] > 0)) {
                     SLA::deleteLevelsToDo($this);
                 }
-
-                OLA::deleteLevelsToDo($this);
             }
         }
 
@@ -2830,25 +3113,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             }
 
             //Mark existing solutions as refused
-            $DB->update(
-                ITILSolution::getTable(),
-                [
-                    'status'             => CommonITILValidation::REFUSED,
-                    'users_id_approval'  => $users_id_reject,
-                    'date_approval'      => date('Y-m-d H:i:s'),
-                ],
-                [
-                    'WHERE'  => [
-                        'itemtype'  => static::class,
-                        'items_id'  => $this->getID(),
-                    ],
-                    'ORDER'  => [
-                        'date_creation DESC',
-                        'id DESC',
-                    ],
-                    'LIMIT'  => 1,
-                ]
-            );
+            $this->updateLastSolutionApproval([
+                'status'             => CommonITILValidation::REFUSED,
+                'users_id_approval'  => $users_id_reject,
+                'date_approval'      => date('Y-m-d H:i:s'),
+            ]);
 
             //Delete existing survey
             $inquest = new TicketSatisfaction();
@@ -2857,25 +3126,11 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
         if (isset($this->input['_accepted'])) {
             //Mark last solution as approved
-            $DB->update(
-                ITILSolution::getTable(),
-                [
-                    'status'             => CommonITILValidation::ACCEPTED,
-                    'users_id_approval'  => Session::getLoginUserID(),
-                    'date_approval'      => date('Y-m-d H:i:s'),
-                ],
-                [
-                    'WHERE'  => [
-                        'itemtype'  => static::class,
-                        'items_id'  => $this->getID(),
-                    ],
-                    'ORDER'  => [
-                        'date_creation DESC',
-                        'id DESC',
-                    ],
-                    'LIMIT'  => 1,
-                ]
-            );
+            $this->updateLastSolutionApproval([
+                'status'             => CommonITILValidation::ACCEPTED,
+                'users_id_approval'  => Session::getLoginUserID(),
+                'date_approval'      => date('Y-m-d H:i:s'),
+            ]);
         }
 
         // Do not take into account date_mod if no update is done
@@ -3147,7 +3402,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         }
 
         if (!isset($input["date"]) || empty($input["date"]) || $input["date"] == 'NULL') {
-            $input["date"] = $_SESSION["glpi_currenttime"];
+            $input["date"] = Session::getCurrentTime();
         }
 
         if (in_array($input["status"], static::getSolvedStatusArray())) {
@@ -3196,7 +3451,16 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             && count($this->input['_documents_id'])
         ) {
             $docitem = new Document_Item();
+            $document = new Document();
             foreach ($this->input['_documents_id'] as $docID) {
+                // only link a document the current user can already view.
+                if (
+                    !Session::isRightChecksDisabled()
+                    && !Session::isCron()
+                    && (!$document->getFromDB((int) $docID) || !$document->canViewFile())
+                ) {
+                    continue;
+                }
                 $docitem->add(['documents_id' => $docID,
                     '_do_notif'    => false,
                     'itemtype'     => static::class,
@@ -4542,7 +4806,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $tab[] = $newtab;
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(static::class));
 
         // For ITIL template
         $tab[] = [
@@ -4716,7 +4980,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 ITILSolution::getTable() . '.items_id' => new QueryIdentifier('REFTABLE.id'),
                 ITILSolution::getTable() . '.itemtype' => static::class,
             ],
-            'ORDER'  => ITILSolution::getTable() . '.id DESC',
+            'ORDER'  => [ITILSolution::getTable() . '.date_creation DESC', ITILSolution::getTable() . '.id DESC'],
             'LIMIT'  => 1,
         ]);
         $tab[] = [
@@ -5462,7 +5726,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
         if ($this->getFromDB($ID)) {
             // Force date mod and lastupdater
-            $update = ['date_mod' => $_SESSION['glpi_currenttime']];
+            $update = ['date_mod' => Session::getCurrentTime()];
 
             // set last updater if interactive user
             if (!Session::isCron()) {
@@ -5617,7 +5881,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             try {
                 return max(0, strtotime($this->fields['solvedate']) - strtotime($this->fields['date'])
                     - $this->fields["waiting_duration"]);
-            } catch (DatetimeException $e) {
+            } catch (DatetimeException) {
                 return 0;
             }
         }
@@ -5660,7 +5924,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             try {
                 return max(0, strtotime($this->fields['closedate']) - strtotime($this->fields['date'])
                     - $this->fields["waiting_duration"]);
-            } catch (DatetimeException $e) {
+            } catch (DatetimeException) {
                 return 0;
             }
         }
@@ -6693,7 +6957,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             echo $output::showItem($fifth_col, $item_num, $p['row_num'], $align . " width=90");
 
             // sixth column
-            if (count($_SESSION["glpiactiveentities"]) > 1) {
+            if (count(Session::getActiveEntities()) > 1) {
                 $sixth_col = htmlescape(Dropdown::getDropdownName('glpi_entities', $item->fields['entities_id']));
                 echo $output::showItem(
                     $sixth_col,
@@ -6941,7 +7205,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         $items[_n('Date', 'Dates', 1)]               = "date";
         $items[__('Last update')]        = "date_mod";
 
-        if (count($_SESSION["glpiactiveentities"]) > 1) {
+        if (count(Session::getActiveEntities()) > 1) {
             $items[Entity::getTypeName(Session::getPluralNumber())] = "glpi_entities.completename";
         }
 
@@ -6988,7 +7252,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             'date'    => _n('Date', 'Dates', 1),
             'date_mod' => __('Last update'),
         ];
-        if (count($_SESSION["glpiactiveentities"]) > 1) {
+        if (count(Session::getActiveEntities()) > 1) {
             $columns['entity'] = Entity::getTypeName(1);
         }
         $columns['priority'] = __('Priority');
@@ -7052,6 +7316,16 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         // Cache of category names
         $category_cache = [];
 
+        // Unread items : a single count per itemtype for all the entries
+        $ids_by_itemtype = [];
+        foreach ($data as $entry) {
+            $ids_by_itemtype[$entry['itemtype']][] = (int) $entry['item_id'];
+        }
+        $unread_counts = [];
+        foreach ($ids_by_itemtype as $itemtype => $ids) {
+            $unread_counts[$itemtype] = UnreadItem::countUnreadForParents($itemtype, $ids);
+        }
+
         foreach ($data as &$entry) {
             $itemtype = $entry['itemtype'];
             /** @var CommonITILObject $item */
@@ -7070,9 +7344,18 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
             $name = '<span class="fw-bold">' . htmlescape($item->getName()) . '</span>';
             if ($item->can($item->getID(), READ)) {
+                // Red dot of the unread items, next to the title and before the counts line
+                $unread_count = $unread_counts[$itemtype][$item->getID()] ?? 0;
+                $unread_indicator = $unread_count > 0
+                    ? TemplateRenderer::getInstance()->render('components/itilobject/unread_indicator.html.twig', [
+                        'count'    => $unread_count,
+                        'itemtype' => $itemtype,
+                        'items_id' => $item->getID(),
+                    ])
+                    : '';
                 $name  = sprintf(
                     __s('%1$s (%2$s)'),
-                    '<a id="' . htmlescape($name_link_id) . '" href="' . htmlescape($item->getLinkURL()) . '">' . $name . '</a><br>',
+                    '<a id="' . htmlescape($name_link_id) . '" href="' . htmlescape($item->getLinkURL()) . '">' . $name . '</a>' . $unread_indicator . '<br>',
                     sprintf(
                         __s('%1$s - %2$s'),
                         $item->numberOfFollowups($showprivate_fup),
@@ -7118,7 +7401,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             };
             $entry['date_mod'] = $item->fields["date_mod"];
 
-            if (count($_SESSION["glpiactiveentities"]) > 1) {
+            if (count(Session::getActiveEntities()) > 1) {
                 if (!isset($entity_cache[$item->fields['entities_id']])) {
                     $entity_cache[$item->fields['entities_id']] = Dropdown::getDropdownName(
                         table: 'glpi_entities',
@@ -7496,6 +7779,89 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     }
 
     /**
+     * Get the actions provided by plugins for an entry of the timeline, via the {@link Hooks::TIMELINE_ITEM_ACTIONS} hook.
+     *
+     * @param array{type: string, item: array<string, mixed>, item_action?: string} $entry Timeline entry
+     * @param CommonDBTM|null $entry_object Item shown by the entry
+     *
+     * @return array{
+     *     button: array<array{label: string, icon: string, url: ?string, class: string, attributes: array<string, string>}>,
+     *     menu: array<array{label: string, icon: string, url: ?string, class: string, attributes: array<string, string>}>
+     * }
+     */
+    public function getTimelineItemPluginActions(array $entry, ?CommonDBTM $entry_object = null): array
+    {
+        global $PLUGIN_HOOKS;
+
+        $actions = ['button' => [], 'menu' => []];
+
+        /**
+         * @var string $plugin
+         * @var array<mixed>|callable $hook_callable
+         */
+        foreach ($PLUGIN_HOOKS[Hooks::TIMELINE_ITEM_ACTIONS] ?? [] as $plugin => $hook_callable) {
+            if (!Plugin::isPluginActive($plugin)) {
+                continue;
+            }
+
+            $plugin_actions = is_callable($hook_callable)
+                ? $hook_callable(['item' => $entry_object, 'parent' => $this, 'entry' => $entry])
+                : $hook_callable;
+            if (!is_array($plugin_actions)) {
+                trigger_error(
+                    sprintf('"%s" hook callback result should be an array, "%s" returned.', Hooks::TIMELINE_ITEM_ACTIONS, gettype($plugin_actions)),
+                    E_USER_WARNING
+                );
+                continue;
+            }
+
+            foreach ($plugin_actions as $action) {
+                $display = is_array($action) ? ($action['display'] ?? 'menu') : null;
+                if (
+                    !is_array($action)
+                    || !is_string($action['label'] ?? null)
+                    || $action['label'] === ''
+                    || !in_array($display, ['button', 'menu'], true)
+                ) {
+                    trigger_error(
+                        sprintf('Invalid action returned by the "%s" hook of the "%s" plugin: a label and a "button" or "menu" display are expected.', Hooks::TIMELINE_ITEM_ACTIONS, $plugin),
+                        E_USER_WARNING
+                    );
+                    continue;
+                }
+
+                $attributes = [];
+                foreach ($action['attributes'] ?? [] as $name => $value) {
+                    // The core sets these attributes, and the name of an attribute cannot be escaped
+                    if (
+                        !is_string($name)
+                        || !preg_match('/^[a-z][a-z0-9_.:-]*$/i', $name)
+                        || in_array(strtolower($name), ['class', 'href', 'type', 'title'], true)
+                        || !is_scalar($value)
+                    ) {
+                        trigger_error(
+                            sprintf('Invalid attribute "%s" returned by the "%s" hook of the "%s" plugin.', (string) $name, Hooks::TIMELINE_ITEM_ACTIONS, $plugin),
+                            E_USER_WARNING
+                        );
+                        continue;
+                    }
+                    $attributes[$name] = (string) $value;
+                }
+
+                $actions[$display][] = [
+                    'label'      => $action['label'],
+                    'icon'       => is_string($action['icon'] ?? null) ? $action['icon'] : '',
+                    'url'        => is_string($action['url'] ?? null) && $action['url'] !== '' ? $action['url'] : null,
+                    'class'      => is_string($action['class'] ?? null) ? $action['class'] : '',
+                    'attributes' => $attributes,
+                ];
+            }
+        }
+
+        return $actions;
+    }
+
+    /**
      * Get an HTML string of all timeline actions/buttons provided by plugins via the {@link Hooks::TIMELINE_ACTIONS}  hook.
      * @return string
      * @since 10.0.0
@@ -7544,7 +7910,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
      *      date_mod: string|null,
      *      users_id_approval: int,
      *      date_approval: string|null,
-     *      status: int
+     *      status: int,
+     *      itilfollowups_id: int|null
      *     },
      *     object: mixed
      * }> Timeline items
@@ -7706,6 +8073,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
                 if (!$params['check_view_rights'] || $tltask->can($tltask->getID(), READ)) {
                     $task_row['can_edit'] = $tltask->can($tltask->getID(), UPDATE);
+                    $task_row['can_change_state'] = $tltask->canChangeState();
                     $task_row['can_promote']
                         = Session::getCurrentInterface() === 'central'
                         && $this instanceof Ticket
@@ -7760,6 +8128,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     'users_id_approval'  => $solution_item['users_id_approval'],
                     'date_approval'      => $solution_item['date_approval'],
                     'status'             => $solution_item['status'],
+                    'itilfollowups_id'   => $solution_item['itilfollowups_id'],
                 ],
                 'object' => $solution,
             ];
@@ -7900,8 +8269,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     'item' => $item,
                     '_is_image' => false,
                 ];
-                $docpath = GLPI_DOC_DIR . "/" . $item['filepath'];
-                $is_image = Document::isImage($docpath);
+                $docpath = $item['filepath'] !== null
+                    ? Filesystem::getPathIfInsideDirectory($item['filepath'], GLPI_DOC_DIR)
+                    : null;
+                $is_image = $docpath !== null && Document::isImage($docpath);
                 if ($is_image) {
                     $doc_entry['_is_image'] = true;
                     $doc_entry['_size'] = getimagesize($docpath);
@@ -8069,7 +8440,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         global $DB;
 
         $users_table = $this->getTable() . '_users';
-        switch ($this::class) {
+        switch (static::class) {
             case Ticket::class:
                 $groups_table = 'glpi_groups_tickets';
                 break;
@@ -8569,7 +8940,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             ],
             'ORDERBY'            => "$table.date_mod DESC",
         ];
-        if (count($_SESSION["glpiactiveentities"]) > 1) {
+        if (count(Session::getActiveEntities()) > 1) {
             $criteria['LEFT JOIN']['glpi_entities'] = [
                 'ON' => [
                     'glpi_entities'   => 'id',
@@ -8664,9 +9035,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     // Anonymous user: can only see public followups
                     $fup_crits[] = ['is_private' => 0];
                 } else {
-                    $can_seeprivate = $user === null
-                        ? Session::haveRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE)
-                        : $user->hasRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE, $this->fields['entities_id']);
+                    $can_seeprivate = $user?->hasRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE, $this->fields['entities_id']) ?? Session::haveRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE);
 
                     if (!$can_seeprivate) {
                         $fup_crits[] = [
@@ -8785,9 +9154,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     // Anonymous user: can only see public tasks
                     $private_task_crit[] = ['is_private' => 0];
                 } else {
-                    $can_seeprivate = ($user === null)
-                        ? Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATE)
-                        : $user->hasRight($task_class::$rightname, CommonITILTask::SEEPRIVATE, $this->fields['entities_id']);
+                    $can_seeprivate = $user?->hasRight($task_class::$rightname, CommonITILTask::SEEPRIVATE, $this->fields['entities_id']) ?? Session::haveRight($task_class::$rightname, CommonITILTask::SEEPRIVATE);
 
                     if (!$can_seeprivate) {
                         $private_task_crit = [
@@ -9200,19 +9567,22 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         }
                         break;
 
+                        // send approval request to the supervisor of each requester user (User::users_id_supervisor),
+                        // not to requester group managers (see 'requester_supervisor')
                     case 'requester_responsible':
-                        if (isset($input['_users_id_requester'])) {
-                            $requesters = is_array($input['_users_id_requester'])
-                                ? $input['_users_id_requester']
-                                : [$input['_users_id_requester']];
-                            foreach ($requesters as $users_id) {
-                                $user = new User();
-                                if ($user->getFromDB($users_id)) {
-                                    $validations_to_send[] = [
-                                        'itemtype_target' => User::class,
-                                        'items_id_target' => $user->fields['users_id_supervisor'],
-                                    ];
-                                }
+                        // requesters set by input/rule + already set ones (not in input on update)
+                        $requesters = (array) ($input['_users_id_requester'] ?? []);
+                        foreach ($this->getUsers(CommonITILActor::REQUESTER) as $d) {
+                            $requesters[] = $d['users_id'];
+                        }
+                        foreach (array_unique($requesters) as $users_id) {
+                            $user = new User();
+                            // skip requesters without supervisor; a supervisor shared by several requesters is deduplicated below
+                            if ($user->getFromDB($users_id) && $user->fields['users_id_supervisor'] > 0) {
+                                $validations_to_send[] = [
+                                    'itemtype_target' => User::class,
+                                    'items_id_target' => $user->fields['users_id_supervisor'],
+                                ];
                             }
                         }
                         break;
@@ -9391,9 +9761,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             '_do_not_compute_takeintoaccount' => $this->isTakeIntoAccountComputationBlocked($this->input),
             '_from_object'                    => true,
         ];
-        if ($disable_notifications) {
-            $common_actor_input['_disablenotif'] = true;
-        }
+        // Notifications for added actors are raised once removed actors are deleted
+        $common_actor_input['_disablenotif'] = true;
 
         $actor_itemtypes = [
             User::class,
@@ -9406,6 +9775,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             'observer',
         ];
 
+        $added_events = [];
         foreach ($actor_types as $actor_type) {
             $actor_type_value = constant(CommonITILActor::class . '::' . strtoupper($actor_type));
 
@@ -9443,6 +9813,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                                 'items_id' => $actor_id,
                                 'type'     => $actor_type_value,
                             ];
+                            // complete notification information
                             if ($actor_itemtype !== Group::class && array_key_exists($actors_notif_input_key, $this->input)) {
                                 // Expected format
                                 // '_users_id_requester_notif' => [
@@ -9462,6 +9833,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                                     $notification_params = [];
                                 }
                                 foreach ($notification_params as $key => $values) {
+                                    // only the notification settings: the other keys (e.g. items_id, type) would change the actor after its checks
+                                    if (!in_array($key, ['use_notification', 'alternative_email'], true)) {
+                                        continue;
+                                    }
                                     if (!is_array($values)) {
                                         $unexpected_format = true;
                                         continue;
@@ -9517,6 +9892,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                                 $notification_params = [];
                             }
                             foreach ($notification_params as $key => $values) {
+                                // only the notification settings: the other keys (e.g. items_id, type) would change the actor after its checks
+                                if (!in_array($key, ['use_notification', 'alternative_email'], true)) {
+                                    continue;
+                                }
                                 if (is_array($values) && array_key_exists(0, $values)) {
                                     $actor[$key] = $values[0];
                                 } elseif (!is_array($values)) {
@@ -9594,7 +9973,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                         && $actor['itemtype'] == $existing['itemtype']
                     ) {
                         // "email" actor found
-                        if ($actor['alternative_email'] == $existing['alternative_email']) {
+                        if (($actor['alternative_email'] ?? null) == $existing['alternative_email']) {
                             // The anonymous actor matches an existing one, update it
                             $updated[] = $actor + ['id' => $existing['id']];
                             $found = true;
@@ -9657,12 +10036,49 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             foreach ($actor_itemtypes as $actor_itemtype) {
                 $actor_fkey = getForeignKeyFieldForItemType($actor_itemtype);
                 $actors_deleted_input_key = sprintf('_%s_%s_deleted', $actor_fkey, $actor_type);
+                $actor_type_value = constant(CommonITILActor::class . '::' . strtoupper($actor_type));
 
                 $deleted = array_key_exists($actors_deleted_input_key, $this->input)
                     ? $this->input[$actors_deleted_input_key]
                     : [];
                 foreach ($deleted as $actor) {
-                    $actor_obj = $this->getActorObjectForItem($actor['itemtype']);
+                    // the key gives the actor type: an entry of another type would bypass the checks made on that key (e.g. read-only fields)
+                    if (($actor['itemtype'] ?? $actor_itemtype) !== $actor_itemtype) {
+                        trigger_error(
+                            sprintf(
+                                'Invalid itemtype "%s" found for actor in "%s".',
+                                $actor['itemtype'],
+                                $actors_deleted_input_key
+                            ),
+                            E_USER_WARNING
+                        );
+
+                        continue;
+                    }
+
+                    // check that the actor_obj references the current itil, only links with current item can be deleted
+                    $actor_obj_check = $this->getActorObjectForItem($actor_itemtype);
+                    if (!$actor_obj_check->getFromDBByCrit(
+                        [
+                            'id' => $actor['id'],
+                            $actor_obj_check::getItilObjectForeignKey() => $this->getID(),
+                            'type' => $actor_type_value,
+                        ]
+                    )) {
+                        trigger_error(
+                            sprintf(
+                                'Invalid value "%s" found for actor in "%s".',
+                                $actor['id'],
+                                $actors_deleted_input_key
+                            ),
+                            E_USER_WARNING
+                        );
+
+                        continue;
+                    }
+
+                    // process delete
+                    $actor_obj = $this->getActorObjectForItem($actor_itemtype);
                     if ($do_not_compute_status) {
                         $actor_obj->delete([
                             'id' => $actor['id'],
@@ -9677,10 +10093,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             // Add new actors
             foreach ($added as $actor) {
                 $actor_obj = $this->getActorObjectForItem($actor['itemtype']);
-                $actor_obj->add($common_actor_input + $actor + [
+                $actor_added = $actor_obj->add($common_actor_input + $actor + [
                     $actor_obj->getItilObjectForeignKey() => $this->fields['id'],
                     $actor_obj->getActorForeignKey()      => $actor['items_id'],
                 ]);
+                if ($actor_added) {
+                    $added_events[$actor_type . '_' . strtolower($actor['itemtype'])] = true;
+                }
                 if (
                     $actor['type'] === CommonITILActor::ASSIGN
                     && (
@@ -9711,6 +10130,13 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
 
         // We just updated actors, clear any cached data
         $this->clearLazyLoadedActors();
+
+        $item = new static();
+        if (!$disable_notifications && $added_events !== [] && $item->getFromDB($this->getID())) {
+            foreach (array_keys($added_events) as $event) {
+                NotificationEvent::raiseEvent($event, $item);
+            }
+        }
     }
 
 
@@ -10302,7 +10728,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                                 'AND' => [
                                     $trans_table . '.itemtype' => ITILCategory::class,
                                     $trans_table . '.field' => 'name',
-                                    $trans_table . '.language' => $_SESSION['glpilanguage'],
+                                    $trans_table . '.language' => Session::getLanguage(),
                                 ],
                             ],
                         ],
@@ -10360,7 +10786,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                 ],
                 'users_id'  => [
                     'type'         => 'hidden',
-                    'value'        => $_SESSION['glpiID'],
+                    'value'        => Session::getLoginUserID(),
                 ],
             ],
             'team_itemtypes'  => static::getTeamItemtypes(),
@@ -10836,6 +11262,12 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             $input["content"] = str_replace("\r\n", "\n", $input['content']);
         }
 
+        // Keep category in sync on update, so rules relying only on other
+        // changed fields (e.g. validation acceptance) still see it
+        if (!$this->isNewItem() && !isset($input['itilcategories_id'])) {
+            $input['itilcategories_id'] = $this->fields['itilcategories_id'];
+        }
+
         // Set itil category code
         $cat_id = $input['itilcategories_id'] ?? 0;
         if ($cat_id) {
@@ -10965,7 +11397,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     if (
                         $inquest->add([
                             $fk             => $itil_item['id'],
-                            'date_begin'    => $_SESSION["glpi_currenttime"],
+                            'date_begin'    => Session::getCurrentTime(),
                             'entities_id'   => $itil_item['entities_id'],
                             'type'          => $type,
                         ])
@@ -11091,7 +11523,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             $satisfaction->add(
                 [
                     $fkey           => $this->fields['id'],
-                    'date_begin'    => $_SESSION["glpi_currenttime"],
+                    'date_begin'    => Session::getCurrentTime(),
                     'entities_id'   => $this->fields['entities_id'],
                     'type'          => $type,
                     'max_closedate' => $max_closedate,
@@ -11104,9 +11536,8 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     /**
      * Transfer "_actors" input (introduced in 10.0.0) into historical input keys.
      *
-     * @param array $input
-     *
-     * @return array
+     * It also processes a filtering regarding rights, @see removeActorChangesNotAllowed(),
+     * and regarding actors eligibility, @see removeIneligibleActors()
      */
     protected function transformActorsInput(array $input): array
     {
@@ -11122,12 +11553,6 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
         ) {
             foreach (['requester', 'observer', 'assign'] as $actor_type) {
                 $actor_type_value = constant(CommonITILActor::class . '::' . strtoupper($actor_type));
-                if ($actor_type_value === CommonITILActor::ASSIGN && !$this->canAssign()) {
-                    continue;
-                }
-                if ($actor_type_value !== CommonITILActor::ASSIGN && !$this->isNewItem() && !$this->can($this->getID(), UPDATE)) {
-                    continue;
-                }
 
                 $get_input_key = (fn(string $actor_itemtype, string $actor_type): string => sprintf(
                     '_%s_%s',
@@ -11224,7 +11649,363 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
             unset($input['_actors']);
         }
 
+        // the actors predefined by the template are set by the administrator, not by the user: the rights filter must not drop them, they must still be eligible
+        $predefined_actors = $this->getPredefinedActorsOfInput($input);
+
+        $input = $this->removeActorChangesNotAllowed($input);
+        $input = $this->restorePredefinedActors($input, $predefined_actors);
+
+        return $this->removeIneligibleActors($input);
+    }
+
+    /**
+     * Find the actors of the input that are the values predefined by the template, on creation
+     *
+     * They come from the template, which is set by the administrator: the read-only ones are injected by
+     * enforceReadonlyFields(), the others are prefilled in the form. They are kept by the rights filter,
+     * see restorePredefinedActors(), but not by the eligibility filter.
+     * Handle the historical keys _<fk>_<type> (e.g. _groups_id_assign).
+     *
+     * @param array<string, mixed> $input
+     *
+     * @return array<string, int|array<int|string, int>> input key => actor id, or entries of the input key holding the predefined actor id
+     */
+    private function getPredefinedActorsOfInput(array $input): array
+    {
+        // no filtering in these contexts, nothing to keep; on update, the actors are not predefined
+        if (!$this->isNewItem() || Session::isRightChecksDisabled() || Session::isCron()) {
+            return [];
+        }
+
+        $tt = $this->getITILTemplateToUse(0, $input['type'] ?? null, $input['itilcategories_id'] ?? 0, $input['entities_id'] ?? 0);
+        if (!$tt instanceof ITILTemplate) {
+            return [];
+        }
+
+        $predefined_actors = [];
+        foreach (['requester', 'observer', 'assign'] as $role) {
+            foreach ([User::class, Group::class, Supplier::class] as $actor_itemtype) {
+                $key = sprintf('_%s_%s', getForeignKeyFieldForItemType($actor_itemtype), $role);
+                $predefined_id = (int) ($tt->predefined[$key] ?? 0);
+                if ($predefined_id <= 0 || !isset($input[$key])) {
+                    continue;
+                }
+
+                if (!is_array($input[$key])) {
+                    if (is_numeric($input[$key]) && (int) $input[$key] === $predefined_id) {
+                        $predefined_actors[$key] = $predefined_id;
+                    }
+                    continue;
+                }
+
+                $predefined_entries = [];
+                foreach ($input[$key] as $entry_key => $actor_id) {
+                    if (is_numeric($actor_id) && (int) $actor_id === $predefined_id) {
+                        $predefined_entries[$entry_key] = $predefined_id;
+                    }
+                }
+                if ($predefined_entries !== []) {
+                    $predefined_actors[$key] = $predefined_entries;
+                }
+            }
+        }
+
+        return $predefined_actors;
+    }
+
+    /**
+     * Put back the predefined actors found by getPredefinedActorsOfInput() that the rights filter removed
+     *
+     * @param array<string, mixed>                       $input
+     * @param array<string, int|array<int|string, int>> $predefined_actors
+     *
+     * @return array<string, mixed>
+     */
+    private function restorePredefinedActors(array $input, array $predefined_actors): array
+    {
+        foreach ($predefined_actors as $key => $predefined) {
+            if (!is_array($predefined)) {
+                $input[$key] = $predefined;
+                continue;
+            }
+
+            if (!isset($input[$key]) || !is_array($input[$key])) {
+                $input[$key] = [];
+            }
+            foreach ($predefined as $entry_key => $actor_id) {
+                $input[$key][$entry_key] = $actor_id;
+            }
+        }
+
         return $input;
+    }
+
+    /**
+     * Remove actors the current user hasn't the right to set
+     *
+     * Called at the end of transformActorsInput(): `_actors` is already converted to the historical
+     * keys, and the rules have not run yet, so the `_additional_*` keys can only come from the user.
+     *
+     * Handle
+     * - historical format _<fk>_<type> (e.g. _users_id_requester )
+     * - rules format _additional_ (e.g. _additional_requesters, _additional_groups_assigns): always
+     *   removed, it is the output of the rules, not an input format
+     * - _deleted entries (e.g. _users_id_assign_deleted)
+     *
+     * _actors key is not handled, no removal on it.
+     *
+     * Rights
+     * - assign: canAssign(), or canAssignToMe() for the current user only
+     * - requester, observer: allowed on creation (for Ticket requester users:
+     *   Ticket::canDelegateeCreateTicket()), can(UPDATE) on update
+     * - _deleted entries: same right as adding the actor, always removed on creation
+     *
+     * A forbidden actor is silently removed. No filtering for cron and for calls made with right
+     * checks disabled (Session::isRightChecksDisabled()).
+     *
+     * @param array<string, mixed> $input
+     *
+     * @return array<string, mixed> $input without the actor changes not allowed
+     */
+    private function removeActorChangesNotAllowed(array $input): array
+    {
+        // no filtering in some contexts
+        if (Session::isRightChecksDisabled() || Session::isCron()) {
+            return $input;
+        }
+
+        // Format 1 : historical keys: _(users|groups|suppliers)_id_(requester|observer|assign)(_notif|_deleted)?
+        // e.g. _users_id_assign, _groups_id_requester, etc
+        // (no _notif for groups, assign only for suppliers)
+
+        $is_new_item = $this->isNewItem();
+        $can_update_existing_item = !$is_new_item && $this->can($this->getID(), UPDATE);
+        $can_assign = $this->canAssign();
+        // delegation is checked against the logged user, none means no delegation
+        $is_user_logged_in = Session::getLoginUserID() !== false;
+
+        foreach (['users', 'groups', 'suppliers'] as $actor_type) {
+            foreach (['requester', 'observer', 'assign'] as $role) {
+                $key = sprintf('_%s_id_%s', $actor_type, $role);
+                if (!isset($input[$key])) {
+                    // key not defined, nothing to filter.
+                    continue;
+                }
+                // $input[$key] = <int> || [0 => <int>, '_actors_<int>' => <int>(*1), '_actors_<email>' => 0 (*2) always 0 for email keys)]
+                // *1 = same value for array key and array value
+                // *2 = array value is always 0
+                $input_key_array = (array) $input[$key]; // copy $input[$key] and always have an array inside
+
+                // assignment depend on canAssign and canAssignToMe()
+                // requester depends on canDelegateeCreateTicket for Tickets
+                // for these cases, each actor must be checked
+
+                $check_each_actors_strategy
+                    // user assignments uses canAssignToMe() which can be used only if it maches the current user (so an actor_id is required)
+                    = ($role === 'assign' && $actor_type === 'users')
+                    // requester uses canDelegateeCreateTicket() which requires the actor_id and can only be used on creation, not on update
+                    || ($this instanceof Ticket && $role === 'requester' && $actor_type === 'users' && $is_new_item);
+
+                if ($check_each_actors_strategy) {
+                    foreach ($input_key_array as $actor_key => $actor_id) {
+                        // rights check
+                        $allowed = match ($role) {
+                            'assign' => $this->canAssignActor(is_int($actor_id) || ctype_digit((string) $actor_id) ? (int) $actor_id : null),
+                            'requester' => $is_user_logged_in && is_numeric($actor_id) && Ticket::canDelegateeCreateTicket((int) $actor_id, $input['entities_id'] ?? null),
+                        };
+
+                        if (!$allowed) {
+                            if (is_array($input[$key])) {
+                                unset($input[$key][$actor_key]);
+                            } else {
+                                unset($input[$key]);
+                            }
+                        }
+                    }
+                } else {
+                    $allowed = match ($role) {
+                        'assign' => $this->canAssignActor(null),
+                        'requester', 'observer' => $is_new_item || $can_update_existing_item,
+                    };
+
+                    if (!$allowed) {
+                        unset($input[$key]);
+                    }
+                }
+            }
+        }
+
+        // Format 2 : rules keys: _additional_((groups|suppliers)_)?(requesters|observers|assigns)
+        // e.g. _additional_suppliers_assigns, _additional_requesters
+        // They are the output of the rules, which run after this filter: not expected in the input, always removed
+        foreach (['', '_groups', '_suppliers'] as $actor_type) { // '' stands for 'users'
+            foreach (['requesters', 'observers', 'assigns'] as $role) {
+                unset($input[sprintf('_additional%s_%s', $actor_type, $role)]);
+            }
+        }
+
+        // Format 3 : 'deleted' keys: (users|groups|suppliers)_id_(requester|observer|assign)_deleted
+        // values: [['itemtype' => '<Group|User|Supplier>', 'items_id' => 3, 'id' => 22, …]]
+        foreach (['users', 'groups', 'suppliers'] as $actor_type) {
+            foreach (['requester', 'observer', 'assign'] as $role) {
+                $key = sprintf('_%s_id_%s_deleted', $actor_type, $role); // e.g. _users_id_assign_deleted, _groups_id_requester_deleted, etc
+
+                // remove all _deleted on creation - not really needed as transformActorsInput() create it empty, kept for safety
+                if ($is_new_item) {
+                    unset($input[$key]);
+                    continue;
+                }
+
+                $allowed = match ($role) {
+                    'assign' => $can_assign,
+                    'requester', 'observer' => $can_update_existing_item
+                };
+
+                if (!$allowed) {
+                    unset($input[$key]);
+                }
+            }
+        }
+
+        return $input;
+    }
+
+    /**
+     * Remove the actors that cannot hold their role on this ITIL object
+     *
+     * The actor dropdown taken as reference (Dropdown::getDropdownActors())
+     * - a supplier can only be assigned
+     * - a group must have the flag of its role (is_requester, is_watcher, is_assign)
+     * - a group or a supplier must be visible in the entity of the ITIL object
+     * - an assigned user must have the Ticket OWN right in the entity of the ITIL object, also for
+     *   changes and problems, which have no right of their own (users_right 'own_ticket' of the form)
+     *
+     * Handle the historical keys _<fk>_<type> (the _additional_* keys are already removed by
+     * removeActorChangesNotAllowed()), and the single actor keys _itil_<type> (e.g. _itil_assign), applied
+     * later by prepareInputForUpdate().
+     * No filtering for cron and for calls made with right checks disabled.
+     *
+     * @param array<string, mixed> $input
+     *
+     * @return array<string, mixed> $input without the ineligible actors
+     */
+    private function removeIneligibleActors(array $input): array
+    {
+        // no filtering in some contexts
+        if (Session::isRightChecksDisabled() || Session::isCron()) {
+            return $input;
+        }
+
+        if ($this->isNewItem()) {
+            // on creation, a missing entity is set to 0 by prepareInputForAdd(), after this filter
+            $itil_entities_id = (int) ($input['entities_id'] ?? 0);
+        } else {
+            // a target entity that handleTemplateFields() will refuse must not be used: the object stays in its entity
+            $itil_entities_id = isset($input['entities_id']) && $this->canMoveToEntity((int) $input['entities_id'])
+                ? (int) $input['entities_id']
+                : (int) $this->fields['entities_id'];
+        }
+
+        foreach (['requester', 'observer', 'assign'] as $role) {
+            foreach ([User::class, Group::class, Supplier::class] as $actor_itemtype) {
+                // historical keys, e.g. _users_id_assign, _groups_id_requester
+                // (the _additional_* keys are already removed by removeActorChangesNotAllowed())
+                $key = sprintf('_%s_%s', getForeignKeyFieldForItemType($actor_itemtype), $role);
+                if (!isset($input[$key])) {
+                    // key not defined, nothing to filter.
+                    continue;
+                }
+
+                // elements: an id, or an array of ids
+                foreach ((array) $input[$key] as $actor_key => $actor_id) {
+                    if ($this->isActorEligible($actor_itemtype, $actor_id, $role, $itil_entities_id)) {
+                        continue;
+                    }
+
+                    if (is_array($input[$key])) {
+                        unset($input[$key][$actor_key]);
+                    } else {
+                        unset($input[$key]);
+                    }
+                }
+            }
+
+            // single actor key, e.g. _itil_assign => ['_type' => 'user', 'users_id' => 2] (massive action, "associate myself" buttons)
+            $single_actor_key = '_itil_' . $role;
+            if (isset($input[$single_actor_key]['_type'])) {
+                $actor_itemtype = match (strtolower((string) $input[$single_actor_key]['_type'])) {
+                    'user'     => User::class,
+                    'group'    => Group::class,
+                    'supplier' => Supplier::class,
+                    default    => null,
+                };
+                if ($actor_itemtype !== null) {
+                    $actor_id = $input[$single_actor_key][getForeignKeyFieldForItemType($actor_itemtype)] ?? null;
+                    if (!$this->isActorEligible($actor_itemtype, $actor_id, $role, $itil_entities_id)) {
+                        unset($input[$single_actor_key]);
+                    }
+                }
+            }
+        }
+
+        return $input;
+    }
+
+    /**
+     * Can the actor hold the role on an ITIL object of the given entity? See removeIneligibleActors().
+     *
+     * Values that are not an actor id (email actors, `requester_manager`) are left to the existing checks
+     * of updateActors() and CommonITILActor. An unknown group or supplier is not eligible.
+     *
+     * @param class-string<User|Group|Supplier> $actor_itemtype
+     * @param mixed                             $actor_id
+     * @param string                            $role requester, observer or assign
+     */
+    private function isActorEligible(string $actor_itemtype, mixed $actor_id, string $role, int $itil_entities_id): bool
+    {
+        if (!is_numeric($actor_id) || (int) $actor_id <= 0) {
+            return true;
+        }
+        $actor_id = (int) $actor_id;
+
+        if ($actor_itemtype === User::class) {
+            // only assignees are restricted: Ticket OWN, or Ticket STEAL which allows self-assignment (see Ticket::canAssignToMe())
+            return $role !== 'assign'
+                || Profile::haveUserRight($actor_id, Ticket::$rightname, Ticket::OWN, $itil_entities_id)
+                || Profile::haveUserRight($actor_id, Ticket::$rightname, Ticket::STEAL, $itil_entities_id);
+        }
+
+        // a supplier can only be assigned
+        if ($actor_itemtype === Supplier::class && $role !== 'assign') {
+            return false;
+        }
+
+        $actor = getItemForItemtype($actor_itemtype);
+        if (!$actor->getFromDB($actor_id)) {
+            return false;
+        }
+
+        // a group must have the flag of its role
+        if ($actor instanceof Group) {
+            $role_flag = match ($role) {
+                'requester' => 'is_requester',
+                'observer'  => 'is_watcher',
+                'assign'    => 'is_assign',
+                default     => throw new RuntimeException('Unexpected actor role.'),
+            };
+            if (!$actor->fields[$role_flag]) {
+                return false;
+            }
+        }
+
+        // the actor must be visible in the entity of the ITIL object
+        $actor_entities_id = (int) $actor->fields['entities_id'];
+
+        return $actor_entities_id === $itil_entities_id
+            || (
+                $actor->fields['is_recursive']
+                && in_array($actor_entities_id, getAncestorsOf(Entity::getTable(), $itil_entities_id))
+            );
     }
 
     /**

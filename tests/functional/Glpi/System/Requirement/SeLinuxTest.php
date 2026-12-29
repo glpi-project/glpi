@@ -84,8 +84,8 @@ class SeLinuxTest extends GLPITestCase
 
         $this->assertTrue($instance->isValidated());
         $this->assertEquals(
-            $instance->getValidationMessages(),
-            ['SELinux configuration is OK.']
+            ['SELinux configuration is OK.'],
+            $instance->getValidationMessages()
         );
     }
 

@@ -73,7 +73,7 @@ if (
     $_GET["date2"] = $tmp;
 }
 
-$target_params = preg_replace("/&date[12]=[0-9-]*/", "", $_SERVER['QUERY_STRING']);
+$target_params = preg_replace("/&date[12]=[0-9-]*/", "", (string) ($_SERVER['QUERY_STRING'] ?? ''));
 $target_params = preg_replace("/&*id=(\d+&?)/", "", $target_params);
 
 $next    = 0;

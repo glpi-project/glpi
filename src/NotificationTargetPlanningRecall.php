@@ -272,7 +272,7 @@ class NotificationTargetPlanningRecall extends NotificationTarget
     #[Override]
     public function getObjectItem($event = '')
     {
-        if ($this->obj) {
+        if ($this->obj && isset($this->obj->fields['itemtype'], $this->obj->fields['items_id'])) {
             if (
                 ($item = getItemForItemtype($this->obj->fields['itemtype']))
                 && $item->getFromDB($this->obj->fields['items_id'])

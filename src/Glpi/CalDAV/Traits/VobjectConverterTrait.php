@@ -99,7 +99,7 @@ trait VobjectConverterTrait
             }
 
             $vcomp = $vcalendar->getBaseComponent();
-            if (VCalendar::$componentMap[$component_type] !== get_class($vcomp)) {
+            if (VCalendar::$componentMap[$component_type] !== $vcomp::class) {
                 // Remove existing base component if it has changed.
                 // For instance component can change when depending on state of a PlanningExternalEvent.
                 $vcalendar->remove($vcomp);

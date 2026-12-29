@@ -47,8 +47,9 @@ class ImpactItem extends CommonDBTM
      * @param CommonDBTM $item                The given item
      * @param bool       $create_if_missing   Should we create a new ImpactItem
      *                                        if none found ?
-     * @return ImpactItem|bool ImpactItem object or false if not found and
-     *                         creation is disabled
+     * @return ($create_if_missing is true ? ImpactItem : ImpactItem|false)
+     * ImpactItem object, or false if not found and creation is disabled
+     *
      */
     public static function findForItem(
         CommonDBTM $item,
@@ -62,7 +63,7 @@ class ImpactItem extends CommonDBTM
             ],
             'FROM' => self::getTable(),
             'WHERE'  => [
-                'glpi_impactitems.itemtype' => get_class($item),
+                'glpi_impactitems.itemtype' => $item::class,
                 'glpi_impactitems.items_id' => $item->fields['id'],
             ],
         ]);
@@ -74,14 +75,17 @@ class ImpactItem extends CommonDBTM
             $id = $res['id'];
         } elseif ($create_if_missing) {
             $id = $impact_item->add([
-                'itemtype' => get_class($item),
+                'itemtype' => $item::class,
                 'items_id' => $item->fields['id'],
             ]);
         } else {
             return false;
         }
 
-        $impact_item->getFromDB($id);
+        if (!$impact_item->getFromDB($id)) {
+            throw new RuntimeException();
+        }
+
         return $impact_item;
     }
 

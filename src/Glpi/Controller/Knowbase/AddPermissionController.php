@@ -35,7 +35,6 @@
 namespace Glpi\Controller\Knowbase;
 
 use Entity;
-use Entity_KnowbaseItem;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Controller\AbstractController;
 use Glpi\Controller\CrudControllerTrait;
@@ -44,10 +43,7 @@ use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Knowbase\SidePanel\PermissionsRenderer;
 use Group;
-use Group_KnowbaseItem;
 use KnowbaseItem;
-use KnowbaseItem_Profile;
-use KnowbaseItem_User;
 use Profile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -70,34 +66,29 @@ final class AddPermissionController extends AbstractController
 
         $input = ['knowbaseitems_id' => $id];
         $type = $request->request->getString('_type');
-        if (empty($type)) {
+        $class = KnowbaseItem::getVisibilityTargetClass($type);
+        if ($class === null) {
             throw new BadRequestHttpException();
         }
 
         if ($type === User::class) {
             $input['users_id'] = $request->request->getInt('users_id');
-            $class             = KnowbaseItem_User::class;
         } elseif ($type === Group::class) {
             $input['groups_id']    = $request->request->getInt('groups_id');
             $input['entities_id']  = $request->request->getInt('entities_id');
             $input['is_recursive'] = $request->request->getBoolean('is_recursive');
-            $class                 = Group_KnowbaseItem::class;
         } elseif ($type === Profile::class) {
             $input['profiles_id']  = $request->request->getInt('profiles_id');
             $input['entities_id']  = $request->request->getInt('entities_id');
             $input['is_recursive'] = $request->request->getBoolean('is_recursive');
-            $class                 = KnowbaseItem_Profile::class;
         } elseif ($type === Entity::class) {
-            $input['entities_id']  = $request->request->getInt('entities_id');
+            $input['entities_id']  = $request->request->get('entities_id');
             $input['is_recursive'] = $request->request->getBoolean('is_recursive');
-            $class                 = Entity_KnowbaseItem::class;
-        } else {
-            throw new BadRequestHttpException();
         }
 
-        if (isset($input['entities_id']) && $input['entities_id'] == -1) {
-            $input['entities_id'] = null;
-            $input['no_entity_restriction'] = 1;
+        $input = KnowbaseItem::prepareVisibilityTargetInput($input, $type);
+        if ($input === null) {
+            throw new BadRequestHttpException();
         }
 
         $relation = $this->add($class, $input);

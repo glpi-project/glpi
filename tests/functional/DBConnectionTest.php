@@ -180,7 +180,7 @@ PHP,
         $this->assertTrue($result);
 
         $path = vfsStream::url('config-dir/config_db.php');
-        $this->assertTrue(file_exists($path));
+        $this->assertFileExists($path);
         $this->assertEquals($expected, file_get_contents($path));
     }
 
@@ -295,7 +295,7 @@ PHP,
         $this->assertTrue($result);
 
         $path = vfsStream::url('config-dir/config_db_replica.php');
-        $this->assertTrue(file_exists($path));
+        $this->assertFileExists($path);
         $this->assertEquals($expected, file_get_contents($path), file_get_contents($path));
     }
 
@@ -477,7 +477,7 @@ PHP,
 
         foreach ($expected_config_files as $filename => $contents) {
             $path = vfsStream::url('config-dir/' . $filename);
-            $this->assertTrue(file_exists($path));
+            $this->assertFileExists($path);
             $this->assertEquals($contents, file_get_contents($path));
         }
     }
@@ -497,7 +497,7 @@ PHP,
 
         foreach ($expected_config_files as $filename => $contents) {
             $path = vfsStream::url('config-dir/' . $filename);
-            $this->assertTrue(file_exists($path));
+            $this->assertFileExists($path);
             $this->assertEquals($contents, file_get_contents($path));
         }
     }

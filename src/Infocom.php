@@ -130,7 +130,7 @@ class Infocom extends CommonDBChild
         if (isset($_SESSION['glpiactive_entity'])) {
             $this->fields["alert"] = Entity::getUsedConfig(
                 "use_infocoms_alert",
-                $_SESSION['glpiactive_entity'],
+                Session::getActiveEntity(),
                 "default_infocom_alert",
                 0
             );
@@ -387,12 +387,7 @@ class Infocom extends CommonDBChild
 
         switch ($itemtype) {
             case 'SoftwareLicense':
-                $criteria['INNER JOIN']['glpi_softwares'] = [
-                    'ON'  => [
-                        'glpi_softwarelicenses' => 'softwares_id',
-                        'glpi_softwares'        => 'id',
-                    ],
-                ];
+                // Do not join the software, a license may not be linked to any
                 $criteria['WHERE'][] =  getEntitiesRestrictCriteria("glpi_softwarelicenses");
                 break;
             default:
@@ -453,7 +448,7 @@ class Infocom extends CommonDBChild
     public static function manageDateOnStatusChange(CommonDBTM $item, $action_add = true)
     {
         global $CFG_GLPI;
-        $itemtype = get_class($item);
+        $itemtype = $item::class;
         $changes  = $item->fields;
 
         //Autofill date on item's status change ?
@@ -475,7 +470,7 @@ class Infocom extends CommonDBChild
                 && ($values[1] == $changes['states_id'])
             ) {
                 $add_or_update    = true;
-                $tmp[$date_field] = $_SESSION["glpi_currenttime"];
+                $tmp[$date_field] = Session::getCurrentTime();
             }
         }
 
@@ -689,7 +684,7 @@ class Infocom extends CommonDBChild
                     new QueryExpression(QueryFunction::dateDiff(
                         expression1: QueryFunction::dateAdd(
                             date: new QueryIdentifier('glpi_infocoms.warranty_date'),
-                            interval: new QueryExpression($DB::quoteName('glpi_infocoms.warranty_duration')),
+                            interval: new QueryIdentifier('glpi_infocoms.warranty_duration'),
                             interval_unit: 'MONTH'
                         ),
                         expression2: QueryFunction::curdate()
@@ -733,7 +728,7 @@ class Infocom extends CommonDBChild
         foreach ($items_infos as $entity => $items) {
             // We will ignore items that have been deleted but aren't expired, in case they are restored before the warranty expires
             $not_deleted_items = array_filter($items, static fn($item) => $item['is_deleted'] === 0);
-            $deleted_expired_items = array_filter($items, static fn($item) => $item['is_deleted'] === 1 && $item['warrantyexpiration'] < $_SESSION['glpi_currenttime']);
+            $deleted_expired_items = array_filter($items, static fn($item) => $item['is_deleted'] === 1 && $item['warrantyexpiration'] < Session::getCurrentTime());
             if (
                 count($not_deleted_items) > 0
                 && NotificationEvent::raiseEvent("alert", new self(), [
@@ -1093,7 +1088,7 @@ HTML;
                 throw new RuntimeException('Empty date');
             }
             $fiscaldate = new DateTime($fiscaldate, new DateTimeZone($TZ));
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             Session::addMessageAfterRedirect(
                 __s('Please fill you fiscal year date in preferences.'),
                 false,
@@ -1112,7 +1107,7 @@ HTML;
             } else {
                 $usedate = new DateTime($buydate, new DateTimeZone($TZ));
             }
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             Session::addMessageAfterRedirect(
                 __s('Please fill either buy or use date in preferences.'),
                 false,
@@ -2011,36 +2006,41 @@ HTML;
 
         // For notice calculation with periodicity, we need to find the current period
         if ($deletenotice > 0 && $periodicity > 0 && $periodicity != $addwarranty) {
-            $current_time = strtotime($_SESSION['glpi_currenttime']);
+            $current_time = strtotime(Session::getCurrentTime());
 
             // Calculate the number of months elapsed since the beginning
-            $current = new DateTime($_SESSION['glpi_currenttime']);
+            $current = new DateTime(Session::getCurrentTime());
             $start = new DateTime($from);
             $interval = $start->diff($current);
             $months_elapsed = ($interval->y * 12) + $interval->m;
 
-            // For TACIT contracts: renewal is based on addwarranty, not periodicity
-            // For EXPRESS contracts: renewal is based on periodicity
-            $renewal_period = $auto_renew ? $addwarranty : $periodicity;
-            if ($renewal_period <= 0) {
-                return htmlescape(Html::convDate($from));
-            }
+            // Renewals are based on periodicity
+            $renewal_period = $periodicity;
 
-            // Find which period we are in
-            $current_period = floor($months_elapsed / $renewal_period);
-
-            // Calculate the end of the current period
-            $period_end_months = ($current_period + 1) * $renewal_period;
-
-            // Do not exceed the total duration of the contract
-            if ($period_end_months > $addwarranty && !$auto_renew) {
+            if ($auto_renew) {
+                if ($addwarranty <= 0) {
+                    return htmlescape(Html::convDate($from));
+                }
+                // tacit contracts: the first period ends after the initial duration
+                // following periods are renewed every periodicity months (see loop below)
                 $period_end_months = $addwarranty;
+            } else {
+                // Find which period we are in
+                $current_period = floor($months_elapsed / $renewal_period);
+
+                // Calculate the end of the current period
+                $period_end_months = ($current_period + 1) * $renewal_period;
+
+                // Do not exceed the total duration of the contract
+                if ($period_end_months > $addwarranty) {
+                    $period_end_months = $addwarranty;
+                }
             }
 
             // The notice is X months before the end of the period (without subtracting 1 day)
-            $notice_months = max(0, $period_end_months - $deletenotice);
+            $notice_months = $period_end_months - $deletenotice;
             $notice_date = new DateTime($from);
-            $notice_date->add(new DateInterval("P{$notice_months}M"));
+            $notice_date->add(new DateInterval('P' . max(0, $notice_months) . 'M'));
             $timestamp = $notice_date->getTimestamp();
 
             // For TACIT contracts with notice: find the current or next notice
@@ -2053,7 +2053,7 @@ HTML;
                 while ($notice_end_timestamp < $current_time) {
                     $notice_months += $renewal_period;
                     $notice_date = new DateTime($from);
-                    $notice_date->add(new DateInterval("P{$notice_months}M"));
+                    $notice_date->add(new DateInterval('P' . max(0, $notice_months) . 'M'));
                     $timestamp = $notice_date->getTimestamp();
                     $notice_end_date = clone $notice_date;
                     $notice_end_date->add(new DateInterval("P{$deletenotice}M"));
@@ -2071,7 +2071,7 @@ HTML;
 
                 // For TACIT contracts: calculate the next FUTURE notice
                 if ($auto_renew && $periodicity > 0) {
-                    $current_time = strtotime($_SESSION['glpi_currenttime']);
+                    $current_time = strtotime(Session::getCurrentTime());
 
                     $start_date = new DateTime($from);
                     $first_notice_date = clone $start_date;
@@ -2107,13 +2107,13 @@ HTML;
         }
 
         if ($auto_renew && $periodicity > 0 && $deletenotice == 0) {
-            // Renewal occurs every addwarranty months (initial duration)
-            $renewal_period = ($periodicity != $addwarranty) ? $addwarranty : $periodicity;
-            if ($renewal_period <= 0) {
+            // First period ends after the initial duration, then renewal occurs every periodicity months
+            if ($addwarranty <= 0) {
                 return __s('Never');
             }
+            $renewal_period = $periodicity;
 
-            while ($timestamp < strtotime($_SESSION['glpi_currenttime'])) {
+            while ($timestamp < strtotime(Session::getCurrentTime())) {
                 $datetime = new DateTime();
                 $datetime->setTimestamp($timestamp);
                 $datetime->add(new DateInterval("P{$renewal_period}M"));
@@ -2133,7 +2133,7 @@ HTML;
             $date = '';
         }
 
-        if ($color && ($timestamp < strtotime($_SESSION['glpi_currenttime']))) {
+        if ($color && ($timestamp < strtotime(Session::getCurrentTime()))) {
             return "<span class='red'>" . htmlescape($date) . "</span>";
         }
         return htmlescape($date);

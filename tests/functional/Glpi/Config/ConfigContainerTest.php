@@ -54,14 +54,14 @@ final class ConfigContainerTest extends GLPITestCase
         $config = new ConfigContainer([]);
 
         $config['foo'] = 'bar';
-        $this->assertTrue(isset($config['foo']));
+        $this->assertArrayHasKey('foo', $config);
         $this->assertSame('bar', $config['foo']);
 
         $config[] = 'appended';
         $this->assertContains('appended', $config->getArrayCopy());
 
         unset($config['foo']);
-        $this->assertFalse(isset($config['foo']));
+        $this->assertArrayNotHasKey('foo', $config);
     }
 
     public function testValuesAreRealArrays(): void

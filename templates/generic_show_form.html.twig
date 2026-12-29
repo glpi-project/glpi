@@ -65,6 +65,10 @@
                   {% block form_fields %}
                       {% for field in field_order %}
                           {% set specific_field_options = field_options|merge(additional_field_options[field]|default({})) %}
+                          {% if field in ['name', 'firstname', 'template_name'] %}
+                              {# the value must fit into its varchar(255) column #}
+                              {% set specific_field_options = {'maxlength': 255}|merge(specific_field_options) %}
+                          {% endif %}
 
                           {% if field is same as 'name' %}
                               {{ fields.autoNameField('name', item, (item_type == 'Contact' ? __('Surname') : __('Name')), withtemplate, specific_field_options) }}
@@ -332,7 +336,8 @@
                                   specific_field_options|merge({
                                       'entity': item.fields['entities_id']|default(-1),
                                       'condition': {'is_assign': 1},
-                                      'multiple': item is usingtrait('Glpi\\Features\\AssignableItem') ? true : false
+                                      'multiple': item is usingtrait('Glpi\\Features\\AssignableItem') ? true : false,
+                                      'templateSelection': item is usingtrait('Glpi\\Features\\AssignableItem') ? 'templateGroupSelection' : null
                                   })
                               ) }}
                           {% elseif field is same as item.getModelForeignKeyField() %}
@@ -451,7 +456,8 @@
                                   specific_field_options|merge({
                                       'entity': item.fields['entities_id']|default(-1),
                                       'condition': {'is_itemgroup': 1},
-                                      'multiple': item is usingtrait('Glpi\\Features\\AssignableItem') ? true : false
+                                      'multiple': item is usingtrait('Glpi\\Features\\AssignableItem') ? true : false,
+                                      'templateSelection': item is usingtrait('Glpi\\Features\\AssignableItem') ? 'templateGroupSelection' : null
                                   })
                               ) }}
                           {% elseif field is same as 'uuid' %}
@@ -481,6 +487,13 @@
                                   'ram',
                                   item.fields['ram'],
                                   __('%1$s (%2$s)')|format(_n('Memory', 'Memories', 1), __('Mio')),
+                                  specific_field_options
+                              ) }}
+                          {% elseif field is same as 'last_pages_counter' %}
+                              {{ fields.numberField(
+                                  'last_pages_counter',
+                                  item.fields['last_pages_counter'],
+                                  __('Current counter of pages'),
                                   specific_field_options
                               ) }}
                           {% elseif field is same as 'alarm_threshold' %}

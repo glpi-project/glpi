@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 
 /**
  * Relation between Itil items and Projects
@@ -143,7 +144,7 @@ class Itil_Project extends CommonDBRelation
                 'SELECT'          => [
                     "$link_table.id AS linkid",
                     "$link_table.items_id AS id",
-                    new QueryExpression($DB::quoteValue($itemtype), 'itemtype'),
+                    new QueryExpression(new QueryValue($itemtype), 'itemtype'),
                 ],
                 'DISTINCT'        => true,
                 'FROM'            => $link_table,
@@ -341,7 +342,7 @@ TWIG, $twig_params);
                                 <div class="col-auto">
                                     <button class="btn btn-primary ms-1" type="submit" name="add" value="">
                                         <i class="ti ti-link" aria-hidden="true"></i>
-                                        {{ btn_msg }}
+                                        <span>{{ btn_msg }}</span>
                                     </button>
                                 </div>
                             </div>

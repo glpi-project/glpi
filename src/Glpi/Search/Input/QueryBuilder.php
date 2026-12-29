@@ -101,9 +101,13 @@ final class QueryBuilder implements SearchInputInterface
         $p['is_criteria_filter']            = $params['is_criteria_filter'] ?? false;
 
         foreach ($params as $key => $val) {
+            if ($key === 'target' && URL::isGLPIRelativeUrl($val) === false) {
+                // Only accept GLPI URL as form target.
+                continue;
+            }
+
             $p[$key] = $val;
         }
-        $p['target'] = URL::sanitizeURL($p['target']);
 
         // Virtual criteria are internal to the search engine (e.g. tree browse category filter)
         // and must neither be displayed nor submitted back by the search form.

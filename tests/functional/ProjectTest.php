@@ -801,6 +801,7 @@ PLAINTEXT;
     public function testNotepadDisplayWithReadOnlyRights()
     {
         $this->login();
+        $this->setEntity('Root entity', true);
 
         $project = $this->createItem('Project', [
             'name' => 'Test Project for Notepad',
@@ -932,6 +933,7 @@ PLAINTEXT;
     public function testNotepadDisplayWithUpdateRights()
     {
         $this->login();
+        $this->setEntity('Root entity', true);
 
         $project = $this->createItem('Project', [
             'name' => 'Test Project for Notepad Edit',

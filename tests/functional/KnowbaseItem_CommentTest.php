@@ -106,23 +106,23 @@ class KnowbaseItem_CommentTest extends DbTestCase
             'comment'          => 'Comment 1 for KB1',
         ];
         $kbcom1 = $kbcom->add($input);
-        $this->assertTrue($kbcom1 > 0);
+        $this->assertGreaterThan(0, $kbcom1);
 
         $input['comment'] = 'Comment 2 for KB1';
         $kbcom2 = $kbcom->add($input);
-        $this->assertTrue($kbcom2 > $kbcom1);
+        $this->assertGreaterThan($kbcom1, $kbcom2);
 
         //this one is from another user.
         $input['comment'] = 'Comment 1 - 1 for KB1';
         $input['parent_comment_id'] = $kbcom1;
         $input['users_id'] = getItemByTypeName('User', 'glpi', true);
         $kbcom11 = $kbcom->add($input);
-        $this->assertTrue($kbcom11 > $kbcom2);
+        $this->assertGreaterThan($kbcom2, $kbcom11);
 
         $input['comment'] = 'Comment 1 - 2 for KB1';
         $input['users_id'] = getItemByTypeName('User', TU_USER, true);
         $kbcom12 = $kbcom->add($input);
-        $this->assertTrue($kbcom12 > $kbcom11);
+        $this->assertGreaterThan($kbcom11, $kbcom12);
 
 
         // comment from non-existent user to simulate deleted user

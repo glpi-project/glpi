@@ -141,7 +141,7 @@ class RuleCriteriaTest extends DbTestCase
         $this->assertTrue($rule->getFromDB($rules_id));
 
         //By adding a criterion, rule's date_mod must have been updated
-        $this->assertTrue($rule->fields['date_mod'] > '2017-03-31 00:00:00');
+        $this->assertGreaterThan('2017-03-31 00:00:00', $rule->fields['date_mod']);
     }
 
     public function testPost_purgeItem()
@@ -174,7 +174,7 @@ class RuleCriteriaTest extends DbTestCase
         $this->assertTrue($rule->getFromDB($rules_id));
 
         //By adding a critera, rule's date_mod must have been updated
-        $this->assertTrue($rule->fields['date_mod'] > '2017-03-31 00:00:00');
+        $this->assertGreaterThan('2017-03-31 00:00:00', $rule->fields['date_mod']);
     }
 
     public function testPrepareInputForAdd()

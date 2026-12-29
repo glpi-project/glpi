@@ -46,7 +46,7 @@ test('Can submit a public form with altcha verification', async ({
 
     // Fill the form and check the altcha
     await anonymousPage.getByRole('textbox', { name: 'Name' }).fill('John Doe');
-    await anonymousPage.getByText("I'm not a robot").click();
+    await anonymousPage.getByText(/not a robot/i).click();
     await expect(anonymousPage.getByText('Verified')).toBeVisible();
 
     // Submit the form, which should now succeed

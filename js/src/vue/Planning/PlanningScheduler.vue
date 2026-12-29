@@ -187,13 +187,13 @@
                 <li v-if="can_create" class="list-group-item p-0">
                     <button class="btn btn-ghost-secondary p-2 w-100 border-radius-0" @click="() => cloneEvent(event_context_menu.dataset.event_defid)">
                         <i class="ti ti-copy" aria-hidden="true"></i>
-                        {{ __('Clone') }}
+                        <span>{{ __('Clone') }}</span>
                     </button>
                 </li>
                 <li v-if="can_delete" class="list-group-item p-0">
                     <button class="btn btn-ghost-secondary p-2 w-100 border-radius-0" @click="() => deleteEvent(event_context_menu.dataset.event_defid)">
                         <i class="ti ti-trash" aria-hidden="true"></i>
-                        {{ __('Delete') }}
+                        <span>{{ __('Delete') }}</span>
                     </button>
                 </li>
             </ul>

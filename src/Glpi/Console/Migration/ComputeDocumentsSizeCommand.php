@@ -77,7 +77,7 @@ final class ComputeDocumentsSizeCommand extends AbstractCommand
                 if (is_file($filepath)) {
                     try {
                         $filesize = filesize($filepath);
-                    } catch (FilesystemException $e) {
+                    } catch (FilesystemException) {
                         $progress_indicator->addMessage(
                             MessageType::Error,
                             sprintf(__('Unable to read the file `%s` size.'), $document['filepath'])

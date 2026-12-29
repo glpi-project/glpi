@@ -35,6 +35,8 @@
 
 require_once(__DIR__ . '/_check_webserver_config.php');
 
+use Glpi\Exception\Http\BadRequestHttpException;
+
 Session::checkCentralAccess();
 
 if (isset($_POST["sub_type"])) {
@@ -58,8 +60,11 @@ if (isset($_GET['refusedequipments_id'])) {
 }
 
 $rulecollection = RuleCollection::getClassByType($sub_type);
+if ($rulecollection === null) {
+    throw new BadRequestHttpException();
+}
 if ($rulecollection->isRuleRecursive()) {
-    $rulecollection->setEntity($_SESSION['glpiactive_entity']);
+    $rulecollection->setEntity(Session::getActiveEntity());
 }
 $rulecollection->checkGlobal(READ);
 

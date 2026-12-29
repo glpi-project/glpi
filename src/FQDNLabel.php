@@ -112,7 +112,7 @@ abstract class FQDNLabel extends CommonDBChild
                     }
                 }
             }
-        } catch (PcreException $e) {
+        } catch (PcreException) {
             return false;
         }
         return true;

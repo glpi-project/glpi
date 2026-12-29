@@ -35,6 +35,7 @@
 
 namespace Glpi\Console\Migration;
 
+use Central;
 use Glpi\Console\AbstractCommand;
 use Glpi\Console\Command\ConfigurationCommandInterface;
 use Glpi\Console\Exception\EarlyExitException;
@@ -99,7 +100,7 @@ class MyIsamToInnoDbCommand extends AbstractCommand implements ConfigurationComm
             foreach ($this->iterate($tables, $progress_message) as $table) {
                 try {
                     $this->getDb()->doQuery(sprintf('ALTER TABLE %s ENGINE = InnoDB', $this->getDb()->quoteName($table)));
-                } catch (QueryException $e) {
+                } catch (QueryException) {
                     $message = sprintf(
                         __('Migration of table "%s" failed with message "(%s) %s".'),
                         $table,
@@ -114,6 +115,8 @@ class MyIsamToInnoDbCommand extends AbstractCommand implements ConfigurationComm
                 }
             }
         }
+
+        Central::clearDatabaseSchemaChecksCache();
 
         if ($errors) {
             throw new EarlyExitException(

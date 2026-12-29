@@ -66,7 +66,7 @@ final class DataAndPrivacyConfig extends Config
         $menu = [];
         if (self::canView()) {
             $menu['title'] = self::getTypeName();
-            $menu['page'] = self::getFormURL();
+            $menu['page'] = self::getFormURL(false);
             $menu['icon'] = self::getIcon();
         }
         if (count($menu)) {
@@ -85,7 +85,7 @@ final class DataAndPrivacyConfig extends Config
 
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
     {
-        if (!get_class($item)) {
+        if (!$item::class) {
             return '';
         }
         if (Config::canUpdate()) {

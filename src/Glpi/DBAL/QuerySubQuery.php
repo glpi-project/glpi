@@ -90,7 +90,7 @@ class QuerySubQuery extends AbstractQuery
         return $this->dbiterator->getValues();
     }
 
-    public function __toString()
+    public function __toString(): string
     {
         return $this->getQuery();
     }

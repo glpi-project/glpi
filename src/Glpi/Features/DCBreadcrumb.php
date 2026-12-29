@@ -101,7 +101,7 @@ trait DCBreadcrumb
                         ]
                     ),
                     'position' => $item->getPositionInEnclosure(),
-                    'location' => $location !== null ? $location->fields : null,
+                    'location' => $location?->fields,
                 ];
 
                 $item = $enclosure; // use Enclosure for previous breadcrumb item
@@ -118,7 +118,7 @@ trait DCBreadcrumb
                         ]
                     ),
                     'position' => $item->getPositionInRack(),
-                    'location' => $location !== null ? $location->fields : null,
+                    'location' => $location?->fields,
                 ];
 
                 $item = $rack; // use Rack for previous breadcrumb item
@@ -139,7 +139,7 @@ trait DCBreadcrumb
                             'icon'  => true,
                         ]
                     ),
-                    'location' => $location !== null ? $location->fields : null,
+                    'location' => $location?->fields,
                 ];
 
                 $item = $dcroom; // use DCRoom for previous breadcrumb item
@@ -160,7 +160,7 @@ trait DCBreadcrumb
                             'icon'  => true,
                         ]
                     ),
-                    'location' => $location !== null ? $location->fields : null,
+                    'location' => $location?->fields,
                 ];
             }
 

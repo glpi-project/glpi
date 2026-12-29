@@ -35,9 +35,11 @@
 namespace tests\units;
 
 use AuthLDAP;
+use Computer;
 use DateInterval;
 use DateTime;
 use DBmysql;
+use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Exception\ForgetPasswordException;
 use Glpi\Tests\DbTestCase;
@@ -47,14 +49,282 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Profile_User;
 use Psr\Log\LogLevel;
+use ReflectionClass;
 use User;
 use UserCategory;
 
 use function Safe\json_decode;
+use function Safe\json_encode;
+use function Safe\ob_get_clean;
+use function Safe\ob_start;
 use function Safe\strtotime;
 
 class UserTest extends DbTestCase
 {
+    public function testCountItemsForUserIncludesGroupItemsOnlyOnceAndRespectsVisibility(): void
+    {
+        $this->login();
+
+        $user_id = (int) getItemByTypeName('User', 'normal', true);
+        $user = new User();
+        $this->assertTrue($user->getFromDB($user_id));
+
+        $old_get = $_GET;
+        $render_items = function (bool $tech) use ($user, $old_get): string {
+            $_GET = [];
+            $buffer_level = ob_get_level();
+            ob_start();
+            try {
+                $user->showItems($tech);
+                return ob_get_clean();
+            } finally {
+                while (ob_get_level() > $buffer_level) {
+                    ob_end_clean();
+                }
+                $_GET = $old_get;
+            }
+        };
+
+        $scope_entity_id = (int) $this->getTestRootEntity(true);
+        $group = $this->createItem(
+            Group::class,
+            ['name' => $this->getUniqueString()] + $this->getMinimalCreationInput(Group::class)
+        );
+
+        $group_user = new Group_User();
+        $this->assertGreaterThan(
+            0,
+            (int) $group_user->add([
+                'groups_id' => $group->getID(),
+                'users_id'  => $user_id,
+            ])
+        );
+
+        $old_computer_right = $_SESSION['glpiactiveprofile']['computer'];
+        $had_active_entities = array_key_exists('glpiactiveentities', $_SESSION);
+        $old_active_entities = $_SESSION['glpiactiveentities'] ?? null;
+        $had_show_all_entities = array_key_exists('glpishowallentities', $_SESSION);
+        $old_show_all_entities = $_SESSION['glpishowallentities'] ?? null;
+
+        try {
+            // Explicitly scope the fixtures to the test entity and root entity.
+            $_SESSION['glpiactiveentities'] = [0, $scope_entity_id];
+            $_SESSION['glpishowallentities'] = false;
+
+            $used_before = User::countItemsForUser($user_id, false);
+            $managed_before = User::countItemsForUser($user_id, true);
+
+            // Capture the baseline when only the test entity is active.
+            $_SESSION['glpiactiveentities'] = [$scope_entity_id];
+            $entity_used_before = User::countItemsForUser($user_id, false);
+            $entity_managed_before = User::countItemsForUser($user_id, true);
+            $_SESSION['glpiactiveentities'] = [0, $scope_entity_id];
+
+            // Capture visibility baselines before creating assets linked only to another user.
+            $_SESSION['glpiactiveprofile']['computer'] = READ_OWNED;
+            $owned_used_before = User::countItemsForUser($user_id, false);
+            $owned_managed_before = User::countItemsForUser($user_id, true);
+
+            $_SESSION['glpiactiveprofile']['computer'] = READ_ASSIGNED;
+            $assigned_used_before = User::countItemsForUser($user_id, false);
+            $assigned_managed_before = User::countItemsForUser($user_id, true);
+            $_SESSION['glpiactiveprofile']['computer'] = $old_computer_right;
+
+            $direct_name = $this->getUniqueString();
+            $group_used_name = $this->getUniqueString();
+            $group_managed_name = $this->getUniqueString();
+            $root_name = $this->getUniqueString();
+
+            $computer_data = [
+                'name'           => $direct_name,
+                'users_id'       => $user_id,
+                'users_id_tech'  => $user_id,
+                'groups_id'      => [$group->getID()],
+                'groups_id_tech' => [$group->getID()],
+            ];
+
+            // Direct user and group assignment: the item must only be counted once.
+            $this->createItem(
+                Computer::class,
+                $computer_data + $this->getMinimalCreationInput(Computer::class)
+            );
+
+            // Group-only normal assignment must increase only the used-item count.
+            $this->createItem(
+                Computer::class,
+                [
+                    'name'           => $group_used_name,
+                    'users_id'       => 0,
+                    'users_id_tech'  => 0,
+                    'groups_id'      => [$group->getID()],
+                    'groups_id_tech' => [],
+                ] + $this->getMinimalCreationInput(Computer::class)
+            );
+
+            // Group-only technician assignment must increase only the managed-item count.
+            $this->createItem(
+                Computer::class,
+                [
+                    'name'           => $group_managed_name,
+                    'users_id'       => 0,
+                    'users_id_tech'  => 0,
+                    'groups_id'      => [],
+                    'groups_id_tech' => [$group->getID()],
+                ] + $this->getMinimalCreationInput(Computer::class)
+            );
+
+            // READ_OWNED must not count assets linked only to another user's groups.
+            $_SESSION['glpiactiveprofile']['computer'] = READ_OWNED;
+            $this->assertSame($owned_used_before, User::countItemsForUser($user_id, false));
+            $this->assertSame($owned_managed_before, User::countItemsForUser($user_id, true));
+
+            $owned_used_output = $render_items(false);
+            $owned_managed_output = $render_items(true);
+            foreach ([$direct_name, $group_used_name, $group_managed_name] as $name) {
+                $this->assertStringNotContainsString($name, $owned_used_output);
+                $this->assertStringNotContainsString($name, $owned_managed_output);
+            }
+
+            // READ_ASSIGNED must apply the same visibility rules to both item lists and counters.
+            $_SESSION['glpiactiveprofile']['computer'] = READ_ASSIGNED;
+            $this->assertSame($assigned_used_before, User::countItemsForUser($user_id, false));
+            $this->assertSame($assigned_managed_before, User::countItemsForUser($user_id, true));
+
+            $assigned_used_output = $render_items(false);
+            $assigned_managed_output = $render_items(true);
+            foreach ([$direct_name, $group_used_name, $group_managed_name] as $name) {
+                $this->assertStringNotContainsString($name, $assigned_used_output);
+                $this->assertStringNotContainsString($name, $assigned_managed_output);
+            }
+
+            // Group-only assignments are included with full rights, while direct + group links are not duplicated.
+            $_SESSION['glpiactiveprofile']['computer'] = $old_computer_right;
+            $this->assertSame($used_before + 2, User::countItemsForUser($user_id, false));
+            $this->assertSame($managed_before + 2, User::countItemsForUser($user_id, true));
+
+            $used_output = $render_items(false);
+            $managed_output = $render_items(true);
+            $this->assertStringContainsString($direct_name, $used_output);
+            $this->assertStringContainsString($group_used_name, $used_output);
+            $this->assertStringNotContainsString($group_managed_name, $used_output);
+            $this->assertStringContainsString($direct_name, $managed_output);
+            $this->assertStringContainsString($group_managed_name, $managed_output);
+            $this->assertStringNotContainsString($group_used_name, $managed_output);
+            $this->assertSame(1, substr_count($used_output, $direct_name));
+            $this->assertSame(1, substr_count($managed_output, $direct_name));
+
+            // Add an item in root to check that the target user's entity scope is respected.
+            $this->createItem(
+                Computer::class,
+                [
+                    'entities_id' => 0,
+                    'name'        => $root_name,
+                ] + $computer_data + $this->getMinimalCreationInput(Computer::class)
+            );
+
+            // The root entity is excluded from both the count and the item list when only the test entity is active.
+            $_SESSION['glpiactiveentities'] = [$scope_entity_id];
+            $this->assertSame($entity_used_before + 2, User::countItemsForUser($user_id, false));
+            $this->assertSame($entity_managed_before + 2, User::countItemsForUser($user_id, true));
+            $this->assertStringNotContainsString($root_name, $render_items(false));
+            $this->assertStringNotContainsString($root_name, $render_items(true));
+        } finally {
+            $_SESSION['glpiactiveprofile']['computer'] = $old_computer_right;
+            if ($had_active_entities) {
+                $_SESSION['glpiactiveentities'] = $old_active_entities;
+            } else {
+                unset($_SESSION['glpiactiveentities']);
+            }
+            if ($had_show_all_entities) {
+                $_SESSION['glpishowallentities'] = $old_show_all_entities;
+            } else {
+                unset($_SESSION['glpishowallentities']);
+            }
+        }
+    }
+
+    public function testCheckDefaultPasswordsIsCachedWhilePasswordsDoNotChange(): void
+    {
+        global $DB, $GLPI_CACHE;
+
+        $DB->update(User::getTable(), ['password' => \Auth::getPasswordHash('tech')], ['name' => 'tech']);
+        $this->assertContains('tech', User::checkDefaultPasswords());
+
+        // The result is read from the cache...
+        $users = iterator_to_array($DB->request([
+            'SELECT' => ['name', 'password'],
+            'FROM'   => User::getTable(),
+            'WHERE'  => [
+                'is_active'  => 1,
+                'is_deleted' => 0,
+                'name'       => ['glpi', 'tech', 'normal', 'post-only'],
+            ],
+            'ORDER'  => ['name'],
+        ]), false);
+        $cache_key = (new ReflectionClass(User::class))->getConstant('DEFAULT_PASSWORDS_CACHE_KEY_PREFIX')
+            . sha1(json_encode($users));
+        $this->assertContains('tech', $GLPI_CACHE->get($cache_key));
+        $GLPI_CACHE->set($cache_key, ['from cache']);
+        $this->assertSame(['from cache'], User::checkDefaultPasswords());
+
+        // ... until a password changes.
+        $DB->update(User::getTable(), ['password' => \Auth::getPasswordHash('a new password')], ['name' => 'tech']);
+        $default_logins = User::checkDefaultPasswords();
+        $this->assertNotContains('tech', $default_logins);
+        $this->assertNotContains('from cache', $default_logins);
+    }
+    public function testLdapGroupLookupMatchesLegacyHtmlEncodedValues(): void
+    {
+        global $DB;
+
+        $dn_raw     = 'CN=Batches&Interfaces,OU=R&D <Team>,DC=example,DC=org';
+        $dn_encoded = 'CN=Batches&#38;Interfaces,OU=R&#38;D &#60;Team&#62;,DC=example,DC=org';
+
+        // Groups stored the way GLPI 10.x saved them (HTML encoded), as found in migrated databases
+        $this->assertTrue($DB->insert('glpi_groups', [
+            'name'          => __FUNCTION__ . '_dn',
+            'entities_id'   => 0,
+            'ldap_group_dn' => $dn_encoded,
+        ]));
+        $by_dn_id = $DB->insertId();
+        $this->assertTrue($DB->insert('glpi_groups', [
+            'name'        => __FUNCTION__ . '_value',
+            'entities_id' => 0,
+            'ldap_field'  => 'memberof',
+            'ldap_value'  => $dn_encoded,
+        ]));
+        $by_value_id = $DB->insertId();
+
+        $variants = $this->callPrivateMethod(User::class, 'withLegacyHtmlEncodedVariants', [$dn_raw, 'CN=plain,DC=example,DC=org']);
+        $this->assertSame([$dn_raw, $dn_encoded, 'CN=plain,DC=example,DC=org'], $variants);
+
+        // Same criteria as User::getFromLDAPGroupVirtual() / getFromLDAPGroupDiscret()
+        $found = $DB->request([
+            'SELECT' => 'id',
+            'FROM'   => 'glpi_groups',
+            'WHERE'  => ['ldap_group_dn' => $variants],
+        ])->current();
+        $this->assertSame($by_dn_id, (int) $found['id']);
+
+        $lgroups = [];
+        foreach ($variants as $lgroup) {
+            $lgroups[] = [new QueryExpression('? LIKE `ldap_value`', values: [$lgroup])];
+        }
+        $found = $DB->request([
+            'SELECT' => 'id',
+            'FROM'   => 'glpi_groups',
+            'WHERE'  => ['ldap_field' => 'memberof', 'OR' => $lgroups],
+        ])->current();
+        $this->assertSame($by_value_id, (int) $found['id']);
+
+        // Without the encoded variant the raw DN does not match (the bug from #23339)
+        $this->assertCount(0, $DB->request([
+            'SELECT' => 'id',
+            'FROM'   => 'glpi_groups',
+            'WHERE'  => ['ldap_group_dn' => [$dn_raw]],
+        ]));
+    }
+
     public function testGenerateUserToken()
     {
         $this->login(); // must be authenticated to be able to regenerate self personal token
@@ -139,7 +409,7 @@ class UserTest extends DbTestCase
         $newHash = $user->fields['password'];
 
         // Test the new password was saved
-        $this->assertNotSame(false, \Auth::checkPassword('NewPassword', $newHash));
+        $this->assertNotFalse(\Auth::checkPassword('NewPassword', $newHash));
 
         // Validates that password reset token has been removed
         $user = getItemByTypeName('User', TU_USER);
@@ -443,7 +713,64 @@ class UserTest extends DbTestCase
         $user_id = $user->add($input);
         $this->assertGreaterThan(0, $user_id);
         $this->assertTrue($user->getFromDB($user_id));
-        $this->assertSame(null, $user->fields['entities_id']);
+        $this->assertNull($user->fields['entities_id']);
+    }
+
+    public static function addLanguageProvider(): iterable
+    {
+        yield 'valid language' => ['fr_FR', 'fr_FR'];
+        yield 'empty language' => ['', null];
+        yield 'default value choice' => ['0', null];
+        yield 'global default language' => ['en_GB', null];
+        yield 'unknown language' => ['xx_XX', null];
+    }
+
+    #[DataProvider('addLanguageProvider')]
+    public function testAddWithLanguage(string $language, ?string $expected): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['language'] = 'en_GB';
+
+        $this->login();
+
+        $user = $this->createItem(User::class, [
+            'name'     => 'user_with_language',
+            'language' => $language,
+        ], ['language']);
+
+        $this->assertSame($expected, $user->fields['language']);
+    }
+
+    public function testAddWithLanguageSendsPasswordInitInUserLanguage(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['language']              = 'en_GB';
+        $CFG_GLPI['use_notifications']     = 1;
+        $CFG_GLPI['notifications_mailing'] = 1;
+
+        $this->login();
+
+        $user = $this->createItem(User::class, [
+            'name'           => 'user_with_language_init_password',
+            'language'       => 'fr_FR',
+            '_useremails'    => ['user_with_language_init_password@example.com'],
+            '_init_password' => 1,
+        ], ['language', '_useremails', '_init_password']);
+
+        // Emails cannot be sent in the testing env
+        $this->hasSessionMessageThatContains('Error in sending the email', ERROR);
+
+        $queued = getAllDataFromTable('glpi_queuednotifications', [
+            'itemtype' => User::class,
+            'items_id' => $user->getID(),
+        ]);
+        $this->assertCount(1, $queued);
+        $this->assertStringContainsString(
+            "Votre compte vient juste d'être créé. Veuillez définir votre mot de passe.",
+            (new \GLPIKey())->decrypt(reset($queued)['body_text'])
+        );
     }
 
     public function testPrepareInputForAddPdfFont(): void
@@ -707,12 +1034,13 @@ class UserTest extends DbTestCase
         $inputs = [
             'api_token'             => \bin2hex(\random_bytes(16)),
             '_reset_api_token'      => true,
-            'password_forget_token' => \bin2hex(\random_bytes(16)),
             'personal_token'        => \bin2hex(\random_bytes(16)),
             '_reset_personal_token' => true,
             '_useremails'           => ['test1@example.com', 'test2@example.com'],
             '_emails'               => ['test1@example.com', 'test2@example.com'],
             'is_active'             => false,
+            'is_deleted'            => true,
+            'name'                  => 'renamed_user',
         ];
 
         foreach ($users_matrix as $login => $targer_users_names) {
@@ -749,6 +1077,76 @@ class UserTest extends DbTestCase
                 $this->assertEquals(true, \array_key_exists($key, $output));
             }
         }
+    }
+
+    public function testPrepareInputForUpdatePasswordForgetTokenTypeJuggling(): void
+    {
+        global $DB;
+
+        $target_user = \getItemByTypeName(User::class, 'glpi');
+        $token = \bin2hex(\random_bytes(16));
+        $this->assertTrue(
+            $DB->update(
+                User::getTable(),
+                [
+                    'password_forget_token'      => (new \GLPIKey())->encrypt($token),
+                    'password_forget_token_date' => date('Y-m-d H:i:s', strtotime('+1 day')),
+                ],
+                ['id' => $target_user->getID()]
+            )
+        );
+        $this->assertTrue($target_user->getFromDB($target_user->getID()));
+
+        $password_input = [
+            'id'        => $target_user->getID(),
+            'password'  => 'Takeover-2026!',
+            'password2' => 'Takeover-2026!',
+        ];
+
+        // A less privileged user must not be able to change the password with a non-matching token,
+        // whatever its type (JSON payloads of the API keep native types).
+        $this->login('tech', 'tech');
+        foreach ([true, 1, '', 'wrong-token', [$token]] as $forged_token) {
+            $output = $target_user->prepareInputForUpdate($password_input + ['password_forget_token' => $forged_token]);
+            $this->assertFalse($output, 'Token ' . var_export($forged_token, true) . ' must be refused');
+            $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
+        }
+
+        // A non-numeric ID must not be considered as the ID of the logged-in user.
+        $output = $target_user->prepareInputForUpdate(['id' => true] + $password_input);
+        $this->assertFalse($output, 'ID `true` must not match the logged-in user');
+        $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
+
+        // Without session (password reset form), only the exact token is accepted.
+        $this->logout();
+        $_SESSION['glpi_currenttime'] = date('Y-m-d H:i:s');
+        foreach ([true, 1, '', 'wrong-token'] as $forged_token) {
+            $output = $target_user->prepareInputForUpdate($password_input + ['password_forget_token' => $forged_token]);
+            $this->assertFalse($output, 'Token ' . var_export($forged_token, true) . ' must be refused');
+            $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
+        }
+        $output = $target_user->prepareInputForUpdate($password_input + ['password_forget_token' => $token]);
+        $this->assertIsArray($output);
+        $this->assertTrue(\Auth::checkPassword('Takeover-2026!', $output['password']));
+    }
+
+    public function testPrepareInputForUpdateUnchangedProtectedFields(): void
+    {
+        $this->login('tech', 'tech');
+        $target_user = \getItemByTypeName(User::class, 'glpi');
+
+        // Empty or unchanged values of protected fields are silently ignored (`end_date` and `api_token` are NULL,
+        // `is_active` is 1)...
+        foreach (['end_date' => false, 'api_token' => 0, 'is_active' => true] as $key => $value) {
+            $output = $target_user->prepareInputForUpdate(['id' => $target_user->getID(), $key => $value]);
+            $this->assertIsArray($output, "Unchanged `{$key}` must not block the update");
+            $this->assertArrayNotHasKey($key, $output);
+        }
+
+        // ... but an actual change is refused.
+        $output = $target_user->prepareInputForUpdate(['id' => $target_user->getID(), 'is_active' => false]);
+        $this->assertFalse($output);
+        $this->hasSessionMessages(ERROR, ['You are not allowed to update the following fields: is_active']);
     }
 
     public function testPrepareInputForUpdate2fa(): void
@@ -807,6 +1205,122 @@ class UserTest extends DbTestCase
         $output = $target_user->prepareInputForUpdate(['id' => $target_user->getID(), 'authtype' => \Auth::EXTERNAL]);
         $this->assertArrayNotHasKey('authtype', $output);
     }
+
+    public function testUpdateOwnMfaEnforcement(): void
+    {
+        $user = \getItemByTypeName(User::class, 'post-only');
+
+        $this->login('post-only', 'postonly');
+
+        $this->assertFalse($user->update(['id' => $user->getID(), '2fa_unenforced' => 1]));
+        $this->hasSessionMessages(ERROR, ['You are not allowed to update the following fields: 2fa_unenforced']);
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertSame(0, $user->fields['2fa_unenforced']);
+
+        // Unchanged values are ignored and do not prevent the update of other fields
+        $this->assertTrue($user->update([
+            'id'             => $user->getID(),
+            '2fa_unenforced' => 0,
+            'realname'       => 'Self-Service',
+        ]));
+        $this->assertSame('Self-Service', $user->fields['realname']);
+
+        // A user allowed to manage users authentication can still update it on their own account
+        $admin = \getItemByTypeName(User::class, 'glpi');
+        $this->login();
+        $this->assertTrue($admin->update(['id' => $admin->getID(), '2fa_unenforced' => 1]));
+        $this->assertSame(1, $admin->fields['2fa_unenforced']);
+
+        // Updates resulting from an authentication process (e.g. LDAP synchronisation at login) are not filtered,
+        // even if a session of the same user is still open
+        $this->login('post-only', 'postonly');
+        $user->willProcessRuleRight();
+        $this->assertTrue($user->update(['id' => $user->getID(), '2fa_unenforced' => 1]));
+        $this->assertSame(1, $user->fields['2fa_unenforced']);
+    }
+
+    public function testUpdateWithAuthorizationRulesInput(): void
+    {
+        global $DB;
+
+        $group = $this->createItem(Group::class, ['name' => __FUNCTION__, 'entities_id' => 0, 'is_recursive' => 1]);
+        $user = \getItemByTypeName(User::class, 'post-only');
+
+        // Make the user a directory user, so the `_groups` input would reach the directory groups synchronisation
+        $ldap = $this->createItem(AuthLDAP::class, [
+            'name'        => __FUNCTION__,
+            'is_active'   => 1,
+            'basedn'      => 'ou=people,dc=example,dc=org',
+            'login_field' => 'uid',
+        ]);
+        $this->login('post-only', 'postonly');
+
+        $this->assertTrue($DB->update(
+            User::getTable(),
+            ['authtype' => \Auth::LDAP, 'auths_id' => $ldap->getID()],
+            ['id' => $user->getID()]
+        ));
+        $this->assertTrue($user->getFromDB($user->getID()));
+
+        // Groups that authorization rules or directory would assign must not be accepted from a user input
+        // (`_blank_picture` only prevents an attempt to fetch the picture from the directory)
+        $this->assertTrue($user->update([
+            'id'             => $user->getID(),
+            '_ldap_rules'    => ['groups_id' => [$group->getID()]],
+            '_groups'        => [$group->getID()],
+            'groups_id'      => $group->getID(),
+            '_blank_picture' => 1,
+        ]));
+        $this->assertFalse(Group_User::isUserInGroup($user->getID(), $group->getID()));
+        $this->assertSame(0, $user->fields['groups_id']);
+
+        // Groups resulting from the authorization rules processing are still applied
+        $this->logout();
+        $user->willProcessRuleRight();
+        $this->assertTrue($user->update([
+            'id'             => $user->getID(),
+            '_ldap_rules'    => ['groups_id' => [$group->getID()]],
+            '_blank_picture' => 1,
+        ]));
+        $this->assertTrue(Group_User::isUserInGroup($user->getID(), $group->getID()));
+    }
+
+    public function testPrepareInputForUpdateAuthLinkFields(): void
+    {
+        $this->login();
+
+        $target_user = \getItemByTypeName(User::class, 'glpi');
+        $input = [
+            'id'           => $target_user->getID(),
+            'auths_id'     => 3,
+            'sync_field'   => 'abcdef',
+            'user_dn'      => 'cn=someone,dc=example,dc=org',
+            'user_dn_hash' => md5('cn=someone,dc=example,dc=org'),
+        ];
+
+        // Check with right to update the authentication
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT + User::UPDATEAUTHENT;
+        $output = $target_user->prepareInputForUpdate($input);
+        foreach (['auths_id', 'sync_field', 'user_dn'] as $field) {
+            $this->assertSame($input[$field], $output[$field]);
+        }
+
+        // Check without right to update the authentication
+        $_SESSION['glpiactiveprofile']['user'] = \ALLSTANDARDRIGHT;
+        $output = $target_user->prepareInputForUpdate($input);
+        foreach (['auths_id', 'sync_field', 'user_dn', 'user_dn_hash'] as $field) {
+            $this->assertArrayNotHasKey($field, $output);
+        }
+
+        // Backend routines (no session) can still update them
+        $this->logout();
+        $output = $target_user->prepareInputForUpdate($input);
+        foreach (['auths_id', 'sync_field', 'user_dn'] as $field) {
+            $this->assertSame($input[$field], $output[$field]);
+        }
+    }
+
+
 
     public function testPrepareInputForUpdateAuthTypeAsSystemRoutine(): void
     {
@@ -1967,8 +2481,8 @@ class UserTest extends DbTestCase
         $password2 = "P@ssword2"; // First password change
         $password3 = "P@ssword3"; // Second password change
         $password4 = "P@ssword4"; // Not yet used password
-        $this->updateItem('User', $user->getID(), ['password' => $password2, 'password2' => $password2], ['password', 'password2']);
-        $this->updateItem('User', $user->getID(), ['password' => $password3, 'password2' => $password3], ['password', 'password2']);
+        $this->updateItem('User', $user->getID(), ['current_password' => $password1, 'password' => $password2, 'password2' => $password2], ['current_password', 'password', 'password2']);
+        $this->updateItem('User', $user->getID(), ['current_password' => $password2, 'password' => $password3, 'password2' => $password3], ['current_password', 'password', 'password2']);
         $this->assertTrue($user->getFromDB($user->fields['id']));
 
         // Last 3 passwords should not work
@@ -2025,16 +2539,15 @@ class UserTest extends DbTestCase
                 ],
             ]),
         ]);
-        $this->assertCount(4, $users);
+        $this->assertCount(3, $users);
         $this->assertEquals(
-            ['glpi', "e2e_tests", TU_USER, "jsmith123"],
+            ['glpi', TU_USER, "jsmith123"],
             array_column($users, 'name')
         );
 
         $glpi = getItemByTypeName('User', 'glpi');
         $tu_user = getItemByTypeName('User', TU_USER);
         $jsmith123 = getItemByTypeName('User', 'jsmith123');
-        $e2e_tests = getItemByTypeName('User', 'e2e_tests');
 
         // Delete other users
         $this->login('glpi', 'glpi');
@@ -2042,8 +2555,6 @@ class UserTest extends DbTestCase
         $this->assertTrue($tu_user->delete(['id' => $tu_user->getID()]));
         $this->assertTrue($jsmith123->canDeleteItem());
         $this->assertTrue($jsmith123->delete(['id' => $jsmith123->getID()]));
-        $this->assertTrue($e2e_tests->canDeleteItem());
-        $this->assertTrue($e2e_tests->delete(['id' => $e2e_tests->getID()]));
 
         // Last user, can't be deleted or disabled
         $this->assertTrue($glpi->update([
@@ -2455,6 +2966,154 @@ class UserTest extends DbTestCase
         $this->assertNotContains($profiles_id, Profile_User::getUserProfiles($user->getID()));
     }
 
+    /**
+     * Create a user member of a new group, and an authorization rule matching this group.
+     *
+     * @param array<string, mixed> $user_input   Additional input of the created user
+     * @param array<string, mixed> $rule_actions Rule actions, as `field => value`
+     */
+    private function createUserMatchingRightRule(string $name, array $user_input, array $rule_actions): User
+    {
+        $root_entity_id = $this->getTestRootEntity(true);
+
+        $group = $this->createItem(Group::class, [
+            'name'        => $name,
+            'entities_id' => $root_entity_id,
+        ]);
+        $user = $this->createItem(User::class, ['name' => $name] + $user_input);
+        $this->createItem(Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $user->getID(),
+        ]);
+
+        $rule = $this->createItem(\RuleRight::class, [
+            'name'        => $name,
+            'entities_id' => $root_entity_id,
+            'match'       => 'AND',
+            'sub_type'    => \RuleRight::class,
+            'is_active'   => 1,
+        ]);
+        $this->createItem(\RuleCriteria::class, [
+            'rules_id'  => $rule->getID(),
+            'criteria'  => '_groups_id',
+            'condition' => \Rule::PATTERN_IS,
+            'pattern'   => $group->getID(),
+        ]);
+        foreach ($rule_actions as $field => $value) {
+            $this->createItem(\RuleAction::class, [
+                'rules_id'    => $rule->getID(),
+                'action_type' => 'assign',
+                'field'       => $field,
+                'value'       => $value,
+            ]);
+        }
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+
+        return $user;
+    }
+
+    public function testReapplyRightRulesSetsDefaultProfileAndEntity()
+    {
+        $this->login();
+        $root_entity_id  = $this->getTestRootEntity(true);
+        $child_entity_id = getItemByTypeName(\Entity::class, '_test_child_1', true);
+        $profile         = $this->createItem(\Profile::class, ['name' => __FUNCTION__]);
+
+        // Rule that assigns the profile on the child entity, and uses them as default profile and entity
+        $user = $this->createUserMatchingRightRule(
+            __FUNCTION__,
+            ['entities_id' => $root_entity_id],
+            [
+                'profiles_id'          => $profile->getID(),
+                'entities_id'          => $child_entity_id,
+                '_profiles_id_default' => $profile->getID(),
+                '_entities_id_default' => $child_entity_id,
+            ]
+        );
+        $this->assertNotEquals($profile->getID(), $user->fields['profiles_id']);
+        $this->assertNotEquals($child_entity_id, $user->fields['entities_id']);
+
+        $this->assertTrue($user->reapplyRightRules());
+
+        $this->assertContains($profile->getID(), Profile_User::getUserProfiles($user->getID()));
+
+        // Default profile and entity set by the rule must be persisted
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertEquals($profile->getID(), $user->fields['profiles_id']);
+        $this->assertEquals($child_entity_id, $user->fields['entities_id']);
+
+        // Nothing left to change: reapplying the rules again is still a success
+        $this->assertTrue($user->reapplyRightRules());
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertEquals($profile->getID(), $user->fields['profiles_id']);
+        $this->assertEquals($child_entity_id, $user->fields['entities_id']);
+    }
+
+    public function testReapplyRightRulesSetsRootEntityAsDefaultEntityOfFullStructureUser()
+    {
+        $this->login();
+        $profile = $this->createItem(\Profile::class, ['name' => __FUNCTION__]);
+
+        // Rule that assigns the profile on the root entity, and uses it as default entity
+        $user = $this->createUserMatchingRightRule(
+            __FUNCTION__,
+            [],
+            [
+                'profiles_id'          => $profile->getID(),
+                'entities_id'          => 0,
+                'is_recursive'         => 1,
+                '_entities_id_default' => 0,
+            ]
+        );
+
+        // "Full structure" default entity is stored as NULL
+        $this->updateItem(User::class, $user->getID(), ['entities_id' => -1], ['entities_id']);
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertNull($user->fields['entities_id']);
+
+        $this->assertTrue($user->reapplyRightRules());
+
+        // NULL and 0 must not be considered as equal: the root entity must be persisted as default entity
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertSame(0, $user->fields['entities_id']);
+    }
+
+    public function testReapplyRightRulesReportsRejectedUpdate()
+    {
+        $this->login();
+        $root_entity_id = $this->getTestRootEntity(true);
+        $profile        = $this->createItem(\Profile::class, ['name' => __FUNCTION__]);
+
+        // Rule that sets a default profile and disables the user
+        $user = $this->createUserMatchingRightRule(
+            __FUNCTION__,
+            [
+                'is_active' => 1,
+                // Target user has more rights than the acting user
+                '_profiles_id' => getItemByTypeName(\Profile::class, 'Super-Admin', true),
+                '_entities_id' => $root_entity_id,
+                '_is_recursive' => 1,
+            ],
+            [
+                'profiles_id'          => $profile->getID(),
+                'entities_id'          => $root_entity_id,
+                '_profiles_id_default' => $profile->getID(),
+                'is_active'            => 0,
+            ]
+        );
+        $profiles_id = $user->fields['profiles_id'];
+
+        // `is_active` is protected, the acting user is not allowed to change it: the whole update is rejected
+        $this->login('tech', 'tech');
+        $this->assertFalse($user->reapplyRightRules());
+        $this->hasSessionMessages(ERROR, ['You are not allowed to update the following fields: is_active']);
+
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertEquals(1, $user->fields['is_active']);
+        $this->assertEquals($profiles_id, $user->fields['profiles_id']);
+    }
+
     public static function getFriendlyNameFieldsProvider()
     {
         return [
@@ -2654,6 +3313,44 @@ class UserTest extends DbTestCase
             $can_toggle_debug_mode,
             $_SESSION['glpi_use_mode'] === \Session::DEBUG_MODE
         );
+    }
+
+    public static function ssoEmailsProvider(): iterable
+    {
+        yield 'first email contains count' => [
+            ['accounting@example.com'],
+            ['accounting@example.com'],
+        ];
+
+        yield 'later email contains count and is duplicated' => [
+            ['alice@example.com', 'accounting@example.com', 'accounting@example.com'],
+            ['alice@example.com', 'accounting@example.com'],
+        ];
+    }
+
+    #[DataProvider('ssoEmailsProvider')]
+    public function testGetFromSSOPreservesEmailAddresses(array $emails, array $expected_emails): void
+    {
+        global $CFG_GLPI;
+
+        $this->login();
+        $user = $this->createItem(User::class, [
+            'name'     => $this->getUniqueString(),
+            'authtype' => \Auth::EXTERNAL,
+        ]);
+
+        foreach ($emails as $index => $email) {
+            $slot = $index + 1;
+            $server_key = "HTTP_SSO_TEST_EMAIL{$slot}";
+            $CFG_GLPI["email{$slot}_ssofield"] = $server_key;
+            $_SERVER[$server_key] = $email;
+        }
+
+        $sso_user = new User();
+        $sso_user->fields['name'] = $user->fields['name'];
+
+        $this->assertTrue($sso_user->getFromSSO());
+        $this->assertEqualsCanonicalizing($expected_emails, $sso_user->fields['_emails']);
     }
 
     // Test rule rights apply when user logs in from SSO
@@ -3213,5 +3910,391 @@ class UserTest extends DbTestCase
         // time, so PDF generation does not break.
         $pdf = new \GLPIPDF(['font' => $user->fields['pdffont']]);
         $this->assertSame('helvetica', $pdf->getFontFamily());
+    }
+
+    public function testShowFormIdentityFieldsReadonlyPerAuthSourceMapping(): void
+    {
+        $this->login('glpi', 'glpi');
+
+        // New user form: identity fields must be editable
+        $new_user = new User();
+        ob_start();
+        $new_user->showForm(-1);
+        $html_new = ob_get_clean();
+
+        $realname_ro = function (string $html): bool {
+            $matched = preg_match('/<input[^>]*name="realname"[^>]*>/', $html, $m);
+            $this->assertSame(1, $matched, 'Field "realname" not found in HTML');
+            return str_contains($m[0], 'readonly');
+        };
+        $firstname_ro = function (string $html): bool {
+            $matched = preg_match('/<input[^>]*name="firstname"[^>]*>/', $html, $m);
+            $this->assertSame(1, $matched, 'Field "firstname" not found in HTML');
+            return str_contains($m[0], 'readonly');
+        };
+
+        $this->assertFalse($realname_ro($html_new));
+        $this->assertFalse($firstname_ro($html_new));
+
+        // LDAP source without identity field mapping: Surname/First name editable
+        $authldap_unmapped = $this->createItem(AuthLDAP::class, [
+            'name'             => $this->getUniqueString(),
+            'host'             => '127.0.0.1',
+            'basedn'           => 'dc=example,dc=com',
+            'realname_field'   => '',
+            'firstname_field'  => '',
+            'login_field'      => 'uid',
+            'use_dn'           => 1,
+        ]);
+        $user_unmapped = $this->createItem(User::class, [
+            'name'     => $this->getUniqueString(),
+            'authtype' => \Auth::LDAP,
+            'auths_id' => $authldap_unmapped->getID(),
+        ]);
+
+        ob_start();
+        $user_unmapped->showForm($user_unmapped->getID());
+        $html_unmapped = ob_get_clean();
+
+        // LDAP source with realname_field only: Surname read-only, First name editable
+        $authldap_realname_only = $this->createItem(AuthLDAP::class, [
+            'name'             => $this->getUniqueString(),
+            'host'             => '127.0.0.1',
+            'basedn'           => 'dc=example,dc=com',
+            'realname_field'   => 'sn',
+            'firstname_field'  => '',
+            'login_field'      => 'uid',
+            'use_dn'           => 1,
+        ]);
+        $user_realname_only = $this->createItem(User::class, [
+            'name'     => $this->getUniqueString(),
+            'authtype' => \Auth::LDAP,
+            'auths_id' => $authldap_realname_only->getID(),
+        ]);
+
+        ob_start();
+        $user_realname_only->showForm($user_realname_only->getID());
+        $html_realname_only = ob_get_clean();
+
+        // unmapped source -> both editable
+        $this->assertFalse($realname_ro($html_unmapped));
+        $this->assertFalse($firstname_ro($html_unmapped));
+        // mapped realname only -> surname locked, first name editable
+        $this->assertTrue($realname_ro($html_realname_only));
+        $this->assertFalse($firstname_ro($html_realname_only));
+
+        // External non-LDAP source: all identity fields stay locked
+        $user_external = $this->createItem(User::class, [
+            'name'     => $this->getUniqueString(),
+            'authtype' => \Auth::EXTERNAL,
+        ]);
+
+        ob_start();
+        $user_external->showForm($user_external->getID());
+        $html_external = ob_get_clean();
+
+        $middlename_ro = function (string $html): bool {
+            $matched = preg_match('/<input[^>]*name="middlename"[^>]*>/', $html, $m);
+            $this->assertSame(1, $matched, 'Field "middlename" not found in HTML');
+            return str_contains($m[0], 'readonly');
+        };
+
+        $this->assertTrue($realname_ro($html_external));
+        $this->assertTrue($firstname_ro($html_external));
+        $this->assertTrue($middlename_ro($html_external));
+    }
+
+    public function testShowItemsFilters(): void
+    {
+        $this->login();
+
+        $user = getItemByTypeName(User::class, TU_USER);
+        $other_user = $this->createItem(User::class, [
+            'name'      => $this->getUniqueString(),
+            'realname'  => 'OtherUserRealname',
+            '_profiles_id'  => getItemByTypeName('Profile', 'Self-Service', true),
+            '_entities_id'  => $this->getTestRootEntity(true),
+            '_is_recursive' => 1,
+        ]);
+        $this->createItem(Computer::class, [
+            'name'        => 'Computer used by test user',
+            'entities_id' => $this->getTestRootEntity(true),
+            'users_id'    => $user->getID(),
+        ]);
+
+        $render = function (array $get) use ($user): string {
+            $_GET = $get;
+            ob_start();
+            $user->showItems(false);
+            $output = ob_get_clean();
+            $_GET = [];
+            return $output;
+        };
+
+        // Filter row is closed by default
+        $output = $render([]);
+        $this->assertStringContainsString('Computer used by test user', $output);
+        $this->assertStringNotContainsString('filter_row', $output);
+
+        // Non array filters are ignored
+        $output = $render(['filters' => 'invalid']);
+        $this->assertStringContainsString('Computer used by test user', $output);
+        $this->assertStringNotContainsString('filter_row', $output);
+
+        // Users and groups filters are AJAX dropdowns, other users are not listed in the page
+        $output = $render(['filters' => ['active' => 1]]);
+        $this->assertStringContainsString('filter_row', $output);
+        $this->assertStringContainsString('name="filters[users][]"', $output);
+        $this->assertStringContainsString('getDropdownUsers.php', $output);
+        $this->assertStringContainsString('name="filters[group][]"', $output);
+        $this->assertStringNotContainsString('OtherUserRealname', $output);
+
+        // Users filter is applied
+        $output = $render(['filters' => ['active' => 1, 'users' => [$user->getID()]]]);
+        $this->assertStringContainsString('Computer used by test user', $output);
+
+        $output = $render(['filters' => ['active' => 1, 'users' => [$other_user->getID()]]]);
+        $this->assertStringNotContainsString('Computer used by test user', $output);
+        $this->assertStringContainsString('OtherUserRealname', $output);
+
+        // Users the viewer cannot see are ignored
+        $hidden_user = $this->createItem(User::class, [
+            'name'          => $this->getUniqueString(),
+            'realname'      => 'HiddenUserRealname',
+            '_profiles_id'  => getItemByTypeName('Profile', 'Self-Service', true),
+            '_entities_id'  => getItemByTypeName('Entity', '_test_child_2', true),
+            '_is_recursive' => 0,
+        ]);
+        $this->setEntity('_test_child_1', false);
+        $output = $render(['filters' => ['active' => 1, 'users' => [$hidden_user->getID()]]]);
+        $this->assertStringNotContainsString('HiddenUserRealname', $output);
+    }
+
+    public function testShowItemsForUserWithoutAuthorization(): void
+    {
+        $this->login();
+
+        $user = $this->createItem(User::class, [
+            'name'      => $this->getUniqueString(),
+            'is_active' => 0,
+        ]);
+        $this->assertTrue((new Profile_User())->deleteByCriteria(['users_id' => $user->getID()], true));
+        $this->assertTrue($user->getFromDB($user->getID()));
+        $this->assertSame([], Profile_User::getUserEntities($user->getID()));
+
+        $child1_entity_id = getItemByTypeName('Entity', '_test_child_1', true);
+        $child2_entity_id = getItemByTypeName('Entity', '_test_child_2', true);
+        foreach ([$child1_entity_id => 'Computer in child 1', $child2_entity_id => 'Computer in child 2'] as $entity_id => $name) {
+            $this->createItem(Computer::class, [
+                'name'          => $name,
+                'entities_id'   => $entity_id,
+                'users_id'      => $user->getID(),
+                'users_id_tech' => $user->getID(),
+            ]);
+        }
+        $this->createItem(Computer::class, [
+            'name'         => 'Recursive computer in parent entity',
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 1,
+            'users_id'     => $user->getID(),
+        ]);
+
+        $render = function (bool $tech, array $get = []) use ($user): string {
+            $_GET = $get;
+            ob_start();
+            $user->showItems($tech);
+            $output = ob_get_clean();
+            $_GET = [];
+            return $output;
+        };
+
+        // Items assigned to the user are displayed, as in the search engine, whatever the user authorizations
+        foreach ([false, true] as $tech) {
+            $output = $render($tech);
+            $this->assertStringContainsString('Computer in child 1', $output);
+            $this->assertStringContainsString('Computer in child 2', $output);
+        }
+
+        // Entity filter lists the entities of the found items and is applied
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$child1_entity_id]]]);
+        $this->assertStringContainsString('Computer in child 1', $output);
+        $this->assertStringNotContainsString('Computer in child 2', $output);
+        $this->assertStringContainsString('_test_child_1', $output);
+
+        // Selected entity remains in the filter choices when other filters exclude its items
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$child1_entity_id], 'name' => 'Computer in child 2']]);
+        $this->assertStringNotContainsString('Computer in child 1', $output);
+        $this->assertStringNotContainsString('Computer in child 2</a>', $output);
+        $this->assertStringContainsString('_test_child_1', $output);
+
+        // Items are restricted to the entities of the viewer
+        $this->setEntity('_test_child_1', false);
+        foreach ([false, true] as $tech) {
+            $output = $render($tech);
+            $this->assertStringContainsString('Computer in child 1', $output);
+            $this->assertStringNotContainsString('Computer in child 2', $output);
+            $this->assertStringNotContainsString('_test_child_2', $output);
+        }
+
+        // Entity filter on an entity the viewer cannot access is ignored
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$child2_entity_id]]]);
+        $this->assertStringContainsString('Computer in child 1', $output);
+        $this->assertStringNotContainsString('Computer in child 2', $output);
+
+        // Recursive item of a parent entity is visible, and its entity can be used as filter
+        $output = $render(false);
+        $this->assertStringContainsString('Recursive computer in parent entity', $output);
+        $output = $render(false, ['filters' => ['active' => 1, 'entity' => [$this->getTestRootEntity(true)]]]);
+        $this->assertStringContainsString('Recursive computer in parent entity', $output);
+        $this->assertStringNotContainsString('Computer in child 1', $output);
+    }
+
+    public static function canUpdateOwnPasswordProvider(): iterable
+    {
+        yield 'Administrator can\'t update his own password without filling the current password' => [
+            'can_update_users' => true,
+            'input' => [
+                'password' => 'new password',
+                'password2' => 'new password',
+            ],
+            'expected' => false,
+            'expected_session_message' => 'You must input your current password.',
+        ];
+        yield 'Non administrator can\'t update his own password without filling the current password' => [
+            'can_update_users' => false,
+            'input' => [
+                'password' => 'new password',
+                'password2' => 'new password',
+            ],
+            'expected' => false,
+            'expected_session_message' => 'You must input your current password.',
+        ];
+
+        yield 'Administrator can update his own password if he fills the current password' => [
+            'can_update_users' => true,
+            'input' => [
+                'current_password' => 'password',
+                'password' => 'new password',
+                'password2' => 'new password',
+            ],
+            'expected' => true,
+        ];
+        yield 'Non administrator can update his own password if he fills the current password' => [
+            'can_update_users' => false,
+            'input' => [
+                'current_password' => 'password',
+                'password' => 'new password',
+                'password2' => 'new password',
+            ],
+            'expected' => true,
+        ];
+
+        yield 'Administrator can\'t update his own password if he fills an invalid current password' => [
+            'can_update_users' => true,
+            'input' => [
+                'current_password' => 'not_password',
+                'password' => 'new password',
+                'password2' => 'new password',
+            ],
+            'expected' => false,
+            'expected_session_message' => 'The current password does not match.',
+        ];
+        yield 'Non administrator can\'t update his own password if he fills an invalid current password' => [
+            'can_update_users' => false,
+            'input' => [
+                'current_password' => 'not_password',
+                'password' => 'new password',
+                'password2' => 'new password',
+            ],
+            'expected' => false,
+            'expected_session_message' => 'The current password does not match.',
+        ];
+    }
+
+    #[DataProvider('canUpdateOwnPasswordProvider')]
+    public function testCanUpdateOwnPassword(
+        bool $can_update_users,
+        array $input,
+        bool $expected,
+        ?string $expected_session_message = null,
+    ) {
+        // Act: create a user with the specified rights
+        $profile = $this->createItem(\Profile::class, [
+            'name' => 'My profile',
+            'interface' => 'central',
+        ]);
+        $this->addRightToProfile(
+            'My profile',
+            User::$rightname,
+            $can_update_users ? UPDATE : 0,
+        );
+        $user = $this->createItem(User::class, [
+            'name'          => "My user",
+            'password'      => 'password',
+            'password2'     => 'password',
+            'profiles_id'   => $profile->getID(),
+            '_profiles_id'  => $profile->getID(),
+            '_entities_id'  => $this->getTestRootEntity(only_id: true),
+            '_is_recursive' => true,
+        ], ['password', 'password2']);
+
+        // Act: try to update his own password
+        $this->login("My user");
+        $success = $user->update(['id' => $user->getID(), ...$input]);
+        $password_match = password_verify($input['password'], $user->fields['password']);
+
+        // Assert: the update behaved as expected
+        $this->assertEquals($expected, $success);
+        $this->assertEquals($expected, $password_match);
+        if ($expected_session_message !== null) {
+            $this->hasSessionMessageThatContains($expected_session_message, ERROR);
+        }
+    }
+
+    public function testDefaultProfileHavingMoreRightsIsNotGrantedOnCreation(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $super_admin_id = getItemByTypeName(\Profile::class, 'Super-Admin', true);
+        $this->updateItem(\Profile::class, $super_admin_id, ['is_default' => 1]);
+        $this->restrictActiveProfileRights(['profile' => READ | UPDATE, 'user' => READ | CREATE]);
+        assert(!\Profile::currentUserHaveMoreRightThan([$super_admin_id]), 'The delegated profile manager must have fewer rights than the Super-Admin default profile.');
+
+        // --- act ---
+        $user = $this->createItem(User::class, ['name' => __FUNCTION__]);
+
+        // --- assert ---
+        $this->hasSessionMessages(WARNING, ['The default profile has more rights than yours, it has not been assigned.']);
+        $this->assertSame(0, countElementsInTable(Profile_User::getTable(), ['users_id' => $user->getID(), 'profiles_id' => $super_admin_id]));
+    }
+
+    public function testDefaultProfileHavingLessRightsIsGrantedOnCreation(): void
+    {
+        // --- arrange ---
+        $this->login();
+        $self_service_id = getItemByTypeName(\Profile::class, 'Self-Service', true);
+        $this->updateItem(\Profile::class, $self_service_id, ['is_default' => 1]);
+        $this->restrictActiveProfileRights(['profile' => READ | UPDATE, 'user' => READ | CREATE]);
+        assert(\Profile::currentUserHaveMoreRightThan([$self_service_id]), 'The delegated profile manager must have more rights than the Self-Service default profile.');
+
+        // --- act ---
+        $user = $this->createItem(User::class, ['name' => __FUNCTION__]);
+
+        // --- assert ---
+        // Exactly one authorization (Profile_User row) links the new user to Self-Service: the default-profile fallback still grants a profile with fewer rights than the creator's.
+        $this->assertSame(1, countElementsInTable(Profile_User::getTable(), ['users_id' => $user->getID(), 'profiles_id' => $self_service_id]));
+    }
+
+    /**
+     * Turn the active profile into a delegated profile manager: only the given rights, nothing else (no `config`).
+     * No `profile` CREATE should be given: its holders are considered above all profiles.
+     *
+     * @param array<string, int> $rights
+     */
+    private function restrictActiveProfileRights(array $rights): void
+    {
+        foreach (array_keys(\ProfileRight::getAllPossibleRights()) as $name) {
+            $_SESSION['glpiactiveprofile'][$name] = $rights[$name] ?? 0;
+        }
     }
 }

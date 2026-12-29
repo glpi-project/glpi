@@ -108,7 +108,7 @@ final class OauthConfig
         $provider_options = [];
         try {
             $provider_options = json_decode($config['smtp_oauth_options'], true);
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             //no error
         }
 

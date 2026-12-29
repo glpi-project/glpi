@@ -474,7 +474,7 @@ EOT;
                         /** @var Route $route_attr */
                         $route_attr = $attributes[0]->newInstance();
 
-                        $routes[] = RoutePath::fromRouteAttribute($route_attr, get_class($controller), $method->getName());
+                        $routes[] = RoutePath::fromRouteAttribute($route_attr, $controller::class, $method->getName());
                     }
                 }
             }
@@ -519,7 +519,7 @@ EOT;
     {
         $routes = $this->getAllRoutes();
         $paths = [];
-        $is_user_authenticated = isset($_SESSION['glpiID']);
+        $is_user_authenticated = Session::isAuthenticated();
         foreach ($routes as $route) {
             if (!$force_all && !$is_user_authenticated && $route->getRouteSecurityLevel() !== Route::SECURITY_NONE) {
                 continue;
@@ -597,7 +597,7 @@ EOT;
     {
         $action = static function (MiddlewareInput $input, ?callable $next = null) {};
         foreach ($this->auth_middlewares as $middleware) {
-            $explicit_include = in_array(get_class($middleware['middleware']), $input->route_path->getMiddlewares());
+            $explicit_include = in_array($middleware['middleware']::class, $input->route_path->getMiddlewares());
             $conditions_met = $explicit_include || $middleware['condition']($input->route_path);
             if (!$conditions_met) {
                 continue;
@@ -611,7 +611,7 @@ EOT;
     {
         $action = (static fn(MiddlewareInput $input, ?callable $next = null) => null);
         foreach ($this->request_middlewares as $middleware) {
-            $explicit_include = in_array(get_class($middleware['middleware']), $input->route_path->getMiddlewares());
+            $explicit_include = in_array($middleware['middleware']::class, $input->route_path->getMiddlewares());
             $conditions_met = $explicit_include || $middleware['condition']($input->route_path);
             if (!$conditions_met) {
                 continue;
@@ -629,7 +629,7 @@ EOT;
     {
         $action = static function (MiddlewareInput $input, ?callable $next = null) {};
         foreach ($this->response_middlewares as $middleware) {
-            $explicit_include = in_array(get_class($middleware['middleware']), $input->route_path->getMiddlewares());
+            $explicit_include = in_array($middleware['middleware']::class, $input->route_path->getMiddlewares());
             $conditions_met = $explicit_include || $middleware['condition']($input->route_path);
             if (!$conditions_met) {
                 continue;
@@ -726,7 +726,7 @@ EOT;
             } else {
                 // Remove all authentication middlewares except InternalAuthMiddleware if it is present
                 // If HL API is disabled, only internal requests should be allowed as they are used for features like Webhooks rather than user-initiated requests
-                $this->auth_middlewares = array_filter($this->auth_middlewares, static fn($middleware) => get_class($middleware['middleware']) === InternalAuthMiddleware::class);
+                $this->auth_middlewares = array_filter($this->auth_middlewares, static fn($middleware) => $middleware['middleware']::class === InternalAuthMiddleware::class);
                 // The internal auth is required to succeed here even for public endpoints because the HL API is disabled
                 $requires_auth = !in_array(strtolower($matched_route->getCompiledPath()), $routes_allowed_when_disabled, true);
                 $unauthenticated_response = AbstractController::getAccessDeniedErrorResponse('The High-Level API is disabled');
@@ -823,17 +823,22 @@ EOT;
      */
     public function startTemporarySession(Request $request): void
     {
+        global $DB;
+
         $this->current_client = Server::validateAccessToken($request);
         $auth = new Auth();
         $auth->auth_succeded = true;
         $auth->user = new User();
         $auth->user->getFromDB($this->current_client['user_id']);
+        if ($this->current_client['user_id']) {
+            $DB->setTimezoneForUser($auth->user);
+        }
         Session::init($auth, true);
         if ($request->getHeaderLine('Accept-Language')) {
             // Make sure language header is set in SERVER superglobal so that Session::getPreferredLanguage() works
             $_SERVER['HTTP_ACCEPT_LANGUAGE'] = $request->getHeaderLine('Accept-Language');
             $_SESSION['glpilanguage'] = Session::getPreferredLanguage();
-            $_SESSION['glpi_dropdowntranslations'] = DropdownTranslation::getAvailableTranslations($_SESSION["glpilanguage"]);
+            $_SESSION['glpi_dropdowntranslations'] = DropdownTranslation::getAvailableTranslations(Session::getLanguage());
         }
     }
 

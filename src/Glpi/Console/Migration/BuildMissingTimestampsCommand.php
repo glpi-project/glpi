@@ -107,7 +107,7 @@ class BuildMissingTimestampsCommand extends AbstractCommand
             SET  `$table`.`$column` = `logs`.`date_mod` WHERE `$table`.`$column` IS NULL
             "
                 );
-            } catch (QueryException $e) {
+            } catch (QueryException) {
                 $message = sprintf(
                     __('Update of `%s`.`%s` failed with message "(%s) %s".'),
                     $table,

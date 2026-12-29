@@ -39,6 +39,7 @@ use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 use Glpi\Features\Clonable;
 
 /**
@@ -266,7 +267,7 @@ class Budget extends CommonDropdown
         ];
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(static::class));
         $tab = array_merge($tab, Location::rawSearchOptionsToAdd());
 
         $tab = array_merge($tab, Notepad::rawSearchOptionsToAdd());
@@ -307,7 +308,7 @@ class Budget extends CommonDropdown
             $item_table = $itemtype::getTable();
             $criteria = [
                 'SELECT'       => [
-                    new QueryExpression($DB::quoteValue($itemtype), '_itemtype'),
+                    new QueryExpression(new QueryValue($itemtype), '_itemtype'),
                     "$item_table.id",
                     "$item_table.entities_id",
 
@@ -358,7 +359,7 @@ class Budget extends CommonDropdown
             $item = getItemForItemtype($itemtype);
             $criteria = [
                 'SELECT' => [
-                    new QueryExpression($DB::quoteValue($itemtype), '_itemtype'),
+                    new QueryExpression(new QueryValue($itemtype), '_itemtype'),
                     $item_table => ['id', 'entities_id'],
                     new QueryExpression('NULL', 'serial'),
                     new QueryExpression('NULL', 'otherserial'),
@@ -703,7 +704,7 @@ class Budget extends CommonDropdown
         $entries = [];
         $itemtype_totals = [];
         $grand_total = 0;
-        $active_entities = $_SESSION['glpiactiveentities'];
+        $active_entities = Session::getActiveEntities();
 
         foreach ($iterator as $data) {
             $itemtype = $data['_itemtype'];

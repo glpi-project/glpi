@@ -94,7 +94,7 @@ final class AnswersSet extends CommonDBChild
         foreach ($raw_answers as $raw_answer) {
             try {
                 $answers[] = Answer::fromDecodedJsonData($raw_answer);
-            } catch (InvalidArgumentException $e) {
+            } catch (InvalidArgumentException) {
                 // Skip invalid data
                 continue;
             }
@@ -245,12 +245,14 @@ final class AnswersSet extends CommonDBChild
     /**
      * Get links to created items that are visible for the current user.
      *
+     * @param CommonDBTM[]|null $created_items Items already loaded with getCreatedItems()
+     *
      * @return string[]
      */
-    public function getLinksToCreatedItems(): array
+    public function getLinksToCreatedItems(?array $created_items = null): array
     {
         $links = [];
-        foreach ($this->getCreatedItems() as $item) {
+        foreach ($created_items ?? $this->getCreatedItems() as $item) {
             if ($item->can($item->getID(), READ)) {
                 $links[] = $item->getLink();
             }

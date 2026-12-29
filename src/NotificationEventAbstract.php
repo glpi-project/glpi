@@ -116,7 +116,7 @@ abstract class NotificationEventAbstract implements NotificationEventInterface
                                         ? $CFG_GLPI['attach_ticket_documents_to_mail']
                                         : $data['attach_documents'];
                                     $send_data['itemtype_trigger']          = $trigger !== null ? $trigger::class : $itemtype;
-                                    $send_data['items_id_trigger']          = $trigger !== null ? $trigger->getID() : $items_id;
+                                    $send_data['items_id_trigger']          = $trigger?->getID() ?? $items_id;
 
                                     Notification::send($send_data);
                                 } else {

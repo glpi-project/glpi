@@ -87,8 +87,8 @@ class NotificationEventTest extends DbTestCase
         $where_criteria = array_merge($where_criteria, $additional_where);
 
         $found = (new \QueuedNotification())->find($where_criteria);
-        $this->assertTrue(count($found) > 0, 'Notification not found in queued notifications.');
-        $this->assertTrue(count($found) < 2, 'Too much notification found in queued notifications.');
+        $this->assertGreaterThan(0, count($found), 'Notification not found in queued notifications.');
+        $this->assertLessThan(2, count($found), 'Too much notification found in queued notifications.');
     }
 
     /**

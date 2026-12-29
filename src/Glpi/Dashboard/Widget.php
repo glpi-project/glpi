@@ -44,6 +44,7 @@ use Html;
 use Line;
 use Mexitek\PHPColors\Color;
 use Plugin;
+use Safe\Exceptions\PcreException;
 use Search;
 use Symfony\Component\DomCrawler\Crawler;
 use Toolbox;
@@ -54,6 +55,36 @@ use function Safe\preg_match;
 
 /**
  * Widget class
+ *
+ * @phpstan-type WidgetType array{
+ *     label: string,
+ *     function: callable-string,
+ *     image: string,
+ *     haspalette?: bool,
+ *     gradient?: bool,
+ *     limit?: bool,
+ *     legend?: bool,
+ *     labels?: bool,
+ *     width?: int,
+ *     height?: int,
+ *     pointlbl?: bool,
+ *     ...
+ * }
+ *
+ * @phpstan-type BaseWidgetParams array{label?: string, alt?: string, color?: string, icon?: string, limit?: int, legend?: bool, use_gradient?: bool, palette?: string, class?: string, filters?: string[], rand?: int}
+ * @phpstan-type BigNumberWidgetParams array{number?: int, url?: string, label?: string, alt?: string, color?: string, icon?: string, id?: string, filters?: string[]}
+ * @phpstan-type MultipleNumberData array{number: int, url: string, label: string, icon?: string, limit?: int}
+ * @phpstan-type MultipleNumberWidgetParams array{data?: MultipleNumberData[]} & BaseWidgetParams
+ * @phpstan-type PieWidgetParams array{data?: MultipleNumberData[], donut?: bool, half?: bool} & BaseWidgetParams
+ * @phpstan-type ChartData array{url?: string, label: int|string, number: int|float, icon?: string}
+ * @phpstan-type MultipleChartData array{labels: array<int|string|false>, series: array<array{name?: mixed, data?: array<mixed>}>}
+ * @phpstan-type BarsWidgetParams array{data?: ChartData[], horizontal?: bool, distributed?: bool, stacked?: bool, multiple?: bool, point_labels?: bool, cache_key?: int|string, label?: string, alt?: string, color?: string, icon?: string, limit?: int, legend?: bool, use_gradient?: bool, palette?: string, class?: string, filters?: string[], rand?: int, ...}
+ * @phpstan-type MultipleBarsWidgetParams array{data: MultipleChartData, horizontal?: bool, stacked?: bool, point_labels?: bool, cache_key?: int|string, label?: string, alt?: string, color?: string, icon?: string, limit?: int, legend?: bool, use_gradient?: bool, palette?: string, class?: string, filters?: string[], rand?: int, ...}
+ * @phpstan-type LinesWidgetParams array{data?: ChartData[], area?: bool, multiple?: bool, show_points?: bool, point_labels?: bool, line_width?: int, cache_key?: int|string, label?: string, alt?: string, color?: string, icon?: string, limit?: int, legend?: bool, use_gradient?: bool, palette?: string, class?: string, filters?: string[], rand?: int, ...}
+ * @phpstan-type MultipleLinesWidgetParams array{data: MultipleChartData, area?: bool, point_labels?: bool, show_points?: bool, line_width?: int, cache_key?: int|string, label?: string, alt?: string, color?: string, icon?: string, limit?: int, legend?: bool, use_gradient?: bool, palette?: string, class?: string, filters?: string[], rand?: int, ...}
+ * @phpstan-type MarkdownWidgetParams array{color?: string, markdown_content?: string}
+ * @phpstan-type SearchListWidgetParams array{itemtype: class-string<\CommonDBTM>, s_criteria?: array<mixed>|string, url?: string, label?: string, alt?: string, color?: string, icon?: string, id?: string, limit?: int, rand?: int, filters?: string[]}
+ * @phpstan-type ArticleListWidgetParams array{data?: array{url: string, icon: string, label: string, number?: int, content: string, author: string}[], date: string} & BaseWidgetParams
  **/
 class Widget
 {
@@ -63,11 +94,12 @@ class Widget
      * Get toolbox options for ECharts, with colors adapted to the widget palette.
      * @param string $fg_color
      * @param string $bg_color
+     * @param bool   $csv_export Add a CSV export button, its onclick callback must be set on the client side
      * @return array<string, mixed>
      */
-    public static function getEChartsToolboxOptions(string $fg_color, string $bg_color): array
+    public static function getEChartsToolboxOptions(string $fg_color, string $bg_color, bool $csv_export = false): array
     {
-        return [
+        $options = [
             'show'    => false,
             'feature' => [
                 'dataView'    => [
@@ -100,6 +132,98 @@ class Widget
                 ],
             ],
         ];
+
+        if ($csv_export) {
+            // ECharts only accepts custom features whose name starts with "my"
+            $options['feature']['myExportCsv'] = [
+                'show'      => true,
+                'title'     => __('Export to CSV'),
+                'icon'      => 'path://M14,3v4a1,1,0,0,0,1,1h4 M17,21h-10a2,2,0,0,1,-2,-2v-14a2,2,0,0,1,2,-2h7l5,5v11a2,2,0,0,1,-2,2z M12,17v-6 M9.5,14.5l2.5,2.5l2.5,-2.5',
+                'emphasis'  => [
+                    'iconStyle' => [
+                        'color' => $fg_color,
+                        'textBackgroundColor' => $bg_color,
+                        'textPadding' => 5,
+                    ],
+                ],
+                'delimiter' => $_SESSION['glpicsv_delimiter'] ?? ';',
+                'headers'   => [
+                    'name'  => __('Name'),
+                    'value' => __('Value'),
+                ],
+            ];
+        }
+
+        return $options;
+    }
+
+    /**
+     * Get legend options for ECharts: a single line, paginated when it doesn't fit in the card.
+     * @param string $fg_color
+     * @return array<string, mixed>
+     */
+    private static function getEChartsLegendOptions(string $fg_color): array
+    {
+        return [
+            'show'          => true,
+            'type'          => 'scroll',
+            'left'          => 0,
+            'top'           => 0,
+            'icon'          => 'roundRect',
+            'itemWidth'     => 10,
+            'itemHeight'    => 10,
+            'itemGap'       => 12,
+            'pageIconSize'  => 10,
+            'pageIconColor' => $fg_color,
+            'textStyle'     => [
+                'color'    => $fg_color,
+                'fontSize' => 11,
+            ],
+            'pageTextStyle' => [
+                'color' => $fg_color,
+            ],
+        ];
+    }
+
+    /**
+     * Get options for an ECharts category axis: labels kept horizontal, overlapping ones hidden.
+     * @param array<int|string, mixed> $labels
+     * @return array<string, mixed>
+     */
+    private static function getEChartsCategoryAxisOptions(array $labels): array
+    {
+        return [
+            'type'      => 'category',
+            'data'      => $labels,
+            'axisTick'  => [
+                'show' => false,
+            ],
+            'axisLabel' => [
+                'hideOverlap' => true,
+                'fontSize'    => 11,
+            ],
+        ];
+    }
+
+    /**
+     * Get options for an ECharts value axis, with light dashed split lines.
+     * @return array<string, mixed>
+     */
+    private static function getEChartsValueAxisOptions(): array
+    {
+        return [
+            'type'      => 'value',
+            'axisLabel' => [
+                'fontSize' => 11,
+            ],
+            'splitLine' => [
+                'show'      => true,
+                'lineStyle' => [
+                    'type'  => 'dashed',
+                    'color' => 'rgba(128, 128, 128, 0.2)',
+                ],
+            ],
+        ];
     }
 
     /**
@@ -107,7 +231,7 @@ class Widget
      * This is used when adding a new card to display optgroups
      * This array can be hooked by plugins to add their own definitions.
      *
-     * @return array
+     * @return array<string, WidgetType>
      */
     public static function getAllTypes(): array
     {
@@ -162,6 +286,17 @@ class Widget
                 'labels'     => true,
                 'width'      => 3,
                 'height'     => 2,
+            ],
+            'sunburst' => [
+                'label'      => __("Sunburst"),
+                'function'   => 'Glpi\\Dashboard\\Widget::sunburst',
+                'image'      => $CFG_GLPI['root_doc'] . '/pics/charts/sunburst.png',
+                'haspalette' => true,
+                'gradient'   => true,
+                'limit'      => true,
+                'labels'     => true,
+                'width'      => 4,
+                'height'     => 4,
             ],
             'bar' => [
                 'label'      => __("Bars"),
@@ -344,15 +479,15 @@ class Widget
     /**
      * Display a big number widget.
      *
-     * @param array $params contains these keys:
-     * - int    'number': the number to display
-     * - string 'url': url to redirect when clicking on the widget
-     * - string 'label': title of the widget
-     * - string 'alt': tooltip
-     * - string 'color': hex color of the widget
-     * - string 'icon': font awesome class to display an icon side of the label
-     * - string 'id': unique dom identifier
-     * - array  'filters': array of filter's id to apply classes on widget html
+     * @param BigNumberWidgetParams $params contains these keys:
+     * - number: the number to display
+     * - url: url to redirect when clicking on the widget
+     * - label: title of the widget
+     * - alt: tooltip
+     * - color: hex color of the widget
+     * - icon: font awesome class to display an icon side of the label
+     * - id: unique dom identifier
+     * - filters: array of filter's id to apply classes on widget html
      *
      * @return string html of the widget
      */
@@ -442,6 +577,10 @@ HTML;
     }
 
 
+    /**
+     * @param MultipleNumberWidgetParams $params
+     * @return string
+     */
     public static function summaryNumber(array $params = []): string
     {
         $params['class'] = 'summary-numbers';
@@ -452,7 +591,7 @@ HTML;
     /**
      * Display a multiple big number widget.
      *
-     * @param array $params contains these keys:
+     * @param MultipleNumberWidgetParams $params contains these keys:
      * - array  'data': represents the lines to display
      *    - int    'number': the number to display in the line
      *    - string 'url': url to redirect when clicking on the line
@@ -622,7 +761,7 @@ HTML;
     /**
      * Display a widget with a pie chart
      *
-     * @param array $params contains these keys:
+     * @param PieWidgetParams $params contains these keys:
      * - array  'data': represents the slices to display
      *    - int    'number': number of the slice
      *    - string 'url': url to redirect when clicking on the slice
@@ -635,7 +774,7 @@ HTML;
      * - bool   'use_gradient': gradient or generic palette
      * - int    'limit': the number of slices
      * - bool 'donut': do we want a "holed" pie
-     * - bool 'gauge': do we want an half pie
+     * - bool 'half': do we want an half pie
      * - array  'filters': array of filter's id to apply classes on widget html
      *
      * @return string html of the widget
@@ -703,7 +842,7 @@ HTML;
         $icon = \htmlescape($p['icon']);
         $class = \htmlescape($class);
 
-        $html = <<<HTML
+        $get_html = static fn(string $chart_attributes = ''): string => <<<HTML
             <style>
                 #{$chart_id} {
                     background-color: {$bg_color};
@@ -716,14 +855,14 @@ HTML;
                 }
             </style>
             <div class="card g-chart {$class}" id="{$chart_id}" data-testid="dashboard-widget">
-                <div class="chart ct-chart">{$no_data_html}</div>
-                <span class="main-label">{$label}</span>
+                <div class="chart ct-chart"{$chart_attributes}>{$no_data_html}</div>
+                <span class="main-label" title="{$label}">{$label}</span>
                 <i class="main-icon {$icon}" aria-hidden="true"></i>
             </div>
 HTML;
 
         if ($nodata) {
-            return $html;
+            return $get_html();
         }
 
         $series = [];
@@ -755,7 +894,7 @@ HTML;
                 'trigger'      => 'item',
                 'appendToBody' => true,
             ],
-            'toolbox' => self::getEChartsToolboxOptions($dark_fg_color, $dark_bg_color),
+            'toolbox' => self::getEChartsToolboxOptions($dark_fg_color, $dark_bg_color, true),
             'series' => [
                 [
                     'type'              => 'pie',
@@ -779,10 +918,14 @@ HTML;
         ];
 
         if ($p['legend']) {
-            $options['legend'] = [
-                'show' => true,
-                'left' => 'left',
-            ];
+            // below the chart, moved on its right side when the card is wide enough (see js/modules/Dashboard/Charts.js)
+            $options['legend'] = array_merge(self::getEChartsLegendOptions($fg_color), [
+                'left' => 'center',
+                'top'  => $p['half'] ? 0 : 'bottom',
+            ]);
+            if (!$p['half']) {
+                $options['series'][0]['center'] = ['50%', '45%'];
+            }
         }
 
         if ($p['donut']) {
@@ -795,17 +938,19 @@ HTML;
 
             // append total to center of donut
             $options['title'] = [
-                'text'      => Toolbox::shortenNumber($total, 1, false),
-                'left'      => 'center',
-                'top'       => 'center',
-                'textStyle' => [
+                'text'              => Toolbox::shortenNumber($total, 1, false),
+                'left'              => '50%',
+                'top'               => $p['legend'] && !$p['half'] ? '45%' : '50%',
+                'textAlign'         => 'center',
+                'textVerticalAlign' => 'middle',
+                'textStyle'         => [
                     'color'      => $fg_color,
                     'fontWeight' => 'lighter',
                 ],
             ];
 
             if ($p['legend']) {
-                $options['series'][0]['radius'] = ['30%', '60%'];
+                $options['series'][0]['radius'] = ['40%', '68%'];
             }
         }
 
@@ -821,53 +966,39 @@ HTML;
         if ($p['half']) {
             $options['series'][0]['center'] = ['50%', '100%'];
             $options['series'][0]['data'][] = [
-                'name'  => '',
-                'value' => $total,
+                'name'      => '',
+                'value'     => $total,
+                // excluded from the CSV export
+                'is_filler' => true,
             ];
         }
 
-        $twig_params = [
-            'chart_id' => $chart_id,
-            'options' => $options,
-        ];
-        // language=Twig
-        $js = TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
-            <script type="module">
-                (async () => {
-                    await import('/js/modules/Dashboard/Dashboard.js');
+        return $get_html(self::getChartAttributes([
+            'type'        => 'pie',
+            'options'     => $options,
+            'side_legend' => $p['legend'] && !$p['half'],
+        ]));
+    }
 
-                    const target = GLPI.Dashboard.getActiveDashboard() ?
-                        GLPI.Dashboard.getActiveDashboard().element.find('#{{ chart_id }} .chart')
-                        : $('#{{ chart_id }} .chart');
-                    const myChart = echarts.init(target[0]);
-                    myChart.setOption({{ options|json_encode|raw }});
-                    myChart
-                        .on('click', function (params) {
-                            const data_url = _.get(params, 'data.url', '');
-                            if (data_url.length > 0) {
-                                window.location.href = data_url;
-                            }
-                        });
-
-                    target.on('mouseover', () => {
-                        myChart.setOption({'toolbox': {'show': true}});
-                    }).on('mouseout', () => {
-                        myChart.setOption({'toolbox': {'show': false}});
-                    });
-                })();
-            </script>
-TWIG, $twig_params);
-
-
-        return $html . $js;
+    /**
+     * Get the HTML attribute holding the settings of a chart, rendered by js/modules/Dashboard/Charts.js
+     *
+     * @param array{type: string, options: array<string, mixed>} $settings ECharts options and type specific settings
+     *
+     * @return string
+     */
+    private static function getChartAttributes(array $settings): string
+    {
+        return ' data-glpi-chart="' . \htmlescape(json_encode($settings, JSON_THROW_ON_ERROR)) . '"';
     }
 
 
     /**
      * Display a widget with a donut chart
-     * @see self::pie for params
      *
+     * @param PieWidgetParams $params
      * @return string html
+     * @see self::pie
      */
     public static function donut(array $params = []): string
     {
@@ -879,9 +1010,10 @@ TWIG, $twig_params);
 
     /**
      * Display a widget with a half donut chart
-     * @see self::pie for params
      *
+     * @param PieWidgetParams $params
      * @return string html
+     * @see self::pie
      */
     public static function halfDonut(array $params = []): string
     {
@@ -892,9 +1024,10 @@ TWIG, $twig_params);
 
     /**
      * Display a widget with a half pie chart
-     * @see self::pie for params
      *
+     * @param PieWidgetParams $params
      * @return string html
+     * @see self::pie
      */
     public static function halfPie(array $params = []): string
     {
@@ -903,11 +1036,141 @@ TWIG, $twig_params);
         ]));
     }
 
+    /**
+     * Display a widget with a sunburst chart (hierarchical data on concentric rings)
+     *
+     * @param array<string, mixed> $params contains these keys:
+     * - array  'data': the root nodes to display, each node contains:
+     *    - string 'label': title of the node
+     *    - int    'number': value of the node, including the value of its children
+     *    - string 'url': url to redirect when clicking on a leaf node, or double clicking on any node
+     *      (a click on a node with children zooms into it)
+     *    - array  'children': child nodes, with the same keys
+     * - string 'label': global title of the widget
+     * - string 'color': hex color of the widget
+     * - string 'icon': icon class to display side of the label
+     * - bool   'use_gradient': gradient or generic palette
+     * - string 'palette': name of the palette
+     * - int    'limit': the number of root nodes
+     * - bool   'labels': display node labels on the rings
+     * - array  'filters': array of filter's id to apply classes on widget html
+     *
+     * @return string html of the widget
+     */
+    public static function sunburst(array $params = []): string
+    {
+        $default = [
+            'data'         => [],
+            'label'        => '',
+            'color'        => '',
+            'icon'         => '',
+            'labels'       => false,
+            'use_gradient' => false,
+            'palette'      => '',
+            'limit'        => 99999,
+            'filters'      => [],
+            'rand'         => mt_rand(),
+        ];
+        $p = array_merge($default, $params);
+        $p['cache_key'] ??= $p['rand'];
+
+        $nodata = isset($p['data']['nodata']) && $p['data']['nodata'];
+        $nodes  = $nodata ? [] : array_slice($p['data'], 0, max(0, (int) $p['limit']));
+
+        $bg_color = $p['color'];
+        if (
+            preg_match('/rgba?\((\d+),\s*(\d+),\s*(\d+),?\s*([\d\.]+)?\)/i', $bg_color) !== 1
+            && preg_match('/^#[A-F0-9]+$/i', $bg_color) !== 1
+        ) {
+            $bg_color = '#CCCCCC';
+        }
+        $fg_color      = Toolbox::getFgColor($p['color']);
+        $dark_bg_color = Toolbox::getFgColor($p['color'], 80);
+        $dark_fg_color = Toolbox::getFgColor($p['color'], 40);
+
+        // Root nodes take the palette colors, ECharts makes children inherit them
+        $nb_roots = count($nodes);
+        $colors   = self::getPalette($p['palette'], $nb_roots);
+        if ($p['use_gradient']) {
+            $colors = self::getGradientPalette($p['color'], $nb_roots, false)['colors'];
+        }
+
+        $options = [
+            'animationDuration' => self::$animation_duration,
+            'tooltip'           => [
+                'trigger'      => 'item',
+                'appendToBody' => true,
+            ],
+            'toolbox' => self::getEChartsToolboxOptions($dark_fg_color, $dark_bg_color, true),
+            'series'  => [
+                [
+                    'type'      => 'sunburst',
+                    'data'      => self::getSunburstNodes($nodes),
+                    'color'     => $colors,
+                    'radius'    => ['15%', '90%'],
+                    'nodeClick' => 'rootToNode',
+                    'sort'      => null,
+                    'emphasis'  => [
+                        'focus' => 'ancestor',
+                    ],
+                    'itemStyle' => [
+                        'borderColor' => 'rgba(255, 255, 255, 0.5)',
+                        'borderWidth' => 1,
+                    ],
+                    'label'     => [
+                        'show'     => (bool) $p['labels'],
+                        'rotate'   => 'radial',
+                        'color'    => $fg_color,
+                        'minAngle' => 10,
+                    ],
+                ],
+            ],
+        ];
+
+        return TemplateRenderer::getInstance()->render('components/dashboard/widget_sunburst.html.twig', [
+            'chart_id'      => Toolbox::slugify("chart-{$p['cache_key']}"),
+            'class'         => count($p['filters']) > 0 ? 'filter-' . implode(' filter-', $p['filters']) : '',
+            'label'         => $p['label'],
+            'icon'          => $p['icon'],
+            'bg_color'      => $bg_color,
+            'fg_color'      => $fg_color,
+            'dark_bg_color' => $dark_bg_color,
+            'dark_fg_color' => $dark_fg_color,
+            'nodata'        => $nodata || $nb_roots === 0,
+            'options'       => $options,
+        ]);
+    }
+
+    /**
+     * Convert widget nodes (label/number/url/children) into ECharts sunburst nodes
+     *
+     * @param array<int, array<string, mixed>> $nodes
+     * @return array<int, array<string, mixed>>
+     */
+    private static function getSunburstNodes(array $nodes): array
+    {
+        $echarts_nodes = [];
+        foreach ($nodes as $node) {
+            $echarts_node = [
+                'name'  => (string) ($node['label'] ?? ''),
+                'value' => (float) ($node['number'] ?? 0),
+                'url'   => (string) ($node['url'] ?? ''),
+            ];
+            if (!empty($node['children']) && is_array($node['children'])) {
+                $echarts_node['children'] = self::getSunburstNodes($node['children']);
+            }
+            $echarts_nodes[] = $echarts_node;
+        }
+
+        return $echarts_nodes;
+    }
+
 
     /**
      * Display a widget with a bar chart (with single series)
      * @see self::getBarsGraph for params
      *
+     * @param BarsWidgetParams $params
      * @return string html
      */
     public static function simpleBar(array $params = []): string
@@ -961,6 +1224,7 @@ TWIG, $twig_params);
      * Display a widget with an horizontal bar chart
      * @see self::getBarsGraph for params
      *
+     * @param BarsWidgetParams $params
      * @return string html
      */
     public static function simpleHbar(array $params = []): string
@@ -971,6 +1235,7 @@ TWIG, $twig_params);
     }
 
     /**
+     * @param BarsWidgetParams $params
      * @inheritdoc self::simpleHbar
      */
     public static function hbar(array $params = []): string
@@ -983,9 +1248,10 @@ TWIG, $twig_params);
      * Display a widget with a multiple bars chart
      * @see self::getBarsGraph for params
      *
+     * @param MultipleBarsWidgetParams $params
      * @return string html
      */
-    public static function multipleBars(array $params = []): string
+    public static function multipleBars(array $params): string
     {
         return self::getBarsGraph(
             array_merge($params, [
@@ -1002,9 +1268,10 @@ TWIG, $twig_params);
      * Display a widget with a stacked multiple bars chart
      * @see self::getBarsGraph for params
      *
+     * @param MultipleBarsWidgetParams $params
      * @return string html
      */
-    public static function StackedBars(array $params = []): string
+    public static function StackedBars(array $params): string
     {
         return self::multipleBars(array_merge($params, [
             'stacked' => true,
@@ -1016,9 +1283,10 @@ TWIG, $twig_params);
      * Display a widget with a horizontal stacked multiple bars chart
      * @see self::getBarsGraph for params
      *
+     * @param MultipleBarsWidgetParams $params
      * @return string html
      */
-    public static function stackedHBars(array $params = []): string
+    public static function stackedHBars(array $params): string
     {
         return self::StackedBars(array_merge($params, [
             'horizontal' => true,
@@ -1030,9 +1298,10 @@ TWIG, $twig_params);
      * Display a widget with a horizontal multiple bars chart
      * @see self::getBarsGraph for params
      *
+     * @param MultipleBarsWidgetParams $params
      * @return string html
      */
-    public static function multipleHBars(array $params = []): string
+    public static function multipleHBars(array $params): string
     {
         return self::multipleBars(array_merge($params, [
             'horizontal' => true,
@@ -1043,7 +1312,7 @@ TWIG, $twig_params);
     /**
      * Display a widget with a bars chart
      *
-     * @param array $params contains these keys:
+     * @param BarsWidgetParams|MultipleBarsWidgetParams $params contains these keys:
      * - array  'data': represents the bars to display
      *    - string 'url': url to redirect when clicking on the bar
      *    - string 'label': title of the bar
@@ -1061,8 +1330,8 @@ TWIG, $twig_params);
      * - bool   'point_labels': display labels (for values) directly on graph
      * - int    'limit': the number of bars
      * - array  'filters': array of filter's id to apply classes on widget html
-     * @param array $labels title of the bars (if a single array is given, we have a single bar graph)
-     * @param array $series values of the bar (if a single array is given, we have a single bar graph)
+     * @param array<int|string|false> $labels title of the bars (if a single array is given, we have a single bar graph)
+     * @param array<int|string, mixed> $series values of the bar (if a single array is given, we have a single bar graph)
      *
      * @return string html of the widget
      */
@@ -1145,10 +1414,15 @@ TWIG, $twig_params);
                 'color'           => $palette[$serie_i] ?? Toolbox::getFgColor($p['color']),
                 'data'            => $value['data'],
                 'legendHoverLink' => true,
+                'barMaxWidth'     => 26,
             ];
 
             if ($p['stacked']) {
                 $serie['stack'] = 'total';
+            } else {
+                $serie['itemStyle'] = [
+                    'borderRadius' => $p['horizontal'] ? [0, 3, 3, 0] : [3, 3, 0, 0],
+                ];
             }
 
             if ($p['point_labels']) {
@@ -1197,7 +1471,7 @@ TWIG, $twig_params);
         $icon = \htmlescape($p['icon']);
         $class = \htmlescape($class);
 
-        $html = <<<HTML
+        $get_html = static fn(string $chart_attributes): string => <<<HTML
             <style>
                 #{$chart_id} {
                     background-color: {$bg_color};
@@ -1211,8 +1485,8 @@ TWIG, $twig_params);
             </style>
 
             <div class="card g-chart $class" id="{$chart_id}" data-testid="dashboard-widget">
-                <div class="chart ct-chart">$no_data_html</div>
-                <span class="main-label">{$label}</span>
+                <div class="chart ct-chart"{$chart_attributes}>$no_data_html</div>
+                <span class="main-label" title="{$label}">{$label}</span>
                 <i class="main-icon {$icon}" aria-hidden="true"></i>
             </div>
 HTML;
@@ -1227,132 +1501,40 @@ HTML;
                 ],
             ],
             'grid'              => [
-                'left'         => '20',
-                'right'        => $p['horizontal'] ? '40' : '25',
-                'bottom'       => '20',
-                'top'          => $p['legend'] ? '40' : '20',
+                'left'         => 8,
+                'right'        => $p['horizontal'] ? 24 : 16,
+                'bottom'       => 4,
+                'top'          => $p['legend'] ? 32 : 12,
                 'containLabel' => true,
             ],
-            'toolbox' => self::getEChartsToolboxOptions($dark_fg_color, $dark_bg_color),
+            'toolbox' => self::getEChartsToolboxOptions($dark_fg_color, $dark_bg_color, true),
             'series' => $echarts_series,
-            'xAxis'  => [
-                'type' => 'category',
-                'data' => $labels,
-                'splitLine' => [
-                    'lineStyle' => [
-                        'type' => 'dashed',
-                    ],
-                    'show' => true,
-                ],
-            ],
-            'yAxis' => [
-                'type' => 'value',
-                'splitLine' => [
-                    'lineStyle' => [
-                        'type' => 'dashed',
-                    ],
-                    'show' => true,
-                ],
-            ],
+            'xAxis'  => self::getEChartsCategoryAxisOptions($labels),
+            'yAxis'  => self::getEChartsValueAxisOptions(),
         ];
 
         if ($p['horizontal']) {
-            $options['xAxis'] = array_merge($options['xAxis'], [
-                'type' => 'value',
-            ]);
-            $options['yAxis'] = array_merge($options['yAxis'], [
-                'type' => 'category',
-                'data' => $labels,
-                'axisLabel' => [
-                    'overflow' => 'truncate',
-                    'width'    => 100,
-                    'rotate'   => 30,
-                ],
-            ]);
+            // long labels are truncated, the full label is displayed in the tooltip
+            $category_axis = self::getEChartsCategoryAxisOptions($labels);
+            $category_axis['axisLabel'] += [
+                'overflow' => 'truncate',
+                'width'    => 110,
+            ];
+            $options['xAxis'] = self::getEChartsValueAxisOptions();
+            $options['yAxis'] = $category_axis;
         }
 
         if ($p['legend']) {
-            $options['legend'] = [
-                'show'      => true,
-                'left'      => 'left',
-                'top'       => 'top',
-                'textStyle' => [
-                    'color' => $fg_color,
-                ],
-            ];
+            $options['legend'] = self::getEChartsLegendOptions($fg_color);
         }
 
-        $twig_params = [
-            'chart_id' => $chart_id,
-            'options' => $options,
-            'palette' => $palette,
+        return $get_html(self::getChartAttributes([
+            'type'        => 'bar',
+            'options'     => $options,
+            'palette'     => $palette,
             'distributed' => $p['distributed'],
-            'horizontal' => $p['horizontal'],
-        ];
-        // language=Twig
-        $js = TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
-            <script type="module">
-                (async () => {
-                    await import('/js/modules/Dashboard/Dashboard.js');
-
-                    const target = GLPI.Dashboard.getActiveDashboard() ?
-                        GLPI.Dashboard.getActiveDashboard().element.find('#{{ chart_id }} .chart')
-                        : $('#{{ chart_id }} .chart');
-                    const chart_options = {{ options|json_encode|raw }};
-                    const palette = {{ palette|json_encode|raw }};
-                    $.each(chart_options.series, function (index, serie) {
-                        if ({{ distributed ? 'true' : 'false' }}) {
-                            serie['itemStyle'] = {
-                                ...serie['itemStyle'],
-                                'color': (param) => palette[param.dataIndex % palette.length]
-                            }
-                        }
-                        // Hide labels with a value of zero to avoid overlapping values
-                        serie['label'] = {
-                            ...serie['label'],
-                            'formatter': (param) => {
-                                const raw_value = (param.data !== null && typeof param.data === 'object') ? param.data.value : param.data;
-                                return raw_value == 0 ? '' : raw_value;
-                            }
-                        };
-                    });
-                    if ({{ horizontal ? 'true' : 'false' }}) {
-                        chart_options['xAxis'] = {
-                            ...chart_options['xAxis'],
-                            'axisLabel': {
-                                'formatter': (value) => {
-                                    if (value < 1e3) {
-                                        return value;
-                                    } else if (value < 1e6) {
-                                        return value / 1e3 + "K";
-                                    } else {
-                                        return value / 1e6 + "M";
-                                    }
-                                }
-                            }
-                        };
-                    }
-
-                    const myChart = echarts.init(target[0]);
-                    myChart.setOption(chart_options);
-                    myChart
-                        .on('click', function (params) {
-                            const data_url = _.get(params, 'data.url', '');
-                            if (data_url.length > 0) {
-                                window.location.href = data_url;
-                            }
-                        });
-
-                    target.on('mouseover', () => {
-                        myChart.setOption({'toolbox': {'show': true}});
-                    }).on('mouseout', () => {
-                        myChart.setOption({'toolbox': {'show': false}});
-                    });
-                })();
-            </script>
-TWIG, $twig_params);
-
-        return $html . $js;
+            'horizontal'  => $p['horizontal'],
+        ]));
     }
 
 
@@ -1360,10 +1542,12 @@ TWIG, $twig_params);
      * Display a widget with a line chart (with single series)
      * @see self::getLinesGraph for params
      *
+     * @param LinesWidgetParams $params
      * @return string html
      */
     public static function simpleLine(array $params = []): string
     {
+        $params = array_merge(['data' => [], 'label' => ''], $params);
         $default_entry = [
             'url'    => '',
             'icon'   => '',
@@ -1400,6 +1584,7 @@ TWIG, $twig_params);
      * Display a widget with a area chart (with single serie)
      * @see self::getLinesGraph for params
      *
+     * @param LinesWidgetParams $params
      * @return string html
      */
     public static function simpleArea(array $params = []): string
@@ -1414,9 +1599,10 @@ TWIG, $twig_params);
      * Display a widget with a multiple line chart (with multiple series)
      * @see self::getLinesGraph for params
      *
+     * @param MultipleLinesWidgetParams $params
      * @return string html
      */
-    public static function multipleLines(array $params = []): string
+    public static function multipleLines(array $params): string
     {
         return self::getLinesGraph(
             array_merge($params, [
@@ -1433,9 +1619,10 @@ TWIG, $twig_params);
      * Display a widget with a multiple area chart (with multiple series)
      * @see self::getLinesGraph for params
      *
+     * @param MultipleLinesWidgetParams $params
      * @return string html
      */
-    public static function multipleAreas(array $params = []): string
+    public static function multipleAreas(array $params): string
     {
         return self::multipleLines(array_merge($params, [
             'area' => true,
@@ -1446,7 +1633,7 @@ TWIG, $twig_params);
     /**
      * Display a widget with a lines chart
      *
-     * @param array $params contains these keys:
+     * @param LinesWidgetParams|MultipleLinesWidgetParams $params contains these keys:
      * - array  'data': represents the lines to display
      *    - string 'url': url to redirect when clicking on the line
      *    - string 'label': title of the line
@@ -1462,8 +1649,8 @@ TWIG, $twig_params);
      * - bool   'point_labels': display labels (for values) directly on graph
      * - int    'limit': the number of lines
      * - array  'filters': array of filter's id to apply classes on widget html
-     * @param array $labels title of the lines (if a single array is given, we have a single line graph)
-     * @param array $series values of the line (if a single array is given, we have a single line graph)
+     * @param array<int|string|false> $labels title of the lines (if a single array is given, we have a single line graph)
+     * @param array<int|string, mixed> $series values of the line (if a single array is given, we have a single line graph)
      *
      * @return string html of the widget
      */
@@ -1486,7 +1673,7 @@ TWIG, $twig_params);
             'palette'      => '',
             'show_points'  => true,
             'point_labels' => false,
-            'line_width'   => 4,
+            'line_width'   => 2,
             'limit'        => 99999,
             'filters'      => [],
             'rand'         => mt_rand(),
@@ -1537,7 +1724,7 @@ TWIG, $twig_params);
             }
 
             if ($p['show_points']) {
-                $echart_serie['symbolSize'] = 8;
+                $echart_serie['symbolSize'] = 6;
             }
 
             if ($p['point_labels']) {
@@ -1572,7 +1759,7 @@ TWIG, $twig_params);
         $icon = \htmlescape($p['icon']);
         $class = \htmlescape($class);
 
-        $html = <<<HTML
+        $get_html = static fn(string $chart_attributes): string => <<<HTML
             <style>
                 #{$chart_id} {
                     background-color: {$bg_color};
@@ -1586,8 +1773,8 @@ TWIG, $twig_params);
             </style>
 
             <div class="card g-chart $class" id="{$chart_id}" data-testid="dashboard-widget">
-                <div class="chart ct-chart"></div>
-                <span class="main-label">{$label}</span>
+                <div class="chart ct-chart"{$chart_attributes}></div>
+                <span class="main-label" title="{$label}">{$label}</span>
                 <i class="main-icon {$icon}" aria-hidden="true"></i>
             </div>
 HTML;
@@ -1599,88 +1786,37 @@ HTML;
                 'appendToBody' => true,
             ],
             'grid'              => [
-                'left'         => '3%',
-                'right'        => '4%',
-                'bottom'       => '3%',
+                'left'         => 8,
+                'right'        => 24,
+                'bottom'       => 4,
+                'top'          => $p['legend'] ? 32 : 12,
                 'containLabel' => true,
             ],
-            'toolbox' => self::getEChartsToolboxOptions($dark_fg_color, $dark_bg_color),
-            'xAxis'  => [
-                'type'        => 'category',
-                'data'        => $labels,
+            'toolbox' => self::getEChartsToolboxOptions($dark_fg_color, $dark_bg_color, true),
+            'xAxis'  => self::getEChartsCategoryAxisOptions($labels) + [
                 'boundaryGap' => false, // avoid spacing on the left and right
             ],
-            'yAxis' => [
-                'type' => 'value',
-            ],
+            'yAxis'  => self::getEChartsValueAxisOptions(),
             'series' => $echarts_series,
         ];
 
         if ($p['legend']) {
-            $options['legend'] = [
-                'show'      => true,
-                'left'      => 'left',
-                'top'       => 'top',
-                'textStyle' => [
-                    'color' => $fg_color,
-                ],
-            ];
+            $options['legend'] = self::getEChartsLegendOptions($fg_color);
         }
 
-        $twig_params = [
-            'chart_id' => $chart_id,
-            'options' => $options,
-            'show_points' => $p['show_points'],
-            'point_labels' => $p['point_labels'],
-        ];
-        // language=Twig
-        $js = TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
-            <script type="module">
-                (async () => {
-                    await import('/js/modules/Dashboard/Dashboard.js');
-
-                    const target = GLPI.Dashboard.getActiveDashboard() ?
-                        GLPI.Dashboard.getActiveDashboard().element.find('#{{ chart_id }} .chart')
-                        : $('#{{ chart_id }} .chart');
-                    const chart_options = {{ options|json_encode|raw }};
-
-                    $.each(chart_options.series, function (index, serie) {
-                        if ({{ show_points ? 'true' : 'false' }}) {
-                            serie['symbol'] = (value) => value > 0 ? 'circle': 'none';
-                        }
-                        if ({{ point_labels ? 'true' : 'false' }}) {
-                            serie['label']['formatter'] = (param) => param.data.value == 0 ? '': param.data.value;
-                        }
-                    });
-
-                    const myChart = echarts.init(target[0]);
-                    myChart.setOption(chart_options);
-                    myChart
-                        .on('click', function (params) {
-                            const data_url = _.get(params, 'data.url', '');
-                            if (data_url.length > 0) {
-                                window.location.href = data_url;
-                            }
-                        });
-
-                    target.on('mouseover', () => {
-                        myChart.setOption({'toolbox': {'show': true}});
-                    }).on('mouseout', () => {
-                        myChart.setOption({'toolbox': {'show': false}});
-                    });
-
-                })();
-            </script>
-TWIG, $twig_params);
-
-        return $html . $js;
+        return $get_html(self::getChartAttributes([
+            'type'         => 'line',
+            'options'      => $options,
+            'show_points'  => (bool) $p['show_points'],
+            'point_labels' => (bool) $p['point_labels'],
+        ]));
     }
 
 
     /**
      * Display an editable markdown widget
      *
-     * @param array $params with these keys:
+     * @param MarkdownWidgetParams $params with these keys:
      * - string 'color': hex color
      * - string 'markdown_content': text content formatted with warkdown
      *
@@ -1732,7 +1868,7 @@ HTML;
     /**
      * Display an html table from a \Search result
      *
-     * @param array $params contains these keys:
+     * @param SearchListWidgetParams $params contains these keys:
      * - string 'itemtype': Glpi oObject to search
      * - array  's_criteria': parameters to pass to the search engine (@see \Search::manageParams)
      * - string 'label': global title of the widget
@@ -1746,7 +1882,7 @@ HTML;
      *
      * @return string html of the widget
      */
-    public static function searchShowList(array $params = []): string
+    public static function searchShowList(array $params): string
     {
         $default = [
             'url'        => '',
@@ -1755,14 +1891,13 @@ HTML;
             'color'      => '',
             'icon'       => '',
             's_criteria' => '',
-            'itemtype'   => '',
             'limit'      => $_SESSION['glpilist_limit'],
             'rand'       => mt_rand(),
             'filters'    => [],
         ];
         $p = array_merge($default, $params);
 
-        $id = "search-table-" . Html::sanitizeDomId($p['rand']);
+        $id = "search-table-" . Html::sanitizeDomId((string) $p['rand']);
 
         $color = new Color($p['color']);
         $is_light = $color->isLight();
@@ -1833,6 +1968,11 @@ HTML;
     }
 
 
+    /**
+     * @param ArticleListWidgetParams $params
+     * @return string
+     * @throws PcreException
+     */
     public static function articleList(array $params): string
     {
         $default = [
@@ -1981,7 +2121,11 @@ JAVASCRIPT;
         return $html . $js;
     }
 
-
+    /**
+     * @param string $palette_name
+     * @param int $nb_series
+     * @return string[] array of hex color strings
+     */
     public static function getPalette(string $palette_name, int $nb_series = 0): array
     {
         $palette_obj = new Palette($palette_name);
@@ -1993,7 +2137,7 @@ JAVASCRIPT;
      * Get a non-gradient palette based on the number of series
      * @param int $nb_series
      *
-     * @return array of hex color strings
+     * @return string[] array of hex color strings
      */
     public static function getDefaultPalette(int $nb_series = 10): array
     {
@@ -2021,10 +2165,7 @@ JAVASCRIPT;
      * @param int $nb_series how much step in gradient we need
      * @param bool $revert direction of the gradient
      *
-     * @return array with [
-     *    'names' => [...]
-     *    'colors' => [...]
-     * ]
+     * @return array{names: string[], colors: string[]}
      */
     public static function getGradientPalette(
         string $bgcolor = "",

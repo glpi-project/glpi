@@ -568,8 +568,8 @@ class DbUtilsTest extends DbTestCase
         $this->assertGreaterThan(0, $instance->countDistinctElementsInTable('glpi_configs', 'id'));
         $this->assertGreaterThan(0, $instance->countDistinctElementsInTable('glpi_configs', 'context'));
         $this->assertGreaterThanOrEqual(2, $instance->countDistinctElementsInTable('glpi_tickets', 'entities_id'));
-        $this->assertSame(22, $instance->countDistinctElementsInTable('glpi_crontasks', 'itemtype', ['frequency' => '86400']));
-        $this->assertSame(28, $instance->countDistinctElementsInTable('glpi_crontasks', 'id', ['frequency' => '86400']));
+        $this->assertSame(23, $instance->countDistinctElementsInTable('glpi_crontasks', 'itemtype', ['frequency' => '86400']));
+        $this->assertSame(29, $instance->countDistinctElementsInTable('glpi_crontasks', 'id', ['frequency' => '86400']));
         $this->assertSame(1, $instance->countDistinctElementsInTable('glpi_configs', 'context', ['name' => 'version']));
         $this->assertSame(0, $instance->countDistinctElementsInTable('glpi_configs', 'id', ['context' => 'fakecontext']));
 
@@ -676,11 +676,6 @@ class DbUtilsTest extends DbTestCase
         $data = $instance->getAllDataFromTable('glpi_configs', ['ORDER' => 'name']);
         $this->assertNotEmpty($data);
 
-        $previousArrayName = "";
-        foreach ($data as $key => $array) {
-            $this->assertTrue($previousArrayName <= $previousArrayName = $array['name']);
-        }
-
         //TODO: test with cache === true
 
         //keep testing old method from db.function
@@ -695,10 +690,6 @@ class DbUtilsTest extends DbTestCase
 
         $data = getAllDataFromTable('glpi_configs', ['ORDER' => 'name']);
         $this->assertNotEmpty($data);
-        $previousArrayName = "";
-        foreach ($data as $key => $array) {
-            $this->assertTrue($previousArrayName <= $previousArrayName = $array['name']);
-        }
     }
 
     public function testIsIndex()
@@ -1349,7 +1340,7 @@ class DbUtilsTest extends DbTestCase
         $expected = [$ent1 => $ent1, $new_id2 => $new_id2];
         $this->assertTrue($entity->delete(['id' => $new_id], true));
         if ($cache === true) {
-            $this->assertSame(null, $GLPI_CACHE->get($ckey_ent1)); // cache has been cleared
+            $this->assertNull($GLPI_CACHE->get($ckey_ent1)); // cache has been cleared
         }
         $sons = $instance->getSonsOf('glpi_entities', $ent1);
         $this->assertSame($expected, $sons);
@@ -1360,7 +1351,7 @@ class DbUtilsTest extends DbTestCase
         $expected = [$ent1 => $ent1];
         $this->assertTrue($entity->delete(['id' => $new_id2], true));
         if ($cache === true) {
-            $this->assertSame(null, $GLPI_CACHE->get($ckey_ent1)); // cache has been cleared
+            $this->assertNull($GLPI_CACHE->get($ckey_ent1)); // cache has been cleared
         }
         $sons = $instance->getSonsOf('glpi_entities', $ent1);
         $this->assertSame($expected, $sons);
@@ -1450,8 +1441,8 @@ class DbUtilsTest extends DbTestCase
                             $this->assertContains('mainitemtype', $target_field);
                             $this->assertContains('mainitems_id', $target_field);
                         } else {
-                            $this->assertSame(1, count(preg_grep('/^itemtype/', $target_field)));
-                            $this->assertSame(1, count(preg_grep('/^items_id/', $target_field)));
+                            $this->assertCount(1, preg_grep('/^itemtype/', $target_field));
+                            $this->assertCount(1, preg_grep('/^items_id/', $target_field));
                         }
                         $fields_to_check = array_merge($fields_to_check, $target_field);
                     } else {
@@ -1672,10 +1663,8 @@ class DbUtilsTest extends DbTestCase
         $this->assertSame('<=', $result[0]['date'][0]);
         $this->assertInstanceOf('\Glpi\DBAL\QueryExpression', $result[0]['date'][1]);
 
-        $this->assertSame(
-            "DATE_ADD('2018-11-09', INTERVAL 1 DAY)",
-            $result[0]['date'][1]->getValue()
-        );
+        $this->assertSame('DATE_ADD(?, INTERVAL 1 DAY)', $result[0]['date'][1]->getValue());
+        $this->assertSame(['2018-11-09'], $result[0]['date'][1]->getParams());
 
         $result = $instance->getDateCriteria('date', '2018-11-08', '2018-11-09');
         $this->assertCount(2, $result);
@@ -1685,10 +1674,8 @@ class DbUtilsTest extends DbTestCase
         $this->assertSame('<=', $result[1]['date'][0]);
         $this->assertInstanceOf('\Glpi\DBAL\QueryExpression', $result[1]['date'][1]);
 
-        $this->assertSame(
-            "DATE_ADD('2018-11-09', INTERVAL 1 DAY)",
-            $result[1]['date'][1]->getValue()
-        );
+        $this->assertSame('DATE_ADD(?, INTERVAL 1 DAY)', $result[1]['date'][1]->getValue());
+        $this->assertSame(['2018-11-09'], $result[1]['date'][1]->getParams());
     }
 
     public function testGetDateCriteriaError1()

@@ -937,7 +937,10 @@ class Rule extends CommonDBTM
                     'text' => _x('button', 'Test'),
                     'icon' => 'ti ti-stethoscope',
                     'type' => 'button',
-                    'onclick' => "$('#ruletestmodal').modal('show');",
+                    'add_attribs' => [
+                        'data-bs-toggle' => 'modal',
+                        'data-bs-target' => '#ruletestmodal',
+                    ],
                 ],
             ];
         }
@@ -1112,7 +1115,7 @@ class Rule extends CommonDBTM
                 {% if can_add_new_action %}
                     <div class="center mt-1 mb-3">
                         <button type="button" name="add_action" class="btn btn-primary"><i class="ti ti-plus" aria-hidden="true"></i><span>{{ btn_label }}</span></button>
-                        <script>
+                        <script nonce="{{ csp_nonce() }}">
                             $('button[name="add_action"]').on('click', () => {
                                 $('#viewaction{{ rules_id }}{{ rand }}').load('{{ path('ajax/viewsubitem.php')|e('js') }}', {{ ajax_params|json_encode|raw }});
                             });
@@ -1231,7 +1234,7 @@ TWIG, $twig_params);
                 <div id="viewcriteria{{ rules_id }}{{ rand }}"></div>
                 <div class="center mt-1 mb-3">
                     <button type="button" name="add_criterion" class="btn btn-primary"><i class="ti ti-plus" aria-hidden="true"></i><span>{{ btn_label }}</span></button>
-                    <script>
+                    <script nonce="{{ csp_nonce() }}">
                         $('button[name="add_criterion"]').on('click', () => {
                             $('#viewcriteria{{ rules_id }}{{ rand }}').load('{{ path('ajax/viewsubitem.php')|e('js') }}', {{ ajax_params|json_encode|raw }});
                         });
@@ -1243,7 +1246,7 @@ TWIG, $twig_params);
         $entries = [];
         foreach ($this->criterias as $criteria) {
             $criterion = $this->getCriteriaName($criteria->fields["criteria"]);
-            $condition = RuleCriteria::getConditionByID($criteria->fields["condition"], get_class($this), $criteria->fields["criteria"]);
+            $condition = RuleCriteria::getConditionByID($criteria->fields["condition"], static::class, $criteria->fields["criteria"]);
             $pattern   = $this->getCriteriaDisplayPattern($criteria->fields["criteria"], $criteria->fields["condition"], $criteria->fields["pattern"]);
             $entries[] = [
                 'itemtype' => $this->rulecriteriaclass,
@@ -2271,7 +2274,7 @@ TWIG, $twig_params);
     private function getMinimalCriteria(array $fields): array
     {
         $criterion = $this->getCriteriaName($fields["criteria"]);
-        $condition = RuleCriteria::getConditionByID($fields["condition"], get_class($this), $fields["criteria"]);
+        $condition = RuleCriteria::getConditionByID($fields["condition"], static::class, $fields["criteria"]);
         $pattern   = $this->getCriteriaDisplayPattern($fields["criteria"], $fields["condition"], $fields["pattern"]);
 
         return [
@@ -3440,6 +3443,32 @@ TWIG, ['label' => $this->getTitle()]);
     public static function canPurge(): bool
     {
         return static::canUpdate();
+    }
+
+    public function canViewItem(): bool
+    {
+        return $this->isOfCurrentType() && parent::canViewItem();
+    }
+
+    public function canUpdateItem(): bool
+    {
+        return $this->isOfCurrentType() && parent::canUpdateItem();
+    }
+
+    public function canPurgeItem(): bool
+    {
+        return $this->isOfCurrentType() && parent::canPurgeItem();
+    }
+
+    /**
+     * Rules of all types share the same table, but each type has its own rights.
+     * A loaded rule must therefore be of the type it is accessed through.
+     */
+    private function isOfCurrentType(): bool
+    {
+        return static::class === self::class
+            || !isset($this->fields['sub_type'])
+            || $this->fields['sub_type'] === static::class;
     }
 
     public static function getIcon()

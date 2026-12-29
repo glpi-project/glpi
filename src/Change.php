@@ -102,7 +102,8 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
     #[Override]
     public static function canView(): bool
     {
-        return Session::haveRightsOr(self::$rightname, [self::READALL, self::READMY]);
+        return Session::haveRightsOr(self::$rightname, [self::READALL, self::READMY])
+            || Session::haveRightsOr(ChangeValidation::$rightname, ChangeValidation::getValidateRights());
     }
 
     #[Override]
@@ -112,6 +113,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
         if (!$this->checkEntity(true)) {
             return false;
         }
+
         return (Session::haveRight(self::$rightname, self::READALL)
               || (Session::haveRight(self::$rightname, self::READMY)
                   && ($this->isUser(CommonITILActor::REQUESTER, Session::getLoginUserID())
@@ -127,7 +129,10 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
                               && $this->haveAGroup(
                                   CommonITILActor::ASSIGN,
                                   $_SESSION["glpigroups"]
-                              ))))));
+                              )))))
+              // Can validate changes (checked last as it requires a DB query)
+              || (Session::haveRightsOr(ChangeValidation::$rightname, ChangeValidation::getValidateRights())
+                  && ChangeValidation::canValidate($this->fields['id'])));
     }
 
     #[Override]
@@ -149,6 +154,12 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
              && in_array($this->fields["status"], static::getClosedStatusArray())
              && ($this->isAllowedStatus($this->fields['status'], self::INCOMING)
                  || $this->isAllowedStatus($this->fields['status'], self::EVALUATION));
+    }
+
+    #[Override]
+    public static function getReopeningStatuses(): array
+    {
+        return [self::INCOMING, self::EVALUATION];
     }
 
     #[Override]
@@ -186,7 +197,10 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
     {
         $input = $this->transformActorsInput($input);
 
-        $entid = $input['entities_id'] ?? $this->fields['entities_id'];
+        // a target entity that handleTemplateFields() will refuse must not select the rules: the object stays in its entity
+        $entid = isset($input['entities_id']) && $this->canMoveToEntity((int) $input['entities_id'])
+            ? (int) $input['entities_id']
+            : (int) $this->fields['entities_id'];
         $this->processRules(RuleCommonITILObject::ONUPDATE, $input, $entid);
 
         $input = parent::prepareInputForUpdate($input);
@@ -282,7 +296,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case self::class:
                 switch ($tabnum) {
                     case 1:
@@ -825,7 +839,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
             'metacriteria' => [],
         ];
 
-        switch (get_class($item)) {
+        switch ($item::class) {
             case Group::class:
                 // Mini search engine
                 /** @var Group $item */
@@ -904,7 +918,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
             $users_id_requester = 0;
         }
 
-        $default_use_notif = Entity::getUsedConfig('is_notif_enable_default', $_SESSION['glpiactive_entity'], '', 1);
+        $default_use_notif = Entity::getUsedConfig('is_notif_enable_default', Session::getActiveEntity(), '', 1);
         return [
             '_users_id_requester'        => $users_id_requester,
             '_users_id_requester_notif'  => [
@@ -933,7 +947,7 @@ class Change extends CommonITILObject implements DefaultSearchRequestInterface
             'urgency'                    => 3,
             'impact'                     => 3,
             'content'                    => '',
-            'entities_id'                => $_SESSION['glpiactive_entity'],
+            'entities_id'                => Session::getActiveEntity(),
             'name'                       => '',
             'itilcategories_id'          => 0,
             'actiontime'                 => 0,

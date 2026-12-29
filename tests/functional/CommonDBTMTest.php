@@ -34,6 +34,7 @@
 
 namespace tests\units;
 
+use Auth;
 use CommonDBConnexity;
 use CommonDBTM;
 use Computer;
@@ -1703,6 +1704,58 @@ class CommonDBTMTest extends DbTestCase
         $this->hasSessionMessages(ERROR, [$err_msg]);
     }
 
+    public static function userDefaultEntityProvider(): iterable
+    {
+        $child_entity = getItemByTypeName('Entity', '_test_root_entity', true);
+
+        // "Full structure" default entity (-1) is stored as NULL
+        yield 'root entity, recursive rule'        => [0, 0, true];
+        yield 'root entity, non-recursive rule'    => [0, 0, false];
+        yield 'full structure, recursive rule'     => [-1, null, true];
+        yield 'full structure, non-recursive rule' => [-1, null, false];
+        yield 'child entity, recursive rule'       => [$child_entity, $child_entity, true];
+        yield 'child entity, non-recursive rule'   => [$child_entity, $child_entity, false];
+    }
+
+    #[DataProvider('userDefaultEntityProvider')]
+    public function testCheckUnicityForUserFromAnotherLdapDirectory(
+        int $default_entity,
+        ?int $stored_entity,
+        bool $is_recursive
+    ): void {
+        $this->login();
+
+        $this->createItem(FieldUnicity::class, [
+            'name'          => 'User login uniqueness',
+            'itemtype'      => User::class,
+            '_fields'       => ['name'],
+            'entities_id'   => 0,
+            'is_recursive'  => (int) $is_recursive,
+            'is_active'     => 1,
+            'action_refuse' => 1,
+        ], ['_fields']);
+
+        $login = $this->getUniqueString();
+
+        // User imported from a first LDAP directory
+        $user = $this->createItem(User::class, [
+            'name'        => $login,
+            'authtype'    => Auth::LDAP,
+            'auths_id'    => 1,
+            'entities_id' => $default_entity,
+        ], ['entities_id']);
+        $this->assertSame($stored_entity, $user->fields['entities_id']);
+
+        // Same login from another LDAP directory must be refused by the unicity rule
+        $user = new User();
+        $this->assertFalse($user->add([
+            'name'     => $login,
+            'authtype' => Auth::LDAP,
+            'auths_id' => 2,
+        ]));
+        $this->hasSessionMessageThatContains('Impossible record for Login = ' . $login, ERROR);
+    }
+
     public function testAddFilesWithNewFile()
     {
         // Simulate legit call to `addFiles()` post_addItem / post_updateItem
@@ -2686,7 +2739,7 @@ class CommonDBTMTest extends DbTestCase
     public function testGetFormFields()
     {
         $computer = new Computer();
-        $this->assertTrue(!array_diff(['name', 'serial', '_template_is_active'], $computer->getFormFields()));
+        $this->assertEmpty(array_diff(['name', 'serial', '_template_is_active'], $computer->getFormFields()));
     }
 
     public static function getFilterValuesProvider(): iterable

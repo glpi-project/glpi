@@ -74,7 +74,7 @@ abstract class AbstractParameters implements TemplatesParametersInterface
         }
 
         if (!$valid_class) {
-            trigger_error(get_class($item) . " is not allowed for this parameter type.", E_USER_WARNING);
+            trigger_error($item::class . " is not allowed for this parameter type.", E_USER_WARNING);
             return [];
         }
 

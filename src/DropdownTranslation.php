@@ -355,7 +355,7 @@ class DropdownTranslation extends CommonDBChild
             // language=twig
             echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
                 <div id="viewtranslation{{ rand }}"></div>
-                <script>
+                <script nonce="{{ csp_nonce() }}">
                     function viewEditTranslation{{ rand }}(translations_id = -1) {
                         $('button[name="new_translation"]').toggleClass('d-none', translations_id <= 0);
                         $('#viewtranslation{{ rand }}').load(
@@ -372,10 +372,13 @@ class DropdownTranslation extends CommonDBChild
                         $('#datatable_translations{{ rand }}').on('click', 'tr.cursor-pointer', function() {
                             viewEditTranslation{{ rand }}($(this).data('id'));
                         });
+                        document.getElementById('new_translation{{ rand }}').addEventListener('click', () => {
+                            viewEditTranslation{{ rand }}();
+                        });
                     });
                 </script>
                 <div class="text-center mb-3">
-                    <button name="new_translation" class="btn btn-primary" type="button" onclick="viewEditTranslation{{ rand }}()">
+                    <button id="new_translation{{ rand }}" name="new_translation" class="btn btn-primary" type="button">
                         {{ btn_msg }}
                     </button>
                 </div>
@@ -445,7 +448,7 @@ TWIG, $twig_params);
         if ($ID > 0) {
             $this->check($ID, READ);
         } else {
-            $options['itemtype'] = get_class($item);
+            $options['itemtype'] = $item::class;
             $options['items_id'] = $item->getID();
 
             $this->check(-1, CREATE, $options);
@@ -475,14 +478,14 @@ TWIG, $twig_params);
         global $DB;
 
         $options = [];
-        foreach (Search::getOptions(get_class($item)) as $id => $opt) {
+        foreach (Search::getOptions($item::class) as $id => $opt) {
             //Can only translate name, and fields whose datatype is text or string and only fields directly for this itemtype
             $field = $opt['field'] ?? null;
             $type  = $opt['datatype'] ?? '';
             if (
                 $field !== null
                 && ($field === 'name' || in_array($type, ['text', 'string']))
-                && $opt['table'] === getTableForItemType(get_class($item))
+                && $opt['table'] === getTableForItemType($item::class)
             ) {
                 $options[$field] = $opt['name'];
             }
@@ -528,10 +531,10 @@ TWIG, $twig_params);
         }
 
         if ($language === '') {
-            $language = $_SESSION['glpilanguage'];
+            $language = Session::getLanguage();
         }
 
-        $translated_fields = $language === $_SESSION['glpilanguage'] && isset($_SESSION['glpi_dropdowntranslations'])
+        $translated_fields = $language === Session::getLanguage() && isset($_SESSION['glpi_dropdowntranslations'])
             ? $_SESSION['glpi_dropdowntranslations']
             : self::getAvailableTranslations($language);
 

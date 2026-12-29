@@ -50,9 +50,12 @@ if (isset($_POST["action"])) {
     $rulecollection->checkGlobal(UPDATE);
     $rulecollection->changeRuleOrder($_POST["id"], $_POST["action"], $_POST['condition']);
     Html::back();
-} elseif (isset($_POST["reinit"]) || isset($_GET['reinit'])) {
+} elseif (isset($_POST["reinit"])) {
     //reinitialize current rules
     $ruleclass = $rulecollection->getRuleClass();
+    if ($ruleclass === null) {
+        throw new LogicException(sprintf('No rule class found for collection `%s`.', $rulecollection::class));
+    }
     if ($ruleclass->initRules()) {
         Session::addMessageAfterRedirect(
             htmlescape(sprintf(

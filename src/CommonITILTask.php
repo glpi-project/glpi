@@ -281,6 +281,41 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
         return false;
     }
 
+    /**
+     * Does current user have right to change the state (todo/done) of the current task?
+     *
+     * @return bool
+     **/
+    public function canChangeState(): bool
+    {
+        if ($this->canUpdateItem()) {
+            return true;
+        }
+
+        $is_assigned_user = (int) $this->fields['users_id_tech'] === Session::getLoginUserID();
+        $is_assigned_group = (int) $this->fields['groups_id_tech'] > 0
+            && in_array((int) $this->fields['groups_id_tech'], $_SESSION['glpigroups'] ?? []);
+
+        if (
+            !$this->canReadITILItem()
+            || (!$is_assigned_user && !$is_assigned_group)
+        ) {
+            return false;
+        }
+
+        $parent_loaded = $this->isParentAlreadyLoaded();
+        $item = $parent_loaded ? $this->item : static::getItilObjectItemInstance();
+        if (
+            (!$parent_loaded && !$item->getFromDB($this->fields[$item::getForeignKeyField()]))
+            || $item->isDeleted()
+            || in_array($item->fields['status'], $item->getClosedStatusArray())
+        ) {
+            return false;
+        }
+
+        return true;
+    }
+
 
     /**
      * Does current user have right to purge the current task?
@@ -689,7 +724,17 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
                     return;
                 }
 
-                $this->updateParentStatus($this->input['_job'], $this->input);
+                // Editing a task must not reopen its parent, as in 10.0, unless the pending toggle
+                // is unchecked on a waiting parent.
+                $parent_status_input = $this->input;
+                if (
+                    !($parent_status_input['pending'] ?? 0)
+                    && $this->input['_job']->fields['status'] != CommonITILObject::WAITING
+                ) {
+                    unset($parent_status_input['pending']);
+                    $parent_status_input['_no_reopen'] = true;
+                }
+                $this->updateParentStatus($this->input['_job'], $parent_status_input);
 
                 if (!isset($this->input['_disablenotif']) && $CFG_GLPI["use_notifications"]) {
                     $options = ['task_id'    => $this->fields["id"],
@@ -818,7 +863,7 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
         }
 
         if (!isset($input["date"]) || empty($input["date"])) {
-            $input["date"] = $_SESSION["glpi_currenttime"];
+            $input["date"] = Session::getCurrentTime();
         }
         if (!isset($input["is_private"])) {
             $input['is_private'] = 0;
@@ -1084,7 +1129,7 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
             $task_condition = [
                 'OR' => [
                     'NEWTABLE.is_private'   => 0,
-                    'NEWTABLE.users_id'     => Session::getLoginUserID(),
+                    'NEWTABLE.users_id'     => (int) Session::getLoginUserID(),
                 ],
             ];
         }
@@ -1504,7 +1549,7 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
                     ],
                     'WHERE'           => [
                         'glpi_profiles.interface'  => 'central',
-                    ] + getEntitiesRestrictCriteria('glpi_profiles_users', '', $_SESSION['glpiactive_entity'], true),
+                    ] + getEntitiesRestrictCriteria('glpi_profiles_users', '', Session::getActiveEntity(), true),
                 ]),
             ];
         }
@@ -1819,7 +1864,7 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
                 $prep_req['WHERE'][] = new QueryExpression('false');
             }
         } else {
-            $prep_req['WHERE'][self::getTable() . '.users_id_tech'] = $_SESSION['glpiID'];
+            $prep_req['WHERE'][self::getTable() . '.users_id_tech'] = Session::getLoginUserID();
         }
 
         $prep_req['WHERE'] += getEntitiesRestrictCriteria($fk_table);
@@ -1882,7 +1927,7 @@ abstract class CommonITILTask extends CommonDBTM implements CalDAVCompatibleItem
                         $options['criteria'][] = [
                             'field'      => 95, // tech in charge of task
                             'searchtype' => 'equals',
-                            'value'      => $_SESSION['glpiID'],
+                            'value'      => Session::getLoginUserID(),
                             'link'       => 'AND',
                         ];
                     }

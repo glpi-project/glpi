@@ -35,6 +35,7 @@
 
 namespace Glpi\Console\Migration;
 
+use Central;
 use DBConnection;
 use Glpi\Console\AbstractCommand;
 use Glpi\Console\Command\ConfigurationCommandInterface;
@@ -174,7 +175,7 @@ class Utf8mb4Command extends AbstractCommand implements ConfigurationCommandInte
                     $this->getDb()->doQuery(
                         sprintf('ALTER TABLE %s CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci', $this->getDb()->quoteName($table))
                     );
-                } catch (QueryException $e) {
+                } catch (QueryException) {
                     $this->outputMessage(
                         '<error>' . sprintf(__('Error migrating table "%s".'), $table) . '</error>',
                         OutputInterface::VERBOSITY_QUIET
@@ -183,6 +184,8 @@ class Utf8mb4Command extends AbstractCommand implements ConfigurationCommandInte
                 }
             }
         }
+
+        Central::clearDatabaseSchemaChecksCache();
 
         if (!DBConnection::updateConfigProperty(DBConnection::PROPERTY_USE_UTF8MB4, true)) {
             throw new EarlyExitException(

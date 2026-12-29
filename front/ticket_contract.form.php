@@ -43,7 +43,7 @@ $item = new Ticket_Contract();
 if (isset($_POST["add"])) {
     try {
         $item->check(-1, CREATE, $_POST);
-    } catch (ItemLinkException $e) {
+    } catch (ItemLinkException) {
         Html::back();
     }
     $item->add($_POST);

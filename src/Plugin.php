@@ -50,16 +50,13 @@ use Glpi\Marketplace\Controller as MarketplaceController;
 use Glpi\Marketplace\View as MarketplaceView;
 use Glpi\Plugin\Hooks;
 use Glpi\Toolbox\VersionParser;
-use Safe\Exceptions\FilesystemException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
-use function Safe\file_get_contents;
 use function Safe\ini_get;
 use function Safe\ob_end_clean;
 use function Safe\ob_start;
 use function Safe\preg_grep;
 use function Safe\preg_match;
-use function Safe\realpath;
 use function Safe\scandir;
 
 class Plugin extends CommonDBTM
@@ -384,6 +381,7 @@ class Plugin extends CommonDBTM
                     self::$activated_plugins[] = $plugin_key;
                 }
 
+                break; // priority to first found, do not boot the plugin again from another base dir
             }
         }
     }
@@ -461,18 +459,6 @@ class Plugin extends CommonDBTM
 
             if (!file_exists($plugin_directory)) {
                 continue;
-            }
-
-            // Avoid an uncatchable "Cannot redeclare class" fatal on a Composer autoloader class collision.
-            if (!in_array($plugin_key, self::$loaded_plugins) && self::hasConflictingAutoloader($plugin_key)) {
-                global $PHPLOGGER;
-                $PHPLOGGER->error(
-                    sprintf(
-                        'Plugin `%s` was not loaded because its vendored Composer autoloader class collides with one already loaded by another plugin.',
-                        $plugin_key
-                    )
-                );
-                break;
             }
 
             if ((new self())->loadPluginSetupFile($plugin_key)) {
@@ -573,7 +559,7 @@ class Plugin extends CommonDBTM
 
         $trytoload = 'en_GB';
         if (isset($_SESSION['glpilanguage'])) {
-            $trytoload = $_SESSION["glpilanguage"];
+            $trytoload = Session::getLanguage();
         }
         // Force to load a specific lang
         if (!empty($forcelang)) {
@@ -760,9 +746,13 @@ class Plugin extends CommonDBTM
         // Prevent duplicated checks
         $directories = array_unique($directories);
 
+        // Reuse the rows fetched above rather than reloading each plugin. Not during a scan:
+        // replacing a plugin there can change the row of another plugin of the list.
+        $known_plugins_rows = $scan_inactive_and_new_plugins ? [] : array_column($known_plugins, null, 'directory');
+
         // Check all directories from the checklist
         foreach ($directories as $directory) {
-            $this->checkPluginState($directory, $scan_inactive_and_new_plugins);
+            $this->checkPluginState($directory, $scan_inactive_and_new_plugins, $known_plugins_rows[$directory] ?? null);
         }
     }
 
@@ -816,11 +806,12 @@ class Plugin extends CommonDBTM
     /**
      * Check plugin state.
      *
-     * @param string $plugin_key System name (Plugin directory)
+     * @param string                    $plugin_key    System name (Plugin directory)
+     * @param array<string, mixed>|null $plugin_fields Database row of the plugin, when the caller has already fetched it
      *
      * @return void
      */
-    public function checkPluginState($plugin_key, bool $check_for_replacement = false)
+    public function checkPluginState($plugin_key, bool $check_for_replacement = false, ?array $plugin_fields = null)
     {
         global $DB;
 
@@ -832,7 +823,12 @@ class Plugin extends CommonDBTM
 
         $information      = $this->getPluginInformation($plugin_key) ?? [];
         $is_loadable      = $information !== [];
-        $is_already_known = $plugin->getFromDBByCrit(['directory' => $plugin_key]);
+        if ($plugin_fields !== null) {
+            $plugin->fields   = $plugin_fields;
+            $is_already_known = true;
+        } else {
+            $is_already_known = $plugin->getFromDBByCrit(['directory' => $plugin_key]);
+        }
         $new_specs        = $check_for_replacement ? $this->getNewInfoAndDirBasedOnOldName($plugin_key) : null;
         $is_replaced      = $new_specs !== null;
 
@@ -1164,6 +1160,9 @@ class Plugin extends CommonDBTM
                 );
             }
 
+            // Plugin tables are part of the database schema checks of the central page.
+            Central::clearDatabaseSchemaChecksCache();
+
             $this->update([
                 'id'      => $ID,
                 'state'   => self::NOTINSTALLED,
@@ -1277,7 +1276,7 @@ class Plugin extends CommonDBTM
                                 mb_strtolower(_x('button', 'Enable')),
                                 ['id' => $ID],
                                 '',
-                                'class="pointer"'
+                                'class="pointer btn-as-link"'
                             ),
                             __s('Do you want to %activate_link it?')
                         );
@@ -1289,6 +1288,8 @@ class Plugin extends CommonDBTM
                     }
 
                     $this->resetHookableCacheEntries($this->fields['directory']);
+                    // Plugin tables are part of the database schema checks of the central page.
+                    Central::clearDatabaseSchemaChecksCache();
 
                     self::doHook(Hooks::POST_PLUGIN_INSTALL, $this->fields['directory']);
 
@@ -1807,7 +1808,7 @@ class Plugin extends CommonDBTM
 
         // Apply hook only for the item
         if (($param != null) && is_object($param)) {
-            $itemtype = get_class($param);
+            $itemtype = $param::class;
             if (isset($PLUGIN_HOOKS[$name]) && is_array($PLUGIN_HOOKS[$name])) {
                 foreach ($PLUGIN_HOOKS[$name] as $plugin_key => $tab) {
                     if (!Plugin::isPluginActive($plugin_key)) {
@@ -3103,9 +3104,16 @@ class Plugin extends CommonDBTM
      * @param bool $full true for absolute path
      *
      * @return false|string the path
+     *
+     * @psalm-taint-escape file (returned directory path is safe)
      */
     public static function getPhpDir(string $plugin_key = "", $full = true)
     {
+        if (preg_match(self::PLUGIN_KEY_PATTERN, $plugin_key) !== 1) {
+            // Invalid plugin key.
+            return false;
+        }
+
         $directory = false;
         foreach (static::getPluginDirectories() as $plugins_directory) {
             if (is_dir("$plugins_directory/$plugin_key")) {
@@ -3124,50 +3132,6 @@ class Plugin extends CommonDBTM
 
         return str_replace('\\', '/', $directory);
     }
-
-    /**
-     * Detects if the plugin's vendored Composer autoloader class name is already declared by a
-     * different plugin's autoloader.
-     */
-    public static function hasConflictingAutoloader(string $plugin_key): bool
-    {
-        $plugin_dir = self::getPhpDir($plugin_key);
-        if ($plugin_dir === false) {
-            return false;
-        }
-
-        $autoload_real_file = $plugin_dir . '/vendor/composer/autoload_real.php';
-        if (!is_file($autoload_real_file)) {
-            return false;
-        }
-
-        try {
-            $content = file_get_contents($autoload_real_file, false, null, 0, 4096);
-        } catch (FilesystemException) {
-            return false;
-        }
-
-        $matches = [];
-        if (!preg_match('/^class\s+(ComposerAutoloaderInit\w+)/m', $content, $matches)) {
-            return false;
-        }
-        $autoloader_class = $matches[1];
-
-        if (!class_exists($autoloader_class, false)) {
-            return false;
-        }
-
-        $declared_in = (new ReflectionClass($autoloader_class))->getFileName();
-
-        try {
-            $real_autoload_real_file = realpath($autoload_real_file);
-        } catch (FilesystemException) {
-            return true; // Cannot confirm it's the plugin's own file, so err on the side of caution.
-        }
-
-        return $declared_in !== $real_autoload_real_file;
-    }
-
 
     public static function getIcon()
     {

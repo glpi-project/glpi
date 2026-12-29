@@ -365,7 +365,7 @@ final class Form extends CommonDBTM implements
         // Insert date_mod even if the framework would handle it by itself
         // This avoid "empty" updates when the form itself is not modified but
         // its questions are
-        $input['date_mod'] = $_SESSION['glpi_currenttime'];
+        $input['date_mod'] = Session::getCurrentTime();
 
         $input = $this->prepareInput($input);
         return parent::prepareInputForUpdate($input);
@@ -419,7 +419,7 @@ final class Form extends CommonDBTM implements
             // Do not keep half updated data
             try {
                 $DB->rollback();
-            } catch (Throwable $rollback_e) {
+            } catch (Throwable) {
                 // Catch rollback failures so the original exception is propagated
             }
 
@@ -724,7 +724,7 @@ final class Form extends CommonDBTM implements
         return array_filter(
             $this->getQuestions(),
             function (Question $question) use ($types) {
-                $type = $question->getQuestionType() !== null ? get_class($question->getQuestionType()) : self::class;
+                $type = $question->getQuestionType() !== null ? $question->getQuestionType()::class : self::class;
                 return in_array($type, $types);
             }
         );

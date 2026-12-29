@@ -34,7 +34,7 @@
 
 namespace Glpi\DBAL;
 
-class QueryParam
+class QueryParam implements \Stringable
 {
     /**
      * Query parameter value.
@@ -46,7 +46,7 @@ class QueryParam
         return '?';
     }
 
-    public function __toString()
+    public function __toString(): string
     {
         return $this->getValue();
     }

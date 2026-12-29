@@ -42,6 +42,10 @@ use function Safe\json_encode;
 header("Content-Type: application/json; charset=UTF-8");
 Html::header_nocache();
 
+if (!ITILSolution::canCreate() && !ITILSolution::canUpdate()) {
+    throw new AccessDeniedHttpException();
+}
+
 // Mandatory parameter: solutiontemplates_id
 $solutiontemplates_id = $_POST['solutiontemplates_id'] ?? null;
 if ($solutiontemplates_id === null) {
@@ -62,12 +66,19 @@ $template = new SolutionTemplate();
 if (!$template->getFromDB($solutiontemplates_id)) {
     throw new BadRequestHttpException("Unable to load template: $solutiontemplates_id");
 }
+if (Session::haveAccessToEntity($template->getEntityID(), $template->isRecursive()) === false) {
+    throw new AccessDeniedHttpException();
+}
 
 if ($parents_id > 0 && !empty($parents_itemtype) && is_a($parents_itemtype, CommonITILObject::class, true)) {
     // Load parent item
     $parent = new $parents_itemtype();
     if (!$parent->getFromDB($parents_id)) {
-        throw new BadRequestHttpException("Unable to load parent item: $parents_itemtype $parents_id");
+        throw new BadRequestHttpException(sprintf(
+            "Unable to load parent item: %s %d",
+            $parent::class,
+            $parents_id,
+        ));
     }
     if (!$parent->can($parents_id, READ)) {
         throw new AccessDeniedHttpException();
@@ -79,12 +90,16 @@ if ($parents_id > 0 && !empty($parents_itemtype) && is_a($parents_itemtype, Comm
     // We can't render the twig template at this state for some cases (e.g. massive
     // actions: we don't have one but multiple items so it net possible to parse the
     // values yet).
+    $lang = Session::getLanguage();
+    if ($lang === null) {
+        throw new LogicException();
+    }
 
     $content = DropdownTranslation::getTranslatedValue(
         $template->getID(),
         $template::class,
         'content',
-        $_SESSION['glpilanguage'],
+        $lang,
         $template->fields['content']
     );
     $template->fields['content'] = RichText::getSafeHtml($content);

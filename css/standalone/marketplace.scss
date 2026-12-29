@@ -404,14 +404,24 @@ $break_s_screen: 1400px;
                 }
 
                 .misc-right {
+                    display: flex;
+                    align-items: baseline;
+                    gap: 0.5em;
+
                     i {
                         margin-right: 5px;
                     }
 
                     .authors {
+                        min-width: 0;
                         overflow: hidden;
                         text-overflow: ellipsis;
                         white-space: nowrap;
+                    }
+
+                    .license,
+                    .version {
+                        flex-shrink: 0;
                     }
 
                     .license,

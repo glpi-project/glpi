@@ -50,7 +50,7 @@ class ResultFormatterMiddleware extends AbstractMiddleware implements ResponseMi
         }
         try {
             $data = json_decode($input->response->getBody(), true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             $next($input);
             return;
         }

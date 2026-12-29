@@ -34,6 +34,8 @@
 
 namespace tests\units;
 
+use Glpi\Application\View\ScriptType;
+use Glpi\Security\ContentSecurityPolicy\NonceContext;
 use Glpi\Tests\DbTestCase;
 use Glpi\Toolbox\FrontEnd;
 use GlpiPlugin\Tester\MyPsr4Class;
@@ -44,16 +46,38 @@ use Psr\Log\LogLevel;
 use Toolbox;
 
 use function Safe\file_put_contents;
+use function Safe\glob;
+use function Safe\mkdir;
 use function Safe\mktime;
 use function Safe\ob_get_clean;
 use function Safe\ob_start;
 use function Safe\preg_replace;
-use function Safe\realpath;
+use function Safe\rmdir;
 use function Safe\touch;
 use function Safe\unlink;
 
 class HtmlTest extends DbTestCase
 {
+    /**
+     * Temporary directories created in the `public` directory, removed after each test.
+     *
+     * @var string[]
+     */
+    private array $public_tmp_dirs = [];
+
+    public function tearDown(): void
+    {
+        foreach ($this->public_tmp_dirs as $dir) {
+            foreach (glob($dir . '/*') as $file) {
+                unlink($file);
+            }
+            rmdir($dir);
+        }
+        $this->public_tmp_dirs = [];
+
+        parent::tearDown();
+    }
+
     public function testConvDate()
     {
         $this->assertNull(Html::convDate(null));
@@ -256,7 +280,7 @@ class HtmlTest extends DbTestCase
     public function testGetMenuInfos()
     {
         $menu = Html::getMenuInfos();
-        $this->assertSame(8, count($menu));
+        $this->assertCount(8, $menu);
 
         $expected = [
             'assets',
@@ -418,7 +442,11 @@ class HtmlTest extends DbTestCase
             'other.css',
             'other-min.css',
         ];
-        $dir = str_replace(realpath(GLPI_ROOT), '', realpath(GLPI_TMP_DIR));
+        // Files must be located in the `public` directory, as it is the one served by the web server
+        $dir = '/' . uniqid('htmltest_', true);
+        $fs_dir = GLPI_ROOT . '/public' . $dir;
+        mkdir($fs_dir);
+        $this->public_tmp_dirs[] = $fs_dir;
         $version_key = FrontEnd::getVersionCacheKey(GLPI_VERSION);
         $base_expected = '<link rel="stylesheet" type="text/css" href="'
          . $CFG_GLPI['root_doc'] . $dir . '/%url?v=' . $version_key . '" %attrs>';
@@ -426,7 +454,7 @@ class HtmlTest extends DbTestCase
 
         //create test files
         foreach ($fake_files as $fake_file) {
-            touch(GLPI_TMP_DIR . '/' . $fake_file);
+            touch($fs_dir . '/' . $fake_file);
         }
 
         //expect minified file
@@ -453,6 +481,15 @@ class HtmlTest extends DbTestCase
             $base_expected
         );
         $this->assertSame($expected, Html::css($dir . '/file.css'));
+
+        //activate debug mode, only the minified file exists: expect minified file
+        touch($fs_dir . '/minonly.min.css');
+        $expected = str_replace(
+            ['%url', '%attrs'],
+            ['minonly.min.css', $base_attrs],
+            $base_expected
+        );
+        $this->assertSame($expected, Html::css($dir . '/minonly.css'));
         $_SESSION['glpi_use_mode'] = \Session::NORMAL_MODE;
 
         //expect original file
@@ -511,11 +548,6 @@ class HtmlTest extends DbTestCase
             $base_expected
         );
         $this->assertSame($expected, Html::css($dir . '/file.css', ['attribute' => 'one']));
-
-        //remove test files
-        foreach ($fake_files as $fake_file) {
-            unlink(GLPI_TMP_DIR . '/' . $fake_file);
-        }
     }
 
     public function testScript()
@@ -529,14 +561,19 @@ class HtmlTest extends DbTestCase
             'other.js',
             'other-min.js',
         ];
-        $dir = str_replace(realpath(GLPI_ROOT), '', realpath(GLPI_TMP_DIR));
+        // Files must be located in the `public` directory, as it is the one served by the web server
+        $dir = '/' . uniqid('htmltest_', true);
+        $fs_dir = GLPI_ROOT . '/public' . $dir;
+        mkdir($fs_dir);
+        $this->public_tmp_dirs[] = $fs_dir;
         $version_key = FrontEnd::getVersionCacheKey(GLPI_VERSION);
         $base_expected = '<script type="text/javascript" src="'
-         . $CFG_GLPI['root_doc'] . $dir . '/%url?v=' . $version_key . '"></script>';
+         . $CFG_GLPI['root_doc'] . $dir . '/%url?v=' . $version_key . '"'
+         . ' nonce="' . NonceContext::getServiceInstance()->getNonce() . '"></script>';
 
         //create test files
         foreach ($fake_files as $fake_file) {
-            touch(GLPI_TMP_DIR . '/' . $fake_file);
+            touch($fs_dir . '/' . $fake_file);
         }
 
         //expect minified file
@@ -563,6 +600,15 @@ class HtmlTest extends DbTestCase
             $base_expected
         );
         $this->assertSame($expected, Html::script($dir . '/file.js'));
+
+        //activate debug mode, only the minified file exists: expect minified file
+        touch($fs_dir . '/minonly.min.js');
+        $expected = str_replace(
+            '%url',
+            'minonly.min.js',
+            $base_expected
+        );
+        $this->assertSame($expected, Html::script($dir . '/minonly.js'));
         $_SESSION['glpi_use_mode'] = \Session::NORMAL_MODE;
 
         //expect original file
@@ -597,11 +643,59 @@ class HtmlTest extends DbTestCase
             $base_expected
         );
         $this->assertSame($expected, Html::script($dir . '/file.js', ['version' => $fake_version]));
+    }
 
-        //remove test files
-        foreach ($fake_files as $fake_file) {
-            unlink(GLPI_TMP_DIR . '/' . $fake_file);
-        }
+    public static function pluginScriptProvider(): iterable
+    {
+        yield ['/plugins/tester/js/plugin_scripts_1.js', '/plugins/tester/js/plugin_scripts_1.min.js'];
+        yield ['/marketplace/tester/js/plugin_scripts_1.js', '/marketplace/tester/js/plugin_scripts_1.min.js'];
+        yield ['/plugins/tester/js/plugin_scripts_2.js', '/plugins/tester/js/plugin_scripts_2.js'];
+        yield ['/plugins/unknown/js/plugin_scripts_1.js', '/plugins/unknown/js/plugin_scripts_1.js'];
+    }
+
+    #[DataProvider('pluginScriptProvider')]
+    public function testScriptFromPlugin(string $path, string $expected_path): void
+    {
+        global $CFG_GLPI;
+
+        $this->assertStringContainsString(
+            'src="' . $CFG_GLPI['root_doc'] . $expected_path . '?v=',
+            Html::script($path)
+        );
+    }
+
+    public static function scriptBlockProvider(): iterable
+    {
+        yield 'default type' => [
+            'type'     => null,
+            'expected' => '<script type="text/javascript" nonce="{nonce}">console.log("test");</script>',
+        ];
+        yield 'javascript' => [
+            'type'     => ScriptType::Javascript,
+            'expected' => '<script type="text/javascript" nonce="{nonce}">console.log("test");</script>',
+        ];
+        yield 'module' => [
+            'type'     => ScriptType::Module,
+            'expected' => '<script type="module" nonce="{nonce}">console.log("test");</script>',
+        ];
+        yield 'importmap' => [
+            'type'     => ScriptType::ImportMap,
+            'expected' => '<script type="importmap" nonce="{nonce}">console.log("test");</script>',
+        ];
+    }
+
+    #[DataProvider('scriptBlockProvider')]
+    public function testScriptBlock(?ScriptType $type, string $expected): void
+    {
+        $nonce = NonceContext::getServiceInstance()->getNonce();
+        $expected = \str_replace('{nonce}', \htmlescape($nonce), $expected);
+
+        $script = 'console.log("test");';
+        $result = $type === null
+            ? Html::scriptBlock($script)
+            : Html::scriptBlock($script, $type);
+
+        $this->assertSame($expected, $result);
     }
 
     public function testManageRefreshPage()
@@ -700,6 +794,15 @@ class HtmlTest extends DbTestCase
         $this->assertSame($url, Html::cleanParametersURL($purl));
     }
 
+    public function testIncludeHeaderTitleWithId(): void
+    {
+        $_GET['id'] = '2';
+        $this->assertStringContainsString('<title>FAQ - 2 - GLPI</title>', Html::includeHeader('FAQ', display: false));
+
+        $_GET['id'] = ['2'];
+        $this->assertStringContainsString('<title>FAQ - GLPI</title>', Html::includeHeader('FAQ', display: false));
+    }
+
     public function testDisplayMessageAfterRedirect()
     {
         $_SESSION['MESSAGE_AFTER_REDIRECT'] = [
@@ -741,21 +844,6 @@ class HtmlTest extends DbTestCase
         $_SERVER['HTTP_REFERER'] = ''; // reset referer to prevent having this var in test loop mode
     }
 
-    public function testAddConfirmationOnAction()
-    {
-        $string = 'Are U\' OK?';
-        $expected = 'onclick="if (window.confirm(&quot;Are U&amp;#039; OK?&quot;)){ ;return true;} else { return false;}"';
-        $this->assertSame($expected, Html::addConfirmationOnAction($string));
-
-        $strings = ['Are you', 'OK?'];
-        $expected = 'onclick="if (window.confirm(&quot;Are you\nOK?&quot;)){ ;return true;} else { return false;}"';
-        $this->assertSame($expected, Html::addConfirmationOnAction($strings));
-
-        $actions = '$("#mydiv").focus();';
-        $expected = 'onclick="if (window.confirm(&quot;Are U&amp;#039; OK?&quot;)){ $(&quot;#mydiv&quot;).focus();return true;} else { return false;}"';
-        $this->assertSame($expected, Html::addConfirmationOnAction($string, $actions));
-    }
-
     public function testCleanId()
     {
         $id = 'myid';
@@ -786,25 +874,6 @@ class HtmlTest extends DbTestCase
         $options = ['url' => 'mypage.php', 'class' => 'specific-class'];
         $expected = '<a href="mypage.php"><img src="/path/to/image.png" class="specific-class" title="" alt="" /></a>';
         $this->assertSame($expected, Html::image($path, $options));
-    }
-
-    public function testLink()
-    {
-        $text = 'My link';
-        $url = 'mylink.php';
-
-        $expected = '<a href="mylink.php" >My link</a>';
-        $this->assertSame($expected, @Html::link($text, $url));
-
-        $options = [
-            'confirm'   => 'U sure?',
-        ];
-        $expected = '<a href="mylink.php" onclick="if (window.confirm(&quot;U sure?&quot;)){ ;return true;} else { return false;}">My link</a>';
-        $this->assertSame($expected, @Html::link($text, $url, $options));
-
-        $options['confirmaction'] = 'window.close();';
-        $expected = '<a href="mylink.php" onclick="if (window.confirm(&quot;U sure?&quot;)){ window.close();return true;} else { return false;}">My link</a>';
-        $this->assertSame($expected, @Html::link($text, $url, $options));
     }
 
     public function testHidden()
@@ -1610,5 +1679,35 @@ SCSS,
         ]);
 
         $this->assertStringContainsString("multiple='multiple'", $result);
+    }
+
+    public function testNotificationsAjaxOnlyStartedForAuthenticatedUsers(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['notifications_ajax'] = 1;
+
+        $get_footers = static function (): array {
+            $outputs = [];
+            foreach (['footer', 'popFooter'] as $method) {
+                ob_start();
+                Html::$method();
+                $outputs[$method] = ob_get_clean();
+            }
+            return $outputs;
+        };
+
+        // Anonymous visitors (e.g. on a public form) must not poll notifications,
+        // the request would be rejected and their session destroyed.
+        $this->logOut();
+        $_SESSION['glpi_use_mode'] = \Session::NORMAL_MODE;
+        foreach ($get_footers() as $output) {
+            $this->assertStringNotContainsString('GLPINotificationsAjax', $output);
+        }
+
+        $this->login();
+        foreach ($get_footers() as $output) {
+            $this->assertStringContainsString('GLPINotificationsAjax', $output);
+        }
     }
 }

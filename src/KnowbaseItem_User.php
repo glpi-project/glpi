@@ -49,6 +49,11 @@ class KnowbaseItem_User extends CommonDBRelation
 
     public function prepareInputForAdd($input)
     {
+        $input = parent::prepareInputForAdd($input);
+        if ($input === false) {
+            return false;
+        }
+
         // Avoid duplicate entry
         if (
             countElementsInTable(
@@ -70,7 +75,7 @@ class KnowbaseItem_User extends CommonDBRelation
             return false;
         }
 
-        return parent::prepareInputForAdd($input);
+        return $input;
     }
 
     /**

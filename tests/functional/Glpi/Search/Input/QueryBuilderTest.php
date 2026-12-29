@@ -363,17 +363,17 @@ class QueryBuilderTest extends GLPITestCase
         $this->assertArrayHasKey('validation_message', $result);
 
         foreach ($valid_values as $value) {
-            $this->assertEquals(
-                1,
-                preg_match($result['pattern'], $value),
+            $this->assertMatchesRegularExpression(
+                $result['pattern'],
+                $value,
                 sprintf('Invalid result for field `%s` with value `%s`.', $datatype, $value)
             );
         }
 
         foreach ($invalid_values as $value) {
-            $this->assertEquals(
-                0,
-                preg_match($result['pattern'], $value),
+            $this->assertDoesNotMatchRegularExpression(
+                $result['pattern'],
+                $value,
                 sprintf('Invalid result for field `%s` with value `%s`.', $datatype, $value)
             );
         }

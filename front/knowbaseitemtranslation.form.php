@@ -63,7 +63,6 @@ if (isset($_POST['add'])) {
         } else {
             Html::helpHeader(__('FAQ'));
         }
-        Html::helpHeader(__('FAQ'));
     } else {
         $_SESSION["glpilanguage"] = $CFG_GLPI['language'];
         // Anonymous FAQ

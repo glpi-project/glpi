@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Event;
+use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Features\ParentStatus;
 use Glpi\Features\TreeBrowse;
 use Glpi\Features\TreeBrowseInterface;
@@ -46,6 +47,7 @@ use Glpi\Form\Form;
 use Glpi\Form\Question;
 use Glpi\Form\Section;
 use Glpi\Security\ShareTokenManager;
+use Glpi\Toolbox\Filesystem;
 use Safe\Exceptions\FilesystemException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -148,6 +150,12 @@ class Document extends CommonDBTM implements TreeBrowseInterface
               || Session::haveRight(ITILFollowup::$rightname, ITILFollowup::ADDMY));
     }
 
+    public static function getForbiddenActionsForMenu()
+    {
+        // canCreate() also accepts the followup right, which only allows documents attached to an item.
+        return Session::haveRight(self::$rightname, CREATE) ? [] : ['add'];
+    }
+
     public function canCreateItem(): bool
     {
         if (isset($this->input['itemtype'], $this->input['items_id'])) {
@@ -163,18 +171,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             }
         }
 
-        // From Ticket Document Tab => check right to add followup.
-        if (
-            isset($this->fields['tickets_id'])
-            && ($this->fields['tickets_id'] > 0)
-        ) {
-            $ticket = new Ticket();
-            if ($ticket->getFromDB($this->fields['tickets_id'])) {
-                return $ticket->canAddFollowups();
-            }
-        }
-
-        if (self::canCreate()) {
+        if (Session::haveRight(self::$rightname, CREATE)) {
             return parent::canCreateItem();
         }
         return false;
@@ -190,25 +187,25 @@ class Document extends CommonDBTM implements TreeBrowseInterface
 
         // Unlink/delete the file
         if (!empty($this->fields["filepath"])) {
+            $file = Filesystem::getPathIfInsideDirectory($this->fields["filepath"], GLPI_DOC_DIR);
             if (
-                is_file(GLPI_DOC_DIR . "/" . $this->fields["filepath"])
-                && !is_dir(GLPI_DOC_DIR . "/" . $this->fields["filepath"])
+                $file !== null
                 && (countElementsInTable(
                     static::getTable(),
                     ['sha1sum' => $this->fields["sha1sum"] ]
                 ) <= 1)
             ) {
                 try {
-                    unlink(GLPI_DOC_DIR . "/" . $this->fields["filepath"]);
+                    unlink($file);
                     Session::addMessageAfterRedirect(htmlescape(sprintf(
                         __('Successful deletion of the file %s'),
                         $this->fields["filepath"]
                     )));
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     trigger_error(
                         sprintf(
                             'Failed to delete the file %s',
-                            GLPI_DOC_DIR . "/" . $this->fields["filepath"]
+                            $file
                         ),
                         E_USER_WARNING
                     );
@@ -419,7 +416,14 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      */
     public function getAsResponse(): Response
     {
-        $file = GLPI_DOC_DIR . "/" . $this->fields['filepath'];
+        $file = $this->fields['filepath'] !== null
+            ? Filesystem::getPathIfInsideDirectory($this->fields['filepath'], GLPI_DOC_DIR)
+            : null;
+
+        if ($file === null) {
+            throw new NotFoundHttpException();
+        }
+
         return Toolbox::getFileAsResponse($file, $this->fields['filename'], $this->fields['mime']);
     }
 
@@ -438,7 +442,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         if ($linked_item !== null && !($linked_item instanceof CommonDBTM)) {
             throw new InvalidArgumentException();
         } elseif ($linked_item !== null) {
-            $link_params = sprintf('&itemtype=%s&items_id=%s', $linked_item::class, $linked_item->getID());
+            $link_params = sprintf('&itemtype=%s&items_id=%s', rawurlencode($linked_item::class), $linked_item->getID());
         }
 
         $splitter = $this->fields['filename'] !== null ? explode("/", $this->fields['filename']) : [];
@@ -734,8 +738,9 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         $visibilityCriteria = KnowbaseItem::getVisibilityCriteria();
 
         $request = [
+            'SELECT'    => 'glpi_knowbaseitems.id',
+            'DISTINCT'  => true,
             'FROM'      => 'glpi_documents_items',
-            'COUNT'     => 'cpt',
             'INNER JOIN' => [
                 'glpi_knowbaseitems' => [
                     'FKEY' => [
@@ -757,9 +762,15 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             $request['WHERE'] += $visibilityCriteria['WHERE'];
         }
 
-        $result = $DB->request($request)->current();
+        // The criteria have no publication window: `canViewItem()` checks it.
+        $kb = new KnowbaseItem();
+        foreach ($DB->request($request) as $row) {
+            if ($kb->getFromDB($row['id']) && $kb->canViewItem()) {
+                return true;
+            }
+        }
 
-        return $result['cpt'] > 0;
+        return false;
     }
 
     /**
@@ -795,6 +806,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             'WHERE' => [
                 'documents_id' => $this->fields['id'],
                 'OR' => $conditions,
+                ...Document_Item::getPrivacyRestrictionCriteria(),
             ],
         ])->current();
 
@@ -835,6 +847,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             'WHERE' => [
                 'documents_id' => $this->fields['id'],
                 $itil->getAssociatedDocumentsCriteria(),
+                ...Document_Item::getPrivacyRestrictionCriteria(),
             ],
             'LIMIT' => 1, // Only need to see one result
         ])->current();
@@ -884,6 +897,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
                 'itemtype'     => $itemtype,
                 'items_id'     => $items_id,
                 'documents_id' => $this->getID(),
+                ...Document_Item::getPrivacyRestrictionCriteria(),
             ],
         ])->current();
 
@@ -1066,7 +1080,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         ];
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(static::class));
 
         $tab = array_merge($tab, Notepad::rawSearchOptionsToAdd());
 
@@ -1107,7 +1121,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         try {
             rename($srce, $dest);
             return true;
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             return false;
         }
     }
@@ -1122,9 +1136,18 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      **/
     public function moveUploadedDocument(array &$input, $filename)
     {
-        if (str_contains($filename, '/') || str_contains($filename, '\\')) {
-            // Filename is not supposed to contains directory separators.
-            trigger_error(sprintf('Moving file `%s` is forbidden for security reasons.', $filename), E_USER_WARNING);
+        if (!is_dir(GLPI_UPLOAD_DIR)) {
+            Session::addMessageAfterRedirect(__s("Upload directory doesn't exist"), false, ERROR);
+            return false;
+        }
+
+        $fullpath = Filesystem::getPathIfInsideDirectory($filename, GLPI_UPLOAD_DIR);
+        if ($fullpath === null) {
+            Session::addMessageAfterRedirect(
+                htmlescape(sprintf(__('File %s not found.'), $filename)),
+                false,
+                ERROR
+            );
             return false;
         }
 
@@ -1133,27 +1156,9 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             $prefix = array_shift($input['_prefix_filename']);
         }
 
-        $fullpath = GLPI_UPLOAD_DIR . "/" . $filename;
         $filesize = filesize($fullpath);
         $filename = str_replace($prefix, '', $filename);
-
-        if (!is_dir(GLPI_UPLOAD_DIR)) {
-            Session::addMessageAfterRedirect(__s("Upload directory doesn't exist"), false, ERROR);
-            return false;
-        }
-
-        if (!is_file($fullpath)) {
-            trigger_error(
-                sprintf('File %s not found.', $fullpath),
-                E_USER_WARNING
-            );
-            Session::addMessageAfterRedirect(
-                htmlescape(sprintf(__('File %s not found.'), $filename)),
-                false,
-                ERROR
-            );
-            return false;
-        }
+        $filename = str_replace($prefix, '', basename($filename));
         $sha1sum  = sha1_file($fullpath);
         $dir      = self::isValidDoc($filename);
         $new_path = self::getUploadFileValidLocationName($dir, $sha1sum);
@@ -1163,30 +1168,29 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         }
 
         // Delete old file (if not used by another doc)
+        $current_file = !empty($input['current_filepath'])
+            ? Filesystem::getPathIfInsideDirectory($input['current_filepath'], GLPI_DOC_DIR)
+            : null;
         if (
-            isset($input['current_filepath'])
-            && !empty($input['current_filepath'])
-            && is_file(GLPI_DOC_DIR . "/" . $input['current_filepath'])
+            $current_file !== null
             && (countElementsInTable(
                 'glpi_documents',
-                ['sha1sum' => sha1_file(GLPI_DOC_DIR . "/"
-                . $input['current_filepath']),
-                ]
+                ['sha1sum' => sha1_file($current_file)]
             ) <= 1)
         ) {
             try {
-                unlink(GLPI_DOC_DIR . "/" . $input['current_filepath']);
+                unlink($current_file);
                 Session::addMessageAfterRedirect(htmlescape(sprintf(
                     __('Successful deletion of the file %s'),
                     $input['current_filename']
                 )));
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 // TRANS: %1$s is the curent filename, %2$s is its directory
                 trigger_error(
                     sprintf(
                         'Failed to delete the file %1$s (%2$s)',
                         $input['current_filename'],
-                        GLPI_DOC_DIR . "/" . $input['current_filepath']
+                        $current_file
                     ),
                     E_USER_WARNING
                 );
@@ -1215,7 +1219,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         } else { // Copy (will overwrite dest file is present)
             try {
                 copy($fullpath, GLPI_DOC_DIR . "/" . $new_path);
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 Session::addMessageAfterRedirect(__s('File move failed'), false, ERROR);
                 return false;
             }
@@ -1242,9 +1246,18 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      **/
     public static function moveDocument(array &$input, $filename)
     {
-        if (str_contains($filename, '/') || str_contains($filename, '\\')) {
-            // Filename is not supposed to contains directory separators.
-            trigger_error(sprintf('Moving file `%s` is forbidden for security reasons.', $filename), E_USER_WARNING);
+        if (!is_dir(GLPI_TMP_DIR)) {
+            Session::addMessageAfterRedirect(__s("Temporary directory doesn't exist"), false, ERROR);
+            return false;
+        }
+
+        $fullpath = Filesystem::getPathIfInsideDirectory($filename, GLPI_TMP_DIR);
+        if ($fullpath === null) {
+            Session::addMessageAfterRedirect(
+                htmlescape(sprintf(__('File %s not found.'), $filename)),
+                false,
+                ERROR
+            );
             return false;
         }
 
@@ -1253,26 +1266,8 @@ class Document extends CommonDBTM implements TreeBrowseInterface
             $prefix = array_shift($input['_prefix_filename']);
         }
 
-        $fullpath = GLPI_TMP_DIR . "/" . $filename;
         $filesize = filesize($fullpath);
-        $filename = str_replace($prefix, '', $filename);
-        if (!is_dir(GLPI_TMP_DIR)) {
-            Session::addMessageAfterRedirect(__s("Temporary directory doesn't exist"), false, ERROR);
-            return false;
-        }
-
-        if (!is_file($fullpath)) {
-            trigger_error(
-                sprintf('File %s not found.', $fullpath),
-                E_USER_WARNING
-            );
-            Session::addMessageAfterRedirect(
-                sprintf(__s('File %s not found.'), $filename),
-                false,
-                ERROR
-            );
-            return false;
-        }
+        $filename = str_replace($prefix, '', basename($fullpath));
         $sha1sum  = sha1_file($fullpath);
         $dir      = self::isValidDoc($filename);
         $new_path = self::getUploadFileValidLocationName($dir, $sha1sum);
@@ -1283,29 +1278,29 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         }
 
         // Delete old file (if not used by another doc)
+        $current_file = !empty($input['current_filepath'])
+            ? Filesystem::getPathIfInsideDirectory($input['current_filepath'], GLPI_DOC_DIR)
+            : null;
         if (
-            !empty($input['current_filepath'])
-            && is_file(GLPI_DOC_DIR . "/" . $input['current_filepath'])
+            $current_file !== null
             && (countElementsInTable(
                 'glpi_documents',
-                ['sha1sum' => sha1_file(GLPI_DOC_DIR . "/"
-                . $input['current_filepath']),
-                ]
+                ['sha1sum' => sha1_file($current_file)]
             ) <= 1)
         ) {
             try {
-                unlink(GLPI_DOC_DIR . "/" . $input['current_filepath']);
+                unlink($current_file);
                 Session::addMessageAfterRedirect(sprintf(
                     __s('Successful deletion of the file %s'),
                     htmlescape($input['current_filename'])
                 ));
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 // TRANS: %1$s is the curent filename, %2$s is its directory
                 trigger_error(
                     sprintf(
                         'Failed to delete the file %1$s (%2$s)',
                         $input['current_filename'],
-                        GLPI_DOC_DIR . "/" . $input['current_filepath']
+                        $current_file
                     ),
                     E_USER_WARNING
                 );
@@ -1326,7 +1321,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         // Copy (will overwrite dest file if present)
         try {
             copy($fullpath, GLPI_DOC_DIR . "/" . $new_path);
-        } catch (FilesystemException $e) {
+        } catch (FilesystemException) {
             Session::addMessageAfterRedirect(__s('File move failed'), false, ERROR);
             @unlink($fullpath);
             return false;
@@ -1384,7 +1379,7 @@ class Document extends CommonDBTM implements TreeBrowseInterface
         if (!is_dir(GLPI_DOC_DIR . "/" . $subdir)) {
             try {
                 mkdir(GLPI_DOC_DIR . "/" . $subdir, 0o777, true);
-            } catch (FilesystemException $e) {
+            } catch (FilesystemException) {
                 //emtpy catch
             }
         }
@@ -1849,8 +1844,8 @@ class Document extends CommonDBTM implements TreeBrowseInterface
      */
     public function checkAvailability(string $filename): bool
     {
-        $file = GLPI_DOC_DIR . '/' . $filename;
-        return file_exists($file) && is_readable($file);
+        $file = Filesystem::getPathIfInsideDirectory($filename, GLPI_DOC_DIR);
+        return $file !== null && is_readable($file);
     }
 
     private function canViewFileFromForm(string $itemtype, int $items_id): bool
@@ -1897,19 +1892,14 @@ class Document extends CommonDBTM implements TreeBrowseInterface
     }
 
     /**
-     * Remove $input fields that should not be provided by user input
+     * Remove $input fields that should not be provided by user input, but computed from the uploaded file directly.
      *
      * @param  array<string, mixed> $input
      * @return array<string, mixed>
      */
     private function filterFields(array $input): array
     {
-        // security (don't accept filename from $_REQUEST)
-        if (array_key_exists('filename', $_REQUEST)) {
-            unset($input['filename']);
-        }
-
-        $blacklisted = ['filepath', 'sha1sum'];
+        $blacklisted = ['filename', 'mime', 'filepath', 'sha1sum'];
         return array_filter($input, static fn($v, $k) => !in_array($k, $blacklisted), ARRAY_FILTER_USE_BOTH);
     }
 }

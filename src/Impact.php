@@ -131,12 +131,12 @@ class Impact extends CommonGLPI
                     'OR' => [
                         [
                             // Source item is our item
-                            'itemtype_source' => get_class($item),
+                            'itemtype_source' => $item::class,
                             'items_id_source' => $item->fields['id'],
                         ],
                         [
                             // Impacted item is our item AND source item is enabled
-                            'itemtype_impacted' => get_class($item),
+                            'itemtype_impacted' => $item::class,
                             'items_id_impacted' => $item->fields['id'],
                             'itemtype_source'   => self::getEnabledItemtypes(),
                         ],
@@ -160,7 +160,7 @@ class Impact extends CommonGLPI
             return false;
         }
 
-        $class = get_class($item);
+        $class = $item::class;
 
         // Only enabled for CommonDBTM
         if (!$item instanceof CommonDBTM) {
@@ -446,7 +446,7 @@ JS);
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             {# jQuery doesn't allow slide animation on table elements, we need to apply the animation to each cells content and then remove the padding to get the desired "slide" animation #}
-            <script>
+            <script nonce="{{ csp_nonce() }}">
                 function impactListUp(target) {
                     target.removeClass("ti-caret-down-filled");
                     target.addClass("ti-caret-up-filled");
@@ -1636,7 +1636,7 @@ HTML;
         // Bind the backend values to the client and start the network
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
-            <script defer>
+            <script nonce="{{ csp_nonce() }}" defer>
                 {% autoescape 'js' %}
                     GLPIImpact.prepareNetwork($("#network_container"), {
                         'default' : '{{ default }}',
@@ -1673,7 +1673,7 @@ TWIG, $twig_params);
             // Look for a matching asset in the DB
             $asset = getItemForItemtype($itemtype);
             return $asset->getFromDB($items_id) !== false;
-        } catch (ReflectionException $e) {
+        } catch (ReflectionException) {
             // Class does not exist
             return false;
         }
@@ -1731,11 +1731,11 @@ TWIG, $twig_params);
         $DB->delete(ImpactRelation::getTable(), [
             'OR' => [
                 [
-                    'itemtype_source' => get_class($item),
+                    'itemtype_source' => $item::class,
                     'items_id_source' => $item->fields['id'],
                 ],
                 [
-                    'itemtype_impacted' => get_class($item),
+                    'itemtype_impacted' => $item::class,
                     'items_id_impacted' => $item->fields['id'],
                 ],
             ],

@@ -137,6 +137,54 @@ class Document_Item extends CommonDBRelation
         return true;
     }
 
+    /**
+     * Returns criteria restricting a `glpi_documents_items` query to the links the user
+     * is allowed to see, i.e. excluding the private ones when the user does not hold the
+     * `self::SEEPRIVATE` right and is not the author of the link.
+     *
+     * Mirrors the restriction enforced by `self::canViewItem()` on display.
+     *
+     * @param ?User $user        User to check, the current session user when null
+     *                           (an empty `User` stands for an anonymous user)
+     * @param int   $entities_id Entity in which `$user` rights are checked
+     *
+     * @return list<array<string, mixed>> Criteria to spread into a `WHERE` clause,
+     *                                      empty when no restriction applies.
+     */
+    public static function getPrivacyRestrictionCriteria(?User $user = null, int $entities_id = 0): array
+    {
+        if ($user === null) {
+            $can_see_private = Session::haveRight(Document::$rightname, self::SEEPRIVATE);
+            $users_id = Session::getLoginUserID();
+        } else {
+            $can_see_private = $user->hasRight(Document::$rightname, self::SEEPRIVATE, $entities_id);
+            $users_id = $user->isNewItem() ? false : $user->getID();
+        }
+
+        if ($can_see_private) {
+            return [];
+        }
+
+        if ($users_id === false) {
+            // Anonymous access (public FAQ, share token): no link can belong to the current
+            // user, and comparing `false` would match the ownerless links stored with a 0.
+            return [
+                [
+                    self::getTableField('is_private') => 0,
+                ],
+            ];
+        }
+
+        return [
+            [
+                'OR' => [
+                    self::getTableField('is_private') => 0,
+                    self::getTableField('users_id')   => $users_id,
+                ],
+            ],
+        ];
+    }
+
     public function prepareInputForAdd($input)
     {
         if (empty($input['itemtype'])) {
@@ -259,7 +307,7 @@ class Document_Item extends CommonDBRelation
             $ticket = new Ticket();
             $input  = [
                 'id'              => $this->fields['items_id'],
-                'date_mod'        => $_SESSION["glpi_currenttime"],
+                'date_mod'        => Session::getCurrentTime(),
                 '_do_update_date_mod' => true,
             ];
 
@@ -280,6 +328,11 @@ class Document_Item extends CommonDBRelation
 
     private function addToMergedTickets(): void
     {
+        // Ticket merge relationships must only be applied to ticket documents.
+        if ($this->fields['itemtype'] !== Ticket::class) {
+            return;
+        }
+
         $merged = Ticket::getMergedTickets($this->fields['items_id']);
         foreach ($merged as $ticket_id) {
             $input = $this->input;
@@ -296,7 +349,7 @@ class Document_Item extends CommonDBRelation
             $ticket = new Ticket();
             $input = [
                 'id'              => $this->fields['items_id'],
-                'date_mod'        => $_SESSION["glpi_currenttime"],
+                'date_mod'        => Session::getCurrentTime(),
             ];
 
             if (!isset($this->input['_do_notif']) || $this->input['_do_notif']) {
@@ -616,7 +669,7 @@ TWIG, $twig_params);
         ) {
             // Restrict entity for knowbase
             $entities = "";
-            $entity   = $_SESSION["glpiactive_entity"];
+            $entity   = Session::getActiveEntity();
 
             if ($item->isEntityAssign()) {
                 // Item's entity when the user may write there, otherwise their active entity.
@@ -709,6 +762,7 @@ TWIG, $twig_params);
             $reverse_criteria['WHERE'] = [
                 'glpi_documents_items.documents_id' => $item->getID(),
                 'glpi_documents_items.itemtype' => $item::class,
+                ...self::getPrivacyRestrictionCriteria(),
             ];
             $criteria = ['FROM' => new QueryUnion([$criteria, $reverse_criteria])];
         }
@@ -1070,6 +1124,10 @@ TWIG, $twig_params);
             // Anonymous access from FAQ
             $criteria['WHERE']['glpi_documents.entities_id'] = 0;
         }
+
+        // Applied after the entity restriction: the latter may return a numerically keyed
+        // criterion, which the union above would silently drop on collision.
+        $criteria['WHERE'] = [...$criteria['WHERE'], ...self::getPrivacyRestrictionCriteria()];
 
         return $criteria;
     }

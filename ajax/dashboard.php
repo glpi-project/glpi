@@ -38,6 +38,7 @@ use Glpi\Dashboard\Grid;
 use Glpi\Debug\Profiler;
 use Glpi\Error\ErrorHandler;
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Exception\Http\UnprocessableEntityHttpException;
 
 use function Safe\json_decode;
@@ -54,9 +55,11 @@ unset($request_data['data']);
 // Session check is disabled for this script when "embed" mode is used.
 // Indeed, it is declared as stateless by `\Glpi\Http\SessionManager::isResourceStateless()`,
 // to prevent using the session cookie for embed dashboards.
+// The `embed` flag is read from the request parameters only, not from the JSON payload,
+// so that this detection matches the one done by `isResourceStateless()`.
 $is_embed_request = in_array($_REQUEST['action'], ['get_dashboard_items', 'get_card', 'get_cards'])
-    && array_key_exists('embed', $request_data)
-    && (bool) $request_data['embed'];
+    && array_key_exists('embed', $_REQUEST)
+    && (bool) $_REQUEST['embed'];
 
 if ($is_embed_request) {
     // Right checks must be enforced at the controller/front file level, not only relied on
@@ -181,7 +184,12 @@ switch ($_GET['action'] ?? null) {
 }
 
 Profiler::getInstance()->start('Grid::construct');
-$grid = new Grid($_REQUEST['dashboard'] ?? "");
+// use the grid size of the calling dashboard (e.g. the mini dashboard grid is smaller than the default one)
+$grid_size = array_filter([
+    'grid_cols' => (int) ($_REQUEST['cols'] ?? 0),
+    'grid_rows' => (int) ($_REQUEST['rows'] ?? 0),
+], static fn(int $size) => $size > 0);
+$grid = new Grid($_REQUEST['dashboard'] ?? "", ...$grid_size);
 if ($is_embed_request) {
     $grid->initEmbed($request_data);
 }
@@ -212,6 +220,7 @@ switch ($_REQUEST['action']) {
             throw new AccessDeniedHttpException();
         }
 
+        // @phpstan-ignore-next-line argument.type
         $grid->displayWidgetForm($_REQUEST);
         break;
 
@@ -246,12 +255,17 @@ switch ($_REQUEST['action']) {
             throw new AccessDeniedHttpException();
         }
 
-        $cards = $request_data['cards'];
+        $cards = $request_data['cards'] ?? [];
         unset($request_data['cards']);
+        if (!is_array($cards)) {
+            throw new BadRequestHttpException();
+        }
+
         $result = [];
         Profiler::getInstance()->start('Get cards HTML');
         foreach ($cards as $card) {
             try {
+                // @phpstan-ignore-next-line argument.type
                 $result[$card['card_id']] = $grid->getCardHtml($card['card_id'], array_merge($request_data, $card));
             } catch (Throwable $e) {
                 // Send exception to logger without actually exiting.

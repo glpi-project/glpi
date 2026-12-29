@@ -267,7 +267,7 @@ abstract class AbstractQuestionTypeActors extends AbstractQuestionType implement
                 return false;
             }
             return $config->isMultipleActors();
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return false;
         }
     }
@@ -288,7 +288,7 @@ abstract class AbstractQuestionTypeActors extends AbstractQuestionType implement
             }
 
             return $config->isTypeEnabled($type);
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             return true;
         }
     }
@@ -323,7 +323,16 @@ abstract class AbstractQuestionTypeActors extends AbstractQuestionType implement
             return $default_values;
         }
 
-        return [key($default_values) => current($default_values)];
+        // Single actor: keep the first defined actor among the allowed and enabled types
+        foreach ($this->getAllowedActorTypes() as $itemtype) {
+            $fkey = getForeignKeyFieldForItemType($itemtype);
+            $ids = $default_values[$fkey] ?? [];
+            if ($ids !== [] && $this->isTypeEnabled($question, $itemtype)) {
+                return [$fkey => [reset($ids)]];
+            }
+        }
+
+        return [];
     }
 
     #[Override]
@@ -472,7 +481,7 @@ TWIG;
         $config = $this->getDefaultValueConfig($value);
         if (!($config instanceof QuestionTypeActorsDefaultValueConfig)) {
             throw new LogicException(
-                'Expected QuestionTypeActorsDefaultValueConfig, got ' . get_class($config)
+                'Expected QuestionTypeActorsDefaultValueConfig, got ' . $config::class
             );
         }
 

@@ -263,6 +263,8 @@ abstract class AbstractTileRightsTest extends DbTestCase
             ]);
         }
 
+        // The user is granted a recursive authorization on the root entity.
+        $this->setEntity('Root entity', true);
         $this->createItem(User::class, [
             'name'          => $login,
             'password'      => 'password',

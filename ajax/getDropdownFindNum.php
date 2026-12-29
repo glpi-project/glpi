@@ -33,6 +33,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\BadRequestHttpException;
+
 /**
  * List of device for tracking.
  * @since 0.85
@@ -47,5 +49,8 @@ Html::header_nocache();
  * @psalm-taint-escape html
  */
 $response = Dropdown::getDropdownFindNum($_POST);
+if (!$response || is_array($response)) {
+    throw new BadRequestHttpException();
+}
 
 echo $response;

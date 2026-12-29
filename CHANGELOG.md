@@ -3,14 +3,168 @@
 The present file will list all changes made to the project; according to the
 [Keep a Changelog](http://keepachangelog.com/) project.
 
+## [13.0.0] unreleased
 
-## [12.0.0] unreleased
+### Added
+- Documents, contracts and notes on cables.
+- Date variables (e.g. `{YEAR}`, `{MONTH_NAME+1}`, `{WEEK}` with `{YEAR_OF_WEEK}`) in the predefined title of recurrent tickets and changes, computed from the occurrence date.
+- "Impact" question type in forms, which can be used to define the impact of the created tickets, changes and problems.
+- Contract technician in charge and group in charge, usable as ticket notification recipients.
+- SLA and OLA escalation actions sending a single notification of the automatic reminder event.
+- SLA status dropdown on tickets, assignable by SLA escalation levels.
+- Unread items of tickets, changes and problems: separator in the timeline, indicator in the lists and notification bell in the header, configurable by entity.
+- `migration:unread_plugin_to_core` command to migrate the entities settings and the unread messages of the Unread plugin.
+
+### Changes
+- Mails receivers now rely on the `directorytree/imapengine` library to connect to IMAP servers.
+
+### Deprecated
+
+### Removed
+- `itemtype` criteria for Ticket and Change rules. This has been non-operational since 0.85 (over 11 years ago).
+- POP protocol support for mails receivers and mail authentication servers. Existing mails receivers and authentication servers using it are disabled during the update.
+
+### API changes
+
+#### Added
+- `Hooks::TIMELINE_ITEM_ACTIONS`/`timeline_item_actions` plugin hook to add actions to the entries of the timeline of a Ticket, Change or Problem, as icon buttons next to their menu or as items of this menu.
+
+#### Changes
+- `NotificationEvent::raiseEvent()` has a new optional `$notifications_id` parameter to send only one notification of the event.
+- `DBmysqlIterator::fetchFields()` objects only provide the `name` and `table` properties, and `table` is always empty.
+
+#### Deprecated
+- `toogle()` JavaScript function.
+
+#### Removed
+- `Session::getNewCSRFToken()`
+- `Session::validateCSRF()`
+- `Session::checkCSRF()`
+- `Session::cleanCSRFTokens()`
+- `csrf_token()` Twig function.
+- `getAjaxCsrfToken()` JavaScript function.
+- `fields.csrfField()` Twig macro in `fields_macros.html.twig`.
+- Support of `javascript:` values for the `add_link` parameter of `components/tab/addlink_block.html.twig`.
+- `Html::addConfirmationOnAction()`. Use the `data-glpi-confirm="<message>"` attribute instead.
+- `Html::getConfirmationOnActionScript()`. Use the `data-glpi-confirm="<message>"` attribute instead.
+- `Html::link()`.
+- `confirmaction` option of `Html::submit()`. Confirmation is now handled through the `data-glpi-confirm` attribute, so no additional action can be run on confirmation.
+- `onclick` key of the `addbuttons` option of `CommonDBTM::showFormButtons()`.
+- `onclick` option of `Html::getCheckbox()`, `Html::showCheckbox()`, `Html::getMassiveActionCheckBox()` and `Html::showMassiveActionCheckBox()`.
+- `on_change` option of `Dropdown::showFromArray()` and of the methods relying on it. It is now ignored and triggers a warning.
+- `$onchange` parameter of `Dropdown::showListLimit()`. It is now ignored and triggers a warning.
+- `laminas/laminas-mail` and `laminas/laminas-mime` PHP libraries. Use `directorytree/imapengine` and `zbateson/mail-mime-parser` instead.
+- `Toolbox::getMailServerStorageInstance()`. Use `Toolbox::getMailServerMailboxInstance()` instead.
+- `/front/pluginimage.send.php` endpoint.
+- `fittext.js` JS library and its `fitText()` jQuery plugin.
+- `$FOOTER_LOADED` and `$HEADER_LOADED` global variables.
+
+## [12.0.4] unreleased
+
+### Added
+
+### Changed
+- New `is_body_disclosed` propery for `QueuedNotification` in High-Level API v3.0.0 to indicate if the body of the notification is disclosed. If undisclosed, the text and html content will be an empty string.
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+- `Html::printCleanArray()`. Use Symfony `dump()` or `dd()` functions instead.
+- `showHideDiv()` JavaScript function.
+- `toogle()` JavaScript function.
+- Support of `javascript:` values for the `add_link` parameter of `components/tab/addlink_block.html.twig`.
+- `Html::addConfirmationOnAction()`. Use the `data-glpi-confirm="<message>"` attribute instead.
+- `Html::getConfirmationOnActionScript()`. Use the `data-glpi-confirm="<message>"` attribute instead.
+- `confirmaction` option of `Html::submit()`. Confirmation is now handled through the `data-glpi-confirm` attribute, so no additional action can be run on confirmation.
+- `onclick` key of the `addbuttons` option of `CommonDBTM::showFormButtons()`.
+- `onclick` option of `Html::getCheckbox()`, `Html::showCheckbox()`, `Html::getMassiveActionCheckBox()` and `Html::showMassiveActionCheckBox()`.
+- `on_change` option of `Dropdown::showFromArray()` and of the methods relying on it.
+- `$onchange` parameter of `Dropdown::showListLimit()`.
+- `cache` key of dashboard cards definitions. It has no effect when the Content-Security-Policy is enabled.
+
+#### Removed
+
+
+## [12.0.3] 2026-12-02
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+- `Glpi\Plugin\Hooks::USER_PREFERENCE_ALLOWED_FIELDS` hook to allow the fields that a plugin adds to the user form to be updated from the user settings page.
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [12.0.2] 2026-11-12
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [12.0.1] 2026-10-28
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [12.0.0] 2026-10-07
 
 ### Added
 - `morethan` and `lessthan` search operators for numeric fields (number, integer, decimal, count, mio).
 - Sessions tab for OAuth Clients to display non-expired sessions associated with the client and allow revoking them.
 - Improved client IP detection.
-  If your GLPI instance is behind a reverse proxy, you should add its IP(s) the new `GLPI_TRUSTED_REVERSE_PROXIES` constant and modify the new `GLPI_REVERSE_PROXY_HEADERS` constant to include the headers your proxy uses to forward the client IP.
+  If your GLPI instance is behind a reverse proxy, you should add its IP(s) or CIDR range(s) to the new `GLPI_TRUSTED_REVERSE_PROXIES` constant and modify the new `GLPI_REVERSE_PROXY_HEADERS` constant to include the headers your proxy uses to forward the client IP (`X-Forwarded-For` by default, `Forwarded` and the other `X-Forwarded-*` headers are also supported).
+  When several proxies are chained, all of them must be listed in `GLPI_TRUSTED_REVERSE_PROXIES`.
   Only the required HTTP headers should be listed for better security as any header not handled by the proxy could be spoofed by the client.
 - Remember me support for multiple devices at the same time.
 - `Setup > Data and Privacy` menu item to centralize all data policies and privacy related settings.
@@ -115,6 +269,8 @@ The present file will list all changes made to the project; according to the
 - `KnowbaseItem::showList()`
 - `KnowbaseItem::showRecentPopular()`
 - `knowbaseitems_id_parent` parameter and `allmy`, `myunpublished`, `allunpublished`, `allpublished` types of `KnowbaseItem::getListRequest()`.
+- `Glpi\Toolbox\IPUtilities::isCidrMatch()`, use `Glpi\Toolbox\IPUtilities::isIPInList()` instead.
+- `Glpi\Toolbox\IPUtilities::isTrustedReverseProxy()`, use `Symfony\Component\HttpFoundation\Request::isFromTrustedProxy()` instead.
 
 #### Removed
 
@@ -233,6 +389,139 @@ The present file will list all changes made to the project; according to the
 - `Toolbox::seems_utf8()`
 - `Toolbox::sendFile()`
 - `Toolbox::stripslashes_deep()`
+
+
+## [11.0.15] unreleased
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+- `Html::printCleanArray()`. Use Symfony `dump()` or `dd()` functions instead.
+- `showHideDiv()` JavaScript function.
+- `toogle()` JavaScript function.
+- Support of `javascript:` values for the `add_link` parameter of `components/tab/addlink_block.html.twig`.
+- `Html::addConfirmationOnAction()`. Use the `data-glpi-confirm="<message>"` attribute instead.
+- `Html::getConfirmationOnActionScript()`. Use the `data-glpi-confirm="<message>"` attribute instead.
+- `Html::link()`.
+- `confirmaction` option of `Html::submit()`. Confirmation is now handled through the `data-glpi-confirm` attribute, so no additional action can be run on confirmation.
+- `onclick` key of the `addbuttons` option of `CommonDBTM::showFormButtons()`.
+- `onclick` option of `Html::getCheckbox()`, `Html::showCheckbox()`, `Html::getMassiveActionCheckBox()` and `Html::showMassiveActionCheckBox()`.
+- `on_change` option of `Dropdown::showFromArray()` and of the methods relying on it.
+- `$onchange` parameter of `Dropdown::showListLimit()`.
+- `force` option of `Glpi\Dashboard\Grid::getCardHtml()`. It has no effect when the Content-Security-Policy is enabled.
+- `cache` key of dashboard cards definitions. It has no effect when the Content-Security-Policy is enabled.
+
+#### Removed
+
+
+## [11.0.14] 2026-12-02
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+- `Glpi\Plugin\Hooks::USER_PREFERENCE_ALLOWED_FIELDS` hook to allow the fields that a plugin adds to the user form to be updated from the user settings page.
+
+#### Changes
+- Updating the password of the user you are logged in as through the legacy REST API or the High-Level API now requires supplying the current password in the `current_password` field.
+
+#### Deprecated
+
+#### Removed
+
+
+## [11.0.13] 2026-11-12
+
+### Added
+
+### Changed
+- The session cookie name now includes the GLPI version. Users will have to log in again after each GLPI update, unless they use the "remember me" feature.
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+- `Auth::getRememberMeCookieName()` to get the "remember me" cookie name, which no longer derives from the session name.
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
+
+
+## [11.0.12] 2026-10-28
+
+### Added
+- Georgian language
+
+### Changed
+- The "Other financial and administrative information" report now includes the licenses that are not linked to any software, so its totals can change.
+
+- Default behavior when submitting a Form that has only one destination is now redirecting to created item instead of showing the feedback page. Previous behavior is obtained by unchecking "Go to created item after creation" in General configuration > Default values.
+
+- Webhooks on ITIL tasks now match the entity of their parent item. A non-recursive task webhook defined in the root entity is no longer triggered by tasks of sub-entities: enable "Sub-entities" on the webhook to keep the previous behavior.
+
+- The "Refused equipments" setting of the logs purge now purges the history of refused equipments instead of the refused equipments themselves.
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+- `Glpi\Application\Environment::shouldAddExtraCypressDataDuringInstallation()`
+- `Glpi\Application\Environment::shouldAddExtraE2EDataDuringInstallation()`
+
+#### Removed
+
+
+## [11.0.11] 2026-10-01
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### API changes
+
+#### Added
+
+#### Changes
+
+#### Deprecated
+
+#### Removed
 
 
 ## [11.0.10] 2026-09-30

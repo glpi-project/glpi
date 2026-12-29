@@ -35,6 +35,7 @@
 
 namespace Glpi\Application\View\Extension;
 
+use Glpi\Toolbox\Filesystem;
 use Toolbox;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFilter;
@@ -107,8 +108,8 @@ class DocumentExtension extends AbstractExtension
      */
     public function getDocumentSize(string $filepath): ?string
     {
-        $fullpath = GLPI_DOC_DIR . '/' . $filepath;
+        $fullpath = Filesystem::getPathIfInsideDirectory($filepath, GLPI_DOC_DIR);
 
-        return is_readable($fullpath) ? Toolbox::getSize(filesize($fullpath)) : null;
+        return $fullpath !== null && is_readable($fullpath) ? Toolbox::getSize(filesize($fullpath)) : null;
     }
 }

@@ -55,23 +55,24 @@ trait ParentStatus
         // Set pending reason data on parent and self if not already set
         if ($input['pending'] ?? 0) {
             $parent_pending_reason = PendingReason_Item::getForItem($this->input['_job']);
+            // Skip if this item already holds the pending data (e.g. set by PendingReason_Item::handleTimelineEdits())
             if (
                 !$parent_pending_reason
-                || !$parent_pending_reason->fields['pendingreasons_id']
+                || (!$parent_pending_reason->fields['pendingreasons_id'] && !PendingReason_Item::getForItem($this))
             ) {
                 PendingReason_Item::createForItem($parentitem, [
                     'pendingreasons_id'           => $input['pendingreasons_id'] ?? 0,
                     'followup_frequency'          => $input['followup_frequency'] ?? 0,
                     'followups_before_resolution' => $input['followups_before_resolution'] ?? 0,
                     'previous_status'             => $parentitem->fields['status'],
-                    'last_bump_date'              => $input["last_bump_date"] ?? $_SESSION["glpi_currenttime"],
+                    'last_bump_date'              => $input["last_bump_date"] ?? Session::getCurrentTime(),
                     'bump_count'                  => $input["bump_count"] ?? 0,
                 ]);
                 PendingReason_Item::createForItem($this, [
                     'pendingreasons_id'           => $input['pendingreasons_id'] ?? 0,
                     'followup_frequency'          => $input['followup_frequency'] ?? 0,
                     'followups_before_resolution' => $input['followups_before_resolution'] ?? 0,
-                    'last_bump_date'              => $input["last_bump_date"] ?? $_SESSION["glpi_currenttime"],
+                    'last_bump_date'              => $input["last_bump_date"] ?? Session::getCurrentTime(),
                     'bump_count'                  => $input["bump_count"] ?? 0,
                 ]);
             }
@@ -85,7 +86,7 @@ trait ParentStatus
             $update = [
                 'id'        => $parentitem->fields['id'],
                 'status'    => CommonITILObject::CLOSED,
-                'closedate' => $_SESSION["glpi_currenttime"],
+                'closedate' => Session::getCurrentTime(),
                 '_accepted' => true,
             ];
 
@@ -132,6 +133,7 @@ trait ParentStatus
                     || ($parentitem->countGroups(CommonITILActor::ASSIGN) > 0)
                     || ($parentitem->countSuppliers(CommonITILActor::ASSIGN) > 0)
                 )
+                && $this->isReopeningStatusAllowed($parentitem, CommonITILObject::ASSIGNED)
             ) {
                 //check if lifecycle allowed new status
                 if (
@@ -148,6 +150,7 @@ trait ParentStatus
                         ($this instanceof CommonITILTask)
                         && ($this->countPlannedTasks() > 0)
                         && $parentitem->isStatusExists(CommonITILObject::PLANNED)
+                        && $this->isReopeningStatusAllowed($parentitem, CommonITILObject::PLANNED)
                     ) {
                         $update['status'] = CommonITILObject::PLANNED;
                     } else {
@@ -232,5 +235,19 @@ trait ParentStatus
             // Use update method for history
             $parentitem->update($update);
         }
+    }
+
+    /**
+     * A closed parent only accepts its reopening statuses allowed by the status matrix,
+     * other statuses are ignored by CommonITILObject::handleTemplateFields().
+     */
+    private function isReopeningStatusAllowed(CommonITILObject $parentitem, int $status): bool
+    {
+        return Session::isCron()
+            || !in_array($parentitem->fields['status'], $parentitem::getClosedStatusArray())
+            || (
+                in_array($status, $parentitem::getReopeningStatuses())
+                && $parentitem::isAllowedStatus($parentitem->fields['status'], $status)
+            );
     }
 }

@@ -34,6 +34,7 @@
 
 namespace Glpi\Kernel;
 
+use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Glpi\Application\Environment;
 use Glpi\Application\SystemConfigurator;
 use Glpi\DependencyInjection\Compiler\RemoveUnwantedTwigExtensionsPass;
@@ -95,7 +96,8 @@ final class Kernel extends BaseKernel
     public static function getCacheRootDir(): string
     {
         // FIXME: Inject it as a DI parameter when corresponding services will be instanciated from the DI system.
-        return GLPI_CACHE_DIR . '/' . GLPI_FILES_VERSION . '-' . Environment::get()->value;
+        $env = Environment::get();
+        return GLPI_CACHE_DIR . '/' . $env->getCacheVersion() . '-' . $env->value;
     }
 
     /**
@@ -152,6 +154,7 @@ final class Kernel extends BaseKernel
         $bundles[] = new FrameworkBundle();
         $bundles[] = new TwigBundle();
         $bundles[] = new TwigComponentBundle();
+        $bundles[] = new DoctrineBundle();
 
         if (Environment::get()->shouldEnableExtraDevAndDebugTools()) {
             $dev_bundles_classes = [
@@ -260,6 +263,7 @@ final class Kernel extends BaseKernel
         $container->import($projectDir . '/dependency_injection/services.php', 'php');
         $container->import($projectDir . '/dependency_injection/twig.php', 'php');
         $container->import($projectDir . '/dependency_injection/twig_component.php', 'php');
+        $container->import($projectDir . '/dependency_injection/doctrine.php', 'php');
         $container->import($projectDir . '/dependency_injection/web_profiler.php', 'php');
     }
 

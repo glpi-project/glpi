@@ -86,7 +86,10 @@ final class MapSearchOutput extends HTMLSearchOutput
 
         $itemtype = $data['itemtype'];
         if (isset($data['data']['totalcount']) && $data['data']['totalcount'] > 0) {
-            $target = URL::sanitizeURL($data['search']['target']);
+
+            $target = URL::isGLPIRelativeUrl($data['search']['target'])
+                ? $data['search']['target']
+                : '';
             $criteria = $data['search']['criteria'];
             array_pop($criteria);
             array_pop($criteria);

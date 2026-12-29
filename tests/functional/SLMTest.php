@@ -34,11 +34,12 @@
 
 namespace tests\units;
 
-use Glpi\DBAL\QueryExpression;
+use CommonITILActor;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\Glpi\ITILTrait;
 use Glpi\Tests\Glpi\SLMTrait;
 use Glpi\Tests\RuleBuilder;
+use Group;
 use MassiveAction;
 use OLA;
 use OlaLevel_Ticket;
@@ -2301,7 +2302,7 @@ class SLMTest extends DbTestCase
 
         // check ola tto are running (so level can change)
         // - ticket is not assigned
-        assert(empty($ticket->getGroups(\CommonITILActor::ASSIGN) + $ticket->getUsers(\CommonITILActor::ASSIGN)), 'Ticket should not be assigned, escalation don\'t work for ola tto in this case.');
+        assert(empty($ticket->getGroups(CommonITILActor::ASSIGN) + $ticket->getUsers(CommonITILActor::ASSIGN)), 'Ticket should not be assigned, escalation don\'t work for ola tto in this case.');
         // takeintoaccount_delay_stat = 0
         assert(0 === $ticket->fields['takeintoaccount_delay_stat'], 'Ticket takeintoaccount_delay_stat field should be 0, escalation don\'t work for ola tto in this case.');
 
@@ -2815,10 +2816,6 @@ class SLMTest extends DbTestCase
         $this->assertEqualsCanonicalizing($created_olas_ids, array_column($olas_data, 'olas_id'));
 
         // to simplify test, remove the OLA associated on ticket creation (= keep only the ones created on update)
-        // clean levels_todo to ensure there is no waste inside.
-        global $DB;
-        $DB->delete($level_ticket_class::getTable(), [new QueryExpression('1=1')]);
-
         $this->updateItem(Ticket::class, $ticket->getID(), ['_la_update' => true, '_olas_id' => $new_created_olas_ids]);
 
         // Check that the target date are correct (+ 4 hours)
@@ -3281,5 +3278,82 @@ class SLMTest extends DbTestCase
         $ticket = $this->reloadItem($ticket);
         $this->assertCount(2, $ticket->getSlasData(), 'Expected 2 SLA associated with ticket, but ' . count($ticket->getSlasData()) . ' found');
         $this->assertEqualsCanonicalizing([$sla_tto->getID(),$sla_ttr->getID() ], array_column($ticket->getSlasData(), 'id'));
+    }
+
+    /**
+     * Setting an SLA whose escalation level is already due on a ticket runs the level at once: its "add an assigned group" action is applied.
+     *
+     * The level runs inside the user's request (not in the cron), the actions come from the administrator's level configuration and must not be filtered by the user's rights.
+     */
+    public function testSlaEscalationDueAtOnceAddsAssignedGroup(): void
+    {
+        $this->login();
+
+        // --- arrange ---
+        $group = getItemByTypeName(Group::class, '_test_group_1');
+        ['sla' => $sla] = $this->createSLA(['number_time' => 4, 'definition_time' => 'hour'], SLM::TTR, $this->createSLM(['calendars_id' => 0]));
+        $sla_level = $this->createItem(\SlaLevel::class, [
+            'name' => __FUNCTION__,
+            'slas_id' => $sla->getID(),
+            'execution_time' => 0, // at the time to resolve
+            'is_active' => 1,
+            'match' => 'AND',
+        ]);
+        $this->createItem(\SlaLevelAction::class, [
+            'slalevels_id' => $sla_level->getID(),
+            'action_type' => 'append',
+            'field' => '_groups_id_assign',
+            'value' => $group->getID(),
+        ]);
+        $initial_ticket = $this->createTicket(['date' => date('Y-m-d H:i:s', strtotime('-2 days'))]);
+
+        assert(strtotime($initial_ticket->fields['date']) + 4 * HOUR_TIMESTAMP < time(), 'The ticket must be old enough for the SLA escalation level to be already due when the SLA is set.');
+        assert(!in_array($group->getID(), array_column($initial_ticket->getGroups(CommonITILActor::ASSIGN), 'groups_id')), 'The group must not be assigned to the ticket before the escalation level runs.');
+
+        // --- act ---
+        $this->updateItem(Ticket::class, $initial_ticket->getID(), ['slas_id_ttr' => $sla->getID()]);
+
+        // --- assert ---
+        $new_ticket = Ticket::getById($initial_ticket->getID());
+        $this->assertContains($group->getID(), array_map('intval', array_column($new_ticket->getGroups(CommonITILActor::ASSIGN), 'groups_id')));
+    }
+
+    /**
+     * Setting an OLA whose escalation level is already due on a ticket runs the level at once: its "add an assigned group" action is applied.
+     *
+     * The level runs inside the user's request (not in the cron), the actions come from the administrator's level configuration and must not be filtered by the user's rights.
+     * An OLA set on update starts at the current time (not at the ticket date): the level is placed before the OLA start to be already due.
+     */
+    public function testOlaEscalationDueAtOnceAddsAssignedGroup(): void
+    {
+        $this->login();
+
+        // --- arrange ---
+        $group = getItemByTypeName(Group::class, '_test_group_1');
+        ['ola' => $ola] = $this->createOLA(['number_time' => 4, 'definition_time' => 'hour'], SLM::TTR, null, $this->createSLM(['calendars_id' => 0]));
+        $ola_level = $this->createItem(\OlaLevel::class, [
+            'name' => __FUNCTION__,
+            'olas_id' => $ola->getID(),
+            'execution_time' => -5 * HOUR_TIMESTAMP, // 1 hour before the OLA start
+            'is_active' => 1,
+            'match' => 'AND',
+        ]);
+        $this->createItem(\OlaLevelAction::class, [
+            'olalevels_id' => $ola_level->getID(),
+            'action_type' => 'append',
+            'field' => '_groups_id_assign',
+            'value' => $group->getID(),
+        ]);
+        $initial_ticket = $this->createTicket(['date' => date('Y-m-d H:i:s', strtotime('-2 days'))]);
+
+        assert(4 * HOUR_TIMESTAMP + $ola_level->fields['execution_time'] < 0, 'The OLA escalation level must be already due when the OLA is set on the ticket.');
+        assert(!in_array($group->getID(), array_column($initial_ticket->getGroups(CommonITILActor::ASSIGN), 'groups_id')), 'The group must not be assigned to the ticket before the escalation level runs.');
+
+        // --- act ---
+        $this->updateItem(Ticket::class, $initial_ticket->getID(), ['_olas_id' => [$ola->getID()], '_la_update' => true]);
+
+        // --- assert ---
+        $new_ticket = Ticket::getById($initial_ticket->getID());
+        $this->assertContains($group->getID(), array_map('intval', array_column($new_ticket->getGroups(CommonITILActor::ASSIGN), 'groups_id')));
     }
 }

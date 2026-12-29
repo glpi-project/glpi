@@ -49,10 +49,18 @@ class Group_KnowbaseItem extends CommonDBRelation
 
     public function prepareInputForAdd($input)
     {
+        $input = parent::prepareInputForAdd($input);
+        if ($input === false) {
+            return false;
+        }
+
         // Avoid duplicate entry.
         // This application-level check is required because MySQL UNIQUE keys
         // do not deduplicate NULL values (NULL != NULL), so the DB constraint
         // alone cannot prevent duplicates when entities_id is NULL.
+        $entities_id = ($input['entities_id'] ?? null) === 'NULL'
+            ? null
+            : ($input['entities_id'] ?? 0);
         if (
             countElementsInTable(
                 static::getTable(),
@@ -60,7 +68,7 @@ class Group_KnowbaseItem extends CommonDBRelation
                     'WHERE' => [
                         'knowbaseitems_id' => $input['knowbaseitems_id'],
                         'groups_id'        => $input['groups_id'],
-                        'entities_id'      => $input['entities_id'] ?? 0,
+                        'entities_id'      => $entities_id,
                     ],
                     'LIMIT' => 1,
                 ]
@@ -74,7 +82,7 @@ class Group_KnowbaseItem extends CommonDBRelation
             return false;
         }
 
-        return parent::prepareInputForAdd($input);
+        return $input;
     }
 
     /**

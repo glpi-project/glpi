@@ -38,6 +38,7 @@ use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
+use Glpi\DBAL\QueryValue;
 use Glpi\Event;
 use Glpi\Features\Clonable;
 use Glpi\Form\Category;
@@ -63,6 +64,7 @@ use function Safe\preg_match;
 use function Safe\preg_match_all;
 use function Safe\preg_replace;
 use function Safe\preg_replace_callback;
+use function Safe\preg_split;
 
 /**
  * KnowbaseItem Class
@@ -182,12 +184,28 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             return true;
         }
 
+        // Editors keep access to manage a scheduled or expired article.
+        if (!$this->isInPublicationWindow() && !$this->canUpdateItem()) {
+            return false;
+        }
+
         if ($this->fields["is_faq"]) {
             return ((Session::haveRightsOr(self::$rightname, [READ, self::READFAQ])
                 && $this->haveVisibilityAccess())
                 || ((Session::getLoginUserID() === false) && $this->isPubliclyVisible()));
         }
         return (Session::haveRight(self::$rightname, READ) && $this->haveVisibilityAccess());
+    }
+
+    /**
+     * Same window as the list requests: `begin_date < NOW() < end_date`, a null bound is open.
+     */
+    private function isInPublicationWindow(): bool
+    {
+        $now = Session::getCurrentTime() ?? date('Y-m-d H:i:s');
+
+        return (empty($this->fields['begin_date']) || $this->fields['begin_date'] < $now)
+            && (empty($this->fields['end_date']) || $this->fields['end_date'] > $now);
     }
 
     public function canUpdateItem(): bool
@@ -207,6 +225,43 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
                 || (!$this->fields["is_faq"]
                     && Session::haveRight(self::$rightname, UPDATE)))
                 && $this->haveVisibilityAccess()));
+    }
+
+    public function canCreateItem(): bool
+    {
+        if (!parent::canCreateItem()) {
+            return false;
+        }
+
+        $parents = $this->input['_parents'] ?? [];
+
+        return $this->canLinkToParents(is_array($parents) ? $parents : []);
+    }
+
+    /**
+     * Gaining a child is editing the parent. The root is exempt.
+     *
+     * @param array<mixed> $parent_ids
+     */
+    private function canLinkToParents(array $parent_ids, bool $check_entities = true): bool
+    {
+        foreach ($parent_ids as $parent_id) {
+            $parent_id = (int) $parent_id;
+            if (self::isRootId($parent_id)) {
+                continue;
+            }
+            // An id <= 0 would make can() test CREATE.
+            $parent = new self();
+            if (
+                $parent_id <= 0
+                || !$parent->can($parent_id, UPDATE)
+                || ($check_entities && !KnowbaseItem_KnowbaseItem::areEntitiesCoherent($this, $parent))
+            ) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function canAddItem(string $type): bool
@@ -474,56 +529,27 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             $this->updateInDB(['answer']);
         }
 
-        if (isset($this->input["_visibility"]['_type']) && !empty($this->input["_visibility"]["_type"])) {
-            $this->input["_visibility"]['knowbaseitems_id'] = $this->getID();
-            $item                                           = null;
-            if (isset($this->input["_visibility"]['entities_id']) && $this->input["_visibility"]['entities_id'] == -1) {
-                // "No restriction" value selected
-                $this->input["_visibility"]['entities_id'] = null;
-                $this->input["_visibility"]['no_entity_restriction'] = 1;
-            }
-            switch ($this->input["_visibility"]['_type']) {
-                case 'User':
-                    if (
-                        isset($this->input["_visibility"]['users_id'])
-                        && $this->input["_visibility"]['users_id']
-                    ) {
-                        $item = new KnowbaseItem_User();
-                    }
-                    break;
-
-                case 'Group':
-                    if (
-                        isset($this->input["_visibility"]['groups_id'])
-                        && $this->input["_visibility"]['groups_id']
-                    ) {
-                        $item = new Group_KnowbaseItem();
-                    }
-                    break;
-
-                case 'Profile':
-                    if (
-                        isset($this->input["_visibility"]['profiles_id'])
-                        && $this->input["_visibility"]['profiles_id']
-                    ) {
-                        $item = new KnowbaseItem_Profile();
-                    }
-                    break;
-
-                case 'Entity':
-                    $item = new Entity_KnowbaseItem();
-                    break;
-            }
-            if (!is_null($item)) {
-                $item->add($this->input["_visibility"]);
-                Event::log(
-                    $this->getID(),
-                    "knowbaseitem",
-                    4,
-                    "tools",
-                    //TRANS: %s is the user login
-                    sprintf(__('%s adds a target'), $_SESSION["glpiname"])
-                );
+        if (isset($this->input['_visibility']) && is_array($this->input['_visibility'])) {
+            $type = is_string($this->input['_visibility']['_type'] ?? null)
+                ? $this->input['_visibility']['_type']
+                : '';
+            $target_class = self::getVisibilityTargetClass($type);
+            $visibility_input = $target_class !== null
+                ? self::prepareVisibilityTargetInput($this->input['_visibility'], $type)
+                : null;
+            if ($target_class !== null && $visibility_input !== null) {
+                $visibility_input['knowbaseitems_id'] = $this->getID();
+                $item = getItemForItemtype($target_class);
+                if ($item instanceof CommonDBRelation && $item->add($visibility_input)) {
+                    Event::log(
+                        $this->getID(),
+                        "knowbaseitem",
+                        4,
+                        "tools",
+                        //TRANS: %s is the user login
+                        sprintf(__('%s adds a target'), $_SESSION["glpiname"])
+                    );
+                }
             }
         }
 
@@ -895,6 +921,30 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
     }
 
     /**
+     * Get the WHERE clause restricting articles to their visibility period
+     * (`begin_date` < NOW() < `end_date`, a null bound being open).
+     *
+     * @return array<int, array<string, mixed>> WHERE clause
+     */
+    public static function getVisibilityDateCriteria(): array
+    {
+        return [
+            [
+                'OR'  => [
+                    ['glpi_knowbaseitems.begin_date' => null],
+                    ['glpi_knowbaseitems.begin_date' => ['<', QueryFunction::now()]],
+                ],
+            ],
+            [
+                'OR'  => [
+                    ['glpi_knowbaseitems.end_date' => null],
+                    ['glpi_knowbaseitems.end_date' => ['>', QueryFunction::now()]],
+                ],
+            ],
+        ];
+    }
+
+    /**
      * Common JOIN clause used by getVisibilityCriteria* methods
      *
      * @param bool $forceall Force all join ?
@@ -911,7 +961,7 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         $is_public_faq_context = !Session::getLoginUserID() && $CFG_GLPI["use_public_faq"];
         $has_session_groups = count(($_SESSION["glpigroups"] ?? []));
         $has_active_profile = isset($_SESSION["glpiactiveprofile"]['id']);
-        $has_active_entity = count(($_SESSION["glpiactiveentities"] ?? []));
+        $has_active_entity = count((Session::getActiveEntities()));
 
         // Add user restriction data
         if ($forceall || Session::getLoginUserID()) {
@@ -1202,6 +1252,18 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             $input["users_id"] = Session::getLoginUserID();
         }
 
+        // For add() callers that skip can(), like the clone. Entities are not final yet.
+        if (Session::getLoginUserID() !== false && is_array($input['_parents'] ?? null)) {
+            if (!$this->canLinkToParents($input['_parents'], check_entities: false)) {
+                Session::addMessageAfterRedirect(
+                    __s("You don't have permission to perform this action."),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
+        }
+
         return $this->prepareIllustrationInput($input);
     }
 
@@ -1434,6 +1496,12 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
     {
         global $DB;
 
+        // Anonymous visitors of the public FAQ count once per session, not on every reload.
+        $is_anonymous = Session::getLoginUserID() === false;
+        if ($is_anonymous && isset($_SESSION['glpi_kb_viewed_ids'][$this->getID()])) {
+            return;
+        }
+
         // update counter view
         $DB->update(
             'glpi_knowbaseitems',
@@ -1444,12 +1512,21 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
                 'id' => $this->getID(),
             ]
         );
+
+        if ($is_anonymous) {
+            $_SESSION['glpi_kb_viewed_ids'][$this->getID()] = true;
+        }
     }
 
     /**
      * Print out (html) show item : question and answer
      *
-     * @param array $options Array of options
+     * @param array $options Array of options:
+     *                       - display (bool): echo the HTML (true) or return it (false);
+     *                       - mode (string): "view", "edit" or "add";
+     *                       - read_only (bool): hide edition controls, actions menu and
+     *                         comments, for an article embedded in another page
+     *                         (e.g. FAQ help of a dropdown).
      *
      * @return bool|string
      **/
@@ -1464,6 +1541,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         $default_options = [
             'display' => true,
             'mode' => "view",
+            // Shown inside the form of another item.
+            'embedded' => false,
+            'read_only' => false,
         ];
         $options = array_merge($default_options, $options);
         $mode = $options['mode'];
@@ -1479,8 +1559,24 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             'comment_anchor_max_length' => KnowbaseItem_Comment::MAX_ANCHOR_LENGTH,
         ];
 
+        if ($mode !== 'add') {
+            $params['legacy_heading_ids'] = $this->getLegacyHeadingIds($params['answer']);
+        }
+        if ($options['embedded'] && $mode === 'view') {
+            $params['article_url'] = Session::getCurrentInterface() === 'helpdesk'
+                ? $CFG_GLPI['root_doc'] . '/front/helpdesk.faq.php?id=' . $this->fields['id']
+                : self::getFormURLWithID($this->fields['id']);
+        }
+
         if ($mode === "edit" || $mode === "view") {
-            $can_update = $this->can($this->fields['id'], UPDATE);
+            // An embedded article must not render edition controls: they would be
+            // submitted with the form of the host page.
+            $can_update = !$options['read_only'] && $this->can($this->fields['id'], UPDATE);
+
+            // The title is edited in place, and its save writes the original name.
+            if (!$can_update) {
+                $params['subject'] = $this->getName();
+            }
 
             // Add last update info
             $last_update_info = $this->getLastUpdateInfo();
@@ -1539,8 +1635,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             $params['begin_date'] = $this->fields['begin_date'];
             $params['end_date']   = $this->fields['end_date'];
 
-            // Comments
-            $can_comment = $this->canComment();
+            // Comments are hidden for the same reason as edition controls: the
+            // comments panel would add its fields to the form of the host page.
+            $can_comment = !$options['read_only'] && $this->canComment();
             $params['can_comment']    = $can_comment;
             $params['comments_count'] = $can_comment ? countElementsInTable(KnowbaseItem_Comment::getTable(), [
                 'knowbaseitems_id' => $this->fields['id'],
@@ -1550,7 +1647,7 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
                 : [];
 
             // Add actions
-            $params['actions'] = $this->getEditorActions();
+            $params['actions'] = $options['read_only'] ? [] : $this->getEditorActions();
 
             // Public sharing state (for the header "Share" button)
             $params['is_published'] = (new ShareTokenManager())
@@ -1712,13 +1809,10 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
     {
         global $DB;
 
-        // One query, instead of a `can()` call per candidate.
+        // One query per level instead of a `can()` call per candidate, restricted to
+        // the candidates: the aside already loads the whole visible list.
         $visible_criteria = self::getListRequest([], 'browse');
         $visible_criteria['SELECT'] = self::getTableField('id');
-        $visible = [];
-        foreach ($DB->request($visible_criteria) as $row) {
-            $visible[(int) $row['id']] = true;
-        }
 
         $children = [];
         $visited  = [$this->fields['id'] => true];
@@ -1726,13 +1820,28 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         $child    = new self();
 
         while ($frontier !== []) {
-            $next_frontier = [];
+            $candidates = [];
             foreach ($this->getDirectChildIds($frontier) as $child_id) {
                 if (isset($visited[$child_id])) {
                     continue; // already resolved through another branch
                 }
                 $visited[$child_id] = true;
+                $candidates[] = $child_id;
+            }
+            if ($candidates === []) {
+                break;
+            }
 
+            $level_criteria = $visible_criteria;
+            $level_criteria['WHERE'][] = [self::getTableField('id') => $candidates];
+            $visible = [];
+            $lvl_iterator = $DB->request($level_criteria);
+            foreach ($lvl_iterator as $row) {
+                $visible[(int) $row['id']] = true;
+            }
+
+            $next_frontier = [];
+            foreach ($candidates as $child_id) {
                 if (isset($visible[$child_id]) && $child->can($child_id, READ)) {
                     $children[] = [
                         'id'           => $child_id,
@@ -1749,7 +1858,7 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
             $frontier = $next_frontier;
         }
 
-        $collator = collator_create($_SESSION['glpilanguage'] ?? 'en_GB');
+        $collator = collator_create(Session::getLanguage() ?? 'en_GB');
         if ($collator) {
             $collator->setStrength(Collator::PRIMARY);
         }
@@ -2272,7 +2381,7 @@ TWIG, $twig_params);
                     'glpi_knowbaseitemtranslations'  => 'knowbaseitems_id',
                     [
                         'AND'                            => [
-                            'glpi_knowbaseitemtranslations.language' => $_SESSION['glpilanguage'],
+                            'glpi_knowbaseitemtranslations.language' => Session::getLanguage(),
                         ],
                     ],
                 ],
@@ -2309,20 +2418,7 @@ TWIG, $twig_params);
 
             case 'search':
                 // Publication window
-                $criteria['WHERE'][] = [
-                    [
-                        'OR'  => [
-                            ['glpi_knowbaseitems.begin_date'  => null],
-                            ['glpi_knowbaseitems.begin_date'  => ['<', QueryFunction::now()]],
-                        ],
-                    ],
-                    [
-                        'OR'  => [
-                            ['glpi_knowbaseitems.end_date'    => null],
-                            ['glpi_knowbaseitems.end_date'    => ['>', QueryFunction::now()]],
-                        ],
-                    ],
-                ];
+                $criteria['WHERE'][] = self::getVisibilityDateCriteria();
 
                 if (((string) $params["contains"]) !== '') {
                     $search = $params["contains"];
@@ -2426,22 +2522,19 @@ TWIG, $twig_params);
 
             case 'browse':
                 if (!Session::haveRight(self::$rightname, self::KNOWBASEADMIN)) {
-                    // Add visibility date
-                    $criteria['WHERE'][] = [
-                        'OR'  => [
-                            ['glpi_knowbaseitems.begin_date' => null],
-                            ['glpi_knowbaseitems.begin_date' => ['<', QueryFunction::now()]],
-                        ],
-                    ];
-                    $criteria['WHERE'][] = [
-                        'OR'  => [
-                            ['glpi_knowbaseitems.end_date' => null],
-                            ['glpi_knowbaseitems.end_date' => ['>', QueryFunction::now()]],
-                        ],
-                    ];
+                    $criteria['WHERE'][] = self::getVisibilityDateCriteria();
                 }
 
-                $criteria['ORDERBY'] = ['glpi_knowbaseitems.name ASC'];
+                // Sort on the title the reader sees: the translation if any, else the original.
+                $criteria['ORDERBY'] = isset($criteria['LEFT JOIN']['glpi_knowbaseitemtranslations'])
+                    ? [QueryFunction::ifnull(
+                        QueryFunction::nullif(
+                            new QueryIdentifier('glpi_knowbaseitemtranslations.name'),
+                            new QueryValue('')
+                        ),
+                        new QueryIdentifier('glpi_knowbaseitems.name')
+                    )]
+                    : ['glpi_knowbaseitems.name ASC'];
                 break;
         }
 
@@ -2463,6 +2556,57 @@ TWIG, $twig_params);
 
         // Remove any whitespace from begin/end
         $search = preg_replace('/^[\p{Z}\h\v\r\n]+|[\p{Z}\h\v\r\n]+$/u', '', $search);
+        // Replace any other whitespace by a simple space
+        $search = preg_replace('/[\p{Z}\h\v\r\n]+/u', ' ', $search);
+
+        // Replace by a space all symbols located between two word chars, as MySQL fulltext index handles them as words separators
+        // (e.g. `base-de` is indexed as `base` and `de`).
+        // Outside of a quoted phrase, the resulting words are wrapped in double quotes to only match them as a phrase
+        // (e.g. `base-de` becomes `"base de"`, instead of `base* de*` that would match any word starting with `de`).
+        // When the term ends the search, its last word may still be being typed. As wildcards are not supported inside a phrase,
+        // the term also matches when its last word is a prefix that follows the other words, required as a phrase.
+        // The whole phrase is kept, as a stopword is never indexed and only matches inside a phrase
+        // (e.g. `docker-c` becomes `("docker c" (+"docker" +c*))` to match `docker-compose`,
+        // `answer-for` becomes `("answer for" (+"answer" +for*))` and `answer-for-know` becomes `("answer for know" (+"answer for" +know*))`).
+        // This group is set aside until the end, so that the cleanup of the user parenthesis does not remove its own.
+        $inner_symbols = "[^{$word_chars}()\"* ]+";
+        $parts = preg_split('/("[^"]*")/u', $search, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $last_part_index = count($parts) - 1;
+        $prefix_group = null;
+        foreach ($parts as $i => $part) {
+            if ($i % 2 === 1) {
+                // Quoted phrase
+                $parts[$i] = preg_replace("/(?<=[{$word_chars}]){$inner_symbols}(?=[{$word_chars}])/u", ' ', $part);
+            } else {
+                $parts[$i] = preg_replace_callback(
+                    "/[{$word_chars}]+(?:{$inner_symbols}[{$word_chars}]+)+\**/u",
+                    function (array $matches) use ($inner_symbols, $i, $last_part_index, $part, &$prefix_group): string {
+                        [$term, $offset] = $matches[0];
+                        $words = preg_replace("/{$inner_symbols}/u", ' ', rtrim($term, '*'));
+                        if ($i === $last_part_index && $offset + strlen($term) === strlen($part)) {
+                            $prefix_group = '("' . $words . '" ' . preg_replace('/^(.*) (\S+)$/u', '(+"$1" +$2*)', $words) . ')';
+                            return '';
+                        }
+                        return '"' . $words . '"';
+                    },
+                    $part,
+                    flags: PREG_OFFSET_CAPTURE
+                );
+            }
+        }
+        // Operators and symbols that precede the set aside group belong to it, only its first operator is kept
+        // (e.g. `-(docker-c` or `-[docker-c` becomes `-("docker c" (+"docker" +c*))`).
+        // They are searched in the last unquoted part only, to keep the closing quote of a phrase,
+        // and a closing parenthesis is excluded, as it ends a user group.
+        $last_part = $parts[$last_part_index];
+        $boundary = $last_part_index === 0 ? '^|' : '';
+        if ($prefix_group !== null && preg_match("/(?<={$boundary}[ (])[^{$word_chars} )]+$/u", $last_part, $operator_matches)) {
+            if (preg_match("/[{$ponderation_chars}]/u", $operator_matches[0], $first_operator)) {
+                $prefix_group = $first_operator[0] . $prefix_group;
+            }
+            $parts[$last_part_index] = mb_substr($last_part, 0, mb_strlen($last_part) - mb_strlen($operator_matches[0]));
+        }
+        $search = implode('', $parts);
 
         // Remove all symbols except word chars, ponderation chars, parenthesis, quotes, wildcards and spaces.
         // @distance is not included, since it's unlikely a human will be using it through UI form
@@ -2510,6 +2654,10 @@ TWIG, $twig_params);
 
         // Remove extra spaces
         $search = preg_replace('/\s+/u', ' ', trim($search));
+
+        if ($prefix_group !== null) {
+            return ltrim($search . ' ' . $prefix_group);
+        }
 
         // Add * foreach word when no boolean operator is used
         if (!preg_match('/[^\p{L}\p{N}_ ]/u', $search)) {
@@ -2853,18 +3001,7 @@ TWIG, $twig_params);
         ];
 
         // Add visibility date
-        $criteria['WHERE'][] = [
-            'OR'  => [
-                ['glpi_knowbaseitems.begin_date' => null],
-                ['glpi_knowbaseitems.begin_date' => ['<', QueryFunction::now()]],
-            ],
-        ];
-        $criteria['WHERE'][] = [
-            'OR'  => [
-                ['glpi_knowbaseitems.end_date'   => null],
-                ['glpi_knowbaseitems.end_date'   => ['>', QueryFunction::now()]],
-            ],
-        ];
+        $criteria['WHERE'][] = self::getVisibilityDateCriteria();
 
         if ($faq) { // FAQ
             $criteria['WHERE']['glpi_knowbaseitems.is_faq'] = 1;
@@ -2877,7 +3014,7 @@ TWIG, $twig_params);
                     'glpi_knowbaseitemtranslations'  => 'knowbaseitems_id',
                     [
                         'AND'                            => [
-                            'glpi_knowbaseitemtranslations.language' => $_SESSION['glpilanguage'],
+                            'glpi_knowbaseitemtranslations.language' => Session::getLanguage(),
                         ],
                     ],
                 ],
@@ -3165,7 +3302,7 @@ TWIG, $twig_params);
             'datatype'           => 'bool',
             'joinparams'         => [
                 'jointype'  => 'child',
-                'condition' => ['NEWTABLE.users_id' => Session::getLoginUserID()],
+                'condition' => ['NEWTABLE.users_id' => (int) Session::getLoginUserID()],
             ],
             'massiveaction'      => false,
         ];
@@ -3217,7 +3354,7 @@ TWIG, $twig_params);
         ];
 
         // add objectlock search options
-        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(get_class($this)));
+        $tab = array_merge($tab, ObjectLock::rawSearchOptionsToAdd(static::class));
 
         return $tab;
     }
@@ -3287,9 +3424,10 @@ TWIG, $twig_params);
     }
 
     /**
-     * Get KB answer with heading anchors. The HTML is returned raw — sanitization
+     * Get KB answer in the current language. The HTML is returned raw — sanitization
      * and display enrichments (lazy images, gallery, video iframes…) are applied
-     * by the `|enhanced_html` filter in the article templates.
+     * by the `|enhanced_html` filter in the article templates. Heading anchors
+     * are added client-side.
      *
      * @return string
      *
@@ -3297,36 +3435,42 @@ TWIG, $twig_params);
      */
     public function getAnswer()
     {
-        $answer = KnowbaseItemTranslation::getTranslatedValue($this, 'answer');
+        return KnowbaseItemTranslation::getTranslatedValue($this, 'answer');
+    }
 
-        $callback = static function ($matches) {
-            // 1 => tag name, 2 => existing attributes, 3 => title contents
-            $tpl = '<%tag%attrs id="%slug"><a href="#%slug">%icon</a>%title</%tag>';
+    /**
+     * The ids the server gave to the headings before, so that the links shared then still work.
+     *
+     * @param string $answer The answer, as {@see getAnswer()} gives it.
+     *
+     * @return array<string, string> Heading text, by id.
+     */
+    public function getLegacyHeadingIds(string $answer): array
+    {
+        // The pattern and the slugs of the server-side anchors, kept as they were.
+        preg_match_all('|<(h[1-6]{1})(.?[^>])?>(.+?)</h[1-6]{1}>|', $answer, $matches);
 
-            $title = str_replace(
-                ['%tag', '%attrs', '%slug', '%title', '%icon'],
-                [
-                    $matches[1],
-                    $matches[2],
-                    Toolbox::slugify($matches[3]),
-                    $matches[3],
-                    '<svg aria-hidden="true" height="16" version="1.1" viewBox="0 0 16 16" width="16"><path d="M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z"/></svg>',
-                ],
-                $tpl
-            );
+        $ids = [];
+        foreach ($matches[3] as $title) {
+            $text = html_entity_decode(strip_tags($title), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            if (trim($text) === '') {
+                continue;
+            }
+            $id = Toolbox::slugify($title);
+            // A random fallback slug, different on each render: no link can match it.
+            if (str_starts_with($id, 'nok_')) {
+                continue;
+            }
+            $ids[$id] ??= $text;
+        }
 
-            return $title;
-        };
-        $pattern = '|<(h[1-6]{1})(.?[^>])?>(.+?)</h[1-6]{1}>|';
-        $answer = preg_replace_callback($pattern, $callback, $answer);
-
-        return $answer;
+        return $ids;
     }
 
     /**
      * Get dropdown parameters from showVisibility method
      *
-     * @return array{type: string, right: string, entity?: int, is_recursive?: bool, allusers: int}
+     * @return array{type: string, right: string, entity?: int, is_recursive?: bool, used: array{User: list<int|string>, Entity: list<int|string>}, allusers: int}
      */
     protected function getShowVisibilityDropdownParams()
     {
@@ -3346,7 +3490,14 @@ TWIG, $twig_params);
     public function revertTo($revid)
     {
         $revision = new KnowbaseItem_Revision();
-        $revision->getFromDB($revid);
+
+        if (
+            !$revision->getFromDB($revid)
+            || $revision->fields['knowbaseitems_id'] !== $this->getID()
+            || ((string) $revision->fields['language']) !== ''
+        ) {
+            throw new LogicException('Revision does not exist or is not attached to the current KB item.');
+        }
 
         $values = [
             'id'     => $this->getID(),
@@ -3569,7 +3720,7 @@ TWIG, $twig_params);
         }
 
         $criteria = self::getListRequest([], 'browse');
-        $criteria['SELECT'] = Builder::LIST_COLUMNS;
+        $criteria['SELECT'] = Builder::getListColumns($criteria);
 
         $is_favorite_condition = [
             self::getTable() . '.id' => new QuerySubQuery([
@@ -3596,7 +3747,7 @@ TWIG, $twig_params);
         foreach ($DB->request($criteria) as $data) {
             $articles[] = new Article(
                 id: (int) $data['id'],
-                title: $data['name'] ?? '',
+                title: ($data['transname'] ?? '') !== '' ? (string) $data['transname'] : ($data['name'] ?? ''),
                 illustration: $data['illustration'] ?? '',
                 link: self::getFormURLWithID($data['id']),
                 // Take note of the current article as we will render it in

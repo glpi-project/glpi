@@ -80,11 +80,11 @@ if (isset($_POST["add"])) {
             sprintf(__('%s purges a remote management'), $_SESSION["glpiname"])
         );
     }
-    $itemtype = $mgmt->fields['itemtype'];
-    $item = getItemForItemtype($itemtype);
-    $item->getFromDB($mgmt->fields['items_id']);
-    Html::redirect($itemtype::getFormURLWithID($mgmt->fields['items_id'])
-                  . ($item->fields['is_template'] ? "&withtemplate=1" : ""));
+    $item = $mgmt->getItem();
+    if ($item !== false) {
+        Html::redirect($item->getLinkURL());
+    }
+    $mgmt->redirectToList();
 } elseif (isset($_POST["update"])) {
     $mgmt->check($_POST["id"], UPDATE);
 

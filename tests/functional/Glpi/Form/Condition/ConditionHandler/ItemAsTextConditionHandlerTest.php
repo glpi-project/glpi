@@ -106,6 +106,34 @@ final class ItemAsTextConditionHandlerTest extends AbstractConditionHandlerTest
         ));
     }
 
+    public function testComparisonIsCaseAndAccentInsensitive(): void
+    {
+        $this->login();
+
+        // Arrange: create a location with multibyte characters in its name
+        $location = $this->createItem(Location::class, ['name' => 'Écôle Приветствие ΟΣ Чай']);
+        $handler  = new ItemAsTextConditionHandler(Location::class);
+        $answer   = ['itemtype' => Location::class, 'items_ids' => [$location->getID()]];
+
+        // Assert: matching ignores the case of multibyte characters
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ÉCÔLE', null));
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ПРИВЕТСТВИЕ', null));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'écôle', null));
+
+        // Assert: marks that distinguish Cyrillic letters are kept (й is not и)
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'чай', null));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'чаи', null));
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'чаи', null));
+
+        // Assert: final sigma is folded
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'Σ', null));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'Σ', null));
+
+        // Assert: accents are ignored
+        $this->assertTrue($handler->applyValueOperator($answer, ValueOperator::CONTAINS, 'ecole', null));
+        $this->assertFalse($handler->applyValueOperator($answer, ValueOperator::NOT_CONTAINS, 'ecole', null));
+    }
+
     #[Override]
     public static function conditionHandlerProvider(): iterable
     {

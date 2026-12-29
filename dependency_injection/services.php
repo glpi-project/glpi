@@ -63,6 +63,10 @@ return static function (ContainerConfigurator $container): void {
     $services->load('Glpi\Http\\', $projectDir . '/src/Glpi/Http');
     $services->load('Glpi\Kernel\\Listener\\', $projectDir . '/src/Glpi/Kernel/Listener');
     $services->load('Glpi\DependencyInjection\\', $projectDir . '/src/Glpi/DependencyInjection');
+    $services->load(
+        'Glpi\DBAL\Doctrine\Middleware\\',
+        $projectDir . '/src/Glpi/DBAL/Doctrine/Middleware/*Middleware.php'
+    );
     $services->load('Glpi\Progress\\', $projectDir . '/src/Glpi/Progress')
         ->exclude([
             $projectDir . '/src/Glpi/Progress/ConsoleProgressIndicator.php',
@@ -83,6 +87,10 @@ return static function (ContainerConfigurator $container): void {
     $services->load(
         'Twig\Components\\',
         $projectDir . '/src/Twig/Components'
+    );
+    $services->load(
+        'Glpi\Security\ContentSecurityPolicy\\',
+        $projectDir . '/src/Glpi/Security/ContentSecurityPolicy'
     );
     $services->set(ReAuthManager::class)
         ->factory([ReAuthManager::class, 'getInstance']);

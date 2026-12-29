@@ -37,22 +37,40 @@
  * @since 9.2
  */
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\NotFoundHttpException;
+
 use function Safe\json_encode;
 
 header("Content-Type: application/json; charset=UTF-8");
 Html::header_nocache();
 
-if (isset($_POST['projecttasktemplates_id']) && ($_POST['projecttasktemplates_id'] > 0)) {
-    $template = new ProjectTaskTemplate();
-    $template->getFromDB($_POST['projecttasktemplates_id']);
-
-    $template->fields['description'] = DropdownTranslation::getTranslatedValue(
-        $template->getID(),
-        $template::class,
-        'description',
-        $_SESSION['glpilanguage'],
-        $template->fields['description']
-    );
-
-    echo json_encode($template->fields);
+if (!ProjectTask::canCreate() && !ProjectTask::canUpdate()) {
+    throw new AccessDeniedHttpException();
 }
+
+$template_id = $_POST['projecttasktemplates_id'] ?? 0;
+
+$template = new ProjectTaskTemplate();
+
+if (!$template->getFromDB($template_id)) {
+    throw new NotFoundHttpException();
+}
+if (Session::haveAccessToEntity($template->getEntityID(), $template->isRecursive()) === false) {
+    throw new AccessDeniedHttpException();
+}
+
+$lang = Session::getLanguage();
+if ($lang === null) {
+    throw new LogicException();
+}
+
+$template->fields['description'] = DropdownTranslation::getTranslatedValue(
+    $template->getID(),
+    $template::class,
+    'description',
+    $lang,
+    $template->fields['description']
+);
+
+echo json_encode($template->fields);

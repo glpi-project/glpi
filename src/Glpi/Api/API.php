@@ -48,6 +48,7 @@ use CommonDevice;
 use CommonITILObject;
 use Contract;
 use Document;
+use Document_Item;
 use Dropdown;
 use Entity;
 use Glpi\Api\Deprecated\DeprecatedInterface;
@@ -58,10 +59,12 @@ use Glpi\Config\ConfigContainer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 use Glpi\Exception\ForgetPasswordException;
 use Glpi\Exception\PasswordTooWeakException;
 use Glpi\Search\Provider\SQLProvider;
 use Glpi\Search\SearchOption;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\IPUtilities;
 use Glpi\Toolbox\MarkdownRenderer;
 use GLPIKey;
@@ -347,7 +350,7 @@ abstract class API
             unset($_REQUEST['user_token']);
 
             $auth = new Auth();
-            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '');
+            $authenticated = $auth->login($login, $password, true, false, $params['auth'] ?? '', (bool) $CFG_GLPI['refuse_password_login_for_2fa_users']);
             $error_code    = 'ERROR_GLPI_LOGIN';
             $error_msg     = implode(' ', $auth->getErrors());
         }
@@ -504,12 +507,12 @@ abstract class API
     protected function getActiveEntities()
     {
         $actives_entities = [];
-        foreach (array_values($_SESSION['glpiactiveentities']) as $active_entity) {
+        foreach (array_values(Session::getActiveEntities()) as $active_entity) {
             $actives_entities[] = ['id' => $active_entity];
         }
 
         return ["active_entity" => [
-            "id"                      => $_SESSION['glpiactive_entity'],
+            "id"                      => Session::getActiveEntity(),
             "active_entity_recursive" => $_SESSION['glpiactive_entity_recursive'],
             "active_entities"         => $actives_entities,
         ],
@@ -918,6 +921,7 @@ abstract class API
                         'timeline_position' => ['>', CommonITILObject::NO_TIMELINE], // skip inlined images
                     ];
                 }
+                $doc_criteria = [...$doc_criteria, ...Document_Item::getPrivacyRestrictionCriteria()];
                 $doc_iterator = $DB->request([
                     'SELECT'    => [
                         'glpi_documents_items.id AS assocID',
@@ -1013,8 +1017,12 @@ abstract class API
                     'glpi_changes_items.itemtype' => $itemtype,
                 ] + getEntitiesRestrictCriteria(Change::getTable());
                 $iterator = $DB->request($criteria);
+                $change = new Change();
                 foreach ($iterator as $data) {
-                    $fields['_changes'][] = $data;
+                    // Keep only the changes the user is allowed to see
+                    if ($change->getFromDB($data['id']) && $change->canViewItem()) {
+                        $fields['_changes'][] = $data;
+                    }
                 }
             }
         }
@@ -1924,7 +1932,7 @@ abstract class API
                 } else {
                     // add missing entity
                     if (!isset($object['entities_id'])) {
-                        $object['entities_id'] = $_SESSION['glpiactive_entity'];
+                        $object['entities_id'] = Session::getActiveEntity();
                     }
 
                     // add an entry to match gui post (which contains submit button)
@@ -2265,7 +2273,7 @@ abstract class API
             $this->returnError(__("email parameter missing"));
         }
 
-        if (isset($_SESSION['glpiID'])) {
+        if (Session::isAuthenticated()) {
             $this->returnError(__("A session is active"));
         }
 
@@ -2423,7 +2431,7 @@ abstract class API
         if (
             $this->parameters['session_token'] != $current
             && !empty($current)
-            || !isset($_SESSION['glpiID'])
+            || !Session::isAuthenticated()
         ) {
             $this->messageSessionError();
         }
@@ -2531,7 +2539,7 @@ abstract class API
         // language=Twig
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             <div class='documentation'>{{ md|raw }}</div>
-            <script type="module">
+            <script nonce="{{ csp_nonce() }}" type="module">
                 import('/js/modules/Monaco/MonacoEditor.js').then(() => {
                     const lang_elements = $('code[class^="language-"]');
                     lang_elements.each((index, element) => {
@@ -2585,7 +2593,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
             if (is_array($value)) {
                 $value = self::parseDropdowns($value, $params);
             }
-            if (is_integer($key)) {
+            if (is_int($key)) {
                 continue;
             }
             if (isForeignKeyField($key)) {
@@ -2608,7 +2616,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
                 }
 
                 if (
-                    is_integer($value)
+                    is_int($value)
                     && ($value > 0 || ($key === 'entities_id' && $value >= 0))
                 ) {
                     $tablename = getTableNameForForeignKeyField($key);
@@ -3039,7 +3047,7 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
                         $concat_expr = QueryFunction::groupConcat(
                             expression: QueryFunction::concat([
                                 new QueryIdentifier('ipadr.id'),
-                                new QueryExpression($DB::quoteValue(Search::SHORTSEP)),
+                                new QueryValue(Search::SHORTSEP),
                                 new QueryIdentifier('ipadr.name'),
                             ]),
                             separator: Search::LONGSEP,
@@ -3185,13 +3193,16 @@ TWIG, ['md' => (new MarkdownRenderer())->render($documentation)]);
 
         if (!empty($user->fields['picture'])) {
             // Send file
-            $file = GLPI_PICTURE_DIR . '/' . $user->fields['picture'];
+            $file = Filesystem::getPathIfInsideDirectory($user->fields['picture'], GLPI_PICTURE_DIR);
 
-            Toolbox::getFileAsResponse($file, $user->fields['picture'])->send();
-        } else {
-            // No content
-            http_response_code(204); // @phpstan-ignore glpi.forbidHttpResponseCode (API response is streamed)
+            if ($file !== null) {
+                Toolbox::getFileAsResponse($file, $user->fields['picture'])->send();
+                exit(); // @phpstan-ignore glpi.forbidExit (API response is streamed)
+            }
         }
+
+        // No content
+        http_response_code(204); // @phpstan-ignore glpi.forbidHttpResponseCode (API response is streamed)
         exit(); // @phpstan-ignore glpi.forbidExit (API response is streamed)
     }
 

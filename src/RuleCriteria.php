@@ -114,7 +114,7 @@ class RuleCriteria extends CommonDBChild
             && ($realrule = Rule::getRuleObjectByID($this->input['rules_id']))
         ) {
             $realrule->update(['id'       => $this->input['rules_id'],
-                'date_mod' => $_SESSION['glpi_currenttime'],
+                'date_mod' => Session::getCurrentTime(),
             ]);
         }
     }
@@ -127,7 +127,7 @@ class RuleCriteria extends CommonDBChild
             && ($realrule = Rule::getRuleObjectByID($this->fields['rules_id']))
         ) {
             $realrule->update(['id'       => $this->fields['rules_id'],
-                'date_mod' => $_SESSION['glpi_currenttime'],
+                'date_mod' => Session::getCurrentTime(),
             ]);
         }
     }
@@ -470,7 +470,7 @@ class RuleCriteria extends CommonDBChild
                         $criterias_results[$criteria] = $pattern_raw;
                         return true;
                     }
-                } catch (PcreException $e) {
+                } catch (PcreException) {
                     trigger_error(
                         sprintf('Invalid regular expression `%s`.', $pattern),
                         E_USER_WARNING
@@ -485,7 +485,7 @@ class RuleCriteria extends CommonDBChild
                         $criterias_results[$criteria] = $pattern_raw;
                         return true;
                     }
-                } catch (PcreException $e) {
+                } catch (PcreException) {
                     trigger_error(
                         sprintf('Invalid regular expression `%s`.', $pattern),
                         E_USER_WARNING
@@ -674,7 +674,7 @@ class RuleCriteria extends CommonDBChild
             $options[static::$items_id] = $rule->getField('id');
 
             //force itemtype of parent
-            static::$itemtype = get_class($rule);
+            static::$itemtype = $rule::class;
 
             $this->check(-1, CREATE, $options);
         }

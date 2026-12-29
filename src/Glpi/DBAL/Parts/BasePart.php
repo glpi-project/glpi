@@ -36,7 +36,7 @@ namespace Glpi\DBAL\Parts;
 
 use DBmysqlIterator;
 
-abstract class BasePart
+abstract class BasePart implements \Stringable
 {
     protected string $query;
     /** @var array<int, mixed> */
@@ -97,7 +97,7 @@ abstract class BasePart
         return $this->params ?? [];
     }
 
-    public function __toString()
+    public function __toString(): string
     {
         return $this->getQuery();
     }

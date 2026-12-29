@@ -110,7 +110,7 @@ class Printer_CartridgeInfoTest extends DbTestCase
             $options
         );
 
-        $this->assertTrue(empty($result));
+        $this->assertEmpty($result);
     }
 
     public function testGetSpecificValueToDisplayWithTonersAndDrums()
@@ -218,7 +218,7 @@ class Printer_CartridgeInfoTest extends DbTestCase
             $options
         );
 
-        $this->assertTrue(empty($result));
+        $this->assertEmpty($result);
     }
 
     public function testGetSpecificValueToDisplayWithSearchEngine()

@@ -85,12 +85,19 @@ export class GlpiKnowbaseCommentsPanelController
             this.#setPendingAnchor(e.detail.anchor);
         });
 
+        this.#container.addEventListener('glpi:kb:focus-pending-comment-composer', (e) => {
+            if (this.#pending_anchor === e.detail.anchor) {
+                this.#getContentTextarea().focus();
+            }
+        });
+
         this.#container.addEventListener('glpi:kb:focus-comment', (e) => {
             this.#focusThread(e.detail.id, e.detail.source);
         });
 
         // The panel DOM is replaced on reload, so the state goes with it.
         this.#container.addEventListener('glpi:kb:panel-loaded', () => {
+            this.#clearPendingAnchor();
             this.#focusThread(null, 'panel');
         });
     }
@@ -388,8 +395,6 @@ export class GlpiKnowbaseCommentsPanelController
             quote.textContent = anchor.exact;
             preview.classList.remove('d-none');
         }
-
-        this.#getContentTextarea().focus();
     }
 
     #clearPendingAnchor()

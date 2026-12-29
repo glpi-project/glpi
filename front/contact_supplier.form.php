@@ -48,7 +48,7 @@ $contactsupplier = new Contact_Supplier();
 if (isset($_POST["add"])) {
     try {
         $contactsupplier->check(-1, CREATE, $_POST);
-    } catch (ItemLinkException $e) {
+    } catch (ItemLinkException) {
         Html::back();
     }
 

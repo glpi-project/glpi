@@ -509,7 +509,7 @@ TWIG, $twig_params);
         ) {
             // Restrict entity for knowbase
             $entities = "";
-            $entity   = $_SESSION["glpiactive_entity"];
+            $entity   = Session::getActiveEntity();
 
             if ($item->isEntityAssign()) {
                 // Case of personal items : entity = -1 : create on active entity (Reminder case))
@@ -562,9 +562,11 @@ TWIG, $twig_params);
                             {% set domain_dropdown = call('Domain::dropdownDomains', [{
                                 entity: entities,
                                 used: used,
-                                display: false
+                                display: false,
+                                rand: rand
                             }]) %}
                             {{ fields.htmlField('', domain_dropdown, 'Domain'|itemtype_name, {
+                                id: 'dropdown_domains_id' ~ rand,
                                 helper: helper
                             }) }}
                             {{ fields.dropdownField('DomainRelation', 'domainrelations_id', constant('DomainRelation::BELONGS'), 'DomainRelation'|itemtype_name, {

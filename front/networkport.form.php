@@ -63,15 +63,16 @@ if (isset($_POST["add"])) {
 
     if (!isset($_POST["several"])) {
         $np->check(-1, UPDATE, $_POST);
-        $newID = $np->add($_POST);
-        Event::log(
-            $newID,
-            "networkport",
-            5,
-            "inventory",
-            //TRANS: %s is the user login
-            sprintf(__('%s adds an item'), $_SESSION["glpiname"])
-        );
+        if ($newID = $np->add($_POST)) {
+            Event::log(
+                $newID,
+                "networkport",
+                5,
+                "inventory",
+                //TRANS: %s is the user login
+                sprintf(__('%s adds an item'), $_SESSION["glpiname"])
+            );
+        }
         Html::back();
     } else {
         Session::checkRight(NetworkPort::$rightname, UPDATE);

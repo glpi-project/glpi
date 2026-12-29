@@ -33,6 +33,7 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Application\View\ScriptType;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Event;
 use Glpi\RichText\RichText;
@@ -348,7 +349,7 @@ class Reservation extends CommonDBChild
 
         // When modify a reservation do not itself take into account
         $where = [];
-        if (isset($this->fields["id"])) {
+        if ((int) ($this->fields['id'] ?? 0) > 0) {
             $where['id'] = ['<>', $this->fields['id']];
         }
 
@@ -590,18 +591,16 @@ class Reservation extends CommonDBChild
         }
 
         $can_reserve_js = $can_reserve ? "true" : "false";
-        $now = jsescape($_SESSION["glpi_currenttime"]);
+        $now = jsescape(Session::getCurrentTime());
         $default_date = jsescape($default_date);
-        echo <<<HTML
-            <script type="module">
-                window.Vue.createApp(window.Vue.components['Reservations/ReservationScheduler'].component, {
-                    id: $ID,
-                    can_reserve: $can_reserve_js,
-                    now: '$now',
-                    default_date: '$default_date',
-                }).mount('#reservations_planning_$rand');
-            </script>
-HTML;
+        echo Html::scriptBlock(<<<JAVASCRIPT
+            window.Vue.createApp(window.Vue.components['Reservations/ReservationScheduler'].component, {
+                id: $ID,
+                can_reserve: $can_reserve_js,
+                now: '$now',
+                default_date: '$default_date',
+            }).mount('#reservations_planning_$rand');
+        JAVASCRIPT, ScriptType::Module);
     }
 
     public static function getEvents(array $params): array
@@ -761,7 +760,7 @@ HTML;
     public static function updateEvent(array $event): bool
     {
         $reservation = new static();
-        if (!$reservation->getFromDB((int) $event['id'])) {
+        if (!$reservation->getFromDB((int) $event['id']) || !$reservation->can((int) $event['id'], UPDATE)) {
             return false;
         }
 
@@ -1066,18 +1065,16 @@ HTML;
             Session::haveRight(Reservation::$rightname, ReservationItem::RESERVEANITEM)
             && count(self::getReservableItemtypes()) > 0
         ) ? "true" : "false";
-        $now = jsescape($_SESSION["glpi_currenttime"]);
-        echo <<<HTML
-            <script type="module">
-                window.Vue.createApp(window.Vue.components['Reservations/ReservationScheduler'].component, {
-                    id: $ID,
-                    can_reserve: $can_reserve_js,
-                    now: '$now',
-                    default_date: '$default_date',
-                    current_view: 'listFull',
-                }).mount('#reservations_planning_$rand');
-            </script>
-HTML;
+        $now = jsescape(Session::getCurrentTime());
+        echo Html::scriptBlock(<<<JAVASCRIPT
+            window.Vue.createApp(window.Vue.components['Reservations/ReservationScheduler'].component, {
+                id: $ID,
+                can_reserve: $can_reserve_js,
+                now: '$now',
+                default_date: '$default_date',
+                current_view: 'listFull',
+            }).mount('#reservations_planning_$rand');
+        JAVASCRIPT, ScriptType::Module);
         echo "</div>";
     }
 
@@ -1090,7 +1087,7 @@ HTML;
     {
         global $DB;
 
-        $now = $_SESSION["glpi_currenttime"];
+        $now = Session::getCurrentTime();
 
         $common_criteria = [
             'SELECT'    => [
@@ -1366,11 +1363,17 @@ HTML;
                         // Treat as OK
                         $ma->itemDone($item::class, $id, MassiveAction::ACTION_OK);
                     } else {
-                        $result = $reservation_item->add([
+                        $input = [
                             'itemtype' => $item::class,
                             'items_id' => $id,
                             'is_active' => 1,
-                        ]);
+                        ];
+                        if (!$reservation_item->can(-1, CREATE, $input)) {
+                            $ma->itemDone($item::class, $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
+                        $result = $reservation_item->add($input);
                         $ma->itemDone($item::class, $id, $result ? MassiveAction::ACTION_OK : MassiveAction::ACTION_KO);
                     }
                 }
@@ -1378,6 +1381,11 @@ HTML;
             case 'disable':
                 foreach ($ids as $id) {
                     if ($reservation_item->getFromDBbyItem($item::class, $id)) {
+                        if (!$reservation_item->can($reservation_item->getID(), DELETE)) {
+                            $ma->itemDone($item::class, $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
                         $result = $reservation_item->delete(['id' => $reservation_item->getID()]);
                         $ma->itemDone($item::class, $id, $result ? MassiveAction::ACTION_OK : MassiveAction::ACTION_KO);
                     } else {
@@ -1388,6 +1396,11 @@ HTML;
             case 'available':
                 foreach ($ids as $id) {
                     if ($reservation_item->getFromDBbyItem($item::class, $id)) {
+                        if (!$reservation_item->can($reservation_item->getID(), UPDATE)) {
+                            $ma->itemDone($item::class, $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
                         $result = $reservation_item->update([
                             'id' => $reservation_item->getID(),
                             'is_active' => 1,
@@ -1401,6 +1414,11 @@ HTML;
             case 'unavailable':
                 foreach ($ids as $id) {
                     if ($reservation_item->getFromDBbyItem($item::class, $id)) {
+                        if (!$reservation_item->can($reservation_item->getID(), UPDATE)) {
+                            $ma->itemDone($item::class, $id, MassiveAction::ACTION_NORIGHT);
+                            $ma->addMessage($item->getErrorMessage(ERROR_RIGHT));
+                            continue;
+                        }
                         $result = $reservation_item->update([
                             'id' => $reservation_item->getID(),
                             'is_active' => 0,

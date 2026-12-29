@@ -36,6 +36,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
+use Glpi\DBAL\QueryValue;
 use Glpi\Features\Clonable;
 use Glpi\Search\Provider\SQLProvider;
 
@@ -643,7 +644,7 @@ class Group extends CommonTreeDropdown
                 $request = [
                     'SELECT'    => [
                         $item::getTable() . '.id',
-                        new QueryExpression($DB::quoteValue($itemtype), 'itemtype'),
+                        new QueryExpression(new QueryValue($itemtype), 'itemtype'),
                     ],
                     'FROM'      => $item::getTable(),
                     'LEFT JOIN' => $joins[$itemtype] ?? [],
@@ -713,7 +714,40 @@ class Group extends CommonTreeDropdown
                 }
             }
         }
-        $nb     = $this->getDataItems($tech, true, true, $start, $datas, $extra_criteria);
+        // Default to direct items only, so the list matches the tab counter.
+        $has_children = $this->haveChildren();
+        $is_usergroup = (bool) $this->getField('is_usergroup');
+        $tree = $has_children ? (int) Session::getSavedOption(self::class, 'tree', 0) : 0;
+        $user = $is_usergroup ? (int) Session::getSavedOption(self::class, 'user', 0) : 0;
+
+        $nb     = $this->getDataItems($tech, (bool) $tree, (bool) $user, $start, $datas, $extra_criteria);
+
+        $toggles = [];
+        if ($has_children) {
+            $toggles['tree'] = ['value' => $tree, 'label' => __('Child groups')];
+        }
+        if ($is_usergroup) {
+            $toggles['user'] = ['value' => $user, 'label' => User::getTypeName(Session::getPluralNumber())];
+        }
+        if ($toggles !== []) {
+            // reloadTab() doesn't merge query strings, active column filters must be resent.
+            $filters_qs = http_build_query(['filters' => $filters]);
+            $reload_suffix = $filters_qs !== '' ? ('&' . $filters_qs) : '';
+
+            echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
+                {% import 'components/form/fields_macros.html.twig' as fields %}
+                <div class="d-flex justify-content-end gap-3">
+                    {% for name, toggle in toggles %}
+                        {{ fields.dropdownYesNo(name, toggle.value, toggle.label, {
+                            field_class: 'col-12 col-sm-6 col-md-4 col-xxl-3 mb-2',
+                            add_data_attributes: {
+                                'glpi-reload-tab-on-change': 'start=0&' ~ name ~ '=%value%' ~ reload_suffix,
+                            },
+                        }) }}
+                    {% endfor %}
+                </div>
+TWIG, ['toggles' => $toggles, 'reload_suffix' => $reload_suffix]);
+        }
 
         $show_massive_actions = false;
 
@@ -972,7 +1006,7 @@ class Group extends CommonTreeDropdown
     {
         if ($enable_anonymization && Session::getCurrentInterface() === 'helpdesk' && ($anon = static::getAnonymizedName()) !== null) {
             // if anonymized name active, return only the anonymized name
-            return $anon;
+            return htmlescape($anon);
         }
 
         return $this->getLink($options);
@@ -1026,7 +1060,7 @@ class Group extends CommonTreeDropdown
     public static function updateLastGroupChange()
     {
         global $GLPI_CACHE;
-        $GLPI_CACHE->set('last_group_change', $_SESSION['glpi_currenttime']);
+        $GLPI_CACHE->set('last_group_change', Session::getCurrentTime());
         self::resetGroupsAncestorsCache();
 
         // Reload groups immediatly

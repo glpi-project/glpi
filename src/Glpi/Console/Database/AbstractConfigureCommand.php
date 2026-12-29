@@ -40,8 +40,10 @@ use DBConnection;
 use DBmysql;
 use Glpi\Console\AbstractCommand;
 use Glpi\Console\Exception\EarlyExitException;
+use Glpi\DBAL\Doctrine\ConnectionFactory;
 use Glpi\System\Requirement\DbTimezones;
 use mysqli;
+use mysqli_driver;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Helper\Table;
@@ -322,17 +324,23 @@ abstract class AbstractConfigureCommand extends AbstractCommand
             $db_ssl_cipher
         );
 
+        // Native `mysqli` calls below are checked through their return values.
+        $previous_report_mode = (new mysqli_driver())->report_mode;
         mysqli_report(MYSQLI_REPORT_OFF);
         $mysqli = new mysqli();
+        // `ssl_set()` alone only enables SSL when at least one of its parameters is set,
+        // `MYSQLI_CLIENT_SSL` must be passed to `real_connect()` to enforce it.
+        $flags = 0;
         if ($db_ssl) {
+            $flags = MYSQLI_CLIENT_SSL;
             $mysqli->ssl_set($db_ssl_key, $db_ssl_cert, $db_ssl_ca, $db_ssl_capath, $db_ssl_cipher);
         }
         if (intval($db_port) > 0) {
             // Network port
-            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, $db_port);
+            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, $db_port, null, $flags);
         } else {
             // Unix Domain Socket
-            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, 0, $db_port);
+            @$mysqli->real_connect($db_host, $db_user, $db_pass, null, 0, $db_port, $flags);
         }
 
         if (0 !== $mysqli->connect_errno) {
@@ -353,6 +361,10 @@ abstract class AbstractConfigureCommand extends AbstractCommand
         $db_version_data = $mysqli->query('SELECT version()')->fetch_array();
         $checkdb = Config::displayCheckDbEngine(false, $db_version_data[0]);
         $message = ob_get_clean();
+
+        // Doctrine DBAL detects errors through `mysqli_sql_exception`, the reporting mode must be restored.
+        mysqli_report($previous_report_mode);
+
         if ($checkdb > 0) {
             throw new EarlyExitException(
                 '<error>' . $message . '</error>',
@@ -628,7 +640,7 @@ abstract class AbstractConfigureCommand extends AbstractCommand
              */
             public function __construct($dbh)
             {
-                $this->dbh = $dbh;
+                parent::__construct(null, ConnectionFactory::createFromNativeConnection($dbh));
             }
         };
         $timezones_requirement = new DbTimezones($db);

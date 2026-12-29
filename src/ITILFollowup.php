@@ -297,7 +297,7 @@ class ITILFollowup extends CommonDBChild
         ];
         Log::history(
             $this->fields['items_id'],
-            get_class($parentitem),
+            $parentitem::class,
             $changes,
             static::class,
             Log::HISTORY_ADD_SUBITEM
@@ -322,6 +322,11 @@ class ITILFollowup extends CommonDBChild
 
     private function addToMergedTickets(): void
     {
+        // Ticket merge relationships must only be applied to ticket follow-ups.
+        if ($this->fields['itemtype'] !== Ticket::class) {
+            return;
+        }
+
         $merged = Ticket::getMergedTickets($this->fields['items_id']);
         foreach ($merged as $ticket_id) {
             $input = $this->input;
@@ -333,6 +338,20 @@ class ITILFollowup extends CommonDBChild
         }
     }
 
+
+    public function cleanDBonPurge()
+    {
+        global $DB;
+
+        // Unlink the solution answered by this followup
+        $DB->update(
+            ITILSolution::getTable(),
+            ['itilfollowups_id' => null],
+            ['itilfollowups_id' => $this->getID()]
+        );
+
+        parent::cleanDBonPurge();
+    }
 
     public function post_deleteFromDB()
     {
@@ -496,7 +515,7 @@ class ITILFollowup extends CommonDBChild
         }
 
         if (!isset($input['date'])) {
-            $input["date"] = $_SESSION["glpi_currenttime"];
+            $input["date"] = Session::getCurrentTime();
         }
         return $input;
     }
@@ -757,7 +776,7 @@ class ITILFollowup extends CommonDBChild
             $followup_condition = [
                 'OR' => [
                     'NEWTABLE.is_private'   => 0,
-                    'NEWTABLE.users_id'     => Session::getLoginUserID(),
+                    'NEWTABLE.users_id'     => (int) Session::getLoginUserID(),
                 ],
             ];
         }

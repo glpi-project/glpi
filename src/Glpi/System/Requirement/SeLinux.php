@@ -95,7 +95,7 @@ class SeLinux extends AbstractRequirement
                 if (count($emode)) {
                     $mode = strtolower(array_pop($emode));
                 }
-            } catch (ExecException $e) {
+            } catch (ExecException) {
                 //no error message, assume SELinux is not enabled
             }
         }
@@ -140,7 +140,7 @@ class SeLinux extends AbstractRequirement
                             '$1',
                             strtolower(exec('/usr/sbin/getsebool ' . $bool))
                         );
-                    } catch (ExecException $e) {
+                    } catch (ExecException) {
                         //no error message, state is unknown
                     }
                 }

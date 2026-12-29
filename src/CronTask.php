@@ -307,7 +307,7 @@ class CronTask extends CommonDBTM
 
             $this->startlog = $log->add([
                 'crontasks_id'    => $this->fields['id'],
-                'date'            => $_SESSION['glpi_currenttime'],
+                'date'            => Session::getCurrentTime(),
                 'content'         => $txt,
                 'crontasklogs_id' => 0,
                 'state'           => CronTaskLog::STATE_START,
@@ -474,7 +474,7 @@ class CronTask extends CommonDBTM
 
             $log = new CronTaskLog();
             $log->add(['crontasks_id'    => $this->fields['id'],
-                'date'            => $_SESSION['glpi_currenttime'],
+                'date'            => Session::getCurrentTime(),
                 'content'         => $content,
                 'crontasklogs_id' => $this->startlog,
                 'state'           => $log_state,
@@ -501,7 +501,7 @@ class CronTask extends CommonDBTM
         $log     = new CronTaskLog();
         $content = Toolbox::substr($content, 0, 200);
         return $log->add(['crontasks_id'    => $this->fields['id'],
-            'date'            => $_SESSION['glpi_currenttime'],
+            'date'            => Session::getCurrentTime(),
             'content'         => $content,
             'crontasklogs_id' => $this->startlog,
             'state'           => CronTaskLog::STATE_RUN,
@@ -1274,8 +1274,8 @@ class CronTask extends CommonDBTM
                 'itemtype' => CronTaskLog::class,
                 'id'       => $data['id'],
                 'date'     => sprintf(
-                    '<a href="javascript:reloadTab(\'crontasklogs_id=%s\');">%s</a>',
-                    (int) $data['id'],
+                    '<button type="button" class="btn-as-link" data-glpi-reload-tab="crontasklogs_id=%s">%s</button>',
+                    (int) $data['crontasklogs_id'],
                     htmlescape(Html::convDateTime($data['date']))
                 ),
                 'elapsed'  => $data['elapsed'],
@@ -1319,7 +1319,7 @@ class CronTask extends CommonDBTM
 
         echo TemplateRenderer::getInstance()->renderFromStringTemplate(<<<TWIG
             <div class="my-2 text-center">
-                <button class="btn btn-outline-secondary" onclick="reloadTab('crontasklogs_id=0')">
+                <button type="button" class="btn btn-outline-secondary" data-glpi-reload-tab="crontasklogs_id=0">
                     {{ msg }}
                 </button>
             </div>
@@ -1405,7 +1405,7 @@ TWIG, ['msg' => __('Last run list')]);
         if (!is_array($values)) {
             $values = [$field => $values];
         }
-        $options['display'] = 0;
+        $options['display'] = false;
         switch ($field) {
             case 'mode':
                 $options['value']         = $values[$field];
@@ -1416,7 +1416,14 @@ TWIG, ['msg' => __('Last run list')]);
                 return Dropdown::showFromArray($name, $tab, $options);
 
             case 'state':
-                return self::dropdownState($name, $values[$field], false);
+                // Do not cast the value: an empty criterion value must not select the "Disabled" state
+                $options['value'] = $values[$field];
+                $tab = [
+                    self::STATE_DISABLE => self::getStateName(self::STATE_DISABLE),
+                    self::STATE_WAITING => self::getStateName(self::STATE_WAITING),
+                ];
+                // `display` is disabled, so the HTML string is returned
+                return (string) Dropdown::showFromArray($name, $tab, $options);
         }
 
         return parent::getSpecificValueToSelect($field, $name, $values, $options);
@@ -1654,7 +1661,7 @@ TWIG, ['msg' => __('Last run list')]);
                 try {
                     @unlink($filename);
                     ++$nb;
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     //empty catch
                 }
             }
@@ -1662,10 +1669,9 @@ TWIG, ['msg' => __('Last run list')]);
         SessionTracker::revokeSessionsByAge($maxlifetime);
 
         // Clean expired remember me tokens
-        $cookie_lifetime = time() + $CFG_GLPI['login_remember_time'];
         $DB->delete('glpi_usertokens', [
             'type' => 'rememberme',
-            'date_expiration' => ['<', $cookie_lifetime],
+            'date_expiration' => ['<=', date('Y-m-d H:i:s')],
         ]);
 
         $task->setVolume($nb);
@@ -1719,7 +1725,7 @@ TWIG, ['msg' => __('Last run list')]);
                         unlink($file);
                         $task->log(sprintf(__('Deletion of archived log file: %s'), $shortfile));
                         $actionCode = 1;
-                    } catch (FilesystemException $e) {
+                    } catch (FilesystemException) {
                         $task->log(sprintf(__('Unable to delete archived log file: %s'), $shortfile));
                         $error = true;
                     }
@@ -1777,7 +1783,7 @@ TWIG, ['msg' => __('Last run list')]);
                 try {
                     @unlink($filename);
                     ++$nb;
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     //empty catch
                 }
             }
@@ -1833,7 +1839,7 @@ TWIG, ['msg' => __('Last run list')]);
                 try {
                     @unlink($filename);
                     ++$nb;
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     //empty catch
                 }
             }
@@ -1846,7 +1852,7 @@ TWIG, ['msg' => __('Last run list')]);
                 try {
                     @rmdir($filename);
                     ++$nb;
-                } catch (FilesystemException $e) {
+                } catch (FilesystemException) {
                     //empty catch
                 }
             }

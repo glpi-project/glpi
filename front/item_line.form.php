@@ -55,7 +55,7 @@ if (isset($_POST['update'])) {
 } elseif (isset($_POST['add'])) {
     try {
         $item_line->check(-1, CREATE, $_POST);
-    } catch (ItemLinkException $e) {
+    } catch (ItemLinkException) {
         Html::back();
     }
     $item_line->check(-1, CREATE, $_POST);

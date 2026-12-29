@@ -77,7 +77,7 @@ class KnowbaseItemTranslation extends CommonDBChild
         $obj   = new self();
         $found = $obj->find([
             'knowbaseitems_id'   => $item->getID(),
-            'language'           => $_SESSION['glpilanguage'],
+            'language'           => Session::getLanguage(),
         ]);
 
         if (
@@ -150,7 +150,14 @@ class KnowbaseItemTranslation extends CommonDBChild
     public function revertTo($revid)
     {
         $revision = new KnowbaseItem_Revision();
-        $revision->getFromDB($revid);
+
+        if (
+            !$revision->getFromDB($revid)
+            || $revision->fields['knowbaseitems_id'] !== $this->fields['knowbaseitems_id']
+            || $revision->fields['language'] !== $this->fields['language']
+        ) {
+            throw new LogicException('Revision does not exist or is not attached to the current KB item.');
+        }
 
         $values = [
             'id'     => $this->getID(),

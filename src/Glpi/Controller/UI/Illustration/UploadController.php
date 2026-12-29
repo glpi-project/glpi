@@ -36,14 +36,13 @@ namespace Glpi\Controller\UI\Illustration;
 
 use Document;
 use Glpi\Controller\AbstractController;
-use Glpi\Exception\Http\BadRequestHttpException;
+use Glpi\Exception\Http\NotFoundHttpException;
+use Glpi\Toolbox\Filesystem;
 use Glpi\UI\IllustrationManager;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-
-use function Safe\realpath;
 
 final class UploadController extends AbstractController
 {
@@ -60,15 +59,13 @@ final class UploadController extends AbstractController
     {
         // Read parameters
         $file_name = $request->request->getString('filename', "");
-        $file_path = realpath(GLPI_TMP_DIR . "/$file_name");
+        $file_path = Filesystem::getPathIfInsideDirectory($file_name, GLPI_TMP_DIR);
 
         if (
-            empty($file_name)
-            || !str_starts_with($file_path, realpath(GLPI_TMP_DIR))
-            || !file_exists($file_path)
+            $file_path === null
             || !Document::isImage($file_path)
         ) {
-            throw new BadRequestHttpException();
+            throw new NotFoundHttpException();
         }
 
         // Never reuse the client-supplied filename as id: it would let a same-named re-upload overwrite this one at the same cached URL.

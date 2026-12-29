@@ -46,15 +46,16 @@ use DateTimeImmutable;
 use DBmysql;
 use DCRoom;
 use DeviceSimcard;
+use Doctrine\DBAL\Connection;
 use Domain;
 use DomainRecord;
 use Dropdown;
 use Entity;
 use Glpi\Asset\AssetDefinitionManager;
-use Glpi\Cache\CacheManager;
 use Glpi\Config\ConfigContainer;
 use Glpi\Dashboard\Dashboard;
 use Glpi\Dashboard\Grid;
+use Glpi\DBAL\Result;
 use Glpi\Dropdown\DropdownDefinitionManager;
 use Glpi\Search\SearchOption;
 use Glpi\Tests\Log\TestHandler;
@@ -66,7 +67,6 @@ use Log;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
-use mysqli;
 use org\bovigo\vfs\vfsStreamWrapper;
 use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Framework\TestCase;
@@ -111,12 +111,6 @@ class GLPITestCase extends TestCase
         // Ensure cache is clear
         global $GLPI_CACHE;
         $GLPI_CACHE->clear();
-
-        // Some tests might change the current language, thus storing some
-        // translations in the cache
-        $manager = new CacheManager();
-        $cache = $manager->getTranslationsCacheInstance();
-        $cache->clear();
 
         // Init log handler
         global $PHPLOGGER;
@@ -240,7 +234,10 @@ class GLPITestCase extends TestCase
     {
         $method = new ReflectionMethod($instance, $methodName);
 
-        return $method->invoke(is_string($instance) ? null : $instance, ...$args);
+        return $method->invoke(
+            $method->isStatic() ? null : $instance,
+            ...$args
+        );
     }
 
     /**
@@ -478,21 +475,33 @@ class GLPITestCase extends TestCase
     }
 
     /**
-     * Get the raw database handle object.
+     * Build a database query result containing the given rows.
+     *
+     * @param list<array<string, mixed>> $rows
+     */
+    protected function buildDbResult(array $rows): Result
+    {
+        return new Result(
+            array_map(static fn(array $row) => array_values($row), $rows),
+            array_map(
+                static fn(string $name) => ['name' => $name, 'table' => ''],
+                array_keys($rows[0] ?? [])
+            )
+        );
+    }
+
+    /**
+     * Get the Doctrine DBAL connection.
      *
      * Useful when you need to run some queries that may not be allowed by
      * the DBMysql object.
-     *
-     * @return mysqli
      */
-    protected function getDbHandle(): mysqli
+    protected function getDbConnection(): Connection
     {
-        /** @var DBmysql $db */
+        /** @var DBmysql $DB */
         global $DB;
 
-        $reflection = new ReflectionClass(DBmysql::class);
-        $property = $reflection->getProperty("dbh");
-        return $property->getValue($DB);
+        return $DB->getConnection();
     }
 
     /**
@@ -539,17 +548,15 @@ class GLPITestCase extends TestCase
         }
 
         // Globals
-        global $CFG_GLPI, $FOOTER_LOADED, $HEADER_LOADED;
+        global $CFG_GLPI;
         $CFG_GLPI = clone $this->config_copy;
-        $FOOTER_LOADED = false;
-        $HEADER_LOADED = false;
-
 
         // Statics values
         Log::$use_queue = false;
         CommonDBTM::clearSearchOptionCache();
         SearchOption::clearSearchOptionCache();
         Dropdown::resetItemtypesStaticCache();
+        Session::clearEntitiesCountCache();
 
         // Reboot assets definitions
         AssetDefinitionManager::unsetInstance();
@@ -695,7 +702,7 @@ class GLPITestCase extends TestCase
             }
 
             // Be sure that there is the same entries count (no missing or extra entries in the actual value).
-            $this->assertEquals(count($expected), count($actual));
+            $this->assertCount(count($expected), $actual);
         } catch (ExpectationFailedException $e) {
             throw new ExpectationFailedException(
                 $message ?? 'Failed asserting that two arrays are equal.',

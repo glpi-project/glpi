@@ -95,6 +95,11 @@ class NetworkCard extends Device
                 }
             }
 
+            // MAC addresses are stored lowercase; compare existing items on the same basis
+            if (property_exists($val, 'mac')) {
+                $val->mac = strtolower($val->mac);
+            }
+
             if (property_exists($val, 'status')) {
                 switch ($val->status) {
                     case 'up':
@@ -162,7 +167,6 @@ class NetworkCard extends Device
                     }
 
                     if (property_exists($val, 'mac')) {
-                        $val->mac = strtolower($val->mac);
                         $val->mac_default = $val->mac;
                     }
 

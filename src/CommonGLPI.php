@@ -234,6 +234,7 @@ class CommonGLPI implements CommonGLPIInterface
      * @param ?array<string,mixed> $input         array of input data (used for adding item)
      * @param null                 $reauth_needed param is used as a return value (modified by reference) to know if reauth is needed
      *
+     * @param-out ($input is null ? null : array<string, mixed>) $input
      * @param-out bool $reauth_needed On true, it tells that soly a reauth is needed to perform action. On false, ignore it.
      *
      */
@@ -444,7 +445,7 @@ class CommonGLPI implements CommonGLPIInterface
         switch ($itemtype) {
             default:
                 if (
-                    !is_integer($itemtype)
+                    !is_int($itemtype)
                     && ($obj = getItemForItemtype($itemtype))
                 ) {
                     $titles = $obj->getTabNameForItem($this, $withtemplate);
@@ -770,8 +771,24 @@ class CommonGLPI implements CommonGLPIInterface
 
                 if ($tabnum == 'main') {
                     /** @var CommonDBTM $item */
+                    // read before the display : the timeline shows these items as unread
+                    // and the items added by someone else meanwhile will stay unread
+                    $unread_ids = !$item->isNewItem() && in_array($item::class, UnreadItem::getSupportedParentTypes(), true)
+                        ? UnreadItem::getUnreadIdsForParent($item)
+                        : [];
+
                     Plugin::doHook(Hooks::PRE_SHOW_ITEM, ['item' => $item, 'options' => &$options]);
                     $ret = $item->showForm($item->getID(), $options);
+
+                    $read_count = $ret !== false ? UnreadItem::markAsRead($unread_ids) : 0;
+                    if ($read_count > 0) {
+                        TemplateRenderer::getInstance()->display('components/itilobject/unread_items_read.html.twig', [
+                            'itemtype' => $item::class,
+                            'items_id' => $item->getID(),
+                            // the browser tabs take them off their bell badge: no count query here
+                            'read_count' => $read_count,
+                        ]);
+                    }
 
                     Plugin::doHook(Hooks::POST_SHOW_ITEM, ['item' => $item, 'options' => $options]);
                     return $ret;
@@ -781,9 +798,9 @@ class CommonGLPI implements CommonGLPIInterface
                     $options['tabnum'] = $tabnum;
                     $options['itemtype'] = $itemtype;
                     Plugin::doHook(Hooks::PRE_SHOW_TAB, [ 'item' => $item, 'options' => &$options]);
-                    Profiler::getInstance()->start(get_class($obj) . '::displayTabContentForItem');
+                    Profiler::getInstance()->start($obj::class . '::displayTabContentForItem');
                     $ret = $obj->displayTabContentForItem($item, (int) $tabnum, $withtemplate);
-                    Profiler::getInstance()->stop(get_class($obj) . '::displayTabContentForItem');
+                    Profiler::getInstance()->stop($obj::class . '::displayTabContentForItem');
 
                     Plugin::doHook(Hooks::POST_SHOW_TAB, ['item' => $item, 'options' => $options]);
                     return $ret;
@@ -1371,7 +1388,7 @@ class CommonGLPI implements CommonGLPIInterface
 
         // try to lock object
         // $options must contain the id of the object, and if locked by manageObjectLock will contain 'locked' => 1
-        ObjectLock::manageObjectLock(get_class($this), $options);
+        ObjectLock::manageObjectLock(static::class, $options);
 
         // manage custom options passed to tabs
         if (isset($_REQUEST['tab_params']) && is_array($_REQUEST['tab_params'])) {
@@ -1487,14 +1504,14 @@ class CommonGLPI implements CommonGLPIInterface
             $kbitem = new KnowbaseItem();
             $kbitem->getFromDB(reset($found_kbitem)['id']);
             $ret .= "<div class='faqadd_block'>";
-            $ret .= "<label for='display_faq_chkbox$rand'>";
-            $ret .= "<i class='ti ti-zoom-question cursor-pointer'></i>";
+            $ret .= "<label for='display_faq_chkbox$rand' title='" . htmlescape(KnowbaseItem::getTypeName(1)) . "'>";
+            $ret .= "<i class='ti ti-zoom-question cursor-pointer' aria-hidden='true'></i>";
             $ret .= "</label>";
             $ret .= "<input type='checkbox' class='display_faq_chkbox' id='display_faq_chkbox$rand'>";
             $ret .= "<div class='faqadd_entries' style='position:relative;'>";
             if (count($found_kbitem) == 1) {
                 $ret .= "<div class='faqadd_block_content' id='faqadd_block_content$rand'>";
-                $ret .= $kbitem->showFull(['display' => false]);
+                $ret .= $kbitem->showFull(['display' => false, 'embedded' => true, 'read_only' => true]);
                 $ret .= "</div>"; // .faqadd_block_content
             } else {
                 $ret .= Html::scriptBlock("
@@ -1520,7 +1537,7 @@ class CommonGLPI implements CommonGLPIInterface
                     'on_change' => "getKnowbaseItemAnswer$rand()",
                 ]);
                 $ret .= "<div class='faqadd_block_content' id='faqadd_block_content$rand'>";
-                $ret .= $kbitem->showFull(['display' => false]);
+                $ret .= $kbitem->showFull(['display' => false, 'embedded' => true, 'read_only' => true]);
                 $ret .= "</div>"; // .faqadd_block_content
             }
             $ret .= "</div>"; // .faqadd_entries

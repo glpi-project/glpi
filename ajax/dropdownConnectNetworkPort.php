@@ -39,6 +39,7 @@
 
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryIdentifier;
+use Glpi\DBAL\QueryValue;
 
 global $DB;
 
@@ -56,7 +57,7 @@ if (
     $table = $item::getTable();
 
     $joins = [];
-    $name_field = new QueryExpression("'' AS " . $DB::quoteName('socketname'));
+    $name_field = new QueryExpression(new QueryValue(''), 'socketname');
 
     if ($_POST['instantiation_type'] == 'NetworkPortEthernet') {
         $name_field = 'glpi_sockets.name AS socketname';

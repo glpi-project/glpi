@@ -49,7 +49,7 @@ if (!isset($_GET["uID"])) {
         ($uid = Session::getLoginUserID())
         && !Session::haveRight(Planning::$rightname, Planning::READALL)
     ) {
-        $users_id = $uid;
+        $users_id = (int) $uid;
     } else {
         $users_id = 0;
     }
@@ -57,8 +57,12 @@ if (!isset($_GET["uID"])) {
     $users_id = (int) $_GET['uID'];
 }
 
+$login_user_id = Session::getLoginUserID();
+if ($login_user_id === false) {
+    throw new LogicException('Session::checkRight() guarantees a logged in user.');
+}
 $user = new User();
-$user->getFromDB(Session::getLoginUserID());
+$user->getFromDB($login_user_id);
 
 //// check if the request is valid: rights on uID / gID
 // First check mine : user then groups

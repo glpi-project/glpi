@@ -154,7 +154,7 @@ final class ServiceCatalogManager
                 }
 
                 // Unknown implementation, should never happen.
-                throw new RuntimeException("Unsupported item: " . get_class($item));
+                throw new RuntimeException("Unsupported item: " . $item::class);
             }
         );
     }
@@ -184,7 +184,7 @@ final class ServiceCatalogManager
                 }
 
                 // Unknown implementation, should never happen.
-                throw new RuntimeException("Unsupported item: " . get_class($item));
+                throw new RuntimeException("Unsupported item: " . $item::class);
             }
         );
     }

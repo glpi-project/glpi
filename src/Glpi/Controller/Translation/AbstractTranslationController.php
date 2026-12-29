@@ -107,7 +107,7 @@ abstract class AbstractTranslationController extends AbstractController
     protected function processTranslations(array $translations, string $language): bool
     {
         $success = false;
-        $translation_class = get_class($this->getTranslationClass());
+        $translation_class = $this->getTranslationClass()::class;
 
         foreach ($translations as $translation) {
             $itemtype = $translation['itemtype'];

@@ -48,7 +48,7 @@ $item = new Item_Project();
 if (isset($_POST["add"])) {
     try {
         $item->check(-1, CREATE, $_POST);
-    } catch (ItemLinkException $e) {
+    } catch (ItemLinkException) {
         Html::back();
     }
 

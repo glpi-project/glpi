@@ -58,12 +58,12 @@ class DocumentTypeTest extends DbTestCase
         $this->assertSame('/((\.jpe?g$)|\.doc$|\.xml$|\.tar\.gz$)/i', $pattern);
 
         // Validate matches
-        $this->assertEquals(1, preg_match($pattern, 'test.jpg'));
-        $this->assertEquals(1, preg_match($pattern, 'test.jpeg'));
-        $this->assertEquals(0, preg_match($pattern, 'test.jpag'));
-        $this->assertEquals(1, preg_match($pattern, 'test.doc'));
-        $this->assertEquals(1, preg_match($pattern, 'test.xml'));
-        $this->assertEquals(0, preg_match($pattern, 'testxml'));
-        $this->assertEquals(1, preg_match($pattern, 'test.tar.gz'));
+        $this->assertMatchesRegularExpression($pattern, 'test.jpg');
+        $this->assertMatchesRegularExpression($pattern, 'test.jpeg');
+        $this->assertDoesNotMatchRegularExpression($pattern, 'test.jpag');
+        $this->assertMatchesRegularExpression($pattern, 'test.doc');
+        $this->assertMatchesRegularExpression($pattern, 'test.xml');
+        $this->assertDoesNotMatchRegularExpression($pattern, 'testxml');
+        $this->assertMatchesRegularExpression($pattern, 'test.tar.gz');
     }
 }

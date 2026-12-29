@@ -870,7 +870,7 @@ class QueryFunctionTest extends GLPITestCase
         $this->assertSame($expected_sql, (string) $result);
         $this->assertSame($expected_params, $result->getParams());
         // a mismatch here is what silently shifts the binding of the whole statement
-        $this->assertSame(substr_count($expected_sql, '?'), count($result->getParams()));
+        $this->assertCount(substr_count($expected_sql, '?'), $result->getParams());
     }
 
     /**

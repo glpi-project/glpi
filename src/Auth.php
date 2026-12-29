@@ -34,6 +34,7 @@
  */
 
 use Glpi\Api\HL\Router;
+use Glpi\Application\Environment;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
@@ -41,6 +42,7 @@ use Glpi\Error\ErrorHandler;
 use Glpi\Event;
 use Glpi\Plugin\Hooks;
 use Glpi\Security\TOTPManager;
+use Glpi\Toolbox\Filesystem;
 use Glpi\Toolbox\IPUtilities;
 use Safe\Exceptions\LdapException;
 
@@ -48,7 +50,6 @@ use function Safe\ini_get;
 use function Safe\ldap_bind;
 use function Safe\parse_url;
 use function Safe\preg_match;
-use function Safe\session_name;
 
 /**
  *  Identification class used to login
@@ -71,6 +72,8 @@ class Auth extends CommonGLPI
     public bool $password_expired = false;
     /** @var bool Indicates the login was valid by explicitly denied by a rule */
     public bool $denied_by_rule = false;
+    /** @var bool Indicates the login was valid by explicitly denied by MFA */
+    public bool $denied_by_2fa = false;
 
     /**
      * Indicated if user was found in the directory.
@@ -232,9 +235,9 @@ class Auth extends CommonGLPI
     }
 
     /**
-     * Try a IMAP/POP connection
+     * Try a IMAP connection
      *
-     * @param string $host  IMAP/POP host to connect
+     * @param string $host  IMAP host to connect
      * @param string $login Login to try
      * @param string $pass  Password to try
      *
@@ -268,7 +271,7 @@ class Auth extends CommonGLPI
             }
             $protocol->connect(
                 $config['address'],
-                $config['port'],
+                $config['port'] !== '' ? (int) $config['port'] : null,
                 $ssl
             );
 
@@ -355,7 +358,7 @@ class Auth extends CommonGLPI
                     $this->addToError(__('User not authorized to connect in GLPI'));
                     // Use is present by has no right to connect because of a plugin
                     return false;
-                } catch (LdapException $e) {
+                } catch (LdapException) {
                     //empty catch
                 }
             }
@@ -410,7 +413,7 @@ class Auth extends CommonGLPI
      */
     public static function needRehash($hash)
     {
-        return password_needs_rehash($hash, PASSWORD_DEFAULT);
+        return password_needs_rehash($hash, PASSWORD_DEFAULT, Environment::get()->getPasswordHashOptions());
     }
 
     /**
@@ -424,7 +427,7 @@ class Auth extends CommonGLPI
      */
     public static function getPasswordHash($pass)
     {
-        return password_hash($pass, PASSWORD_DEFAULT);
+        return password_hash($pass, PASSWORD_DEFAULT, Environment::get()->getPasswordHashOptions());
     }
 
     /**
@@ -491,7 +494,7 @@ class Auth extends CommonGLPI
                 // Disable account if password expired
                 if (
                     -1 !== $pass_expiration_delay && -1 !== $lock_delay
-                    && $row['lock_date'] < $_SESSION['glpi_currenttime']
+                    && $row['lock_date'] < Session::getCurrentTime()
                 ) {
                     $user = new User();
                     $user->update(
@@ -503,7 +506,7 @@ class Auth extends CommonGLPI
                 }
                 if (
                     -1 !== $pass_expiration_delay
-                    && $row['password_expiration_date'] < $_SESSION['glpi_currenttime']
+                    && $row['password_expiration_date'] < Session::getCurrentTime()
                 ) {
                     $this->password_expired = true;
                 }
@@ -512,7 +515,7 @@ class Auth extends CommonGLPI
                 if (self::needRehash($password_db)) {
                     $DB->update(
                         User::getTable(),
-                        ['password' => password_hash($password, PASSWORD_DEFAULT)],
+                        ['password' => self::getPasswordHash($password)],
                         ['id' => $row['id']]
                     );
                 }
@@ -571,8 +574,33 @@ class Auth extends CommonGLPI
                     false
                 );
 
-                // no SSL validation for the CAS server
-                phpCAS::setNoCasServerValidation();
+                if (($CFG_GLPI['cas_certificate_filepath'] ?? '') !== '') {
+                    // Set the certificate to use.
+                    // Block the authentication if the certificate file cannot be used.
+                    if (
+                        !Filesystem::isFilepathSafe($CFG_GLPI['cas_certificate_filepath'])
+                        || !is_file($CFG_GLPI['cas_certificate_filepath'])
+                        || !is_readable($CFG_GLPI['cas_certificate_filepath'])
+                    ) {
+                        trigger_error('The CAS certificate file path is not valid.', E_USER_WARNING);
+                        return false;
+                    } else {
+                        try {
+                            phpCAS::setCasServerCACert($CFG_GLPI['cas_certificate_filepath']);
+                        } catch (CAS_Exception $e) {
+                            global $PHPLOGGER;
+                            $PHPLOGGER->error(
+                                'Unable to use the CAS certificate file.',
+                                ['exception' => $e]
+                            );
+                            return false;
+                        }
+                    }
+                } else {
+                    // No SSL validation for the CAS server.
+                    // This is unsafe but the administrator knows what he is doing.
+                    phpCAS::setNoCasServerValidation();
+                }
 
                 // force CAS authentication
                 phpCAS::forceAuthentication();
@@ -689,7 +717,7 @@ class Auth extends CommonGLPI
                 }
                 break;
             case self::COOKIE:
-                $cookie_name   = session_name() . '_rememberme';
+                $cookie_name   = self::getRememberMeCookieName();
 
                 if ($CFG_GLPI["login_remember_time"]) {
                     $data = null;
@@ -792,7 +820,8 @@ class Auth extends CommonGLPI
     /**
      * Checks if a user can log in with the given username, password, and auth type without actually logging them in.
      *
-     * This process will create the user in GLPI if they are provided by an external source, and runs the LDAP deleted user workflow if needed.
+     * This process runs the LDAP deleted user workflow if needed, but it does not create or update the GLPI user.
+     * Use {@link applyValidatedLogin()} for that, once this method returned `true`.
      * This method modifies the Auth object's properties.
      * More information about the login validation can be retreived from those properties.
      * If testing more than one set of credentials, it is best to use a new Auth object for each set of credentials.
@@ -1037,17 +1066,109 @@ class Auth extends CommonGLPI
     }
 
     /**
+     * Finalize the result of a successful {@link validateLogin()} call to the database but does not start a session.
+     *
+     * Creates the GLPI user when they are provided by an external source and the auto add feature
+     * is enabled, or updates the fields of the already existing user.
+     * It also handles the "deny login" right rule and the restoration of the users that were
+     * previously flagged as deleted in the LDAP directory.
+     *
+     * Automatically called by {@link login()}.
+     *
+     * @param bool $refuse_login_for_2fa_users Indicates whether login should be denied for users with active 2FA
+     *
+     * @return bool True if the user is authorized and present in the database, false otherwise
+     */
+    public function applyValidatedLogin(bool $refuse_login_for_2fa_users = false): bool
+    {
+        global $CFG_GLPI, $DB;
+
+        if (isset($this->user->fields['_deny_login'])) {
+            $this->addToError(__('User not authorized to connect in GLPI'));
+            $this->auth_succeded = false;
+            $this->denied_by_rule = true;
+        }
+
+        // Capture restore need before clearing the flag (original DB state still in fields).
+        $needs_ldap_restore = $this->user_present
+            && ($this->user->fields['authtype'] ?? 0) == self::LDAP
+            && ($this->user->fields['is_deleted_ldap'] || !$this->user->fields['is_active']);
+
+        //Set user an not deleted from LDAP
+        $this->user->fields['is_deleted_ldap'] = 0;
+
+        // Prepare data
+        // Use current time as session time may not be initialized yet or may be from previous session
+        $this->user->fields["last_login"] = date("Y-m-d H:i:s");
+        if ($this->extauth) {
+            $this->user->fields["_extauth"] = 1;
+        }
+
+        if ($DB->isReplica()) {
+            if (!$this->user_present) { // Can't add in replica mode
+                $this->addToError(__('User not authorized to connect in GLPI'));
+                $this->auth_succeded = false;
+            }
+        } else {
+            if ($this->user_present) {
+                // Add the user e-mail if present
+                if (count($this->user_emails) > 0) {
+                    $this->user->fields['_useremails'] = $this->user_emails;
+                }
+
+                $input = $this->user->fields;
+                unset($input['api_token'], $input['cookie_token'], $input['password_forget_token'], $input['personal_token']);
+
+                $this->user->update($input);
+
+                if ($needs_ldap_restore) {
+                    User::manageRestoredUserInLdap($this->user->fields['id']);
+                }
+            } elseif ($CFG_GLPI["is_users_auto_add"]) {
+                // Auto add user
+                $input = $this->user->fields;
+                $this->user->fields = [];
+                if ($this->auth_type == self::EXTERNAL && !isset($input["authtype"])) {
+                    $input["authtype"] = $this->auth_type;
+                }
+                $this->user->add($input);
+            } else {
+                // Auto add not enable so auth failed
+                $this->addToError(__('User not authorized to connect in GLPI'));
+                $this->auth_succeded = false;
+            }
+        }
+
+        $totp = new TOTPManager();
+        if (
+            $this->auth_succeded
+            && $refuse_login_for_2fa_users
+            && (
+                $totp->is2FAEnabled($this->user->getID())
+                || $totp->get2FAEnforcement($this->user->getID()) === TOTPManager::ENFORCEMENT_MANDATORY
+            )
+        ) {
+            $this->addToError(__('Login is denied by 2FA configuration'));
+            $this->auth_succeded = false;
+            $this->denied_by_2fa = true;
+        }
+
+        return $this->auth_succeded;
+    }
+
+    /**
      * Manage use authentication and initialize the session
      *
      * @param string  $login_name      Login
      * @param string  $login_password  Password
-     * @param bool $noauto          (false by default)
+     * @param bool    $noauto          (false by default)
      * @param bool    $remember_me
      * @param string  $login_auth      Type of auth - id of the auth
+     * @param bool    $refuse_login_for_2fa_users   Indicates whether login should be denied for users with active 2FA
      *
      * @return bool (success)
      */
-    public function login($login_name, $login_password, $noauto = false, $remember_me = false, $login_auth = '')
+    public function login($login_name, $login_password, $noauto = false, $remember_me = false, $login_auth = '', bool $refuse_login_for_2fa_users = false)
     {
         global $CFG_GLPI, $DB;
 
@@ -1063,61 +1184,7 @@ class Auth extends CommonGLPI
 
             unset($_SESSION['mfa_pre_auth'], $_SESSION['mfa_success'], $_SESSION['mfa_exploit_grace_period']);
         } elseif ($this->validateLogin($login_name, $login_password, $noauto, $login_auth)) {
-            if (isset($this->user->fields['_deny_login'])) {
-                $this->addToError(__('User not authorized to connect in GLPI'));
-                $this->auth_succeded = false;
-                $this->denied_by_rule = true;
-            }
-
-            // Capture restore need before clearing the flag (original DB state still in fields).
-            $needs_ldap_restore = $this->user_present
-                && ($this->user->fields['authtype'] ?? 0) == self::LDAP
-                && ($this->user->fields['is_deleted_ldap'] || !$this->user->fields['is_active']);
-
-            //Set user an not deleted from LDAP
-            $this->user->fields['is_deleted_ldap'] = 0;
-
-            // Prepare data
-            // Use current time as session time may not be initialized yet or may be from previous session
-            $this->user->fields["last_login"] = date("Y-m-d H:i:s");
-            if ($this->extauth) {
-                $this->user->fields["_extauth"] = 1;
-            }
-
-            if ($DB->isReplica()) {
-                if (!$this->user_present) { // Can't add in replica mode
-                    $this->addToError(__('User not authorized to connect in GLPI'));
-                    $this->auth_succeded = false;
-                }
-            } else {
-                if ($this->user_present) {
-                    // Add the user e-mail if present
-                    if (count($this->user_emails) > 0) {
-                        $this->user->fields['_useremails'] = $this->user_emails;
-                    }
-
-                    $input = $this->user->fields;
-                    unset($input['api_token'], $input['cookie_token'], $input['password_forget_token'], $input['personal_token']);
-
-                    $this->user->update($input);
-
-                    if ($needs_ldap_restore) {
-                        User::manageRestoredUserInLdap($this->user->fields['id']);
-                    }
-                } elseif ($CFG_GLPI["is_users_auto_add"]) {
-                    // Auto add user
-                    $input = $this->user->fields;
-                    $this->user->fields = [];
-                    if ($this->auth_type == self::EXTERNAL && !isset($input["authtype"])) {
-                        $input["authtype"] = $this->auth_type;
-                    }
-                    $this->user->add($input);
-                } else {
-                    // Auto add not enable so auth failed
-                    $this->addToError(__('User not authorized to connect in GLPI'));
-                    $this->auth_succeded = false;
-                }
-            }
+            $this->applyValidatedLogin($refuse_login_for_2fa_users);
 
             $check_mfa = $this->auth_succeded
                 && !isAPI()
@@ -1176,6 +1243,12 @@ class Auth extends CommonGLPI
                         $login_name,
                         $ip
                     ));
+                } elseif ($this->denied_by_2fa) {
+                    Event::log(0, "system", 3, "login", sprintf(
+                        __('Login for %1$s denied by 2FA configuration'),
+                        $login_name,
+                        $ip
+                    ));
                 } else {
                     //TRANS: %1$s is the login of the user and %2$s its IP address
                     Event::log(0, "system", 3, "login", sprintf(
@@ -1193,7 +1266,13 @@ class Auth extends CommonGLPI
             $_SESSION["noAUTO"] = 1;
         }
 
-        if ($this->auth_succeded && $CFG_GLPI['login_remember_time'] > 0 && $remember_me && Session::getLoginSessionUID() !== null) {
+        if (
+            $this->auth_succeded
+            && $CFG_GLPI['login_remember_time'] > 0
+            && $remember_me
+            && Session::getLoginSessionUID() !== null
+            && !$DB->isReplica()
+        ) {
             self::setRememberMeCookie(
                 users_id: $this->user->getID(),
                 token_uid: Session::getLoginSessionUID(),
@@ -1201,8 +1280,8 @@ class Auth extends CommonGLPI
             );
         }
 
-        if ($this->auth_succeded && !empty($this->user->fields['timezone']) && 'null' !== strtolower($this->user->fields['timezone'])) {
-            $DB->setTimezone($this->user->fields['timezone']);
+        if ($this->auth_succeded) {
+            $DB->setTimezoneForUser($this->user);
         }
 
         return $this->auth_succeded;
@@ -1591,7 +1670,7 @@ class Auth extends CommonGLPI
             }
         }
 
-        $cookie_name = session_name() . '_rememberme';
+        $cookie_name = self::getRememberMeCookieName();
         if ($CFG_GLPI["login_remember_time"] && isset($_COOKIE[$cookie_name])) {
             if ($redirect) {
                 Html::redirect($CFG_GLPI["root_doc"] . "/front/login.php" . $redir_string);
@@ -1715,8 +1794,19 @@ class Auth extends CommonGLPI
         if (!Config::canUpdate()) {
             return false;
         }
+
+        $is_sso_variable_safe = true;
+        if (
+            $CFG_GLPI['ssovariables_id'] > 0
+            && ($sso_variable = SsoVariable::getById($CFG_GLPI['ssovariables_id'])) !== false
+            && $sso_variable->isSafe() === false
+        ) {
+            $is_sso_variable_safe = false;
+        }
+
         TemplateRenderer::getInstance()->display('pages/setup/authentication/other_ext_setup.html.twig', [
             'config' => $CFG_GLPI,
+            'is_sso_variable_safe' => $is_sso_variable_safe,
         ]);
     }
 
@@ -1808,6 +1898,19 @@ class Auth extends CommonGLPI
     }
 
     /**
+     * Returns the "rememberme" cookie name.
+     *
+     * Unlike the session cookie name, it does not depend on the GLPI version,
+     * to keep the "rememberme" feature working across GLPI updates.
+     */
+    public static function getRememberMeCookieName(): string
+    {
+        return 'glpi_'
+            . \hash('sha512', GLPI_ROOT . ($_SERVER['HTTP_HOST'] ?? '') . ($_SERVER['SERVER_PORT'] ?? ''))
+            . '_rememberme';
+    }
+
+    /**
      * Defines "rememberme" cookie.
      *
      * @param int $users_id The ID of the user for which the remember me cookie is being set.
@@ -1824,13 +1927,22 @@ class Auth extends CommonGLPI
             throw new InvalidArgumentException('Token UID and hash must not be empty.');
         }
 
-        $cookie_name     = session_name() . '_rememberme';
+        $cookie_name     = self::getRememberMeCookieName();
         $cookie_lifetime = time() + $CFG_GLPI['login_remember_time'];
         $cookie_path     = ini_get('session.cookie_path');
         $cookie_domain   = ini_get('session.cookie_domain');
         $cookie_secure   = filter_var(ini_get('session.cookie_secure'), FILTER_VALIDATE_BOOLEAN);
         $cookie_samesite = ini_get('session.cookie_samesite');
         $token_hash = password_hash($token, PASSWORD_DEFAULT);
+
+        // The cookie is about to be replaced, so its previous token must not remain usable.
+        if (isset($_COOKIE[$cookie_name])) {
+            $DB->delete('glpi_usertokens', [
+                'type' => 'rememberme',
+                'users_id' => $users_id,
+                'token_uid' => explode(':', $_COOKIE[$cookie_name])[0],
+            ]);
+        }
 
         $DB->insert('glpi_usertokens', [
             'type' => 'rememberme',

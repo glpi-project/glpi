@@ -39,6 +39,7 @@ use Glpi\DBAL\QueryFunction;
 use Glpi\DBAL\QueryIdentifier;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\DBAL\QueryUnion;
+use Glpi\DBAL\QueryValue;
 use Glpi\Exception\Database\QueryException;
 use Safe\Exceptions\JsonException;
 
@@ -873,7 +874,7 @@ final class DbUtils
             if (
                 isset($_SESSION['glpiactiveentities'])
                 && isset($_SESSION['glpiparententities'])
-                && $value == $_SESSION['glpiactiveentities']
+                && $value == Session::getActiveEntities()
             ) {
                 $ancestors = $_SESSION['glpiparententities'];
             } else {
@@ -951,7 +952,7 @@ final class DbUtils
         $value_is_session_default = false;
         if ($value === '') {
             if (isset($_SESSION['glpiactiveentities'])) {
-                $value = $_SESSION['glpiactiveentities'];
+                $value = Session::getActiveEntities();
                 $value_is_session_default = true;
             } elseif (Session::isRightChecksDisabled()) {
                 return [new QueryExpression('true')];
@@ -1347,7 +1348,7 @@ final class DbUtils
                         $table   => 'id', [
                             'AND' => [
                                 'namet.itemtype'  => $this->getItemTypeForTable($table),
-                                'namet.language'  => $_SESSION['glpilanguage'],
+                                'namet.language'  => Session::getLanguage(),
                                 'namet.field'     => 'name',
                             ],
                         ],
@@ -1363,7 +1364,7 @@ final class DbUtils
                         $table   => 'id', [
                             'AND' => [
                                 'namec.itemtype'  => $this->getItemTypeForTable($table),
-                                'namec.language'  => $_SESSION['glpilanguage'],
+                                'namec.language'  => Session::getLanguage(),
                                 'namec.field'     => 'comment',
                             ],
                         ],
@@ -1460,7 +1461,7 @@ final class DbUtils
                         $table   => 'id', [
                             'AND' => [
                                 'namet.itemtype'  => $this->getItemTypeForTable($table),
-                                'namet.language'  => $_SESSION['glpilanguage'],
+                                'namet.language'  => Session::getLanguage(),
                                 'namet.field'     => 'completename',
                             ],
                         ],
@@ -2051,8 +2052,6 @@ final class DbUtils
      */
     public function getDateCriteria(string $field, string $begin, string $end): array
     {
-        global $DB;
-
         $date_pattern = '/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/'; // `YYYY-mm-dd` optionaly followed by ` HH:ii:ss`
 
         $criteria = [];
@@ -2066,7 +2065,7 @@ final class DbUtils
         }
 
         if (preg_match($date_pattern, $end) === 1) {
-            $end_expr = QueryFunction::dateAdd(date: new QueryExpression($DB::quoteValue($end)), interval: 1, interval_unit: 'DAY');
+            $end_expr = QueryFunction::dateAdd(date: new QueryValue($end), interval: 1, interval_unit: 'DAY');
             $criteria[] = [$field => ['<=', $end_expr]];
         } elseif ($end !== '') {
             trigger_error(
@@ -2109,7 +2108,7 @@ final class DbUtils
 
         try {
             $tab = json_decode($data, true);
-        } catch (JsonException $e) {
+        } catch (JsonException) {
             $tab = [];
 
             foreach (explode(" ", $data) as $item) {

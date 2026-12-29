@@ -1408,6 +1408,8 @@ class ProjectTask extends CommonDBChild implements CalDAVCompatibleItemInterface
         $criteria['ORDERBY'] = [$_GET["sort"] . " $order", 'id ASC'];
 
         $canedit = $item::class === Project::class && $item->canEdit($ID);
+        // Massive actions are also available on sub-tasks list, rights are checked for each task when processing
+        $can_massive_actions = $item->canEdit($ID);
 
         switch ($item::class) {
             case Project::class:
@@ -1452,7 +1454,7 @@ TWIG, $twig_params);
                     'glpi_projecttasks'  => 'projecttasktypes_id', [
                         'AND' => [
                             'namet2.itemtype' => 'ProjectTaskType',
-                            'namet2.language' => $_SESSION['glpilanguage'],
+                            'namet2.language' => Session::getLanguage(),
                             'namet2.field'    => 'name',
                         ],
                     ],
@@ -1468,7 +1470,7 @@ TWIG, $twig_params);
                     'glpi_projectstates' => 'id', [
                         'AND' => [
                             'namet3.itemtype' => 'ProjectState',
-                            'namet3.language' => $_SESSION['glpilanguage'],
+                            'namet3.language' => Session::getLanguage(),
                             'namet3.field'    => 'name',
                         ],
                     ],
@@ -1546,7 +1548,7 @@ TWIG, $twig_params);
             ],
             'entries' => $entries,
             'total_number' => count($entries),
-            'showmassiveactions' => $canedit,
+            'showmassiveactions' => $can_massive_actions,
             'massiveactionparams' => [
                 'num_displayed' => count($entries),
                 'container'     => 'mass' . static::class . mt_rand(),
@@ -2069,7 +2071,7 @@ TWIG, $twig_params);
                     ],
                     'WHERE'           => [
                         'glpi_profiles.interface'  => 'central',
-                    ] + getEntitiesRestrictCriteria('glpi_profiles_users', '', $_SESSION['glpiactive_entity'], true),
+                    ] + getEntitiesRestrictCriteria('glpi_profiles_users', '', Session::getActiveEntity(), true),
                 ]),
             ];
         }

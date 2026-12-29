@@ -179,7 +179,7 @@ if (
                     'name'      => '_itil_' . $_POST["actortype"] . '[suppliers_id]',
                     'entity'    => Session::getMatchingActiveEntities($_POST['entity_restrict']),
                     'rand'      => $rand,
-                    'to_update' => null,
+                    'toupdate'  => null,
                 ];
                 if ($CFG_GLPI["notifications_mailing"]) {
                     $paramscomment = [

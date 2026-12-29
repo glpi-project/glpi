@@ -38,6 +38,7 @@ use Glpi\DBAL\QueryExpression;
 use Glpi\Tests\DbTestCase;
 use KnowbaseItem;
 use KnowbaseItem_Revision;
+use LogicException;
 use Session;
 
 final class KnowbaseItem_RevisionTest extends DbTestCase
@@ -159,6 +160,68 @@ final class KnowbaseItem_RevisionTest extends DbTestCase
         $this->assertFalse(KnowbaseItem_Revision::canUpdate());
         $this->assertFalse(KnowbaseItem_Revision::canPurge());
         $this->assertFalse(KnowbaseItem_Revision::canDelete());
+    }
+
+    public function testRevertToFailIfRevisionIsNotLinkedToItem()
+    {
+        $this->login();
+
+        $kb1 = $this->createItem(
+            KnowbaseItem::class,
+            [
+                'name'   => 'KB item 1',
+                'answer' => 'item 1 answer',
+            ]
+        );
+        $kb1 = $this->updateItem(KnowbaseItem::class, $kb1->getID(), ['answer' => 'updated answer']);
+        $kb2 = $this->createItem(
+            KnowbaseItem::class,
+            [
+                'name'   => 'KB item 2',
+                'answer' => 'item 2 answer v1',
+            ]
+        );
+        $this->updateItem(KnowbaseItem::class, $kb2->getID(), ['answer' => 'item 2 answer v2']);
+
+        $revision = new KnowbaseItem_Revision();
+
+        // Ensure default behaviour works
+        $this->assertEquals('updated answer', $kb1->fields['answer']);
+        $this->assertTrue($revision->getFromDBByCrit(['knowbaseitems_id' => $kb1->getID(), 'revision' => 1]));
+        $this->assertTrue($kb1->revertTo($revision->getID()));
+        $this->assertEquals('item 1 answer', $kb1->fields['answer']);
+
+        // Ensure reverting to an unexpected rev fails
+        $this->expectException(LogicException::class);
+        $this->assertTrue($revision->getFromDBByCrit(['knowbaseitems_id' => $kb2->getID(), 'revision' => 1]));
+        $this->assertTrue($kb1->revertTo($revision->getID()));
+    }
+
+    public function testRevertToFailIfRevisionNotExists()
+    {
+        $this->login();
+
+        $kb1 = $this->createItem(
+            KnowbaseItem::class,
+            [
+                'name'   => 'KB item 1',
+                'answer' => 'item 1 answer',
+            ]
+        );
+
+        $this->expectException(LogicException::class);
+        $this->assertTrue($kb1->revertTo(PHP_INT_MAX));
+    }
+
+    public function testGetTabNameForItemNotLogged()
+    {
+        //we are not logged, we should not see revision tab
+        $kb_rev = new KnowbaseItem_Revision();
+        $kb1 = $this->getNewKbItem();
+
+        $_SESSION['glpishow_count_on_tabs'] = 1;
+        $name = $kb_rev->getTabNameForItem($kb1);
+        $this->assertSame('', $name);
     }
 
     public function testCanViewItemFollowsEditableParent(): void

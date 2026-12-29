@@ -36,6 +36,7 @@
 require_once(__DIR__ . '/_check_webserver_config.php');
 
 use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Exception\Http\NotFoundHttpException;
 
 if (isset($_POST['id'])) {
@@ -61,6 +62,9 @@ if (isset($_POST['id'])) {
 
     if ($item->getFromDB($_POST['items_id'])) {
         $stencil = Stencil::getStencilFromItem($item);
+        if ($stencil === null) {
+            throw new BadRequestHttpException();
+        }
         if (isset($_POST['add'])) {
             $stencil->check(-1, CREATE, $_POST);
             $stencil->add($_POST);

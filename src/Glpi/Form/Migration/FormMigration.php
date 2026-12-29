@@ -1446,7 +1446,7 @@ class FormMigration extends AbstractPluginMigration
                         $destination->getForm(),
                         $actors
                     )->jsonSerialize();
-                } catch (Throwable $th) {
+                } catch (Throwable) {
                     $this->result->addMessage(
                         MessageType::Error,
                         sprintf(

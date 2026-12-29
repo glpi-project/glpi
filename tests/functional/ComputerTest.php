@@ -39,6 +39,7 @@ use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Tests\DbTestCase;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\DomCrawler\Crawler;
 
 /* Test for inc/computer.class.php */
 
@@ -750,6 +751,31 @@ class ComputerTest extends DbTestCase
         $this->assertEquals('my_template', $template->fields['template_name']);
     }
 
+    public function testTemplateFormLimitsNamesToTheColumnLength(): void
+    {
+        $this->login();
+        $this->setEntity('_test_root_entity', true);
+
+        $template = $this->createItem(\Computer::class, [
+            'name'          => 'computer from template',
+            'template_name' => 'my_template',
+            'is_template'   => 1,
+            'entities_id'   => $this->getTestRootEntity(true),
+        ]);
+
+        ob_start();
+        $template->showForm($template->getID(), ['withtemplate' => 1]);
+        $crawler = new Crawler(ob_get_clean());
+
+        foreach (['name', 'template_name'] as $field) {
+            $this->assertSame(
+                '255',
+                $crawler->filter('input[name="' . $field . '"]')->attr('maxlength'),
+                $field,
+            );
+        }
+    }
+
     #[AllowMockObjectsWithoutExpectations]
     public function testTransfer()
     {
@@ -812,7 +838,7 @@ class ComputerTest extends DbTestCase
                 'items_id'  => $cid,
             ],
         ]);
-        $this->assertSame(1, count($softwares));
+        $this->assertCount(1, $softwares);
     }
 
     public function testClearSavedInputAfterUpdate()

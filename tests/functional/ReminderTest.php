@@ -40,6 +40,32 @@ use Glpi\Tests\DbTestCase;
 
 class ReminderTest extends DbTestCase
 {
+    public function testVisibilityTargetDropdownExcludesAssignedUsersAndEntities(): void
+    {
+        $this->login();
+        $user_id = getItemByTypeName('User', TU_USER, true);
+        $reminder = $this->createItem('Reminder', [
+            'name'     => 'Reminder visibility dropdown',
+            'text'     => 'Content',
+            'users_id' => \Session::getLoginUserID(),
+        ]);
+        $this->createItem('Reminder_User', [
+            'reminders_id' => $reminder->getID(),
+            'users_id'     => $user_id,
+        ]);
+        $this->createItem('Entity_Reminder', [
+            'reminders_id' => $reminder->getID(),
+            'entities_id'  => 0,
+        ]);
+
+        $this->assertTrue($reminder->getFromDB($reminder->getID()));
+        $params = $this->callPrivateMethod($reminder, 'getShowVisibilityDropdownParams');
+        $this->assertSame([
+            'User'   => [$user_id],
+            'Entity' => [0],
+        ], $params['used']);
+    }
+
     public function testChildGroupInheritsParentGroupVisibilityInListCriteria(): void
     {
         global $DB;

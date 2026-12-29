@@ -37,6 +37,9 @@ namespace tests\units;
 use Glpi\Tests\DbTestCase;
 use KnowbaseItem;
 
+use function Safe\ob_get_clean;
+use function Safe\ob_start;
+
 class ITILCategoryTest extends DbTestCase
 {
     public function testPrepareInputForAdd()
@@ -252,5 +255,64 @@ class ITILCategoryTest extends DbTestCase
         $this->assertSame('glpi_knowbaseitems', $kb_option['table']);
         $this->assertSame('name', $kb_option['field']);
         $this->assertSame('knowbaseitems_id', $kb_option['linkfield']);
+    }
+
+    /**
+     * The FAQ help of a category embeds its linked article in the page of another
+     * item (e.g. a form destination). It must not render any form control, as the
+     * browser would submit it with the form of the host page.
+     */
+    public function testGetLinksDoesNotRenderFormControlsOfLinkedArticle(): void
+    {
+        $this->login();
+
+        $article = $this->createItem(KnowbaseItem::class, [
+            'name'         => 'FAQ article ' . __FUNCTION__,
+            'answer'       => 'Content',
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 1,
+        ]);
+        $category = $this->createItem(\ITILCategory::class, [
+            'name'             => 'Category ' . __FUNCTION__,
+            'entities_id'      => $this->getTestRootEntity(true),
+            'knowbaseitems_id' => $article->getID(),
+        ]);
+
+        $links = $category->getLinks();
+
+        // The linked article is displayed...
+        $this->assertStringContainsString('faqadd_block', $links);
+        $this->assertStringContainsString('FAQ article ' . __FUNCTION__, $links);
+
+        // ... without any form or named control that would leak into the host form
+        $this->assertStringNotContainsString('<form', $links);
+        $this->assertDoesNotMatchRegularExpression(
+            '/<(input|select|textarea)\\b[^>]*\\bname=/i',
+            $links
+        );
+
+        // ... nor any action, as the comments panel would add its fields to the host form
+        $this->assertStringNotContainsString('data-glpi-kb-action=', $links);
+        $this->assertStringContainsString('data-glpi-kb-can-comment="false"', $links);
+    }
+
+    public function testDropdownTicketCategoriesWithoutCategory(): void
+    {
+        $this->login();
+
+        $_POST = [
+            'value'           => 0,
+            'type'            => \Ticket::DEMAND_TYPE,
+            'entity_restrict' => $this->getTestRootEntity(true),
+        ];
+        try {
+            ob_start();
+            include GLPI_ROOT . '/ajax/dropdownTicketCategories.php';
+            $output = ob_get_clean();
+        } finally {
+            $_POST = [];
+        }
+
+        $this->assertStringContainsString('itilcategories_id', $output);
     }
 }

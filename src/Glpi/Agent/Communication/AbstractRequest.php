@@ -395,7 +395,7 @@ abstract class AbstractRequest
         }
         try {
             $xml = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOCDATA);
-        } catch (SimplexmlException $e) {
+        } catch (SimplexmlException) {
             $xml_errors = libxml_get_errors();
             /* @var \LibXMLError $xml_error */
             foreach ($xml_errors as $xml_error) {

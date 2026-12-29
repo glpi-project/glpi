@@ -187,8 +187,8 @@ LOG
     {
         $instance = new LogParser();
 
-        $this->assertTrue(file_exists($this->log_file_path));
+        $this->assertFileExists($this->log_file_path);
         $this->assertTrue($instance->delete('test.log'));
-        $this->assertFalse(file_exists($this->log_file_path));
+        $this->assertFileDoesNotExist($this->log_file_path);
     }
 }

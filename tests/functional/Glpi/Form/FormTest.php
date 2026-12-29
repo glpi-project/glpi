@@ -588,7 +588,7 @@ class FormTest extends DbTestCase
         ]);
 
         // Assert: file should be deleted
-        $this->assertFalse(file_exists($saved_icon_path));
+        $this->assertFileDoesNotExist($saved_icon_path);
     }
 
     /**
