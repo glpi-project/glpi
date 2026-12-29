@@ -124,7 +124,7 @@ final class FileManager
      * Uploads a file for use in a Document and returns the input parameters required to associate it with a Document.
      * @param HashedUploadedFile $uploaded_file
      * @param RollbackJournal $rollback_journal
-     * @return array{filename: string, sha1sum: string, filepath: string}|int The input parameters for Document creation or an error status
+     * @return array{filename: string, sha1sum: string, filepath: string, mime: string}|int The input parameters for Document creation or an error status
      */
     public static function uploadFile(HashedUploadedFile $uploaded_file, array &$rollback_journal): array|int
     {
@@ -166,6 +166,8 @@ final class FileManager
             'filename' => $uploaded_file->getClientFilename(),
             'sha1sum' => $uploaded_file->getHash(),
             'filepath' => $dest,
+            // The type announced by the client cannot be trusted
+            'mime' => Toolbox::getMime($target_path),
         ];
     }
 
@@ -187,6 +189,7 @@ final class FileManager
         $input['filename'] = $result['filename'];
         $input['sha1sum'] = $result['sha1sum'];
         $input['filepath'] = $result['filepath'];
+        $input['mime'] = $result['mime'];
         $input['entities_id'] = $entities_id;
         $input['is_recursive'] = $recursive ? 1 : 0;
         $document = new Document();

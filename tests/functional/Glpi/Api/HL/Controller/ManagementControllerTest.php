@@ -316,6 +316,52 @@ EOT;
         });
     }
 
+    public function testDocumentMimeIsDetectedFromFileContent(): void
+    {
+        $this->login();
+        $png_content = file_get_contents(GLPI_ROOT . '/tests/fixtures/uploads/foo.png');
+        $txt_content = file_get_contents(GLPI_ROOT . '/tests/fixtures/uploads/foo.txt');
+
+        $create_request = new Request('POST', '/Management/Document', [
+            'Content-Type' => 'multipart/form-data; boundary=---boundary',
+        ], <<<EOT
+-----boundary
+Content-Disposition: form-data; name="name"
+
+test_document_mime
+-----boundary
+Content-Disposition: form-data; name="file"; filename="foo.png"
+Content-Type: application/octet-stream
+
+$png_content
+-----boundary--
+EOT);
+        $document_url = null;
+        $this->api->call($create_request, function ($call) use (&$document_url) {
+            $call->response->isOK()->jsonContent(function ($content) use (&$document_url) {
+                $document_url = $content['href'];
+            });
+        });
+        $this->api->call(new Request('GET', $document_url), function ($call) {
+            $call->response->isOK()->jsonContent(fn($content) => $this->assertSame('image/png', $content['mime']));
+        });
+
+        $update_request = new Request('PATCH', $document_url, [
+            'Content-Type' => 'multipart/form-data; boundary=---boundary',
+        ], <<<EOT
+-----boundary
+Content-Disposition: form-data; name="file"; filename="foo.txt"
+Content-Type: application/octet-stream
+
+$txt_content
+-----boundary--
+EOT);
+        $this->api->call($update_request, fn($call) => $call->response->isOK());
+        $this->api->call(new Request('GET', $document_url), function ($call) {
+            $call->response->isOK()->jsonContent(fn($content) => $this->assertSame('text/plain', $content['mime']));
+        });
+    }
+
     public function testCreateDocumentWithFileAndActiveWebhook(): void
     {
         $bar_file_content = file_get_contents(GLPI_ROOT . '/tests/fixtures/uploads/bar.png');
