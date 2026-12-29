@@ -995,6 +995,7 @@ EOT;
 
         $docs = getAllDataFromTable(Document::getTable(), ['id' => array_column($linked_documents, 'documents_id')]);
         $this->assertCount(3, $docs);
+        $this->assertEqualsCanonicalizing(['image/png', 'text/plain', 'text/plain'], array_column($docs, 'mime'));
         $this->assertCount(3, array_filter($docs, static function ($doc) use ($child_entities_id) {
             return $doc['entities_id'] === $child_entities_id;
         }));
