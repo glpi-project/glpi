@@ -5300,7 +5300,7 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/src/Glpi/Api/HL/Controller/ReportController.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Parameter \\#1 \\$itemtype of static method Stat\\:\\:getITILStatFields\\(\\) expects class\\-string\\<CommonITILObject\\>, \\(int\\|string\\) given\\.$#',
+	'message' => '#^Parameter \\#1 \\$itemtype of static method Stat\\:\\:getITILStatFields\\(\\) expects class\\-string\\<CommonITILObject\\>, array\\<mixed\\>\\|int\\|string given\\.$#',
 	'identifier' => 'argument.type',
 	'count' => 1,
 	'path' => __DIR__ . '/src/Glpi/Api/HL/Controller/ReportController.php',

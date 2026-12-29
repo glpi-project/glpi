@@ -373,9 +373,13 @@ class ReportController extends AbstractController
             if (is_array($reports)) {
                 foreach ($reports as $key => $name) {
                     if (!preg_match($plugin_pattern, $key)) {
+                        // Assistance type is the itemtype param from the $key url or defaults to $group
+                        $params = [];
+                        parse_str(parse_url($key, PHP_URL_QUERY) ?? '', $params);
+                        $assistance_type = $params['itemtype'] ?? $group;
                         $group_fields = [];
                         if (stripos($key, '/front/stat.tracking.php') !== false) {
-                            $group_fields = Stat::getITILStatFields($group);
+                            $group_fields = Stat::getITILStatFields($assistance_type);
                         } elseif (stripos($key, '/front/stat.location.php') !== false) {
                             $group_fields = Stat::getItemCharacteristicStatFields(); // Not actually about location...
                         }
@@ -400,10 +404,6 @@ class ReportController extends AbstractController
                         if ($report_type === 'unknown') {
                             continue;
                         }
-                        // Assistance type is the itemtype param from the $key url or defaults to $group
-                        $params = [];
-                        parse_str(parse_url($key, PHP_URL_QUERY) ?? '', $params);
-                        $assistance_type = $params['itemtype'] ?? $group;
                         $results[] = [
                             'assistance_type' => $assistance_type,
                             'report_type' => $report_type,

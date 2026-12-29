@@ -135,6 +135,11 @@ class ReportControllerTest extends HLAPITestCase
                                 'priority', 'solutiontypes_id', 'technician', 'technician_followup', 'groups_id_assign',
                                 'groups_tree_assign', 'suppliers_id_assign',
                             ]));
+                            $ticket_only_fields = ['type', 'requesttypes_id', 'locations_id', 'locations_tree'];
+                            $this->assertSame(
+                                $report['assistance_type'] === 'Ticket' ? $ticket_only_fields : [],
+                                array_values(array_intersect($ticket_only_fields, array_keys($report['report_group_fields'])))
+                            );
                             $tested++;
                         } elseif ($report['report_type'] === 'AssetCharacteristics' && in_array($report['assistance_type'], ['Ticket', 'Change', 'Problem'], true)) {
                             $this->assertCount(22, array_intersect(array_keys($report['report_group_fields']), [
