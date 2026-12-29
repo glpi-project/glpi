@@ -405,6 +405,16 @@ class ITILSolution extends CommonDBChild
             $input["users_id_editor"] = $uid;
         }
 
+        $status = (int) ($input['status'] ?? $this->fields['status']);
+        if (
+            $status !== (int) $this->fields['status']
+            && in_array($status, [CommonITILValidation::ACCEPTED, CommonITILValidation::REFUSED], true)
+        ) {
+            // Values that are still in the input come from a trusted caller, see `TimelineItemAuthor`
+            $input['users_id_approval'] ??= (int) Session::getLoginUserID();
+            $input['date_approval']     ??= $_SESSION['glpi_currenttime'];
+        }
+
         return $input;
     }
 

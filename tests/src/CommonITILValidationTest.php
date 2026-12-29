@@ -648,6 +648,63 @@ abstract class CommonITILValidationTest extends DbTestCase
         $this->assertEmpty($input);
     }
 
+    public static function answerProvider(): iterable
+    {
+        yield 'accepted' => [CommonITILValidation::ACCEPTED];
+        yield 'refused'  => [CommonITILValidation::REFUSED];
+    }
+
+    #[DataProvider('answerProvider')]
+    public function testAnsweringSetsApproverAndDate(int $status): void
+    {
+        $this->login();
+        $validation = $this->createValidationForUser(TU_USER);
+        $this->setCurrentTime('2026-01-15 10:30:00');
+
+        $this->assertTrue($validation->update([
+            'id'                 => $validation->getID(),
+            'status'             => $status,
+            'comment_validation' => 'answer',
+            'users_id_validate'  => getItemByTypeName(User::class, 'tech', true),
+            'validation_date'    => '2020-01-01 09:00:00',
+        ]));
+
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame($status, $validation->fields['status']);
+        $this->assertSame(getItemByTypeName(User::class, TU_USER, true), $validation->fields['users_id_validate']);
+        $this->assertSame('2026-01-15 10:30:00', $validation->fields['validation_date']);
+    }
+
+    public function testApproverCannotBeSetWithoutAnswering(): void
+    {
+        $this->login();
+        $validation = $this->createValidationForUser('normal');
+
+        $validation->update([
+            'id'                => $validation->getID(),
+            'users_id_validate' => getItemByTypeName(User::class, 'tech', true),
+        ]);
+
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame(0, $validation->fields['users_id_validate']);
+    }
+
+    private function createValidationForUser(string $user_name): CommonITILValidation
+    {
+        $itil = $this->createItem($this->getITILClassname(), [
+            'name'        => 'title',
+            'content'     => 'content',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        return $this->createItem($this->getValidationClassname(), [
+            $this->getITILForeignKeyName() => $itil->getID(),
+            'itemtype_target'              => User::class,
+            'items_id_target'              => getItemByTypeName(User::class, $user_name, true),
+            'comment_submission'           => 'request',
+        ]);
+    }
+
     public static function getHistoryChangeWhenUpdateFieldProvider()
     {
         return [
