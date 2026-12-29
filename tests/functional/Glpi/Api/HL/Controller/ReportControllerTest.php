@@ -88,7 +88,7 @@ class ReportControllerTest extends HLAPITestCase
 
         $this->api->call($request, function ($call) {
             $call->response
-                ->status(fn($status) => $status === 400)
+                ->status(fn($status) => $this->assertEquals(400, $status))
                 ->jsonContent(fn($content) => $this->assertEquals(
                     'Invalid parameter: field',
                     $content['additional_messages'][0]['message']
