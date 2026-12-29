@@ -207,13 +207,29 @@ class CriteriaFilterAjaxTest extends DbTestCase
         $this->assertCount(0, $this->getVisibleFilterActions($notification));
     }
 
+    public function testFilterCreationIsOnlyDisplayedWithUpdateRight(): void
+    {
+        $this->login();
+        $notification = $this->createFilteredItem(Notification::class);
+        $this->assertTrue($notification->deleteFilter());
+        $this->assertCount(1, $this->renderFilterTab($notification)->filter('#enable_filter_action'));
+
+        $_SESSION['glpiactiveprofile'][Notification::$rightname] = READ;
+        $this->assertCount(0, $this->renderFilterTab($notification)->filter('#enable_filter_action'));
+    }
+
     private function getVisibleFilterActions(CommonDBTM&FilterableInterface $item): Crawler
+    {
+        return $this->renderFilterTab($item)
+            ->filter('button[name=save_filters]:not(.d-none), button[name=delete_filters]:not(.d-none)');
+    }
+
+    private function renderFilterTab(CommonDBTM&FilterableInterface $item): Crawler
     {
         ob_start();
         try {
             CriteriaFilter::displayTabContentForItem($item);
-            return (new Crawler(ob_get_clean()))
-                ->filter('button[name=save_filters]:not(.d-none), button[name=delete_filters]:not(.d-none)');
+            return new Crawler(ob_get_clean());
         } catch (Throwable $e) {
             ob_end_clean();
             throw $e;

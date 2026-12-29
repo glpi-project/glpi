@@ -133,6 +133,7 @@ final class CriteriaFilter extends CommonDBChild
             'itemtype'         => $itemtype,
             'params'           => $params,
             'filter_enabled'   => $filter !== null,
+            'can_edit'         => $can_edit,
         ]);
 
         return true;
