@@ -166,8 +166,7 @@ final class FileManager
             'filename' => $uploaded_file->getClientFilename(),
             'sha1sum' => $uploaded_file->getHash(),
             'filepath' => $dest,
-            // The type announced by the client cannot be trusted
-            'mime' => Toolbox::getMime($target_path),
+            'mime' => $uploaded_file->getClientMediaType(),
         ];
     }
 
