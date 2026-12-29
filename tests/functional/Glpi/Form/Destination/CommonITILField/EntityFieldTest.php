@@ -178,9 +178,14 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
 
     public function testSpecificEntityMustBeAccessible(): void
     {
-        // Arrange: restrict the session to the first entity
+        // Arrange: store the second entity with a strategy that does not use it,
+        // then restrict the session to the first entity
         $form = $this->createAndGetFormWithMultipleEntityAndRequesterQuestions();
         $entities = $this->getAnswers()['entities'];
+        $this->setDestinationFieldConfig($form, EntityField::getKey(), new EntityFieldConfig(
+            EntityFieldStrategy::FORM_FILLER,
+            specific_entity_id: $entities[1]->getId()
+        ));
         $this->setEntity($entities[0]->getName(), false);
         $destination = current($form->getDestinations());
 
@@ -199,6 +204,29 @@ final class EntityFieldTest extends AbstractDestinationFieldTest
         $this->hasSessionMessages(ERROR, [
             "You don&#039;t have access to the entity targeted by the destination.",
         ]);
+    }
+
+    public function testUnchangedInaccessibleSpecificEntityCanBeSaved(): void
+    {
+        // Arrange: target the second entity, then lose access to it
+        $form = $this->createAndGetFormWithMultipleEntityAndRequesterQuestions();
+        $entities = $this->getAnswers()['entities'];
+        $this->setDestinationFieldConfig($form, EntityField::getKey(), new EntityFieldConfig(
+            EntityFieldStrategy::SPECIFIC_VALUE,
+            specific_entity_id: $entities[1]->getId()
+        ));
+        $this->setEntity($entities[0]->getName(), false);
+        $destination = FormDestination::getById(current($form->getDestinations())->getID());
+        $config = $destination->getConfig();
+
+        // Act: change another setting
+        $destination = $this->updateItem(FormDestination::class, $destination->getID(), [
+            'name'   => 'New name',
+            'config' => $config,
+        ], ['config']);
+
+        // Assert: the entity is kept
+        $this->assertSame($config, $destination->getConfig());
     }
 
     public function testInaccessibleSpecificEntityIsResetOnCreation(): void

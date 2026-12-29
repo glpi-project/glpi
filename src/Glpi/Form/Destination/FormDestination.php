@@ -202,7 +202,7 @@ final class FormDestination extends CommonDBChild implements ConditionableCreati
 
         // Use the default strategy if the target entity is not accessible
         $config = json_decode($input['config'], associative: true);
-        if (!is_array($config)) {
+        if (!is_array($config) || !is_array($config[EntityField::getKey()] ?? [])) {
             return false;
         }
         if (!$this->checkTargetEntity($config)) {
@@ -230,7 +230,7 @@ final class FormDestination extends CommonDBChild implements ConditionableCreati
 
         if (isset($input['config'])) {
             $config = json_decode($input['config'], associative: true);
-            if (!is_array($config)) {
+            if (!is_array($config) || !is_array($config[EntityField::getKey()] ?? [])) {
                 return false;
             }
 
