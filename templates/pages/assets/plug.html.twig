@@ -185,6 +185,10 @@
          const request_id = ++latest_request;
          const itemtype = $(asset_itemtype).val() ?? '';
          const items_id = clear_asset ? 0 : ($(asset_id).val() ?? 0);
+         const container = $(power_supply_container);
+         const label = container.siblings('label');
+         container.empty();
+         label.find('.required').remove();
          $.post('{{ path('/Plug/PowerSupplyDropdown')|e('js') }}', {
             itemtype,
             items_id,
@@ -194,7 +198,14 @@
             rand: {{ rand }},
          }).done((html) => {
             if (request_id === latest_request) {
-               $(power_supply_container).html(html);
+               container.html(html);
+               if (container.find('select[required]').length) {
+                  label.append('<span class="required">*</span>');
+               }
+            }
+         }).fail(() => {
+            if (request_id === latest_request) {
+               window.glpi_toast_error('{{ __('Unable to load power supplies.')|e('js') }}');
             }
          });
       };

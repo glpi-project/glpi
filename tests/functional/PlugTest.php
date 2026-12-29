@@ -43,6 +43,7 @@ use Glpi\Asset\Capacity\HasDevicesCapacity;
 use Glpi\Asset\Capacity\HasPlugCapacity;
 use Glpi\Controller\PowerSupplyDropdownController;
 use Glpi\Debug\Profile;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Features\Clonable;
 use Glpi\Tests\DbTestCase;
 use Item_DevicePowerSupply;
@@ -52,6 +53,9 @@ use Plug;
 use Psr\Log\LogLevel;
 use Symfony\Component\HttpFoundation\Request;
 use Toolbox;
+
+use function Safe\ob_end_clean;
+use function Safe\ob_start;
 
 class PlugTest extends DbTestCase
 {
@@ -307,6 +311,7 @@ class PlugTest extends DbTestCase
         $pdu = $this->createItem(PDU::class, $this->getMinimalCreationInput(PDU::class));
         $computer = $this->createItem(Computer::class, $this->getMinimalCreationInput(Computer::class));
         $power_supply = $this->createPowerSupply($computer, 'PSU-E', 'SERIAL-E');
+        $this->createPowerSupply($computer, 'Second PSU', 'SERIAL-F');
         $plug = $this->createItem(Plug::class, [
             'name'                          => 'Outlet A6',
             'itemtype_main'                 => PDU::class,
@@ -317,6 +322,8 @@ class PlugTest extends DbTestCase
             'entities_id'                   => $pdu->getEntityID(),
         ]);
 
+        $this->assertFalse($plug->update(['id' => $plug->getID(), Plug::POWER_SUPPLY_FIELD => 0]));
+        $this->hasSessionMessages(ERROR, ['A specific power supply must be selected for this asset']);
         $this->assertTrue($power_supply->delete(['id' => $power_supply->getID()], true));
         $this->assertTrue($plug->getFromDB($plug->getID()));
         $this->assertSame(0, (int) $plug->fields[Plug::POWER_SUPPLY_FIELD]);
@@ -415,6 +422,17 @@ class PlugTest extends DbTestCase
         }
         $this->assertStringContainsString('Outlet PSU', $output);
         $this->assertStringNotContainsString('Outlet redundant PSU', $output);
+
+        $this->assertTrue($power_supply_a->update(['id' => $power_supply_a->getID(), 'is_deleted' => 1]));
+        ob_start();
+        try {
+            $this->assertTrue(Plug::showPowerConnections($computer));
+            $output = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        $this->assertStringContainsString('Outlet PSU', $output);
+        $this->assertStringNotContainsString('SERIAL-REVERSE-A', $output);
     }
 
     public function testLegacyAssetConnectionCanBeUpdatedAfterInstallingPowerSupply(): void
@@ -590,14 +608,14 @@ class PlugTest extends DbTestCase
         $this->assertSame($incoming_psu->getID(), (int) $incoming->fields[Plug::POWER_SUPPLY_FIELD]);
     }
 
-    public function testConnectionListsHideMovedPowerSupplyDetails(): void
+    public function testMovingPowerSupplyReleasesItForTheNewAsset(): void
     {
         $this->login();
         $pdu = $this->createItem(PDU::class, $this->getMinimalCreationInput(PDU::class));
         $computer = $this->createItem(Computer::class, $this->getMinimalCreationInput(Computer::class));
         $other = $this->createItem(Computer::class, $this->getMinimalCreationInput(Computer::class));
         $power_supply = $this->createPowerSupply($computer, 'Moved PSU', 'ORIGINAL-SERIAL');
-        $this->createItem(Plug::class, $this->getPlugBaseInput($pdu) + [
+        $plug = $this->createItem(Plug::class, $this->getPlugBaseInput($pdu) + [
             'itemtype_asset' => Computer::class,
             'items_id_asset' => $computer->getID(),
             Plug::POWER_SUPPLY_FIELD => $power_supply->getID(),
@@ -607,6 +625,9 @@ class PlugTest extends DbTestCase
             'items_id' => $other->getID(),
             'serial' => 'NEW-OWNER-SECRET-SERIAL',
         ]));
+        $this->assertTrue($plug->getFromDB($plug->getID()));
+        $this->assertSame(0, (int) $plug->fields[Plug::POWER_SUPPLY_FIELD]);
+        $this->assertSame($computer->getID(), (int) $plug->fields['items_id_asset']);
         foreach (['showItems' => $pdu, 'showPowerConnections' => $computer] as $method => $item) {
             ob_start();
             try {
@@ -617,6 +638,23 @@ class PlugTest extends DbTestCase
             }
             $this->assertStringNotContainsString('NEW-OWNER-SECRET-SERIAL', $output);
         }
+        $this->createItem(Plug::class, $this->getPlugBaseInput($pdu, 'New outlet') + [
+            'itemtype_asset' => Computer::class,
+            'items_id_asset' => $other->getID(),
+            Plug::POWER_SUPPLY_FIELD => $power_supply->getID(),
+        ]);
+    }
+
+    public function testRestoreReportsPlugPurgedAfterLoading(): void
+    {
+        $pdu = $this->createItem(PDU::class, $this->getMinimalCreationInput(PDU::class));
+        $plug = $this->createItem(Plug::class, $this->getPlugBaseInput($pdu));
+        $id = $plug->getID();
+        $this->assertTrue($plug->delete(['id' => $id]));
+        $this->assertTrue($plug->getFromDB($id));
+        $this->assertTrue((new Plug())->delete(['id' => $id], true));
+        $this->assertFalse($plug->restoreInDB());
+        $this->hasSessionMessages(ERROR, ['The plug connection has changed. Reload the page and try again.']);
     }
 
     public function testRestoreRejectsConnectionChangedAfterLoading(): void
@@ -804,7 +842,8 @@ class PlugTest extends DbTestCase
         $previous_right = $_SESSION['glpiactiveprofile'][Computer::$rightname];
         try {
             $_SESSION['glpiactiveprofile'][Computer::$rightname] = 0;
-            $this->assertStringNotContainsString('PSU-PRIVATE', (string) $controller($request)->getContent());
+            $this->expectException(AccessDeniedHttpException::class);
+            $controller($request);
         } finally {
             $_SESSION['glpiactiveprofile'][Computer::$rightname] = $previous_right;
         }

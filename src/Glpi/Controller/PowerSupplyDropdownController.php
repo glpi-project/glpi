@@ -36,6 +36,7 @@ namespace Glpi\Controller;
 
 use CommonDBTM;
 use Dropdown;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Plug;
 use Session;
 use Symfony\Component\HttpFoundation\Request;
@@ -55,7 +56,10 @@ final class PowerSupplyDropdownController extends AbstractController
         $choices = [];
         if ($items_id > 0 && is_a($itemtype, CommonDBTM::class, true)) {
             $asset = getItemForItemtype($itemtype);
-            if ($asset instanceof CommonDBTM && $asset->getFromDB($items_id) && $asset->can($items_id, READ)) {
+            if ($asset instanceof CommonDBTM && $asset->getFromDB($items_id)) {
+                if (!$asset->can($items_id, READ)) {
+                    throw new AccessDeniedHttpException();
+                }
                 $choices = Plug::getPowerSupplyChoices($itemtype, $items_id);
             }
         }

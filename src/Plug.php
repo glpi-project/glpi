@@ -35,6 +35,8 @@
 
 
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Exception\Database\QueryException;
+use Glpi\Exception\Database\StatementException;
 use Glpi\Features\Inventoriable;
 
 /// Class Plug
@@ -123,6 +125,8 @@ class Plug extends CommonDBRelation
      */
     private function prepareInput($input, bool $on_add = false): array|false
     {
+        global $DB;
+
         if (isset($input['name']) && empty($input['name'])) {
             Session::addMessageAfterRedirect(
                 __s('Plug name is required'),
@@ -184,9 +188,15 @@ class Plug extends CommonDBRelation
 
         if (
             $power_supply_id === 0
-            && ($on_add || $asset_in_input)
+            && $items_id_asset > 0
+            && is_a($itemtype_asset, CommonDBTM::class, true)
             && !($trashed && $deleted && !$asset_changed && isset($input[self::POWER_SUPPLY_FIELD]))
-            && self::getPowerSupplyChoices($itemtype_asset, $items_id_asset) !== []
+            && $DB->request([
+                'SELECT' => ['id'],
+                'FROM' => Item_DevicePowerSupply::getTable(),
+                'WHERE' => ['itemtype' => $itemtype_asset, 'items_id' => $items_id_asset, 'is_deleted' => 0],
+                'LIMIT' => 1,
+            ])->valid()
         ) {
             Session::addMessageAfterRedirect(
                 __s('A specific power supply must be selected for this asset'),
@@ -253,6 +263,40 @@ class Plug extends CommonDBRelation
         return $input;
     }
 
+    /**
+     * Called while the component write still holds its row lock. Keep the asset
+     * connection and record the change in the plug host's history.
+     * A trashed plug keeps its previous selection for validation on restore.
+     */
+    public static function disconnectPowerSupply(Item_DevicePowerSupply $power_supply, bool $purged): void
+    {
+        global $DB;
+
+        $criteria = [self::POWER_SUPPLY_FIELD => $power_supply->getID()];
+        if (!$purged) {
+            $criteria['is_deleted'] = 0;
+        }
+        $rows = $DB->request([
+            'FROM' => self::getTable(),
+            'WHERE' => $criteria,
+            'FOR UPDATE' => true,
+        ]);
+        if ($rows->isFailed()) {
+            throw new RuntimeException('Failed to load power supply connections.');
+        }
+        foreach ($rows as $row) {
+            $plug = new self();
+            $plug->fields = $row;
+            // update() would reload the plug from a potentially older transaction snapshot.
+            $plug->oldvalues = [self::POWER_SUPPLY_FIELD => $row[self::POWER_SUPPLY_FIELD]];
+            $plug->fields[self::POWER_SUPPLY_FIELD] = 0;
+            if (!$plug->updateInDB([self::POWER_SUPPLY_FIELD], $plug->oldvalues)) {
+                throw new RuntimeException('Failed to disconnect power supply.');
+            }
+            $plug->post_updateItem();
+        }
+    }
+
     public function addToDB()
     {
         return $this->saveConnection(fn() => parent::addToDB());
@@ -293,23 +337,34 @@ class Plug extends CommonDBRelation
             return $save();
         }
 
-        $DB->beginTransaction();
-        try {
-            $result = $this->lockConnection($psu_id, $updates, $restoring) ? $save() : false;
-        } catch (Throwable $e) {
-            $DB->rollBack();
-            throw $e;
+        $nested = $DB->getConnection()->isTransactionActive();
+        $fields = $this->fields;
+        for ($attempt = 0; $attempt < 2; ++$attempt) {
+            $DB->beginTransaction();
+            try {
+                $result = $this->lockConnection($psu_id, $updates, $restoring, $nested) ? $save() : false;
+            } catch (Throwable $e) {
+                $DB->rollBack();
+                // InnoDB rolls back the entire transaction. Only its owner can retry it.
+                if ($nested || !($e instanceof StatementException || $e instanceof QueryException) || $e->getCode() !== 1213) {
+                    throw $e;
+                }
+                $this->fields = $fields;
+                continue;
+            }
+            if ($result === false) {
+                $DB->rollBack();
+            } else {
+                $DB->commit();
+            }
+            return $result;
         }
-        if ($result === false) {
-            $DB->rollBack();
-        } else {
-            $DB->commit();
-        }
-        return $result;
+        Session::addMessageAfterRedirect(__s('Could not save the power supply connection. Please try again.'), true, ERROR);
+        return false;
     }
 
     /** @param array<string> $updates */
-    private function lockConnection(int $psu_id, array $updates, bool $restoring): bool
+    private function lockConnection(int $psu_id, array $updates, bool $restoring, bool $nested): bool
     {
         global $DB;
 
@@ -342,7 +397,9 @@ class Plug extends CommonDBRelation
 
         $plug_id = $updates === [] ? 0 : (int) $this->getID();
         if ($psu_id !== 0 && ($restoring || empty($this->fields['is_deleted']))) {
-            // A locking read sees the latest committed owner even under REPEATABLE READ.
+            // The PSU row serializes claims. Take the first snapshot only after acquiring
+            // it, without gap-locking empty owner ranges for unrelated PSUs. An outer
+            // transaction may already have an older snapshot, so it needs a current read.
             $owners = $DB->request([
                 'SELECT' => ['id'],
                 'FROM' => self::getTable(),
@@ -352,7 +409,7 @@ class Plug extends CommonDBRelation
                     'NOT' => ['id' => $plug_id],
                 ],
                 'LIMIT' => 1,
-                'FOR UPDATE' => true,
+                'FOR UPDATE' => $nested,
             ]);
             if ($owners->isFailed()) {
                 throw new RuntimeException('Failed to check power supply connections.');
@@ -376,18 +433,14 @@ class Plug extends CommonDBRelation
                 'WHERE' => ['id' => $plug_id],
                 'FOR UPDATE' => true,
             ])->current();
-            if (!$stored) {
+            $retained = array_flip(array_diff($fields, $updates));
+            if (!$stored || array_diff_assoc(array_intersect_key($stored, $retained), $this->fields)) {
+                Session::addMessageAfterRedirect(
+                    __s('The plug connection has changed. Reload the page and try again.'),
+                    true,
+                    ERROR
+                );
                 return false;
-            }
-            foreach (array_diff($fields, $updates) as $field) {
-                if ((string) $stored[$field] !== (string) $this->fields[$field]) {
-                    Session::addMessageAfterRedirect(
-                        __s('The plug connection has changed. Reload the page and try again.'),
-                        true,
-                        ERROR
-                    );
-                    return false;
-                }
             }
         }
         return true;
@@ -783,15 +836,6 @@ class Plug extends CommonDBRelation
         ]));
     }
 
-    public static function getPowerSupplyLabel(int $power_supply_id): string
-    {
-        if ($power_supply_id <= 0) {
-            return '';
-        }
-
-        return self::getPowerSupplyDetails(['id' => $power_supply_id])[$power_supply_id]['label'] ?? '';
-    }
-
     /**
      * Load component labels with their model designation in a single query.
      *
@@ -849,7 +893,7 @@ class Plug extends CommonDBRelation
     private static function getPowerSupplyLabelsForPlugs(array $plugs): array
     {
         $ids = array_values(array_unique(array_filter(array_column($plugs, self::POWER_SUPPLY_FIELD))));
-        $details = $ids === [] ? [] : self::getPowerSupplyDetails(['id' => $ids]);
+        $details = $ids === [] ? [] : self::getPowerSupplyDetails(['id' => $ids, 'is_deleted' => 0]);
         $labels = [];
         foreach ($plugs as $plug) {
             $power_supply = $details[$plug[self::POWER_SUPPLY_FIELD]] ?? null;

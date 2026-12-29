@@ -737,7 +737,7 @@ $RELATION = [
     ],
 
     'glpi_items_devicepowersupplies' => [
-        'glpi_plugs' => 'items_devicepowersupplies_id',
+        '_glpi_plugs' => 'items_devicepowersupplies_id',
     ],
 
     'glpi_itilcategories' => [
