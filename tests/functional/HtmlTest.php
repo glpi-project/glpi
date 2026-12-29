@@ -1686,6 +1686,17 @@ SCSS,
         }
     }
 
+    public function testGetOpenMassiveActionsFormUsesUrlEncodedEncoding(): void
+    {
+        $form = Html::getOpenMassiveActionsForm('massaction_test');
+
+        $this->assertStringContainsString(
+            "enctype='application/x-www-form-urlencoded'",
+            $form
+        );
+        $this->assertStringNotContainsString("enctype='multipart/form-data'", $form);
+    }
+
     public function testShowMassiveActionsSelectionTooLarge(): void
     {
         $this->login();
