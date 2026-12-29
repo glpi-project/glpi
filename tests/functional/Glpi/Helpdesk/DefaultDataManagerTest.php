@@ -397,7 +397,8 @@ final class DefaultDataManagerTest extends DbTestCase
         $form_access_manager = FormAccessControlManager::getInstance();
         $parameters = new FormAccessParameters(
             session_info: new SessionInfo(
-                user_id: getItemByTypeName(User::class, "post-only", true)
+                user_id: getItemByTypeName(User::class, "post-only", true),
+                active_entities_ids: [0],
             )
         );
         $can_answer = $form_access_manager->canAnswerForm($form, $parameters);
@@ -417,7 +418,8 @@ final class DefaultDataManagerTest extends DbTestCase
         $form_access_manager = FormAccessControlManager::getInstance();
         $parameters = new FormAccessParameters(
             session_info: new SessionInfo(
-                user_id: getItemByTypeName(User::class, "post-only", true)
+                user_id: getItemByTypeName(User::class, "post-only", true),
+                active_entities_ids: [0],
             )
         );
         $can_answer = $form_access_manager->canAnswerForm($form, $parameters);

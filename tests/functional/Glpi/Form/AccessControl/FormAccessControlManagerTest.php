@@ -34,6 +34,7 @@
 
 namespace tests\units\Glpi\Form\AccessControl;
 
+use Entity;
 use Glpi\Form\AccessControl\AccessVote;
 use Glpi\Form\AccessControl\ControlType\AllowList;
 use Glpi\Form\AccessControl\ControlType\AllowListConfig;
@@ -47,9 +48,11 @@ use Glpi\Session\SessionInfo;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
+use GlpiPlugin\Tester\Form\AlwaysGrantPolicy;
 use GlpiPlugin\Tester\Form\DayOfTheWeekPolicy;
 use GlpiPlugin\Tester\Form\DayOfTheWeekPolicyConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Session;
 use User;
 
 final class FormAccessControlManagerTest extends DbTestCase
@@ -274,6 +277,120 @@ final class FormAccessControlManagerTest extends DbTestCase
             form: $form,
             parameters: $admin_parameters,
             expected: true,
+        );
+    }
+
+    public static function formEntityProvider(): iterable
+    {
+        yield 'Form in the active entity' => [
+            'form_entity'    => '_test_child_1',
+            'is_recursive'   => false,
+            'active_entity'  => '_test_child_1',
+            'expected'       => true,
+        ];
+        yield 'Form in a sibling entity' => [
+            'form_entity'    => '_test_child_2',
+            'is_recursive'   => false,
+            'active_entity'  => '_test_child_1',
+            'expected'       => false,
+        ];
+        yield 'Recursive form in a parent entity' => [
+            'form_entity'    => '_test_root_entity',
+            'is_recursive'   => true,
+            'active_entity'  => '_test_child_1',
+            'expected'       => true,
+        ];
+        yield 'Non recursive form in a parent entity' => [
+            'form_entity'    => '_test_root_entity',
+            'is_recursive'   => false,
+            'active_entity'  => '_test_child_1',
+            'expected'       => false,
+        ];
+    }
+
+    #[DataProvider('formEntityProvider')]
+    public function testFormMustBeVisibleFromTheActiveEntities(
+        string $form_entity,
+        bool $is_recursive,
+        string $active_entity,
+        bool $expected,
+    ): void {
+        $builder = new FormBuilder();
+        $builder->setEntitiesId(getItemByTypeName(Entity::class, $form_entity, true));
+        $builder->setIsRecursive((int) $is_recursive);
+        $form = $this->createForm($builder);
+
+        $this->login('post-only');
+        $this->setEntity($active_entity, false);
+
+        $this->checkCanAnswerForm(
+            $form,
+            new FormAccessParameters(session_info: Session::getCurrentSessionInfo()),
+            $expected,
+        );
+    }
+
+    public static function directAccessFromAnotherEntityProvider(): iterable
+    {
+        yield 'Public link' => [
+            'allow_unauthenticated' => true,
+            'expected'              => true,
+        ];
+        yield 'Link reserved to authenticated users' => [
+            'allow_unauthenticated' => false,
+            'expected'              => false,
+        ];
+    }
+
+    #[DataProvider('directAccessFromAnotherEntityProvider')]
+    public function testDirectAccessFromAnotherEntity(
+        bool $allow_unauthenticated,
+        bool $expected,
+    ): void {
+        $builder = new FormBuilder();
+        $builder->setEntitiesId(getItemByTypeName(Entity::class, '_test_child_2', true));
+        $builder->setUseDefaultAccessPolicies(false);
+        $builder->addAccessControl(DirectAccess::class, new DirectAccessConfig(
+            token: 'my_token',
+            allow_unauthenticated: $allow_unauthenticated,
+        ));
+        $form = $this->createForm($builder);
+
+        $this->login('post-only');
+        $this->setEntity('_test_child_1', false);
+
+        $this->checkCanAnswerForm(
+            $form,
+            new FormAccessParameters(
+                session_info: Session::getCurrentSessionInfo(),
+                url_parameters: self::getUrlParametersWithValidToken(),
+            ),
+            $expected,
+        );
+    }
+
+    public function testPluginPolicyDoesNotGrantAccessFromAnotherEntity(): void
+    {
+        $builder = new FormBuilder();
+        $builder->setEntitiesId(getItemByTypeName(Entity::class, '_test_child_2', true));
+        $builder->setUseDefaultAccessPolicies(false);
+        $builder->addAccessControl(AlwaysGrantPolicy::class, new DayOfTheWeekPolicyConfig());
+        $form = $this->createForm($builder);
+
+        $this->login('post-only');
+
+        $this->setEntity('_test_child_2', false);
+        $this->checkCanAnswerForm(
+            $form,
+            new FormAccessParameters(session_info: Session::getCurrentSessionInfo()),
+            true,
+        );
+
+        $this->setEntity('_test_child_1', false);
+        $this->checkCanAnswerForm(
+            $form,
+            new FormAccessParameters(session_info: Session::getCurrentSessionInfo()),
+            false,
         );
     }
 
@@ -627,6 +744,7 @@ final class FormAccessControlManagerTest extends DbTestCase
             user_id: 0,
             group_ids: [],
             profile_id: 0,
+            active_entities_ids: [getItemByTypeName(Entity::class, '_test_root_entity', true)],
         );
     }
 
@@ -637,6 +755,7 @@ final class FormAccessControlManagerTest extends DbTestCase
             user_id: $tech_user->getID(),
             group_ids: [],
             profile_id: 6, // Technician profile
+            active_entities_ids: [getItemByTypeName(Entity::class, '_test_root_entity', true)],
         );
     }
 
