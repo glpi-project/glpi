@@ -3634,14 +3634,66 @@ HTML;
         $this->login($login, $password);
         $this->setEntity($this->getTestRootEntity(true), true);
 
-        $result = Dropdown::getDropdownMyDevices([
-            'userID'          => $users_id,
-            'entity_restrict' => $entities_id,
-        ], false);
+        // A single entity can be given as an integer or as an array
+        foreach ([$entities_id, [$entities_id]] as $entity_restrict) {
+            $result = Dropdown::getDropdownMyDevices([
+                'userID'          => $users_id,
+                'entity_restrict' => $entity_restrict,
+            ], false);
 
-        $ids = array_column(array_merge(...array_column($result['results'], 'children')), 'id');
+            $ids = array_column(array_merge(...array_column($result['results'], 'children')), 'id');
 
-        $this->assertSame($expected, in_array('Computer_' . $computer->getID(), $ids, true));
+            $this->assertSame($expected, in_array('Computer_' . $computer->getID(), $ids, true));
+        }
+    }
+
+    public function testGetDropdownMyDevicesChecksDelegationOnEachEntity(): void
+    {
+        $this->login();
+        $delegated_entity = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $other_entity     = getItemByTypeName(Entity::class, '_test_child_2', true);
+        $users_id         = getItemByTypeName(User::class, 'normal', true);
+
+        $computers = [];
+        foreach ([$delegated_entity, $other_entity] as $entities_id) {
+            $computers[$entities_id] = $this->createItem(Computer::class, [
+                'name'        => 'Requested user laptop',
+                'users_id'    => $users_id,
+                'entities_id' => $entities_id,
+            ])->getID();
+        }
+
+        // Delegation is only valid in one of the entities
+        $group = $this->createItem(Group::class, [
+            'name'        => 'Delegation group',
+            'entities_id' => $delegated_entity,
+        ]);
+        $this->createItem(Group_User::class, [
+            'groups_id'       => $group->getID(),
+            'users_id'        => getItemByTypeName(User::class, 'post-only', true),
+            'is_userdelegate' => 1,
+        ]);
+        $this->createItem(Group_User::class, [
+            'groups_id' => $group->getID(),
+            'users_id'  => $users_id,
+        ]);
+
+        $this->login('post-only', 'postonly');
+
+        // The result must not depend on the active entity
+        foreach ([$this->getTestRootEntity(true), $delegated_entity] as $active_entity) {
+            $this->setEntity($active_entity, true);
+
+            $result = Dropdown::getDropdownMyDevices([
+                'userID'          => $users_id,
+                'entity_restrict' => [$delegated_entity, $other_entity],
+            ], false);
+
+            $this->assertSame(
+                [$computers[$delegated_entity]],
+                array_column(array_merge(...array_column($result['results'], 'children')), 'items_id')
+            );
+        }
     }
 
     public function testGetDropdownConnectRespectsAssignedRight(): void

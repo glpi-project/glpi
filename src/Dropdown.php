@@ -4310,10 +4310,16 @@ HTML;
             ];
         }
 
-        // Check helpdesk hardware permission, and that the current user can act on behalf of the requested user
+        // Keep only the entities in which the current user can act on behalf of the requested user
+        $entity_restrict = array_filter(
+            (array) $entity_restrict,
+            static fn($entity_id) => Ticket::canDelegateeCreateTicket($userID, (int) $entity_id)
+        );
+
+        // Check helpdesk hardware permission, and that there is at least one allowed entity
         if (
             !($_SESSION["glpiactiveprofile"]["helpdesk_hardware"] & 2 ** Ticket::HELPDESK_MY_HARDWARE)
-            || !Ticket::canDelegateeCreateTicket($userID, is_int($entity_restrict) && $entity_restrict >= 0 ? $entity_restrict : null)
+            || $entity_restrict === []
         ) {
             $ret['count']   = $count;
             $ret['results'] = $results;
