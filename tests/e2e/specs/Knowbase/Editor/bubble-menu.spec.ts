@@ -1155,7 +1155,7 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
 
     test.describe('Custom color', () => {
 
-        test('Can apply a custom color, which the "last used" swatch then offers', async ({ page, profile, api }) => {
+        test('Color picker opens the native picker with the menus kept open, and picking applies the color', async ({ page, profile, api }) => {
             await profile.set(Profiles.SuperAdmin);
             const kb = new KnowbaseItemPage(page);
 
@@ -1168,13 +1168,12 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.goto(id);
             await kb.editor.enterEditMode();
             await kb.bubbleMenu.selectAllContent();
-            const dialog = await kb.bubbleMenu.openCustomColorDialog('Text color');
+            await kb.bubbleMenu.openCustomColorPicker('Text color');
             // Starts from the current color, TinyMCE's default when there is none.
-            await expect(kb.bubbleMenu.getCustomColorPicker()).toHaveValue('#000000');
+            await expect(kb.bubbleMenu.getCustomColorPicker('Text color')).toHaveValue('#000000');
 
-            await kb.bubbleMenu.fillCustomColor('#123456');
-            await dialog.getByRole('button', { name: 'Save' }).click();
-            await expect(dialog).toBeHidden();
+            await kb.bubbleMenu.fillCustomColor('Text color', '#123456');
+            await expect(kb.bubbleMenu.getPalette('Text color')).toBeHidden();
             await kb.bubbleMenu.openColorMenu();
             await expect(kb.bubbleMenu.getLastUsedSwatch('Text color')).toHaveAccessibleName('Last used: #123456');
             await page.keyboard.press('Escape');
@@ -1183,7 +1182,7 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await expect(kb.getArticleText('Text to color')).toHaveCSS('color', 'rgb(18, 52, 86)');
         });
 
-        test('Cancelling the custom color dialog applies nothing', async ({ page, profile, api }) => {
+        test('Closing the native picker without a color applies nothing and keeps the menus open', async ({ page, profile, api }) => {
             await profile.set(Profiles.SuperAdmin);
             const kb = new KnowbaseItemPage(page);
 
@@ -1196,16 +1195,12 @@ test.describe('Knowledge Base Editor - Bubble Menu', () => {
             await kb.goto(id);
             await kb.editor.enterEditMode();
             await kb.bubbleMenu.selectAllContent();
-            const dialog = await kb.bubbleMenu.openCustomColorDialog('Background color');
-            await expect(kb.bubbleMenu.getCustomColorPicker()).toHaveValue('#ffd877');
-            // Enter opens the browser's chooser rather than saving the dialog.
-            await expect(kb.bubbleMenu.getCustomColorPicker()).toBeFocused();
-            await page.keyboard.press('Enter');
-            await expect(dialog).toBeVisible();
-            await kb.bubbleMenu.fillCustomColor('#123456');
-            await dialog.getByRole('button', { name: 'Cancel' }).click();
-            await expect(dialog).toBeHidden();
+            await kb.bubbleMenu.openCustomColorPicker('Background color');
+            await expect(kb.bubbleMenu.getCustomColorPicker('Background color')).toHaveValue('#ffd877');
 
+            // A click elsewhere in the menu closes the native picker, as a user would.
+            await kb.bubbleMenu.getPalette('Background color').getByText('Background color').click();
+            await expect(kb.bubbleMenu.getPalette('Background color')).toBeVisible();
             // eslint-disable-next-line playwright/no-raw-locators -- no color span may have been created
             await expect(kb.editor.getEditor().locator('span[style]')).toHaveCount(0);
 

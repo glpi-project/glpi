@@ -44,8 +44,7 @@ import { CommentHighlight, getRefreshedCommentAnchors, getResolvedCommentAnchors
 import { buildPmTextIndex, pmPositionToOffset } from '/js/modules/TipTap/CommentPosition.js';
 import { extractAnchor } from '/js/modules/Knowbase/CommentAnchor.js';
 import { showLinkDialog } from '/js/modules/TipTap/LinkDialog.js';
-import { ColorMenu, getBackgroundPaletteColors, getTextPaletteColors, normalizeColor } from '/js/modules/TipTap/ColorPalette.js';
-import { showColorDialog } from '/js/modules/TipTap/ColorDialog.js';
+import { ColorMenu, getBackgroundPaletteColors, getTextPaletteColors } from '/js/modules/TipTap/ColorPalette.js';
 
 // Used to hide the bubble menu explicitly when focus leaves it or the editor.
 const BUBBLE_MENU_PLUGIN_KEY = 'kb-editor-bubble-menu';
@@ -699,14 +698,10 @@ class KnowbaseEditor {
             colors: COLOR_COMMANDS[kind].colors(),
             getCurrent: () => this.#editor?.getAttributes('textStyle')[kind],
             getLast: () => this.#lastColors[kind],
+            defaultColor: COLOR_COMMANDS[kind].default,
             onSelect: (color) => {
                 close();
                 this.#applyColor(kind, color);
-            },
-            onCustom: () => {
-                menu.close();
-                const current = normalizeColor(this.#editor?.getAttributes('textStyle')[kind]) ?? COLOR_COMMANDS[kind].default;
-                showColorDialog(this.#editor, current, (color) => this.#applyColor(kind, color));
             },
         });
         const menu = new ColorMenu({
@@ -715,6 +710,7 @@ class KnowbaseEditor {
             customLabel: __('Color picker'),
             lastUsedLabel: __('Last used'),
             lastLabel: __('Last used: %s'),
+            pickerLabel: __('Custom color'),
             onDismiss: close,
         });
         return menu;

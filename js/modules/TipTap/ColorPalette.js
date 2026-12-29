@@ -121,13 +121,15 @@ export function getColorName(value, colors) {
  * @property {Array<{value: string, name: string}>} colors - Options, in display order
  * @property {function(): (string|null|undefined)} getCurrent - Color of the current selection
  * @property {function(): (string|undefined)} getLast - Last applied color, offered by the "last used" option (disabled while none)
+ * @property {string} defaultColor - `#RRGGBB` the color picker starts with when the selection has no color
  * @property {function(string|null): void} onSelect - Called with the color (null = remove)
- * @property {function(): void} onCustom
  */
 
 /**
  * Popup opened from the bubble menu color button, like Notion's: one list per palette, side by side,
  * one named color per row, under a separate "last used" row and followed by "default" and "color picker".
+ * "Color picker" opens the browser's native picker on an invisible input inside the menu: focus stays in the
+ * bubble menu, so both menus remain open until a color is picked.
  */
 export class ColorMenu {
     /** @type {HTMLElement} */
@@ -162,9 +164,10 @@ export class ColorMenu {
      * @param {string} options.customLabel - Label of the "custom color" option
      * @param {string} options.lastUsedLabel - Visible label of the "last used color" option
      * @param {string} options.lastLabel - Accessible name of the "last used color" option, `%s` being the color name
+     * @param {string} options.pickerLabel - Accessible name of the native color picker input
      * @param {function(): void} options.onDismiss - Called on Escape, or when the page scrolls; expected to close the menu
      */
-    constructor({ palettes, removeLabel, customLabel, lastUsedLabel, lastLabel, onDismiss }) {
+    constructor({ palettes, removeLabel, customLabel, lastUsedLabel, lastLabel, pickerLabel, onDismiss }) {
         this.#onDismiss = onDismiss;
         this.#lastLabel = lastLabel;
         this.#lastUsedLabel = lastUsedLabel;
@@ -200,7 +203,23 @@ export class ColorMenu {
             const remove = this.#createActionOption('ti ti-droplet-off', removeLabel, () => palette.onSelect(null));
             remove.classList.add('kb-color-option-default');
             group.appendChild(remove);
-            group.appendChild(this.#createActionOption('ti ti-color-picker', customLabel, palette.onCustom));
+            const picker = document.createElement('input');
+            picker.type = 'color';
+            picker.classList.add('kb-color-picker-input');
+            picker.tabIndex = -1;
+            picker.setAttribute('aria-label', pickerLabel);
+            // Fires once the picker closes on a new color, unlike `input` which fires while dragging.
+            // A color input always holds a valid lowercase `#rrggbb`.
+            picker.addEventListener('change', () => palette.onSelect(normalizeColor(picker.value)));
+            group.appendChild(this.#createActionOption('ti ti-color-picker', customLabel, () => {
+                picker.value = (normalizeColor(palette.getCurrent()) ?? palette.defaultColor).toLowerCase();
+                // Inside the bubble menu: the editor losing focus to it doesn't hide the menus.
+                picker.focus({ preventScroll: true });
+                // Needs the click's user activation, which the option's click (mouse or keyboard) provides.
+                picker.showPicker();
+            }));
+            // Right after its option, which the native picker opens next to.
+            group.appendChild(picker);
 
             element.appendChild(group);
             this.#palettes.push({ palette, last });
@@ -377,7 +396,9 @@ export class ColorMenu {
      */
     #handleKeyDown(event) {
         const options = this.#getOptions();
-        const current = options.indexOf(document.activeElement);
+        const focused = document.activeElement;
+        // Focus left on the picker input (picker closed without a color) navigates from its option.
+        const current = options.indexOf(focused?.classList.contains('kb-color-picker-input') ? focused.previousElementSibling : focused);
         // Every palette has as many rows.
         const rows = options.length / this.#palettes.length;
         const row = current % rows;

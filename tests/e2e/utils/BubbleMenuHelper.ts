@@ -141,16 +141,13 @@ export class BubbleMenuHelper {
         return this.getPalette(name).getByRole('button', { pressed: true });
     }
 
-    getCustomColorDialog(): Locator {
-        return this.page.getByRole('dialog', { name: 'Custom color' });
+    getCustomColorPicker(name: ColorPaletteName): Locator {
+        return this.getPalette(name).getByLabel('Custom color', { exact: true });
     }
 
-    getCustomColorPicker(): Locator {
-        return this.getCustomColorDialog().getByLabel('Color', { exact: true });
-    }
-
-    async fillCustomColor(hex: string): Promise<void> {
-        await this.getCustomColorPicker().fill(hex);
+    /** Stands in for the user choosing a color in the native picker, which Playwright can't drive. */
+    async fillCustomColor(name: ColorPaletteName, hex: string): Promise<void> {
+        await this.getCustomColorPicker(name).fill(hex);
     }
 
     /** Opens both palettes, side by side. */
@@ -172,11 +169,23 @@ export class BubbleMenuHelper {
         await expect(this.getPalette(name)).toBeHidden();
     }
 
-    async openCustomColorDialog(name: ColorPaletteName): Promise<Locator> {
-        await this.pickColor(name, 'Color picker');
-        const dialog = this.getCustomColorDialog();
-        await expect(dialog).toBeVisible();
-        return dialog;
+    /** Clicks "Color picker": it opens the native picker at once, the menus staying open meanwhile. */
+    async openCustomColorPicker(name: ColorPaletteName): Promise<void> {
+        await this.page.evaluate(() => {
+            const w = window as unknown as { showPickerCalls: number };
+            w.showPickerCalls = 0;
+            const original = HTMLInputElement.prototype.showPicker;
+            HTMLInputElement.prototype.showPicker = function () {
+                w.showPickerCalls++;
+                original.call(this);
+            };
+        });
+        await this.openColorMenu();
+        await this.getSwatch(name, 'Color picker').click();
+
+        expect(await this.page.evaluate(() => (window as unknown as { showPickerCalls: number }).showPickerCalls)).toBe(1);
+        await expect(this.getCustomColorPicker(name)).toBeFocused();
+        await expect(this.getPalette(name)).toBeVisible();
     }
 
     async setLink(url: string, open_in_new_tab = false): Promise<void> {

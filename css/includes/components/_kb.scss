@@ -976,9 +976,23 @@ body.in_modal .kb-editor-reserved {
     }
 
     .kb-color-palette {
+        position: relative;
         display: flex;
         flex-direction: column;
         min-width: 9rem;
+    }
+
+    // Native picker's anchor, under the "Color picker" option: rendered and focusable, but invisible.
+    .kb-color-picker-input {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        border: 0;
+        opacity: 0;
+        pointer-events: none;
     }
 
     .kb-color-palette-title {
