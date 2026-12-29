@@ -35,6 +35,8 @@
 
 require_once(__DIR__ . '/_check_webserver_config.php');
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
+
 /**
  * Following variables have to be defined before inclusion of this file:
  * @var RuleCollection $rulecollection
@@ -52,6 +54,9 @@ if (isset($_POST["action"])) {
     Html::back();
 } elseif (isset($_POST["reinit"])) {
     $rulecollection->checkGlobal(UPDATE);
+    if (!$rulecollection->canResetRules()) {
+        throw new AccessDeniedHttpException(sprintf('Cannot reset the rules of %s: it requires the UPDATE right on config, the root entity and its sub-entities to be active, and default rules to exist.', $rulecollection::class));
+    }
 
     //reinitialize current rules
     $ruleclass = $rulecollection->getRuleClass();
