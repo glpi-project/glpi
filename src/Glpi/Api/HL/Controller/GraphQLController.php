@@ -47,7 +47,7 @@ use GraphQL\Utils\SchemaPrinter;
 #[Route(path: '/GraphQL', priority: 1, tags: ['GraphQL'])]
 final class GraphQLController extends AbstractController
 {
-    #[Route(path: '/', methods: ['POST'], security_level: Route::SECURITY_AUTHENTICATED, scopes: ['graphql'])]
+    #[Route(path: '/', methods: ['POST', 'QUERY'], security_level: Route::SECURITY_AUTHENTICATED, scopes: ['graphql'])]
     #[RouteVersion(introduced: '2.0')]
     #[Doc\Route(description: 'GraphQL API')]
     public function index(Request $request): Response

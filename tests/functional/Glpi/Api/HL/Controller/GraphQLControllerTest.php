@@ -586,4 +586,20 @@ class GraphQLControllerTest extends HLAPITestCase
                 });
         });
     }
+
+    public function testGraphQLQueryWithQUERYMethod(): void
+    {
+        $this->login();
+
+        $this->api->call(new Request('QUERY', '/GraphQL', [], 'query { Computer(id: 1) { id name } }'), function ($call) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) {
+                    $this->assertCount(1, $content['data']);
+                    $this->assertCount(1, $content['data']['Computer']);
+                    $this->assertEquals(1, $content['data']['Computer'][0]['id']);
+                    $this->assertEquals('_test_pc01', $content['data']['Computer'][0]['name']);
+                });
+        });
+    }
 }

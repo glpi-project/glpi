@@ -755,8 +755,12 @@ EOT;
         $param_refs = self::getParameterComponents();
 
         foreach ($route_methods as $route_method) {
-            $route_doc = $route_path->getRouteDoc($route_method);
             $method = strtolower($route_method);
+            if ($method === 'query') {
+                //TODO Stop skipping when targetting OpenAPI 3.2.0 or higher. Older versions do not support the query method/operation.
+                continue;
+            }
+            $route_doc = $route_path->getRouteDoc($route_method);
             $response_schema = $this->getPathResponseSchemas($route_path, $route_method);
             $path_schema = [
                 'tags' => $route_path->getRouteTags(),
@@ -982,7 +986,7 @@ EOT;
         $schema = $this->getSchema();
 
         $paths = [];
-        $methods = ['get', 'post', 'put', 'patch', 'delete'];
+        $methods = ['get', 'post', 'put', 'patch', 'delete', 'query'];
         foreach ($schema['paths'] as $path => &$path_item) {
             foreach ($methods as $method) {
                 if (!isset($path_item[$method])) {
