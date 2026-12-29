@@ -32,7 +32,7 @@
 
 /* global TiptapCore, TiptapStarterKit, TiptapPlaceholder, TiptapBubbleMenu */
 /* global TableKit, TiptapPMTables, TiptapPMState */
-/* global TiptapFileHandler, glpi_toast_error */
+/* global TiptapFileHandler, TiptapCollaboration, glpi_toast_error */
 
 import { SlashCommands, showImageDialog } from '/js/modules/TipTap/SlashCommandsExtension.js';
 import { ResizableImage } from '/js/modules/TipTap/ResizableImageExtension.js';
@@ -110,6 +110,8 @@ class KnowbaseEditor {
             can_comment: false,
             comment_anchors: [],
             comment_anchor_max_length: Number.POSITIVE_INFINITY,
+            // P0.2 spike: Yjs document to bind the editor to, or null.
+            collaboration_document: null,
             ...options
         };
 
@@ -133,6 +135,8 @@ class KnowbaseEditor {
         // Get SlashCommands extension
         const slashCommandsExt = SlashCommands;
 
+        const is_shared = this.#options.collaboration_document !== null;
+
         const extensions = [
             TiptapStarterKit.configure({
                 heading: {
@@ -145,6 +149,8 @@ class KnowbaseEditor {
                         rel: 'noopener noreferrer',
                     },
                 },
+                // The shared document brings its own undo, limited to the local user's changes.
+                ...(is_shared ? { undoRedo: false } : {}),
             }),
             ResizableImage.configure({
                 inline: false,
@@ -226,6 +232,10 @@ class KnowbaseEditor {
             }));
         }
 
+        if (is_shared) {
+            extensions.push(TiptapCollaboration.configure({ document: this.#options.collaboration_document }));
+        }
+
         // Add SlashCommands extension if available
         if (slashCommandsExt) {
             extensions.push(slashCommandsExt);
@@ -234,7 +244,8 @@ class KnowbaseEditor {
         this.#editor = new Editor({
             element: this.#element,
             extensions,
-            content: this.#options.content,
+            // On a shared document the content comes from the document, never from this option.
+            ...(is_shared ? {} : { content: this.#options.content }),
             editable: this.#isEditable,
             editorProps: {
                 // Chromium/Brave mis-place the caret in table cells on click;
