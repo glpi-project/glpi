@@ -111,6 +111,12 @@ class Config extends CommonDBTM
      */
     private static $loaded = false;
 
+    /**
+     * Indicates whether the current instance is used by `self::setConfigurationValues()` to write a raw configuration row.
+     * It must not be replaced by an input key, as the input may come from the request.
+     */
+    private bool $is_raw_update = false;
+
     public static function getTypeName($nb = 0)
     {
         return __('Setup');
@@ -180,13 +186,31 @@ class Config extends CommonDBTM
         unset($input['_no_history']);
 
         // Update only an item
-        if (isset($input['context'])) {
+        if ($this->is_raw_update) {
             return $input;
+        }
+
+        // Raw configuration rows cannot be updated directly, as it would bypass the validation of the values.
+        if (isset($input['context'])) {
+            Session::addMessageAfterRedirect(__s('Invalid configuration context.'), false, ERROR);
+            return false;
         }
 
         // Process configuration for plugins
         if (!empty($input['config_context'])) {
             $config_context = $input['config_context'];
+
+            // The context comes from the request. Accept only plugins contexts, to prevent bypassing
+            // the validation of the core configuration values.
+            if (
+                !is_string($config_context)
+                || in_array(strtolower($config_context), ['core', 'inventory'], true)
+                || (!str_starts_with($config_context, 'plugin:') && !Plugin::isPluginActive($config_context))
+            ) {
+                Session::addMessageAfterRedirect(__s('Invalid configuration context.'), false, ERROR);
+                return false;
+            }
+
             unset($input['id']);
             unset($input['_glpi_csrf_token']);
             unset($input['_update']);
@@ -361,7 +385,7 @@ class Config extends CommonDBTM
         // User updating the config from GLPI's UI should not be able to send
         // invalid values but API or manual HTTP requests might be invalid.
         if (isset($input['lock_lockprofile_id'])) {
-            $profile = Profile::getById($input['lock_lockprofile_id']);
+            $profile = Profile::getById(filter_var($input['lock_lockprofile_id'], FILTER_VALIDATE_INT) ?: null);
             if (!$profile || $profile->fields['interface'] !== 'central') {
                 // Invalid profile
                 Session::addMessageAfterRedirect(
@@ -386,8 +410,8 @@ class Config extends CommonDBTM
             unset($input['pdffont']);
         }
 
-        $tfa_enforced_changed = isset($input['2fa_enforced']) && $input['2fa_enforced'] !== $CFG_GLPI['2fa_enforced'];
-        $tfa_grace_days_changed = isset($input['2fa_grace_days']) && $input['2fa_grace_days'] !== $CFG_GLPI['2fa_grace_days'];
+        $tfa_enforced_changed = isset($input['2fa_enforced']) && (int) $input['2fa_enforced'] !== (int) $CFG_GLPI['2fa_enforced'];
+        $tfa_grace_days_changed = isset($input['2fa_grace_days']) && (int) $input['2fa_grace_days'] !== (int) $CFG_GLPI['2fa_grace_days'];
         if ($tfa_grace_days_changed || $tfa_enforced_changed) {
             $enforced = $input['2fa_enforced'] ?? $CFG_GLPI['2fa_enforced'];
             $grace_period = $input['2fa_grace_days'] ?? $CFG_GLPI['2fa_grace_days'];
@@ -436,6 +460,12 @@ class Config extends CommonDBTM
 
         if (isset($input["_blank_smtp_passwd"]) && $input["_blank_smtp_passwd"]) {
             $input['smtp_passwd'] = '';
+        }
+
+        // The API updates a single value at a time, so the mode may only be known from the current configuration
+        $smtp_mode = (int) ($input['smtp_mode'] ?? $CFG_GLPI['smtp_mode']);
+        if ($smtp_mode === MAIL_SMTPOAUTH && array_key_exists('smtp_check_certificate', $input)) {
+            $input['smtp_check_certificate'] = 1;
         }
 
         if (array_key_exists('smtp_mode', $input) && (int) $input['smtp_mode'] === MAIL_SMTPOAUTH) {
@@ -1538,6 +1568,7 @@ class Config extends CommonDBTM
         $glpikey = new GLPIKey();
 
         $config = new self();
+        $config->is_raw_update = true;
         foreach ($values as $name => $value) {
             // Encrypt config values according to list declared to GLPIKey service
             if (!empty($value) && $glpikey->isConfigSecured($context, $name)) {

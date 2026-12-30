@@ -698,15 +698,11 @@ class ProjectTaskTest extends DbTestCase
 
     protected function testAutochangeStateProvider()
     {
-        $config = new \Config();
-        $config->getFromDBByCrit(['name' => 'projecttask_unstarted_states_id']);
-        $this->updateItem('Config', $config->getID(), ['value' => '1']  + $config->fields);
-
-        $config->getFromDBByCrit(['name' => 'projecttask_inprogress_states_id']);
-        $this->updateItem('Config', $config->getID(), ['value' => '2']  + $config->fields);
-
-        $config->getFromDBByCrit(['name' => 'projecttask_completed_states_id']);
-        $this->updateItem('Config', $config->getID(), ['value' => '3']  + $config->fields);
+        \Config::setConfigurationValues('core', [
+            'projecttask_unstarted_states_id'  => '1',
+            'projecttask_inprogress_states_id' => '2',
+            'projecttask_completed_states_id'  => '3',
+        ]);
 
         $this->login(); // must be logged as ProjectTask uses Session::getLoginUserID()
 
