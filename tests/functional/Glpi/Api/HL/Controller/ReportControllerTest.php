@@ -70,6 +70,55 @@ class ReportControllerTest extends HLAPITestCase
         });
     }
 
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics', 'OAuthClient'])]
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics', 'KnowbaseItem'])]
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics', 'ComputerType'])]
+    #[TestWith(['/Assistance/Stat/Change/Characteristics', 'requesttypes_id'])]
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics/Export', 'OAuthClient'])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics', 'User'])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics', 'user'])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics/Export', 'OAuthClient'])]
+    public function testStatRoutesRejectUnknownField(string $path, string $field): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $headers = str_ends_with($path, '/Export') ? ['Accept' => 'text/csv'] : [];
+        $request = new Request('GET', $path, $headers);
+        $request->setParameter('field', $field);
+
+        $this->api->call($request, function ($call) {
+            $call->response
+                ->status(fn($status) => $this->assertEquals(400, $status))
+                ->jsonContent(function ($content) {
+                    $this->assertSame('ERROR_INVALID_PARAMETER', $content['status']);
+                    $this->assertSame('Invalid input parameters', $content['title']);
+                    $this->assertSame(['field'], array_keys($content['detail']));
+                    $this->assertCount(1, $content['detail']['field']);
+                    $error = $content['detail']['field'][0];
+                    $this->assertSame('enum', $error['error']);
+                    $this->assertNotEmpty($error['enum']);
+                    $this->assertSame('This field must be one of: ' . implode(', ', $error['enum']), $error['message']);
+                });
+        });
+    }
+
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics', 'requesttypes_id'])]
+    #[TestWith(['/Assistance/Stat/Ticket/Characteristics/Export', 'user'])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics', 'DeviceProcessor'])]
+    #[TestWith(['/Assistance/Stat/Ticket/AssetCharacteristics/Export', 'ComputerType'])]
+    public function testStatRoutesAcceptListedField(string $path, string $field): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $headers = str_ends_with($path, '/Export') ? ['Accept' => 'text/csv'] : [];
+        $request = new Request('GET', $path, $headers);
+        $request->setParameter('field', $field);
+
+        $this->api->call($request, function ($call) {
+            $call->response->isOK();
+        });
+    }
+
     public function testListStatisticReports()
     {
         $this->login();
@@ -92,6 +141,11 @@ class ReportControllerTest extends HLAPITestCase
                                 'priority', 'solutiontypes_id', 'technician', 'technician_followup', 'groups_id_assign',
                                 'groups_tree_assign', 'suppliers_id_assign',
                             ]));
+                            $ticket_only_fields = ['type', 'requesttypes_id', 'locations_id', 'locations_tree'];
+                            $this->assertSame(
+                                $report['assistance_type'] === 'Ticket' ? $ticket_only_fields : [],
+                                array_values(array_intersect($ticket_only_fields, array_keys($report['report_group_fields'])))
+                            );
                             $tested++;
                         } elseif ($report['report_type'] === 'AssetCharacteristics' && in_array($report['assistance_type'], ['Ticket', 'Change', 'Problem'], true)) {
                             $this->assertCount(22, array_intersect(array_keys($report['report_group_fields']), [
@@ -186,7 +240,7 @@ class ReportControllerTest extends HLAPITestCase
                     ], $content));
             });
             $request = new Request('GET', "/Assistance/Stat/$itil_type/AssetCharacteristics");
-            $request->setParameter('field', 'user');
+            $request->setParameter('field', 'ComputerType');
             $this->api->call($request, function ($call) {
                 $call->response
                     ->isOK()

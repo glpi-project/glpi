@@ -335,6 +335,29 @@ class ReportController extends AbstractController
         ];
     }
 
+    /**
+     * @param array<string, array<string, string>> $grouped_fields
+     */
+    private static function checkStatField(mixed $field, array $grouped_fields): ?Response
+    {
+        $allowed_fields = array_keys(array_merge(...array_values($grouped_fields)));
+        if (in_array($field, $allowed_fields, true)) {
+            return null;
+        }
+        return new JSONResponse(
+            self::getErrorResponseBody(self::ERROR_INVALID_PARAMETER, 'Invalid input parameters', [
+                'field' => [
+                    [
+                        'error' => 'enum',
+                        'message' => 'This field must be one of: ' . implode(', ', $allowed_fields),
+                        'enum' => $allowed_fields,
+                    ],
+                ],
+            ]),
+            400
+        );
+    }
+
     #[Route(path: '/Assistance/Stat', methods: ['GET'], tags: ['Statistics', 'Assistance'], middlewares: [ResultFormatterMiddleware::class])]
     #[RouteVersion(introduced: '2.0')]
     #[Doc\Route(
@@ -358,9 +381,13 @@ class ReportController extends AbstractController
             if (is_array($reports)) {
                 foreach ($reports as $key => $name) {
                     if (!preg_match($plugin_pattern, $key)) {
+                        // Assistance type is the itemtype param from the $key url or defaults to $group
+                        $params = [];
+                        parse_str(parse_url($key, PHP_URL_QUERY) ?? '', $params);
+                        $assistance_type = $params['itemtype'] ?? $group;
                         $group_fields = [];
                         if (stripos($key, '/front/stat.tracking.php') !== false) {
-                            $group_fields = Stat::getITILStatFields($group);
+                            $group_fields = Stat::getITILStatFields($assistance_type);
                         } elseif (stripos($key, '/front/stat.location.php') !== false) {
                             $group_fields = Stat::getItemCharacteristicStatFields(); // Not actually about location...
                         }
@@ -385,10 +412,6 @@ class ReportController extends AbstractController
                         if ($report_type === 'unknown') {
                             continue;
                         }
-                        // Assistance type is the itemtype param from the $key url or defaults to $group
-                        $params = [];
-                        parse_str(parse_url($key, PHP_URL_QUERY) ?? '', $params);
-                        $assistance_type = $params['itemtype'] ?? $group;
                         $results[] = [
                             'assistance_type' => $assistance_type,
                             'report_type' => $report_type,
@@ -510,6 +533,9 @@ class ReportController extends AbstractController
             ? $request->getParameter('date_start')
             : date('Y-m-d', strtotime('-1 year', strtotime($date_end)));
         $field = $request->getParameter('field');
+        if ($error = self::checkStatField($field, Stat::getITILStatFields($itemtype))) {
+            return $error;
+        }
 
         $items = Stat::getItems(
             $itemtype,
@@ -643,6 +669,9 @@ class ReportController extends AbstractController
         $start = $request->hasParameter('date_start') ? $request->getParameter('date_start') : null;
         $end = $request->hasParameter('date_end') ? $request->getParameter('date_end') : null;
         $field = $request->getParameter('field');
+        if ($error = self::checkStatField($field, Stat::getITILStatFields($itemtype))) {
+            return $error;
+        }
         $value = Stat::getItems(
             $itemtype,
             $start,
@@ -867,6 +896,9 @@ class ReportController extends AbstractController
             ? $request->getParameter('date_start')
             : date('Y-m-d', strtotime('-1 year', strtotime($date_end)));
         $field = $request->getParameter('field');
+        if ($error = self::checkStatField($field, Stat::getItemCharacteristicStatFields())) {
+            return $error;
+        }
 
         $items = Stat::getItems(
             $itemtype,
@@ -1011,6 +1043,9 @@ class ReportController extends AbstractController
         $start = $request->hasParameter('date_start') ? $request->getParameter('date_start') : null;
         $end = $request->hasParameter('date_end') ? $request->getParameter('date_end') : null;
         $field = $request->getParameter('field');
+        if ($error = self::checkStatField($field, Stat::getItemCharacteristicStatFields())) {
+            return $error;
+        }
         $value = Stat::getItems(
             $itemtype,
             $start,
