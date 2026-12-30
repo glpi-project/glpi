@@ -696,4 +696,93 @@ class SessionTrackerTest extends DbTestCase
         $this->assertCount(1, $sessions);
         $this->assertStringContainsString('Client credentials', $sessions[0]['user']);
     }
+
+    public function testGetSessionsChronologicalOrder(): void
+    {
+        global $DB;
+
+        $this->login();
+        $DB->delete('glpi_users_sessions', ['users_id' => 2]);
+        $DB->delete('glpi_users_sessionhistories', ['users_id' => 2]);
+
+        $DB->insert('glpi_users_sessions', [
+            'users_id' => 2,
+            'login_session_uid' => 'active_older',
+            'session_file' => 'hash_active_older',
+            'ip_address' => '::1',
+            'user_agent' => '',
+            'auth_type' => Auth::DB_GLPI,
+            'created_at' => '2026-12-25 08:00:00',
+            'last_activity_at' => '2026-12-25 08:05:00',
+        ]);
+        $DB->insert('glpi_users_sessions', [
+            'users_id' => 2,
+            'login_session_uid' => 'active_newer',
+            'session_file' => 'hash_active_newer',
+            'ip_address' => '::1',
+            'user_agent' => '',
+            'auth_type' => Auth::DB_GLPI,
+            'created_at' => '2026-12-26 14:52:00',
+            'last_activity_at' => '2026-12-26 14:55:00',
+        ]);
+
+        $DB->insert('glpi_users_sessionhistories', [
+            'users_id' => 2,
+            'login_session_uid' => 'active_older',
+            'ip_address' => '::1',
+            'user_agent' => '',
+            'auth_type' => Auth::DB_GLPI,
+            'logged_in_at' => '2026-12-25 08:00:00',
+        ]);
+        $DB->insert('glpi_users_sessionhistories', [
+            'users_id' => 2,
+            'login_session_uid' => 'active_newer',
+            'ip_address' => '::1',
+            'user_agent' => '',
+            'auth_type' => Auth::DB_GLPI,
+            'logged_in_at' => '2026-12-26 14:52:00',
+        ]);
+        $DB->insert('glpi_users_sessionhistories', [
+            'users_id' => 2,
+            'login_session_uid' => 'expired_oldest',
+            'ip_address' => '::1',
+            'user_agent' => '',
+            'auth_type' => Auth::DB_GLPI,
+            'logged_in_at' => '2026-12-25 07:28:00',
+            'logged_out_at' => '2026-12-25 07:35:00',
+            'logout_reason' => SessionTracker::REVOKE_REASON_EXPIRED,
+        ]);
+        $DB->insert('glpi_users_sessionhistories', [
+            'users_id' => 2,
+            'login_session_uid' => 'expired_middle',
+            'ip_address' => '::1',
+            'user_agent' => '',
+            'auth_type' => Auth::DB_GLPI,
+            'logged_in_at' => '2026-12-25 14:22:00',
+            'logged_out_at' => '2026-12-25 14:30:00',
+            'logout_reason' => SessionTracker::REVOKE_REASON_EXPIRED,
+        ]);
+        $DB->insert('glpi_users_sessionhistories', [
+            'users_id' => 2,
+            'login_session_uid' => 'expired_newest',
+            'ip_address' => '::1',
+            'user_agent' => '',
+            'auth_type' => Auth::DB_GLPI,
+            'logged_in_at' => '2026-12-25 14:44:00',
+            'logged_out_at' => '2026-12-25 14:50:00',
+            'logout_reason' => SessionTracker::REVOKE_REASON_EXPIRED,
+        ]);
+
+        $sessions = (new SessionTracker())->getSessions(users_id: 2, filters: ['status' => 'all']);
+        $this->assertSame(
+            [
+                '2026-12-26 14:52:00',
+                '2026-12-25 08:00:00',
+                '2026-12-25 14:44:00',
+                '2026-12-25 14:22:00',
+                '2026-12-25 07:28:00',
+            ],
+            array_column($sessions, 'login')
+        );
+    }
 }
