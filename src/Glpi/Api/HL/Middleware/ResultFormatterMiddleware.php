@@ -57,11 +57,11 @@ class ResultFormatterMiddleware extends AbstractMiddleware implements ResponseMi
         if (strtolower($input->request->getHeaderLine('Accept')) === 'text/csv') {
             $input->response = new Response($input->response->getStatusCode(), [
                 'Content-Type' => 'text/csv',
-            ], $this->formatCSV($data));
+            ] + $input->response->getHeaders(), $this->formatCSV($data));
         } elseif (strtolower($input->request->getHeaderLine('Accept')) === 'application/xml') {
             $input->response = new Response($input->response->getStatusCode(), [
                 'Content-Type' => 'application/xml',
-            ], $this->formatXML($data));
+            ] + $input->response->getHeaders(), $this->formatXML($data));
         }
         $next($input);
     }
