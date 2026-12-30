@@ -544,4 +544,75 @@ class Item_DevicesTest extends DbTestCase
         $this->expectException(AccessDeniedHttpException::class);
         $this->getUnaffectedDevicesDropdown($device);
     }
+
+    public function testUnaffectedDevicesDropdownDeniedForInaccessibleDevice(): void
+    {
+        $this->login();
+        $device = $this->createItem(DeviceHardDrive::class, [
+            'designation'  => __FUNCTION__,
+            'entities_id'  => getItemByTypeName(Entity::class, '_test_child_2', true),
+            'is_recursive' => 0,
+        ]);
+        $this->setEntity('_test_child_1', false);
+
+        $this->expectException(AccessDeniedHttpException::class);
+        $this->getUnaffectedDevicesDropdown($device);
+    }
+
+    public function testAddDevicesFromPOSTRejectsMismatchedDeviceLink(): void
+    {
+        $this->login();
+        $root_entity_id = getItemByTypeName(Entity::class, '_test_root_entity', true);
+        $computer = $this->createComputer('_test_root_entity');
+        $device_a = $this->createHardDrive();
+        $device_b = $this->createItem(DeviceHardDrive::class, [
+            'designation'  => __FUNCTION__ . ' B',
+            'entities_id'  => $root_entity_id,
+            'is_recursive' => 1,
+        ]);
+        $link_a = $this->createHardDriveLink('_test_root_entity', null, $device_a);
+
+        // Submitting link belonging to device A under selected device B must be ignored
+        Item_Devices::addDevicesFromPOST([
+            'itemtype'                  => Computer::class,
+            'items_id'                  => $computer->getID(),
+            'devicetype'                => DeviceHardDrive::class,
+            'devices_id'                => $device_b->getID(),
+            'items_deviceharddrives_id' => [$link_a->getID()],
+        ]);
+        $this->assertTrue($link_a->getFromDB($link_a->getID()));
+        $this->assertSame('', $link_a->fields['itemtype']);
+        $this->assertSame(0, (int) $link_a->fields['items_id']);
+
+        // Submitting link belonging to device A under selected device A must succeed
+        Item_Devices::addDevicesFromPOST([
+            'itemtype'                  => Computer::class,
+            'items_id'                  => $computer->getID(),
+            'devicetype'                => DeviceHardDrive::class,
+            'devices_id'                => $device_a->getID(),
+            'items_deviceharddrives_id' => [$link_a->getID()],
+        ]);
+        $this->assertTrue($link_a->getFromDB($link_a->getID()));
+        $this->assertSame(Computer::class, $link_a->fields['itemtype']);
+        $this->assertSame($computer->getID(), (int) $link_a->fields['items_id']);
+    }
+
+    public function testAddDevicesFromPOSTRejectsMissingDeviceId(): void
+    {
+        $this->login();
+        $computer = $this->createComputer('_test_root_entity');
+        $device = $this->createHardDrive();
+        $link = $this->createHardDriveLink('_test_root_entity', null, $device);
+
+        Item_Devices::addDevicesFromPOST([
+            'itemtype'                  => Computer::class,
+            'items_id'                  => $computer->getID(),
+            'devicetype'                => DeviceHardDrive::class,
+            'devices_id'                => 0,
+            'items_deviceharddrives_id' => [$link->getID()],
+        ]);
+        $this->assertTrue($link->getFromDB($link->getID()));
+        $this->assertSame('', $link->fields['itemtype']);
+        $this->assertSame(0, (int) $link->fields['items_id']);
+    }
 }

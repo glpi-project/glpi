@@ -60,7 +60,12 @@ if (
         throw new BadRequestHttpException();
     }
     $linktype   = $devicetype::getItem_DeviceType();
-    if (!$linktype::canView()) {
+    if (!$devicetype::canView() || !$linktype::canView()) {
+        throw new AccessDeniedHttpException();
+    }
+    $items_id    = (int) $_POST['items_id'];
+    $device_item = getItemForItemtype($devicetype);
+    if ($device_item === false || !$device_item->can($items_id, READ)) {
         throw new AccessDeniedHttpException();
     }
     $specificities = $linktype::getSpecificities();
@@ -89,7 +94,7 @@ if (
             'SELECT' => ['id', $name_field],
             'FROM'   => $linktype::getTable(),
             'WHERE'  => [
-                $devicetype::getForeignKeyField() => $_POST['items_id'],
+                $devicetype::getForeignKeyField() => $items_id,
                 'itemtype'                        => '',
             ] + getEntitiesRestrictCriteria($linktype::getTable(), '', '', true),
         ]
