@@ -1977,7 +1977,7 @@ TWIG,
 
         return  "<form name='$name' id='$name' method='post'
                action='" . htmlescape($CFG_GLPI["root_doc"]) . "/front/massiveaction.php'
-               enctype='multipart/form-data'>";
+               enctype='application/x-www-form-urlencoded'>";
     }
 
 
