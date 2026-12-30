@@ -1776,9 +1776,17 @@ class TicketTest extends DbTestCase
             'entities_id' => $this->getTestRootEntity(only_id: true),
         ]);
 
-        $render = function (int $id): Crawler {
+        $template = $this->createItem(TicketTemplate::class, [
+            'name' => __FUNCTION__,
+        ]);
+        $this->createItem(TicketTemplateMandatoryField::class, [
+            'tickettemplates_id' => $template->getID(),
+            'num'                => (new Ticket())->getSearchOptionIDByField('field', 'actiontime', 'glpi_tickets'),
+        ]);
+
+        $render = function (int $id, array $options = []): Crawler {
             ob_start();
-            (new Ticket())->showForm($id);
+            (new Ticket())->showForm($id, $options);
             return new Crawler(ob_get_clean());
         };
 
@@ -1790,6 +1798,12 @@ class TicketTest extends DbTestCase
         $_SESSION['glpiactiveprofile'][TicketTask::$rightname] = 0;
         $this->assertCount(0, $render($ticket->getID())->filter('#itil-data [name=actiontime]'));
         $this->assertCount(0, $render(0)->filter('#itil-data [name=actiontime]'));
+
+        // a template making total duration mandatory keeps it on creation
+        $this->assertCount(
+            1,
+            $render(0, ['template_preview' => $template->getID()])->filter('#itil-data [name=actiontime]')
+        );
     }
 
     public function testShowFormFromItemUsesItemEntity(): void

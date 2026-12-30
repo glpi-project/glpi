@@ -260,7 +260,8 @@
             {% set task_class = item.getTaskClass() %}
             {% set can_create_task = call(task_class ~ '::canCreate') %}
             {% set can_view_task = call(task_class ~ '::canView') %}
-            {% if (item.getType() == 'Ticket' and item.isNewItem() and can_create_task) or (not item.isNewItem() and can_view_task) %}
+            {% set actiontime_mandatory = itiltemplate.isMandatoryField('actiontime') %}
+            {% if (item.getType() == 'Ticket' and item.isNewItem() and (can_create_task or actiontime_mandatory)) or (not item.isNewItem() and can_view_task) %}
                {{ fields.dropdownTimestampField(
                   'actiontime',
                   item.fields['actiontime'],
