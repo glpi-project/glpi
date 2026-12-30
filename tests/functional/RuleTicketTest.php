@@ -38,6 +38,7 @@ use CommonITILObject;
 use Contract;
 use ContractType;
 use Entity;
+use Glpi\Exception\RedirectException;
 use Glpi\Tests\Glpi\ITILTrait;
 use Glpi\Tests\Glpi\SLMTrait;
 use Glpi\Tests\RuleBuilder;
@@ -2221,6 +2222,16 @@ XML;
       <field>_users_id_requester</field>
       <value>post-only</value>
     </ruleaction>
+    <ruleaction>
+      <action_type>assign</action_type>
+      <field>_users_id_observer</field>
+      <value>requester_manager</value>
+    </ruleaction>
+    <ruleaction>
+      <action_type>assign</action_type>
+      <field>_users_id_assign</field>
+      <value/>
+    </ruleaction>
   </rule>
 </rules>
 XML;
@@ -2236,20 +2247,28 @@ XML;
             'size'     => filesize($tmp_file),
         ];
 
+        $redirect = null;
         ob_start();
-        $result = \RuleCollection::previewImportRules();
-        ob_end_clean();
+        try {
+            \RuleCollection::previewImportRules();
+        } catch (RedirectException $e) {
+            $redirect = $e;
+        } finally {
+            ob_end_clean();
+            unset($_FILES['xml_file']);
+            @unlink($tmp_file);
+        }
 
-        unset($_FILES['xml_file']);
-        unlink($tmp_file);
-
-        $this->assertTrue($result);
+        $this->assertNotNull($redirect);
+        $this->assertStringContainsString('rule.backup.php?action=process_import', $redirect->getResponse()->getTargetUrl());
         $this->assertSame([], $_SESSION['glpi_import_rules_refused']);
 
         $imported_actions = $_SESSION['glpi_import_rules']['rule'][0]['ruleaction'];
         $this->assertSame(getItemByTypeName('User', 'tech', true), $imported_actions[0]['value']);
         $this->assertSame(getItemByTypeName('User', 'normal', true), $imported_actions[1]['value']);
         $this->assertSame(getItemByTypeName('User', 'post-only', true), $imported_actions[2]['value']);
+        $this->assertSame('requester_manager', $imported_actions[3]['value']);
+        $this->assertSame([], $imported_actions[4]['value']);
     }
 
     public function testPreviewImportRefusesUnknownUserAssignAction(): void

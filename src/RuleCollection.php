@@ -1299,6 +1299,13 @@ TWIG, $twig_params);
                             continue;
                         }
 
+                        if (in_array($action_type, ['dropdown_assign', 'dropdown_users'], true)) {
+                            // Empty values and special tokens such as requester_manager are not user logins
+                            if ($action['value'] === '' || ($action_type === 'dropdown_users' && $action['value'] === 'requester_manager')) {
+                                continue;
+                            }
+                        }
+
                         $table = $available_actions[$act]['table'] ?? null;
                         if (empty($table) && in_array($action_type, ['dropdown_assign', 'dropdown_users'], true)) {
                             $table = User::getTable();
