@@ -35,6 +35,7 @@
 namespace tests\units;
 
 use Glpi\Tests\DbTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Ticket;
 
 /* Test for inc/itilsolution.class.php */
@@ -628,5 +629,90 @@ HTML,
             'content'            => '',
         ]);
         $this->assertGreaterThan(0, $solution_id);
+    }
+
+    public static function solutionAnswerProvider(): iterable
+    {
+        yield 'accepted' => [\CommonITILValidation::ACCEPTED];
+        yield 'refused'  => [\CommonITILValidation::REFUSED];
+    }
+
+    #[DataProvider('solutionAnswerProvider')]
+    public function testAnsweringSolutionSetsApproverAndDate(int $status): void
+    {
+        $this->login();
+        $solution = $this->createWaitingSolution();
+        $this->setCurrentTime('2026-01-15 10:30:00');
+
+        $this->assertTrue($solution->update([
+            'id'                => $solution->getID(),
+            'status'            => $status,
+            'users_id_approval' => getItemByTypeName('User', 'tech', true),
+            'date_approval'     => '2020-01-01 09:00:00',
+        ]));
+
+        $this->assertTrue($solution->getFromDB($solution->getID()));
+        $this->assertSame($status, $solution->fields['status']);
+        $this->assertSame(getItemByTypeName('User', TU_USER, true), $solution->fields['users_id_approval']);
+        $this->assertSame('2026-01-15 10:30:00', $solution->fields['date_approval']);
+    }
+
+    public function testUpdateWithoutNewAnswerKeepsApproverAndDate(): void
+    {
+        $this->login();
+        $solution = $this->createWaitingSolution();
+
+        $this->assertTrue($solution->update(['id' => $solution->getID(), 'content' => 'edited']));
+        $this->assertTrue($solution->getFromDB($solution->getID()));
+        $this->assertSame(0, $solution->fields['users_id_approval']);
+        $this->assertNull($solution->fields['date_approval']);
+
+        $this->setCurrentTime('2026-01-15 10:30:00');
+        $accepted = ['id' => $solution->getID(), 'status' => \CommonITILValidation::ACCEPTED];
+        $this->assertTrue($solution->update($accepted));
+
+        $this->login('tech', 'tech');
+        $this->setCurrentTime('2026-01-16 08:00:00');
+        $this->assertTrue($solution->update($accepted + ['content' => 'edited again']));
+        $this->assertTrue($solution->getFromDB($solution->getID()));
+        $this->assertSame(getItemByTypeName('User', TU_USER, true), $solution->fields['users_id_approval']);
+        $this->assertSame('2026-01-15 10:30:00', $solution->fields['date_approval']);
+    }
+
+    public function testSettingSolutionBackToWaitingClearsApproverAndDate(): void
+    {
+        $this->login();
+        $solution = $this->createWaitingSolution();
+        $this->assertTrue($solution->update(['id' => $solution->getID(), 'status' => \CommonITILValidation::ACCEPTED]));
+        $this->assertTrue($solution->getFromDB($solution->getID()));
+        $this->assertSame(getItemByTypeName('User', TU_USER, true), $solution->fields['users_id_approval']);
+
+        $this->assertTrue($solution->update(['id' => $solution->getID(), 'status' => \CommonITILValidation::WAITING]));
+
+        $this->assertTrue($solution->getFromDB($solution->getID()));
+        $this->assertSame(\CommonITILValidation::WAITING, $solution->fields['status']);
+        $this->assertSame(0, $solution->fields['users_id_approval']);
+        $this->assertNull($solution->fields['date_approval']);
+    }
+
+    private function createWaitingSolution(): \ITILSolution
+    {
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => 'ticket title',
+            'content'     => 'content',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $solution_id = $this->createItem(\ITILSolution::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => 'solution',
+        ])->getID();
+
+        // `createItem()` returns an object trusted to set another approver
+        $solution = new \ITILSolution();
+        $this->assertTrue($solution->getFromDB($solution_id));
+        $this->assertSame(\CommonITILValidation::WAITING, $solution->fields['status']);
+
+        return $solution;
     }
 }

@@ -648,6 +648,119 @@ abstract class CommonITILValidationTest extends DbTestCase
         $this->assertEmpty($input);
     }
 
+    public static function answerProvider(): iterable
+    {
+        yield 'accepted' => [CommonITILValidation::ACCEPTED];
+        yield 'refused'  => [CommonITILValidation::REFUSED];
+    }
+
+    #[DataProvider('answerProvider')]
+    public function testAnsweringSetsApproverAndDate(int $status): void
+    {
+        $this->login();
+        $validation = $this->createValidationForUser(TU_USER);
+        $this->setCurrentTime('2026-01-15 10:30:00');
+
+        $this->assertTrue($validation->update([
+            'id'                 => $validation->getID(),
+            'status'             => $status,
+            'comment_validation' => 'answer',
+            'users_id_validate'  => getItemByTypeName(User::class, 'tech', true),
+            'validation_date'    => '2020-01-01 09:00:00',
+        ]));
+
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame($status, $validation->fields['status']);
+        $this->assertSame(getItemByTypeName(User::class, TU_USER, true), $validation->fields['users_id_validate']);
+        $this->assertSame('2026-01-15 10:30:00', $validation->fields['validation_date']);
+    }
+
+    public function testApproverCannotBeSetWithoutAnswering(): void
+    {
+        $this->login();
+        $validation = $this->createValidationForUser('normal');
+
+        $validation->update([
+            'id'                => $validation->getID(),
+            'users_id_validate' => getItemByTypeName(User::class, 'tech', true),
+        ]);
+
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame(0, $validation->fields['users_id_validate']);
+    }
+
+    public function testSettingValidationBackToWaitingClearsApproverAndDate(): void
+    {
+        $this->login();
+        $validation = $this->createValidationForUser(TU_USER);
+        $this->assertTrue($validation->update(['id' => $validation->getID(), 'status' => CommonITILValidation::ACCEPTED]));
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame(getItemByTypeName(User::class, TU_USER, true), $validation->fields['users_id_validate']);
+
+        $this->assertTrue($validation->update(['id' => $validation->getID(), 'status' => CommonITILValidation::WAITING]));
+
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame(CommonITILValidation::WAITING, $validation->fields['status']);
+        $this->assertSame(0, $validation->fields['users_id_validate']);
+        $this->assertNull($validation->fields['validation_date']);
+    }
+
+    public static function approverReplacementProvider(): iterable
+    {
+        yield 'no replacement' => [null];
+        yield 'replaced by another user' => ['normal'];
+    }
+
+    #[DataProvider('approverReplacementProvider')]
+    public function testPurgingApproverUpdatesAnsweredValidation(?string $replacement_name): void
+    {
+        $this->login();
+        $approver = $this->createItem(User::class, [
+            'name'          => 'approver_to_purge',
+            'password'      => 'approver_to_purge',
+            'password2'     => 'approver_to_purge',
+            '_profiles_id'  => getItemByTypeName(\Profile::class, 'Super-Admin', true),
+            '_entities_id'  => $this->getTestRootEntity(true),
+            '_is_recursive' => 1,
+        ], ['password', 'password2']);
+        $validation = $this->createValidationForUser('approver_to_purge');
+
+        $this->login('approver_to_purge', 'approver_to_purge');
+        $this->assertTrue($validation->update([
+            'id'     => $validation->getID(),
+            'status' => CommonITILValidation::ACCEPTED,
+        ]));
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame($approver->getID(), $validation->fields['users_id_validate']);
+
+        $this->login();
+        $replacement_id = $replacement_name === null ? 0 : getItemByTypeName(User::class, $replacement_name, true);
+        $input = ['id' => $approver->getID()];
+        if ($replacement_id > 0) {
+            $input['_replace_by'] = $replacement_id;
+        }
+        $this->assertTrue($approver->delete($input, true));
+
+        $this->assertTrue($validation->getFromDB($validation->getID()));
+        $this->assertSame($replacement_id, $validation->fields['users_id_validate']);
+    }
+
+    private function createValidationForUser(string $user_name): CommonITILValidation
+    {
+        $itil = $this->createItem($this->getITILClassname(), [
+            'name'        => 'title',
+            'content'     => 'content',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        return $this->createItem($this->getValidationClassname(), [
+            $this->getITILForeignKeyName() => $itil->getID(),
+            'itemtype_target'              => User::class,
+            'items_id_target'              => getItemByTypeName(User::class, $user_name, true),
+            'comment_submission'           => 'request',
+        ]);
+    }
+
     public static function getHistoryChangeWhenUpdateFieldProvider()
     {
         return [

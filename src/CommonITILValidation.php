@@ -500,6 +500,10 @@ abstract class CommonITILValidation extends CommonDBChild
         $forbid_fields[] = 'itemtype_target';
         $forbid_fields[] = 'items_id_target';
         $forbid_fields[] = 'submission_date';
+        if (!Session::isRightChecksDisabled()) {
+            // Computed from the logged-in user, only GLPI itself can change it (user purge, ...)
+            $forbid_fields[] = 'users_id_validate';
+        }
 
         if (!$can_answer) {
             $forbid_fields[] = 'status';
@@ -532,8 +536,10 @@ abstract class CommonITILValidation extends CommonDBChild
             if ($input["status"] == self::WAITING) {
                 // $input["comment_validation"] = '';
                 $input["validation_date"] = 'NULL';
+                $input["users_id_validate"] = 0;
             } else {
                 $input["validation_date"] = $_SESSION["glpi_currenttime"];
+                $input["users_id_validate"] = Session::getLoginUserID();
             }
         }
 

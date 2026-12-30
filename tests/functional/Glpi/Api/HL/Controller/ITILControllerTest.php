@@ -764,4 +764,73 @@ class ITILControllerTest extends HLAPITestCase
             'date_end' => date(\DateTimeInterface::RFC3339, strtotime('+4 days')),
         ]);
     }
+
+    public function testAcceptSolutionSetsApproverAndDate(): void
+    {
+        $this->loginWeb();
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $solution = $this->createItem(\ITILSolution::class, [
+            'itemtype' => Ticket::class,
+            'items_id' => $ticket->getID(),
+            'content'  => 'solution',
+        ]);
+        $endpoint = "/Assistance/Ticket/{$ticket->getID()}/Timeline/Solution/{$solution->getID()}";
+
+        $this->login();
+        $request = new Request('PATCH', $endpoint);
+        $request->setParameter('status', \CommonITILValidation::ACCEPTED);
+        $this->api->call($request, function ($call) {
+            $call->response->isOK();
+        });
+
+        $this->api->call(new Request('GET', $endpoint), function ($call) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) {
+                    $this->assertSame(\CommonITILValidation::ACCEPTED, $content['status']);
+                    $this->assertSame(getItemByTypeName('User', TU_USER, true), $content['approver']['id']);
+                    $this->assertNotNull($content['date_approval']);
+                });
+        });
+    }
+
+    public function testAnswerValidationIgnoresApproverFromRequest(): void
+    {
+        $this->loginWeb();
+        $user_id = getItemByTypeName('User', TU_USER, true);
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $validation = $this->createItem(TicketValidation::class, [
+            'tickets_id'         => $ticket->getID(),
+            'itemtype_target'    => 'User',
+            'items_id_target'    => $user_id,
+            'comment_submission' => 'request',
+        ]);
+        $endpoint = "/Assistance/Ticket/{$ticket->getID()}/Timeline/Validation/{$validation->getID()}";
+
+        $this->login();
+        $request = new Request('PATCH', $endpoint);
+        $request->setParameter('status', \CommonITILValidation::ACCEPTED);
+        $request->setParameter('approver', ['id' => getItemByTypeName('User', 'tech', true)]);
+        $this->api->call($request, function ($call) {
+            $call->response->isOK();
+        });
+
+        $this->api->call(new Request('GET', $endpoint), function ($call) use ($user_id) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) use ($user_id) {
+                    $this->assertSame(\CommonITILValidation::ACCEPTED, $content['status']);
+                    $this->assertSame($user_id, $content['approver']['id']);
+                    $this->assertNotNull($content['approval_date']);
+                });
+        });
+    }
 }
