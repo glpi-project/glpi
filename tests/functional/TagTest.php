@@ -939,15 +939,10 @@ class TagTest extends DbTestCase
                         $computer_printer_tag->getID() => $computer_printer_tag->fields['name'],
                     ],
                 ],
-                'bg_colors'   => [
-                    $computer_tag->getID()   => '#222222',
-                    $all_assets_tag->getID() => '#666666',
-                    $computer_printer_tag->getID() => '#888888',
-                ],
-                'text_colors' => [
-                    $computer_tag->getID()   => '#111111',
-                    $all_assets_tag->getID() => '#555555',
-                    $computer_printer_tag->getID() => '#777777',
+                'badges'      => [
+                    $computer_tag->getID() => $computer_tag->getBadgeHtml(),
+                    $all_assets_tag->getID() => $all_assets_tag->getBadgeHtml(),
+                    $computer_printer_tag->getID() => $computer_printer_tag->getBadgeHtml(),
                 ],
             ],
             Tag::getTagsDropdownData(Computer::class)
@@ -962,13 +957,9 @@ class TagTest extends DbTestCase
                         $computer_printer_tag->getID() => $computer_printer_tag->fields['name'],
                     ],
                 ],
-                'bg_colors'   => [
-                    $all_assets_tag->getID() => '#666666',
-                    $computer_printer_tag->getID() => '#888888',
-                ],
-                'text_colors' => [
-                    $all_assets_tag->getID() => '#555555',
-                    $computer_printer_tag->getID() => '#777777',
+                'badges'      => [
+                    $all_assets_tag->getID() => $all_assets_tag->getBadgeHtml(),
+                    $computer_printer_tag->getID() => $computer_printer_tag->getBadgeHtml(),
                 ],
             ],
             Tag::getTagsDropdownData([Computer::class, Printer::class])
@@ -978,11 +969,19 @@ class TagTest extends DbTestCase
         $this->assertEquals(
             [
                 'tag_names'   => [],
-                'bg_colors'   => [],
-                'text_colors' => [],
+                'badges'      => [],
             ],
             Tag::getTagsDropdownData(null)
         );
+    }
+
+    public function testBadgeHtmlIsEscaped(): void
+    {
+        $tag = new Tag();
+        $tag->fields = ['name' => '<b>"R&D"</b>', 'bg_color' => '#112233', 'color' => '#445566'];
+        $badge = '<span class="badge" style="background-color:#112233;color:#445566">&lt;b&gt;&quot;R&amp;D&quot;&lt;/b&gt;</span>';
+
+        $this->assertSame($badge, $tag->getBadgeHtml());
     }
 
     public function testTagsDropdownIsGroupedByEntity(): void

@@ -517,12 +517,11 @@ class Tag extends CommonDropdown
      */
     public function getBadgeHtml(): string
     {
-        return sprintf(
-            '<span class="badge" style="background-color:%s;color:%s">%s</span>',
-            htmlescape($this->getBackgroundColor()),
-            htmlescape($this->getTextColor()),
-            htmlescape($this->fields['name'])
-        );
+        return trim(TemplateRenderer::getInstance()->render('components/tag/tag_badge.html.twig', [
+            'name'       => $this->fields['name'],
+            'bg_color'   => $this->getBackgroundColor(),
+            'text_color' => $this->getTextColor(),
+        ]));
     }
 
     /**
@@ -548,14 +547,13 @@ class Tag extends CommonDropdown
      *                                    Use null to get no tag (e.g. for the "All assets" search).
      * @param int|null $entities_id Also restrict to the tags visible from this entity (e.g. the entity of the item to tag).
      *
-     * @return array{tag_names: array<string, array<int, string>>, bg_colors: array<int, string>, text_colors: array<int, string>}
+     * @return array{tag_names: array<string, array<int, string>>, badges: array<int, string>}
      *         The tag names are grouped by entity, as in the locations dropdown.
      */
     public static function getTagsDropdownData(string|array|null $itemtype, ?int $entities_id = null): array
     {
         $tags_by_entity = [];
-        $bg_colors = [];
-        $text_colors = [];
+        $badges = [];
 
         // Get tags allowed to be attached to items of the given itemtype(s)
         if ($itemtype === null) {
@@ -568,8 +566,7 @@ class Tag extends CommonDropdown
 
         foreach ($tags as $tag) {
             $tags_by_entity[$tag->getEntityID()][$tag->getID()] = $tag->fields['name'];
-            $bg_colors[$tag->getID()] = $tag->getBackgroundColor();
-            $text_colors[$tag->getID()] = $tag->getTextColor();
+            $badges[$tag->getID()] = $tag->getBadgeHtml();
         }
 
         $tag_names = [];
@@ -579,7 +576,7 @@ class Tag extends CommonDropdown
         }
         ksort($tag_names, SORT_NATURAL | SORT_FLAG_CASE);
 
-        return ['tag_names' => $tag_names, 'bg_colors' => $bg_colors, 'text_colors' => $text_colors];
+        return ['tag_names' => $tag_names, 'badges' => $badges];
     }
 
     /**
@@ -615,14 +612,10 @@ class Tag extends CommonDropdown
 
         $data = self::getTagsDropdownData($itemtype, $entities_id);
 
-        $add_option_attributes = [];
-        foreach ($data['bg_colors'] as $tag_id => $bg_color) {
-            $add_option_attributes[$tag_id] = [
-                'bg-color'   => $bg_color,
-                'text-color' => $data['text_colors'][$tag_id] ?? '',
-            ];
-        }
-        $options['add_option_attributes'] = $add_option_attributes;
+        $options['add_option_attributes'] = array_map(
+            static fn(string $badge): array => ['badge' => $badge],
+            $data['badges']
+        );
         $options['templateResult']        = 'templateTagResult';
         $options['templateSelection']     = 'templateTagSelection';
 

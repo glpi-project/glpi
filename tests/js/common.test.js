@@ -248,4 +248,47 @@ describe('Common', () => {
         `;
         expect(common.tableToDetails('#sysinfo')).toBe("<details><summary>Section 1</summary><pre>\nSection 1 Content\n</pre></details><details><summary>Section 2</summary><pre>\nSection 2 Content\n</pre></details>");
     });
+
+    describe('tag dropdown templates', () => {
+        const badge = '<span class="badge" style="background-color:#112233;color:#ffffff">R&amp;D</span>';
+        const getOption = () => {
+            document.body.innerHTML = '<select><option value="1">R&amp;D</option></select>';
+            const element = document.querySelector('option');
+            element.dataset.badge = badge;
+            return { id: '1', text: 'R&D', element };
+        };
+
+        it('renders the badge in the results', () => {
+            const result = common.templateTagResult(getOption());
+            expect(result.className).toBe('badge');
+            expect(result.textContent).toBe('R&D');
+            expect(result.style.backgroundColor).toBe('rgb(17, 34, 51)');
+        });
+
+        it('renders the badge as the selection of a single dropdown', () => {
+            const container = document.createElement('span');
+            const selection = common.templateTagSelection(getOption(), $(container));
+            expect(selection.classList.contains('badge')).toBe(true);
+            expect(selection.textContent).toBe('R&D');
+            expect(selection.style.backgroundColor).toBe('rgb(17, 34, 51)');
+            expect(container.hasAttribute('style')).toBe(false);
+        });
+
+        it('only shows the badge and the remove button in a choice of a multiple dropdown', () => {
+            const container = document.createElement('li');
+            container.innerHTML = '<button class="select2-selection__choice__remove"></button><span class="select2-selection__choice__display"></span>';
+            const selection = common.templateTagSelection(getOption(), $(container));
+            expect(selection.classList.contains('badge')).toBe(true);
+            expect(container.style.backgroundColor).toBe('transparent');
+            expect(container.querySelector('button').style.color).toBe('rgb(255, 255, 255)');
+        });
+
+        it('renders the empty choice without badge', () => {
+            document.body.innerHTML = '<select><option value="0">-----</option></select>';
+            const option = { id: '0', text: '-----', element: document.querySelector('option') };
+            const selection = common.templateTagSelection(option, $('<span></span>'));
+            expect(selection.hasClass('badge')).toBe(false);
+            expect(selection.text()).toBe('-----');
+        });
+    });
 });
