@@ -283,6 +283,10 @@ final class ResourceAccessor
         if (!$item->can($items_id, UPDATE, $input)) {
             return AbstractController::getAccessDeniedErrorResponse();
         }
+        // Do not update an item that the user cannot read
+        if (!$item->can($items_id, READ)) {
+            return AbstractController::getNotFoundErrorResponse();
+        }
         $result = $item->update($input);
 
         if ($result === false) {

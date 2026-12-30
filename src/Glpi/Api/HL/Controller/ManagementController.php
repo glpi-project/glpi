@@ -851,6 +851,9 @@ EOT,
             'x-version-introduced' => '2.0',
             'type' => Doc\Schema::TYPE_OBJECT,
             'x-itemtype' => Document_Item::class,
+            'x-rights-conditions' => [
+                'read' => static fn() => ITILController::getDocumentItemReadCriteria(),
+            ],
             'properties' => [
                 'id' => [
                     'type' => Doc\Schema::TYPE_INTEGER,

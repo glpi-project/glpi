@@ -36,8 +36,12 @@ namespace tests\units\Glpi\Api\HL\Controller;
 
 use Change;
 use ChangeValidation;
+use CommonITILActor;
 use CommonITILObject;
 use CommonITILTask;
+use Computer;
+use Document;
+use Document_Item;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
@@ -283,8 +287,8 @@ class ITILControllerTest extends HLAPITestCase
         $task = new \TicketTask();
         $solution = new ITILSolution();
         $validation = new TicketValidation();
-        $document = new \Document();
-        $document_item = new \Document_Item();
+        $document = new Document();
+        $document_item = new Document_Item();
 
         // Create a followup
         $this->assertGreaterThan(0, $fup_id = $fup->add([
@@ -523,8 +527,8 @@ class ITILControllerTest extends HLAPITestCase
                         ->isOK()
                         ->jsonContent(function ($content) use ($func_name) {
                             $readable_names = array_column($content, 'name');
-                            $this->assertCount(5, $readable_names);
-                            $this->assertContains($func_name . '1', $readable_names);
+                            // As in `canViewItem()`, being the writer (1) is not enough for changes and problems
+                            $this->assertCount(4, $readable_names);
                             $this->assertContains($func_name . '3', $readable_names);
                             $this->assertContains($func_name . '4', $readable_names);
                             $this->assertContains($func_name . '6', $readable_names);
@@ -560,8 +564,8 @@ class ITILControllerTest extends HLAPITestCase
                         ->isOK()
                         ->jsonContent(function ($content) use ($func_name) {
                             $readable_names = array_column($content, 'name');
-                            $this->assertCount(1, $readable_names);
-                            $this->assertContains($func_name . '6', $readable_names);
+                            // As in `canViewItem()`, this right alone does not allow to read the assigned tickets
+                            $this->assertSame([], $readable_names);
                         });
                 });
 
@@ -595,37 +599,26 @@ class ITILControllerTest extends HLAPITestCase
         }
     }
 
-    public static function timelineParentProvider(): iterable
+    public static function itilTypeProvider(): iterable
     {
         foreach ([Ticket::class, Change::class, Problem::class] as $itil_type) {
-            yield "$itil_type in another entity" => [$itil_type, '_test_child_2', CommonITILObject::READALL];
-            yield "$itil_type of another user" => [$itil_type, '_test_child_1', CommonITILObject::READMY];
+            yield $itil_type => [$itil_type];
         }
     }
 
-    /**
-     * Timeline items must not be readable when their parent item is not readable.
-     */
-    #[DataProvider('timelineParentProvider')]
-    public function testTimelineItemsNotReadableWithoutParent(string $itil_type, string $hidden_entity, int $right): void
+    #[DataProvider('itilTypeProvider')]
+    public function testTimelineItemsNotReadableInAnotherEntity(string $itil_type): void
     {
-        global $DB;
-
         $this->loginWeb();
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
 
         $parents = [];
         $subitems = [];
-        foreach (['readable' => '_test_child_1', 'hidden' => $hidden_entity] as $case => $entity) {
-            // The current user must not be an actor of the hidden item
-            $users_id = getItemByTypeName('User', $case === 'hidden' ? 'normal' : TU_USER, true);
+        foreach (['readable' => '_test_child_1', 'hidden' => '_test_child_2'] as $case => $entity) {
             $parent_id = $this->createItem($itil_type, [
                 'name' => $case,
                 'content' => 'test',
                 'entities_id' => getItemByTypeName('Entity', $entity, true),
-                'users_id_recipient' => $users_id,
-                '_users_id_requester' => $users_id,
-                '_skip_auto_assign' => 1,
             ])->getID();
             $parents[$case] = $parent_id;
 
@@ -636,14 +629,12 @@ class ITILControllerTest extends HLAPITestCase
                 'Solution' => [ITILSolution::class, $polymorphic_link],
             ];
             foreach ($inputs as $subtype => [$subitem_class, $link]) {
-                // Direct insertion, the parent status and actors must not be altered
-                $this->assertTrue($DB->insert($subitem_class::getTable(), $link + ['content' => 'test']));
-                $subitems[$case][$subtype] = $DB->insertId();
+                $subitems[$case][$subtype] = $this->createItem($subitem_class, $link + ['content' => 'test', '_disable_auto_assign' => true])->getID();
             }
         }
 
         $this->setEntity('_test_child_1', false);
-        $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = $right;
+        $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = CommonITILObject::READALL;
 
         $readable_path = "/Assistance/$itil_type/{$parents['readable']}";
         $hidden_path = "/Assistance/$itil_type/{$parents['hidden']}";
@@ -668,208 +659,424 @@ class ITILControllerTest extends HLAPITestCase
 
             // Same boundary for the searches that are not done through the parent
             $schema = $subtype === 'Task' ? $itil_type::getTaskClass() : $subtype;
-            $this->graphql->call("query { $schema(limit: 1000) { id } }", function ($call) use ($schema, $readable_subitem_id, $hidden_subitem_id) {
-                $call->response->isOK()->data($schema, function ($items) use ($readable_subitem_id, $hidden_subitem_id) {
-                    $ids = array_column($items, 'id');
-                    $this->assertContains($readable_subitem_id, $ids);
-                    $this->assertNotContains($hidden_subitem_id, $ids);
-                });
-            });
+            $readable_ids = $this->getGraphQLIds($schema);
+            $this->assertContains($readable_subitem_id, $readable_ids);
+            $this->assertNotContains($hidden_subitem_id, $readable_ids);
+        }
+    }
+
+    #[DataProvider('itilTypeProvider')]
+    public function testTimelineItemsSearchWithoutRight(string $itil_type): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $task_class = $itil_type::getTaskClass();
+        $parent_id = $this->createLinkedITILItem($itil_type, 'requester');
+        $this->createFollowup($itil_type, $parent_id, $_SESSION['glpiID'], 0);
+        $this->createTask($itil_type, $parent_id, []);
+
+        $_SESSION['glpiactiveprofile'][ITILFollowup::$rightname] = 0;
+        $_SESSION['glpiactiveprofile'][$task_class::$rightname] = 0;
+
+        foreach (['Followup', $task_class] as $schema) {
+            $this->graphql->call("query { $schema { id } }", fn($call) => $call->response->isCompletelyError());
+        }
+    }
+
+    public static function parentLinkProvider(): iterable
+    {
+        $links = ['none', 'recipient', 'new', 'requester', 'observer', 'assigned', 'requester group', 'assigned group'];
+        foreach ([Ticket::class, Change::class, Problem::class] as $itil_type) {
+            foreach ($links as $link) {
+                yield "$itil_type - $link" => [$itil_type, $link];
+            }
+        }
+        foreach ([Ticket::class, Change::class] as $itil_type) {
+            yield "$itil_type - approver" => [$itil_type, 'approver'];
+            yield "$itil_type - another approver" => [$itil_type, 'another approver'];
         }
     }
 
     /**
-     * Check that a timeline item is readable, or not, both with its timeline route and with GraphQL.
+     * The timeline is readable through the API only if the user can open the parent item on the web.
      */
-    private function checkTimelineItemReadability(string $path, string $schema, int $subitem_id, bool $is_readable): void
+    #[DataProvider('parentLinkProvider')]
+    public function testTimelineMatchesWebForParentLink(string $itil_type, string $link): void
     {
-        $this->api->call(new Request('GET', $path), function ($call) use ($is_readable) {
-            $is_readable ? $call->response->isOK() : $call->response->isNotFoundError();
-        });
-        $this->graphql->call("query { $schema(limit: 1000) { id } }", function ($call) use ($schema, $subitem_id, $is_readable) {
-            $call->response->isOK()->data($schema, function ($items) use ($subitem_id, $is_readable) {
-                $this->assertSame($is_readable, in_array($subitem_id, array_column($items, 'id'), true));
-            });
-        });
-    }
-
-    public static function restrictedTimelineReaderProvider(): iterable
-    {
-        yield 'approver without any ticket right' => [
-            'ticket_right' => 0,
-            'validation_right' => TicketValidation::VALIDATEREQUEST,
-            'is_approver' => true,
-            'is_readable' => true,
-        ];
-        yield 'approver of another ticket' => [
-            'ticket_right' => 0,
-            'validation_right' => TicketValidation::VALIDATEREQUEST,
-            'is_approver' => false,
-            'is_readable' => false,
-        ];
-        yield 'not assigned technician without group' => [
-            'ticket_right' => Ticket::READASSIGN,
-            'validation_right' => 0,
-            'is_approver' => false,
-            'is_readable' => false,
-        ];
-    }
-
-    #[DataProvider('restrictedTimelineReaderProvider')]
-    public function testTimelineReadableByRestrictedUsers(int $ticket_right, int $validation_right, bool $is_approver, bool $is_readable): void
-    {
-        global $DB;
-
         $this->loginWeb();
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
 
-        $other_users_id = getItemByTypeName('User', 'normal', true);
-        $tickets_id = $this->createItem(Ticket::class, [
-            'name' => __FUNCTION__,
+        $parent_id = $this->createLinkedITILItem($itil_type, $link);
+        $this->createFollowup($itil_type, $parent_id, $_SESSION['glpiID'], 0);
+        $this->createTask($itil_type, $parent_id, ['users_id' => $_SESSION['glpiID']]);
+        $this->createItem(ITILSolution::class, [
+            'itemtype' => $itil_type,
+            'items_id' => $parent_id,
             'content' => 'test',
-            'entities_id' => $this->getTestRootEntity(true),
-            'users_id_recipient' => $other_users_id,
-            '_users_id_requester' => $other_users_id,
-            '_skip_auto_assign' => 1,
-        ])->getID();
-        $this->assertTrue($DB->insert(ITILFollowup::getTable(), [
-            'itemtype' => Ticket::class,
-            'items_id' => $tickets_id,
-            'content' => 'test',
-        ]));
-        $followups_id = $DB->insertId();
-        $this->assertTrue($DB->insert(TicketValidation::getTable(), [
-            'entities_id' => $this->getTestRootEntity(true),
-            'tickets_id' => $tickets_id,
-            'itemtype_target' => 'User',
-            'items_id_target' => $is_approver ? $_SESSION['glpiID'] : $other_users_id,
-        ]));
+            '_disable_auto_assign' => true,
+        ]);
+        if ($link === 'new') {
+            // The solution has changed the status
+            $this->updateItem($itil_type, $parent_id, ['status' => CommonITILObject::INCOMING]);
+        }
+
+        $_SESSION['glpigroups'] = [getItemByTypeName('Group', '_test_group_1', true)];
+        $_SESSION['glpiactiveprofile'][TicketValidation::$rightname] = TicketValidation::VALIDATEREQUEST;
+        $_SESSION['glpiactiveprofile'][ChangeValidation::$rightname] = ChangeValidation::VALIDATE;
+
+        $rights = [0, CommonITILObject::READMY, CommonITILObject::READALL];
+        if ($itil_type === Ticket::class) {
+            array_push($rights, Ticket::READGROUP, Ticket::READASSIGN, Ticket::OWN, Ticket::READNEWTICKET);
+        }
+        foreach ($rights as $right) {
+            $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = $right;
+            $this->assertTimelineMatchesWeb($itil_type, $parent_id, "right $right");
+        }
+    }
+
+    public function testTimelineMatchesWebForUserWithoutGroup(): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $tickets_id = $this->createLinkedITILItem(Ticket::class, 'assigned group');
+        $this->createFollowup(Ticket::class, $tickets_id, $_SESSION['glpiID'], 0);
 
         $_SESSION['glpigroups'] = [];
-        $_SESSION['glpiactiveprofile'][Ticket::$rightname] = $ticket_right;
-        $_SESSION['glpiactiveprofile'][TicketValidation::$rightname] = $validation_right;
+        $_SESSION['glpiactiveprofile'][Ticket::$rightname] = Ticket::READGROUP | Ticket::READASSIGN;
 
-        $this->checkTimelineItemReadability("/Assistance/Ticket/$tickets_id/Timeline/Followup/$followups_id", 'Followup', $followups_id, $is_readable);
+        $this->assertTimelineMatchesWeb(Ticket::class, $tickets_id);
     }
 
-    public static function privateTimelineItemReaderProvider(): iterable
+    public static function privateItemsRightsProvider(): iterable
     {
+        $parent_rights = ['READMY' => CommonITILObject::READMY, 'READALL' => CommonITILObject::READALL];
+        $subitem_rights = [
+            'SEEPUBLIC' => CommonITILTask::SEEPUBLIC,
+            'SEEPRIVATEGROUPS' => CommonITILTask::SEEPUBLIC | CommonITILTask::SEEPRIVATEGROUPS,
+            'SEEPRIVATE' => CommonITILTask::SEEPUBLIC | CommonITILTask::SEEPRIVATE,
+        ];
         foreach ([Ticket::class, Change::class, Problem::class] as $itil_type) {
-            foreach (['Followup', 'Task'] as $subitem_type) {
-                yield "$itil_type $subitem_type of the author" => [$itil_type, $subitem_type, 'author', 'central', 0, true];
-                yield "$itil_type $subitem_type of the author in helpdesk" => [$itil_type, $subitem_type, 'author', 'helpdesk', 0, false];
-                yield "$itil_type $subitem_type of others" => [$itil_type, $subitem_type, 'none', 'central', 0, false];
-                yield "$itil_type $subitem_type of others in helpdesk" => [$itil_type, $subitem_type, 'none', 'helpdesk', 0, false];
+            foreach ($parent_rights as $parent_right_name => $parent_right) {
+                foreach (['central', 'helpdesk'] as $interface) {
+                    foreach ($subitem_rights as $subitem_right_name => $subitem_right) {
+                        yield "$itil_type - $parent_right_name - $interface - $subitem_right_name" => [
+                            $itil_type, $parent_right, $interface, $subitem_right,
+                        ];
+                    }
+                }
             }
-            $groups_right = CommonITILTask::SEEPRIVATEGROUPS;
-            yield "$itil_type Followup of a group member" => [$itil_type, 'Followup', 'group', 'central', $groups_right, true];
-            yield "$itil_type Followup of a group member without the right" => [$itil_type, 'Followup', 'group', 'central', 0, false];
-            yield "$itil_type Followup of a group member in helpdesk" => [$itil_type, 'Followup', 'group', 'helpdesk', $groups_right, true];
-            yield "$itil_type Followup of a member of another group" => [$itil_type, 'Followup', 'other_group', 'central', $groups_right, false];
-            yield "$itil_type Task assigned to the user" => [$itil_type, 'Task', 'tech', 'central', 0, true];
-            yield "$itil_type Task assigned to the user in helpdesk" => [$itil_type, 'Task', 'tech', 'helpdesk', 0, false];
-            yield "$itil_type Task assigned to a group of the user" => [$itil_type, 'Task', 'group', 'central', $groups_right, true];
-            yield "$itil_type Task assigned to a group of the user without the right" => [$itil_type, 'Task', 'group', 'central', 0, false];
-            yield "$itil_type Task assigned to a group of the user in helpdesk" => [$itil_type, 'Task', 'group', 'helpdesk', $groups_right, false];
-            yield "$itil_type Task assigned to another group" => [$itil_type, 'Task', 'other_group', 'central', $groups_right, false];
         }
     }
 
-    #[DataProvider('privateTimelineItemReaderProvider')]
-    public function testPrivateTimelineItemReadableByRelatedUsers(
-        string $itil_type,
-        string $subitem_type,
-        string $reader_role,
-        string $interface,
-        int $groups_right,
-        bool $is_readable
-    ): void {
-        global $DB;
-
+    #[DataProvider('privateItemsRightsProvider')]
+    public function testPrivateFollowupsMatchWeb(string $itil_type, int $parent_right, string $interface, int $followup_right): void
+    {
         $this->loginWeb();
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
 
-        $parent_id = $this->createItem($itil_type, [
-            'name' => __FUNCTION__,
-            'content' => 'test',
-            'entities_id' => $this->getTestRootEntity(true),
-        ])->getID();
-        $groups_id = getItemByTypeName('Group', '_test_group_1', true);
         $users_id = $_SESSION['glpiID'];
+        $groups_id = getItemByTypeName('Group', '_test_group_1', true);
+        $group_member_id = $this->createItem(User::class, ['name' => __FUNCTION__ . '_member'])->getID();
+        $other_users_id = $this->createItem(User::class, ['name' => __FUNCTION__ . '_other'])->getID();
+        $this->createItem(Group_User::class, ['users_id' => $users_id, 'groups_id' => $groups_id]);
+        $this->createItem(Group_User::class, ['users_id' => $group_member_id, 'groups_id' => $groups_id]);
+        $this->createItem(Group_User::class, ['users_id' => $other_users_id, 'groups_id' => getItemByTypeName('Group', '_test_group_2', true)]);
 
-        $input = [
-            'content' => 'test',
-            'is_private' => 1,
-            'users_id' => $reader_role === 'author' ? $users_id : getItemByTypeName('User', 'normal', true),
-        ];
-        if ($subitem_type === 'Followup') {
-            $class = ITILFollowup::class;
-            $schema = 'Followup';
-            $input += ['itemtype' => $itil_type, 'items_id' => $parent_id];
-            if (in_array($reader_role, ['group', 'other_group'], true)) {
-                $author = $this->createItem(User::class, ['name' => __FUNCTION__]);
-                $this->createItem(Group_User::class, [
-                    'users_id' => $author->getID(),
-                    'groups_id' => $reader_role === 'group' ? $groups_id : getItemByTypeName('Group', '_test_group_2', true),
-                ]);
-                $input['users_id'] = $author->getID();
-            }
-        } else {
-            $class = $schema = $itil_type::getTaskClass();
-            $input += [
-                $itil_type::getForeignKeyField() => $parent_id,
-                'users_id_tech' => $reader_role === 'tech' ? $users_id : 0,
-                'groups_id_tech' => match ($reader_role) {
-                    'group' => $groups_id,
-                    'other_group' => getItemByTypeName('Group', '_test_group_2', true),
-                    default => 0,
-                },
-            ];
-        }
-        $this->assertTrue($DB->insert($class::getTable(), $input));
-        $subitem_id = $DB->insertId();
+        $parent_id = $this->createLinkedITILItem($itil_type, 'requester');
+        $this->createFollowup($itil_type, $parent_id, $other_users_id, 0);
+        $this->createFollowup($itil_type, $parent_id, $users_id, 1);
+        $this->createFollowup($itil_type, $parent_id, $group_member_id, 1);
+        $this->createFollowup($itil_type, $parent_id, $other_users_id, 1);
 
         $_SESSION['glpigroups'] = [$groups_id];
         $_SESSION['glpiactiveprofile']['interface'] = $interface;
-        $_SESSION['glpiactiveprofile'][$class::$rightname] = $class::SEEPUBLIC | $groups_right;
+        $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = $parent_right;
+        $_SESSION['glpiactiveprofile'][ITILFollowup::$rightname] = $followup_right;
 
-        $this->checkTimelineItemReadability("/Assistance/$itil_type/$parent_id/Timeline/$subitem_type/$subitem_id", $schema, $subitem_id, $is_readable);
+        $this->assertNotEmpty($this->getWebTimelineItemKeys($itil_type, $parent_id));
+        $this->assertTimelineMatchesWeb($itil_type, $parent_id);
     }
 
-    public function testTimelineItemsSearchWithoutRight(): void
+    #[DataProvider('privateItemsRightsProvider')]
+    public function testPrivateTasksMatchWeb(string $itil_type, int $parent_right, string $interface, int $task_right): void
     {
-        global $DB;
-
         $this->loginWeb();
         $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
 
-        foreach ([Ticket::class, Change::class, Problem::class] as $itil_type) {
-            $parent_id = $this->createItem($itil_type, [
-                'name' => __FUNCTION__,
-                'content' => 'test',
-                'entities_id' => $this->getTestRootEntity(true),
+        $users_id = $_SESSION['glpiID'];
+        $groups_id = getItemByTypeName('Group', '_test_group_1', true);
+        $other_users_id = getItemByTypeName('User', 'normal', true);
+        $this->createItem(Group_User::class, ['users_id' => $users_id, 'groups_id' => $groups_id]);
+        $others_task = ['users_id' => $other_users_id, 'users_id_tech' => $other_users_id];
+
+        $parent_id = $this->createLinkedITILItem($itil_type, 'requester');
+        $this->createTask($itil_type, $parent_id, $others_task);
+        $this->createTask($itil_type, $parent_id, ['is_private' => 1] + $others_task);
+        $this->createTask($itil_type, $parent_id, ['is_private' => 1, 'users_id' => $users_id] + $others_task);
+        $this->createTask($itil_type, $parent_id, ['is_private' => 1, 'users_id_tech' => $users_id] + $others_task);
+        $this->createTask($itil_type, $parent_id, ['is_private' => 1, 'groups_id_tech' => $groups_id] + $others_task);
+        $this->createTask($itil_type, $parent_id, ['is_private' => 1, 'groups_id_tech' => getItemByTypeName('Group', '_test_group_2', true)] + $others_task);
+
+        $_SESSION['glpigroups'] = [$groups_id];
+        $_SESSION['glpiactiveprofile']['interface'] = $interface;
+        $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = $parent_right;
+        $_SESSION['glpiactiveprofile'][$itil_type::getTaskClass()::$rightname] = $task_right;
+
+        $this->assertNotEmpty($this->getWebTimelineItemKeys($itil_type, $parent_id));
+        $this->assertTimelineMatchesWeb($itil_type, $parent_id);
+    }
+
+    #[DataProvider('validatedTypeProvider')]
+    public function testValidationsReadableOnlyWithParent(string $itil_type): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $validation_class = $itil_type::getValidationClassName();
+        $validations = [];
+        foreach (['requester', 'none'] as $link) {
+            $validations[$link] = $this->createItem($validation_class, [
+                $itil_type::getForeignKeyField() => $this->createLinkedITILItem($itil_type, $link),
+                'itemtype_target' => User::class,
+                'items_id_target' => getItemByTypeName('User', 'normal', true),
             ])->getID();
-            $task_class = $itil_type::getTaskClass();
-            $links = [
-                'Followup' => [ITILFollowup::class, ['itemtype' => $itil_type, 'items_id' => $parent_id]],
-                $task_class => [$task_class, [$itil_type::getForeignKeyField() => $parent_id]],
-            ];
+        }
 
-            foreach ($links as $schema => [$class, $link]) {
-                $this->assertTrue($DB->insert($class::getTable(), $link + ['content' => 'test']));
-                $query = "query { $schema(limit: 1000) { id content } }";
+        $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = CommonITILObject::READMY;
 
-                $_SESSION['glpiactiveprofile'][$class::$rightname] = $class::SEEPUBLIC;
-                $this->graphql->call($query, function ($call) use ($schema) {
-                    $call->response->isOK()->data($schema, fn($items) => $this->assertNotEmpty($items));
-                });
+        $readable_ids = $this->getGraphQLIds($validation_class);
+        $this->assertContains($validations['requester'], $readable_ids);
+        $this->assertNotContains($validations['none'], $readable_ids);
+    }
 
-                $_SESSION['glpiactiveprofile'][$class::$rightname] = 0;
-                $this->graphql->call($query, function ($call) {
-                    $call->response->isCompletelyError();
-                });
+    public static function validatedTypeProvider(): iterable
+    {
+        yield Ticket::class => [Ticket::class];
+        yield Change::class => [Change::class];
+    }
+
+    public static function documentLinkProvider(): iterable
+    {
+        foreach ([Ticket::class, Change::class, Problem::class] as $itil_type) {
+            yield "$itil_type - readable" => [$itil_type, 'requester', $itil_type, 0, true];
+            yield "$itil_type - not readable" => [$itil_type, 'none', $itil_type, 0, false];
+            yield "$itil_type - public followup" => [$itil_type, 'requester', ITILFollowup::class, 0, true];
+            yield "$itil_type - private followup" => [$itil_type, 'requester', ITILFollowup::class, 1, false];
+            yield "$itil_type - followup of a not readable parent" => [$itil_type, 'none', ITILFollowup::class, 0, false];
+        }
+    }
+
+    #[DataProvider('documentLinkProvider')]
+    public function testDocumentLinksReadableOnlyWithLinkedItem(string $itil_type, string $link, string $linked_type, int $is_private, bool $is_readable): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $linked_id = $this->createLinkedITILItem($itil_type, $link);
+        if ($linked_type === ITILFollowup::class) {
+            $linked_id = $this->createFollowup($itil_type, $linked_id, getItemByTypeName('User', 'normal', true), $is_private);
+        }
+        $document_item_id = $this->createDocumentLink($linked_type, $linked_id);
+
+        $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = CommonITILObject::READMY;
+        $_SESSION['glpiactiveprofile'][ITILFollowup::$rightname] = ITILFollowup::SEEPUBLIC;
+
+        $this->assertSame($is_readable, in_array($document_item_id, $this->getGraphQLIds('Document_Item'), true));
+    }
+
+    public function testDocumentLinkNotReadableForItemInAnotherEntity(): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $tickets_id = $this->createItem(Ticket::class, [
+            'name' => __FUNCTION__,
+            'content' => 'test',
+            'entities_id' => getItemByTypeName('Entity', '_test_child_2', true),
+        ])->getID();
+        $document_item_id = $this->createDocumentLink(Ticket::class, $tickets_id, '_test_child_1');
+
+        $this->setEntity('_test_child_1', false);
+
+        $this->assertNotContains($document_item_id, $this->getGraphQLIds('Document_Item'));
+    }
+
+    public function testDocumentLinksOfOtherItemsStayReadable(): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $document_item_id = $this->createDocumentLink(Computer::class, getItemByTypeName(Computer::class, '_test_pc01', true));
+
+        $this->assertContains($document_item_id, $this->getGraphQLIds('Document_Item'));
+    }
+
+    private function createDocumentLink(string $itemtype, int $items_id, string $document_entity = '_test_root_entity'): int
+    {
+        $document = $this->createItem(Document::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => getItemByTypeName('Entity', $document_entity, true),
+        ]);
+        return $this->createItem(Document_Item::class, [
+            'documents_id' => $document->getID(),
+            'itemtype' => $itemtype,
+            'items_id' => $items_id,
+        ])->getID();
+    }
+
+    /**
+     * @return int[] The IDs of all the items returned by GraphQL for a schema
+     */
+    private function getGraphQLIds(string $schema): array
+    {
+        $response = $this->api->getRouter()->handleRequest(new Request('POST', '/GraphQL', [], "query { $schema(limit: 5000) { id } }"));
+        $content = json_decode((string) $response->getBody(), true);
+        return array_column($content['data'][$schema], 'id');
+    }
+
+    /**
+     * Create an ITIL item having only the given link with the current user.
+     */
+    private function createLinkedITILItem(string $itil_type, string $link): int
+    {
+        $users_id = $_SESSION['glpiID'];
+        $groups_id = getItemByTypeName('Group', '_test_group_1', true);
+        $other_users_id = getItemByTypeName('User', 'normal', true);
+        $item = $this->createItem($itil_type, [
+            'name' => __FUNCTION__,
+            'content' => 'test',
+            'entities_id' => $this->getTestRootEntity(true),
+            'users_id_recipient' => $link === 'recipient' ? $users_id : $other_users_id,
+            '_users_id_requester' => $other_users_id,
+            '_skip_auto_assign' => 1,
+        ]);
+        $parent_id = $item->getID();
+
+        $link_item = match ($link) {
+            'requester' => [$item->userlinkclass, ['users_id' => $users_id, 'type' => CommonITILActor::REQUESTER]],
+            'observer' => [$item->userlinkclass, ['users_id' => $users_id, 'type' => CommonITILActor::OBSERVER]],
+            'assigned' => [$item->userlinkclass, ['users_id' => $users_id, 'type' => CommonITILActor::ASSIGN]],
+            'requester group' => [$item->grouplinkclass, ['groups_id' => $groups_id, 'type' => CommonITILActor::REQUESTER]],
+            'assigned group' => [$item->grouplinkclass, ['groups_id' => $groups_id, 'type' => CommonITILActor::ASSIGN]],
+            'approver' => [$itil_type::getValidationClassName(), ['itemtype_target' => User::class, 'items_id_target' => $users_id]],
+            'another approver' => [$itil_type::getValidationClassName(), ['itemtype_target' => User::class, 'items_id_target' => $other_users_id]],
+            default => null,
+        };
+        if ($link_item !== null) {
+            [$link_class, $input] = $link_item;
+            $this->createItem($link_class, $input + [$itil_type::getForeignKeyField() => $parent_id]);
+        }
+        return $parent_id;
+    }
+
+    private function createFollowup(string $itil_type, int $parent_id, int $author_id, int $is_private): int
+    {
+        return $this->createItem(ITILFollowup::class, [
+            'itemtype' => $itil_type,
+            'items_id' => $parent_id,
+            'content' => 'test',
+            'users_id' => $author_id,
+            'is_private' => $is_private,
+        ])->getID();
+    }
+
+    private function createTask(string $itil_type, int $parent_id, array $input): void
+    {
+        $this->createItem($itil_type::getTaskClass(), $input + [
+            $itil_type::getForeignKeyField() => $parent_id,
+            'content' => 'test',
+        ]);
+    }
+
+    /**
+     * Check that REST and GraphQL return the followups, tasks and solutions displayed in the web timeline.
+     */
+    private function assertTimelineMatchesWeb(string $itil_type, int $parent_id, string $context = ''): void
+    {
+        $all_items = $this->getTimelineItemKeys($itil_type, $parent_id);
+        $web_items = $this->getWebTimelineItemKeys($itil_type, $parent_id);
+
+        $rest_items = array_intersect($this->getRestTimelineItemKeys($itil_type, $parent_id), $all_items);
+        $this->assertEqualsCanonicalizing($web_items, $rest_items, "REST $context");
+
+        $graphql_items = array_intersect($this->getGraphQLTimelineItemKeys($itil_type), $all_items);
+        $this->assertEqualsCanonicalizing($web_items, $graphql_items, "GraphQL $context");
+
+        $response = $this->api->getRouter()->handleRequest(new Request('GET', "/Assistance/$itil_type/$parent_id"));
+        $this->assertSame($itil_type::getById($parent_id)->can($parent_id, READ), $response->getStatusCode() === 200, "Parent $context");
+    }
+
+    /**
+     * @return string[] The keys (type and ID) of the timeline items returned by the REST API
+     */
+    private function getRestTimelineItemKeys(string $itil_type, int $parent_id): array
+    {
+        $response = $this->api->getRouter()->handleRequest(new Request('GET', "/Assistance/$itil_type/$parent_id/Timeline"));
+        if ($response->getStatusCode() !== 200) {
+            return [];
+        }
+        return array_map(
+            static fn(array $result) => $result['type'] . $result['item']['id'],
+            json_decode((string) $response->getBody(), true)
+        );
+    }
+
+    /**
+     * @return string[] The keys (type and ID) of the followups, tasks and solutions of all the parents returned by GraphQL
+     */
+    private function getGraphQLTimelineItemKeys(string $itil_type): array
+    {
+        $task_schema = $itil_type::getTaskClass();
+        $query = "query { Followup(limit: 5000) { id } $task_schema(limit: 5000) { id } Solution(limit: 5000) { id } }";
+        $response = $this->api->getRouter()->handleRequest(new Request('POST', '/GraphQL', [], $query));
+        $content = json_decode((string) $response->getBody(), true);
+
+        $keys = [];
+        foreach (['Followup' => 'Followup', 'Task' => $task_schema, 'Solution' => 'Solution'] as $type => $schema) {
+            foreach ($content['data'][$schema] ?? [] as $result) {
+                $keys[] = $type . $result['id'];
             }
         }
+        return $keys;
+    }
+
+    /**
+     * @return string[] The keys (type and ID) of all the followups, tasks and solutions of an ITIL item
+     */
+    private function getTimelineItemKeys(string $itil_type, int $items_id): array
+    {
+        $keys = [];
+        foreach (['Followup' => ITILFollowup::class, 'Solution' => ITILSolution::class] as $type => $class) {
+            foreach ((new $class())->find(['itemtype' => $itil_type, 'items_id' => $items_id]) as $id => $row) {
+                $keys[] = $type . $id;
+            }
+        }
+        $task = $itil_type::getTaskClassInstance();
+        foreach ($task->find([$itil_type::getForeignKeyField() => $items_id]) as $id => $row) {
+            $keys[] = 'Task' . $id;
+        }
+        return $keys;
+    }
+
+    /**
+     * @return string[] The keys (type and ID) of the followups, tasks and solutions that the web interface displays
+     */
+    private function getWebTimelineItemKeys(string $itil_type, int $items_id): array
+    {
+        $item = $itil_type::getById($items_id);
+        if (!$item->can($items_id, READ)) {
+            return [];
+        }
+        $types = [ITILFollowup::class => 'Followup', $itil_type::getTaskClass() => 'Task', ITILSolution::class => 'Solution'];
+        $keys = [];
+        foreach ($item->getTimelineItems() as $timeline_item) {
+            if (isset($types[$timeline_item['type']])) {
+                $keys[] = $types[$timeline_item['type']] . $timeline_item['item']['id'];
+            }
+        }
+        return $keys;
     }
 
     public function testCRUDTeamMembers()
