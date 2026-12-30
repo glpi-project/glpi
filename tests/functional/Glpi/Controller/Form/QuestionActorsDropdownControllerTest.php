@@ -243,7 +243,12 @@ final class QuestionActorsDropdownControllerTest extends DbTestCase
         }
         foreach ($dataset['suppliers'] as $supplier) {
             $supplier['entities_id'] = $entities_id;
+            $supplier['is_active'] = 1;
             $this->createItem(Supplier::class, $supplier);
+        }
+        // The test suppliers are inactive (`is_active` defaults to 0), while the dropdown only lists active ones.
+        foreach (['_suplier01_name', '_suplier02_name'] as $name) {
+            $this->updateItem(Supplier::class, getItemByTypeName(Supplier::class, $name, true), ['is_active' => 1]);
         }
 
         // Act: fetch dropdown values
