@@ -227,8 +227,10 @@ final class FormActorsDropdownTest extends DbTestCase
         }
         foreach ($dataset['suppliers'] as $supplier) {
             $supplier['entities_id'] = $entities_id;
+            $supplier['is_active'] = 1;
             $this->createItem(Supplier::class, $supplier);
         }
+        $this->activateTestSuppliers();
 
         // Act: fetch dropdown values
         $values = FormActorsDropdown::fetchValues($search, $options);
@@ -275,11 +277,13 @@ final class FormActorsDropdownTest extends DbTestCase
             'name'         => $unique . '_recursive',
             'entities_id'  => $root_entity_id,
             'is_recursive' => 1,
+            'is_active'    => 1,
         ]);
         $this->createItem(Supplier::class, [
             'name'         => $unique . '_not_recursive',
             'entities_id'  => $root_entity_id,
             'is_recursive' => 0,
+            'is_active'    => 1,
         ]);
 
         $this->setEntity('_test_child_1', false);
@@ -291,7 +295,7 @@ final class FormActorsDropdownTest extends DbTestCase
         $this->assertNotContains($unique . '_not_recursive', $text_values);
     }
 
-    public function testFetchValuesExcludesDeletedSuppliers(): void
+    public function testFetchValuesExcludesDeletedAndInactiveSuppliers(): void
     {
         $this->login();
         $root_entity_id = $this->getTestRootEntity(only_id: true);
@@ -300,17 +304,34 @@ final class FormActorsDropdownTest extends DbTestCase
         $this->createItem(Supplier::class, [
             'name'        => $unique . '_active',
             'entities_id' => $root_entity_id,
+            'is_active'   => 1,
         ]);
         $deleted = $this->createItem(Supplier::class, [
             'name'        => $unique . '_deleted',
             'entities_id' => $root_entity_id,
+            'is_active'   => 1,
         ]);
         $this->updateItem(Supplier::class, $deleted->getID(), ['is_deleted' => 1]);
+        $this->createItem(Supplier::class, [
+            'name'        => $unique . '_inactive',
+            'entities_id' => $root_entity_id,
+            'is_active'   => 0,
+        ]);
 
         $values = FormActorsDropdown::fetchValues($unique, ['allowed_types' => [Supplier::class]]);
         $text_values = $this->extractTextFromOutput($values);
 
         $this->assertEquals([$unique . '_active'], $text_values);
+    }
+
+    /**
+     * The test suppliers are inactive (`is_active` defaults to 0), while the dropdown only lists active ones.
+     */
+    private function activateTestSuppliers(): void
+    {
+        foreach (['_suplier01_name', '_suplier02_name'] as $name) {
+            $this->updateItem(Supplier::class, getItemByTypeName(Supplier::class, $name, true), ['is_active' => 1]);
+        }
     }
 
     private function extractTextFromOutput(array $dropdown_output): array

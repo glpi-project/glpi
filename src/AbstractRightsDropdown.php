@@ -387,6 +387,7 @@ abstract class AbstractRightsDropdown
             'WHERE' => [
                 'name'       => ["LIKE", "%$text%"],
                 'is_deleted' => 0,
+                'is_active'  => 1,
             ] + getEntitiesRestrictCriteria(
                 table: Supplier::getTable(),
                 is_recursive: true,
