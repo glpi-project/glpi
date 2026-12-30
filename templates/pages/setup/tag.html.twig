@@ -39,6 +39,9 @@
 {% set itemtypes_rand = random() %}
 
 {% block more_fields %}
+    {% set bg_color = item.isNewItem() ? generate_bg_color : item.getBackgroundColor() %}
+    {% set text_color = item.isNewItem() ? generate_color : item.getTextColor() %}
+
     {{ fields.dropdownItemTypes('_itemtypes', null, _n('Associated Itemtype', 'Associated Itemtypes', get_plural_number()), {
         types: call('Tag_Itemtype::getTaggableItems'),
         multiple: true,
@@ -47,17 +50,19 @@
         helper: __('If no itemtype is selected, the tag can be associated with any taggable itemtype'),
     }) }}
 
-    {{ fields.colorField('bg_color', item.isNewItem() ? generate_bg_color : item.getBackgroundColor(), __('Background Color')) }}
-    {{ fields.colorField('color', item.isNewItem() ? generate_color : item.getTextColor(), __('Color')) }}
+    {{ fields.colorField('bg_color', bg_color, __('Background Color')) }}
+    {{ fields.colorField('color', text_color, __('Color')) }}
 
     {{ fields.smallTitle(__('Preview')) }}
 
     <div class="col-12 mt-2">
-        <div class="card-body d-flex align-items-center justify-content-center py-4">
-            <span id="{{ preview_id }}" class="badge fs-4 py-2 px-3"
-                    style="background-color: {{ item.isNewItem() ? generate_bg_color : item.getBackgroundColor() }}; color: {{ item.isNewItem() ? generate_color : item.getTextColor() }};">
-                {{ item.fields['name'] ? item.fields['name'] : __('Tag preview') }}
-            </span>
+        <div id="{{ preview_id }}" class="card-body d-flex align-items-center justify-content-center py-4">
+            {{ include('components/tag/tag_badge.html.twig', {
+                class: 'fs-4 py-2 px-3',
+                name: item.fields['name'] ?: __('Tag preview'),
+                bg_color: bg_color,
+                text_color: text_color,
+            }, with_context: false) }}
         </div>
     </div>
 
@@ -69,7 +74,7 @@
     </style>
 
     <script type="module">
-        const preview = document.getElementById('{{ preview_id|e('js') }}');
+        const preview = document.querySelector('#{{ preview_id|e('js') }} .badge');
         const form = preview.closest('form');
         const nameInput = form.querySelector('input[name="name"]');
         const bgColorInput = form.querySelector('input[name="bg_color"]');

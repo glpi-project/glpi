@@ -1021,50 +1021,53 @@ var templateItilStatus = function(option) {
 };
 
 /**
+ * Get the badge of a tag option, rendered on server side.
+ */
+const getTagBadge = function(option) {
+    const template = document.createElement('template');
+    template.innerHTML = option.element?.dataset.badge ?? '';
+
+    return template.content.firstElementChild;
+};
+
+/**
  * Function that renders tag select2 results.
  */
 const templateTagResult = function(option) {
-    // Entity optgroups are rendered as in the locations dropdown
-    if (option.loading || !option.element || option.children) {
-        return templateResult(option);
-    }
-
-    const bg_color = option.element.dataset.bgColor;
-    const text_color = option.element.dataset.textColor;
-
-    const _elt = document.createElement('span');
-    _elt.className = 'badge';
-    _elt.textContent = option.text;
-
-    if (bg_color) {
-        _elt.style.backgroundColor = bg_color;
-        _elt.style.color = text_color || '';
-    }
-
-    return _elt;
+    // Options without badge (entity optgroups, empty choice, loading) use the default rendering
+    return getTagBadge(option) ?? templateResult(option);
 };
 
 /**
  * Function that renders tag select2 selections.
  */
 const templateTagSelection = function(selection, container) {
-    if (!selection.element) {
+    const badge = getTagBadge(selection);
+
+    if (badge === null) {
         return templateSelection(selection);
     }
 
-    const bg_color = selection.element.dataset.bgColor;
-    const text_color = selection.element.dataset.textColor;
+    badge.classList.add('align-middle', 'mw-100');
 
-    if (bg_color && container) {
-        $(container).css({ 'background-color': bg_color, 'color': text_color || '' });
-        $(container).find('.select2-selection__choice__remove').css('color', text_color || '');
+    // Select2 renders a label around each choice of a multiple dropdown:
+    // only show the badge, with the remove button over it
+    const label = container[0]; // Select2 gives a jQuery object
+    const remove_button = label.querySelector('.select2-selection__choice__remove');
+    if (remove_button !== null) {
+        label.style.backgroundColor = 'transparent';
+        label.style.borderColor = 'transparent';
+        label.style.fontSize = 'var(--tblr-body-font-size)'; // the badge size is relative to it
+        label.style.padding = '0';
+        label.querySelector('.select2-selection__choice__display').style.padding = '0';
+        remove_button.style.color = badge.style.color;
+        badge.classList.add('text-wrap', 'text-break', 'text-start');
+        badge.style.paddingLeft = '1rem'; // not `ps-3`: the remove button is on the left even in RTL languages
+    } else {
+        badge.classList.add('d-inline-block', 'text-truncate');
     }
 
-    // Return an element so Select2 does not escape the text a second time
-    const _elt = document.createElement('span');
-    _elt.textContent = selection.text;
-
-    return _elt;
+    return badge;
 };
 
 var templateValidation = function(option) {
@@ -2309,5 +2312,7 @@ if (typeof module !== 'undefined' && module.exports) {
         hasUnsavedChanges,
         getFlatPickerLocale,
         tableToDetails,
+        templateTagResult,
+        templateTagSelection,
     };
 }
