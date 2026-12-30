@@ -35,7 +35,7 @@ import { existsSync } from 'fs';
 import { resolve } from 'path';
 import { Config } from '../utils/Config';
 import { JSDOM } from 'jsdom';
-import { getWorkerLogin } from '../utils/WorkerEntities';
+import { getSecondWorkerLogin, getSecondWorkerName, getWorkerEntityId, getWorkerLogin } from '../utils/WorkerEntities';
 import { ProfileSwitcher } from '../utils/ProfileSwitcher';
 import { WorkerSessionCache } from '../utils/WorkerSessionCache';
 import { Api } from '../utils/Api';
@@ -44,11 +44,97 @@ import { FormImporter } from '../utils/FormImporter';
 import { DebugModeSwitcher } from '../utils/DebugModeSwitcher';
 import { ReAuthenticator } from '../utils/ReAuthenticator';
 import { GeneralConfig } from '../utils/GeneralConfig';
+import { Profiles } from '../utils/Profiles';
 
 export * from '@playwright/test';
+
+/**
+ * Log in as the given account, in a clean environment, and store its session in a file.
+ */
+async function storeAuthenticatedSession(login: string, file_name: string): Promise<void>
+{
+    // Important: make sure we authenticate in a clean environment by
+    // unsetting storage state.
+    const context = await request.newContext({ storageState: undefined });
+
+    // Render the login page in order to find the
+    // login and password fields names
+    let response = await context.get(Config.getBaseUrl());
+    let body = await response.text();
+
+    if (body.includes('MAINTENANCE MODE')) {
+        // An isolated test that enables the maintenance mode is supposed to
+        // disable it again, even when it fails (see
+        // `playwright.isolated.config.ts`). If it did not, no session could
+        // be created anymore and the whole suite would fail with a
+        // confusing error.
+        // GLPI's own backdoor puts a flag in the session that lets this
+        // request go through, see `CheckMaintenanceListener`.
+        response = await context.get(
+            `${Config.getBaseUrl()}/index.php?skipMaintenance=1`
+        );
+        body = await response.text();
+    }
+
+    const document = new JSDOM(body).window.document;
+
+    // Extract login field name
+    const login_field = document.getElementById('login_name');
+    if (login_field === null) {
+        throw new Error("Can't find login field");
+    }
+    const login_field_name = login_field.getAttribute('name');
+    if (login_field_name === null) {
+        throw new Error("Can't find login field name");
+    }
+
+    // Extract password field name
+    const password_field = document.getElementById('login_password');
+    if (password_field === null) {
+        throw new Error("Can't find password field");
+    }
+    const password_field_name = password_field.getAttribute('name');
+    if (password_field_name === null) {
+        throw new Error("Can't find password field name");
+    }
+
+    // Send login request
+    await context.post(`${Config.getBaseUrl()}/front/login.php`, {
+        form: {
+            [login_field_name]     : `${login}`,
+            [password_field_name]  : `${login}`,
+        }
+    });
+
+    // Make sure the login succeeded: an anonymous session would otherwise
+    // be stored and every test of this worker would fail later with an
+    // unrelated HTTP 401.
+    // An authenticated session renders the central page, an anonymous one
+    // is redirected to the login page.
+    response = await context.get(`${Config.getBaseUrl()}/front/central.php`, {
+        maxRedirects: 0,
+    });
+    if (response.status() !== 200) {
+        await context.dispose();
+        throw new Error(
+            `Unable to log in as "${login}" (worker ${test.info().parallelIndex + 1}, `
+            + `HTTP ${response.status()} on the central page). `
+            + `The e2e database only contains 16 worker `
+            + `accounts (see \`PLAYWRIGHT_MAX_WORKERS\` in \`install/empty_data.php\`): `
+            + `run the tests with fewer workers, or increase this constant and `
+            + `reinstall the e2e database with \`make e2e-db-install\`.`
+        );
+    }
+
+    // Store session
+    await context.storageState({ path: file_name });
+    await context.dispose();
+}
+
 export const test = baseTest.extend<{
     // Test scoped fixtures, these object will be created for each tests.
     anonymousPage: Page,
+    secondUserPage: Page,
     profile: ProfileSwitcher,
     entity: EntitySwitcher,
     formImporter: FormImporter,
@@ -62,6 +148,7 @@ export const test = baseTest.extend<{
     // Worker scoped fixtures, these objects will be created once per thread.
     workerSessionCache: WorkerSessionCache,
     workerStorageState: string,
+    secondUserStorageState: string,
 }>({
     // Use the same storage state for all tests in this worker.
     storageState: ({ workerStorageState }, use) => use(workerStorageState),
@@ -82,87 +169,49 @@ export const test = baseTest.extend<{
             return;
         }
 
-        // Important: make sure we authenticate in a clean environment by
-        // unsetting storage state.
-        const context = await request.newContext({ storageState: undefined });
-
-        // Render the login page in order to find the
-        // login and password fields names
-        let response = await context.get(Config.getBaseUrl());
-        let body = await response.text();
-
-        if (body.includes('MAINTENANCE MODE')) {
-            // An isolated test that enables the maintenance mode is supposed to
-            // disable it again, even when it fails (see
-            // `playwright.isolated.config.ts`). If it did not, no session could
-            // be created anymore and the whole suite would fail with a
-            // confusing error.
-            // GLPI's own backdoor puts a flag in the session that lets this
-            // request go through, see `CheckMaintenanceListener`.
-            response = await context.get(
-                `${Config.getBaseUrl()}/index.php?skipMaintenance=1`
-            );
-            body = await response.text();
-        }
-
-        const document = new JSDOM(body).window.document;
-
-        // Extract login field name
-        const login_field = document.getElementById('login_name');
-        if (login_field === null) {
-            throw new Error("Can't find login field");
-        }
-        const login_field_name = login_field.getAttribute('name');
-        if (login_field_name === null) {
-            throw new Error("Can't find login field name");
-        }
-
-        // Extract password field name
-        const password_field = document.getElementById('login_password');
-        if (password_field === null) {
-            throw new Error("Can't find password field");
-        }
-        const password_field_name = password_field.getAttribute('name');
-        if (password_field_name === null) {
-            throw new Error("Can't find password field name");
-        }
-
-        // Map id to expected playwright worker login
-        const worker_login = getWorkerLogin();
-
-        // Send login request
-        await context.post(`${Config.getBaseUrl()}/front/login.php`, {
-            form: {
-                [login_field_name]     : `${worker_login}`,
-                [password_field_name]  : `${worker_login}`,
-            }
-        });
-
-        // Make sure the login succeeded: an anonymous session would otherwise
-        // be stored and every test of this worker would fail later with an
-        // unrelated HTTP 401.
-        // An authenticated session renders the central page, an anonymous one
-        // is redirected to the login page.
-        response = await context.get(`${Config.getBaseUrl()}/front/central.php`, {
-            maxRedirects: 0,
-        });
-        if (response.status() !== 200) {
-            await context.dispose();
-            throw new Error(
-                `Unable to log in as "${worker_login}" (worker ${id + 1}, `
-                + `HTTP ${response.status()} on the central page). `
-                + `The e2e database only contains 16 worker `
-                + `accounts (see \`PLAYWRIGHT_MAX_WORKERS\` in \`install/empty_data.php\`): `
-                + `run the tests with fewer workers, or increase this constant and `
-                + `reinstall the e2e database with \`make e2e-db-install\`.`
-            );
-        }
-
-        // Store session
-        await context.storageState({ path: file_name });
-        await context.dispose();
+        await storeAuthenticatedSession(getWorkerLogin(), file_name);
         await use(file_name);
     }, { scope: 'worker' }],
+
+    // A second account for this worker, in the same entity as the first one,
+    // for tests that need two distinct users at the same time. It is created
+    // on first use and authenticated once per worker.
+    secondUserStorageState: [async ({ workerSessionCache }, use) => {
+        const login = getSecondWorkerLogin();
+        const file_name = resolve(
+            test.info().project.outputDir,
+            `.auth/${test.info().parallelIndex}-second.json`
+        );
+
+        if (!existsSync(file_name)) {
+            const api = new Api(workerSessionCache);
+            if ((await api.getItemsByName('User', login)).length === 0) {
+                await api.createItem('User', {
+                    name         : login,
+                    password     : login,
+                    password2    : login,
+                    realname     : getSecondWorkerName(),
+                    _profiles_id : Profiles.SuperAdmin,
+                    _entities_id : getWorkerEntityId(),
+                    _is_recursive: 1,
+                });
+            }
+            await storeAuthenticatedSession(login, file_name);
+        }
+
+        await use(file_name);
+    }, { scope: 'worker' }],
+
+    // A page of the second account of this worker, in its own browser context:
+    // nothing is shared with the default page, which belongs to the first one.
+    secondUserPage: async ({ browser, secondUserStorageState }, use) => {
+        const context = await browser.newContext({
+            storageState: secondUserStorageState,
+            baseURL: Config.getBaseUrl(),
+        });
+        await use(await context.newPage());
+        await context.close();
+    },
 
     // Service used to switch profiles as needed.
     profile: [async ({ request, workerSessionCache }, use) => {

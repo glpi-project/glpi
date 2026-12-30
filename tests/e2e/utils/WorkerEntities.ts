@@ -63,3 +63,21 @@ export function getWorkerLogin(): string
     const worker_index = String(test.info().parallelIndex + 1).padStart(2, '0');
     return `${Constants.E2E_WORKER_PREFIX}${worker_index}`;
 }
+
+export function getSecondWorkerLogin(): string
+{
+    const worker_index = String(test.info().parallelIndex + 1).padStart(2, '0');
+    return `${Constants.E2E_SECOND_WORKER_PREFIX}${worker_index}`;
+}
+
+export function getWorkerName(): string
+{
+    const worker_index = String(test.info().parallelIndex + 1).padStart(2, '0');
+    return `E2E worker account ${worker_index}`;
+}
+
+export function getSecondWorkerName(): string
+{
+    const worker_index = String(test.info().parallelIndex + 1).padStart(2, '0');
+    return `E2E second worker account ${worker_index}`;
+}

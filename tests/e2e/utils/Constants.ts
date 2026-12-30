@@ -34,4 +34,5 @@ export class Constants
 {
     // Internal constants used for the tests
     public static E2E_WORKER_PREFIX: string = 'e2e_worker_account_';
+    public static E2E_SECOND_WORKER_PREFIX: string = 'e2e_second_worker_account_';
 }

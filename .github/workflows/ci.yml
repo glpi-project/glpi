@@ -245,6 +245,10 @@ jobs:
         if: "${{ matrix.run-web-tests && (success() || failure()) }}"
         run: |
           docker compose exec -T app .github/actions/test_tests-web.sh
+      - name: "Knowledge base collaboration performance harness (dry run)"
+        if: "${{ matrix.run-web-tests && (success() || failure()) }}"
+        run: |
+          docker compose exec -T app php tests/src/Knowbase/Collaboration/bin/performance.php --hardware="GitHub-hosted runner" --requests=10
       - name: "Javascript tests"
         if: "${{ matrix.run-js-tests && (success() || failure()) }}"
         run: |
