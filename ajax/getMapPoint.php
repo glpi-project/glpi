@@ -50,7 +50,8 @@ if (!isset($_POST['itemtype']) || !isset($_POST['items_id']) || (int) $_POST['it
 
     if ($itemtype != Location::getType()) {
         $item = getItemForItemtype($itemtype);
-        $found = $item->getFromDB($items_id);
+        // Same response for a forbidden item and a missing one, to not reveal its existence
+        $found = $item instanceof CommonDBTM && $item->can((int) $items_id, READ);
         if ($found && isset($item->fields['locations_id']) && (int) $item->fields['locations_id'] > 0) {
             $itemtype = Location::getType();
             $items_id = $item->fields['locations_id'];
