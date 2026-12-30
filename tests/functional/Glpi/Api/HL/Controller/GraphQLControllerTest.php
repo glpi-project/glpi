@@ -42,6 +42,7 @@ use Glpi\Tests\HLAPITestCase;
 use Item_Ticket;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Project;
+use ProjectState;
 use ProjectTask;
 use Ticket;
 
@@ -499,6 +500,55 @@ class GraphQLControllerTest extends HLAPITestCase
                     $this->assertEquals('_project01', $projects[0]['name']);
                 });
         });
+    }
+
+    public static function projectStatusSchemaProvider(): iterable
+    {
+        yield 'Project' => ['Project'];
+        yield 'ProjectTask' => ['ProjectTask'];
+    }
+
+    #[DataProvider('projectStatusSchemaProvider')]
+    public function testProjectStatusWithoutDropdownRight(string $schema_name): void
+    {
+        $this->login();
+        $state = $this->createItem(ProjectState::class, [
+            'name' => __FUNCTION__,
+            'comment' => 'Should not be visible',
+            'color' => '#123456',
+            'is_finished' => 1,
+        ]);
+        $project = $this->createItem(Project::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+            'projectstates_id' => $state->getID(),
+        ]);
+        $task = $this->createItem(ProjectTask::class, [
+            'name' => __FUNCTION__,
+            'projects_id' => $project->getID(),
+            'entities_id' => $this->getTestRootEntity(true),
+            'projectstates_id' => $state->getID(),
+        ]);
+        $items_id = $schema_name === 'Project' ? $project->getID() : $task->getID();
+
+        $this->login('tech', 'tech');
+
+        $this->graphql->call(
+            "query { $schema_name(id: $items_id) { status { id name comment color is_finished } } }",
+            function ($call) use ($schema_name, $state) {
+                $call->response
+                    ->isOK()
+                    ->data($schema_name, function ($items) use ($state) {
+                        $this->assertSame([
+                            'id' => $state->getID(),
+                            'name' => $state->fields['name'],
+                            'comment' => null,
+                            'color' => '#123456',
+                            'is_finished' => true,
+                        ], $items[0]['status']);
+                    });
+            }
+        );
     }
 
     public static function unselectedJoinFilterProvider(): iterable

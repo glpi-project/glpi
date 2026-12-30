@@ -39,7 +39,9 @@ use Entity;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Project;
+use ProjectState;
 use ProjectTask;
 use Session;
 
@@ -351,5 +353,44 @@ class ProjectControllerTest extends HLAPITestCase
                     $this->assertEmpty($content);
                 });
         });
+    }
+
+    public static function statusVersionProvider(): iterable
+    {
+        yield '2.3.0' => ['2.3.0', []];
+        yield '2.4.0' => ['2.4.0', ['color' => '#123456', 'is_finished' => true]];
+    }
+
+    #[DataProvider('statusVersionProvider')]
+    public function testGetStatusColorAndFinishedState(string $api_version, array $expected_extra): void
+    {
+        $this->login();
+        $state = $this->createItem(ProjectState::class, [
+            'name' => __FUNCTION__,
+            'color' => '#123456',
+            'is_finished' => 1,
+        ]);
+        $project = $this->createItem(Project::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+            'projectstates_id' => $state->getID(),
+        ]);
+        $task = $this->createItem(ProjectTask::class, [
+            'name' => __FUNCTION__,
+            'projects_id' => $project->getID(),
+            'entities_id' => $this->getTestRootEntity(true),
+            'projectstates_id' => $state->getID(),
+        ]);
+        $expected_status = ['id' => $state->getID(), 'name' => $state->fields['name']] + $expected_extra;
+
+        foreach (["/Project/{$project->getID()}", "/Project/Task/{$task->getID()}"] as $endpoint) {
+            $this->api->withVersion($api_version)->call(new Request('GET', $endpoint), function ($call) use ($expected_status) {
+                $call->response
+                    ->isOK()
+                    ->jsonContent(function ($content) use ($expected_status) {
+                        $this->assertSame($expected_status, $content['status']);
+                    });
+            });
+        }
     }
 }
