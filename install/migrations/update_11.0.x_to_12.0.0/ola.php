@@ -81,7 +81,7 @@ function create_items_olas_table(Migration $migration, DBmysql $DB): void
         `due_time`      timestamp NULL DEFAULT NULL,
         `end_time`      timestamp NULL DEFAULT NULL,
         `waiting_time`  int NOT NULL DEFAULT 0,
-        `waiting_start` timestamp,
+        `waiting_start` timestamp NULL DEFAULT NULL,
         `is_late`       tinyint NOT NULL DEFAULT 0,
         PRIMARY KEY (`id`),
         KEY `olas_id` (`olas_id`),
