@@ -326,6 +326,9 @@ class SetupControllerTest extends HLAPITestCase
     #[TestWith(['core', 'URL_BASE', 'gopher://127.0.0.1:6379/_poc'])] // matches the `url_base` row in DB
     #[TestWith(['core', 'pdffont', 'notafont'])]
     #[TestWith(['core', 'lock_lockprofile_id', '999999'])]
+    #[TestWith(['core', 'lock_lockprofile_id', 'abc'])]
+    #[TestWith(['core', 'lock_lockprofile_id', ''])]
+    #[TestWith(['core', 'lock_lockprofile_id', '8abc'])]
     #[TestWith(['core', 'id', '1'])]
     #[TestWith(['core', 'context', 'core'])]
     #[TestWith(['core', 'config_context', 'plugin:tester'])]

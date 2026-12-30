@@ -385,7 +385,7 @@ class Config extends CommonDBTM
         // User updating the config from GLPI's UI should not be able to send
         // invalid values but API or manual HTTP requests might be invalid.
         if (isset($input['lock_lockprofile_id'])) {
-            $profile = Profile::getById($input['lock_lockprofile_id']);
+            $profile = Profile::getById(filter_var($input['lock_lockprofile_id'], FILTER_VALIDATE_INT) ?: null);
             if (!$profile || $profile->fields['interface'] !== 'central') {
                 // Invalid profile
                 Session::addMessageAfterRedirect(
