@@ -831,7 +831,7 @@ final class SessionTracker
             'FROM' => $query,
             'ORDER' => [
                 new QueryExpression('CASE WHEN ' . $DB::quoteName('logged_out_at') . ' IS NULL THEN 0 ELSE 1 END'),
-                'logged_in_at',
+                'logged_in_at DESC',
             ],
             'START' => $start,
             'LIMIT' => $_SESSION['glpilist_limit'],

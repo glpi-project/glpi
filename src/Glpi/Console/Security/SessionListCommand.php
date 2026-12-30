@@ -75,7 +75,7 @@ class SessionListCommand extends AbstractCommand
             _n('User', 'Users', 1),
             __('Details'),
             _n('IP address', 'IP addresses', 1),
-            __('Login'),
+            __('Login date'),
             __('Last activity'),
         ]);
         foreach ($sessions as $session) {
