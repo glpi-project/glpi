@@ -38,6 +38,7 @@ export type BubbleMenuCommand =
     | 'Italic'
     | 'Strikethrough'
     | 'Code'
+    | 'Color'
     | 'Heading 1'
     | 'Heading 2'
     | 'Heading 3'
@@ -47,6 +48,8 @@ export type BubbleMenuCommand =
     | 'Link'
     | 'Remove link'
     | 'Comment';
+
+export type ColorPaletteName = 'Text color' | 'Background color';
 
 export class BubbleMenuHelper {
     private readonly page: Page;
@@ -113,6 +116,76 @@ export class BubbleMenuHelper {
     async assertButtonHidden(command: BubbleMenuCommand): Promise<void> {
         await this.assertVisible();
         await expect(this.getButton(command)).toBeHidden();
+    }
+
+    getPalette(name: ColorPaletteName): Locator {
+        return this.getMenu().getByRole('group', { name, exact: true });
+    }
+
+    getSwatch(name: ColorPaletteName, color_name: string): Locator {
+        return this.getPalette(name).getByRole('button', { name: color_name, exact: true });
+    }
+
+    /** Colored "A" or filled square shown before the option's name. */
+    getSwatchSymbol(option: Locator): Locator {
+        // eslint-disable-next-line playwright/no-raw-locators -- decorative, hidden from the accessibility tree
+        return option.locator('.kb-color-swatch');
+    }
+
+    /** Reads "Last used", but once a color has been applied its name includes it ("Last used: Blue"). */
+    getLastUsedSwatch(name: ColorPaletteName): Locator {
+        return this.getPalette(name).getByRole('button', { name: /^Last used/ });
+    }
+
+    getSelectedSwatch(name: ColorPaletteName): Locator {
+        return this.getPalette(name).getByRole('button', { pressed: true });
+    }
+
+    getCustomColorPicker(name: ColorPaletteName): Locator {
+        return this.getPalette(name).getByLabel('Custom color', { exact: true });
+    }
+
+    /** Stands in for the user choosing a color in the native picker, which Playwright can't drive. */
+    async fillCustomColor(name: ColorPaletteName, hex: string): Promise<void> {
+        await this.getCustomColorPicker(name).fill(hex);
+    }
+
+    /** Opens both palettes, side by side. */
+    async openColorMenu(): Promise<void> {
+        await this.clickButton('Color');
+        await expect(this.getPalette('Text color')).toBeVisible();
+        await expect(this.getPalette('Background color')).toBeVisible();
+    }
+
+    async pickColor(name: ColorPaletteName, color_name: string): Promise<void> {
+        await this.openColorMenu();
+        await this.getSwatch(name, color_name).click();
+        await expect(this.getPalette(name)).toBeHidden();
+    }
+
+    async pickLastUsedColor(name: ColorPaletteName): Promise<void> {
+        await this.openColorMenu();
+        await this.getLastUsedSwatch(name).click();
+        await expect(this.getPalette(name)).toBeHidden();
+    }
+
+    /** Clicks "Color picker": it opens the native picker at once, the menus staying open meanwhile. */
+    async openCustomColorPicker(name: ColorPaletteName): Promise<void> {
+        await this.page.evaluate(() => {
+            const w = window as unknown as { showPickerCalls: number };
+            w.showPickerCalls = 0;
+            const original = HTMLInputElement.prototype.showPicker;
+            HTMLInputElement.prototype.showPicker = function () {
+                w.showPickerCalls++;
+                original.call(this);
+            };
+        });
+        await this.openColorMenu();
+        await this.getSwatch(name, 'Color picker').click();
+
+        expect(await this.page.evaluate(() => (window as unknown as { showPickerCalls: number }).showPickerCalls)).toBe(1);
+        await expect(this.getCustomColorPicker(name)).toBeFocused();
+        await expect(this.getPalette(name)).toBeVisible();
     }
 
     async setLink(url: string, open_in_new_tab = false): Promise<void> {

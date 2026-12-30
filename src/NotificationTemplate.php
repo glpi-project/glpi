@@ -549,7 +549,9 @@ class NotificationTemplate extends CommonDBTM
                 continue;
             }
             $data[$tag] = RichText::isRichTextHtmlContent($value)
-                ? RichText::getSafeHtml($value) // Value is rich text, make it safe
+                // Value is rich text, make it safe.
+                // Knowledge base palette colors are theme variables that mails don't define: keep their fallback.
+                ? preg_replace('/var\(--glpi-kb-[a-z]+-[a-z]+, (#[0-9A-Fa-f]{6})\)/', '$1', RichText::getSafeHtml($value))
                 : nl2br(htmlescape($value)); // Value is plain text, encode its entities
         }
 
