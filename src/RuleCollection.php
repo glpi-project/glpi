@@ -1285,10 +1285,10 @@ TWIG, $twig_params);
                     $available_actions = $tmprule->getActions();
                     $act               = $action['field'];
 
+                    $action_type = $available_actions[$act]['type'] ?? null;
                     if (
                         ($action['action_type'] === "assign")
-                        && (isset($available_actions[$act]['type'])
-                        && ($available_actions[$act]['type'] === 'dropdown'))
+                        && in_array($action_type, ['dropdown', 'dropdown_assign', 'dropdown_users'], true)
                     ) {
                         //pass root entity and empty array (N/A value)
                         if (
@@ -1299,7 +1299,12 @@ TWIG, $twig_params);
                             continue;
                         }
 
-                        $item = getItemForTable($available_actions[$act]['table']);
+                        $table = $available_actions[$act]['table'] ?? null;
+                        if (empty($table) && in_array($action_type, ['dropdown_assign', 'dropdown_users'], true)) {
+                            $table = User::getTable();
+                        }
+
+                        $item = getItemForTable($table);
                         if ($item instanceof CommonTreeDropdown) {
                             $found = $item->find(['completename' => $action['value']]);
                         } else {
