@@ -23326,6 +23326,9 @@
         "SessionSettings": {
             "type": "object",
             "properties": {
+                "glpi_version": {
+                    "type": "string"
+                },
                 "language": {
                     "type": "string"
                 },

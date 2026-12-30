@@ -513,7 +513,7 @@ class CoreControllerTest extends HLAPITestCase
         });
 
         $this->assertEqualsCanonicalizing([
-            'language', 'timezone', 'date_format', 'number_format', 'decimal_number', 'name_format',
+            'glpi_version', 'language', 'timezone', 'date_format', 'number_format', 'decimal_number', 'name_format',
             'timeline_order', 'timeline_date_format',
             'private_followups_by_default', 'private_tasks_by_default',
             'default_task_state', 'default_task_state_planned', 'default_requesttype',
@@ -548,6 +548,7 @@ class CoreControllerTest extends HLAPITestCase
         $this->login('post-only', 'postonly');
         $settings = $this->getSessionSettings();
 
+        $this->assertSame(GLPI_VERSION, $settings['glpi_version']);
         $this->assertSame('#010101', $settings['priority_colors'][1]);
         $this->assertNull($settings['priority_colors'][2]);
         $this->assertSame([1, 2, 3, 4, 5, 6], array_keys($settings['priority_colors']));

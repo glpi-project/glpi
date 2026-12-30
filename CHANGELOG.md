@@ -7,7 +7,7 @@ The present file will list all changes made to the project; according to the
 
 ### Added
 - `color` and `is_finished` properties added to the `status` property of `Project` and `ProjectTask` schemas in High-Level API v2.4.
-- `GET /Session/Settings` endpoint added to High-Level API v2.4 to read the display and input settings that apply to the current user, whatever their profile.
+- `GET /Session/Settings` endpoint added to High-Level API v2.4 to read the GLPI version and the display and input settings that apply to the current user, whatever their profile.
 
 ### Changed
 - The "Other financial and administrative information" report now includes the licenses that are not linked to any software, so its totals can change.

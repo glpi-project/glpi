@@ -337,6 +337,10 @@ EOT,
             'type' => Doc\Schema::TYPE_OBJECT,
             'description' => 'Settings that apply to the current user. Personal preferences are used when they are set, server values otherwise.',
             'properties' => [
+                'glpi_version' => [
+                    'type' => Doc\Schema::TYPE_STRING,
+                    'description' => 'Version of the GLPI server (e.g. 11.0.12)',
+                ],
                 'language' => [
                     'type' => Doc\Schema::TYPE_STRING,
                     'description' => 'Language code (POSIX compliant format e.g. en_US or fr_FR)',
@@ -1132,6 +1136,7 @@ HTML;
         $preferences = $user->fields;
 
         return new JSONResponse([
+            'glpi_version' => GLPI_VERSION,
             'language' => $preferences['language'],
             'timezone' => self::getEffectiveTimezone($preferences['timezone'] ?? null),
             'date_format' => (int) $preferences['date_format'],
