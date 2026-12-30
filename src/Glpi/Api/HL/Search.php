@@ -750,6 +750,10 @@ final class Search
         foreach (array_keys($this->getSortOrder(true)) as $i => $prop_name) {
             $computation = $this->context->getFlattenedProperties()[$prop_name]['computation'] ?? null;
             $expression = $computation ?? $this->db_read::quoteName($this->getSQLFieldForProperty($prop_name));
+            if ($this->context->getFlattenedProperties()[$prop_name]['type'] === Doc\Schema::TYPE_NUMBER) {
+                // FLOAT columns are fetched rounded but compared as DOUBLE, so they must be widened to get the value they are compared with
+                $expression = "{$expression} + 0e0";
+            }
             // Hex-encoded because DBmysql may decode HTML entities in fetched strings, and cursors must hold the exact stored value
             $select[] = new QueryExpression("HEX(CAST({$expression} AS CHAR))", self::CURSOR_VALUE_ALIAS_PREFIX . $i);
         }

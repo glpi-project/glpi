@@ -38,6 +38,7 @@ use CommonITILObject;
 use Document_Item;
 use Glpi\Api\HL\Controller\AbstractController;
 use Glpi\Api\HL\Controller\AssetController;
+use Glpi\Api\HL\Controller\DropdownController;
 use Glpi\Api\HL\Doc\Schema;
 use Glpi\Api\HL\FileUpload\FileManager;
 use Glpi\Api\HL\ResourceAccessor;
@@ -895,6 +896,28 @@ class ResourceAccessorTest extends DbTestCase
             AssetController::getKnownSchemas(Router::API_VERSION)['Computer'],
             ['filter' => 'name==' . __FUNCTION__, 'sort' => 'serial', 'limit' => 1],
             5
+        );
+        $this->assertSame($expected_ids, $ids);
+    }
+
+    #[DataProvider('sortDirectionProvider')]
+    public function testSearchCursorsWithFloatSort(string $direction): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $ids_by_depth = [];
+        foreach ([0.25, 0.33, 0.33, 0.33, 0.5] as $depth) {
+            $DB->insert('glpi_computermodels', ['name' => __FUNCTION__, 'depth' => $depth]);
+            $ids_by_depth[(string) $depth][] = $DB->insertId();
+        }
+        $expected_ids = array_merge(...array_values($direction === 'asc' ? $ids_by_depth : array_reverse($ids_by_depth, true)));
+
+        $ids = $this->getIDsFollowingNextCursors(
+            DropdownController::getKnownSchemas(Router::API_VERSION)['ComputerModel'],
+            ['filter' => 'name==' . __FUNCTION__, 'sort' => "depth:{$direction}", 'limit' => 1],
+            7
         );
         $this->assertSame($expected_ids, $ids);
     }
