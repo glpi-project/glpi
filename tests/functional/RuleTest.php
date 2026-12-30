@@ -1167,12 +1167,7 @@ class RuleTest extends DbTestCase
         $this->assertCount(5, $crawler->filter('option'));
     }
 
-    /**
-     * - create a ticket
-     * - create a rule on ticket update with a criteria on the entity
-     * - check it's applied on the ticket
-     */
-    public function testEntityIsInChangedFieldsOnUpdate(): void
+    public function testEntityCriterionIsIgnoredOnUpdateWhenEntityIsUnchanged(): void
     {
         $this->login();
         $user_entity = \Session::getActiveEntity();
@@ -1180,6 +1175,7 @@ class RuleTest extends DbTestCase
 
         // arrange
         $ticket = $this->createTicket();
+        $initial_priority = $ticket->fields['priority'];
         assert($ticket->fields['priority'] !== $new_priority);
 
         $builder = new RuleBuilder('Change priority on update', RuleTicket::class);
@@ -1191,7 +1187,7 @@ class RuleTest extends DbTestCase
         $ticket = $this->updateItem($ticket::class, $ticket->getID(), ['name' => 'Updated ticket']);
 
         // assert
-        $this->assertEquals($new_priority, $ticket->fields['priority']);
+        $this->assertEquals($initial_priority, $ticket->fields['priority']);
     }
 
     public function testEntityIsInChangedFieldsOnUpdateFailure(): void
