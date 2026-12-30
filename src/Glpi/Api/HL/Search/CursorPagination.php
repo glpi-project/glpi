@@ -73,7 +73,7 @@ final class CursorPagination
                 'value' => $edge_values[$property] ?? null,
             ];
         }
-        return rtrim(strtr(base64_encode(json_encode($cursor_params, JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
+        return rtrim(strtr(base64_encode(json_encode($cursor_params, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)), '+/', '-_'), '=');
     }
 
     /**

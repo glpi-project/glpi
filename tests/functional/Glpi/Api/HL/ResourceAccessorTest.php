@@ -37,6 +37,7 @@ namespace tests\units\Glpi\Api\HL;
 use CommonITILObject;
 use Document_Item;
 use Glpi\Api\HL\Controller\AbstractController;
+use Glpi\Api\HL\Controller\AdministrationController;
 use Glpi\Api\HL\Controller\AssetController;
 use Glpi\Api\HL\Controller\DropdownController;
 use Glpi\Api\HL\Doc\Schema;
@@ -920,5 +921,59 @@ class ResourceAccessorTest extends DbTestCase
             7
         );
         $this->assertSame($expected_ids, $ids);
+    }
+
+    public function testSearchCursorsLongTextSort(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $test_entity_id = $this->getTestRootEntity(true);
+        for ($i = 0; $i < 3; $i++) {
+            $DB->insert('glpi_computers', [
+                'name' => __FUNCTION__ . $i,
+                'comment' => "comment {$i}",
+                'entities_id' => $test_entity_id,
+            ]);
+        }
+        $schema = AssetController::getKnownSchemas(Router::API_VERSION)['Computer'];
+        $params = ['filter' => 'name=like=' . __FUNCTION__ . '*', 'sort' => 'comment', 'limit' => 1];
+
+        $response = ResourceAccessor::searchBySchema($schema, $params + ['start' => 1, 'cursor_adjacent_pages' => 3]);
+        $this->assertEquals(206, $response->getStatusCode());
+        $this->assertSame([__FUNCTION__ . '1'], array_column(json_decode((string) $response->getBody(), true), 'name'));
+        $this->assertArrayNotHasKey('GLPI-Previous-Cursor', $response->getHeaders());
+        $this->assertArrayNotHasKey('GLPI-Next-Cursor', $response->getHeaders());
+        $this->assertArrayNotHasKey('GLPI-Adjacent-Cursors', $response->getHeaders());
+
+        $cursor = CursorPagination::generateCursorToken(
+            CursorPagination::TYPE_NEXT,
+            ['comment' => 'a', 'id' => 0],
+            ['comment' => 'ASC', 'id' => 'ASC']
+        );
+        $response = ResourceAccessor::searchBySchema($schema, $params + ['cursor' => $cursor]);
+        $this->assertEquals(400, $response->getStatusCode());
+        $this->assertStringContainsString('comment', json_decode((string) $response->getBody(), true)['title']);
+    }
+
+    public function testSearchCursorsCompletenameSort(): void
+    {
+        $this->login();
+
+        $response = ResourceAccessor::searchBySchema(
+            AdministrationController::getKnownSchemas(Router::API_VERSION)['Entity'],
+            ['sort' => 'completename', 'limit' => 1]
+        );
+        $this->assertArrayHasKey('GLPI-Next-Cursor', $response->getHeaders());
+    }
+
+    public function testCursorTokenKeepsUnicodeUnescaped(): void
+    {
+        $value = str_repeat('ж', 255);
+        $token = CursorPagination::generateCursorToken(CursorPagination::TYPE_NEXT, ['name' => $value], ['name' => 'ASC']);
+
+        $this->assertLessThan(1024, strlen($token));
+        $this->assertSame($value, CursorPagination::decodeCursorToken($token)['sort'][0]['value']);
     }
 }
