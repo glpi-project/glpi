@@ -4063,4 +4063,46 @@ abstract class RuleCommonITILObjectTest extends DbTestCase
         $this->assertEquals(\Computer::class, $item_link->fields['itemtype']);
         $this->assertEquals($computer->getID(), $item_link->fields['items_id']);
     }
+
+    public function testEntityCriterionOnlyTriggersOnUpdateWhenEntityChanges(): void
+    {
+        $this->login();
+
+        $itil_class   = $this->getITILObjectClass();
+        $child_entity = getItemByTypeName(Entity::class, '_test_child_1', true);
+
+        $rule_builder = new RuleBuilder(__FUNCTION__, $this->getTestedClass());
+        $rule_builder->setCondtion(RuleCommonITILObject::ONUPDATE);
+        $rule_builder->addCriteria('entities_id', Rule::PATTERN_IS, $child_entity);
+        $rule_builder->addAction('assign', 'impact', 5);
+        $this->createRule($rule_builder);
+
+        $itil_in_child_entity = $this->createItem($itil_class, [
+            'name'        => 'already in the child entity',
+            'content'     => 'test',
+            'impact'      => 1,
+            'entities_id' => $child_entity,
+        ]);
+        $updated_without_entity = $this->updateItem($itil_class, $itil_in_child_entity->getID(), [
+            'name' => 'entity not submitted',
+        ]);
+        $this->assertEquals(1, $updated_without_entity->fields['impact']);
+
+        $updated_with_same_entity = $this->updateItem($itil_class, $itil_in_child_entity->getID(), [
+            'name'        => 'same entity submitted',
+            'entities_id' => $child_entity,
+        ]);
+        $this->assertEquals(1, $updated_with_same_entity->fields['impact']);
+
+        $itil_in_root_entity = $this->createItem($itil_class, [
+            'name'        => 'moved to the child entity',
+            'content'     => 'test',
+            'impact'      => 1,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $moved = $this->updateItem($itil_class, $itil_in_root_entity->getID(), [
+            'entities_id' => $child_entity,
+        ]);
+        $this->assertEquals(5, $moved->fields['impact']);
+    }
 }
