@@ -356,4 +356,151 @@ class SearchOptionTest extends DbTestCase
         // `false` would be compared as an empty string to the integer `users_id` field
         $this->assertSame([0], $users_ids);
     }
+
+    public static function applianceNameSearchProvider(): iterable
+    {
+        foreach ([\Computer::class, \AllAssets::class] as $itemtype) {
+            foreach (['contains' => false, 'equals' => false, 'notcontains' => true, 'notequals' => true] as $searchtype => $negated) {
+                yield "$itemtype $searchtype" => [$itemtype, $searchtype, $negated];
+            }
+            yield "$itemtype without appliance" => [$itemtype, 'equals', true, 0];
+        }
+    }
+
+    /**
+     * Test that searching assets by appliance name (field 1210) only matches linked items,
+     * even if an item of another type has the same ID.
+     */
+    #[DataProvider('applianceNameSearchProvider')]
+    public function testApplianceNameSearchResults(string $itemtype, string $searchtype, bool $negated, ?int $value = null): void
+    {
+        global $DB;
+
+        $this->login();
+        $entity = $this->getTestRootEntity(true);
+
+        $appliance = $this->createItem(\Appliance::class, [
+            'name'        => 'Appliance used for name search', // Must not match the criterion on the items name
+            'entities_id' => $entity,
+        ]);
+        $linked_computer = $this->createItem(\Computer::class, [
+            'name'        => __FUNCTION__ . ' linked computer',
+            'entities_id' => $entity,
+        ]);
+
+        // Only the monitor is linked to the appliance, but it has the same ID as the unlinked computer.
+        $computer = $this->createItem(\Computer::class, [
+            'name'        => __FUNCTION__ . ' unlinked computer',
+            'entities_id' => $entity,
+        ]);
+        $shared_id = $computer->getID();
+        $DB->updateOrInsert(
+            \Monitor::getTable(),
+            [
+                'name'        => __FUNCTION__ . ' linked monitor',
+                'entities_id' => $entity,
+                'is_deleted'  => 0,
+                'is_template' => 0,
+            ],
+            ['id' => $shared_id]
+        );
+
+        foreach ([[\Computer::class, $linked_computer->getID()], [\Monitor::class, $shared_id]] as [$type, $id]) {
+            $this->createItem(\Appliance_Item::class, [
+                'appliances_id' => $appliance->getID(),
+                'itemtype'      => $type,
+                'items_id'      => $id,
+            ]);
+        }
+
+        $result = \Search::getDatas($itemtype, [
+            'criteria' => [
+                [
+                    'field'      => 1, // Name
+                    'searchtype' => 'contains',
+                    'value'      => __FUNCTION__,
+                ],
+                [
+                    'link'       => 'AND',
+                    'field'      => 1210, // Appliance name
+                    'searchtype' => $searchtype,
+                    'value'      => $value ?? (
+                        str_contains($searchtype, 'contains')
+                            ? $appliance->fields['name']
+                            : $appliance->getID()
+                    ),
+                ],
+            ],
+        ]);
+
+        $linked = [__FUNCTION__ . ' linked computer'];
+        if ($itemtype === \AllAssets::class) {
+            $linked[] = __FUNCTION__ . ' linked monitor';
+        }
+        $expected = $negated ? [__FUNCTION__ . ' unlinked computer'] : $linked;
+
+        $names = array_map(
+            static fn(array $row) => $row[$itemtype . '_1'][0]['name'],
+            $result['data']['rows']
+        );
+        $this->assertEqualsCanonicalizing($expected, $names);
+        $this->assertSame(count($expected), $result['data']['totalcount']);
+    }
+
+    public static function allAssetsRestrictionsProvider(): iterable
+    {
+        yield 'no criteria' => [[]];
+        yield 'criteria in WHERE clause' => [[
+            ['field' => 1210, 'searchtype' => 'contains', 'value' => 'Appliance used for restrictions'],
+        ]];
+        yield 'criteria in HAVING clause' => [[
+            ['field' => 119, 'searchtype' => 'contains', 'value' => 0], // Number of documents
+        ]];
+    }
+
+    /**
+     * Test that AllAssets searches return every matching item and only the items the user is allowed to see.
+     */
+    #[DataProvider('allAssetsRestrictionsProvider')]
+    public function testAllAssetsRestrictions(array $criteria): void
+    {
+        $this->login();
+        $visible_entity = getItemByTypeName(\Entity::class, '_test_child_1', true);
+        $hidden_entity  = getItemByTypeName(\Entity::class, '_test_child_2', true);
+
+        $appliance = $this->createItem(\Appliance::class, [
+            'name'         => 'Appliance used for restrictions',
+            'entities_id'  => $this->getTestRootEntity(true),
+            'is_recursive' => 1,
+        ]);
+        $computers = [
+            'hidden 1'  => ['entities_id' => $hidden_entity],
+            'visible 1' => ['entities_id' => $visible_entity],
+            'deleted'   => ['entities_id' => $visible_entity, 'is_deleted' => 1],
+            'template'  => ['entities_id' => $visible_entity, 'is_template' => 1, 'template_name' => 'template'],
+            'visible 2' => ['entities_id' => $visible_entity],
+            'hidden 2'  => ['entities_id' => $hidden_entity],
+        ];
+        foreach ($computers as $name => $fields) {
+            $computer = $this->createItem(\Computer::class, ['name' => __FUNCTION__ . " $name"] + $fields);
+            $this->createItem(\Appliance_Item::class, [
+                'appliances_id' => $appliance->getID(),
+                'itemtype'      => \Computer::class,
+                'items_id'      => $computer->getID(),
+            ]);
+        }
+
+        $this->assertTrue(\Session::changeActiveEntities($visible_entity, false));
+
+        $result = \Search::getDatas(
+            \AllAssets::class,
+            ['criteria' => $criteria, 'list_limit' => 1000],
+            [1, 1210] // Name and Appliance name, which requires a GROUP BY clause
+        );
+
+        $names = array_map(static fn(array $row) => $row['AllAssets_1'][0]['name'], $result['data']['rows']);
+        $names = array_filter($names, static fn(?string $name) => str_starts_with((string) $name, 'testAllAssetsRestrictions'));
+        $this->assertEqualsCanonicalizing([__FUNCTION__ . ' visible 1', __FUNCTION__ . ' visible 2'], array_values($names));
+        $this->assertCount($result['data']['totalcount'], $result['data']['rows']);
+    }
 }
