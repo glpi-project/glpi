@@ -3570,28 +3570,18 @@ HTML;
             'login'          => 'post-only',
             'password'       => 'postonly',
             'requested_user' => 'normal',
-            'is_delegate'    => false,
             'expected'       => false,
         ];
         yield 'self-service user can list its own devices' => [
             'login'          => 'post-only',
             'password'       => 'postonly',
             'requested_user' => 'post-only',
-            'is_delegate'    => false,
-            'expected'       => true,
-        ];
-        yield 'self-service delegate can list devices of a delegating user' => [
-            'login'          => 'post-only',
-            'password'       => 'postonly',
-            'requested_user' => 'normal',
-            'is_delegate'    => true,
             'expected'       => true,
         ];
         yield 'technician can list devices of the requester' => [
             'login'          => 'tech',
             'password'       => 'tech',
             'requested_user' => 'normal',
-            'is_delegate'    => false,
             'expected'       => true,
         ];
     }
@@ -3601,11 +3591,9 @@ HTML;
         string $login,
         string $password,
         string $requested_user,
-        bool $is_delegate,
         bool $expected
     ): void {
         $this->login();
-        // Use a child entity, to check that delegation is not evaluated on the active entity
         $entities_id = getItemByTypeName(Entity::class, '_test_child_1', true);
         $users_id    = getItemByTypeName(User::class, $requested_user, true);
 
@@ -3615,47 +3603,29 @@ HTML;
             'entities_id' => $entities_id,
         ]);
 
-        if ($is_delegate) {
-            $group = $this->createItem(Group::class, [
-                'name'        => 'Delegation group',
-                'entities_id' => $entities_id,
-            ]);
-            $this->createItem(Group_User::class, [
-                'groups_id'       => $group->getID(),
-                'users_id'        => getItemByTypeName(User::class, $login, true),
-                'is_userdelegate' => 1,
-            ]);
-            $this->createItem(Group_User::class, [
-                'groups_id' => $group->getID(),
-                'users_id'  => $users_id,
-            ]);
-        }
-
         $this->login($login, $password);
         $this->setEntity($this->getTestRootEntity(true), true);
 
-        // A single entity can be given as an integer or as an array
-        foreach ([$entities_id, [$entities_id]] as $entity_restrict) {
-            $result = Dropdown::getDropdownMyDevices([
-                'userID'          => $users_id,
-                'entity_restrict' => $entity_restrict,
-            ], false);
+        $result = Dropdown::getDropdownMyDevices([
+            'userID'          => $users_id,
+            'entity_restrict' => $entities_id,
+        ], false);
 
-            $ids = array_column(array_merge(...array_column($result['results'], 'children')), 'id');
+        $ids = array_column(array_merge(...array_column($result['results'], 'children')), 'id');
 
-            $this->assertSame($expected, in_array('Computer_' . $computer->getID(), $ids, true));
-        }
+        $this->assertSame($expected, in_array('Computer_' . $computer->getID(), $ids, true));
     }
 
     public function testGetDropdownMyDevicesChecksDelegationOnEachEntity(): void
     {
         $this->login();
-        $delegated_entity = getItemByTypeName(Entity::class, '_test_child_1', true);
-        $other_entity     = getItemByTypeName(Entity::class, '_test_child_2', true);
-        $users_id         = getItemByTypeName(User::class, 'normal', true);
+        $root_entity = $this->getTestRootEntity(true);
+        $child_1     = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $child_2     = getItemByTypeName(Entity::class, '_test_child_2', true);
+        $users_id    = getItemByTypeName(User::class, 'normal', true);
 
         $computers = [];
-        foreach ([$delegated_entity, $other_entity] as $entities_id) {
+        foreach ([$child_1, $child_2] as $entities_id) {
             $computers[$entities_id] = $this->createItem(Computer::class, [
                 'name'        => 'Requested user laptop',
                 'users_id'    => $users_id,
@@ -3663,10 +3633,10 @@ HTML;
             ])->getID();
         }
 
-        // Delegation is only valid in one of the entities
         $group = $this->createItem(Group::class, [
-            'name'        => 'Delegation group',
-            'entities_id' => $delegated_entity,
+            'name'         => 'Delegation group',
+            'entities_id'  => $child_1,
+            'is_recursive' => 0,
         ]);
         $this->createItem(Group_User::class, [
             'groups_id'       => $group->getID(),
@@ -3678,25 +3648,61 @@ HTML;
             'users_id'  => $users_id,
         ]);
 
+        $single_entity = [$child_1, [$child_1]];
+        $all_entities  = [[$child_1, $child_2], -1, null]; // `-1` and `null` mean all active entities
+
+        // Delegation is only valid in the entity of the group, whatever the active entity is
+        $this->checkMyDevicesOfDelegatingUser($users_id, $root_entity, $single_entity, [$computers[$child_1]]);
+        $this->checkMyDevicesOfDelegatingUser($users_id, $root_entity, $all_entities, [$computers[$child_1]]);
+        $this->checkMyDevicesOfDelegatingUser($users_id, $child_1, $all_entities, [$computers[$child_1]]);
+
+        // Delegation in the parent entity is not valid in its children if the group is not recursive,
+        // even if there is a recursive delegation for other users in the same entity
+        $this->login();
+        $this->updateItem(Group::class, $group->getID(), ['entities_id' => $root_entity]);
+        $other_group = $this->createItem(Group::class, [
+            'name'         => 'Delegation group without the requested user',
+            'entities_id'  => $root_entity,
+            'is_recursive' => 1,
+        ]);
+        $this->createItem(Group_User::class, [
+            'groups_id'       => $other_group->getID(),
+            'users_id'        => getItemByTypeName(User::class, 'post-only', true),
+            'is_userdelegate' => 1,
+        ]);
+        $this->checkMyDevicesOfDelegatingUser($users_id, $root_entity, $all_entities, []);
+
+        // Delegation in the parent entity is valid in its children if the group is recursive
+        $this->login();
+        $this->updateItem(Group::class, $group->getID(), ['is_recursive' => 1]);
+        $this->checkMyDevicesOfDelegatingUser($users_id, $root_entity, $all_entities, array_values($computers));
+    }
+
+    /**
+     * Check the devices of the given user that are listed for the `post-only` user.
+     *
+     * @param array $entity_restricts Values of `entity_restrict` to check
+     * @param int[] $expected         Expected computers IDs
+     */
+    private function checkMyDevicesOfDelegatingUser(
+        int $users_id,
+        int $active_entity,
+        array $entity_restricts,
+        array $expected
+    ): void {
         $this->login('post-only', 'postonly');
+        $this->setEntity($active_entity, true);
 
-        // The result must not depend on the active entity
-        foreach ([$this->getTestRootEntity(true), $delegated_entity] as $active_entity) {
-            $this->setEntity($active_entity, true);
+        foreach ($entity_restricts as $entity_restrict) {
+            $result = Dropdown::getDropdownMyDevices([
+                'userID'          => $users_id,
+                'entity_restrict' => $entity_restrict,
+            ], false);
 
-            $entity_params = [
-                ['entity_restrict' => [$delegated_entity, $other_entity]],
-                ['entity_restrict' => -1], // all active entities
-                [], // defaults to all active entities
-            ];
-            foreach ($entity_params as $params) {
-                $result = Dropdown::getDropdownMyDevices(['userID' => $users_id] + $params, false);
-
-                $this->assertSame(
-                    [$computers[$delegated_entity]],
-                    array_column(array_merge(...array_column($result['results'], 'children')), 'items_id')
-                );
-            }
+            $this->assertEqualsCanonicalizing(
+                $expected,
+                array_column(array_merge(...array_column($result['results'], 'children')), 'items_id')
+            );
         }
     }
 

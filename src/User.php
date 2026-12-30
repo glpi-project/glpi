@@ -4237,7 +4237,7 @@ HTML;
      *
      * @since 0.83
      *
-     * @param int|string $entities_id ID of the entity to restrict
+     * @param ''|int|int[] $entities_id ID(s) of the entities to restrict
      *
      * @return int[]
      */

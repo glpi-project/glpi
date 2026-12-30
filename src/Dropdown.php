@@ -4273,6 +4273,65 @@ HTML;
     }
 
     /**
+     * Keep only the entities in which the current user can act on behalf of the given user.
+     *
+     * Delegation is checked once per delegated group entity, rather than once per given entity,
+     * as there may be a lot of active entities.
+     *
+     * @param int   $users_id
+     * @param int[] $entities_ids
+     *
+     * @return int[]
+     */
+    private static function filterEntitiesByDelegation(int $users_id, array $entities_ids): array
+    {
+        global $DB;
+
+        // No delegation needed
+        if (Session::getCurrentInterface() === 'central' || $users_id === Session::getLoginUserID()) {
+            return $entities_ids;
+        }
+
+        $delegate_groups = User::getDelegateGroupsForUser($entities_ids);
+        if ($delegate_groups === []) {
+            return [];
+        }
+
+        // Only consider the groups that contain the given user, as the delegation scope depends on the group recursivity
+        $group_table      = Group::getTable();
+        $group_user_table = Group_User::getTable();
+        $common_groups    = $DB->request([
+            'SELECT'     => ["$group_table.entities_id", "$group_table.is_recursive"],
+            'DISTINCT'   => true,
+            'FROM'       => $group_table,
+            'INNER JOIN' => [
+                $group_user_table => [
+                    'ON' => [
+                        $group_user_table => 'groups_id',
+                        $group_table      => 'id',
+                    ],
+                ],
+            ],
+            'WHERE'      => [
+                "$group_table.id"            => $delegate_groups,
+                "$group_user_table.users_id" => $users_id,
+            ],
+        ]);
+
+        $allowed_entities = [];
+        foreach ($common_groups as $group) {
+            $entity_id = (int) $group['entities_id'];
+            if (Ticket::canDelegateeCreateTicket($users_id, $entity_id)) {
+                $allowed_entities += $group['is_recursive']
+                    ? getSonsOf(Entity::getTable(), $entity_id)
+                    : [$entity_id => $entity_id];
+            }
+        }
+
+        return array_intersect($entities_ids, $allowed_entities);
+    }
+
+    /**
      * Get dropdown for user devices with lazy loading support
      *
      * @param array   $post Posted values
@@ -4288,7 +4347,7 @@ HTML;
         Session::checkLoginUser();
 
         $userID = (int) ($post['userID'] ?? Session::getLoginUserID());
-        $entity_restrict = Session::getMatchingActiveEntities($post['entity_restrict'] ?? -1);
+        $entity_restrict = (array) Session::getMatchingActiveEntities($post['entity_restrict'] ?? -1);
         $used = $post['used'] ?? [];
 
         if (!isset($post['page'])) {
@@ -4311,21 +4370,15 @@ HTML;
         }
 
         // `-1` means all active entities
-        if (array_map('intval', (array) $entity_restrict) === [-1]) {
-            $entity_restrict = $_SESSION['glpiactiveentities'];
+        if (array_map('intval', $entity_restrict) === [-1]) {
+            $entity_restrict = Session::getActiveEntities();
         }
 
-        // Keep only the entities in which the current user can act on behalf of the requested user
-        $entity_restrict = array_filter(
-            (array) $entity_restrict,
-            static fn($entity_id) => Ticket::canDelegateeCreateTicket($userID, (int) $entity_id)
-        );
-
-        // Check helpdesk hardware permission, and that there is at least one allowed entity
-        if (
-            !($_SESSION["glpiactiveprofile"]["helpdesk_hardware"] & 2 ** Ticket::HELPDESK_MY_HARDWARE)
-            || $entity_restrict === []
-        ) {
+        // Check helpdesk hardware permission, and keep only the entities in which the current user can act
+        // on behalf of the requested user
+        $can_use_my_devices = $_SESSION["glpiactiveprofile"]["helpdesk_hardware"] & 2 ** Ticket::HELPDESK_MY_HARDWARE;
+        $entity_restrict = $can_use_my_devices ? self::filterEntitiesByDelegation($userID, $entity_restrict) : [];
+        if ($entity_restrict === []) {
             $ret['count']   = $count;
             $ret['results'] = $results;
             return ($json === true) ? json_encode($ret) : $ret;
