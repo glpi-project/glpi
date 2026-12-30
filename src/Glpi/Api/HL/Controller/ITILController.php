@@ -1450,6 +1450,8 @@ EOT,
                     'fkey' => 'contracts_id',
                     'field' => 'id',
                     'primary-property' => 'id',
+                    // Filters and sorts rely on the join only, so they would reveal the contracts the user cannot view
+                    'condition' => static fn(): array => ['id' => Contract::canView() ? self::getVisibleContractsSubQuery() : 0],
                     'ref-join' => [
                         'table' => Ticket_Contract::getTable(),
                         'fkey' => 'id',
@@ -1676,6 +1678,15 @@ EOT,
         return $schemas;
     }
 
+    private static function getVisibleContractsSubQuery(): QuerySubQuery
+    {
+        return new QuerySubQuery([
+            'SELECT' => 'id',
+            'FROM' => Contract::getTable(),
+            'WHERE' => getEntitiesRestrictCriteria(table: Contract::getTable(), is_recursive: true),
+        ]);
+    }
+
     /**
      * @param array<string, mixed>|bool $ticket_read_criteria
      * @return array<string, mixed>|false
@@ -1697,16 +1708,11 @@ EOT,
                 getEntitiesRestrictCriteria(table: '_'),
             ]),
         ]);
-        $visible_contracts = new QuerySubQuery([
-            'SELECT' => 'id',
-            'FROM' => Contract::getTable(),
-            'WHERE' => getEntitiesRestrictCriteria(table: Contract::getTable(), is_recursive: true),
-        ]);
 
         return [
             'WHERE' => [
                 '_.tickets_id' => $visible_tickets,
-                '_.contracts_id' => $visible_contracts,
+                '_.contracts_id' => self::getVisibleContractsSubQuery(),
             ],
         ];
     }

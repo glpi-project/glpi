@@ -1530,6 +1530,25 @@ EOT;
         });
     }
 
+    /** @param int[] $expected_ids */
+    private function assertTicketsMatchingContractFilters(Ticket_Contract $link, array $expected_ids): void
+    {
+        $filters = [
+            "contracts.id=={$link->fields['contracts_id']}",
+            'contracts.name=like=Maintenance*',
+            'contracts.number==M-2026',
+        ];
+        foreach ($filters as $filter) {
+            $this->graphql->call("query { Ticket(id: {$link->fields['tickets_id']}, filter: \"$filter\") { id } }", function ($call) use ($expected_ids, $filter) {
+                $call->response->isOK()->data('Ticket', fn($tickets) => $this->assertSame(
+                    $expected_ids,
+                    array_map(intval(...), array_column($tickets, 'id')),
+                    $filter
+                ));
+            });
+        }
+    }
+
     public function testCreateGetDeleteTicketContractLink(): void
     {
         $this->loginWeb();
@@ -1646,6 +1665,31 @@ EOT;
         $this->assertVisibleContractLinks($hidden_contract->fields['tickets_id'], []);
         $this->assertVisibleTicketContracts($visible->fields['tickets_id'], [$visible->fields['contracts_id']]);
         $this->assertVisibleTicketContracts($hidden_contract->fields['tickets_id'], []);
+    }
+
+    public function testTicketFilterDoesNotRevealContractsOfOtherEntities(): void
+    {
+        $this->loginWeb();
+        $visible = $this->createContractLink('_test_child_1', '_test_child_1');
+        $hidden = $this->createContractLink('_test_child_1', '_test_child_2');
+
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $this->setEntity('_test_child_1', false);
+
+        $this->assertTicketsMatchingContractFilters($visible, [$visible->fields['tickets_id']]);
+        $this->assertTicketsMatchingContractFilters($hidden, []);
+    }
+
+    public function testTicketFilterDoesNotRevealContractsWithoutContractRight(): void
+    {
+        $this->loginWeb();
+        $link = $this->createContractLink('_test_root_entity', '_test_root_entity');
+
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $this->assertTicketsMatchingContractFilters($link, [$link->fields['tickets_id']]);
+
+        $_SESSION['glpiactiveprofile'][Contract::$rightname] = 0;
+        $this->assertTicketsMatchingContractFilters($link, []);
     }
 
     public function testTicketContractLinksFollowTicketRights(): void
