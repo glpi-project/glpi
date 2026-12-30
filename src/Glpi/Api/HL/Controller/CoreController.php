@@ -36,6 +36,9 @@
 namespace Glpi\Api\HL\Controller;
 
 use Change;
+use CommonITILObject;
+use Config;
+use DocumentType;
 use Entity;
 use Glpi\Api\HL\Doc as Doc;
 use Glpi\Api\HL\Middleware\CookieAuthMiddleware;
@@ -56,9 +59,11 @@ use Html;
 use JsonException;
 use Laminas\I18n\Translator\TextDomain;
 use League\OAuth2\Server\Exception\OAuthServerException;
+use Planning;
 use Problem;
 use Profile;
 use ProfileRight;
+use RequestType;
 use Session;
 use Throwable;
 use Ticket;
@@ -230,6 +235,7 @@ EOT,
 
         return [
             'Session' => $session_schema,
+            'SessionSettings' => self::getSessionSettingsSchema(),
             'EntityTransferRecord' => [
                 'x-version-introduced' => '2.0',
                 'type' => Doc\Schema::TYPE_OBJECT,
@@ -291,6 +297,176 @@ EOT,
                                 'version' => ['type' => Doc\Schema::TYPE_STRING],
                                 'endpoint' => ['type' => Doc\Schema::TYPE_STRING],
                             ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function getSessionSettingsSchema(): array
+    {
+        $levels = range(1, 5);
+        $color = ['type' => Doc\Schema::TYPE_STRING, 'pattern' => Doc\Schema::PATTERN_COLOR_HEX];
+        $level_list = [
+            'type' => Doc\Schema::TYPE_ARRAY,
+            'items' => ['type' => Doc\Schema::TYPE_INTEGER, 'enum' => $levels],
+        ];
+        $duedate_state = [
+            'type' => Doc\Schema::TYPE_OBJECT,
+            'properties' => [
+                'color' => $color,
+                'threshold' => ['type' => Doc\Schema::TYPE_INTEGER],
+                'unit' => ['type' => Doc\Schema::TYPE_STRING, 'enum' => ['%', 'hours', 'days']],
+            ],
+        ];
+        $task_state = [
+            'type' => Doc\Schema::TYPE_INTEGER,
+            'enum' => [Planning::INFO, Planning::TODO, Planning::DONE],
+        ];
+        $priority_by_impact = [
+            'type' => Doc\Schema::TYPE_OBJECT,
+            'properties' => array_fill_keys($levels, ['type' => Doc\Schema::TYPE_INTEGER, 'enum' => range(1, 6)]),
+        ];
+
+        return [
+            'x-version-introduced' => '2.4.0',
+            'type' => Doc\Schema::TYPE_OBJECT,
+            'description' => 'Settings that apply to the current user. Personal preferences are used when they are set, server values otherwise.',
+            'properties' => [
+                'language' => [
+                    'type' => Doc\Schema::TYPE_STRING,
+                    'description' => 'Language code (POSIX compliant format e.g. en_US or fr_FR)',
+                ],
+                'timezone' => [
+                    'type' => Doc\Schema::TYPE_STRING,
+                    'description' => 'Timezone name, or null when the timezone of the server applies',
+                ],
+                'date_format' => [
+                    'type' => Doc\Schema::TYPE_INTEGER,
+                    'enum' => [0, 1, 2],
+                    'description' => <<<EOT
+                        - 0: YYYY-MM-DD
+                        - 1: DD-MM-YYYY
+                        - 2: MM-DD-YYYY
+EOT,
+                ],
+                'number_format' => [
+                    'type' => Doc\Schema::TYPE_INTEGER,
+                    'enum' => [0, 1, 2, 3, 4],
+                    'description' => <<<EOT
+                        - 0: 1 234.56
+                        - 1: 1,234.56
+                        - 2: 1 234,56
+                        - 3: 1234.56
+                        - 4: 1234,56
+EOT,
+                ],
+                'decimal_number' => [
+                    'type' => Doc\Schema::TYPE_INTEGER,
+                    'description' => 'Number of decimals to display',
+                ],
+                'name_format' => [
+                    'type' => Doc\Schema::TYPE_INTEGER,
+                    'enum' => [User::REALNAME_BEFORE, User::FIRSTNAME_BEFORE],
+                    'description' => <<<EOT
+                        - 0: Surname First name
+                        - 1: First name Surname
+EOT,
+                ],
+                'timeline_order' => [
+                    'type' => Doc\Schema::TYPE_STRING,
+                    'enum' => [CommonITILObject::TIMELINE_ORDER_NATURAL, CommonITILObject::TIMELINE_ORDER_REVERSE],
+                    'description' => <<<EOT
+                        - natural: Oldest first
+                        - reverse: Newest first
+EOT,
+                ],
+                'timeline_date_format' => [
+                    'type' => Doc\Schema::TYPE_INTEGER,
+                    'enum' => [Config::TIMELINE_RELATIVE_DATE, Config::TIMELINE_ABSOLUTE_DATE],
+                    'description' => <<<EOT
+                        - 0: Relative (e.g. "2 hours ago")
+                        - 1: Absolute (e.g. "2025-01-01 14:00")
+EOT,
+                ],
+                'private_followups_by_default' => ['type' => Doc\Schema::TYPE_BOOLEAN],
+                'private_tasks_by_default' => ['type' => Doc\Schema::TYPE_BOOLEAN],
+                'default_task_state' => $task_state + [
+                    'description' => <<<EOT
+                        Default state for new tasks
+                        - 0: Information
+                        - 1: To do
+                        - 2: Done
+EOT,
+                ],
+                'default_task_state_planned' => $task_state + [
+                    'description' => 'Default state for new planned tasks. Same values as default_task_state.',
+                ],
+                'default_requesttype' => [
+                    'type' => Doc\Schema::TYPE_OBJECT,
+                    'description' => 'Default request source for new tickets',
+                    'properties' => [
+                        'id' => ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64],
+                        'name' => ['type' => Doc\Schema::TYPE_STRING],
+                    ],
+                ],
+                'set_default_requester' => [
+                    'type' => Doc\Schema::TYPE_BOOLEAN,
+                    'description' => 'Pre-select the user as a requester for new ITIL items, if their rights allow it',
+                ],
+                'set_default_tech' => [
+                    'type' => Doc\Schema::TYPE_BOOLEAN,
+                    'description' => 'Pre-select the user as a technician for new ITIL items, if their rights allow it',
+                ],
+                'priority_colors' => [
+                    'type' => Doc\Schema::TYPE_OBJECT,
+                    'description' => 'Hex color codes by priority',
+                    'properties' => array_fill_keys(range(1, 6), $color),
+                ],
+                'duedate' => [
+                    'type' => Doc\Schema::TYPE_OBJECT,
+                    'description' => 'Colors of the due dates. A state applies when the remaining time is below its threshold.',
+                    'properties' => [
+                        'color_ok' => $color,
+                        'warning' => $duedate_state,
+                        'critical' => $duedate_state,
+                    ],
+                ],
+                'urgency_levels' => $level_list + ['description' => 'Urgency levels that can be selected'],
+                'impact_levels' => $level_list + ['description' => 'Impact levels that can be selected'],
+                'priority_matrix' => [
+                    'type' => Doc\Schema::TYPE_OBJECT,
+                    'description' => 'Priority by urgency, then by impact. For display only: the server computes the priority.',
+                    'properties' => array_fill_keys($levels, $priority_by_impact),
+                ],
+                'planning_step' => [
+                    'type' => Doc\Schema::TYPE_INTEGER,
+                    'description' => 'Step of the time selectors, in minutes',
+                ],
+                'planning_begin' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_TIME],
+                'planning_end' => ['type' => Doc\Schema::TYPE_STRING, 'format' => Doc\Schema::FORMAT_STRING_TIME],
+                'planning_work_days' => [
+                    'type' => Doc\Schema::TYPE_ARRAY,
+                    'description' => 'Work days, from 0 (Sunday) to 6 (Saturday)',
+                    'items' => ['type' => Doc\Schema::TYPE_INTEGER, 'enum' => range(0, 6)],
+                ],
+                'document_max_size' => [
+                    'type' => Doc\Schema::TYPE_INTEGER,
+                    'format' => Doc\Schema::FORMAT_INTEGER_INT64,
+                    'description' => 'Maximum size of an uploaded document, in bytes',
+                ],
+                'document_allowed_types' => [
+                    'type' => Doc\Schema::TYPE_ARRAY,
+                    'description' => 'Document types that can be uploaded. The API checks the MIME type, or the extension of the types that have no MIME type.',
+                    'items' => [
+                        'type' => Doc\Schema::TYPE_OBJECT,
+                        'properties' => [
+                            'extension' => ['type' => Doc\Schema::TYPE_STRING],
+                            'mime' => ['type' => Doc\Schema::TYPE_STRING],
                         ],
                     ],
                 ],
@@ -931,6 +1107,160 @@ HTML;
         };
         $select_tree($entitiestree);
         return new JSONResponse($entitiestree);
+    }
+
+    #[Route(path: '/Session/Settings', methods: ['GET'], tags: ['Session'])]
+    #[RouteVersion(introduced: '2.4')]
+    #[Doc\Route(
+        description: 'Get the display and input settings that apply to the current user',
+        responses: [
+            new Doc\Response(
+                schema: new Doc\SchemaReference('SessionSettings'),
+                description: 'The settings of the session'
+            ),
+        ]
+    )]
+    public function getSessionSettings(Request $request): Response
+    {
+        global $CFG_GLPI;
+
+        $user = User::getById($this->getMyUserID());
+        if (!$user instanceof User) {
+            return self::getNotFoundErrorResponse();
+        }
+        $user->computePreferences();
+        $preferences = $user->fields;
+
+        return new JSONResponse([
+            'language' => $preferences['language'],
+            'timezone' => self::getEffectiveTimezone($preferences['timezone'] ?? null),
+            'date_format' => (int) $preferences['date_format'],
+            'number_format' => (int) $preferences['number_format'],
+            'decimal_number' => (int) $CFG_GLPI['decimal_number'],
+            'name_format' => (int) $preferences['names_format'],
+            'timeline_order' => $preferences['timeline_order'],
+            'timeline_date_format' => (int) $preferences['timeline_date_format'],
+            'private_followups_by_default' => (bool) $preferences['followup_private'],
+            'private_tasks_by_default' => (bool) $preferences['task_private'],
+            'default_task_state' => (int) $preferences['task_state'],
+            'default_task_state_planned' => (int) $preferences['planned_task_state'],
+            'default_requesttype' => self::getRequestTypeReference((int) $preferences['default_requesttypes_id']),
+            'set_default_requester' => (bool) $preferences['set_default_requester'],
+            'set_default_tech' => (bool) $preferences['set_default_tech'],
+            'priority_colors' => self::getPriorityColors($preferences),
+            'duedate' => [
+                'color_ok' => $preferences['duedateok_color'] ?: null,
+                'warning' => self::getDueDateState($preferences, 'warning'),
+                'critical' => self::getDueDateState($preferences, 'critical'),
+            ],
+            'urgency_levels' => self::getEnabledLevels((int) $CFG_GLPI['urgency_mask']),
+            'impact_levels' => self::getEnabledLevels((int) $CFG_GLPI['impact_mask']),
+            'priority_matrix' => self::getPriorityMatrix(),
+            'planning_step' => (int) $CFG_GLPI['time_step'],
+            'planning_begin' => $CFG_GLPI['planning_begin'],
+            'planning_end' => $CFG_GLPI['planning_end'],
+            'planning_work_days' => array_map(intval(...), array_values($CFG_GLPI['planning_work_days'])),
+            'document_max_size' => (int) $CFG_GLPI['document_max_size'] * 1024 * 1024,
+            'document_allowed_types' => self::getUploadableDocumentTypes(),
+        ]);
+    }
+
+    private static function getEffectiveTimezone(?string $timezone): ?string
+    {
+        global $DB;
+
+        // An unset timezone may be stored as an empty string, '0' or 'null'
+        return $DB->use_timezones && !empty($timezone) && strtolower($timezone) !== 'null' ? $timezone : null;
+    }
+
+    /**
+     * @return array{id: int, name: string}|null
+     */
+    private static function getRequestTypeReference(int $requesttypes_id): ?array
+    {
+        $request_type = RequestType::getById($requesttypes_id);
+
+        return $request_type instanceof RequestType
+            ? ['id' => $requesttypes_id, 'name' => $request_type->fields['name']]
+            : null;
+    }
+
+    /**
+     * @param array<string, mixed> $preferences
+     * @return array<int, string|null>
+     */
+    private static function getPriorityColors(array $preferences): array
+    {
+        $colors = [];
+        foreach (range(1, 6) as $priority) {
+            $colors[$priority] = $preferences["priority_$priority"] ?: null;
+        }
+        return $colors;
+    }
+
+    /**
+     * @param array<string, mixed> $preferences
+     * @return array{color: string|null, threshold: int, unit: string}
+     */
+    private static function getDueDateState(array $preferences, string $state): array
+    {
+        return [
+            'color' => $preferences["duedate{$state}_color"] ?: null,
+            'threshold' => (int) $preferences["duedate{$state}_less"],
+            'unit' => $preferences["duedate{$state}_unit"],
+        ];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function getEnabledLevels(int $mask): array
+    {
+        // GLPI always offers the medium level, whatever the mask
+        return array_values(array_filter(
+            range(1, 5),
+            static fn(int $level): bool => $level === 3 || ($mask & (1 << $level)) > 0
+        ));
+    }
+
+    /**
+     * @return array<int, array<int, int>>
+     */
+    private static function getPriorityMatrix(): array
+    {
+        $matrix = [];
+        foreach (range(1, 5) as $urgency) {
+            foreach (range(1, 5) as $impact) {
+                $matrix[$urgency][$impact] = (int) Ticket::computePriority($urgency, $impact);
+            }
+        }
+        return $matrix;
+    }
+
+    /**
+     * @return list<array{extension: string|null, mime: string|null}>
+     */
+    private static function getUploadableDocumentTypes(): array
+    {
+        global $DB;
+
+        $types = [];
+        $iterator = $DB->request([
+            'SELECT' => ['ext', 'mime'],
+            'FROM'   => DocumentType::getTable(),
+            'WHERE'  => ['is_uploadable' => 1],
+            'ORDER'  => ['ext', 'id'],
+        ]);
+        foreach ($iterator as $row) {
+            // Extensions between slashes are regular expressions, which the API does not support
+            $is_pattern = str_starts_with((string) $row['ext'], '/');
+            $extension = $is_pattern ? null : (strtolower((string) $row['ext']) ?: null);
+            $mime = strtolower((string) $row['mime']) ?: null;
+            if ($extension !== null || $mime !== null) {
+                $types[] = ['extension' => $extension, 'mime' => $mime];
+            }
+        }
+        return $types;
     }
 
     #[Route(path: '/locales', methods: ['GET'], tags: ['Localization'])]

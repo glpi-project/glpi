@@ -550,6 +550,29 @@
             ]
         }
     },
+    "/Session/Settings": {
+        "get": {
+            "responses": {
+                "200": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SessionSettings"
+                            }
+                        }
+                    }
+                }
+            },
+            "parameters": [],
+            "security": [
+                {
+                    "oauth": [
+                        "api"
+                    ]
+                }
+            ]
+        }
+    },
     "/locales": {
         "get": {
             "responses": {

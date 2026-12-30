@@ -23323,6 +23323,553 @@
                 }
             }
         },
+        "SessionSettings": {
+            "type": "object",
+            "properties": {
+                "language": {
+                    "type": "string"
+                },
+                "timezone": {
+                    "type": "string"
+                },
+                "date_format": {
+                    "type": "integer",
+                    "enum": [
+                        0,
+                        1,
+                        2
+                    ]
+                },
+                "number_format": {
+                    "type": "integer",
+                    "enum": [
+                        0,
+                        1,
+                        2,
+                        3,
+                        4
+                    ]
+                },
+                "decimal_number": {
+                    "type": "integer"
+                },
+                "name_format": {
+                    "type": "integer",
+                    "enum": [
+                        0,
+                        1
+                    ]
+                },
+                "timeline_order": {
+                    "type": "string",
+                    "enum": [
+                        "natural",
+                        "reverse"
+                    ]
+                },
+                "timeline_date_format": {
+                    "type": "integer",
+                    "enum": [
+                        0,
+                        1
+                    ]
+                },
+                "private_followups_by_default": {
+                    "type": "boolean"
+                },
+                "private_tasks_by_default": {
+                    "type": "boolean"
+                },
+                "default_task_state": {
+                    "type": "integer",
+                    "enum": [
+                        0,
+                        1,
+                        2
+                    ]
+                },
+                "default_task_state_planned": {
+                    "type": "integer",
+                    "enum": [
+                        0,
+                        1,
+                        2
+                    ]
+                },
+                "default_requesttype": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "integer",
+                            "format": "int64",
+                            "readOnly": true
+                        },
+                        "name": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "set_default_requester": {
+                    "type": "boolean"
+                },
+                "set_default_tech": {
+                    "type": "boolean"
+                },
+                "priority_colors": {
+                    "type": "object",
+                    "properties": {
+                        "1": {
+                            "type": "string",
+                            "pattern": "/^#([A-Fa-f0-9]{6})$/"
+                        },
+                        "2": {
+                            "type": "string",
+                            "pattern": "/^#([A-Fa-f0-9]{6})$/"
+                        },
+                        "3": {
+                            "type": "string",
+                            "pattern": "/^#([A-Fa-f0-9]{6})$/"
+                        },
+                        "4": {
+                            "type": "string",
+                            "pattern": "/^#([A-Fa-f0-9]{6})$/"
+                        },
+                        "5": {
+                            "type": "string",
+                            "pattern": "/^#([A-Fa-f0-9]{6})$/"
+                        },
+                        "6": {
+                            "type": "string",
+                            "pattern": "/^#([A-Fa-f0-9]{6})$/"
+                        }
+                    }
+                },
+                "duedate": {
+                    "type": "object",
+                    "properties": {
+                        "color_ok": {
+                            "type": "string",
+                            "pattern": "/^#([A-Fa-f0-9]{6})$/"
+                        },
+                        "warning": {
+                            "type": "object",
+                            "properties": {
+                                "color": {
+                                    "type": "string",
+                                    "pattern": "/^#([A-Fa-f0-9]{6})$/"
+                                },
+                                "threshold": {
+                                    "type": "integer"
+                                },
+                                "unit": {
+                                    "type": "string",
+                                    "enum": [
+                                        "%",
+                                        "hours",
+                                        "days"
+                                    ]
+                                }
+                            }
+                        },
+                        "critical": {
+                            "type": "object",
+                            "properties": {
+                                "color": {
+                                    "type": "string",
+                                    "pattern": "/^#([A-Fa-f0-9]{6})$/"
+                                },
+                                "threshold": {
+                                    "type": "integer"
+                                },
+                                "unit": {
+                                    "type": "string",
+                                    "enum": [
+                                        "%",
+                                        "hours",
+                                        "days"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "urgency_levels": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "enum": [
+                            1,
+                            2,
+                            3,
+                            4,
+                            5
+                        ]
+                    }
+                },
+                "impact_levels": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "enum": [
+                            1,
+                            2,
+                            3,
+                            4,
+                            5
+                        ]
+                    }
+                },
+                "priority_matrix": {
+                    "type": "object",
+                    "properties": {
+                        "1": {
+                            "type": "object",
+                            "properties": {
+                                "1": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "2": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "3": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "4": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "5": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                }
+                            }
+                        },
+                        "2": {
+                            "type": "object",
+                            "properties": {
+                                "1": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "2": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "3": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "4": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "5": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                }
+                            }
+                        },
+                        "3": {
+                            "type": "object",
+                            "properties": {
+                                "1": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "2": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "3": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "4": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "5": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                }
+                            }
+                        },
+                        "4": {
+                            "type": "object",
+                            "properties": {
+                                "1": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "2": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "3": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "4": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "5": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                }
+                            }
+                        },
+                        "5": {
+                            "type": "object",
+                            "properties": {
+                                "1": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "2": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "3": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "4": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                },
+                                "5": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1,
+                                        2,
+                                        3,
+                                        4,
+                                        5,
+                                        6
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "planning_step": {
+                    "type": "integer"
+                },
+                "planning_begin": {
+                    "type": "string",
+                    "format": "time"
+                },
+                "planning_end": {
+                    "type": "string",
+                    "format": "time"
+                },
+                "planning_work_days": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "enum": [
+                            0,
+                            1,
+                            2,
+                            3,
+                            4,
+                            5,
+                            6
+                        ]
+                    }
+                },
+                "document_max_size": {
+                    "type": "integer",
+                    "format": "int64"
+                },
+                "document_allowed_types": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "extension": {
+                                "type": "string"
+                            },
+                            "mime": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "Socket": {
             "x-itemtype": "Glpi\\Socket",
             "type": "object",
