@@ -42,7 +42,9 @@ use Glpi\Tests\DbTestCase;
 use Log;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use Plugin;
 use Profile;
+use ReflectionProperty;
 use Session;
 
 /* Test for inc/config.class.php */
@@ -1011,6 +1013,41 @@ class ConfigTest extends DbTestCase
             'config_context' => $context,
             'url_base'       => 'gopher://127.0.0.1:6379/_poc',
         ]);
+
+        $this->assertSame($before, getAllDataFromTable(Config::getTable()));
+        $this->hasSessionMessages(ERROR, ['Invalid configuration context.']);
+    }
+
+    #[TestWith(['core'])]
+    #[TestWith(['CORE'])]
+    #[TestWith(['inventory'])]
+    public function testUpdateRejectsReservedContextEvenIfAPluginHasThisName(string $context): void
+    {
+        $this->login();
+
+        // Simulate active plugins named like the reserved contexts (restored by `GLPITestCase::tearDown()`)
+        $activated_plugins = new ReflectionProperty(Plugin::class, 'activated_plugins');
+        $activated_plugins->setValue(null, [...$activated_plugins->getValue(), 'Core', 'Inventory']);
+
+        // The active plugins list is ignored until plugins are initialized
+        $plugins_initialized = new ReflectionProperty(Plugin::class, 'plugins_initialized');
+        $initial_value = $plugins_initialized->getValue();
+        $plugins_initialized->setValue(null, true);
+
+        $before = getAllDataFromTable(Config::getTable());
+
+        try {
+            $this->assertTrue(Plugin::isPluginActive($context));
+
+            $config = new Config();
+            $config->update([
+                'id'             => Config::getConfigIDForContext('core'),
+                'config_context' => $context,
+                'url_base'       => 'gopher://127.0.0.1:6379/_poc',
+            ]);
+        } finally {
+            $plugins_initialized->setValue(null, $initial_value);
+        }
 
         $this->assertSame($before, getAllDataFromTable(Config::getTable()));
         $this->hasSessionMessages(ERROR, ['Invalid configuration context.']);
