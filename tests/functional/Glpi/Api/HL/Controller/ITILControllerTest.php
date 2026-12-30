@@ -1265,7 +1265,7 @@ class ITILControllerTest extends HLAPITestCase
             'content'     => __FUNCTION__,
             'entities_id' => $this->getTestRootEntity(true),
         ]);
-        $solution = $this->createItem(\ITILSolution::class, [
+        $solution = $this->createItem(ITILSolution::class, [
             'itemtype' => Ticket::class,
             'items_id' => $ticket->getID(),
             'content'  => 'solution',
