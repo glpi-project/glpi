@@ -913,6 +913,31 @@ class ITILControllerTest extends HLAPITestCase
         $this->assertContains($document_item_id, $this->getGraphQLIds('Document_Item'));
     }
 
+    /**
+     * An item that the user can update but not read must not be changed.
+     */
+    #[DataProvider('itilTypeProvider')]
+    public function testUpdateItemNotReadable(string $itil_type): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $unreadable_id = $this->createLinkedITILItem($itil_type, 'none');
+        $readable_id = $this->createLinkedITILItem($itil_type, 'requester');
+        $_SESSION['glpiactiveprofile'][$itil_type::$rightname] = CommonITILObject::READMY | UPDATE;
+        $this->assertTrue($itil_type::getById($unreadable_id)->can($unreadable_id, UPDATE));
+
+        $request = new Request('PATCH', "/Assistance/$itil_type/$unreadable_id");
+        $request->setParameter('name', 'updated');
+        $this->api->call($request, fn($call) => $call->response->isNotFoundError());
+        $this->assertSame('createLinkedITILItem', $itil_type::getById($unreadable_id)->fields['name']);
+
+        $request = new Request('PATCH', "/Assistance/$itil_type/$readable_id");
+        $request->setParameter('name', 'updated');
+        $this->api->call($request, fn($call) => $call->response->isOK());
+        $this->assertSame('updated', $itil_type::getById($readable_id)->fields['name']);
+    }
+
     private function createDocumentLink(string $itemtype, int $items_id, string $document_entity = '_test_root_entity'): int
     {
         $document = $this->createItem(Document::class, [
