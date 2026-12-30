@@ -669,6 +669,29 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
         ];
     }
 
+    /** @return array<int, mixed> SQL counterpart of the publication window check of `canViewItem()` */
+    public static function getPublicationWindowCriteria(): array
+    {
+        if (Session::haveRight(self::$rightname, self::KNOWBASEADMIN)) {
+            return [new QueryExpression('1')];
+        }
+
+        $allowed = [self::getVisibilityDateCriteria()];
+
+        $user_id = Session::getLoginUserID();
+        if ($user_id !== false) {
+            $allowed[] = [self::getTableField('users_id') => $user_id];
+        }
+        if (Session::haveRight(self::$rightname, UPDATE)) {
+            $allowed[] = [self::getTableField('is_faq') => 0];
+        }
+        if (Session::haveRight(self::$rightname, self::PUBLISHFAQ)) {
+            $allowed[] = [self::getTableField('is_faq') => 1];
+        }
+
+        return [['OR' => $allowed]];
+    }
+
     /**
      * Common JOIN clause used by getVisibilityCriteria* methods
      *

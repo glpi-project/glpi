@@ -9,6 +9,8 @@ The present file will list all changes made to the project; according to the
 
 ### Changed
 - The "remember me" cookie of a user is now revoked when their password or authentication method is changed, or when their two-factor authentication is enabled or disabled.
+- Knowledge base articles shared with a user are now returned by the High-Level API even when they belong to an entity the user cannot access.
+- Scheduled or expired knowledge base articles are no longer returned by the High-Level API to users who cannot view them in the web interface.
 
 ### Deprecated
 
@@ -18,6 +20,7 @@ The present file will list all changes made to the project; according to the
 
 #### Added
 - `Alert::getRepeatCriteria()` method to get the criteria matching items whose alert is due again.
+- `KnowbaseItem::getPublicationWindowCriteria()` method to get the criteria hiding scheduled or expired articles from users who cannot manage them.
 - `Toolbox::getDisplayedImageSize()` method to get the size of an image once its EXIF orientation is applied.
 
 #### Changes

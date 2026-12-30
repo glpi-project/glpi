@@ -35,12 +35,22 @@
 namespace tests\units\Glpi\Api\HL\Controller;
 
 use Budget;
+use Entity;
+use Entity_KnowbaseItem;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
+use Group;
+use Group_KnowbaseItem;
+use Group_User;
 use KnowbaseItem;
+use KnowbaseItem_Profile;
+use KnowbaseItem_User;
 use KnowbaseItemTranslation;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Profile;
 use Project;
 use Ticket;
+use User;
 
 class KnowbaseControllerTest extends HLAPITestCase
 {
@@ -189,5 +199,193 @@ class KnowbaseControllerTest extends HLAPITestCase
         ], [
             'date_creation' => '2026-03-01T10:00:00+00:00',
         ]);
+    }
+
+    /**
+     * @return iterable<string, array{article_entity: string, is_recursive: bool, shared_with: string, is_visible: bool}>
+     */
+    public static function articleVisibilityProvider(): iterable
+    {
+        $placements = [
+            'parent entity, not recursive' => ['_test_root_entity', false],
+            'parent entity, recursive'     => ['_test_root_entity', true],
+            'user entity'                  => ['_test_child_1', false],
+        ];
+        $expected_visibility = [
+            'entity'       => true,
+            'user'         => true,
+            'group'        => true,
+            'profile'      => true,
+            'author'       => true,
+            'admin'        => true,
+            'other_entity' => false,
+            'nobody'       => false,
+        ];
+
+        foreach ($placements as $placement => [$article_entity, $is_recursive]) {
+            foreach ($expected_visibility as $shared_with => $is_visible) {
+                yield "$placement, $shared_with" => [
+                    'article_entity' => $article_entity,
+                    'is_recursive'   => $is_recursive,
+                    'shared_with'    => $shared_with,
+                    'is_visible'     => $is_visible,
+                ];
+            }
+        }
+    }
+
+    #[DataProvider('articleVisibilityProvider')]
+    public function testArticleVisibilityMatchesCore(
+        string $article_entity,
+        bool $is_recursive,
+        string $shared_with,
+        bool $is_visible
+    ): void {
+        $this->loginWeb();
+
+        $child_entity_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $technician_profile_id = getItemByTypeName(Profile::class, 'Technician', true);
+        $user_name = $this->getUniqueString();
+        $user_id = $this->createTechnician($user_name);
+        $group_id = $this->createItem(Group::class, [
+            'name'        => $this->getUniqueString(),
+            'entities_id' => $child_entity_id,
+        ])->getID();
+        $this->createItem(Group_User::class, ['groups_id' => $group_id, 'users_id' => $user_id]);
+
+        $article_id = $this->createItem(KnowbaseItem::class, [
+            'name'         => $this->getUniqueString(),
+            'answer'       => 'Shared article content',
+            'entities_id'  => getItemByTypeName(Entity::class, $article_entity, true),
+            'is_recursive' => (int) $is_recursive,
+            'users_id'     => $shared_with === 'author' ? $user_id : getItemByTypeName(User::class, TU_USER, true),
+        ])->getID();
+
+        $target_entity = ['entities_id' => $child_entity_id, 'is_recursive' => 0];
+        match ($shared_with) {
+            'entity'       => $this->createItem(Entity_KnowbaseItem::class, ['knowbaseitems_id' => $article_id] + $target_entity),
+            'user'         => $this->createItem(KnowbaseItem_User::class, ['knowbaseitems_id' => $article_id, 'users_id' => $user_id]),
+            'group'        => $this->createItem(Group_KnowbaseItem::class, ['knowbaseitems_id' => $article_id, 'groups_id' => $group_id] + $target_entity),
+            'profile'      => $this->createItem(KnowbaseItem_Profile::class, ['knowbaseitems_id' => $article_id, 'profiles_id' => $technician_profile_id] + $target_entity),
+            'admin'        => $this->addRightToProfile('Technician', KnowbaseItem::$rightname, KnowbaseItem::KNOWBASEADMIN),
+            'other_entity' => $this->createItem(Entity_KnowbaseItem::class, [
+                'knowbaseitems_id' => $article_id,
+                'entities_id'      => getItemByTypeName(Entity::class, '_test_child_2', true),
+                'is_recursive'     => 0,
+            ]),
+            'author', 'nobody' => null,
+        };
+
+        $this->assertArticleVisibility($article_id, $user_name, $is_visible);
+    }
+
+    /**
+     * @return iterable<string, array{begin_date: ?string, end_date: ?string, is_faq: bool, reader: string, is_visible: bool}>
+     */
+    public static function articlePublicationWindowProvider(): iterable
+    {
+        $past = '2020-01-01 00:00:00';
+        $future = '2037-01-01 00:00:00';
+        $windows = [
+            'scheduled' => [$future, null, false],
+            'expired'   => [null, $past, false],
+            'published' => [$past, $future, true],
+            'no window' => [null, null, true],
+        ];
+        $can_bypass_window = [
+            'reader'     => ['article' => false, 'faq' => false],
+            'author'     => ['article' => true, 'faq' => true],
+            'editor'     => ['article' => true, 'faq' => false],
+            'faq_editor' => ['article' => false, 'faq' => true],
+            'admin'      => ['article' => true, 'faq' => true],
+        ];
+
+        foreach ($windows as $window => [$begin_date, $end_date, $is_published]) {
+            foreach ($can_bypass_window as $reader => $bypass_by_type) {
+                foreach ($bypass_by_type as $type => $can_bypass) {
+                    yield "$window $type, $reader" => [
+                        'begin_date' => $begin_date,
+                        'end_date'   => $end_date,
+                        'is_faq'     => $type === 'faq',
+                        'reader'     => $reader,
+                        'is_visible' => $is_published || $can_bypass,
+                    ];
+                }
+            }
+        }
+    }
+
+    #[DataProvider('articlePublicationWindowProvider')]
+    public function testArticlePublicationWindowMatchesCore(
+        ?string $begin_date,
+        ?string $end_date,
+        bool $is_faq,
+        string $reader,
+        bool $is_visible
+    ): void {
+        $this->loginWeb();
+
+        $manage_rights = UPDATE | KnowbaseItem::PUBLISHFAQ | KnowbaseItem::KNOWBASEADMIN;
+        $this->removeRightFromProfile('Technician', KnowbaseItem::$rightname, $manage_rights);
+        $this->addRightToProfile('Technician', KnowbaseItem::$rightname, READ | KnowbaseItem::READFAQ | match ($reader) {
+            'editor'           => UPDATE,
+            'faq_editor'       => KnowbaseItem::PUBLISHFAQ,
+            'admin'            => KnowbaseItem::KNOWBASEADMIN,
+            'reader', 'author' => 0,
+        });
+
+        $user_name = $this->getUniqueString();
+        $user_id = $this->createTechnician($user_name);
+        $article_id = $this->createItem(KnowbaseItem::class, [
+            'name'        => $this->getUniqueString(),
+            'answer'      => 'Article content',
+            'entities_id' => getItemByTypeName(Entity::class, '_test_root_entity', true),
+            'is_faq'      => (int) $is_faq,
+            'begin_date'  => $begin_date,
+            'end_date'    => $end_date,
+            'users_id'    => $reader === 'author' ? $user_id : getItemByTypeName(User::class, TU_USER, true),
+        ])->getID();
+        $this->createItem(KnowbaseItem_User::class, ['knowbaseitems_id' => $article_id, 'users_id' => $user_id]);
+
+        $this->assertArticleVisibility($article_id, $user_name, $is_visible);
+    }
+
+    private function createTechnician(string $user_name): int
+    {
+        return $this->createItem(User::class, [
+            'name'          => $user_name,
+            'password'      => 'Kb-Reader-Passw0rd',
+            'password2'     => 'Kb-Reader-Passw0rd',
+            '_profiles_id'  => getItemByTypeName(Profile::class, 'Technician', true),
+            '_entities_id'  => getItemByTypeName(Entity::class, '_test_child_1', true),
+            '_is_recursive' => 0,
+        ], ['password', 'password2'])->getID();
+    }
+
+    private function assertArticleVisibility(int $article_id, string $user_name, bool $is_visible): void
+    {
+        $this->loginWeb($user_name, 'Kb-Reader-Passw0rd');
+        $this->assertSame($is_visible, (new KnowbaseItem())->can($article_id, READ));
+
+        $this->login($user_name, 'Kb-Reader-Passw0rd');
+
+        $this->api->call(new Request('GET', '/Knowledgebase/Article/' . $article_id), function ($call) use ($is_visible) {
+            $is_visible ? $call->response->isOK() : $call->response->isNotFoundError();
+        });
+
+        $expected_ids = $is_visible ? [$article_id] : [];
+        $search_request = new Request('GET', '/Knowledgebase/Article');
+        $search_request->setParameter('filter', 'id==' . $article_id);
+        $this->api->call($search_request, function ($call) use ($expected_ids) {
+            $call->response
+                ->isOK()
+                ->jsonContent(fn($content) => $this->assertSame($expected_ids, array_column($content, 'id')));
+        });
+
+        $this->graphql->call('query { KBArticle(id: ' . $article_id . ') { id } }', function ($call) use ($expected_ids) {
+            $call->response
+                ->isOK()
+                ->data('KBArticle', fn($articles) => $this->assertSame($expected_ids, array_column($articles, 'id')));
+        });
     }
 }
