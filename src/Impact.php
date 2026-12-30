@@ -1461,6 +1461,8 @@ HTML;
                     'id'    => $compound->fields['id'],
                     'label' => $compound->fields['name'],
                     'color' => $compound->fields['color'],
+                    // Tells the client that the server will refuse to edit or delete this compound
+                    'is_locked' => !ImpactCompound::canEditCompound($compound->getID()),
                 ];
             }
         }

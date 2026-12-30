@@ -862,6 +862,82 @@ class ImpactTest extends DbTestCase
         $this->assertSame($master_positions, $context->fields['positions']);
     }
 
+    public function testHiddenIntermediateNodesStopTraversalInBothDirections(): void
+    {
+        $this->login();
+        $entity_1 = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $entity_2 = getItemByTypeName(Entity::class, '_test_child_2', true);
+
+        $root        = $this->createItem(Computer::class, ['name' => 'Root', 'entities_id' => $entity_1]);
+        $hidden_out  = $this->createItem(Computer::class, ['name' => 'Hidden outbound', 'entities_id' => $entity_2]);
+        $visible_out = $this->createItem(Computer::class, ['name' => 'Visible beyond outbound', 'entities_id' => $entity_1]);
+        $hidden_in   = $this->createItem(Computer::class, ['name' => 'Hidden inbound', 'entities_id' => $entity_2]);
+        $visible_in  = $this->createItem(Computer::class, ['name' => 'Visible beyond inbound', 'entities_id' => $entity_1]);
+
+        $this->addDbEdge($root, $hidden_out);
+        $this->addDbEdge($hidden_out, $visible_out);
+        $this->addDbEdge($visible_in, $hidden_in);
+        $this->addDbEdge($hidden_in, $root);
+        $this->assertCount(5, \Impact::buildGraph($root)['nodes']);
+
+        $this->createItem(User::class, [
+            'name'          => 'restricted_technician',
+            'password'      => 'Restricted-Pass-123!',
+            'password2'     => 'Restricted-Pass-123!',
+            '_profiles_id'  => getItemByTypeName(Profile::class, 'Technician', true),
+            '_entities_id'  => $entity_1,
+            '_is_recursive' => 0,
+        ], skip_fields: ['password', 'password2']);
+        $this->login('restricted_technician', 'Restricted-Pass-123!');
+
+        $this->assertSame([\Impact::getNodeID($root)], array_keys(\Impact::buildGraph($root)['nodes']));
+
+        $exported_ids = array_map('intval', array_column((new ImpactCsvExport($root))->getFileContent(), 2));
+        foreach ([$hidden_out, $visible_out, $hidden_in, $visible_in] as $unreachable) {
+            $this->assertNotContains($unreachable->getID(), $exported_ids);
+        }
+    }
+
+    public function testRemoveItemFromCompoundWithHiddenMember(): void
+    {
+        $this->login();
+        $entity_1 = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $entity_2 = getItemByTypeName(Entity::class, '_test_child_2', true);
+
+        $removed = $this->createItem(Computer::class, ['name' => 'Removed member', 'entities_id' => $entity_1]);
+        $kept    = $this->createItem(Computer::class, ['name' => 'Kept member', 'entities_id' => $entity_1]);
+        $hidden  = $this->createItem(Computer::class, ['name' => 'Hidden member', 'entities_id' => $entity_2]);
+        $this->addDbEdge($removed, $kept);
+        $this->addDbEdge($removed, $hidden);
+
+        $compound_id = $this->addDbCompound('Shared group', '#000011');
+        $removed_id  = $this->addDbNode($removed, $compound_id);
+        $kept_id     = $this->addDbNode($kept, $compound_id);
+        $hidden_id   = $this->addDbNode($hidden, $compound_id);
+        $this->assertFalse(\Impact::buildGraph($removed)['nodes'][$compound_id]['is_locked']);
+
+        $this->createItem(User::class, [
+            'name'          => 'restricted_technician',
+            'password'      => 'Restricted-Pass-123!',
+            'password2'     => 'Restricted-Pass-123!',
+            '_profiles_id'  => getItemByTypeName(Profile::class, 'Technician', true),
+            '_entities_id'  => $entity_1,
+            '_is_recursive' => 0,
+        ], skip_fields: ['password', 'password2']);
+        $this->login('restricted_technician', 'Restricted-Pass-123!');
+
+        $nodes = \Impact::buildGraph($removed)['nodes'];
+        $this->assertArrayNotHasKey(\Impact::getNodeID($hidden), $nodes);
+        $this->assertTrue($nodes[$compound_id]['is_locked']);
+
+        $this->saveGraph($removed, [], [$removed_id => 0, $kept_id => $compound_id]);
+
+        $this->assertSame(0, (int) ImpactItem::getById($removed_id)->fields['parent_id']);
+        $this->assertSame($compound_id, (int) ImpactItem::getById($kept_id)->fields['parent_id']);
+        $this->assertSame($compound_id, (int) ImpactItem::getById($hidden_id)->fields['parent_id']);
+        $this->assertInstanceOf(ImpactCompound::class, ImpactCompound::getById($compound_id));
+    }
+
     public function testMergeHiddenPositionsKeepsInvalidInput(): void
     {
         $computer = getItemByTypeName(Computer::class, '_test_pc01');
@@ -887,8 +963,9 @@ class ImpactTest extends DbTestCase
      * Post a graph save through ajax/impact.php for the given root item
      *
      * @param array<string, array{x: int, y: int}> $positions
+     * @param array<int, int>                      $parents   Compound id by impact item id
      */
-    private function saveGraph(CommonDBTM $item, array $positions): void
+    private function saveGraph(CommonDBTM $item, array $positions, array $parents = []): void
     {
         $prev_method = $_SERVER['REQUEST_METHOD'] ?? null;
         $_SERVER['REQUEST_METHOD'] = 'POST';
@@ -901,12 +978,13 @@ class ImpactTest extends DbTestCase
                 'edges'     => [],
                 'compounds' => [],
                 // The client always sends the root node, the endpoint attaches the new context through it
-                'items'     => [
-                    ImpactItem::findForItem($item)->getID() => [
+                'items'     => array_map(
+                    static fn(int $parent_id): array => [
                         'action'    => \Impact::DELTA_ACTION_UPDATE,
-                        'parent_id' => 0,
+                        'parent_id' => $parent_id,
                     ],
-                ],
+                    $parents + [ImpactItem::findForItem($item)->getID() => 0]
+                ),
             ]),
         ];
         ob_start();

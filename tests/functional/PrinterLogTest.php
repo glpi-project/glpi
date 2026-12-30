@@ -165,11 +165,12 @@ class PrinterLogTest extends DbTestCase
 
         $own_printer     = $this->createItem(\Printer::class, ['name' => 'Floor 1 printer', 'entities_id' => $entity_1]);
         $foreign_printer = $this->createItem(\Printer::class, ['name' => 'HR printer', 'entities_id' => $entity_2]);
+        $log_date        = (new \DateTime(\Session::getCurrentTime()))->modify('-1 month')->format('Y-m-d');
         $this->createItem(\PrinterLog::class, [
             'itemtype'    => \Printer::class,
             'items_id'    => $own_printer->getID(),
             'total_pages' => 100,
-            'date'        => (new \DateTime(\Session::getCurrentTime()))->modify('-1 month')->format('Y-m-d'),
+            'date'        => $log_date,
         ]);
 
         $this->createItem(User::class, [
@@ -182,24 +183,26 @@ class PrinterLogTest extends DbTestCase
         ], skip_fields: ['password', 'password2']);
         $this->login('restricted_technician', 'Restricted-Pass-123!');
 
-        $export = function (array $ids): ?\Throwable {
+        $export = function (array $ids): string|\Throwable {
             $_GET = ['id' => $ids];
-            $exception = null;
             ob_start();
             try {
                 include GLPI_ROOT . '/front/printerlogcsv.php';
+                return (string) ob_get_contents();
             } catch (\Throwable $e) {
-                $exception = $e;
+                return $e;
             } finally {
                 ob_end_clean();
                 $_GET = [];
             }
-            return $exception;
         };
 
         $this->assertInstanceOf(AccessDeniedHttpException::class, $export([$foreign_printer->getID()]));
         $this->assertInstanceOf(AccessDeniedHttpException::class, $export([$own_printer->getID(), $foreign_printer->getID()]));
-        $this->assertNull($export([$own_printer->getID()]));
-        $this->assertNull($export([7 => $own_printer->getID()]));
+        foreach ([[$own_printer->getID()], [7 => $own_printer->getID()]] as $ids) {
+            $csv = $export($ids);
+            $this->assertIsString($csv);
+            $this->assertStringContainsString("$log_date;100", $csv);
+        }
     }
 }

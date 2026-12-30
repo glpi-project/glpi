@@ -30,6 +30,7 @@
  * ---------------------------------------------------------------------
  */
 
+import { randomUUID } from 'crypto';
 import { test, expect } from '../../fixtures/glpi_fixture';
 import { ImpactPage } from '../../pages/ImpactPage';
 import { Profiles } from '../../utils/Profiles';
@@ -145,4 +146,49 @@ test('Saving a group twice without reloading the page (#25192)', async ({ page, 
         // @ts-expect-error GLPIImpact is a legacy global set by js/impact.js
         return window.GLPIImpact.cy.getElementById(`Computer::${assetId}`).data('parent');
     }, late_asset_id)).toBe(String(realCompoundId));
+});
+
+test('Removing an asset from a group with a hidden member is saved', async ({ page, profile, entity, api }) => {
+    await profile.set(Profiles.SuperAdmin);
+    const entities_id = getWorkerEntityId();
+    const hidden_entity_id = await api.createItem('Entity', {
+        name: `Impact hidden entity ${randomUUID()}`,
+        entities_id,
+    });
+    api.refreshSession();
+    const removed_id = await api.createItem('Computer', { name: 'Impact removed member', entities_id });
+    const kept_id = await api.createItem('Computer', { name: 'Impact kept member', entities_id });
+    const hidden_id = await api.createItem('Computer', {
+        name: 'Impact hidden member',
+        entities_id: hidden_entity_id,
+    });
+
+    const impact_page = new ImpactPage(page);
+
+    // Impact itemtypes are not writable through the API, so the group is created from the graph.
+    await entity.switchToWithRecursion(entities_id);
+    await impact_page.gotoComputerImpact(removed_id);
+    await expect(impact_page.graph_view).toBeVisible();
+    await impact_page.doAddImpactedComputers(removed_id, [kept_id, hidden_id]);
+    await impact_page.doGroupComputers([removed_id, kept_id, hidden_id]);
+    const creation_response = await impact_page.doSaveGraph();
+    const { compounds_mapping } = await creation_response.json();
+    const compound_id = Object.values(compounds_mapping)[0];
+
+    await entity.switchToWithoutRecursion(entities_id);
+    await impact_page.gotoComputerImpact(removed_id);
+    await expect.poll(() => impact_page.getComputerGroup(removed_id)).toBe(String(compound_id));
+    expect(await impact_page.getComputerGroup(hidden_id)).toBeNull();
+
+    await impact_page.doRemoveComputerFromGroup(removed_id);
+    const save_response = await impact_page.doSaveGraph();
+    expect(save_response.status()).toBe(200);
+
+    await impact_page.gotoComputerImpact(removed_id);
+    await expect.poll(() => impact_page.getComputerGroup(kept_id)).toBe(String(compound_id));
+    expect(await impact_page.getComputerGroup(removed_id)).toBeNull();
+
+    await entity.resetToDefaultWorkerEntity();
+    await impact_page.gotoComputerImpact(removed_id);
+    await expect.poll(() => impact_page.getComputerGroup(hidden_id)).toBe(String(compound_id));
 });

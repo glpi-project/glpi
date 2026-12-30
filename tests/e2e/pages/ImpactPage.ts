@@ -30,7 +30,7 @@
  * ---------------------------------------------------------------------
  */
 
-import { Locator, Page } from "@playwright/test";
+import { Locator, Page, Response } from "@playwright/test";
 import { GlpiPage } from "./GlpiPage";
 
 export class ImpactPage extends GlpiPage
@@ -59,5 +59,80 @@ export class ImpactPage extends GlpiPage
     public async gotoComputerImpact(computer_id: number): Promise<void>
     {
         await this.page.goto(`/front/computer.form.php?id=${computer_id}&forcetab=Impact$1`);
+    }
+
+    // Canvas has no DOM handles, so the graph is read through GLPIImpact.
+    public async getComputerGroup(computer_id: number): Promise<string | null>
+    {
+        return this.page.evaluate((id) => {
+            // @ts-expect-error GLPIImpact is a legacy global set by js/impact.js
+            const node = window.GLPIImpact?.cy?.getElementById(`Computer::${id}`);
+            return node?.data('parent') ?? null;
+        }, computer_id);
+    }
+
+    public async doSaveGraph(): Promise<Response>
+    {
+        const response_promise = this.page.waitForResponse(
+            (resp) => resp.url().includes('ajax/impact.php') && resp.request().method() === 'POST'
+        );
+        await this.save_button.click();
+        return response_promise;
+    }
+
+    public async doAddImpactedComputers(source_id: number, computers_ids: number[]): Promise<void>
+    {
+        await this.page.waitForFunction(
+            // @ts-expect-error GLPIImpact is a legacy global set by js/impact.js
+            (id) => window.GLPIImpact?.cy?.getElementById(`Computer::${id}`).length === 1,
+            source_id
+        );
+        await this.page.evaluate((ids) => {
+            ids.forEach((id, index) => {
+                // @ts-expect-error GLPIImpact is a legacy global set by js/impact.js
+                window.GLPIImpact.addNode(id, 'Computer', { x: 200, y: 150 * index });
+            });
+        }, computers_ids);
+        await this.page.waitForFunction(
+            // @ts-expect-error GLPIImpact is a legacy global set by js/impact.js
+            (ids) => ids.every((id) => window.GLPIImpact.cy.getElementById(`Computer::${id}`).length === 1),
+            computers_ids
+        );
+        await this.page.evaluate(([source, ids]) => {
+            // @ts-expect-error GLPIImpact is a legacy global set by js/impact.js
+            const GLPIImpact = window.GLPIImpact;
+            ids.forEach((id) => {
+                const source_node = `Computer::${source}`;
+                const target_node = `Computer::${id}`;
+                GLPIImpact.cy.add({
+                    group: 'edges',
+                    data: {
+                        id: GLPIImpact.makeID(GLPIImpact.EDGE, source_node, target_node),
+                        source: source_node,
+                        target: target_node,
+                    },
+                });
+            });
+        }, [source_id, computers_ids] as const);
+    }
+
+    public async doGroupComputers(computers_ids: number[]): Promise<void>
+    {
+        await this.page.evaluate((ids) => {
+            // @ts-expect-error GLPIImpact is a legacy global set by js/impact.js
+            const GLPIImpact = window.GLPIImpact;
+            const compound = GLPIImpact.cy.add({ group: 'nodes', data: { color: '#dadada', label: 'E2E group' } });
+            ids.forEach((id) => GLPIImpact.cy.getElementById(`Computer::${id}`).move({ parent: compound.id() }));
+            GLPIImpact.updateFlags();
+        }, computers_ids);
+    }
+
+    public async doRemoveComputerFromGroup(computer_id: number): Promise<void>
+    {
+        await this.page.evaluate((id) => {
+            // @ts-expect-error GLPIImpact is a legacy global set by js/impact.js
+            const GLPIImpact = window.GLPIImpact;
+            GLPIImpact.menuOnRemoveFromCompound({ target: GLPIImpact.cy.getElementById(`Computer::${id}`) });
+        }, computer_id);
     }
 }

@@ -356,4 +356,77 @@ describe('Impact', () => {
         expect(window.$(window.GLPIImpact.selectors.save).hasClass('dirty')).toBe(false);
         expect(window.$(window.GLPIImpact.selectors.save).hasClass('clean')).toBe(true);
     });
+
+    describe('Compound with members hidden from the user', () => {
+        const initGraph = (is_locked, members) => {
+            const cytoscape = require('cytoscape');
+            const cy = cytoscape({
+                elements: [
+                    {group: 'nodes', data: {id: 'Computer::9', impactitem_id: 9}},
+                    {group: 'nodes', data: {id: '5', label: 'Grp', color: '#dadada', is_locked: is_locked}},
+                    ...members.map((id) => ({
+                        group: 'nodes',
+                        data: {id: `Computer::${id}`, impactitem_id: id, parent: '5'},
+                    })),
+                ],
+            });
+            window.GLPIImpact.cy = cy;
+            window.GLPIImpact.startNode = 'Computer::9';
+            window.GLPIImpact.undoStack = [];
+            window.GLPIImpact.redoStack = [];
+            window.GLPIImpact.initialState = window.GLPIImpact.getCurrentState();
+            return cy;
+        };
+
+        it('Keeps the group when one visible member remains', () => {
+            const cy = initGraph(true, [1, 2]);
+
+            window.GLPIImpact.menuOnRemoveFromCompound({target: cy.getElementById('Computer::1')});
+
+            const delta = window.GLPIImpact.computeDelta();
+            expect(delta.compounds).toEqual({});
+            expect(delta.items['1'].parent_id).toBe(0);
+            expect(delta.items['2'].parent_id).toBe('5');
+        });
+        it('Does not ask to delete the group when no visible member remains', () => {
+            const cy = initGraph(true, [1]);
+
+            window.GLPIImpact.menuOnRemoveFromCompound({target: cy.getElementById('Computer::1')});
+
+            const delta = window.GLPIImpact.computeDelta();
+            expect(cy.getElementById('5').length).toBe(0);
+            expect(delta.compounds).toEqual({});
+            expect(delta.items['1'].parent_id).toBe(0);
+        });
+        it('Keeps the group when a member is deleted from the graph', () => {
+            const cy = initGraph(true, [1, 2]);
+
+            window.GLPIImpact.deleteFromGraph(cy.getElementById('Computer::1'));
+
+            const delta = window.GLPIImpact.computeDelta();
+            expect(delta.compounds).toEqual({});
+            expect(delta.items['2'].parent_id).toBe('5');
+        });
+        it('Can undo and redo the removal of a member', () => {
+            const cy = initGraph(true, [1, 2]);
+            window.GLPIImpact.menuOnRemoveFromCompound({target: cy.getElementById('Computer::1')});
+
+            window.GLPIImpact.undo();
+            expect(cy.getElementById('Computer::1').data('parent')).toBe('5');
+            expect(cy.getElementById('Computer::2').data('parent')).toBe('5');
+
+            window.GLPIImpact.redo();
+            expect(cy.getElementById('Computer::1').isOrphan()).toBe(true);
+            expect(cy.getElementById('Computer::2').data('parent')).toBe('5');
+        });
+        it('Still dissolves an editable group when one member remains', () => {
+            const cy = initGraph(false, [1, 2]);
+
+            window.GLPIImpact.menuOnRemoveFromCompound({target: cy.getElementById('Computer::1')});
+
+            const delta = window.GLPIImpact.computeDelta();
+            expect(delta.compounds['5'].action).toBe(window.GLPIImpact.DELTA_ACTION_DELETE);
+            expect(delta.items['2'].parent_id).toBe(0);
+        });
+    });
 });
