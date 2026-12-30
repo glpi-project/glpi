@@ -815,4 +815,62 @@ class ResourceAccessorTest extends DbTestCase
         $this->assertEquals(400, $response->getStatusCode());
         $this->assertStringContainsString('group.name', json_decode((string) $response->getBody(), true)['title']);
     }
+
+    /**
+     * @param array<string, mixed> $schema
+     * @param array<string, mixed> $params
+     * @return list<int> IDs in the order they are returned when following the next cursors
+     */
+    private function getIDsFollowingNextCursors(array $schema, array $params, int $max_pages): array
+    {
+        $ids = [];
+        $cursor = null;
+        $pages = 0;
+        do {
+            $response = ResourceAccessor::searchBySchema($schema, $cursor === null ? $params : $params + ['cursor' => $cursor]);
+            array_push($ids, ...array_column(json_decode((string) $response->getBody(), true), 'id'));
+            $cursor = $response->getHeaders()['GLPI-Next-Cursor'][0] ?? null;
+            $pages++;
+        } while ($cursor !== null && $pages < $max_pages);
+        return $ids;
+    }
+
+    public static function sortDirectionProvider(): iterable
+    {
+        yield 'ascending' => ['direction' => 'asc'];
+        yield 'descending' => ['direction' => 'desc'];
+    }
+
+    #[DataProvider('sortDirectionProvider')]
+    public function testSearchCursorsWithEncodedStoredValues(string $direction): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $test_entity_id = $this->getTestRootEntity(true);
+        $expected_ids = [];
+        for ($i = 0; $i < 4; $i++) {
+            $DB->insert('glpi_computers', [
+                'name' => __FUNCTION__ . ' A&#38;B',
+                'entities_id' => $test_entity_id,
+            ]);
+            $expected_ids[] = $DB->insertId();
+        }
+
+        $schema = AssetController::getKnownSchemas(Router::API_VERSION)['Computer'];
+        $params = ['filter' => 'name=like=' . __FUNCTION__ . '*', 'sort' => "name:{$direction}", 'limit' => 1];
+        $DB->setMustUnsanitizeData(true);
+        try {
+            $ids = $this->getIDsFollowingNextCursors($schema, $params, 6);
+            $response = ResourceAccessor::searchBySchema($schema, $params + ['cursor_adjacent_pages' => 3]);
+            $adjacent = json_decode($response->getHeaders()['GLPI-Adjacent-Cursors'][0], true);
+            $third_page = ResourceAccessor::searchBySchema($schema, $params + ['cursor' => $adjacent['2']]);
+        } finally {
+            $DB->setMustUnsanitizeData(false);
+        }
+
+        $this->assertSame($expected_ids, $ids);
+        $this->assertSame([$expected_ids[2]], array_column(json_decode((string) $third_page->getBody(), true), 'id'));
+    }
 }
