@@ -40,6 +40,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QueryFunction;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
 
 global $DB;
@@ -59,6 +60,9 @@ if (
         throw new BadRequestHttpException();
     }
     $linktype   = $devicetype::getItem_DeviceType();
+    if (!$linktype::canView()) {
+        throw new AccessDeniedHttpException();
+    }
     $specificities = $linktype::getSpecificities();
     $specificities = array_filter(
         $specificities,
@@ -87,7 +91,7 @@ if (
             'WHERE'  => [
                 $devicetype::getForeignKeyField() => $_POST['items_id'],
                 'itemtype'                        => '',
-            ],
+            ] + getEntitiesRestrictCriteria($linktype::getTable(), '', '', true),
         ]
     );
     $devices = [];

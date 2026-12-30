@@ -1241,12 +1241,12 @@ class Item_Devices extends CommonDBRelation implements StateInterface
         }
 
         $input['itemtype']                    = $itemtype;
-        $input['items_id']                    = $items_id;
-        $input[static::getDeviceForeignKey()] = $devices_id;
+        $input['items_id']                    = (int) $items_id;
+        $input[static::getDeviceForeignKey()] = (int) $devices_id;
 
         $device_type = static::getDeviceType();
         $device      = getItemForItemtype($device_type);
-        $device->getFromDB($devices_id);
+        $device->getFromDB($input[static::getDeviceForeignKey()]);
 
         foreach (static::getSpecificities() as $field => $attributs) {
             if (isset($device->fields[$field . '_default'])) {
@@ -1304,24 +1304,36 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                     return;
                 }
 
+                if (!$item = getItemForItemtype($input['itemtype'])) {
+                    throw new NotFoundHttpException();
+                }
+                $item->check($input['items_id'], UPDATE);
+
                 if (
                     isset($input[$linktype::getForeignKeyField()])
                     && is_array($input[$linktype::getForeignKeyField()])
                     && count($input[$linktype::getForeignKeyField()])
                 ) {
-                    $update_input = ['itemtype' => $input['itemtype'],
-                        'items_id' => $input['items_id'],
+                    $update_input = ['itemtype' => $item->getType(),
+                        'items_id' => $item->getID(),
                     ];
                     foreach ($input[$linktype::getForeignKeyField()] as $id) {
-                        $update_input['id'] = $id;
+                        if (
+                            !$link->can($id, UPDATE)
+                            || !empty($link->fields['items_id'])
+                            || !$link->checkEntity(true)
+                        ) {
+                            continue;
+                        }
+                        $update_input['id'] = $link->getID();
                         $link->update($update_input);
                     }
                 }
                 if (isset($input['new_devices'])) {
                     $link->addDevices(
                         $input['new_devices'],
-                        $input['itemtype'],
-                        $input['items_id'],
+                        $item->getType(),
+                        $item->getID(),
                         $input['devices_id']
                     );
                 }
@@ -1355,11 +1367,11 @@ class Item_Devices extends CommonDBRelation implements StateInterface
         }
 
         $itemtype = $input['itemtype'];
-        $items_id = $input['items_id'];
         if (!$item = getItemForItemtype($itemtype)) {
             throw new NotFoundHttpException();
         }
         $item->check($input['items_id'], UPDATE, $_POST);
+        $items_id = $item->getID();
 
         $is_device = ($item instanceof CommonDevice);
         $link_type = $is_device ? $itemtype::getItem_DeviceType() : '';
@@ -1421,7 +1433,20 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                     $link->addDevices($number, $itemtype, $items_id, (int) $link_to_add);
                 }
                 foreach ($commands['update'] as $link_to_update => $input) {
-                    $input['id'] = $link_to_update;
+                    if (
+                        !$link->can((int) $link_to_update, UPDATE)
+                        || !$link->checkEntity(true)
+                    ) {
+                        continue;
+                    }
+                    $belongs_to_item = $is_device
+                        ? $link->fields[$link::getDeviceForeignKey()] == $items_id
+                        : $link->fields['itemtype'] === $item->getType() && $link->fields['items_id'] == $items_id;
+                    if (!$belongs_to_item) {
+                        continue;
+                    }
+                    unset($input['itemtype'], $input['items_id']);
+                    $input['id'] = $link->getID();
                     $link->update($input);
                 }
                 unset($link);
@@ -1658,6 +1683,32 @@ class Item_Devices extends CommonDBRelation implements StateInterface
 
     public function prepareInputForUpdate($input)
     {
+        // Cast the id, so that the checked item is the stored one
+        if (isset($input['items_id'])) {
+            $input['items_id'] = (int) $input['items_id'];
+        }
+
+        // The parent check cannot be used, it requires the CREATE and DELETE rights on devices,
+        // whereas the update right on the destination item is enough to attach a device to it
+        $itemtype = $input['itemtype'] ?? $this->fields['itemtype'];
+        $items_id = $input['items_id'] ?? $this->fields['items_id'];
+        $moved = $itemtype != $this->fields['itemtype'] || $items_id != $this->fields['items_id'];
+        if ($moved && $items_id > 0) {
+            $item = getItemForItemtype($itemtype);
+            if ($item === false || !$item->can($items_id, UPDATE)) {
+                Session::addMessageAfterRedirect(
+                    htmlescape(sprintf(
+                        __('Cannot update item %s #%s: not enough right on the parent(s) item(s)'),
+                        static::getTypeName(1),
+                        $this->getID()
+                    )),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
+        }
+
         foreach (static::getSpecificities() as $field => $attributs) {
             if (!isset($attributs['right'])) {
                 $canUpdate = true;
