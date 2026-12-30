@@ -1208,7 +1208,7 @@ final class SQLProvider implements SearchProviderInterface
      */
     public static function getWhereCriteria($nott, $itemtype, $ID, $searchtype, $val, $meta = false): array
     {
-        global $DB;
+        global $CFG_GLPI, $DB;
 
         $searchopt = SearchOption::getOptionsForItemtype($itemtype);
         if (!isset($searchopt[$ID]['table'])) {
@@ -2221,7 +2221,10 @@ final class SQLProvider implements SearchProviderInterface
         // Using subquery in the WHERE clause
         if ($use_subquery_on_id_search || $use_subquery_on_text_search) {
             // Compute tables and fields names
-            $main_table = getTableForItemType($itemtype);
+            // AllAssets has no table, use the placeholder that is replaced by the real table in each union subquery
+            $main_table = $itemtype === AllAssets::class
+                ? $CFG_GLPI['union_search_type'][$itemtype]
+                : $orig_table;
             $fk = getForeignKeyFieldForTable($main_table);
             $beforejoin = $opt['joinparams']['beforejoin'];
             $child_table = $opt['table'];
@@ -2278,6 +2281,13 @@ final class SQLProvider implements SearchProviderInterface
                 $fk = $beforejoin['joinparams']['field'];
             }
 
+            // `items_id` alone is ambiguous, items of different types may share the same ID
+            $itemtype_condition = [];
+            if (($beforejoin['joinparams']['jointype'] ?? '') === 'itemtype_item') {
+                $itemtype_column = ($beforejoin['joinparams']['specific_itemtype_column'] ?? '') ?: 'itemtype';
+                $itemtype_condition["$link_table.$itemtype_column"] = ($beforejoin['joinparams']['specific_itemtype'] ?? '') ?: $itemtype;
+            }
+
             $criteria = [];
             if ($use_subquery_on_id_search) {
                 // Subquery for "Is not", "Not + is", "Not under" and "Not + Under" search types
@@ -2293,7 +2303,7 @@ final class SQLProvider implements SearchProviderInterface
                 if ($val == 0) {
                     // Special case, search criteria is empty
                     $subquery_operator = $subquery_operator === "IN" ? "NOT IN" : "IN";
-                    $subquery_criteria_where = [new QueryExpression('true')];
+                    $subquery_criteria_where = [new QueryExpression('true')] + $itemtype_condition;
                     if (!empty($addcondition)) {
                         $subquery_criteria_where[] = $addcondition;
                     }
@@ -2312,7 +2322,7 @@ final class SQLProvider implements SearchProviderInterface
                     $sub_query_criteria = [
                         'SELECT' => $fk,
                         'FROM'   => $link_table,
-                        'WHERE'  => [],
+                        'WHERE'  => $itemtype_condition,
                     ];
                     if (!empty($addcondition)) {
                         $sub_query_criteria['WHERE'][] = $addcondition;
@@ -2380,6 +2390,7 @@ final class SQLProvider implements SearchProviderInterface
                 if (!empty($addcondition)) {
                     $subquery_criteria_where[] = $addcondition;
                 }
+                $subquery_criteria_where += $itemtype_condition;
                 $criteria = [
                     "$main_table.id" => [
                         $subquery_operator,
@@ -5433,9 +5444,10 @@ final class SQLProvider implements SearchProviderInterface
                     $tmpvalues = [];
                     // AllAssets case
                     if ($data['itemtype'] == AllAssets::class) {
+                        // Always start a WHERE clause, otherwise the restrictions below would be added to the last JOIN
                         $tmpquery = $SELECT . ", '{$DB->escape($ctype)}' AS TYPE "
                             . $FROM
-                            . $WHERE;
+                            . ($WHERE !== '' ? $WHERE : ' WHERE true ');
                         $tmpvalues = array_merge($tmpvalues, $SELECT_VALUES, $FROM_VALUES, $WHERE_VALUES);
 
                         $system_criteria_sql = self::getMainItemtypeSystemSQLCriteria($ctype);
@@ -5457,10 +5469,6 @@ final class SQLProvider implements SearchProviderInterface
                             $tmpquery .= " AND `$ctable`.`is_template` = ? ";
                             $tmpvalues[] = 0;
                         }
-
-                        $tmpquery .= $GROUPBY
-                            . $HAVING;
-                        $tmpvalues = array_merge($tmpvalues, $HAVING_VALUES);
 
                         // Replace 'asset_types' by itemtype table name
                         $tmpquery = str_replace(
@@ -5541,6 +5549,16 @@ final class SQLProvider implements SearchProviderInterface
                             )
                         );
                         $tmpvalues = array_merge($tmpvalues, $it->getValues());
+                    }
+
+                    // Must be added after all the restrictions, which belong to the WHERE clause
+                    if ($data['itemtype'] == AllAssets::class) {
+                        $tmpquery .= str_replace(
+                            $CFG_GLPI["union_search_type"][$data['itemtype']],
+                            $ctable,
+                            $GROUPBY . $HAVING
+                        );
+                        $tmpvalues = array_merge($tmpvalues, $HAVING_VALUES);
                     }
 
                     // SOFTWARE HACK
