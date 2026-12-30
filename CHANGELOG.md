@@ -10,6 +10,7 @@ The present file will list all changes made to the project; according to the
 ### Changed
 - The "remember me" cookie of a user is now revoked when their password or authentication method is changed, or when their two-factor authentication is enabled or disabled.
 - Forms are now only accessible from the entities in which they are visible, as in the service catalog. Direct links to a form of another entity are refused, unless the form allows unauthenticated access.
+- The `timeline_order` field of the `UserPreferences` schema in the High-Level API is now a string and returns `natural` or `reverse` instead of always returning `0`.
 
 ### Deprecated
 

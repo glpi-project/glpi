@@ -34,6 +34,7 @@
 
 namespace tests\units\Glpi\Api\HL\Controller;
 
+use CommonITILObject;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Event;
 use Glpi\Http\Request;
@@ -873,6 +874,43 @@ class AdministrationControllerTest extends HLAPITestCase
                     $this->assertUserPreferenceResponseOK($content);
                     $this->assertEquals('teclib', $content['palette']);
                     $this->assertEquals('fr_FR', $content['language']);
+                });
+        });
+    }
+
+    public static function timelineOrderProvider(): iterable
+    {
+        yield 'natural' => [
+            'timeline_order' => CommonITILObject::TIMELINE_ORDER_NATURAL,
+            'server_default' => CommonITILObject::TIMELINE_ORDER_REVERSE,
+        ];
+        yield 'reverse' => [
+            'timeline_order' => CommonITILObject::TIMELINE_ORDER_REVERSE,
+            'server_default' => CommonITILObject::TIMELINE_ORDER_NATURAL,
+        ];
+    }
+
+    #[DataProvider('timelineOrderProvider')]
+    public function testUpdateMyTimelineOrderPreference(string $timeline_order, string $server_default): void
+    {
+        global $CFG_GLPI;
+
+        $this->login();
+
+        // A preference equal to the server default is reset to NULL
+        $CFG_GLPI['timeline_order'] = $server_default;
+
+        $request = new Request('PATCH', '/Administration/User/Me/Preference');
+        $request->setParameter('timeline_order', $timeline_order);
+        $this->api->call($request, function ($call) {
+            $call->response->isOK();
+        });
+
+        $this->api->call(new Request('GET', '/Administration/User/Me/Preference'), function ($call) use ($timeline_order) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) use ($timeline_order) {
+                    $this->assertSame($timeline_order, $content['timeline_order']);
                 });
         });
     }
