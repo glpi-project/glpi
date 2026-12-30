@@ -204,6 +204,7 @@ class Config extends CommonDBTM
             // the validation of the core configuration values.
             if (
                 !is_string($config_context)
+                || in_array(strtolower($config_context), ['core', 'inventory'], true)
                 || (!str_starts_with($config_context, 'plugin:') && !Plugin::isPluginActive($config_context))
             ) {
                 Session::addMessageAfterRedirect(__s('Invalid configuration context.'), false, ERROR);
