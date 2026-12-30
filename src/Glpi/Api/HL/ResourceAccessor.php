@@ -990,14 +990,30 @@ final class ResourceAccessor
         } catch (Throwable $e) {
             return self::getGenericErrorResponse($e);
         }
-        $has_more = $results['start'] + $results['limit'] < $results['total'];
-        $end = max(0, ($results['start'] + $results['limit'] - 1));
-        if ($end > $results['total']) {
-            $end = $results['total'] - 1;
+        $headers = [];
+        if ($results['cursor_used']) {
+            // The offset of the results is unknown when using a cursor, so a Content-Range header cannot be given
+            $has_more = $results['has_next'];
+        } else {
+            $total = $results['total'] ?? count($results['results']);
+            $has_more = $results['start'] + $results['limit'] < $total;
+            $end = max(0, ($results['start'] + $results['limit'] - 1));
+            if ($end > $total) {
+                $end = $total - 1;
+            }
+            $headers['Content-Range'] = $results['start'] . '-' . $end . '/' . $total;
         }
-        return new JSONResponse($results['results'], $has_more ? 206 : 200, [
-            'Content-Range' => $results['start'] . '-' . $end . '/' . $results['total'],
-        ]);
+        if ($results['prev_cursor'] !== null) {
+            $headers['GLPI-Previous-Cursor'] = $results['prev_cursor'];
+        }
+        if ($results['next_cursor'] !== null) {
+            $headers['GLPI-Next-Cursor'] = $results['next_cursor'];
+        }
+        if ($results['adjacent_cursors'] !== []) {
+            // Keyed by the page offset relative to the current page
+            $headers['GLPI-Adjacent-Cursors'] = json_encode($results['adjacent_cursors'], JSON_THROW_ON_ERROR);
+        }
+        return new JSONResponse($results['results'], $has_more ? 206 : 200, $headers);
     }
 
     /**
@@ -1027,7 +1043,7 @@ final class ResourceAccessor
         $existing_scope = $request_params[Search::MANDATORY_FILTER_PARAM] ?? '';
         $request_params[Search::MANDATORY_FILTER_PARAM] = $existing_scope !== '' ? $existing_scope . ';' . $scope : $scope;
         $request_params['limit'] = 1;
-        unset($request_params['start']);
+        unset($request_params['start'], $request_params['cursor'], $request_params['cursor_adjacent_pages']);
         try {
             $results = Search::getSearchResultsBySchema($schema, $request_params);
         } catch (RSQLException $e) {
