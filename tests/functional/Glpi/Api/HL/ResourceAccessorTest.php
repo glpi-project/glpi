@@ -873,4 +873,29 @@ class ResourceAccessorTest extends DbTestCase
         $this->assertSame($expected_ids, $ids);
         $this->assertSame([$expected_ids[2]], array_column(json_decode((string) $third_page->getBody(), true), 'id'));
     }
+
+    public function testSearchCursorsWithLiteralNullString(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $test_entity_id = $this->getTestRootEntity(true);
+        $expected_ids = [];
+        foreach (['null', 'null', 'zzz'] as $serial) {
+            $DB->insert('glpi_computers', [
+                'name' => __FUNCTION__,
+                'serial' => new QueryExpression("'{$serial}'"),
+                'entities_id' => $test_entity_id,
+            ]);
+            $expected_ids[] = $DB->insertId();
+        }
+
+        $ids = $this->getIDsFollowingNextCursors(
+            AssetController::getKnownSchemas(Router::API_VERSION)['Computer'],
+            ['filter' => 'name==' . __FUNCTION__, 'sort' => 'serial', 'limit' => 1],
+            5
+        );
+        $this->assertSame($expected_ids, $ids);
+    }
 }

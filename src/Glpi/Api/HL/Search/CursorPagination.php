@@ -160,7 +160,10 @@ final class CursorPagination
                 $after_condition = $direction === 'ASC' ? "{$sql_field} IS NOT NULL" : null;
                 $equal_condition = "{$sql_field} IS NULL";
             } else {
-                $value = $db::quoteValue($field['value']);
+                // DBmysql::quoteValue() would convert the "null" string to a SQL NULL
+                $value = is_string($field['value'])
+                    ? "'" . $db->escape($field['value']) . "'"
+                    : $db::quoteValue($field['value']);
                 $after_condition = $direction === 'ASC'
                     ? "{$sql_field} > {$value}"
                     : "({$sql_field} < {$value} OR {$sql_field} IS NULL)";
