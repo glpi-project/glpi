@@ -35,6 +35,7 @@
 
 namespace Glpi\Api\HL\Middleware;
 
+use Glpi\Form\ApiFormSession;
 use Session;
 
 use function Safe\ini_get;
@@ -46,6 +47,7 @@ class CookieAuthMiddleware extends AbstractMiddleware implements AuthMiddlewareI
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             // session already started
+            $this->ignoreApiFormSession();
             $next($input);
             return;
         }
@@ -56,6 +58,7 @@ class CookieAuthMiddleware extends AbstractMiddleware implements AuthMiddlewareI
             ini_set('session.use_cookies', '1');
         }
         Session::start();
+        $this->ignoreApiFormSession();
 
         if (($user_id = Session::getLoginUserID()) !== false) {
             // unset the response to indicate a successful auth
@@ -67,6 +70,18 @@ class CookieAuthMiddleware extends AbstractMiddleware implements AuthMiddlewareI
             ];
         } else {
             $next($input);
+        }
+    }
+
+    /**
+     * A session opened by an API client to display a form must not be usable to get a new OAuth token.
+     */
+    private function ignoreApiFormSession(): void
+    {
+        if (ApiFormSession::isActive()) {
+            // The stored session must be cleared too, or it would refuse the login page.
+            Session::destroy();
+            Session::initVars();
         }
     }
 }

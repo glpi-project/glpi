@@ -77,7 +77,7 @@ class IPRestrictionRequestMiddleware extends AbstractMiddleware implements Reque
         $next($input);
     }
 
-    private function isClientIPAllowed(string $client_id, string $ip): bool
+    public function isClientIPAllowed(string $client_id, string $ip): bool
     {
         global $DB;
 

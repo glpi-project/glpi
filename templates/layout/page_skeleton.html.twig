@@ -31,7 +31,9 @@
  #}
 
 {% set interface = get_current_interface() %}
-{% set header_method = interface == 'central' ? 'header' : 'helpHeader' %}
+{# Standalone pages are embedded in another application, which provides its own navigation. #}
+{% set standalone = standalone ?? false %}
+{% set header_method = standalone ? 'popHeader' : (interface == 'central' ? 'header' : 'helpHeader') %}
 
 {% do call(['Html', header_method], {
     title: title,
@@ -43,4 +45,4 @@
 {% block content %}
 {% endblock content %}
 
-{% do call(['Html', 'footer']) %}
+{% do call(['Html', standalone ? 'popFooter' : 'footer']) %}

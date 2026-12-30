@@ -38,6 +38,10 @@ use Glpi\Altcha\AltchaManager;
 use Glpi\Controller\Form\SubmitAnswerController;
 use Glpi\Form\AccessControl\ControlType\DirectAccess;
 use Glpi\Form\AccessControl\ControlType\DirectAccessConfig;
+use Glpi\Form\Condition\LogicOperator;
+use Glpi\Form\Condition\Type;
+use Glpi\Form\Condition\ValueOperator;
+use Glpi\Form\Condition\VisibilityStrategy;
 use Glpi\Form\Destination\FormDestinationTicket;
 use Glpi\Form\Form;
 use Glpi\Form\QuestionType\QuestionTypeShortText;
@@ -46,6 +50,7 @@ use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Ticket;
 
 final class SubmitAnswerControllerTest extends DbTestCase
@@ -135,6 +140,46 @@ final class SubmitAnswerControllerTest extends DbTestCase
 
         $this->assertSame($tickets_count + 1, countElementsInTable(Ticket::getTable()));
         $this->assertNull($response['redirect_url']);
+    }
+
+    public function testSubmitConditionIsEnforced(): void
+    {
+        $this->login();
+        $builder = new FormBuilder("Test form with a submit condition");
+        $builder->addQuestion("Name", QuestionTypeShortText::class);
+        $builder->setSubmitButtonVisibility(VisibilityStrategy::VISIBLE_IF, [
+            [
+                'logic_operator' => LogicOperator::AND,
+                'item_name'      => "Name",
+                'item_type'      => Type::QUESTION,
+                'value_operator' => ValueOperator::EQUALS,
+                'value'          => "John",
+            ],
+        ]);
+        $form = $this->createForm($builder);
+        $tickets_count = countElementsInTable(Ticket::getTable());
+
+        $refused = $this->sendAnswer($form, "Jane");
+
+        $this->assertSame(400, $refused->getStatusCode());
+        $this->assertSame(
+            ['This form cannot be submitted with the current answers.'],
+            json_decode($refused->getContent(), true)['errors']
+        );
+        $this->assertSame($tickets_count, countElementsInTable(Ticket::getTable()));
+
+        $this->assertSame(200, $this->sendAnswer($form, "John")->getStatusCode());
+        $this->assertSame($tickets_count + 1, countElementsInTable(Ticket::getTable()));
+    }
+
+    private function sendAnswer(Form $form, string $answer): Response
+    {
+        $question_id = $this->getQuestionId($form, "Name");
+
+        return (new SubmitAnswerController(new NullLogger()))(Request::create('/Form/SubmitAnswers', 'POST', [
+            'forms_id'             => $form->getID(),
+            "answers_$question_id" => $answer,
+        ]));
     }
 
     private function createSimpleForm(): Form

@@ -65,6 +65,9 @@ final class ValidateAnswerController extends AbstractController
         $form = $this->loadSubmittedForm($request);
         $section = $this->loadSubmittedSection($request);
         $this->checkFormAccessPolicies($form, $request);
+        if ($section !== null && $section->getForm()->getID() !== $form->getID()) {
+            throw new BadRequestHttpException();
+        }
 
         $questions_container = $section ?? $form;
         $validation_result = $this->checkSubmittedAnswersValidation($questions_container, $request);

@@ -34,6 +34,7 @@
 
 namespace Glpi\Kernel\Listener\RequestListener;
 
+use Glpi\Form\ApiFormSession;
 use Glpi\Kernel\KernelListenerTrait;
 use Glpi\Kernel\ListenersPriority;
 use Glpi\Toolbox\URL;
@@ -91,8 +92,10 @@ final class SessionVariables implements EventSubscriberInterface
         // This feature permits to craft custom links from an external app/notification that forces a specific profile
         // and/or a specific entity to be loaded.
         // see #10074
-        $forced_profile = $request->get('force_profile');
-        $forced_entity  = $request->get('force_entity');
+        // Sessions opened by API clients are bound to the profile and entity of their code.
+        $can_force_context = !ApiFormSession::isActive();
+        $forced_profile = $can_force_context ? $request->get('force_profile') : null;
+        $forced_entity  = $can_force_context ? $request->get('force_entity') : null;
         $check_entities = true;
         if (
             $forced_profile !== null

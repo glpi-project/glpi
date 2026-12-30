@@ -43,6 +43,7 @@ use Throwable;
 use function Safe\file_get_contents;
 use function Safe\json_decode;
 use function Safe\mkdir;
+use function Safe\preg_replace;
 use function Safe\realpath;
 use function Safe\rename;
 use function Safe\unlink;
@@ -118,6 +119,38 @@ final class IllustrationManager
         } else {
             return $this->renderNativeIcon($icon_id, $size);
         }
+    }
+
+    /**
+     * Standalone SVG document of a native icon, for clients that support neither sprites nor CSS variables.
+     */
+    public function getStandaloneIcon(string $icon_id): ?string
+    {
+        if (!isset($this->getIconsDefinitions()[$icon_id])) {
+            return null;
+        }
+
+        $sprites_file = GLPI_ROOT . "/public/$this->icons_sprites_path";
+        $this->checkIconFile($sprites_file);
+        $sprites = file_get_contents($sprites_file);
+
+        $id_position = strpos($sprites, sprintf(' id="%s"', $icon_id));
+        if ($id_position === false) {
+            return null;
+        }
+        $start = strrpos(substr($sprites, 0, $id_position), '<symbol');
+        $end = strpos($sprites, '</symbol>', $id_position);
+        if ($start === false || $end === false) {
+            return null;
+        }
+        $svg = '<svg' . substr($sprites, $start + strlen('<symbol'), $end - $start - strlen('<symbol')) . '</svg>';
+
+        // Variables are nested, each pass replaces the innermost ones by their fallback value.
+        do {
+            $svg = preg_replace('/var\(\s*--[\w-]+\s*,\s*([^()]+?)\s*\)/', '$1', $svg, -1, $count);
+        } while ($count > 0);
+
+        return $svg;
     }
 
     /**

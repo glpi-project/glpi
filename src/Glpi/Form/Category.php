@@ -178,6 +178,7 @@ class Category extends CommonTreeDropdown implements ServiceCatalogCompositeInte
         return new ItemRequest(
             access_parameters: $item_request->getFormAccessParameters(),
             category_id: $this->getID(),
+            excluded_providers: $item_request->excluded_providers,
         );
     }
 

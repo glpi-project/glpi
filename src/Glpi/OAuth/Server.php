@@ -168,7 +168,7 @@ final class Server
     /**
      * @param Request $request
      * @return array
-     * @phpstan-return array{client_id: string, user_id: string, scopes: string[]}
+     * @phpstan-return array{client_id: string, token_id: string, user_id: string, scopes: string[]}
      * @throws OAuthServerException
      * @throws OAuth2KeyException
      */
@@ -180,6 +180,7 @@ final class Server
         $new_request = self::getInstance()->resource_server->validateAuthenticatedRequest($request);
         return [
             'client_id' => $new_request->getAttribute('oauth_client_id'),
+            'token_id' => $new_request->getAttribute('oauth_access_token_id'),
             'user_id' => $new_request->getAttribute('oauth_user_id'),
             'scopes' => $new_request->getAttribute('oauth_scopes'),
         ];
