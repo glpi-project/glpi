@@ -440,7 +440,7 @@ HTML;
     private function getAllowedMethodsForMatchedRoute(Request $request): array
     {
         // Possible methods excluding OPTIONS
-        $methods = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'];
+        $methods = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'QUERY'];
 
         $allowed_methods = [];
         $router = Router::getInstance();
@@ -460,11 +460,11 @@ HTML;
         return $allowed_methods;
     }
 
-    #[Route('/{req}', ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'], ['req' => '.*'], -1)]
+    #[Route('/{req}', ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'QUERY'], ['req' => '.*'], -1)]
     #[RouteVersion(introduced: '2.0')]
     #[Doc\Route(
         description: 'A fallback for when no other endpoint matches the request. A 404 error will be shown.',
-        methods: ['GET', 'POST', 'PATCH', 'PUT', "DELETE"],
+        methods: ['GET', 'POST', 'PATCH', 'PUT', "DELETE", 'QUERY'],
         responses: [
             new Doc\Response(
                 schema: null,
@@ -492,7 +492,7 @@ HTML;
     public function defaultOptionsRoute(Request $request): Response
     {
         $authenticated = Session::getLoginUserID() !== false;
-        $allowed_methods = $authenticated ? $this->getAllowedMethodsForMatchedRoute($request) : ['GET', 'POST', 'PATCH', 'PUT', "DELETE"];
+        $allowed_methods = $authenticated ? $this->getAllowedMethodsForMatchedRoute($request) : ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'QUERY'];
         if (count($allowed_methods) === 0) {
             return self::getNotFoundErrorResponse();
         }

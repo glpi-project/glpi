@@ -45,7 +45,8 @@ class SecurityResponseMiddleware extends AbstractMiddleware implements ResponseM
         if (isset($_SERVER['HTTP_ORIGIN'])) {
             $input->response = $input->response->withHeader('Access-Control-Allow-Origin', '*');   // cache for 1 day
         }
-        if ($input->request->getMethod() === 'GET' || $input->request->getMethod() === 'OPTIONS') {
+
+        if (in_array($input->request->getMethod(), ['GET', 'OPTIONS', 'QUERY'], true)) {
             $input->response = $input->response->withHeader('Access-Control-Expose-Headers', ['Content-Type', 'Content-Range', 'Accept-Ranges']);
         }
         $next($input);

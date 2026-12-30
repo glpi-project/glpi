@@ -118,7 +118,7 @@ class OpenAPIGeneratorTest extends HLAPITestCase
         }
 
         foreach ($common_paths as $path) {
-            foreach (['get', 'post', 'put', 'delete', 'patch'] as $method) {
+            foreach (['get', 'post', 'put', 'delete', 'patch', 'query'] as $method) {
                 $snapshot_method = $snapshot_paths[$path][$method] ?? null;
                 $schema_method = $schema_paths[$path][$method] ?? null;
                 if ($snapshot_method === null && $schema_method === null) {
