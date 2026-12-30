@@ -1767,6 +1767,45 @@ class TicketTest extends DbTestCase
         $this->assertNull($crawler->filter('input[name=name]')->attr('disabled'));
     }
 
+    public function testShowFormTotalDurationRequiresTaskRight(): void
+    {
+        $this->login();
+        $ticket = $this->createItem(Ticket::class, [
+            'name'        => __FUNCTION__,
+            'content'     => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(only_id: true),
+        ]);
+
+        $template = $this->createItem(TicketTemplate::class, [
+            'name' => __FUNCTION__,
+        ]);
+        $this->createItem(TicketTemplateMandatoryField::class, [
+            'tickettemplates_id' => $template->getID(),
+            'num'                => (new Ticket())->getSearchOptionIDByField('field', 'actiontime', 'glpi_tickets'),
+        ]);
+
+        $render = function (int $id, array $options = []): Crawler {
+            ob_start();
+            (new Ticket())->showForm($id, $options);
+            return new Crawler(ob_get_clean());
+        };
+
+        // with task rights, total duration is displayed
+        $this->assertCount(1, $render($ticket->getID())->filter('#itil-data [name=actiontime]'));
+        $this->assertCount(1, $render(0)->filter('#itil-data [name=actiontime]'));
+
+        // without any task right, total duration is hidden
+        $_SESSION['glpiactiveprofile'][TicketTask::$rightname] = 0;
+        $this->assertCount(0, $render($ticket->getID())->filter('#itil-data [name=actiontime]'));
+        $this->assertCount(0, $render(0)->filter('#itil-data [name=actiontime]'));
+
+        // a template making total duration mandatory keeps it on creation
+        $this->assertCount(
+            1,
+            $render(0, ['template_preview' => $template->getID()])->filter('#itil-data [name=actiontime]')
+        );
+    }
+
     public function testShowFormFromItemUsesItemEntity(): void
     {
         // Arrange: an asset in a sub-entity, while the current (default)
