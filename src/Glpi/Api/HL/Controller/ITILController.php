@@ -52,6 +52,7 @@ use CommonITILActor;
 use CommonITILObject;
 use CommonITILTask;
 use CommonITILValidation;
+use Contract;
 use Document_Item;
 use Entity;
 use Glpi\Api\HL\Doc as Doc;
@@ -61,6 +62,8 @@ use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Route;
 use Glpi\Api\HL\RouteVersion;
 use Glpi\Api\HL\Search;
+use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QuerySubQuery;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
@@ -100,6 +103,7 @@ use SolutionTemplate;
 use SolutionType;
 use TaskCategory;
 use Ticket;
+use Ticket_Contract;
 use Ticket_Ticket;
 use TicketCost;
 use TicketRecurrent;
@@ -1428,6 +1432,64 @@ EOT,
             ],
         ];
 
+        // Not using getChildrenTypeSchema() as it would expose the links instead of the contracts themselves
+        $schemas[Ticket::class]['properties']['contracts'] = [
+            'x-version-introduced' => '2.4.0',
+            'x-graphql-only' => true,
+            'type' => Doc\Schema::TYPE_ARRAY,
+            'items' => [
+                'type' => Doc\Schema::TYPE_OBJECT,
+                'x-itemtype' => Contract::class,
+                'x-full-schema' => 'Contract',
+                // Only applied when the full schema is not available because the user cannot view contracts
+                'x-rights-conditions' => [
+                    'read' => static fn(): array => Contract::canView() ? [] : ['WHERE' => [new QueryExpression('false')]],
+                ],
+                'x-join' => [
+                    'table' => Contract::getTable(),
+                    'fkey' => 'contracts_id',
+                    'field' => 'id',
+                    'primary-property' => 'id',
+                    'ref-join' => [
+                        'table' => Ticket_Contract::getTable(),
+                        'fkey' => 'id',
+                        'field' => 'tickets_id',
+                        // Filters and sorts rely on the join only, so they would reveal the contracts the user cannot view
+                        'condition' => static fn(): array => ['contracts_id' => Contract::canView() ? self::getVisibleContractsSubQuery() : 0],
+                    ],
+                ],
+                'properties' => [
+                    'id' => [
+                        'type' => Doc\Schema::TYPE_INTEGER,
+                        'format' => Doc\Schema::FORMAT_INTEGER_INT64,
+                        'readOnly' => true,
+                    ],
+                ],
+            ],
+        ];
+
+        $ticket_read_condition = $schemas[Ticket::class]['x-rights-conditions']['read'];
+        $schemas['Ticket_Contract'] = [
+            'x-version-introduced' => '2.4.0',
+            'x-graphql-noquery' => true,
+            'x-itemtype' => Ticket_Contract::class,
+            'x-rights-conditions' => [
+                'read' => static fn(): array|false => Ticket_Contract::canView()
+                    ? self::getTicketContractReadCriteria($ticket_read_condition())
+                    : false,
+            ],
+            'type' => Doc\Schema::TYPE_OBJECT,
+            'properties' => [
+                'id' => [
+                    'type' => Doc\Schema::TYPE_INTEGER,
+                    'format' => Doc\Schema::FORMAT_INTEGER_INT64,
+                    'readOnly' => true,
+                ],
+                'ticket' => self::getDropdownTypeSchema(class: Ticket::class, full_schema: 'Ticket'),
+                'contract' => self::getDropdownTypeSchema(class: Contract::class, full_schema: 'Contract'),
+            ],
+        ];
+
         //FIXME Changes may be recursive and ChangeCost has an is_recursive field which is valid.
         // Problems may also be recursive but ProblemCost doesn't have an is_recursive field so there is a hack in the API Search engine to do entity restriction checks.
         // Tickets may not be recursive and TicketCost doesn't have an is_recursive field.
@@ -1614,6 +1676,45 @@ EOT,
         ];
 
         return $schemas;
+    }
+
+    private static function getVisibleContractsSubQuery(): QuerySubQuery
+    {
+        return new QuerySubQuery([
+            'SELECT' => 'id',
+            'FROM' => Contract::getTable(),
+            'WHERE' => getEntitiesRestrictCriteria(table: Contract::getTable(), is_recursive: true),
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed>|bool $ticket_read_criteria
+     * @return array<string, mixed>|false
+     */
+    private static function getTicketContractReadCriteria(array|bool $ticket_read_criteria): array|false
+    {
+        if ($ticket_read_criteria === false) {
+            return false;
+        }
+
+        $ticket_read_criteria = $ticket_read_criteria === true ? [] : $ticket_read_criteria;
+        // The link table has no entity field, so the visibility of both linked items must be checked explicitly.
+        $visible_tickets = new QuerySubQuery([
+            'SELECT' => '_.id',
+            'FROM' => Ticket::getTable() . ' AS _',
+            'LEFT JOIN' => $ticket_read_criteria['LEFT JOIN'] ?? [],
+            'WHERE' => array_filter([
+                $ticket_read_criteria['WHERE'] ?? [],
+                getEntitiesRestrictCriteria(table: '_'),
+            ]),
+        ]);
+
+        return [
+            'WHERE' => [
+                '_.tickets_id' => $visible_tickets,
+                '_.contracts_id' => self::getVisibleContractsSubQuery(),
+            ],
+        ];
     }
 
     /**
@@ -2832,6 +2933,103 @@ EOT,
     public function deleteKBArticleItemLink(Request $request): Response
     {
         return ResourceAccessor::deleteBySchema((new KnowbaseController())->getKnownSchema('KBArticle_Item', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
+    }
+
+    #[Route(path: '/Ticket/{ticket_id}/Contract', methods: ['GET'], requirements: [
+        'ticket_id' => '\d+',
+    ], middlewares: [ResultFormatterMiddleware::class])]
+    #[RouteVersion(introduced: '2.4')]
+    #[Doc\SearchRoute(
+        schema_name: 'Ticket_Contract',
+        description: 'List or search the contracts linked to a ticket'
+    )]
+    public function searchTicketContractLinks(Request $request): Response
+    {
+        $this->restrictSearch($request, 'ticket.id==' . $request->getAttribute('ticket_id'));
+        return ResourceAccessor::searchBySchema($this->getKnownSchema('Ticket_Contract', $this->getAPIVersion($request)), $request->getParameters());
+    }
+
+    #[Route(path: '/Ticket/{ticket_id}/Contract', methods: ['POST'], requirements: [
+        'ticket_id' => '\d+',
+    ])]
+    #[RouteVersion(introduced: '2.4')]
+    #[Doc\CreateRoute(
+        schema_name: 'Ticket_Contract',
+        description: 'Link a contract to a ticket'
+    )]
+    public function createTicketContractLink(Request $request): Response
+    {
+        $request->setParameter('ticket', $request->getAttribute('ticket_id'));
+        $schema = $this->getKnownSchema('Ticket_Contract', $this->getAPIVersion($request));
+        $input = ResourceAccessor::getInputParamsBySchema($schema, $request->getParameters());
+        $conflict_response = new JSONResponse(
+            self::getErrorResponseBody(self::ERROR_ALREADY_EXISTS, 'The contract is already linked to this ticket'),
+            409
+        );
+        if (self::isExistingTicketContractLink($input)) {
+            return $conflict_response;
+        }
+        $response = ResourceAccessor::createBySchema(
+            $schema,
+            $request->getParameters(),
+            [self::class, 'getTicketContractLink'],
+            ['mapped' => ['ticket_id' => $request->getAttribute('ticket_id')]],
+        );
+        // A concurrent request may have created the same link after the first check.
+        return $response->getStatusCode() === 500 && self::isExistingTicketContractLink($input)
+            ? $conflict_response
+            : $response;
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @phpstan-impure
+     */
+    private static function isExistingTicketContractLink(array $input): bool
+    {
+        // Rights are checked too, so that the conflict never reveals a link the user is not allowed to know about.
+        return is_numeric($input['contracts_id'] ?? null)
+            && countElementsInTable(Ticket_Contract::getTable(), [
+                'tickets_id' => (int) $input['tickets_id'],
+                'contracts_id' => (int) $input['contracts_id'],
+            ]) > 0
+            && (new Ticket_Contract())->can(-1, CREATE, $input);
+    }
+
+    #[Route(path: '/Ticket/{ticket_id}/Contract/{id}', methods: ['GET'], requirements: [
+        'ticket_id' => '\d+',
+        'id' => '\d+',
+    ], middlewares: [ResultFormatterMiddleware::class])]
+    #[RouteVersion(introduced: '2.4')]
+    #[Doc\GetRoute(
+        schema_name: 'Ticket_Contract',
+        description: 'Get a specific link between a ticket and a contract'
+    )]
+    public function getTicketContractLink(Request $request): Response
+    {
+        $this->restrictSearch($request, 'ticket.id==' . $request->getAttribute('ticket_id'));
+        return ResourceAccessor::getOneBySchema($this->getKnownSchema('Ticket_Contract', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
+    }
+
+    #[Route(path: '/Ticket/{ticket_id}/Contract/{id}', methods: ['DELETE'], requirements: [
+        'ticket_id' => '\d+',
+        'id' => '\d+',
+    ])]
+    #[RouteVersion(introduced: '2.4')]
+    #[Doc\DeleteRoute(
+        schema_name: 'Ticket_Contract',
+        description: 'Remove a contract from a ticket'
+    )]
+    public function deleteTicketContractLink(Request $request): Response
+    {
+        $link = new Ticket_Contract();
+        if (!$link->getFromDBByCrit([
+            'id' => $request->getAttribute('id'),
+            'tickets_id' => $request->getAttribute('ticket_id'),
+        ])) {
+            return self::getNotFoundErrorResponse();
+        }
+        return ResourceAccessor::deleteBySchema($this->getKnownSchema('Ticket_Contract', $this->getAPIVersion($request)), $request->getAttributes(), $request->getParameters());
     }
 
     #[Route(path: '/PlanningReminder', methods: ['GET'], middlewares: [ResultFormatterMiddleware::class])]

@@ -36,6 +36,7 @@
 namespace Glpi\Api\HL;
 
 use CartridgeItem;
+use Closure;
 use CommonDBChild;
 use CommonDBTM;
 use DBConnection;
@@ -287,7 +288,7 @@ final class Search
     /**
      * Get all JOIN clauses for the specified join definition
      * @param string $join_alias The alias/name for the join
-     * @param array{type?: string, 'ref-join'?: array<string, mixed>, table: string, join_parent?: string, field?: string, fkey?: string, condition?: array<string, mixed>} $join_definition The join definition
+     * @param array{type?: string, 'ref-join'?: array<string, mixed>, table: string, join_parent?: string, field?: string, fkey?: string, condition?: array<string, mixed>|Closure(): array<string, mixed>} $join_definition The join definition
      * @return array<string, mixed> JOIN clauses in array format used bt {@link \DBmysqlIterator}
      */
     public function getJoins(string $join_alias, array $join_definition): array
@@ -316,7 +317,8 @@ final class Search
                 ],
             ];
             if (isset($join['condition'])) {
-                $condition = $join['condition'];
+                // Schemas are cached, so conditions depending on the session must be evaluated here
+                $condition = $join['condition'] instanceof Closure ? $join['condition']() : $join['condition'];
                 // recursively inject the join alias into the condition keys in the cases where they don't contain a '.'
                 $fn_update_keys = static function ($condition) use (&$fn_update_keys, $join_alias) {
                     $new_condition = [];
