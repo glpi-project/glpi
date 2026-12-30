@@ -130,6 +130,19 @@ final class FormAccessControlManager
             return false;
         }
 
+        $session_info = $parameters->getSessionInfo();
+        if (
+            $session_info !== null
+            && !$form->isAccessibleFromEntities($session_info->getActiveEntitiesIds())
+        ) {
+            if (!$this->allowUnauthenticatedAccess($form)) {
+                return false;
+            }
+
+            // Outside of the form entities, access policies must treat the user as an anonymous visitor.
+            $parameters = new FormAccessParameters(url_parameters: $parameters->getUrlParameters());
+        }
+
         $access_controls_policies = $this->getActiveAccessControlsForForm($form);
         if (count($access_controls_policies) === 0) {
             // Refuse access if no access controls are configured.

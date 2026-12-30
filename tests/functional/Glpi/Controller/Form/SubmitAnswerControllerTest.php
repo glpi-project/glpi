@@ -35,8 +35,10 @@
 namespace tests\units\Glpi\Controller\Form;
 
 use CommonITILActor;
+use Entity;
 use Glpi\Altcha\AltchaManager;
 use Glpi\Controller\Form\SubmitAnswerController;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Form\AccessControl\ControlType\DirectAccess;
 use Glpi\Form\AccessControl\ControlType\DirectAccessConfig;
 use Glpi\Form\Condition\CreationStrategy;
@@ -234,6 +236,61 @@ final class SubmitAnswerControllerTest extends DbTestCase
         );
         // The supervisor of the other user must not be added
         $this->assertSame([], $this->getLastTicketUserActors(CommonITILActor::OBSERVER));
+    }
+
+    public function testFormAdministratorBypassesPoliciesInFormEntity(): void
+    {
+        $form = $this->createFormWithoutPoliciesInEntity('_test_child_1');
+
+        $this->login();
+        $this->setEntity('_test_child_1', false);
+
+        $response = $this->submitForm($form);
+        $this->assertTrue($response['has_created_items']);
+    }
+
+    public function testFormAdministratorCannotSubmitFormOfAnotherEntity(): void
+    {
+        $form = $this->createFormWithoutPoliciesInEntity('_test_child_2');
+
+        $this->login();
+        $this->setEntity('_test_child_1', false);
+
+        $this->expectException(AccessDeniedHttpException::class);
+        $this->submitForm($form);
+    }
+
+    public function testFormAdministratorKeepsPublicLinkAccessAfterEntitySwitch(): void
+    {
+        $builder = new FormBuilder("Public form");
+        $builder->setEntitiesId(getItemByTypeName(Entity::class, '_test_child_2', true));
+        $builder->setUseDefaultAccessPolicies(false);
+        $builder->addAccessControl(DirectAccess::class, new DirectAccessConfig(
+            token: 'my_token',
+            allow_unauthenticated: true,
+        ));
+        $builder->addQuestion("Name", QuestionTypeShortText::class);
+        $form = $this->createForm($builder);
+
+        $this->login();
+        $this->setEntity('_test_child_2', false);
+        $this->submitForm($form, ['token' => 'my_token']);
+
+        $this->setEntity('_test_child_1', false);
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $response = $this->submitForm($form);
+
+        $this->assertTrue($response['has_created_items']);
+    }
+
+    private function createFormWithoutPoliciesInEntity(string $entity_name): Form
+    {
+        $builder = new FormBuilder("Test form without policies");
+        $builder->setEntitiesId(getItemByTypeName(Entity::class, $entity_name, true));
+        $builder->setUseDefaultAccessPolicies(false);
+        $builder->addQuestion("Name", QuestionTypeShortText::class);
+
+        return $this->createForm($builder);
     }
 
     private function createFormWithSupervisorObserver(): Form
