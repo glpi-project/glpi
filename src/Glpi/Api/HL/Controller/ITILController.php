@@ -2916,8 +2916,24 @@ EOT,
     public function createTicketContractLink(Request $request): Response
     {
         $request->setParameter('ticket', $request->getAttribute('ticket_id'));
+        $schema = $this->getKnownSchema('Ticket_Contract', $this->getAPIVersion($request));
+        $input = ResourceAccessor::getInputParamsBySchema($schema, $request->getParameters());
+        // Rights are checked too, so that the conflict never reveals a link the user is not allowed to know about.
+        if (
+            is_numeric($input['contracts_id'] ?? null)
+            && countElementsInTable(Ticket_Contract::getTable(), [
+                'tickets_id' => (int) $input['tickets_id'],
+                'contracts_id' => (int) $input['contracts_id'],
+            ]) > 0
+            && (new Ticket_Contract())->can(-1, CREATE, $input)
+        ) {
+            return new JSONResponse(
+                self::getErrorResponseBody(self::ERROR_ALREADY_EXISTS, 'The contract is already linked to this ticket'),
+                409
+            );
+        }
         return ResourceAccessor::createBySchema(
-            $this->getKnownSchema('Ticket_Contract', $this->getAPIVersion($request)),
+            $schema,
             $request->getParameters(),
             [self::class, 'getTicketContractLink'],
             ['mapped' => ['ticket_id' => $request->getAttribute('ticket_id')]],

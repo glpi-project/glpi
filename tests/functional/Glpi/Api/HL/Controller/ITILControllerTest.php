@@ -1581,6 +1581,35 @@ EOT;
         $this->assertVisibleContractLinks($link->fields['tickets_id'], [$link->getID()]);
     }
 
+    public function testCreateExistingTicketContractLinkIsAConflict(): void
+    {
+        $this->loginWeb();
+        $link = $this->createContractLink('_test_root_entity', '_test_root_entity');
+        $create_request = new Request('POST', "/Assistance/Ticket/{$link->fields['tickets_id']}/Contract");
+        $create_request->setParameter('contract', $link->fields['contracts_id']);
+
+        $this->login();
+        $this->api->call($create_request, function ($call) {
+            $call->response
+                ->status(fn($status) => $this->assertSame(409, $status))
+                ->jsonContent(fn($content) => $this->assertSame('ERROR_ALREADY_EXISTS', $content['status']));
+        });
+        $this->assertVisibleContractLinks($link->fields['tickets_id'], [$link->getID()]);
+    }
+
+    public function testCreateExistingTicketContractLinkDoesNotRevealHiddenContract(): void
+    {
+        $this->loginWeb();
+        $link = $this->createContractLink('_test_child_1', '_test_child_2');
+        $create_request = new Request('POST', "/Assistance/Ticket/{$link->fields['tickets_id']}/Contract");
+        $create_request->setParameter('contract', $link->fields['contracts_id']);
+
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $this->setEntity('_test_child_1', false);
+
+        $this->api->call($create_request, fn($call) => $call->response->isAccessDenied());
+    }
+
     public function testTicketContractRoutesAreNotAvailableBeforeV24(): void
     {
         $this->loginWeb();
