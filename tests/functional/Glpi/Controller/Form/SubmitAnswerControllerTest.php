@@ -260,6 +260,29 @@ final class SubmitAnswerControllerTest extends DbTestCase
         $this->submitForm($form);
     }
 
+    public function testFormAdministratorKeepsPublicLinkAccessAfterEntitySwitch(): void
+    {
+        $builder = new FormBuilder("Public form");
+        $builder->setEntitiesId(getItemByTypeName(Entity::class, '_test_child_2', true));
+        $builder->setUseDefaultAccessPolicies(false);
+        $builder->addAccessControl(DirectAccess::class, new DirectAccessConfig(
+            token: 'my_token',
+            allow_unauthenticated: true,
+        ));
+        $builder->addQuestion("Name", QuestionTypeShortText::class);
+        $form = $this->createForm($builder);
+
+        $this->login();
+        $this->setEntity('_test_child_2', false);
+        $this->submitForm($form, ['token' => 'my_token']);
+
+        $this->setEntity('_test_child_1', false);
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $response = $this->submitForm($form);
+
+        $this->assertTrue($response['has_created_items']);
+    }
+
     private function createFormWithoutPoliciesInEntity(string $entity_name): Form
     {
         $builder = new FormBuilder("Test form without policies");

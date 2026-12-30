@@ -48,18 +48,12 @@ trait CanCheckAccessPolicies
     {
         $form_access_manager = FormAccessControlManager::getInstance();
 
-        if ($form->can($form->getID(), READ)) {
-            // Form administrators can bypass restrictions while previewing forms.
-            $parameters = new FormAccessParameters(bypass_restriction: true);
-        } else {
-            $url_parameters = $request->query->all();
+        // Load current user session info and URL parameters.
+        $parameters = new FormAccessParameters(
+            session_info: Session::getCurrentSessionInfo(),
+            url_parameters: $request->query->all(),
+        );
 
-            // Load current user session info and URL parameters.
-            $parameters = new FormAccessParameters(
-                session_info: Session::getCurrentSessionInfo(),
-                url_parameters: $url_parameters,
-            );
-        }
         // If the user is not logged in and the form require a valid session,
         // redirect him to the login page instead.
         // Note that the session validity will still be checked by the `canAnswerForm`
@@ -71,7 +65,11 @@ trait CanCheckAccessPolicies
             throw new SessionExpiredException();
         }
         // Must be authenticated here
-        if (!$form_access_manager->canAnswerForm($form, $parameters)) {
+        // Policies are always evaluated, as `DirectAccess` stores the link token needed by later AJAX requests.
+        $can_answer = $form_access_manager->canAnswerForm($form, $parameters);
+
+        // Form administrators can bypass restrictions while previewing forms.
+        if (!$can_answer && !$form->can($form->getID(), READ)) {
 
             throw new AccessDeniedHttpException();
         }

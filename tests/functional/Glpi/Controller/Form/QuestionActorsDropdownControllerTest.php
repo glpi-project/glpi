@@ -34,10 +34,12 @@
 
 namespace tests\units\Glpi\Controller\Form;
 
+use Entity;
 use Glpi\Controller\Form\QuestionActorsDropdownController;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Form\Dropdown\FormActorsDropdown;
 use Glpi\Tests\DbTestCase;
+use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
 use Group;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -348,6 +350,48 @@ final class QuestionActorsDropdownControllerTest extends DbTestCase
         $controller = new QuestionActorsDropdownController();
         $this->expectException(AccessDeniedHttpException::class);
         $controller->__invoke($request);
+    }
+
+    public static function formAdministratorEntityProvider(): iterable
+    {
+        yield 'Form in the active entity' => [
+            'form_entity' => '_test_child_1',
+            'is_allowed'  => true,
+        ];
+        yield 'Form in another entity' => [
+            'form_entity' => '_test_child_2',
+            'is_allowed'  => false,
+        ];
+    }
+
+    #[DataProvider('formAdministratorEntityProvider')]
+    public function testFormAdministratorAccessDependsOnFormEntity(
+        string $form_entity,
+        bool $is_allowed,
+    ): void {
+        $builder = new FormBuilder();
+        $builder->setEntitiesId(getItemByTypeName(Entity::class, $form_entity, true));
+        $builder->setUseDefaultAccessPolicies(false);
+        $form = $this->createForm($builder);
+
+        $this->login();
+        $this->setEntity('_test_child_1', false);
+
+        $token_parameters = [
+            'allowed_types'    => [User::class],
+            'right_for_users'  => 'all',
+            'group_conditions' => [],
+        ];
+        $request = Request::create('', 'POST', $token_parameters + [
+            '_idor_token' => Session::getNewIDORToken(FormActorsDropdown::class, $token_parameters),
+            'form_id'     => $form->getID(),
+        ]);
+
+        if (!$is_allowed) {
+            $this->expectException(AccessDeniedHttpException::class);
+        }
+        $response = (new QuestionActorsDropdownController())->__invoke($request);
+        $this->assertSame(200, $response->getStatusCode());
     }
 
     private function extractTextFromOutput(array $dropdown_output): array
