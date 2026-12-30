@@ -1796,7 +1796,7 @@ abstract class API
                 // manage multiple values (ex: IP adresses)
                 $current_values = [];
                 for ($valindex = 0; $valindex < $rvalues['count']; $valindex++) {
-                    $current_values[] = $rvalues[$valindex]['name'];
+                    $current_values[] = $rvalues[$valindex]['name'] ?? null;
                 }
                 if (count($current_values) == 1) {
                     $current_values = $current_values[0];
