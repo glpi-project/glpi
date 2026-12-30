@@ -419,6 +419,34 @@ describe('Impact', () => {
             expect(cy.getElementById('Computer::1').isOrphan()).toBe(true);
             expect(cy.getElementById('Computer::2').data('parent')).toBe('5');
         });
+        it('Cannot delete a locked group', () => {
+            const cy = initGraph(true, [1, 2]);
+
+            window.GLPIImpact.deleteFromGraph(cy.getElementById('5'));
+
+            expect(cy.getElementById('5').length).toBe(1);
+            expect(window.GLPIImpact.computeDelta().items['1'].parent_id).toBe('5');
+            expect(window.GLPIImpact.undoStack).toHaveLength(0);
+        });
+        it('Cannot open the properties of a locked group', () => {
+            const cy = initGraph(true, [1, 2]);
+            window.GLPIImpact.eventData.editCompound = null;
+
+            window.GLPIImpact.showEditCompoundDialog(cy.getElementById('5'));
+
+            expect(window.GLPIImpact.eventData.editCompound).toBeNull();
+        });
+        it.each([[true, false], [false, true]])('Offers group edition in the menu (locked: %s): %s', (is_locked, offered) => {
+            const cy = initGraph(is_locked, [1, 2]);
+            const items = window.GLPIImpact.getContextMenuItems();
+
+            ['editCompound', 'delete'].forEach((id) => {
+                const { selector } = items.find((item) => item.id === id);
+                expect(cy.getElementById('5').is(selector)).toBe(offered);
+            });
+            const { selector } = items.find((item) => item.id === 'delete');
+            expect(cy.getElementById('Computer::1').is(selector)).toBe(true);
+        });
         it('Still dissolves an editable group when one member remains', () => {
             const cy = initGraph(false, [1, 2]);
 

@@ -1406,7 +1406,7 @@ var GLPIImpact = {
                 id             : 'editCompound',
                 content        : '<i class="ti ti-edit me-2"></i>' + __("Group properties..."),
                 tooltipText    : _.unescape(__("Set name and/or color for this group")),
-                selector       : 'node:parent',
+                selector       : 'node:parent[!is_locked]',
                 onClickFunction: this.menuOnEditCompound,
                 show           : !this.readonly,
             },
@@ -1422,7 +1422,7 @@ var GLPIImpact = {
                 id             : 'delete',
                 content        : '<i class="ti ti-trash me-2"></i>' + __("Delete"),
                 tooltipText    : _.unescape(__("Delete element")),
-                selector       : 'node, edge',
+                selector       : 'node[!is_locked], edge',
                 onClickFunction: this.menuOnDelete,
                 show           : !this.readonly,
             },
@@ -1572,6 +1572,10 @@ var GLPIImpact = {
     * @param {Object} compound label, color
     */
     showEditCompoundDialog: function(compound) {
+        if (compound.data('is_locked')) {
+            return;
+        }
+
         var previousLabel = compound.data('label');
         var previousColor = compound.data('color');
 
@@ -2749,6 +2753,10 @@ var GLPIImpact = {
     deleteFromGraph: function(ele) {
         if (ele.data('id') == GLPIImpact.startNode) {
             alert("Can't remove starting node");
+            return;
+        }
+
+        if (ele.data('is_locked')) {
             return;
         }
 

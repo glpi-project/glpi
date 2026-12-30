@@ -959,6 +959,24 @@ class ImpactTest extends DbTestCase
         );
     }
 
+    public function testMergeHiddenPositionsDropsPurgedItems(): void
+    {
+        $this->login();
+        $entity_id = getItemByTypeName(Entity::class, '_test_child_1', true);
+        $root      = $this->createItem(Computer::class, ['name' => 'Root', 'entities_id' => $entity_id]);
+        $purged    = $this->createItem(Computer::class, ['name' => 'Purged', 'entities_id' => $entity_id]);
+        $purged_node_id = \Impact::getNodeID($purged);
+        $this->deleteItem(Computer::class, $purged->getID(), true);
+
+        $new_positions    = json_encode([\Impact::getNodeID($root) => ['x' => 5, 'y' => 5]]);
+        $stored_positions = json_encode([
+            \Impact::getNodeID($root) => ['x' => 0, 'y' => 0],
+            $purged_node_id           => ['x' => 10, 'y' => 0],
+        ]);
+
+        $this->assertSame($new_positions, \Impact::mergeHiddenPositions($root, $stored_positions, $new_positions));
+    }
+
     /**
      * Post a graph save through ajax/impact.php for the given root item
      *

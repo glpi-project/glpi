@@ -1605,13 +1605,24 @@ HTML;
         }
 
         // Skip the costly graph build when there is nothing to merge
-        $missing = array_diff_key($stored, $new);
+        $missing = array_filter(
+            array_diff_key($stored, $new),
+            static fn(int|string $node_id): bool => self::nodeAssetExists((string) $node_id),
+            ARRAY_FILTER_USE_KEY
+        );
         if ($missing === []) {
             return $new_positions;
         }
 
         $visible_nodes = self::buildGraph($item)['nodes'];
         return json_encode((object) ($new + array_diff_key($missing, $visible_nodes)));
+    }
+
+    private static function nodeAssetExists(string $node_id): bool
+    {
+        $details = explode(self::NODE_ID_DELIMITER, $node_id);
+
+        return count($details) === 2 && self::assetExist($details[0], $details[1]);
     }
 
     /**
