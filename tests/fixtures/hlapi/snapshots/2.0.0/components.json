@@ -5804,7 +5804,7 @@
                     "format": "float"
                 },
                 "amortization_type": {
-                    "type": "string",
+                    "type": "integer",
                     "enum": [
                         0,
                         1,

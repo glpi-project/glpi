@@ -165,7 +165,7 @@ final class InventoryController extends AbstractController
                     'community' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255],
                     'username' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255],
                     'authentication' => [
-                        'type' => Doc\Schema::TYPE_STRING,
+                        'type' => Doc\Schema::TYPE_INTEGER,
                         'enum' => [1, 2, 3, 4, 5, 6],
                         'description' => <<<EOT
                         - 1: MD5
@@ -178,7 +178,7 @@ EOT,
                     ],
                     'auth_passphrase' => ['type' => Doc\Schema::TYPE_STRING, 'maxLength' => 255, 'writeOnly' => true],
                     'encryption' => [
-                        'type' => Doc\Schema::TYPE_STRING,
+                        'type' => Doc\Schema::TYPE_INTEGER,
                         'enum' => [1, 2, 3, 4, 5, 6, 7],
                         'description' => <<<EOT
                         - 1: DES

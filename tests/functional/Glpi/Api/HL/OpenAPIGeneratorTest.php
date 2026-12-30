@@ -34,6 +34,7 @@
 
 namespace tests\units\Glpi\Api\HL;
 
+use Glpi\Api\HL\Doc\Schema;
 use Glpi\Api\HL\OpenAPIGenerator;
 use Glpi\Api\HL\Router;
 use Glpi\Tests\HLAPITestCase;
@@ -307,5 +308,57 @@ class OpenAPIGeneratorTest extends HLAPITestCase
                 $this->fail("Schema for v{$version} does not match snapshot:\n" . implode("\n", $path_differences + $component_differences));
             }
         }
+    }
+
+    private function getEnumTypeMismatches(array $schema_part, string $path): array
+    {
+        $mismatches = [];
+        if (is_string($schema_part['type'] ?? null) && is_array($schema_part['enum'] ?? null)) {
+            foreach ($schema_part['enum'] as $enum_value) {
+                $is_valid = match ($schema_part['type']) {
+                    Schema::TYPE_STRING => is_string($enum_value),
+                    Schema::TYPE_INTEGER => is_int($enum_value),
+                    Schema::TYPE_NUMBER => is_int($enum_value) || is_float($enum_value),
+                    Schema::TYPE_BOOLEAN => is_bool($enum_value),
+                    default => true,
+                };
+                if (!$is_valid) {
+                    $mismatches[] = sprintf(
+                        "'%s' is declared as %s but has the enum value %s",
+                        $path,
+                        $schema_part['type'],
+                        var_export($enum_value, true)
+                    );
+                }
+            }
+        }
+
+        foreach ($schema_part as $key => $value) {
+            if (is_array($value)) {
+                $mismatches = [...$mismatches, ...$this->getEnumTypeMismatches($value, "$path.$key")];
+            }
+        }
+        return $mismatches;
+    }
+
+    public function testEnumValuesMatchDeclaredType(): void
+    {
+        $this->login();
+
+        $router = Router::getInstance();
+        $mismatches = [];
+        foreach ($router::getAPIVersions() as $version_info) {
+            if ((int) $version_info['api_version'] === 1) {
+                continue;
+            }
+            $openapi = (new OpenAPIGenerator($router, $version_info['version']))->getSchema();
+            $mismatches = [
+                ...$mismatches,
+                ...$this->getEnumTypeMismatches($openapi['components']['schemas'], 'schemas'),
+                ...$this->getEnumTypeMismatches($openapi['paths'], 'paths'),
+            ];
+        }
+
+        $this->assertSame([], array_values(array_unique($mismatches)));
     }
 }

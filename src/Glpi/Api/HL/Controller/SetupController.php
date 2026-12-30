@@ -386,7 +386,7 @@ EOT,
                     ],
                     'state' => [
                         'type' => Doc\Schema::TYPE_INTEGER,
-                        'enum' => [CronTask::STATE_DISABLE . CronTask::STATE_WAITING, CronTask::STATE_RUNNING],
+                        'enum' => [CronTask::STATE_DISABLE, CronTask::STATE_WAITING, CronTask::STATE_RUNNING],
                         'description' => <<<EOT
                         - 0: Disabled
                         - 1: Scheduled

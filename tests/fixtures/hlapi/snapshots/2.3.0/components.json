@@ -849,7 +849,8 @@
                 "state": {
                     "type": "integer",
                     "enum": [
-                        "01",
+                        0,
+                        1,
                         2
                     ]
                 },
@@ -10034,7 +10035,7 @@
                     "format": "float"
                 },
                 "amortization_type": {
-                    "type": "string",
+                    "type": "integer",
                     "enum": [
                         0,
                         1,
@@ -20655,7 +20656,7 @@
                     "maxLength": 255
                 },
                 "authentication": {
-                    "type": "string",
+                    "type": "integer",
                     "enum": [
                         1,
                         2,
@@ -20671,7 +20672,7 @@
                     "writeOnly": true
                 },
                 "encryption": {
-                    "type": "string",
+                    "type": "integer",
                     "enum": [
                         1,
                         2,
@@ -25717,7 +25718,7 @@
                     "multipleOf": 5
                 },
                 "date_format": {
-                    "type": "string",
+                    "type": "integer",
                     "enum": [
                         0,
                         1,
@@ -25725,7 +25726,7 @@
                     ]
                 },
                 "number_format": {
-                    "type": "string",
+                    "type": "integer",
                     "enum": [
                         0,
                         1,
@@ -25735,7 +25736,7 @@
                     ]
                 },
                 "name_format": {
-                    "type": "string",
+                    "type": "integer",
                     "enum": [
                         0,
                         1

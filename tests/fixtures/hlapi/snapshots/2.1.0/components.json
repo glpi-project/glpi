@@ -6011,7 +6011,7 @@
                     "format": "float"
                 },
                 "amortization_type": {
-                    "type": "string",
+                    "type": "integer",
                     "enum": [
                         0,
                         1,
@@ -14596,7 +14596,7 @@
                     "multipleOf": 5
                 },
                 "date_format": {
-                    "type": "string",
+                    "type": "integer",
                     "enum": [
                         0,
                         1,
@@ -14604,7 +14604,7 @@
                     ]
                 },
                 "number_format": {
-                    "type": "string",
+                    "type": "integer",
                     "enum": [
                         0,
                         1,
@@ -14614,7 +14614,7 @@
                     ]
                 },
                 "name_format": {
-                    "type": "string",
+                    "type": "integer",
                     "enum": [
                         0,
                         1
