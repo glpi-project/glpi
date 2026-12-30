@@ -1160,7 +1160,7 @@ HTML;
             'planning_begin' => $CFG_GLPI['planning_begin'],
             'planning_end' => $CFG_GLPI['planning_end'],
             'planning_work_days' => array_map(intval(...), array_values($CFG_GLPI['planning_work_days'])),
-            'document_max_size' => (int) $CFG_GLPI['document_max_size'] * 1024 * 1024,
+            'document_max_size' => (int) ($CFG_GLPI['document_max_size'] * 1024 * 1024),
             'document_allowed_types' => self::getUploadableDocumentTypes(),
         ]);
     }

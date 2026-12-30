@@ -541,7 +541,7 @@ class CoreControllerTest extends HLAPITestCase
         $CFG_GLPI['planning_begin'] = '09:00:00';
         $CFG_GLPI['planning_end'] = '18:00:00';
         $CFG_GLPI['planning_work_days'] = ['1', '2'];
-        $CFG_GLPI['document_max_size'] = '2';
+        $CFG_GLPI['document_max_size'] = '2.5';
         $request_type = $this->createItem(RequestType::class, ['name' => __FUNCTION__]);
         $CFG_GLPI['default_requesttypes_id'] = $request_type->getID();
 
@@ -559,7 +559,7 @@ class CoreControllerTest extends HLAPITestCase
         $this->assertSame('09:00:00', $settings['planning_begin']);
         $this->assertSame('18:00:00', $settings['planning_end']);
         $this->assertSame([1, 2], $settings['planning_work_days']);
-        $this->assertSame(2097152, $settings['document_max_size']);
+        $this->assertSame(2621440, $settings['document_max_size']);
         $this->assertSame(['id' => $request_type->getID(), 'name' => __FUNCTION__], $settings['default_requesttype']);
     }
 
