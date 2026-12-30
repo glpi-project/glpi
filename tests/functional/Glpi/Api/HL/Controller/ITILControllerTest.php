@@ -1014,7 +1014,9 @@ class ITILControllerTest extends HLAPITestCase
     private function getRestTimelineItemKeys(string $itil_type, int $parent_id): array
     {
         $response = $this->api->getRouter()->handleRequest(new Request('GET', "/Assistance/$itil_type/$parent_id/Timeline"));
-        if ($response->getStatusCode() !== 200) {
+        $is_readable = $itil_type::getById($parent_id)->can($parent_id, READ);
+        $this->assertSame($is_readable ? 200 : 404, $response->getStatusCode(), "Timeline of $itil_type $parent_id");
+        if (!$is_readable) {
             return [];
         }
         return array_map(
