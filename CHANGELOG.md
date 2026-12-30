@@ -7,6 +7,7 @@ The present file will list all changes made to the project; according to the
 
 ### Added
 - `color` and `is_finished` properties added to the `status` property of `Project` and `ProjectTask` schemas in High-Level API v2.4.
+- `Ticket_Contract` schema and `/Assistance/Ticket/{ticket_id}/Contract` routes in High-Level API v2.4, to read, add and remove the contracts linked to a ticket.
 
 ### Changed
 - The "Other financial and administrative information" report now includes the licenses that are not linked to any software, so its totals can change.

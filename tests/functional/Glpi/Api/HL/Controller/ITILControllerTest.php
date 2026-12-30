@@ -39,6 +39,8 @@ use ChangeTask;
 use ChangeValidation;
 use CommonDBTM;
 use CommonITILObject;
+use Contract;
+use ContractType;
 use Document;
 use Document_Item;
 use Entity;
@@ -56,7 +58,9 @@ use Problem;
 use ProblemTask;
 use Profile;
 use ProfileRight;
+use State;
 use Ticket;
+use Ticket_Contract;
 use TicketTask;
 use TicketValidation;
 use User;
@@ -1483,5 +1487,162 @@ EOT;
                 array_column($items, 'download_url')
             ));
         });
+    }
+
+    /** @param array<string, mixed> $ticket_input */
+    private function createContractLink(string $ticket_entity, string $contract_entity, array $ticket_input = []): Ticket_Contract
+    {
+        $ticket = $this->createItem(Ticket::class, $ticket_input + [
+            'name' => 'Ticket with contract',
+            'content' => 'test',
+            'entities_id' => getItemByTypeName(Entity::class, $ticket_entity, true),
+        ]);
+        $contract = $this->createItem(Contract::class, [
+            'name' => 'Maintenance 2026',
+            'num' => 'M-2026',
+            'begin_date' => '2026-01-01',
+            'duration' => 12,
+            'contracttypes_id' => $this->createItem(ContractType::class, ['name' => 'Maintenance'])->getID(),
+            'entities_id' => getItemByTypeName(Entity::class, $contract_entity, true),
+        ]);
+        return $this->createItem(Ticket_Contract::class, [
+            'tickets_id' => $ticket->getID(),
+            'contracts_id' => $contract->getID(),
+        ]);
+    }
+
+    /** @param int[] $expected_ids */
+    private function assertVisibleContractLinks(int $tickets_id, array $expected_ids): void
+    {
+        $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Contract"), function ($call) use ($expected_ids) {
+            $call->response->isOK()->jsonContent(fn($content) => $this->assertSame($expected_ids, array_column($content, 'id')));
+        });
+        $this->graphql->call("query { Ticket_Contract(filter: \"ticket.id==$tickets_id\") { id } }", function ($call) use ($expected_ids) {
+            $call->response->isOK()->data('Ticket_Contract', fn($links) => $this->assertSame($expected_ids, array_map(intval(...), array_column($links, 'id'))));
+        });
+    }
+
+    public function testCreateGetDeleteTicketContractLink(): void
+    {
+        $this->loginWeb();
+        $link = $this->createContractLink('_test_root_entity', '_test_root_entity');
+        $contract = $this->createItem(Contract::class, [
+            'name' => 'Other contract',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+
+        $this->api->autoTestCRUD("/Assistance/Ticket/{$link->fields['tickets_id']}/Contract", [
+            'contract' => $contract->getID(),
+        ], extra_options: ['skip_update_test' => true]);
+    }
+
+    public function testTicketContractLinkContent(): void
+    {
+        $this->loginWeb();
+        $link = $this->createContractLink('_test_root_entity', '_test_root_entity');
+        $state = $this->createItem(State::class, ['name' => 'Active', 'entities_id' => $this->getTestRootEntity(true)]);
+        $this->updateItem(Contract::class, $link->fields['contracts_id'], ['states_id' => $state->getID()]);
+
+        $this->login();
+        $this->api->call(new Request('GET', "/Assistance/Ticket/{$link->fields['tickets_id']}/Contract"), function ($call) use ($link) {
+            $call->response->isOK()->jsonContent(function ($content) use ($link) {
+                $this->assertCount(1, $content);
+                $this->assertSame($link->getID(), $content[0]['id']);
+                $this->assertSame($link->fields['contracts_id'], $content[0]['contract']['id']);
+                $this->assertSame('Maintenance 2026', $content[0]['contract']['name']);
+            });
+        });
+
+        $query = "query { Ticket_Contract(filter: \"ticket.id=={$link->fields['tickets_id']}\") { id contract { id name number date_begin duration type { name } status { name } } } }";
+        $this->graphql->call($query, function ($call) {
+            $call->response->isOK()->data('Ticket_Contract', function ($links) {
+                $this->assertCount(1, $links);
+                $this->assertSame('Maintenance 2026', $links[0]['contract']['name']);
+                $this->assertSame('M-2026', $links[0]['contract']['number']);
+                $this->assertEquals(12, $links[0]['contract']['duration']);
+                $this->assertStringStartsWith('2026-01-01', $links[0]['contract']['date_begin']);
+                $this->assertSame('Maintenance', $links[0]['contract']['type']['name']);
+                $this->assertSame('Active', $links[0]['contract']['status']['name']);
+            });
+        });
+    }
+
+    public function testTicketContractLinkIsScopedToItsTicket(): void
+    {
+        $this->loginWeb();
+        $link = $this->createContractLink('_test_root_entity', '_test_root_entity');
+        $other_link = $this->createContractLink('_test_root_entity', '_test_root_entity');
+        $mismatched_url = "/Assistance/Ticket/{$other_link->fields['tickets_id']}/Contract/{$link->getID()}";
+
+        $this->login();
+        $this->api->call(new Request('GET', $mismatched_url), fn($call) => $call->response->isNotFoundError());
+        $this->api->call(new Request('DELETE', $mismatched_url), fn($call) => $call->response->isNotFoundError());
+        $this->assertTrue($link->getFromDB($link->getID()));
+        $this->assertVisibleContractLinks($link->fields['tickets_id'], [$link->getID()]);
+    }
+
+    public function testTicketContractRoutesAreNotAvailableBeforeV24(): void
+    {
+        $this->loginWeb();
+        $link = $this->createContractLink('_test_root_entity', '_test_root_entity');
+
+        $this->login();
+        $this->api->withVersion('2.3')->call(
+            new Request('GET', "/Assistance/Ticket/{$link->fields['tickets_id']}/Contract"),
+            fn($call) => $call->response->isNotFoundError()
+        );
+    }
+
+    public function testTicketContractLinksOfOtherEntitiesAreHidden(): void
+    {
+        $this->loginWeb();
+        $visible = $this->createContractLink('_test_child_1', '_test_child_1');
+        $hidden_ticket = $this->createContractLink('_test_child_2', '_test_child_1');
+        $hidden_contract = $this->createContractLink('_test_child_1', '_test_child_2');
+
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $this->setEntity('_test_child_1', false);
+
+        $this->assertVisibleContractLinks($visible->fields['tickets_id'], [$visible->getID()]);
+        $this->assertVisibleContractLinks($hidden_ticket->fields['tickets_id'], []);
+        $this->assertVisibleContractLinks($hidden_contract->fields['tickets_id'], []);
+    }
+
+    public function testTicketContractLinksFollowTicketRights(): void
+    {
+        $this->loginWeb();
+        $own = $this->createContractLink('_test_root_entity', '_test_root_entity');
+        $other = $this->createContractLink('_test_root_entity', '_test_root_entity', [
+            'users_id_recipient' => 1,
+            '_users_id_requester' => 1,
+            '_skip_auto_assign' => 1,
+        ]);
+
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $_SESSION['glpiactiveprofile'][TicketValidation::$rightname] = 0;
+        $_SESSION['glpiactiveprofile'][Ticket::$rightname] = CommonITILObject::READMY;
+
+        $this->assertVisibleContractLinks($own->fields['tickets_id'], [$own->getID()]);
+        $this->assertVisibleContractLinks($other->fields['tickets_id'], []);
+    }
+
+    public function testTicketContractLinksRequireContractRight(): void
+    {
+        $this->loginWeb();
+        $link = $this->createContractLink('_test_root_entity', '_test_root_entity');
+        $url = "/Assistance/Ticket/{$link->fields['tickets_id']}/Contract";
+        $contract = $this->createItem(Contract::class, [
+            'name' => 'Other contract',
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $create_request = new Request('POST', $url);
+        $create_request->setParameter('contract', $contract->getID());
+
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $_SESSION['glpiactiveprofile'][Contract::$rightname] = 0;
+
+        $this->api->call(new Request('GET', $url), fn($call) => $call->response->isAccessDenied());
+        $this->api->call($create_request, fn($call) => $call->response->isAccessDenied());
+        $this->api->call(new Request('DELETE', "$url/{$link->getID()}"), fn($call) => $call->response->isAccessDenied());
     }
 }

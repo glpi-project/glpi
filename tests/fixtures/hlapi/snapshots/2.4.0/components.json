@@ -26144,6 +26144,47 @@
                 }
             }
         },
+        "Ticket_Contract": {
+            "x-itemtype": "Ticket_Contract",
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer",
+                    "format": "int64",
+                    "readOnly": true
+                },
+                "ticket": {
+                    "type": "object",
+                    "x-itemtype": "Ticket",
+                    "properties": {
+                        "id": {
+                            "type": "integer",
+                            "format": "int64"
+                        },
+                        "name": {
+                            "type": "string",
+                            "readOnly": true
+                        }
+                    },
+                    "x-full-schema": "Ticket"
+                },
+                "contract": {
+                    "type": "object",
+                    "x-itemtype": "Contract",
+                    "properties": {
+                        "id": {
+                            "type": "integer",
+                            "format": "int64"
+                        },
+                        "name": {
+                            "type": "string",
+                            "readOnly": true
+                        }
+                    },
+                    "x-full-schema": "Contract"
+                }
+            }
+        },
         "Ticket_Ticket": {
             "x-itemtype": "Ticket_Ticket",
             "type": "object",
