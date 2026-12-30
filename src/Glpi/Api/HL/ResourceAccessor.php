@@ -1043,7 +1043,7 @@ final class ResourceAccessor
         $existing_scope = $request_params[Search::MANDATORY_FILTER_PARAM] ?? '';
         $request_params[Search::MANDATORY_FILTER_PARAM] = $existing_scope !== '' ? $existing_scope . ';' . $scope : $scope;
         $request_params['limit'] = 1;
-        unset($request_params['start']);
+        unset($request_params['start'], $request_params['cursor'], $request_params['cursor_adjacent_pages']);
         try {
             $results = Search::getSearchResultsBySchema($schema, $request_params);
         } catch (RSQLException $e) {

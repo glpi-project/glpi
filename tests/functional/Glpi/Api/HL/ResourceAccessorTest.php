@@ -35,6 +35,7 @@
 namespace tests\units\Glpi\Api\HL;
 
 use CommonITILObject;
+use Computer;
 use Document_Item;
 use Glpi\Api\HL\Controller\AbstractController;
 use Glpi\Api\HL\Controller\AdministrationController;
@@ -975,5 +976,29 @@ class ResourceAccessorTest extends DbTestCase
 
         $this->assertLessThan(1024, strlen($token));
         $this->assertSame($value, CursorPagination::decodeCursorToken($token)['sort'][0]['value']);
+    }
+
+    public function testGetOneIgnoresCursorParameters(): void
+    {
+        $this->login();
+
+        $computer = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $after_computer = CursorPagination::generateCursorToken(
+            CursorPagination::TYPE_NEXT,
+            ['id' => $computer->getID()],
+            ['id' => 'ASC']
+        );
+
+        foreach ([$after_computer, 'not a cursor'] as $cursor) {
+            $response = ResourceAccessor::getOneBySchema(
+                AssetController::getKnownSchemas(Router::API_VERSION)['Computer'],
+                ['id' => $computer->getID()],
+                ['cursor' => $cursor, 'cursor_adjacent_pages' => 3]
+            );
+            $this->assertEquals(200, $response->getStatusCode());
+        }
     }
 }
