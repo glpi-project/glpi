@@ -1275,6 +1275,8 @@ EOT,
             if (!is_array($value)) {
                 return ['The value must be an array.'];
             }
+        } elseif (is_array($value)) {
+            return ['The value must not be an array.'];
         }
 
         // `Config::update()` always returns false for core values, so errors can only be found in the session messages
