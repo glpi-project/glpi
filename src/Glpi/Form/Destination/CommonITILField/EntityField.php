@@ -52,6 +52,7 @@ use Glpi\Form\Question;
 use Glpi\Form\QuestionType\QuestionTypeItem;
 use InvalidArgumentException;
 use Override;
+use Session;
 
 final class EntityField extends AbstractConfigField implements DestinationFieldConverterInterface
 {
@@ -91,7 +92,7 @@ final class EntityField extends AbstractConfigField implements DestinationFieldC
             // Specific additional config for SPECIFIC_VALUE strategy
             'specific_value_extra_field' => [
                 'aria_label'      => __("Select an entity..."),
-                'value'           => $config->getSpecificEntityId() ?? 0,
+                'value'           => $config->getSpecificEntityId() ?? Session::getActiveEntity(),
                 'input_name'      => $input_name . "[" . EntityFieldConfig::SPECIFIC_ENTITY_ID . "]",
             ],
 

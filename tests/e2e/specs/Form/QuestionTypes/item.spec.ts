@@ -54,14 +54,15 @@ test.describe('Item form question type', () => {
             entities_id: getWorkerEntityId(),
         });
 
+        // Import the form before switching, as the worker entity won't be active anymore
+        const info = await formImporter.importForm('question_types/item-editor-test.json');
+        form_id = info.getId();
+
         // Switch to the new entity and refresh session to ensure the new entity is taken into account in the session
         await entity.switchToWithoutRecursion(entity_id);
         api.refreshSession();
 
-        const info = await formImporter.importForm('question_types/item-editor-test.json');
-        form_id = info.getId();
         await form.goto(form_id);
-
     });
 
     test.afterEach(async ({ entity, api }) => {
