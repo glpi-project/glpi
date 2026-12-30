@@ -62,6 +62,7 @@ use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Route;
 use Glpi\Api\HL\RouteVersion;
 use Glpi\Api\HL\Search;
+use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
@@ -1431,12 +1432,49 @@ EOT,
             ],
         ];
 
+        // Not using getChildrenTypeSchema() as it would expose the links instead of the contracts themselves
+        $schemas[Ticket::class]['properties']['contracts'] = [
+            'x-version-introduced' => '2.4.0',
+            'x-graphql-only' => true,
+            'type' => Doc\Schema::TYPE_ARRAY,
+            'items' => [
+                'type' => Doc\Schema::TYPE_OBJECT,
+                'x-itemtype' => Contract::class,
+                'x-full-schema' => 'Contract',
+                // Only applied when the full schema is not available because the user cannot view contracts
+                'x-rights-conditions' => [
+                    'read' => static fn(): array => Contract::canView() ? [] : ['WHERE' => [new QueryExpression('false')]],
+                ],
+                'x-join' => [
+                    'table' => Contract::getTable(),
+                    'fkey' => 'contracts_id',
+                    'field' => 'id',
+                    'primary-property' => 'id',
+                    'ref-join' => [
+                        'table' => Ticket_Contract::getTable(),
+                        'fkey' => 'id',
+                        'field' => 'tickets_id',
+                    ],
+                ],
+                'properties' => [
+                    'id' => [
+                        'type' => Doc\Schema::TYPE_INTEGER,
+                        'format' => Doc\Schema::FORMAT_INTEGER_INT64,
+                        'readOnly' => true,
+                    ],
+                ],
+            ],
+        ];
+
         $ticket_read_condition = $schemas[Ticket::class]['x-rights-conditions']['read'];
         $schemas['Ticket_Contract'] = [
             'x-version-introduced' => '2.4.0',
+            'x-graphql-noquery' => true,
             'x-itemtype' => Ticket_Contract::class,
             'x-rights-conditions' => [
-                'read' => static fn(): array|false => self::getTicketContractReadCriteria($ticket_read_condition()),
+                'read' => static fn(): array|false => Ticket_Contract::canView()
+                    ? self::getTicketContractReadCriteria($ticket_read_condition())
+                    : false,
             ],
             'type' => Doc\Schema::TYPE_OBJECT,
             'properties' => [
@@ -2918,26 +2956,38 @@ EOT,
         $request->setParameter('ticket', $request->getAttribute('ticket_id'));
         $schema = $this->getKnownSchema('Ticket_Contract', $this->getAPIVersion($request));
         $input = ResourceAccessor::getInputParamsBySchema($schema, $request->getParameters());
-        // Rights are checked too, so that the conflict never reveals a link the user is not allowed to know about.
-        if (
-            is_numeric($input['contracts_id'] ?? null)
-            && countElementsInTable(Ticket_Contract::getTable(), [
-                'tickets_id' => (int) $input['tickets_id'],
-                'contracts_id' => (int) $input['contracts_id'],
-            ]) > 0
-            && (new Ticket_Contract())->can(-1, CREATE, $input)
-        ) {
-            return new JSONResponse(
-                self::getErrorResponseBody(self::ERROR_ALREADY_EXISTS, 'The contract is already linked to this ticket'),
-                409
-            );
+        $conflict_response = new JSONResponse(
+            self::getErrorResponseBody(self::ERROR_ALREADY_EXISTS, 'The contract is already linked to this ticket'),
+            409
+        );
+        if (self::isExistingTicketContractLink($input)) {
+            return $conflict_response;
         }
-        return ResourceAccessor::createBySchema(
+        $response = ResourceAccessor::createBySchema(
             $schema,
             $request->getParameters(),
             [self::class, 'getTicketContractLink'],
             ['mapped' => ['ticket_id' => $request->getAttribute('ticket_id')]],
         );
+        // A concurrent request may have created the same link after the first check.
+        return $response->getStatusCode() === 500 && self::isExistingTicketContractLink($input)
+            ? $conflict_response
+            : $response;
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @phpstan-impure
+     */
+    private static function isExistingTicketContractLink(array $input): bool
+    {
+        // Rights are checked too, so that the conflict never reveals a link the user is not allowed to know about.
+        return is_numeric($input['contracts_id'] ?? null)
+            && countElementsInTable(Ticket_Contract::getTable(), [
+                'tickets_id' => (int) $input['tickets_id'],
+                'contracts_id' => (int) $input['contracts_id'],
+            ]) > 0
+            && (new Ticket_Contract())->can(-1, CREATE, $input);
     }
 
     #[Route(path: '/Ticket/{ticket_id}/Contract/{id}', methods: ['GET'], requirements: [

@@ -1517,8 +1517,16 @@ EOT;
         $this->api->call(new Request('GET', "/Assistance/Ticket/$tickets_id/Contract"), function ($call) use ($expected_ids) {
             $call->response->isOK()->jsonContent(fn($content) => $this->assertSame($expected_ids, array_column($content, 'id')));
         });
-        $this->graphql->call("query { Ticket_Contract(filter: \"ticket.id==$tickets_id\") { id } }", function ($call) use ($expected_ids) {
-            $call->response->isOK()->data('Ticket_Contract', fn($links) => $this->assertSame($expected_ids, array_map(intval(...), array_column($links, 'id'))));
+    }
+
+    /** @param int[] $expected_ids */
+    private function assertVisibleTicketContracts(int $tickets_id, array $expected_ids): void
+    {
+        $this->graphql->call("query { Ticket(id: $tickets_id) { contracts { id } } }", function ($call) use ($expected_ids) {
+            $call->response->isOK()->data('Ticket', function ($tickets) use ($expected_ids) {
+                $this->assertCount(1, $tickets);
+                $this->assertSame($expected_ids, array_map(intval(...), array_column($tickets[0]['contracts'], 'id')));
+            });
         });
     }
 
@@ -1553,16 +1561,17 @@ EOT;
             });
         });
 
-        $query = "query { Ticket_Contract(filter: \"ticket.id=={$link->fields['tickets_id']}\") { id contract { id name number date_begin duration type { name } status { name } } } }";
+        $query = "query { Ticket(id: {$link->fields['tickets_id']}) { contracts { id name number date_begin duration type { name } status { name } } } }";
         $this->graphql->call($query, function ($call) {
-            $call->response->isOK()->data('Ticket_Contract', function ($links) {
-                $this->assertCount(1, $links);
-                $this->assertSame('Maintenance 2026', $links[0]['contract']['name']);
-                $this->assertSame('M-2026', $links[0]['contract']['number']);
-                $this->assertEquals(12, $links[0]['contract']['duration']);
-                $this->assertStringStartsWith('2026-01-01', $links[0]['contract']['date_begin']);
-                $this->assertSame('Maintenance', $links[0]['contract']['type']['name']);
-                $this->assertSame('Active', $links[0]['contract']['status']['name']);
+            $call->response->isOK()->data('Ticket', function ($tickets) {
+                $this->assertCount(1, $tickets[0]['contracts']);
+                $contract = $tickets[0]['contracts'][0];
+                $this->assertSame('Maintenance 2026', $contract['name']);
+                $this->assertSame('M-2026', $contract['number']);
+                $this->assertEquals(12, $contract['duration']);
+                $this->assertStringStartsWith('2026-01-01', $contract['date_begin']);
+                $this->assertSame('Maintenance', $contract['type']['name']);
+                $this->assertSame('Active', $contract['status']['name']);
             });
         });
     }
@@ -1635,6 +1644,8 @@ EOT;
         $this->assertVisibleContractLinks($visible->fields['tickets_id'], [$visible->getID()]);
         $this->assertVisibleContractLinks($hidden_ticket->fields['tickets_id'], []);
         $this->assertVisibleContractLinks($hidden_contract->fields['tickets_id'], []);
+        $this->assertVisibleTicketContracts($visible->fields['tickets_id'], [$visible->fields['contracts_id']]);
+        $this->assertVisibleTicketContracts($hidden_contract->fields['tickets_id'], []);
     }
 
     public function testTicketContractLinksFollowTicketRights(): void
@@ -1673,5 +1684,10 @@ EOT;
         $this->api->call(new Request('GET', $url), fn($call) => $call->response->isAccessDenied());
         $this->api->call($create_request, fn($call) => $call->response->isAccessDenied());
         $this->api->call(new Request('DELETE', "$url/{$link->getID()}"), fn($call) => $call->response->isAccessDenied());
+
+        $this->assertVisibleTicketContracts($link->fields['tickets_id'], []);
+        $this->graphql->call('query { Ticket_Contract { id ticket { id } contract { id name } } }', function ($call) {
+            $call->response->isCompletelyError();
+        });
     }
 }

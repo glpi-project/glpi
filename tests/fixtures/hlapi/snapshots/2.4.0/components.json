@@ -25606,6 +25606,21 @@
                         },
                         "x-full-schema": "TicketCost"
                     }
+                },
+                "contracts": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "x-itemtype": "Contract",
+                        "x-full-schema": "Contract",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "readOnly": true
+                            }
+                        }
+                    }
                 }
             },
             "x-itemtype": "Ticket"
