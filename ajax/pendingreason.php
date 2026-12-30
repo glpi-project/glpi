@@ -52,6 +52,9 @@ $pending_reason = PendingReason::getById($_REQUEST['pendingreasons_id'] ?? null)
 if (!$pending_reason) {
     throw new BadRequestHttpException();
 }
+if (!$pending_reason->can($pending_reason->getID(), READ)) {
+    throw new AccessDeniedHttpException();
+}
 
 echo json_encode([
     'followup_frequency'          => $pending_reason->fields['followup_frequency'],
