@@ -458,6 +458,28 @@ class SetupControllerTest extends HLAPITestCase
         $this->assertSame('2020-01-01 00:00:00', Config::getConfigurationValue('core', '2fa_grace_date_start'));
     }
 
+    #[TestWith([MAIL_SMTPOAUTH, '1'])]
+    #[TestWith([MAIL_SMTP, '0'])]
+    public function testDisableSmtpCertificateCheck(int $smtp_mode, string $expected): void
+    {
+        global $CFG_GLPI;
+
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $values = [
+            'smtp_mode'              => (string) $smtp_mode,
+            'smtp_check_certificate' => '1',
+        ];
+        Config::setConfigurationValues('core', $values);
+        $CFG_GLPI = array_merge($CFG_GLPI, $values);
+
+        $request = new Request('PATCH', '/Setup/Config/core/smtp_check_certificate');
+        $request->setParameter('value', '0');
+        $this->api->call($request, fn($call) => $call->response->isOK());
+
+        $this->assertSame($expected, (string) Config::getConfigurationValue('core', 'smtp_check_certificate'));
+    }
+
     public function testCRUDConfigValues()
     {
         $this->loginWeb();

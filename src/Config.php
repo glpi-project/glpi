@@ -462,6 +462,12 @@ class Config extends CommonDBTM
             $input['smtp_passwd'] = '';
         }
 
+        // The API updates a single value at a time, so the mode may only be known from the current configuration
+        $smtp_mode = (int) ($input['smtp_mode'] ?? $CFG_GLPI['smtp_mode']);
+        if ($smtp_mode === MAIL_SMTPOAUTH && array_key_exists('smtp_check_certificate', $input)) {
+            $input['smtp_check_certificate'] = 1;
+        }
+
         if (array_key_exists('smtp_mode', $input) && (int) $input['smtp_mode'] === MAIL_SMTPOAUTH) {
             $input['smtp_check_certificate'] = 1;
             $input['smtp_passwd']          = '';
