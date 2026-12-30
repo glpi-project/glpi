@@ -857,6 +857,8 @@ class CronTask extends CommonDBTM
             self::STATE_RUNNING => __('Running'),
             self::STATE_WAITING => __('Scheduled'),
             self::STATE_DISABLE => __('Disabled'),
+            self::STATE_ERROR => _n('Error', 'Errors', 1),
+            self::STATE_ABORTED => __('Aborted'),
             default => '???',
         };
     }
