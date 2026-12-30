@@ -1173,7 +1173,7 @@ final class Search
      * @param array $schema
      * @param array $request_params
      * @return array The search results
-     * @phpstan-return array{results: array, start: int, limit: int, cursor_used: bool, prev_cursor: string|null, next_cursor: string|null, adjacent_cursors: array<int|string, string>, total?: int}
+     * @phpstan-return array{results: array, start: int, limit: int, cursor_used: bool, has_next: bool, prev_cursor: string|null, next_cursor: string|null, adjacent_cursors: array<int|string, string>, total?: int}
      * @throws RSQLException|APIException
      */
     public static function getSearchResultsBySchema(array $schema, array $request_params): array
@@ -1245,6 +1245,7 @@ final class Search
             'start' => (int) ($search->context->getRequestParameter('start') ?? 0),
             'limit' => (int) ($search->context->getRequestParameter('limit') ?? count($results)),
             'cursor_used' => $cursor_used,
+            'has_next' => $cursors['has_next'],
             'prev_cursor' => $cursors['prev_cursor'],
             'next_cursor' => $cursors['next_cursor'],
             'adjacent_cursors' => $cursors['adjacent_cursors'],

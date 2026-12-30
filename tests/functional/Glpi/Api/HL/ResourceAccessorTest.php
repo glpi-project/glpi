@@ -1001,4 +1001,45 @@ class ResourceAccessorTest extends DbTestCase
             $this->assertEquals(200, $response->getStatusCode());
         }
     }
+
+    public function testSearchCursorsOmittedWhenTooLong(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $test_entity_id = $this->getTestRootEntity(true);
+        foreach (['A', 'B' . str_repeat('ж', 400), 'C', 'D'] as $i => $completename) {
+            $DB->insert('glpi_locations', [
+                'name' => __FUNCTION__ . $i,
+                'completename' => $completename,
+                'entities_id' => $test_entity_id,
+            ]);
+        }
+        $schema = DropdownController::getKnownSchemas(Router::API_VERSION)['Location'];
+        $params = [
+            'filter' => 'name=like=' . __FUNCTION__ . '*',
+            'sort' => 'completename',
+            'limit' => 1,
+            'cursor_adjacent_pages' => 3,
+        ];
+
+        $first_page = ResourceAccessor::searchBySchema($schema, $params)->getHeaders();
+        $this->assertArrayHasKey('GLPI-Next-Cursor', $first_page);
+        $adjacent = json_decode($first_page['GLPI-Adjacent-Cursors'][0], true);
+        $this->assertSame([1, 3], array_keys($adjacent));
+
+        // The long value is on the second page, which must still be reported as partial
+        foreach ([['start' => 1], ['cursor' => $first_page['GLPI-Next-Cursor'][0]]] as $position) {
+            $response = ResourceAccessor::searchBySchema($schema, $params + $position);
+            $this->assertEquals(206, $response->getStatusCode());
+            $this->assertCount(1, json_decode((string) $response->getBody(), true));
+            $this->assertArrayNotHasKey('GLPI-Previous-Cursor', $response->getHeaders());
+            $this->assertArrayNotHasKey('GLPI-Next-Cursor', $response->getHeaders());
+        }
+
+        $last_page = ResourceAccessor::searchBySchema($schema, $params + ['cursor' => $adjacent[3]]);
+        $this->assertEquals(200, $last_page->getStatusCode());
+        $this->assertSame(['D'], array_column(json_decode((string) $last_page->getBody(), true), 'completename'));
+    }
 }

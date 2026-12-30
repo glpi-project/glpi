@@ -51,6 +51,11 @@ final class CursorPagination
     public const TYPE_NEXT = 'next';
 
     /**
+     * Maximum length of a token. Tokens are sent in response headers, whose total size is often limited to 4 or 8 KB by web servers.
+     */
+    public const MAX_TOKEN_LENGTH = 1024;
+
+    /**
      * Generates a token that can be used for previous or next page retrieval based on the edge result (first or last) of the current and sort/order
      * @param self::TYPE_* $type The type of token to generate, either 'next' or 'previous'.
      * The cursor type is saved in the token so the API knows how to handle results.
