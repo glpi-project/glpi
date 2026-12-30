@@ -1680,6 +1680,33 @@ EOT;
         $this->assertTicketsMatchingContractFilters($hidden, []);
     }
 
+    public function testTicketNullContractFilterIgnoresHiddenContracts(): void
+    {
+        $this->loginWeb();
+        $visible = $this->createContractLink('_test_child_1', '_test_child_1');
+        $hidden = $this->createContractLink('_test_child_1', '_test_child_2');
+        $this->createItem(Ticket_Contract::class, [
+            'tickets_id' => $visible->fields['tickets_id'],
+            'contracts_id' => $hidden->fields['contracts_id'],
+        ]);
+
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $this->setEntity('_test_child_1', false);
+
+        $expected_ids_by_ticket = [
+            $visible->fields['tickets_id'] => [],
+            $hidden->fields['tickets_id'] => [$hidden->fields['tickets_id']],
+        ];
+        foreach ($expected_ids_by_ticket as $tickets_id => $expected_ids) {
+            $this->graphql->call("query { Ticket(id: $tickets_id, filter: \"contracts.id=isnull=\") { id } }", function ($call) use ($expected_ids) {
+                $call->response->isOK()->data('Ticket', fn($tickets) => $this->assertSame(
+                    $expected_ids,
+                    array_map(intval(...), array_column($tickets, 'id'))
+                ));
+            });
+        }
+    }
+
     public function testTicketFilterDoesNotRevealContractsWithoutContractRight(): void
     {
         $this->loginWeb();

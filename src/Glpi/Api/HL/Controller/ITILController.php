@@ -1450,12 +1450,12 @@ EOT,
                     'fkey' => 'contracts_id',
                     'field' => 'id',
                     'primary-property' => 'id',
-                    // Filters and sorts rely on the join only, so they would reveal the contracts the user cannot view
-                    'condition' => static fn(): array => ['id' => Contract::canView() ? self::getVisibleContractsSubQuery() : 0],
                     'ref-join' => [
                         'table' => Ticket_Contract::getTable(),
                         'fkey' => 'id',
                         'field' => 'tickets_id',
+                        // Filters and sorts rely on the join only, so they would reveal the contracts the user cannot view
+                        'condition' => static fn(): array => ['contracts_id' => Contract::canView() ? self::getVisibleContractsSubQuery() : 0],
                     ],
                 ],
                 'properties' => [
