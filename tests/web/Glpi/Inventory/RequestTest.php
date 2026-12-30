@@ -835,8 +835,13 @@ class RequestTest extends TestCase
         ]);
         $this->checkXmlResponse($this->sendPrologWithToken($token), '<PROLOG_FREQ>24</PROLOG_FREQ><RESPONSE>SEND</RESPONSE>', 200);
 
+        // Disabling the client revokes its tokens: the bearer is refused as invalid
         $this->assertTrue((new \OAuthClient())->update(['id' => $client['id'], 'is_active' => 0]));
-        $this->checkOAuthAccessDenied($this->sendPrologWithToken($token));
+        $this->checkJsonResponse(
+            $this->sendPrologWithToken($token),
+            '{"status":"error","message":"Access denied. Invalid, expired or revoked access token","expiration":24}',
+            401
+        );
 
         Config::setConfigurationValues('inventory', [
             'enabled_inventory' => true,
@@ -925,7 +930,7 @@ class RequestTest extends TestCase
         } catch (RequestException $e) {
             $response = $e->getResponse();
             $this->assertInstanceOf(Response::class, $response);
-            $this->checkJsonResponse($response, '{"status":"error","message":"Authorization header required to send an inventory","expiration":24}', 401);
+            $this->checkJsonResponse($response, '{"status":"error","message":"Access denied. Invalid, expired or revoked access token","expiration":24}', 401);
         }
 
         // disable oauth client credentials

@@ -191,6 +191,24 @@ class AuthMailTest extends DbTestCase
         $this->assertSame('', $authmail->getTabNameForItem($authmail));
     }
 
+    public function testTryMailAuthSpecifyDisabledAuth(): void
+    {
+        $authmail = $this->createItem(AuthMail::class, [
+            'name' => 'Disabled mail server',
+            'is_active' => 0,
+            'connect_string' => '{dovecot/imap/novalidate-cert/notls/norsh}',
+            'host' => 'localhost',
+        ]);
+
+        $auth = $this->createPartialMock(\Auth::class, ['connection_imap']);
+        // A disabled source must be refused before any IMAP connection is attempted
+        $auth->expects($this->never())->method('connection_imap');
+        $auth->getAuthMethods();
+
+        $auth = AuthMail::tryMailAuth($auth, 'login', 'password', $authmail->getID());
+        $this->assertFalse($auth->auth_succeded);
+    }
+
     /**
      * Create first Default AuthMail
      */

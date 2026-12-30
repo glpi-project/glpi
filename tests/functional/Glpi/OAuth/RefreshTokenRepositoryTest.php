@@ -112,6 +112,12 @@ class RefreshTokenRepositoryTest extends DbTestCase
     {
         global $DB;
 
+        $client = $this->createItem(\OAuthClient::class, ['name' => 'Test client']);
+        $this->assertTrue($DB->insert('glpi_oauth_access_tokens', [
+            'identifier' => 'access_token_2',
+            'client' => $client->fields['identifier'],
+            'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
+        ]));
         $this->assertTrue($DB->insert('glpi_oauth_refresh_tokens', [
             'identifier' => 'refresh_token_2',
             'access_token' => 'access_token_2',
@@ -121,5 +127,23 @@ class RefreshTokenRepositoryTest extends DbTestCase
         $this->assertFalse($repo->isRefreshTokenRevoked('refresh_token_2'));
         $repo->revokeRefreshToken('refresh_token_2');
         $this->assertTrue($repo->isRefreshTokenRevoked('refresh_token_2'));
+
+        // A refresh token whose access token row is gone is revoked
+        $this->assertTrue($DB->insert('glpi_oauth_refresh_tokens', [
+            'identifier' => 'refresh_token_orphan',
+            'access_token' => 'deleted_access_token',
+            'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
+        ]));
+        $this->assertTrue($repo->isRefreshTokenRevoked('refresh_token_orphan'));
+
+        // A refresh token of a disabled client is revoked, even if its rows were not cleaned up
+        $this->assertTrue($DB->insert('glpi_oauth_refresh_tokens', [
+            'identifier' => 'refresh_token_3',
+            'access_token' => 'access_token_2',
+            'date_expiration' => date('Y-m-d H:i:s', time() + 3600),
+        ]));
+        $this->assertFalse($repo->isRefreshTokenRevoked('refresh_token_3'));
+        $this->assertTrue($DB->update('glpi_oauthclients', ['is_active' => 0], ['id' => $client->getID()]));
+        $this->assertTrue($repo->isRefreshTokenRevoked('refresh_token_3'));
     }
 }

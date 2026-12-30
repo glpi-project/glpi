@@ -145,6 +145,9 @@ final class OAuthClient extends CommonDBTM
 
     public function prepareInputForUpdate($input)
     {
+        // Issued credentials are bound to the identifier: it must never change.
+        unset($input['identifier']);
+
         if (array_key_exists('allowed_ips', $input) && !$this->validateAllowedIPs($input['allowed_ips'])) {
             Session::addMessageAfterRedirect(
                 msg: __s('Invalid IP address or CIDR range'),
@@ -197,7 +200,29 @@ final class OAuthClient extends CommonDBTM
         $this->fields['redirect_uri'] = json_decode($this->fields['redirect_uri'], true);
     }
 
+    public function pre_updateInDB(): void
+    {
+        // On re-enable, drop credentials left by a failed cleanup or issued while disabling
+        // before the client is active again: if this fails, the client stays disabled.
+        if (in_array('is_active', $this->updates, true) && $this->fields['is_active']) {
+            $this->revokeTokens();
+        }
+    }
+
+    public function post_updateItem($history = true): void
+    {
+        // On disable, cut access once the client can no longer get new credentials.
+        if (in_array('is_active', $this->updates, true) && !$this->fields['is_active']) {
+            $this->revokeTokens();
+        }
+    }
+
     public function cleanDBonPurge(): void
+    {
+        $this->revokeTokens();
+    }
+
+    private function revokeTokens(): void
     {
         $identifier = $this->fields['identifier'] ?? '';
 

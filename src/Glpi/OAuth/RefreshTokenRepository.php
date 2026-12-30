@@ -108,11 +108,28 @@ class RefreshTokenRepository implements RefreshTokenRepositoryInterface
     {
         global $DB;
 
+        // Fail closed: a refresh token is valid only while its access token exists and its client is active,
+        // so one orphaned by a concurrent client disable cannot be used once the client is re-enabled.
         $iterator = $DB->request([
-            'SELECT' => 'identifier',
+            'SELECT' => 'glpi_oauth_refresh_tokens.identifier',
             'FROM' => 'glpi_oauth_refresh_tokens',
+            'INNER JOIN' => [
+                'glpi_oauth_access_tokens' => [
+                    'ON' => [
+                        'glpi_oauth_access_tokens' => 'identifier',
+                        'glpi_oauth_refresh_tokens' => 'access_token',
+                    ],
+                ],
+                'glpi_oauthclients' => [
+                    'ON' => [
+                        'glpi_oauthclients' => 'identifier',
+                        'glpi_oauth_access_tokens' => 'client',
+                    ],
+                ],
+            ],
             'WHERE' => [
-                'identifier' => $tokenId,
+                'glpi_oauth_refresh_tokens.identifier' => $tokenId,
+                'glpi_oauthclients.is_active' => 1,
             ],
         ]);
 
