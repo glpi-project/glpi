@@ -82,7 +82,8 @@
             {% if entry_i['actiontime'] %}
                <span class="actiontime badge bg-orange-lt">
                   <i class="ti ti-stopwatch me-1" aria-hidden="true"></i>
-                  {{ entry_i['actiontime']|formatted_duration }}
+                  {# No seconds: the duration of a task is counted in minutes #}
+                  {{ entry_i['actiontime']|formatted_duration(false) }}
                </span>
             {% endif %}
 

@@ -682,7 +682,7 @@ test('Add task', async ({ profile, page, api }) => {
     const last_task = page.getByTestId('timeline-TicketTask').last();
     await expect(last_task.getByText('Test task content')).toBeVisible();
     await expect(last_task.getByRole('checkbox', { name: 'Done' })).toBeChecked();
-    await expect(last_task.getByText('1 hours 30 minutes 0 seconds')).toBeVisible();
+    await expect(last_task.getByText('1 hours 30 minutes', { exact: true })).toBeVisible();
 });
 
 test.describe('Mandatory technician field', () => {

@@ -7822,9 +7822,10 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     || !is_string($action['label'] ?? null)
                     || $action['label'] === ''
                     || !in_array($display, ['button', 'menu'], true)
+                    || !is_array($action['attributes'] ?? [])
                 ) {
                     trigger_error(
-                        sprintf('Invalid action returned by the "%s" hook of the "%s" plugin: a label and a "button" or "menu" display are expected.', Hooks::TIMELINE_ITEM_ACTIONS, $plugin),
+                        sprintf('Invalid action returned by the "%s" hook of the "%s" plugin: a label, a "button" or "menu" display and an array of attributes are expected.', Hooks::TIMELINE_ITEM_ACTIONS, $plugin),
                         E_USER_WARNING
                     );
                     continue;
@@ -7835,7 +7836,7 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
                     // The core sets these attributes, and the name of an attribute cannot be escaped
                     if (
                         !is_string($name)
-                        || !preg_match('/^[a-z][a-z0-9_.:-]*$/i', $name)
+                        || !preg_match('/^[a-z][a-z0-9_.:-]*\z/i', $name)
                         || in_array(strtolower($name), ['class', 'href', 'type', 'title'], true)
                         || !is_scalar($value)
                     ) {
