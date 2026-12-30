@@ -38,6 +38,7 @@ use CommonITILObject;
 use Contract;
 use ContractType;
 use Entity;
+use Glpi\Exception\RedirectException;
 use Glpi\Tests\Glpi\ITILTrait;
 use Glpi\Tests\Glpi\SLMTrait;
 use Glpi\Tests\RuleBuilder;
@@ -2180,5 +2181,155 @@ XML;
         $rule = new \RuleTicket();
         $this->assertStringContainsString($rule->getCriteriaName('_groups_id_requester'), $output);
         $this->assertStringContainsString('Unknown group', $output);
+    }
+
+    public function testPreviewImportResolvesUserAssignActions(): void
+    {
+        $this->login();
+
+        $xml = <<<XML
+<?xml version="1.0"?>
+<rules>
+  <rule>
+    <entities_id>Root entity</entities_id>
+    <sub_type>RuleTicket</sub_type>
+    <ranking>1</ranking>
+    <name>Rule with user assign actions</name>
+    <description></description>
+    <match>AND</match>
+    <is_active>1</is_active>
+    <comment></comment>
+    <is_recursive>1</is_recursive>
+    <uuid>test-user-assign-actions</uuid>
+    <condition>1</condition>
+    <rulecriteria>
+      <criteria>name</criteria>
+      <condition>2</condition>
+      <pattern>ruletest</pattern>
+    </rulecriteria>
+    <ruleaction>
+      <action_type>assign</action_type>
+      <field>_users_id_assign</field>
+      <value>tech</value>
+    </ruleaction>
+    <ruleaction>
+      <action_type>assign</action_type>
+      <field>_users_id_observer</field>
+      <value>normal</value>
+    </ruleaction>
+    <ruleaction>
+      <action_type>assign</action_type>
+      <field>_users_id_requester</field>
+      <value>post-only</value>
+    </ruleaction>
+    <ruleaction>
+      <action_type>assign</action_type>
+      <field>_users_id_observer</field>
+      <value>requester_manager</value>
+    </ruleaction>
+    <ruleaction>
+      <action_type>assign</action_type>
+      <field>_users_id_assign</field>
+      <value/>
+    </ruleaction>
+  </rule>
+</rules>
+XML;
+
+        $tmp_file = tempnam(GLPI_TMP_DIR, 'rules_import_');
+        file_put_contents($tmp_file, $xml);
+
+        $_FILES['xml_file'] = [
+            'name'     => 'rules.xml',
+            'type'     => 'text/xml',
+            'tmp_name' => $tmp_file,
+            'error'    => UPLOAD_ERR_OK,
+            'size'     => filesize($tmp_file),
+        ];
+
+        $redirect = null;
+        ob_start();
+        try {
+            \RuleCollection::previewImportRules();
+        } catch (RedirectException $e) {
+            $redirect = $e;
+        } finally {
+            ob_end_clean();
+            unset($_FILES['xml_file']);
+            @unlink($tmp_file);
+        }
+
+        $this->assertNotNull($redirect);
+        $this->assertStringContainsString('rule.backup.php?action=process_import', $redirect->getResponse()->getTargetUrl());
+        $this->assertSame([], $_SESSION['glpi_import_rules_refused']);
+
+        $imported_actions = $_SESSION['glpi_import_rules']['rule'][0]['ruleaction'];
+        $this->assertSame(getItemByTypeName('User', 'tech', true), $imported_actions[0]['value']);
+        $this->assertSame(getItemByTypeName('User', 'normal', true), $imported_actions[1]['value']);
+        $this->assertSame(getItemByTypeName('User', 'post-only', true), $imported_actions[2]['value']);
+        $this->assertSame('requester_manager', $imported_actions[3]['value']);
+        $this->assertSame([], $imported_actions[4]['value']);
+    }
+
+    public function testPreviewImportRefusesUnknownUserAssignAction(): void
+    {
+        $this->login();
+
+        $xml = <<<XML
+<?xml version="1.0"?>
+<rules>
+  <rule>
+    <entities_id>Root entity</entities_id>
+    <sub_type>RuleTicket</sub_type>
+    <ranking>1</ranking>
+    <name>Rule with unknown technician</name>
+    <description></description>
+    <match>AND</match>
+    <is_active>1</is_active>
+    <comment></comment>
+    <is_recursive>1</is_recursive>
+    <uuid>test-unknown-user-assign-action</uuid>
+    <condition>1</condition>
+    <rulecriteria>
+      <criteria>name</criteria>
+      <condition>2</condition>
+      <pattern>ruletest</pattern>
+    </rulecriteria>
+    <ruleaction>
+      <action_type>assign</action_type>
+      <field>_users_id_assign</field>
+      <value>unknown_user_login</value>
+    </ruleaction>
+  </rule>
+</rules>
+XML;
+
+        $tmp_file = tempnam(GLPI_TMP_DIR, 'rules_import_');
+        file_put_contents($tmp_file, $xml);
+
+        $_FILES['xml_file'] = [
+            'name'     => 'rules.xml',
+            'type'     => 'text/xml',
+            'tmp_name' => $tmp_file,
+            'error'    => UPLOAD_ERR_OK,
+            'size'     => filesize($tmp_file),
+        ];
+
+        ob_start();
+        $result = \RuleCollection::previewImportRules();
+        $output = ob_get_clean();
+
+        unset($_FILES['xml_file']);
+        unlink($tmp_file);
+
+        $this->assertTrue($result);
+        $this->assertSame(
+            [0 => ['actions' => [0]]],
+            $_SESSION['glpi_import_rules_refused']
+        );
+
+        $rule = new \RuleTicket();
+        $this->assertStringContainsString($rule->getActionName('_users_id_assign'), $output);
+        $this->assertStringContainsString('unknown_user_login', $output);
     }
 }
