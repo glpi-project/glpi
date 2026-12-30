@@ -326,6 +326,30 @@ playwright-ui: e2e-db-check ## Open playwright's UI mode
 	$(PLAYWRIGHT) test --ui-host=0.0.0.0 --ui-port=9323 $(c)
 .PHONY: playwright-ui
 
+## —— Knowledge base live collaboration tests —————————————————————————————————
+collab-test-js: ## Run the shared document tests (Vitest, no PHP, database or browser)
+	$(PHP) npm run test:run -- tests/js/modules/Knowbase/Collaboration
+.PHONY: collab-test-js
+
+collab-test-races: ## Run the race tests (several PHP processes on the test database)
+	$(PHP) php vendor/bin/phpunit tests/functional/Glpi/Knowbase/Collaboration
+.PHONY: collab-test-races
+
+collab-test-http: ## Run the real HTTP tests (against the running test instance)
+	$(PHP) php vendor/bin/phpunit tests/web/Glpi/Knowbase/Collaboration
+.PHONY: collab-test-http
+
+collab-test-browser: e2e-db-check ## Run the two-browser and round-trip tests (Playwright)
+	@$(eval c ?=)
+	$(CONSOLE) config:set url_base $(E2E_BASE_URL) --env=e2e_testing
+	$(PLAYWRIGHT) test tests/e2e/specs/Knowbase/Collaboration $(c)
+.PHONY: collab-test-browser
+
+collab-perf: ## Run the performance harness, example: make collab-perf hardware='my machine' requests=50
+	@$(eval requests ?= 50)
+	$(PHP) php tests/src/Knowbase/Collaboration/bin/performance.php --hardware="$(hardware)" --requests=$(requests)
+.PHONY: collab-perf
+
 ## —— Coding standards —————————————————————————————————————————————————————————
 phpcsfixer-check: ## Check for php coding standards issues
 	$(PHP) vendor/bin/php-cs-fixer check --diff -vvv
