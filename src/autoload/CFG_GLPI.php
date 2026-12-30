@@ -488,10 +488,10 @@ $CFG_GLPI['javascript'] = [
     'assets'    => [
         'dashboard'   => ['dashboard'],
         'rack'        => ['gridstack', 'rack'],
-        'printer'     => ['dashboard'],
+        'printer'     => ['dashboard', 'charts'],
         'cable'       => ['cable'],
         'socket'      => ['cable'],
-        'networkport' => ['dashboard'],
+        'networkport' => ['dashboard', 'charts'],
     ],
     'helpdesk'  => [
         'dashboard' => ['dashboard'],
@@ -505,7 +505,7 @@ $CFG_GLPI['javascript'] = [
         'project'                 => ['sortable'],
         'knowbaseitem'            => ['tiptap'],
         'knowbaseitemtranslation' => [],
-        'report'                  => ['dashboard'],
+        'report'                  => ['dashboard', 'charts'],
         'reservationitem'         => $reservations_libs,
     ],
     'management' => [
