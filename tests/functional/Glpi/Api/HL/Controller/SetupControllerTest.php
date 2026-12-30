@@ -338,6 +338,8 @@ class SetupControllerTest extends HLAPITestCase
     #[TestWith(['core', 'proxy_exclusions', 'foo'])]
     #[TestWith(['core', 'impact_enabled_itemtypes', 'null'])]
     #[TestWith(['core', 'url_base', ['foo']])]
+    #[TestWith(['core', 'smtp_passwd', ['foo']])]
+    #[TestWith(['core', 'proxy_passwd', ['foo']])]
     public function testUpdateCoreConfigRejectsInvalidValue(string $context, string $name, mixed $value): void
     {
         $this->loginWeb();
@@ -352,6 +354,25 @@ class SetupControllerTest extends HLAPITestCase
         });
 
         $this->assertSame($before, getAllDataFromTable(Config::getTable()));
+    }
+
+    public function testUpdateCoreConfigErrorReasonIsNotHtmlEscaped(): void
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+
+        $request = new Request('PATCH', '/Setup/Config/core/pdffont');
+        $request->setParameter('value', 'notafont');
+        $this->api->call($request, function ($call) {
+            $call->response
+                ->status(fn($status) => $this->assertSame(400, $status))
+                ->jsonContent(function ($content) {
+                    $this->assertSame(
+                        'Invalid parameter: pdffont. The following field has an incorrect value: "PDF export font".',
+                        $content['additional_messages'][0]['message']
+                    );
+                });
+        });
     }
 
     #[TestWith(['url_base', 'https://glpi.example.org/', 'https://glpi.example.org'])]

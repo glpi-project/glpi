@@ -1255,13 +1255,6 @@ EOT,
             return ['This is not a configuration value.'];
         }
 
-        // The setup form ignores empty passwords, but the API must be able to clear them.
-        // There is no other validation on these values.
-        if (in_array($name, ['smtp_passwd', 'proxy_passwd'], true)) {
-            Config::setConfigurationValues('core', [$name => $value]);
-            return [];
-        }
-
         // The setup form sends these values as arrays, but the API exposes them as encoded strings
         $array_values = ['devices_in_menu', 'planning_work_days', 'proxy_exclusions', Impact::CONF_ENABLED];
         if (in_array($name, $array_values, true)) {
@@ -1279,6 +1272,13 @@ EOT,
             return ['The value must not be an array.'];
         }
 
+        // The setup form ignores empty passwords, but the API must be able to clear them.
+        // There is no other validation on these values.
+        if (in_array($name, ['smtp_passwd', 'proxy_passwd'], true)) {
+            Config::setConfigurationValues('core', [$name => $value]);
+            return [];
+        }
+
         // `Config::update()` always returns false for core values, so errors can only be found in the session messages
         unset($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
         (new Config())->update([
@@ -1286,7 +1286,8 @@ EOT,
             $name => $value,
         ]);
 
-        return $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? [];
+        // Session messages are escaped for HTML display, but the API returns raw text
+        return array_map(htmlspecialchars_decode(...), $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? []);
     }
 
     #[Route(path: '/Config/{context}/{name}', methods: ['PATCH'], requirements: [
