@@ -86,8 +86,10 @@ if ($item !== null) {
         }
     }
     if (in_array($action, ['load_teammember_form', 'add_teammember'])) {
-        $item->getFromDB($_REQUEST['items_id']);
-        $can_assign = method_exists($item, 'canAssign') ? $item->canAssign() : $item->can($_REQUEST['items_id'], UPDATE);
+        // `canAssign()` only checks the profile right, so access to the item itself has to be checked too.
+        $can_assign = method_exists($item, 'canAssign')
+            ? $item->can($_REQUEST['items_id'], READ) && $item->canAssign()
+            : $item->can($_REQUEST['items_id'], UPDATE);
         if (!$can_assign) {
             // Missing rights
             throw new AccessDeniedHttpException();
