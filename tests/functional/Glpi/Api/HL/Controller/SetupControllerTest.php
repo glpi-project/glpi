@@ -337,6 +337,7 @@ class SetupControllerTest extends HLAPITestCase
     #[TestWith(['core', 'devices_in_menu', '"foo"'])]
     #[TestWith(['core', 'proxy_exclusions', 'foo'])]
     #[TestWith(['core', 'impact_enabled_itemtypes', 'null'])]
+    #[TestWith(['core', 'url_base', ['foo']])]
     public function testUpdateCoreConfigRejectsInvalidValue(string $context, string $name, mixed $value): void
     {
         $this->loginWeb();
