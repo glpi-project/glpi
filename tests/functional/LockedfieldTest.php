@@ -974,6 +974,21 @@ class LockedfieldTest extends DbTestCase
         }
     }
 
+    public function testGetFieldsToLockCommentLabel(): void
+    {
+        $lockedfield = new \Lockedfield();
+        $fields = $lockedfield->getFieldsToLock();
+
+        // The "comment" field must not be labelled with the "Location comments" search option
+        foreach ([Computer::class, \Monitor::class, \Printer::class, \NetworkPort::class] as $itemtype) {
+            $this->assertArrayHasKey("$itemtype - comment", $fields);
+            $this->assertSame(
+                sprintf('%1$s - %2$s', $itemtype::getTypeName(1), __('Comments')),
+                $fields["$itemtype - comment"]
+            );
+        }
+    }
+
     public function testGlobalLockedFieldDropdownOnAdd(): void
     {
         // XML source representing a network device

@@ -507,7 +507,11 @@ class Lockedfield extends CommonDBTM
                         if (isset($search_option['linkfield']) && $search_option['linkfield'] == $field) {
                             $field_name = $search_option['name'];
                             break;
-                        } elseif (isset($search_option['field']) && $search_option['field'] == $field) {
+                        } elseif (
+                            isset($search_option['field'])
+                            && $search_option['field'] == $field
+                            && ($search_option['table'] ?? null) === $itemtype::getTable()
+                        ) {
                             $field_name = $search_option['name'];
                             break;
                         }
