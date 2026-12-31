@@ -7,7 +7,7 @@ body:
 
         Dear GLPI user.
 
-        **⚠️ Please never use standard issues to report security problems. See [security policy](https://github.com/glpi-project/glpi/security/policy) for more details. ⚠️**
+        **Reporting a security issue?** Check the [security policy](https://github.com/glpi-project/glpi/security/policy) before posting details publicly.
 
         BEFORE SUBMITTING YOUR ISSUE, please make sure to read and follow these steps:
 
