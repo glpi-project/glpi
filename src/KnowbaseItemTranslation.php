@@ -34,6 +34,7 @@
  */
 
 use Glpi\Event;
+use Glpi\Knowbase\ContentVersionTrait;
 
 /**
  * KnowbaseItemTranslation Class
@@ -42,6 +43,8 @@ use Glpi\Event;
  **/
 class KnowbaseItemTranslation extends CommonDBChild
 {
+    use ContentVersionTrait;
+
     public static string $itemtype = KnowbaseItem::class;
     public static string $items_id = 'knowbaseitems_id';
     public bool $dohistory       = true;
@@ -50,6 +53,20 @@ class KnowbaseItemTranslation extends CommonDBChild
     public static function getTypeName($nb = 0)
     {
         return _n('Translation', 'Translations', $nb);
+    }
+
+    public function prepareInputForAdd($input)
+    {
+        unset($input['content_version']);
+
+        return parent::prepareInputForAdd($input);
+    }
+
+    public function prepareInputForUpdate($input)
+    {
+        unset($input['content_version']);
+
+        return parent::prepareInputForUpdate($input);
     }
 
     public static function getIcon()
