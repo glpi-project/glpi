@@ -63,7 +63,7 @@
 
 <template>
     <div ref="event_content" class="fc-content px-1 overflow-hidden fw-bold">
-        <span class="fc-time me-1 text-nowrap">{{ time_hour }}</span>
+        <span v-if="event_info.timeText" class="fc-time me-1 text-nowrap">{{ time_hour }}</span>
         <span class="fc-title">
             {{ event_info.event.title }}
             <template v-if="icon_class">
