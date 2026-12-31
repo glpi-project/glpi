@@ -66,10 +66,5 @@
     {% endset %}
     {{ fields.htmlField('', events_field, 'NotificationEvent'|itemtype_name(1)) }}
 
-    {{ fields.dropdownArrayField('attach_documents', item.fields['attach_documents'], {
-        (constant('NotificationSetting::ATTACH_INHERIT')): __('Use global config'),
-        (constant('NotificationSetting::ATTACH_NO_DOCUMENT')): __('No documents'),
-        (constant('NotificationSetting::ATTACH_ALL_DOCUMENTS')): __('All documents'),
-        (constant('NotificationSetting::ATTACH_FROM_TRIGGER_ONLY')): __('Only documents related to the item that triggers the event'),
-    }, __('Add documents')) }}
+    {{ fields.dropdownArrayField('attach_documents', item.fields['attach_documents'], call('Notification::getAttachDocumentsChoices'), __('Add documents')) }}
 {% endblock %}
