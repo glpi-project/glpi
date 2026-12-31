@@ -7977,7 +7977,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             ], [
                 'profiles_id' => self::PROFILE_READ_ONLY,
                 'name' => 'problem',
-                'rights' => Change::READMY | READNOTE | Change::READALL | CommonITILObject::SURVEY,
+                'rights' => Problem::READMY | READNOTE | Problem::READALL,
             ], [
                 'profiles_id' => self::PROFILE_READ_ONLY,
                 'name' => 'profile',
@@ -7985,7 +7985,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             ], [
                 'profiles_id' => self::PROFILE_READ_ONLY,
                 'name' => 'project',
-                'rights' => Change::READMY | READNOTE | Change::READALL | CommonITILObject::SURVEY,
+                'rights' => READ | READNOTE | Project::READALL,
             ], [
                 'profiles_id' => self::PROFILE_READ_ONLY,
                 'name' => 'projecttask',
@@ -7997,7 +7997,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             ], [
                 'profiles_id' => self::PROFILE_READ_ONLY,
                 'name' => 'reminder_public',
-                'rights' => READ,
+                'rights' => READ | Reminder::PERSONAL,
             ], [
                 'profiles_id' => self::PROFILE_READ_ONLY,
                 'name' => 'reports',
@@ -8005,7 +8005,7 @@ style="color: #8b8c8f; font-weight: bold; text-decoration: underline;">
             ], [
                 'profiles_id' => self::PROFILE_READ_ONLY,
                 'name' => 'reservation',
-                'rights' => READ | Reminder::PERSONAL,
+                'rights' => READ,
             ], [
                 'profiles_id' => self::PROFILE_READ_ONLY,
                 'name' => 'rssfeed_public',
