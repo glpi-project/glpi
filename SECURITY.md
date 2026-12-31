@@ -58,14 +58,15 @@ Send the full report and attachments to **security@glpi-project.org**. We do not
 ### Email checklist
 
 - **Write a short, specific subject line** identifying the vulnerability and the affected feature. For example, use `Unauthorized access to private ticket follow-ups`. Avoid generic subjects like `Security report`. We may reuse your subject as the title of the issue, advisory or pull request fixing the vulnerability.
-- **Include your GitHub username (`@username`) in your first email** so we can add you as an observer to a private advisory and you can receive GitHub notifications. We only credit GitHub accounts and cannot use personal names such as `John Smith`. We may omit usernames supplied later from the advisory and other published materials.
+- **For credit and GitHub notifications**, include your GitHub username (`@username`) in your first email so we can add you as an observer to the private advisory. We only credit GitHub accounts and cannot use personal names such as `John Smith`. We may omit usernames supplied later from the advisory and other published materials.
+- **To remain anonymous in the published advisory**, leave your GitHub username out of your emails. No separate request is needed.
 
 ### Required information
 
 Use this outline for each report. Omit generic background and repeated impact claims.
 
-- Reporter
-    - GitHub username (`@username`, if available) and any request for anonymity.
+- Reporter (optional)
+    - GitHub username (`@username`). Omit this field to remain anonymous.
 - Setup
     - Affected [GLPI version](#supported-versions), Docker image tag and digest.
     - Preconditions and privileges required for the attacker.
@@ -114,7 +115,7 @@ We publish nothing for vulnerabilities that affect [only GLPI 10](#supported-ver
 
 ### Will I receive credit?
 
-If we publish an advisory, we credit the **GitHub username** you provided in your first email unless you request anonymity. We cannot guarantee credit for usernames supplied later.
+If we publish an advisory, we credit the **GitHub username** you provided in your first email. We cannot guarantee credit for usernames supplied later. If you omit your username from your emails, you remain anonymous in the published advisory.
 
 We do not offer monetary rewards.
 
