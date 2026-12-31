@@ -37,6 +37,7 @@ namespace Glpi\Api\HL\Controller;
 
 use Change;
 use Entity;
+use Glpi\Altcha\AltchaManager;
 use Glpi\Api\HL\Doc as Doc;
 use Glpi\Api\HL\Middleware\CookieAuthMiddleware;
 use Glpi\Api\HL\OpenAPIGenerator;
@@ -732,6 +733,30 @@ HTML;
     {
         $content = file_get_contents(GLPI_ROOT . '/public/lib/swagger-ui-dist/oauth2-redirect.html');
         return new Response(200, ['Content-Type' => 'text/html'], $content);
+    }
+
+    #[Route(path: '/Altcha/Challenge', methods: ['GET'], security_level: Route::SECURITY_NONE, tags: ['Session'])]
+    #[RouteVersion(introduced: '2.4.0')]
+    #[Doc\Route(
+        description: 'Get a new Altcha (captcha) challenge. Its solution can only be used once and before it expires.',
+        responses: [
+            new Doc\Response(
+                schema: new Doc\Schema(
+                    type: Doc\Schema::TYPE_OBJECT,
+                    properties: [
+                        'algorithm' => new Doc\Schema(type: Doc\Schema::TYPE_STRING),
+                        'challenge' => new Doc\Schema(type: Doc\Schema::TYPE_STRING),
+                        'maxNumber' => new Doc\Schema(type: Doc\Schema::TYPE_INTEGER),
+                        'salt' => new Doc\Schema(type: Doc\Schema::TYPE_STRING),
+                        'signature' => new Doc\Schema(type: Doc\Schema::TYPE_STRING),
+                    ]
+                ),
+            ),
+        ]
+    )]
+    public function getAltchaChallenge(Request $request): Response
+    {
+        return new JSONResponse(get_object_vars(AltchaManager::getInstance()->generateChallenge()));
     }
 
     #[Route(path: '/status', methods: ['GET'], tags: ['Status'], scopes: ['status'])]

@@ -60,7 +60,8 @@ use function Safe\base64_decode;
  *
  * This is all done in the background, the altcha is never displayed to the
  * user.
- * The server will keep track of ongoing challenges using the session.
+ * The server will keep track of ongoing challenges using the session, or the
+ * GLPI cache for the High-Level API as its clients are stateless.
  *
  * Then, when the form is submitted, the controller must validate the hidden
  * input and remove the ongoing challenge.
@@ -94,12 +95,14 @@ final class AltchaManager
     /** @var string */
     private const SESSION_STORAGE_KEY = 'altcha_challenges';
 
+    /** @var string */
+    private const CACHE_KEY_PREFIX = 'altcha_challenge_';
+
     private Altcha $altcha;
 
     private function __construct()
     {
         $this->altcha = new Altcha($this->computeHmacKey());
-        $this->initSessionStorage();
     }
 
     public function isEnabled(): bool
@@ -194,25 +197,39 @@ final class AltchaManager
         return (new GLPIKey())->get();
     }
 
-    private function initSessionStorage(): void
-    {
-        if (!isset($_SESSION[self::SESSION_STORAGE_KEY])) {
-            $_SESSION[self::SESSION_STORAGE_KEY] = [];
-        }
-    }
-
     private function storeOngoingChallenge(string $hash): void
     {
+        global $GLPI_CACHE;
+
+        if (isHLAPI()) {
+            // One entry per challenge to avoid concurrent requests overwriting each other
+            $GLPI_CACHE->set(self::CACHE_KEY_PREFIX . $hash, true, $this->getExpiresAtInterval());
+            return;
+        }
+
         $_SESSION[self::SESSION_STORAGE_KEY][$hash] = true;
     }
 
     private function hasOngoingChallenge(string $hash): bool
     {
+        global $GLPI_CACHE;
+
+        if (isHLAPI()) {
+            return $GLPI_CACHE->get(self::CACHE_KEY_PREFIX . $hash, false);
+        }
+
         return $_SESSION[self::SESSION_STORAGE_KEY][$hash] ?? false;
     }
 
     private function removeOngoingChallenge(string $hash): void
     {
+        global $GLPI_CACHE;
+
+        if (isHLAPI()) {
+            $GLPI_CACHE->delete(self::CACHE_KEY_PREFIX . $hash);
+            return;
+        }
+
         unset($_SESSION[self::SESSION_STORAGE_KEY][$hash]);
     }
 
