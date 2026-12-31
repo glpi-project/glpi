@@ -50,6 +50,7 @@ use Group;
 use Group_User;
 use ITILFollowup;
 use ITILSolution;
+use Log;
 use NetworkPort;
 use NetworkPortEthernet;
 use Notification;
@@ -80,6 +81,29 @@ use function Safe\json_encode;
 
 class NotificationTest extends DbTestCase
 {
+    public function testAttachDocumentsChangeIsLogged(): void
+    {
+        $this->login();
+
+        $notification = $this->createItem(Notification::class, [
+            'name'        => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+            'itemtype'    => Ticket::class,
+            'event'       => 'new',
+        ]);
+        $this->updateItem(Notification::class, $notification->getID(), [
+            'attach_documents' => NotificationSetting::ATTACH_ALL_DOCUMENTS,
+        ]);
+
+        $history = array_values(array_filter(
+            Log::getHistoryData($notification),
+            static fn(array $entry): bool => $entry['field'] === __('Add documents')
+        ));
+        $this->assertCount(1, $history);
+        $this->assertStringContainsString(__('Use global config'), $history[0]['change']);
+        $this->assertStringContainsString(__('All documents'), $history[0]['change']);
+    }
+
     public function testGetMailingSignature()
     {
         global $CFG_GLPI;
