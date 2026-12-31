@@ -109,4 +109,9 @@ export class PlanningPage extends GlpiPage
         });
         expect(response.ok()).toBe(true);
     }
+
+    public async doOpenEvent(title: string): Promise<void>
+    {
+        await this.page.getByRole('link', { name: title }).click();
+    }
 }

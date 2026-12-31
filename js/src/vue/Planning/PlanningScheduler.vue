@@ -115,12 +115,12 @@
         eventResize: onEventResize,
         eventDrop: onEventDrop,
         eventClick: (info) => {
-            info.jsEvent.preventDefault();
             hideContextMenu();
             const event = info.event;
             const ajax_url = event.extendedProps.ajaxurl;
 
             if (ajax_url && event.extendedProps._editable) {
+                info.jsEvent.preventDefault();
                 const start = event.start;
 
                 glpi_ajax_dialog({
