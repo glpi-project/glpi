@@ -3,7 +3,11 @@
 > [!IMPORTANT]
 > Most reports we receive are duplicates. Read [Before reporting](#before-reporting) first.
 
-[Where to report](#reporting) · [Reporting by email](#reporting-by-email) · [Follow-up, CVEs and credit](#after-you-send-your-report)
+[Scope](#scope) · [Where to report](#reporting) · [Reporting by email](#reporting-by-email) · [Follow-up, CVEs and credit](#after-you-send-your-report)
+
+## Scope
+
+This repository accepts reports for **GLPI core only**. If the vulnerability is in a plugin or other third-party software, follow that project's security policy. If you are unsure where to report it, contact its maintainers privately.
 
 ## Before reporting
 
@@ -78,7 +82,7 @@ Use this outline for each report. Omit generic background and repeated impact cl
     - Give concise, human-readable steps to reproduce the issue on a clean install using the [official Docker setup](https://github.com/glpi-project/docker-images). Pull the latest patch release of the affected branch (`glpi/glpi:latest` for the newest branch) and verify the steps manually before submitting.
     - Provide a working proof of concept (e.g. a script or HTTP request collection) so we can reproduce the issue and verify the fix. Attach the file instead of pasting code into the email body.
 - Recommendation
-    - Suggest how to address the issue.
+    - Suggest how to address the issue. Do not attach a patch to your report.
 
 ## After you send your report
 
@@ -96,7 +100,7 @@ We receive a high volume of reports, so our **first reply may take 15 days or mo
 
 Once we accept your report, **we will address it**. We prioritize vulnerabilities by severity, so lower-severity issues may take a long time to resolve.
 
-**Follow the issue or advisory on GitHub** to receive notifications as work progresses. We do not send separate status emails. There is no need to ask for updates.
+**Follow the issue or advisory on GitHub** to receive notifications as work progresses. Without your GitHub username, we cannot add you to a private advisory, so you will not receive updates from it. We do not send separate status emails. There is no need to ask for updates.
 
 ### What if GLPI rates my private report Medium or Low?
 
