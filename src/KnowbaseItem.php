@@ -45,6 +45,7 @@ use Glpi\Form\Category;
 use Glpi\Form\ServiceCatalog\ServiceCatalogLeafInterface;
 use Glpi\Knowbase\Aside\Article;
 use Glpi\Knowbase\Aside\Builder;
+use Glpi\Knowbase\Collaboration\RoomStore;
 use Glpi\Knowbase\ContentVersionTrait;
 use Glpi\Knowbase\EditorAction;
 use Glpi\Knowbase\EditorActionSeparator;
@@ -1395,6 +1396,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
 
     public function post_purgeItem()
     {
+        // After the deletion of the row: a room cannot be created anymore for this article.
+        (new RoomStore())->deleteRooms($this->getID());
+
         NotificationEvent::raiseEvent('delete', $this);
     }
 

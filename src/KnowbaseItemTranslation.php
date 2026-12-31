@@ -34,6 +34,7 @@
  */
 
 use Glpi\Event;
+use Glpi\Knowbase\Collaboration\RoomStore;
 use Glpi\Knowbase\ContentVersionTrait;
 
 /**
@@ -53,6 +54,14 @@ class KnowbaseItemTranslation extends CommonDBChild
     public static function getTypeName($nb = 0)
     {
         return _n('Translation', 'Translations', $nb);
+    }
+
+    public function post_purgeItem()
+    {
+        // After the deletion of the row: a room cannot be created anymore for this translation.
+        (new RoomStore())->deleteRooms($this->fields['knowbaseitems_id'], $this->fields['language']);
+
+        parent::post_purgeItem();
     }
 
     public function prepareInputForAdd($input)
