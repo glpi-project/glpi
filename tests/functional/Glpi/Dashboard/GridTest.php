@@ -260,6 +260,12 @@ class GridTest extends DbTestCase
             'name'        => 'Secret Grid Contract 11',
             'entities_id' => $this->getTestRootEntity(true),
         ]);
+        $this->createItem(\Ticket::class, [
+            'name'        => 'Allowed Grid Ticket 11',
+            'content'     => 'Allowed Grid Ticket 11',
+            'status'      => \CommonITILObject::INCOMING,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
 
         $grid = new Grid('central');
 
@@ -276,6 +282,9 @@ class GridTest extends DbTestCase
             ],
         ]);
         $this->assertStringNotContainsString('Secret Grid Contract 11', $html_admin_override);
+        $this->assertStringNotContainsString('empty card!', $html_admin_override);
+        $this->assertStringNotContainsString('Error rendering card!', $html_admin_override);
+        $this->assertStringContainsString('Allowed Grid Ticket 11', $html_admin_override);
 
         // Disallowed widgettype on a card whose provider DOES return valid search args
         // (`bn_count_tickets_incoming` only allows `bigNumber`, not `searchShowList`).

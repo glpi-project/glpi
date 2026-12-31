@@ -1231,6 +1231,14 @@ HTML;
             }
             $card = $cards[$card_id];
 
+            $widgettype = $card_options['args']['widgettype'] ?? "";
+            if (
+                array_key_exists('widgettype', $card)
+                && !in_array($widgettype, (array) $card['widgettype'], true)
+            ) {
+                return $notfound_html;
+            }
+
             if (\array_key_exists('cache', $card)) {
                 Toolbox::deprecated(sprintf('The `cache` key of dashboard cards definitions is deprecated (found in `%s` card).', $card_id));
             }
@@ -1282,13 +1290,6 @@ HTML;
 
             // call widget function to construct html
             $all_widgets = Widget::getAllTypes();
-            $widgettype = $card_options['args']['widgettype'] ?? "";
-            if (
-                array_key_exists('widgettype', $card)
-                && !in_array($widgettype, (array) $card['widgettype'], true)
-            ) {
-                return $notfound_html;
-            }
             $widgetfct = $all_widgets[$widgettype]['function'] ?? "";
             if ($widgetfct !== '') {
                 // clean urls in embed mode
