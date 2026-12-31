@@ -57,6 +57,7 @@ use Session;
 use Throwable;
 
 use function Safe\preg_match;
+use function Safe\preg_replace;
 
 /**
  * Class contaning methods for accessing GLPI resources (items) from the HL API via schemas.
@@ -306,12 +307,21 @@ final class ResourceAccessor
                     'multipleOf' => $multiple_of,
                 ];
             }
-            if (isset($prop['pattern']) && is_string($value) && !preg_match('/' . $prop['pattern'] . '/', $value)) {
-                $errors[$key][] = [
-                    'error' => 'pattern',
-                    'message' => "This field must match the pattern {$prop['pattern']}",
-                    'pattern' => $prop['pattern'],
-                ];
+            if (isset($prop['pattern']) && is_string($value)) {
+                $pattern = $prop['pattern'];
+                // Try to determine if the pattern has delimiters (such as '/') already, and add them if they're missing
+                if (!str_starts_with($pattern, '/')) {
+                    // Only escape slashes that are not already escaped (preceded by an even number of backslashes)
+                    $pattern = '/' . preg_replace('~(?<!\\\\)((?:\\\\\\\\)*)/~', '$1\\/', $pattern) . '/';
+                }
+
+                if (!preg_match($pattern, $value)) {
+                    $errors[$key][] = [
+                        'error' => 'pattern',
+                        'message' => "This field must match the pattern {$prop['pattern']}",
+                        'pattern' => $prop['pattern'],
+                    ];
+                }
             }
         }
 
@@ -790,6 +800,36 @@ final class ResourceAccessor
     }
 
     /**
+     * Apply the If-Modified-Since / If-Unmodified-Since request headers to an already fetched result.
+     * @param CommonDBTM $item Item of the type the result belongs to
+     * @param array<string, mixed> $result The fetched result. Preconditions are only applied if it has a `date_mod`.
+     * @return Response|null An error/304 response if a precondition failed, null otherwise.
+     */
+    public static function checkResultPreconditions(CommonDBTM $item, array $result): ?Response
+    {
+        $final_request = Router::getInstance()->getFinalRequest();
+        if ($final_request === null || empty($result['date_mod'])) {
+            return null;
+        }
+        $item->fields['date_mod'] = $result['date_mod'];
+        try {
+            $precondition_failures = self::validatePreconditions($item, $final_request->getHeaders());
+        } catch (InvalidArgumentException $e) {
+            return new JSONResponse(
+                AbstractController::getErrorResponseBody(AbstractController::ERROR_INVALID_PARAMETER, $e->getMessage()),
+                400
+            );
+        }
+        if ($precondition_failures !== []) {
+            return new JSONResponse(
+                AbstractController::getErrorResponseBody(AbstractController::ERROR_PRECONDITION_FAILED, 'Precondition failed', $precondition_failures),
+                array_key_exists('If-Modified-Since', $precondition_failures) ? 304 : 412
+            );
+        }
+        return null;
+    }
+
+    /**
      * Update an item of the given schema using the given request parameters.
      * @param array $schema The schema
      * @param array $request_attrs The request attributes
@@ -959,6 +999,9 @@ final class ResourceAccessor
      */
     public static function searchBySchema(array $schema, array $request_params): Response
     {
+        /**
+         * /!\ If you change this method, check The FormController because it has slimmer copies of this method
+         */
         $schema = self::applyFieldReadRestrictions($schema);
         $itemtype = self::getItemtypeFromSchema($schema);
         // No item-level checks done here. They are handled when generating the SQL using the x-rights-condtions schema property
@@ -1014,6 +1057,9 @@ final class ResourceAccessor
      */
     public static function getOneBySchema(array $schema, array $request_attrs, array $request_params, string $field = 'id', bool $check_preconditions = true): Response
     {
+        /**
+         * /!\ If you change this method, check The FormController because it has slimmer copies of this method
+         */
         $schema = self::applyFieldReadRestrictions($schema);
         $itemtype = self::getItemtypeFromSchema($schema);
         // No item-level checks done here. They are handled when generating the SQL using the x-rights-condtions schema property
@@ -1045,21 +1091,9 @@ final class ResourceAccessor
 
         $final_request = Router::getInstance()->getFinalRequest();
         if ($check_preconditions && $final_request !== null && !empty($result['date_mod'])) {
-            $item = self::getItemFromSchema($schema);
-            $item->fields['date_mod'] = $result['date_mod'];
-            try {
-                $precondition_failures = self::validatePreconditions($item, $final_request->getHeaders());
-            } catch (InvalidArgumentException $e) {
-                return new JSONResponse(
-                    AbstractController::getErrorResponseBody(AbstractController::ERROR_INVALID_PARAMETER, $e->getMessage()),
-                    400
-                );
-            }
-            if ($precondition_failures !== []) {
-                return new JSONResponse(
-                    AbstractController::getErrorResponseBody(AbstractController::ERROR_PRECONDITION_FAILED, 'Precondition failed', $precondition_failures),
-                    array_key_exists('If-Modified-Since', $precondition_failures) ? 304 : 412
-                );
+            $precondition_response = self::checkResultPreconditions(self::getItemFromSchema($schema), $result);
+            if ($precondition_response !== null) {
+                return $precondition_response;
             }
         }
 
