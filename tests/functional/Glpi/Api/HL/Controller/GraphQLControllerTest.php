@@ -218,6 +218,7 @@ class GraphQLControllerTest extends HLAPITestCase
 
         // Can see no tickets
         $_SESSION['glpiactiveprofile']['ticket'] = 0;
+        $_SESSION['glpiactiveprofile']['ticketvalidation'] = 0;
         $this->graphql->call('query { Ticket { id name } }', function ($call) {
             $call->response->isCompletelyError();
         });

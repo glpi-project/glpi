@@ -60,6 +60,7 @@ use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Route;
 use Glpi\Api\HL\RouteVersion;
 use Glpi\Api\HL\Search;
+use Glpi\DBAL\QuerySubQuery;
 use Glpi\Http\JSONResponse;
 use Glpi\Http\Request;
 use Glpi\Http\Response;
@@ -131,6 +132,9 @@ use function Safe\json_decode;
 final class ITILController extends AbstractController
 {
     use CRUDControllerTrait;
+
+    /** @var class-string<CommonITILObject>[] */
+    private const ITIL_TYPES = [Ticket::class, Change::class, Problem::class];
 
     public static function getRawKnownSchemas(): array
     {
@@ -279,141 +283,12 @@ final class ITILController extends AbstractController
             ],
         ];
 
-        $itil_types = [Ticket::class, Change::class, Problem::class];
-
-        foreach ($itil_types as $itil_type) {
+        foreach (self::ITIL_TYPES as $itil_type) {
             $schemas[$itil_type] = $base_schema;
             $schemas[$itil_type]['x-version-introduced'] = '2.0';
 
             $schemas[$itil_type]['x-rights-conditions'] = [
-                'read' => static function () use ($itil_type) {
-                    if (Session::haveRight($itil_type::$rightname, CommonITILObject::READALL)) {
-                        return true; // Can see all. No extra SQL conditions needed.
-                    }
-
-                    if ($itil_type !== Ticket::class) {
-                        if (Session::haveRight($itil_type::$rightname, CommonITILObject::READMY)) {
-                            $item = new $itil_type();
-                            $group_table = $item->grouplinkclass::getTable();
-                            $user_table = $item->userlinkclass::getTable();
-                            $criteria = [
-                                'LEFT JOIN' => [
-                                    $user_table => [
-                                        'ON' => [
-                                            $user_table => $itil_type::getForeignKeyField(),
-                                            '_' => 'id',
-                                        ],
-                                    ],
-                                ],
-                                'WHERE' => [
-                                    'OR' => [
-                                        '_.users_id_recipient' => Session::getLoginUserID(),
-                                        $user_table . '.users_id' => Session::getLoginUserID(),
-                                    ],
-                                ],
-                            ];
-
-                            if (!empty($_SESSION['glpigroups'])) {
-                                $criteria['LEFT JOIN'][$group_table] = [
-                                    'ON' => [
-                                        $group_table => $itil_type::getForeignKeyField(),
-                                        '_' => 'id',
-                                    ],
-                                ];
-                                $criteria['WHERE']['OR'][$group_table . '.groups_id'] = $_SESSION['glpigroups'];
-                            }
-                            return $criteria;
-                        }
-                    } else {
-                        // Tickets have expanded permissions
-                        $criteria = [
-                            'LEFT JOIN' => [
-                                'glpi_tickets_users' => [
-                                    'ON' => [
-                                        'glpi_tickets_users' => Ticket::getForeignKeyField(),
-                                        '_' => 'id',
-                                    ],
-                                ],
-                                'glpi_groups_tickets' => [
-                                    'ON' => [
-                                        'glpi_groups_tickets' => Ticket::getForeignKeyField(),
-                                        '_' => 'id',
-                                    ],
-                                ],
-                            ],
-                            'WHERE' => ['OR' => []],
-                        ];
-                        if (Session::haveRight(Ticket::$rightname, CommonITILObject::READMY)) {
-                            // Permission to see tickets as direct requester, observer or writer
-                            $criteria['WHERE']['OR'][] = [
-                                '_.users_id_recipient' => Session::getLoginUserID(),
-                            ];
-                            $criteria['WHERE']['OR'][] = [
-                                'AND' => [
-                                    'glpi_tickets_users' . '.users_id' => Session::getLoginUserID(),
-                                    'glpi_tickets_users' . '.type' => [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER],
-                                ],
-                            ];
-                        }
-                        if (!empty($_SESSION['glpigroups']) && Session::haveRight(Ticket::$rightname, Ticket::READGROUP)) {
-                            // Permission to see tickets as requester or observer group member
-                            $criteria['WHERE']['OR'][] = [
-                                'AND' => [
-                                    'glpi_groups_tickets.groups_id' => $_SESSION['glpigroups'],
-                                    'glpi_groups_tickets.type' => [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER],
-                                ],
-                            ];
-                        }
-
-                        if (Session::haveRight(Ticket::$rightname, Ticket::OWN) || Session::haveRight(Ticket::$rightname, Ticket::READASSIGN)) {
-                            $criteria['WHERE']['OR'][] = [
-                                'AND' => [
-                                    'glpi_tickets_users' . '.users_id' => Session::getLoginUserID(),
-                                    'glpi_tickets_users' . '.type' => CommonITILActor::ASSIGN,
-                                ],
-                            ];
-                        }
-                        if (Session::haveRight(Ticket::$rightname, Ticket::READASSIGN)) {
-                            $criteria['WHERE']['OR'][] = [
-                                'AND' => [
-                                    'glpi_groups_tickets.groups_id' => $_SESSION['glpigroups'],
-                                    'glpi_groups_tickets.type' => CommonITILActor::ASSIGN,
-                                ],
-                            ];
-                        }
-                        if (Session::haveRight(Ticket::$rightname, Ticket::READNEWTICKET)) {
-                            $criteria['WHERE']['OR'][] = [
-                                '_.status' => CommonITILObject::INCOMING,
-                            ];
-                        }
-
-                        if (
-                            Session::haveRightsOr(
-                                'ticketvalidation',
-                                [TicketValidation::VALIDATEINCIDENT,
-                                    TicketValidation::VALIDATEREQUEST,
-                                ]
-                            )
-                        ) {
-                            $criteria['OR'][] = [
-                                'AND' => [
-                                    "glpi_ticketvalidations.itemtype_target" => User::class,
-                                    "glpi_ticketvalidations.items_id_target" => Session::getLoginUserID(),
-                                ],
-                            ];
-                            if (count($_SESSION['glpigroups'])) {
-                                $criteria['OR'][] = [
-                                    'AND' => [
-                                        "glpi_ticketvalidations.itemtype_target" => Group::class,
-                                        "glpi_ticketvalidations.items_id_target" => $_SESSION['glpigroups'],
-                                    ],
-                                ];
-                            }
-                        }
-                        return empty($criteria['WHERE']['OR']) ? false : $criteria;
-                    }
-                    return false; // Cannot see anything.
-                },
+                'read' => static fn() => self::getITILReadCriteria($itil_type),
             ];
 
             if ($itil_type === Ticket::class) {
@@ -602,21 +477,6 @@ final class ITILController extends AbstractController
 
         $base_task_schema = [
             'type' => Doc\Schema::TYPE_OBJECT,
-            'x-rights-conditions' => [ // Object-level extra permissions
-                'read' => static function () {
-                    if (!Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATE)) {
-                        return [
-                            'WHERE' => [
-                                'OR' => [
-                                    'is_private' => 0,
-                                    'users_id' => Session::getLoginUserID(),
-                                ],
-                            ],
-                        ];
-                    }
-                    return true; // Allow reading by default. No extra SQL conditions needed.
-                },
-            ],
             'properties' => [
                 'id' => [
                     'type' => Doc\Schema::TYPE_INTEGER,
@@ -696,6 +556,9 @@ final class ITILController extends AbstractController
         $schemas['TicketTask'] = $base_task_schema;
         $schemas['TicketTask']['x-version-introduced'] = '2.0';
         $schemas['TicketTask']['x-itemtype'] = TicketTask::class;
+        $schemas['TicketTask']['x-rights-conditions'] = [
+            'read' => static fn() => self::getTaskReadCriteria(Ticket::class, TicketTask::class),
+        ];
         $schemas['TicketTask']['properties'][Ticket::getForeignKeyField()] = ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64];
         $schemas['TicketTask']['properties']['source_item_id'] = [
             'x-version-introduced' => '2.1.0',
@@ -713,11 +576,17 @@ final class ITILController extends AbstractController
         $schemas['ChangeTask'] = $base_task_schema;
         $schemas['ChangeTask']['x-version-introduced'] = '2.0';
         $schemas['ChangeTask']['x-itemtype'] = ChangeTask::class;
+        $schemas['ChangeTask']['x-rights-conditions'] = [
+            'read' => static fn() => self::getTaskReadCriteria(Change::class, ChangeTask::class),
+        ];
         $schemas['ChangeTask']['properties'][Change::getForeignKeyField()] = ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64];
 
         $schemas['ProblemTask'] = $base_task_schema;
         $schemas['ProblemTask']['x-version-introduced'] = '2.0';
         $schemas['ProblemTask']['x-itemtype'] = ProblemTask::class;
+        $schemas['ProblemTask']['x-rights-conditions'] = [
+            'read' => static fn() => self::getTaskReadCriteria(Problem::class, ProblemTask::class),
+        ];
         $schemas['ProblemTask']['properties'][Problem::getForeignKeyField()] = ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64];
 
         $schemas['Followup'] = [
@@ -725,19 +594,7 @@ final class ITILController extends AbstractController
             'x-itemtype' => ITILFollowup::class,
             'type' => Doc\Schema::TYPE_OBJECT,
             'x-rights-conditions' => [ // Object-level extra permissions
-                'read' => static function () {
-                    if (!Session::haveRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE)) {
-                        return [
-                            'WHERE' => [
-                                'OR' => [
-                                    'is_private' => 0,
-                                    'users_id' => Session::getLoginUserID(),
-                                ],
-                            ],
-                        ];
-                    }
-                    return true; // Allow reading by default. No extra SQL conditions needed.
-                },
+                'read' => static fn() => self::getFollowupReadCriteria(),
             ],
             'properties' => [
                 'id' => [
@@ -790,6 +647,9 @@ final class ITILController extends AbstractController
             'x-version-introduced' => '2.0',
             'type' => Doc\Schema::TYPE_OBJECT,
             'x-itemtype' => ITILSolution::class,
+            'x-rights-conditions' => [
+                'read' => static fn() => self::getReadableParentCriteria(),
+            ],
             'properties' => [
                 'id' => [
                     'type' => Doc\Schema::TYPE_INTEGER,
@@ -926,14 +786,7 @@ final class ITILController extends AbstractController
         $schemas['TicketValidation']['x-version-introduced'] = '2.0';
         $schemas['TicketValidation']['x-itemtype'] = TicketValidation::class;
         $schemas['TicketValidation']['x-rights-conditions'] = [
-            'read' => static fn() => Session::haveRightsOr(
-                TicketValidation::$rightname,
-                array_merge(
-                    TicketValidation::getCreateRights(),
-                    TicketValidation::getValidateRights(),
-                    TicketValidation::getPurgeRights()
-                )
-            ),
+            'read' => static fn() => self::getITILChildReadCriteria(Ticket::class, TicketValidation::class),
         ];
         $schemas['TicketValidation']['properties'][Ticket::getForeignKeyField()] = ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64];
 
@@ -941,14 +794,7 @@ final class ITILController extends AbstractController
         $schemas['ChangeValidation']['x-version-introduced'] = '2.0';
         $schemas['ChangeValidation']['x-itemtype'] = ChangeValidation::class;
         $schemas['ChangeValidation']['x-rights-conditions'] = [
-            'read' => static fn() => Session::haveRightsOr(
-                ChangeValidation::$rightname,
-                array_merge(
-                    ChangeValidation::getCreateRights(),
-                    ChangeValidation::getValidateRights(),
-                    ChangeValidation::getPurgeRights()
-                )
-            ),
+            'read' => static fn() => self::getITILChildReadCriteria(Change::class, ChangeValidation::class),
         ];
         $schemas['ChangeValidation']['properties'][Change::getForeignKeyField()] = ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64];
 
@@ -1732,14 +1578,271 @@ EOT,
     }
 
     /**
+     * Get the criteria to read the tasks: the parent must be readable, and private tasks require a specific right.
+     *
+     * @param class-string<CommonITILObject> $itil_type
+     * @param class-string<CommonITILTask> $task_class
+     * @return array<string, mixed>|false False if the user cannot read any task
+     */
+    private static function getTaskReadCriteria(string $itil_type, string $task_class): array|false
+    {
+        $criteria = self::getITILChildReadCriteria($itil_type, $task_class);
+        if ($criteria === false || Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATE)) {
+            return $criteria;
+        }
+
+        $visible = ['is_private' => 0];
+        // As in the web timeline, users only see their own private tasks in the central interface
+        if (Session::getCurrentInterface() === 'central') {
+            $visible['users_id'] = Session::getLoginUserID();
+            $visible['users_id_tech'] = Session::getLoginUserID();
+            if (!empty($_SESSION['glpigroups']) && Session::haveRight(CommonITILTask::$rightname, CommonITILTask::SEEPRIVATEGROUPS)) {
+                $visible['groups_id_tech'] = $_SESSION['glpigroups'];
+            }
+        }
+        $criteria['WHERE'][] = ['OR' => $visible];
+        return $criteria;
+    }
+
+    /**
+     * Get the criteria to read the followups: the parent must be readable, and private followups require a specific right.
+     *
+     * @return array<string, mixed>|false False if the user cannot read any followup
+     */
+    private static function getFollowupReadCriteria(): array|false
+    {
+        if (!ITILFollowup::canView()) {
+            return false;
+        }
+
+        $criteria = self::getReadableParentCriteria();
+        if ($criteria === false || Session::haveRight(ITILFollowup::$rightname, ITILFollowup::SEEPRIVATE)) {
+            return $criteria;
+        }
+
+        $visible = ['is_private' => 0];
+        $private_criteria = [];
+        // As in the web timeline, users only see their own private followups in the central interface
+        if (Session::getCurrentInterface() === 'central') {
+            $private_criteria[] = ['users_id' => Session::getLoginUserID()];
+        }
+        $groups_criteria = ITILFollowup::getPrivateOfMyGroupsCriteria();
+        if ($groups_criteria !== []) {
+            // The followups table is aliased in the API queries
+            $private_criteria[] = ['_.users_id' => reset($groups_criteria)];
+        }
+        if ($private_criteria !== []) {
+            // For changes and problems, `ITILFollowup::canViewItem()` also requires the `READ` right on the parent type
+            $visible[] = [
+                '_.itemtype' => array_values(array_filter(
+                    self::ITIL_TYPES,
+                    static fn(string $itil_type) => $itil_type === Ticket::class || Session::haveRight($itil_type::$rightname, READ)
+                )),
+                'OR' => $private_criteria,
+            ];
+        }
+        $criteria['WHERE'][] = ['OR' => $visible];
+        return $criteria;
+    }
+
+    /**
+     * Get the criteria to read only the items whose parent, linked by `itemtype` and `items_id`, is readable.
+     *
+     * @return array<string, mixed>|false False if the user cannot read any parent
+     */
+    private static function getReadableParentCriteria(): array|false
+    {
+        $read_criteria = [];
+        foreach (self::ITIL_TYPES as $itil_type) {
+            $read_criteria[$itil_type] = self::getReadableITILItemsCriteria($itil_type);
+        }
+        $links = self::getReadableLinksCriteria($read_criteria);
+        return $links === [] ? false : ['WHERE' => ['OR' => $links]];
+    }
+
+    /**
+     * Get the criteria, to combine with `OR`, to read the rows linked by `itemtype` and `items_id` to a readable item.
+     *
+     * @param array<class-string<CommonDBTM>, array<string, mixed>|false> $read_criteria The read criteria of each type of linked item
+     * @return array<string, mixed>[]
+     */
+    private static function getReadableLinksCriteria(array $read_criteria): array
+    {
+        $links = [];
+        foreach ($read_criteria as $itemtype => $criteria) {
+            if ($criteria !== false) {
+                $links[] = [
+                    '_.itemtype' => $itemtype,
+                    '_.items_id' => new QuerySubQuery($criteria + ['SELECT' => '_.id', 'FROM' => $itemtype::getTable() . ' AS _']),
+                ];
+            }
+        }
+        return $links;
+    }
+
+    /**
+     * Get the criteria to read the items linked to an ITIL item by its foreign key (tasks, validations): the parent must be readable.
+     *
+     * @param class-string<CommonITILObject> $itil_type
+     * @param class-string<CommonDBTM> $child_class
+     * @return array<string, mixed>|false False if the user cannot read any item
+     */
+    private static function getITILChildReadCriteria(string $itil_type, string $child_class): array|false
+    {
+        if (!$child_class::canView()) {
+            return false;
+        }
+
+        $parent_criteria = self::getReadableITILItemsCriteria($itil_type);
+        return $parent_criteria === false
+            ? false
+            : ['WHERE' => ['_.' . $itil_type::getForeignKeyField() => new QuerySubQuery($parent_criteria)]];
+    }
+
+    /**
+     * Get the criteria to read the links between documents and items.
+     * When a document is linked to an ITIL item, or to one of its timeline items, this item must be readable.
+     *
+     * @return array<string, mixed>
+     */
+    public static function getDocumentItemReadCriteria(): array
+    {
+        $read_criteria = [
+            ITILFollowup::class => self::getFollowupReadCriteria(),
+            ITILSolution::class => self::getReadableParentCriteria(),
+        ];
+        foreach (self::ITIL_TYPES as $itil_type) {
+            $read_criteria[$itil_type] = self::getReadableITILItemsCriteria($itil_type);
+            $task_class = $itil_type::getTaskClass();
+            if ($task_class !== null) {
+                $read_criteria[$task_class] = self::getTaskReadCriteria($itil_type, $task_class);
+            }
+            $validation_class = $itil_type::getValidationClassName();
+            if ($validation_class !== null) {
+                $read_criteria[$validation_class] = self::getITILChildReadCriteria($itil_type, $validation_class);
+            }
+        }
+
+        return ['WHERE' => ['OR' => [
+            ['NOT' => ['_.itemtype' => array_keys($read_criteria)]],
+            ...self::getReadableLinksCriteria($read_criteria),
+        ]]];
+    }
+
+    /**
+     * Get the criteria of the query that returns the IDs of the ITIL items that the current user can read.
+     *
+     * @param class-string<CommonITILObject> $itil_type
+     * @return array<string, mixed>|false False if the user cannot read any item of this type
+     */
+    private static function getReadableITILItemsCriteria(string $itil_type): array|false
+    {
+        $criteria = self::getITILReadCriteria($itil_type);
+        if ($criteria === false) {
+            return false;
+        }
+
+        $where = getEntitiesRestrictCriteria('_', is_recursive: getItemForItemtype($itil_type)->maybeRecursive());
+        if ($criteria !== []) {
+            $where[] = $criteria['WHERE'];
+        }
+        return ['SELECT' => '_.id', 'FROM' => $itil_type::getTable() . ' AS _', 'WHERE' => $where];
+    }
+
+    /**
+     * Get the criteria to read the ITIL items, without the entity restriction.
+     * These are the rules of the `canViewItem()` methods.
+     *
+     * @param class-string<CommonITILObject> $itil_type
+     * @return array<string, mixed>|false Empty array if the user can read all the items, false if they cannot read any
+     */
+    private static function getITILReadCriteria(string $itil_type): array|false
+    {
+        if (Session::haveRight($itil_type::$rightname, CommonITILObject::READALL)) {
+            return [];
+        }
+
+        $item = getItemForItemtype($itil_type);
+        $allowed = self::getApproverCriteria($itil_type);
+        $requester_types = [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER];
+        $user_types = [];
+        $group_types = [];
+        if ($itil_type === Ticket::class) {
+            if (Session::haveRight(Ticket::$rightname, Ticket::READMY)) {
+                $allowed['_.users_id_recipient'] = Session::getLoginUserID();
+                $user_types = $requester_types;
+            }
+            if (Session::haveRight(Ticket::$rightname, Ticket::READGROUP)) {
+                $group_types = $requester_types;
+            }
+            if (Session::haveRight(Ticket::$rightname, Ticket::READASSIGN)) {
+                $user_types[] = CommonITILActor::ASSIGN;
+                $group_types[] = CommonITILActor::ASSIGN;
+            }
+            if (Session::haveRight(Ticket::$rightname, Ticket::READNEWTICKET)) {
+                $allowed['_.status'] = CommonITILObject::INCOMING;
+            }
+        } elseif (Session::haveRight($itil_type::$rightname, CommonITILObject::READMY)) {
+            $user_types = $group_types = [...$requester_types, CommonITILActor::ASSIGN];
+        }
+
+        if ($user_types !== []) {
+            $allowed[] = ['_.id' => new QuerySubQuery([
+                'SELECT' => $itil_type::getForeignKeyField(),
+                'FROM'   => $item->userlinkclass::getTable(),
+                'WHERE'  => ['users_id' => Session::getLoginUserID(), 'type' => $user_types],
+            ])];
+        }
+        if ($group_types !== [] && !empty($_SESSION['glpigroups'])) {
+            $allowed[] = ['_.id' => new QuerySubQuery([
+                'SELECT' => $itil_type::getForeignKeyField(),
+                'FROM'   => $item->grouplinkclass::getTable(),
+                'WHERE'  => ['groups_id' => $_SESSION['glpigroups'], 'type' => $group_types],
+            ])];
+        }
+
+        return $allowed === [] ? false : ['WHERE' => ['OR' => $allowed]];
+    }
+
+    /**
+     * Get the criteria, to combine with `OR`, to read the ITIL items that the current user has to validate.
+     *
+     * @param class-string<CommonITILObject> $itil_type
+     * @return array<string, QuerySubQuery> Empty array if the user cannot validate this type of item
+     */
+    private static function getApproverCriteria(string $itil_type): array
+    {
+        $validation_class = $itil_type::getValidationClassName();
+        if (
+            $validation_class === null
+            || !Session::haveRightsOr($validation_class::$rightname, $validation_class::getValidateRights())
+        ) {
+            return [];
+        }
+
+        return [
+            '_.id' => new QuerySubQuery([
+                'SELECT' => $itil_type::getForeignKeyField(),
+                'FROM'   => $validation_class::getTable(),
+                'WHERE'  => $validation_class::getTargetCriteriaForUser((int) Session::getLoginUserID()),
+            ]),
+        ];
+    }
+
+    /**
      * Get the timeline items for a given item
      * @param CommonITILObject $item The item to get the timeline items for
      * @param Request $request The original request
      * @param array $subitem_types The subitem types to include or all if empty
-     * @return array|null Array of results. Null may be returned if a specific subitem was requested but not found.
+     * @return array|null Array of results. Null is returned if the parent item is not readable, or if a specific subitem was requested but not found.
      */
     private function getITILTimelineItems(CommonITILObject $item, Request $request, array $subitem_types = []): ?array
     {
+        // The entity check of `can()` fails when the rights checks are disabled (webhooks)
+        if (!Session::isRightChecksDisabled() && !$item->can($item->getID(), READ)) {
+            return null;
+        }
+
         if ($subitem_types === []) {
             $subitem_types = ['Followup', 'Task', 'Document', 'Solution'];
             if ($item::getValidationClassName() !== null) {
@@ -1765,11 +1868,8 @@ EOT,
             if (!$schema_itemtype::canView()) {
                 continue;
             }
-            if (array_key_exists('is_private', $schema['properties']) && !Session::haveRight($schema_itemtype::$rightname, $schema_itemtype::SEEPRIVATE)) {
-                $scope = $scope === '' ? 'is_private==0' : $scope . ';is_private==0';
-            }
 
-            // The scope (parent item, is_private, ...) is passed as a mandatory filter so a user
+            // The scope (parent item, ...) is passed as a mandatory filter so a user
             // `filter` cannot escape it through operator precedence.
             $subitem_results = ResourceAccessor::searchBySchema($schema, [
                 'filter' => $user_filter,
@@ -1804,6 +1904,9 @@ EOT,
         /** @var CommonITILObject $item */
         $item = $request->getParameter('_item');
         $timeline = $this->getITILTimelineItems($item, $request);
+        if ($timeline === null) {
+            return self::getNotFoundErrorResponse();
+        }
         return new JSONResponse($timeline);
     }
 
@@ -1824,8 +1927,7 @@ EOT,
         $friendly_subitem_type = $request->getAttribute('subitem_type');
 
         $timeline = $this->getITILTimelineItems($item, $request, [$friendly_subitem_type]);
-        $single_result = $this->isSingleTimelineItemRequest($request);
-        if ($single_result && $timeline === null) {
+        if ($timeline === null) {
             return self::getNotFoundErrorResponse();
         }
         return new JSONResponse($timeline);
@@ -1845,8 +1947,7 @@ EOT,
         $item = $request->getParameter('_item');
 
         $timeline = $this->getITILTimelineItems($item, $request, ['Task']);
-        $single_result = $this->isSingleTimelineItemRequest($request);
-        if ($single_result && $timeline === null) {
+        if ($timeline === null) {
             return self::getNotFoundErrorResponse();
         }
         return new JSONResponse($timeline);
@@ -1868,8 +1969,7 @@ EOT,
         $item = $request->getParameter('_item');
 
         $timeline = $this->getITILTimelineItems($item, $request, ['Validation']);
-        $single_result = $this->isSingleTimelineItemRequest($request);
-        if ($single_result && $timeline === null) {
+        if ($timeline === null) {
             return self::getNotFoundErrorResponse();
         }
         return new JSONResponse($timeline);
