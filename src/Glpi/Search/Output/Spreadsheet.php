@@ -45,6 +45,8 @@ use PhpOffice\PhpSpreadsheet\Writer\IWriter;
 use Safe\DateTime;
 use Session;
 
+use function Safe\preg_match;
+
 /**
  * @internal Not for use outside {@link Search} class and the "Glpi\Search" namespace.
  * @phpstan-consistent-constructor
@@ -561,8 +563,8 @@ abstract class Spreadsheet extends ExportSearchOutput
         array $options = []
     ): void {
 
-        // If the value is an array and search options are provided, it's a search result item
-        if (is_array($value) && isset($options['searchopt'])) {
+        // If the value is an array, it's a search result item
+        if (is_array($value)) {
             $is_date = in_array($options['searchopt']['datatype'] ?? '', ['date', 'datetime']);
             $raw_val = $value[0]['name'] ?? null;
             $is_single_value = ($value['count'] ?? 0) === 1;
@@ -590,6 +592,12 @@ abstract class Spreadsheet extends ExportSearchOutput
             }
 
             $value = DataExport::normalizeValueForTextExport($value['displayname'] ?? '');
+        }
+
+        // CSV has no cell type to distinguish a text label from a formula on import.
+        if ($this instanceof Csv && is_string($value) && !is_numeric($value)
+            && preg_match('/^\s*[=+@-]/u', $value)) {
+            $value = "'" . $value;
         }
 
         // Write the final value to the cell
