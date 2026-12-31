@@ -34,7 +34,6 @@
 
 namespace tests\unit\Glpi\Knowbase\Collaboration;
 
-use Glpi\DBAL\QueryParam;
 use Glpi\Exception\Database\StatementException;
 use Glpi\Tests\DbTestCase;
 use KnowbaseItem;
@@ -58,26 +57,20 @@ final class StorageSchemaTest extends DbTestCase
         return $DB->insertId();
     }
 
-    /** The payload never goes into the text of the query: it would end in the logs on an error. */
     private function appendUpdate(int $room_id, int $sequence, string $payload): void
     {
         global $DB;
 
-        $statement = $DB->prepare($DB->buildInsert(self::UPDATES, [
-            'knowbases_collaborations_rooms_id' => new QueryParam(),
-            'generation'                        => new QueryParam(),
-            'sequence'                          => new QueryParam(),
-            'protocol_version'                  => new QueryParam(),
-            'kind'                              => new QueryParam(),
-            'payload'                           => new QueryParam(),
-            'payload_bytes'                     => new QueryParam(),
-            'tab'                               => new QueryParam(),
-        ]));
-        $DB->executeStatement(
-            $statement,
-            [$room_id, 1, $sequence, 1, $sequence === 0 ? 'seed' : 'update', $payload, strlen($payload), 'tab'],
-            ['i', 'i', 'i', 'i', 's', 's', 'i', 's']
-        );
+        $DB->insert(self::UPDATES, [
+            'knowbases_collaborations_rooms_id' => $room_id,
+            'generation'                        => 1,
+            'sequence'                          => $sequence,
+            'protocol_version'                  => 1,
+            'kind'                              => $sequence === 0 ? 'seed' : 'update',
+            'payload'                           => $payload,
+            'payload_bytes'                     => strlen($payload),
+            'tab'                               => 'tab',
+        ]);
     }
 
     public function testAnEmptyRoomHasTheDocumentedStartingValues(): void
@@ -129,15 +122,11 @@ final class StorageSchemaTest extends DbTestCase
         $article_id = $DB->request(['FROM' => self::ROOMS, 'WHERE' => ['id' => $room_id]])->current()['knowbaseitems_id'];
 
         // The original language is an empty string, never NULL: a unique key does not protect NULL.
-        $statement = $DB->prepare($DB->buildInsert(self::ROOMS, [
-            'knowbaseitems_id' => new QueryParam(),
-            'language'         => new QueryParam(),
-        ]));
-        $DB->executeStatement($statement, [$article_id, 'fr_FR'], ['i', 's']);
+        $DB->insert(self::ROOMS, ['knowbaseitems_id' => $article_id, 'language' => 'fr_FR']);
         $this->assertSame(2, countElementsInTable(self::ROOMS, ['knowbaseitems_id' => $article_id]));
 
         $this->expectException(StatementException::class);
         $this->expectExceptionMessage('Duplicate entry');
-        $DB->executeStatement($statement, [$article_id, ''], ['i', 's']);
+        $DB->insert(self::ROOMS, ['knowbaseitems_id' => $article_id, 'language' => '']);
     }
 }
