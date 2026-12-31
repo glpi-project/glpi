@@ -340,7 +340,7 @@ var GLPIImpact = {
                 // Re-add node to the compound (and recreate it needed)
                 // Available data: nodeData, compoundData, children
             case this.ACTION_REMOVE_FROM_COMPOUND:
-                if (data.children.length <= 2) {
+                if (this.mustDissolveCompound(data.compoundData, data.children.length - 1)) {
                     // Recreate the compound and re-add every nodes
                     this.cy.add({
                         group: "nodes",
@@ -590,7 +590,7 @@ var GLPIImpact = {
                 // Remove node from the compound (and delete if needed)
                 // Available data: nodeData, compoundData, children
             case this.ACTION_REMOVE_FROM_COMPOUND:
-                if (data.children.length <= 2) {
+                if (this.mustDissolveCompound(data.compoundData, data.children.length - 1)) {
                     // Remove every nodes and delete the compound
                     data.children.forEach(function(childId) {
                         GLPIImpact.cy.getElementById(childId)
@@ -1159,6 +1159,7 @@ var GLPIImpact = {
             data.compounds[compound.data('id')] = {
                 name: compound.data('label'),
                 color: compound.data('color'),
+                is_locked: compound.data('is_locked'),
             };
         });
 
@@ -1246,6 +1247,13 @@ var GLPIImpact = {
         // First iterate on the compounds we had in the initial state
         Object.keys(GLPIImpact.initialState.compounds).forEach(function(compoundID) {
             var compound = GLPIImpact.initialState.compounds[compoundID];
+
+            // The server refuses these changes and would also ignore the ones made to the members
+            if (compound.is_locked) {
+                delete currentCompounds[compoundID];
+                return;
+            }
+
             if (Object.prototype.hasOwnProperty.call(currentCompounds, compoundID)) {
             // If the compound is still here in the current state
                 var currentCompound = currentCompounds[compoundID];
@@ -1398,7 +1406,7 @@ var GLPIImpact = {
                 id             : 'editCompound',
                 content        : '<i class="ti ti-edit me-2"></i>' + __("Group properties..."),
                 tooltipText    : _.unescape(__("Set name and/or color for this group")),
-                selector       : 'node:parent',
+                selector       : 'node:parent[!is_locked]',
                 onClickFunction: this.menuOnEditCompound,
                 show           : !this.readonly,
             },
@@ -1414,7 +1422,7 @@ var GLPIImpact = {
                 id             : 'delete',
                 content        : '<i class="ti ti-trash me-2"></i>' + __("Delete"),
                 tooltipText    : _.unescape(__("Delete element")),
-                selector       : 'node, edge',
+                selector       : 'node[!is_locked], edge',
                 onClickFunction: this.menuOnDelete,
                 show           : !this.readonly,
             },
@@ -1564,6 +1572,10 @@ var GLPIImpact = {
     * @param {Object} compound label, color
     */
     showEditCompoundDialog: function(compound) {
+        if (compound.data('is_locked')) {
+            return;
+        }
+
         var previousLabel = compound.data('label');
         var previousColor = compound.data('color');
 
@@ -2728,6 +2740,11 @@ var GLPIImpact = {
         });
     },
 
+    // A locked compound may have members hidden from the user, so it is kept while one is visible
+    mustDissolveCompound: function(compoundData, remainingMembers) {
+        return remainingMembers < (compoundData.is_locked ? 1 : 2);
+    },
+
     /**
     * Remove an element from the graph
     *
@@ -2736,6 +2753,10 @@ var GLPIImpact = {
     deleteFromGraph: function(ele) {
         if (ele.data('id') == GLPIImpact.startNode) {
             alert("Can't remove starting node");
+            return;
+        }
+
+        if (ele.data('is_locked')) {
             return;
         }
 
@@ -2767,7 +2788,10 @@ var GLPIImpact = {
         } else {
             // Case 3: removing a node
             // Remove parent if last child of a compound
-            if (!ele.isOrphan() && ele.parent().children().length <= 2) {
+            if (
+                !ele.isOrphan()
+                && GLPIImpact.mustDissolveCompound(ele.parent().data(), ele.parent().children().length - 1)
+            ) {
                 var parent = ele.parent();
 
                 // Set undo/redo data
@@ -3716,8 +3740,8 @@ var GLPIImpact = {
         // Remove node from compound
         event.target.move({parent: null});
 
-        // Destroy compound if only one or zero member left
-        if (parent.children().length < 2) {
+        // Destroy compound if it has not enough members left
+        if (GLPIImpact.mustDissolveCompound(parent.data(), parent.children().length)) {
             parent.children().move({parent: null});
             GLPIImpact.cy.remove(parent);
         }

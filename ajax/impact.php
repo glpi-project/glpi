@@ -100,7 +100,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
                 // Prepare graph
                 $item->getFromDB($items_id);
                 $graph = Impact::buildGraph($item);
-                $params = Impact::prepareParams($item);
+                $params = Impact::prepareParams($item, $graph);
                 $readonly = $item->can($items_id, UPDATE);
 
                 if ($view == "graph") {
@@ -159,10 +159,24 @@ switch ($_SERVER['REQUEST_METHOD']) {
 
         $context_id = 0;
         $start_node_context_input = [];
+        $existing_context_id = $impact_item instanceof ImpactItem ? (int) $impact_item->fields["impactcontexts_id"] : 0;
         if (
             $impact_item->fields["impactcontexts_id"] == 0
             || $impact_item->fields["is_slave"] == 1
         ) {
+            if (
+                $item instanceof CommonDBTM
+                && isset($context_data['positions'])
+                && $existing_context_id > 0
+                && $context_em->getFromDB($existing_context_id)
+            ) {
+                $context_data['positions'] = Impact::mergeHiddenPositions(
+                    $item,
+                    $context_em->fields['positions'],
+                    $context_data['positions']
+                );
+            }
+
             // There is no context OR we are slave to another context -> let's
             // create a new one
             $context_id = $context_em->add($context_data);
@@ -177,6 +191,13 @@ switch ($_SERVER['REQUEST_METHOD']) {
             $context_id = $impact_item->fields["impactcontexts_id"];
             $context_em->getFromDB($context_id);
             $context_data['id'] = $context_id;
+            if ($item instanceof CommonDBTM && isset($context_data['positions'])) {
+                $context_data['positions'] = Impact::mergeHiddenPositions(
+                    $item,
+                    $context_em->fields['positions'],
+                    $context_data['positions']
+                );
+            }
             $context_em->update($context_data);
         }
 
