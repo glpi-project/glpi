@@ -33,6 +33,8 @@
  * ---------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
+
 use function Safe\preg_match;
 
 global $DB;
@@ -41,6 +43,10 @@ header("Content-Type: text/html; charset=UTF-8");
 Html::header_nocache();
 
 Session::checkCentralAccess();
+
+if (!Document::canView()) {
+    throw new AccessDeniedHttpException();
+}
 
 // Make a select box
 if (isset($_POST["rubdoc"])) {
