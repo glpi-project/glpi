@@ -56,6 +56,19 @@ class KnowbaseItemTranslation extends CommonDBChild
         return _n('Translation', 'Translations', $nb);
     }
 
+    public function post_updateItem($history = true)
+    {
+        // A room belongs to one article and one language: it does not follow a translation that moves.
+        if (array_intersect(['knowbaseitems_id', 'language'], $this->updates) !== []) {
+            (new RoomStore())->deleteRooms(
+                $this->oldvalues['knowbaseitems_id'] ?? $this->fields['knowbaseitems_id'],
+                $this->oldvalues['language'] ?? $this->fields['language']
+            );
+        }
+
+        parent::post_updateItem($history);
+    }
+
     public function post_purgeItem()
     {
         // After the deletion of the row: a room cannot be created anymore for this translation.

@@ -125,6 +125,10 @@ final class RoomStore
      * Everything is rolled back when the callable throws: a refused request changes nothing and uses
      * no sequence.
      *
+     * Not to be called inside a transaction that has already read: the lock must be its first
+     * statement. Otherwise the database may refuse the change, or give this code an old view of the
+     * room.
+     *
      * @template T
      *
      * @param callable(LockedRoom): T $callback
@@ -150,7 +154,11 @@ final class RoomStore
                     $room->release();
                 }
             } catch (Throwable $e) {
-                $DB->rollBack();
+                try {
+                    $DB->rollBack();
+                } catch (Throwable) {
+                    // The database has already ended the transaction. The first error is the one to report.
+                }
                 if ($is_outermost && $attempt < self::MAX_ATTEMPTS && self::isRetryable($e)) {
                     continue;
                 }
@@ -167,6 +175,9 @@ final class RoomStore
      *
      * The room is not locked: a read never waits for a save. At most one page is returned; the caller
      * asks again from the last sequence it received until it reaches `last_sequence`.
+     *
+     * Dates are in the time zone of the server, as stored: what is sent to a browser must not depend
+     * on a time zone.
      *
      * @param int $after Last sequence that the reader already has, `-1` to start from the seed.
      *
@@ -261,6 +272,8 @@ final class RoomStore
     ): void {
         global $DB;
 
+        LockedRoom::assertValidTab($tab);
+
         $cursor_json = $cursor_state === null ? null : json_encode($cursor_state);
         if ($cursor_json !== null && strlen($cursor_json) > $this->limits->max_cursor_bytes) {
             throw new CollaborationException(ErrorCode::PayloadTooLarge);
@@ -270,7 +283,7 @@ final class RoomStore
 
         $now = self::now();
         $values = [
-            'display_name'    => $display_name,
+            'display_name'    => mb_substr($display_name, 0, 255),
             'is_admitted'     => (int) $is_admitted,
             'is_visible'      => (int) $is_visible,
             'cursor_state'    => $cursor_json,
@@ -281,12 +294,18 @@ final class RoomStore
             $values['date_last_activity'] = $now;
         }
 
-        $DB->updateOrInsert(Presence::getTable(), $values, [
+        $key = [
             Room::getForeignKeyField() => $rooms_id,
             'generation'               => $generation,
             'users_id'                 => $users_id,
             'tab'                      => $tab,
-        ]);
+        ];
+        try {
+            $DB->updateOrInsert(Presence::getTable(), $values, $key);
+        } catch (StatementException) {
+            // Another request of the same tab created the row at the same moment.
+            $DB->update(Presence::getTable(), $values, $key);
+        }
     }
 
     public function removePresence(int $rooms_id, int $generation, int $users_id, string $tab): void

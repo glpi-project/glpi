@@ -52,6 +52,7 @@ use Throwable;
 use User;
 
 use function Safe\json_decode;
+use function Safe\strtotime;
 
 final class RoomStoreTest extends DbTestCase
 {
@@ -407,7 +408,7 @@ final class RoomStoreTest extends DbTestCase
     {
         [$store, $rooms_id] = $this->seededRoom();
 
-        foreach ([['', self::FINGERPRINT], [str_repeat('k', 65), self::FINGERPRINT], ['key-1', 'not a hash']] as [$key, $fingerprint]) {
+        foreach ([['', self::FINGERPRINT], [str_repeat('k', 65), self::FINGERPRINT], ['key-1', 'not a hash'], ['key-1', self::FINGERPRINT . "\n"]] as [$key, $fingerprint]) {
             $this->assertThrows(InvalidArgumentException::class, static fn() => $store->transaction(
                 $rooms_id,
                 static fn(LockedRoom $room) => $room->appendRevisionSaved(0, 8, self::USER, self::TAB, $key, $fingerprint)
@@ -468,6 +469,62 @@ final class RoomStoreTest extends DbTestCase
         $this->setCurrentTime('2030-01-02 10:00:00');
         $this->assertSame(Room::STATE_RESTARTING, $this->roomRow($rooms_id)['state']);
         $this->assertTrue($store->transaction($rooms_id, static fn(LockedRoom $room) => $room->isRestartGracePeriodOver()));
+    }
+
+    public function testTheLastUpdatesOfARestartLeaveRoomForTheSave(): void
+    {
+        [$store, $rooms_id] = $this->seededRoom(new RoomLimits(max_stored_bytes: 10, headroom_bytes: 100));
+        $grace_end = $store->transaction($rooms_id, static fn(LockedRoom $room) => $room->startRestart(self::USER, self::TAB));
+        $control = json_decode($this->envelopeRows($rooms_id)[1]['control'], true);
+        $this->assertSame(['grace_end' => strtotime($grace_end)], $control);
+
+        // Half of the headroom: 10 + 50 bytes, of which the seed and the control already use a part.
+        $used = $this->roomRow($rooms_id)['stored_bytes'];
+        $this->assertSame(2, $this->push($store, $rooms_id, str_repeat('a', 60 - $used)));
+        $this->assertRefused(ErrorCode::RoomSizeLimit, fn() => $this->push($store, $rooms_id, 'b'));
+
+        $this->setCurrentTime('2030-01-01 10:00:05');
+        $sequence = $store->transaction($rooms_id, static function (LockedRoom $room): int {
+            $room->appendUpdate(str_repeat('p', 10), self::USER, self::TAB, for_save: true);
+
+            return $room->appendRevisionSaved(3, 8, self::USER, self::TAB, 'key-9', self::FINGERPRINT);
+        });
+        $this->assertSame(4, $sequence);
+    }
+
+    public function testATabIdentifierThatDoesNotFitIsNotStored(): void
+    {
+        [$store, $rooms_id] = $this->seededRoom();
+        $tab = str_repeat('t', 65);
+
+        $this->assertThrows(InvalidArgumentException::class, static fn() => $store->transaction(
+            $rooms_id,
+            static fn(LockedRoom $room) => $room->appendUpdate('a', self::USER, $tab)
+        ));
+        $this->assertThrows(InvalidArgumentException::class, static fn() => $store->writePresence($rooms_id, 1, self::USER, $tab, 'A user', true, true));
+        $this->assertCount(1, $this->envelopeRows($rooms_id));
+
+        $store->writePresence($rooms_id, 1, self::USER, self::TAB, str_repeat('é', 300), true, true);
+        $this->assertSame(1, countElementsInTable(Presence::getTable(), ['display_name' => str_repeat('é', 255)]));
+    }
+
+    public function testATranslationThatChangesLanguageLeavesItsRoom(): void
+    {
+        $store = new RoomStore();
+        $article_id = $this->createArticle()->getID();
+        $translation = $this->createTranslation($article_id);
+        $french = $this->createRoom($store, $article_id, 'fr_FR');
+        $store->transaction($french, static fn(LockedRoom $room) => $room->appendSeed('seed', 1, self::USER, self::TAB));
+
+        $this->assertTrue($translation->update(['id' => $translation->getID(), 'name' => 'Renommée']));
+        $this->assertSame($french, $store->findRoomId($article_id, 'fr_FR'));
+
+        $this->assertTrue($translation->update(['id' => $translation->getID(), 'language' => 'fr_CA']));
+
+        $this->assertNull($store->findRoomId($article_id, 'fr_FR'));
+        $this->assertSame([], $this->envelopeRows($french));
+        $this->assertNull($store->createRoom($article_id, 'fr_FR'));
+        $this->assertIsInt($store->createRoom($article_id, 'fr_CA'));
     }
 
     public function testTheRestartingSaveIsRecognizedFromTheGenerationItEndedOnly(): void

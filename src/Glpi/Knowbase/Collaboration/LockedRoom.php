@@ -181,9 +181,14 @@ final class LockedRoom
         $this->requireSeed();
         if (!$for_save) {
             if ($this->isRestarting()) {
-                // Last edits are accepted until the end of the grace period, also above the limit.
+                // Last edits are accepted until the end of the grace period, also above the limit. They
+                // only use half of the headroom: the other half is kept for the restarting save.
                 if ($this->isRestartGracePeriodOver()) {
                     throw new CollaborationException(ErrorCode::RoomRestarting);
+                }
+                $grace_limit = $this->limits->max_stored_bytes + intdiv($this->limits->headroom_bytes, 2);
+                if ($this->getStoredBytes() + strlen($payload) > $grace_limit) {
+                    throw new CollaborationException(ErrorCode::RoomSizeLimit);
                 }
             } elseif (($limit = $this->getLimitReached()) !== null) {
                 throw new CollaborationException($limit);
@@ -209,7 +214,7 @@ final class LockedRoom
         string $save_key,
         string $request_fingerprint,
     ): int {
-        if ($save_key === '' || strlen($save_key) > 64 || !preg_match('/^[0-9a-f]{64}$/', $request_fingerprint)) {
+        if ($save_key === '' || strlen($save_key) > 64 || !preg_match('/^[0-9a-f]{64}\z/', $request_fingerprint)) {
             throw new InvalidArgumentException('Invalid save key or request fingerprint.');
         }
         $this->requireSeed();
@@ -290,7 +295,8 @@ final class LockedRoom
             [
                 'kind'         => Update::KIND_CONTROL,
                 'control_type' => ControlType::RoomRestarting->value,
-                'control'      => json_encode(['grace_end' => $grace_end]),
+                // A Unix time: the browsers of the editors are not all in the time zone of the server.
+                'control'      => json_encode(['grace_end' => strtotime($grace_end)]),
             ],
             $users_id,
             $tab,
@@ -389,6 +395,16 @@ final class LockedRoom
         ]);
     }
 
+    /**
+     * @internal The identifier of a tab comes from its token; this is a last check before storage.
+     */
+    public static function assertValidTab(string $tab): void
+    {
+        if ($tab === '' || strlen($tab) > 64) {
+            throw new InvalidArgumentException('Invalid tab identifier.');
+        }
+    }
+
     private function requireSeed(): void
     {
         if ($this->getLastSequence() === -1) {
@@ -415,6 +431,7 @@ final class LockedRoom
         global $DB;
 
         $this->assertLocked();
+        self::assertValidTab($tab);
 
         $bytes = strlen((string) ($envelope['payload'] ?? $envelope['control']));
         if ($this->getStoredBytes() + $bytes > $this->limits->max_stored_bytes + $this->limits->headroom_bytes) {
