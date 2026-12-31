@@ -73,7 +73,7 @@ if (!$DB->tableExists('glpi_knowbases_collaborations_rooms')) {
 
 if (!$DB->tableExists('glpi_knowbases_collaborations_updates')) {
     $query = "CREATE TABLE `glpi_knowbases_collaborations_updates` (
-        `id` bigint {$default_key_sign} NOT NULL AUTO_INCREMENT,
+        `id` bigint unsigned NOT NULL AUTO_INCREMENT,
         `knowbases_collaborations_rooms_id` int {$default_key_sign} NOT NULL,
         `generation` int unsigned NOT NULL,
         `sequence` int unsigned NOT NULL,
