@@ -251,6 +251,14 @@ final class ResourceAccessor
         return $errors;
     }
 
+    private static function getMissingItemErrorResponse(CommonDBTM $item): Response
+    {
+        // Without read right, a 404 would disclose which items exist
+        return $item::canView()
+            ? AbstractController::getNotFoundErrorResponse()
+            : AbstractController::getAccessDeniedErrorResponse();
+    }
+
     /**
      * Update an item of the given schema using the given request parameters.
      * @param array $schema The schema
@@ -281,7 +289,7 @@ final class ResourceAccessor
 
         $item = self::getItemFromSchema($schema);
         if (!$item->getFromDB($items_id)) {
-            return AbstractController::getNotFoundErrorResponse();
+            return self::getMissingItemErrorResponse($item);
         }
         if (!$item->can($items_id, UPDATE, $input)) {
             return AbstractController::getAccessDeniedErrorResponse();
@@ -460,7 +468,7 @@ final class ResourceAccessor
         $input = ['id' => (int) $items_id];
         $purge = !$item->maybeDeleted() || $force;
         if (!$item->getFromDB($items_id)) {
-            return AbstractController::getNotFoundErrorResponse();
+            return self::getMissingItemErrorResponse($item);
         }
         if (!$item->can($items_id, $purge ? PURGE : DELETE, $input)) {
             return AbstractController::getAccessDeniedErrorResponse();
