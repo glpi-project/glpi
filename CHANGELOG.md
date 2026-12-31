@@ -11,6 +11,8 @@ The present file will list all changes made to the project; according to the
 - The "remember me" cookie of a user is now revoked when their password or authentication method is changed, or when their two-factor authentication is enabled or disabled.
 - Forms are now only accessible from the entities in which they are visible, as in the service catalog. Direct links to a form of another entity are refused, unless the form allows unauthenticated access.
 - The `timeline_order` field of the `UserPreferences` schema in the High-Level API is now a string and returns `natural` or `reverse` instead of always returning `0`.
+- The `date_format`, `number_format` and `name_format` fields of the `UserPreferences` schema, the `amortization_type` field of the `Infocom` schema, and the `authentication` and `encryption` fields of the `SNMPCredential` schema in the High-Level API are now integers instead of strings.
+- The `state` field of the `AutomaticAction` schema in the High-Level API now documents the `0`, `1` and `2` values.
 
 ### Deprecated
 

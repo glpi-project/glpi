@@ -861,7 +861,7 @@ EOD,
                     'multipleOf' => 5,
                 ],
                 'date_format' => [
-                    'type' => Doc\Schema::TYPE_STRING,
+                    'type' => Doc\Schema::TYPE_INTEGER,
                     'enum' => [0, 1, 2],
                     'description' => <<<EOD
                         - 0: YYYY-MM-DD
@@ -870,7 +870,7 @@ EOD,
 EOD,
                 ],
                 'number_format' => [
-                    'type' => Doc\Schema::TYPE_STRING,
+                    'type' => Doc\Schema::TYPE_INTEGER,
                     'enum' => [0, 1, 2, 3, 4],
                     'description' => <<<EOD
                         - 0: 1 234.56
@@ -881,7 +881,7 @@ EOD,
 EOD,
                 ],
                 'name_format' => [
-                    'type' => Doc\Schema::TYPE_STRING,
+                    'type' => Doc\Schema::TYPE_INTEGER,
                     'enum' => [User::REALNAME_BEFORE, User::FIRSTNAME_BEFORE],
                     'description' => <<<EOD
                         - 0: Surname First name

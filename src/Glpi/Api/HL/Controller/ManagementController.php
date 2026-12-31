@@ -986,7 +986,7 @@ EOT,
                 'invoice_number' => ['type' => Doc\Schema::TYPE_STRING, 'x-field' => 'bill'],
                 'value' => ['type' => Doc\Schema::TYPE_NUMBER, 'format' => Doc\Schema::FORMAT_NUMBER_FLOAT],
                 'amortization_type' => [
-                    'type' => Doc\Schema::TYPE_STRING,
+                    'type' => Doc\Schema::TYPE_INTEGER,
                     'enum' => [0, 1, 2],
                     'description' => <<<EOT
                         The amortization type:
