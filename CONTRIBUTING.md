@@ -2,20 +2,21 @@
 
 Thank you for considering a contribution. Please read this document before opening an issue or pull request.
 
+> [!CAUTION]
+> **Reporting a security issue in GLPI core?** Open a public issue or pull request only when [SECURITY.md](SECURITY.md) allows it. When in doubt, email security@glpi-project.org.
+
 ## Scope
 
-This repository covers **GLPI core only**. Third-party plugins are owned by their authors — report plugin issues and requests to the relevant plugin repository.
+This repository covers **GLPI core only**. For vulnerabilities in plugins or other third-party software, follow the [reporting guidance for those projects](SECURITY.md#scope). Send other plugin issues and feature requests to the relevant plugin repository.
 
 Issues, pull requests, commit messages, and code comments must be in **English**.
 
 Issues are handled on a best-effort basis. For guaranteed support, see [GLPI Network](https://glpi-network.com) or our [official partners](https://glpi-project.org/partners/).
 
-> [!CAUTION]
-> ⚠️ For security vulnerabilities, see [SECURITY.md](SECURITY.md). Do not open public issues, pull requests, or discussions for security problems.
-
 ## Where things go
 
-- **Bug report** — open an issue using the bug template. Reproducibility is the minimum bar; reports we cannot reproduce will be closed.
+- **GLPI core security issue** — follow the [security reporting instructions](SECURITY.md#reporting) to choose between private email and a public report.
+- **Other bug reports** — open an issue using the bug template. We close reports we cannot reproduce.
 - **Feature proposal** — open an issue using the "contribution request" template *before* writing code. We will tell you whether the change belongs in core, in a plugin, or not at all.
 - **Idea without implementation** — use [suggest.glpi-project.org](https://suggest.glpi-project.org) and upvote existing entries. Issues opened as "please add X" without a discussion or PR will be redirected there.
 - **Usage questions** — use the [forum](https://forum.glpi-project.org). Questions opened as issues will be closed.
