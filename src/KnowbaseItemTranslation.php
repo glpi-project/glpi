@@ -34,6 +34,8 @@
  */
 
 use Glpi\Event;
+use Glpi\Knowbase\Collaboration\RoomStore;
+use Glpi\Knowbase\ContentVersionTrait;
 
 /**
  * KnowbaseItemTranslation Class
@@ -42,6 +44,8 @@ use Glpi\Event;
  **/
 class KnowbaseItemTranslation extends CommonDBChild
 {
+    use ContentVersionTrait;
+
     public static string $itemtype = KnowbaseItem::class;
     public static string $items_id = 'knowbaseitems_id';
     public bool $dohistory       = true;
@@ -50,6 +54,41 @@ class KnowbaseItemTranslation extends CommonDBChild
     public static function getTypeName($nb = 0)
     {
         return _n('Translation', 'Translations', $nb);
+    }
+
+    public function post_updateItem($history = true)
+    {
+        // A room belongs to one article and one language: it does not follow a translation that moves.
+        if (array_intersect(['knowbaseitems_id', 'language'], $this->updates) !== []) {
+            (new RoomStore())->deleteRooms(
+                $this->oldvalues['knowbaseitems_id'] ?? $this->fields['knowbaseitems_id'],
+                $this->oldvalues['language'] ?? $this->fields['language']
+            );
+        }
+
+        parent::post_updateItem($history);
+    }
+
+    public function post_purgeItem()
+    {
+        // After the deletion of the row: a room cannot be created anymore for this translation.
+        (new RoomStore())->deleteRooms($this->fields['knowbaseitems_id'], $this->fields['language']);
+
+        parent::post_purgeItem();
+    }
+
+    public function prepareInputForAdd($input)
+    {
+        unset($input['content_version']);
+
+        return parent::prepareInputForAdd($input);
+    }
+
+    public function prepareInputForUpdate($input)
+    {
+        unset($input['content_version']);
+
+        return parent::prepareInputForUpdate($input);
     }
 
     public static function getIcon()

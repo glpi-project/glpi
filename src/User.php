@@ -49,6 +49,7 @@ use Glpi\Features\Clonable;
 use Glpi\Features\TreeBrowse;
 use Glpi\Features\TreeBrowseInterface;
 use Glpi\Kernel\Kernel;
+use Glpi\Knowbase\Collaboration\RoomStore;
 use Glpi\Locale\LanguageRegistry;
 use Glpi\Plugin\Hooks;
 use Glpi\Security\SessionTracker;
@@ -728,6 +729,8 @@ class User extends CommonDBTM implements TreeBrowseInterface
         // ObjectLock does not extends CommonDBConnexity
         $ol = new ObjectLock();
         $ol->deleteByCriteria(['users_id' => $this->fields['id']]);
+
+        (new RoomStore())->forgetUser($this->fields['id']);
 
         // Reminder does not extends CommonDBConnexity
         $r = new Reminder();

@@ -45,6 +45,8 @@ use Glpi\Form\Category;
 use Glpi\Form\ServiceCatalog\ServiceCatalogLeafInterface;
 use Glpi\Knowbase\Aside\Article;
 use Glpi\Knowbase\Aside\Builder;
+use Glpi\Knowbase\Collaboration\RoomStore;
+use Glpi\Knowbase\ContentVersionTrait;
 use Glpi\Knowbase\EditorAction;
 use Glpi\Knowbase\EditorActionSeparator;
 use Glpi\Knowbase\EditorActionType;
@@ -73,6 +75,7 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
 {
     /** @use Clonable<static> */
     use Clonable;
+    use ContentVersionTrait;
 
     // From CommonDBTM
     public bool $dohistory    = true;
@@ -1230,6 +1233,8 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
 
     public function prepareInputForAdd($input)
     {
+        unset($input['content_version']);
+
         // set title for question if empty
         if (isset($input["name"]) && empty($input["name"])) {
             $input["name"] = __('New item');
@@ -1276,6 +1281,8 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
 
     public function prepareInputForUpdate($input)
     {
+        unset($input['content_version']);
+
         // set title for question if empty
         if (isset($input["name"]) && empty($input["name"])) {
             $input["name"] = __('New item');
@@ -1389,6 +1396,9 @@ class KnowbaseItem extends CommonDBVisible implements ExtraVisibilityCriteria, S
 
     public function post_purgeItem()
     {
+        // After the deletion of the row: a room cannot be created anymore for this article.
+        (new RoomStore())->deleteRooms($this->getID());
+
         NotificationEvent::raiseEvent('delete', $this);
     }
 
