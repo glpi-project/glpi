@@ -765,6 +765,23 @@ class ITILControllerTest extends HLAPITestCase
         ]);
     }
 
+    public function testUpdateAndDeleteMissingExternalEventReturnNotFound(): void
+    {
+        $this->login();
+        $missing_id = 999999;
+        $this->assertFalse((new \PlanningExternalEvent())->getFromDB($missing_id));
+
+        foreach (['PATCH', 'DELETE'] as $method) {
+            $request = new Request($method, "/Assistance/ExternalEvent/{$missing_id}");
+            if ($method === 'PATCH') {
+                $request->setParameter('name', __FUNCTION__);
+            }
+            $this->api->call($request, function ($call) {
+                $call->response->isNotFoundError();
+            });
+        }
+    }
+
     public function testAcceptSolutionSetsApproverAndDate(): void
     {
         $this->loginWeb();

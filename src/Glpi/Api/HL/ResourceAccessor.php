@@ -280,6 +280,9 @@ final class ResourceAccessor
         $input['id'] = $items_id;
 
         $item = self::getItemFromSchema($schema);
+        if (!$item->getFromDB($items_id)) {
+            return AbstractController::getNotFoundErrorResponse();
+        }
         if (!$item->can($items_id, UPDATE, $input)) {
             return AbstractController::getAccessDeniedErrorResponse();
         }
@@ -456,6 +459,9 @@ final class ResourceAccessor
         $force = filter_var($request_params['force'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $input = ['id' => (int) $items_id];
         $purge = !$item->maybeDeleted() || $force;
+        if (!$item->getFromDB($items_id)) {
+            return AbstractController::getNotFoundErrorResponse();
+        }
         if (!$item->can($items_id, $purge ? PURGE : DELETE, $input)) {
             return AbstractController::getAccessDeniedErrorResponse();
         }
