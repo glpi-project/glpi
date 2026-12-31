@@ -34,6 +34,7 @@
 
 namespace tests\units\Glpi\Api\HL;
 
+use Computer;
 use Glpi\Api\HL\Controller\AbstractController;
 use Glpi\Api\HL\Controller\AdministrationController;
 use Glpi\Api\HL\Controller\AssetController;
@@ -928,5 +929,29 @@ class ResourceAccessorTest extends DbTestCase
         $last_page = ResourceAccessor::searchBySchema($schema, $params + ['cursor' => $adjacent[3]]);
         $this->assertEquals(200, $last_page->getStatusCode());
         $this->assertSame(['D'], array_column(json_decode((string) $last_page->getBody(), true), 'completename'));
+    }
+
+    public function testGetOneIgnoresCursorParameters(): void
+    {
+        $this->login();
+
+        $computer = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $after_computer = CursorPagination::generateCursorToken(
+            CursorPagination::TYPE_NEXT,
+            ['id' => $computer->getID()],
+            ['id' => 'ASC']
+        );
+
+        foreach ([$after_computer, 'not a cursor'] as $cursor) {
+            $response = ResourceAccessor::getOneBySchema(
+                AssetController::getKnownSchemas(Router::API_VERSION)['Computer'],
+                ['id' => $computer->getID()],
+                ['cursor' => $cursor, 'cursor_adjacent_pages' => 3]
+            );
+            $this->assertEquals(200, $response->getStatusCode());
+        }
     }
 }
