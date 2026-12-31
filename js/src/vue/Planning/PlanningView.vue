@@ -36,11 +36,8 @@
             },
         },
         height: {
-            type: Number,
-            default: () => {
-                const min_height = 300;
-                return Math.max(window.innerHeight - 272, min_height);
-            }
+            type: [Number, String],
+            default: undefined,
         },
         resources: {
             type: Object,

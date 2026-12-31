@@ -34,6 +34,7 @@ import '/build/vue/app.js';
 import 'flatpickr';
 import PlanningScheduler from '/js/src/vue/Planning/PlanningScheduler.vue';
 import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils";
+import BaseFullCalendar from '/js/src/vue/FullCalendar/BaseFullCalendar.vue';
 import {startFetchMock, stopFetchMock, mockFetchIf} from '../../fetch-mock.js';
 
 enableAutoUnmount(afterEach);
@@ -257,5 +258,53 @@ describe('Planning/PlanningScheduler Vue Component', async () => {
 
         const expected_title = real_today.toLocaleString('en-GB', { month: 'long', year: 'numeric' });
         expect(component.get('h2').text()).toBe(expected_title);
+    });
+
+    test('height follows the screen size', async () => {
+        const initial_size = { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
+        const resize = (width, height) => {
+            window.innerWidth = width;
+            window.innerHeight = height;
+            window.dispatchEvent(new Event('resize'));
+        };
+
+        try {
+            resize(1280, 800);
+            const component = await mountScheduler();
+            const calendar_api = component.findComponent(BaseFullCalendar).vm.getApi();
+            expect(calendar_api.getOption('height')).toBe(528);
+
+            // phone in portrait
+            resize(390, 664);
+            expect(calendar_api.getOption('height')).toBe('auto');
+
+            // phone in landscape
+            resize(750, 340);
+            expect(calendar_api.getOption('height')).toBe('auto');
+
+            resize(1280, 800);
+            expect(calendar_api.getOption('height')).toBe(528);
+        } finally {
+            Object.assign(window, initial_size);
+        }
+    });
+
+    test.each([
+        ['prop', { height: 400 }],
+        ['FullCalendar option', { fullcalendar_options: { initialView: 'dayGridMonth', height: 400 } }],
+    ])('custom height given as %s is kept when the screen size changes', async (_label, props) => {
+        const initial_size = { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
+
+        try {
+            const component = await mountScheduler(props);
+            const calendar_api = component.findComponent(BaseFullCalendar).vm.getApi();
+
+            window.innerWidth = 390;
+            window.innerHeight = 664;
+            window.dispatchEvent(new Event('resize'));
+            expect(calendar_api.getOption('height')).toBe(400);
+        } finally {
+            Object.assign(window, initial_size);
+        }
     });
 });

@@ -55,6 +55,16 @@ export class PlanningPage extends GlpiPage
         return this.page.getByRole('columnheader');
     }
 
+    public getTimeSlot(label: string): Locator
+    {
+        return this.page.getByText(label, { exact: true });
+    }
+
+    public async doScrollToBottom(): Promise<void>
+    {
+        await this.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    }
+
     public async gotoView(view: string): Promise<void>
     {
         const view_button = this.page.getByRole('button', { name: view, exact: true });

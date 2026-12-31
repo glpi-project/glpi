@@ -5,7 +5,7 @@
      * SPDX-FileCopyrightText: 2015-2026 Teclib' and contributors.
      */
 
-    import {computed, provide, ref, useTemplateRef} from 'vue';
+    import {computed, onMounted, onUnmounted, provide, ref, useTemplateRef} from 'vue';
     import BaseFullCalendar from '../FullCalendar/BaseFullCalendar.vue';
     import dayGridPlugin from '@fullcalendar/daygrid';
     import interactionPlugin from '@fullcalendar/interaction';
@@ -36,11 +36,8 @@
             type: Object,
         },
         height: {
-            type: Number,
-            default: () => {
-                const min_height = 300;
-                return Math.max(window.innerHeight - 272, min_height);
-            }
+            type: [Number, String],
+            default: undefined,
         },
         resources: {
             type: [Array, Object],
@@ -68,8 +65,9 @@
     const dateNavVisibility = computed(() => {
         return current_view.value === 'listFull' ? 'hidden' : 'visible';
     });
+    const calendar = useTemplateRef('calendar');
     const scheduler = usePlanningScheduler(
-        useTemplateRef('calendar'),
+        calendar,
         current_view,
         props.full_view,
         useTemplateRef('date_picker'),
@@ -86,6 +84,36 @@
         refresh: refresh,
     });
 
+    const has_custom_height = props.height !== undefined || props.fullcalendar_options.height !== undefined;
+    let current_height = props.height ?? getHeight();
+
+    function getHeight() {
+        // not enough room for the hours, let the page scroll
+        if (window.innerWidth < 576 || window.innerHeight < 576) {
+            return 'auto';
+        }
+        const min_height = 300;
+        return Math.max(window.innerHeight - 272, min_height);
+    }
+
+    function updateHeight() {
+        const height = getHeight();
+        if (height !== current_height) {
+            current_height = height;
+            calendar.value.getApi().setOption('height', height);
+        }
+    }
+
+    onMounted(() => {
+        if (!has_custom_height) {
+            window.addEventListener('resize', updateHeight);
+        }
+    });
+
+    onUnmounted(() => {
+        window.removeEventListener('resize', updateHeight);
+    });
+
     const calendar_options = Object.assign({
         plugins: [
             dayGridPlugin,
@@ -95,7 +123,7 @@
             resourceTimelinePlugin,
             rrulePlugin,
         ],
-        height: props.height,
+        height: current_height,
         weekNumbers: props.full_view,
         dayMaxEvents: true,
         now: props.now,// as we set the calendar as UTC, we need to reprecise the current datetime
