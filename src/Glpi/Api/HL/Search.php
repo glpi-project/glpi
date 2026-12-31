@@ -62,6 +62,7 @@ use Glpi\Toolbox\ArrayPathAccessor;
 use RuntimeException;
 use Session;
 
+use function Safe\hex2bin;
 use function Safe\preg_match;
 use function Safe\preg_replace;
 
@@ -747,7 +748,8 @@ final class Search
         foreach (array_keys($this->getSortOrder(true)) as $i => $prop_name) {
             $computation = $this->context->getFlattenedProperties()[$prop_name]['computation'] ?? null;
             $expression = $computation ?? new QueryIdentifier($this->getSQLFieldForProperty($prop_name));
-            $select[] = new QueryExpression($expression, self::CURSOR_VALUE_ALIAS_PREFIX . $i);
+            // Hex-encoded because DBmysql may decode HTML entities in fetched strings, and cursors must hold the exact stored value
+            $select[] = new QueryExpression("HEX(CAST({$expression} AS CHAR))", self::CURSOR_VALUE_ALIAS_PREFIX . $i);
         }
         return $select;
     }
@@ -755,7 +757,7 @@ final class Search
     /**
      * Remove the cursor values selected by {@link self::getCursorValueSelectCriteria()} from a row.
      * @param array<string, mixed> $row The row. Will be modified in-place.
-     * @return array<string, mixed> The cursor values keyed by property name
+     * @return array<string, string|null> The cursor values keyed by property name
      * @throws APIException
      */
     private function extractCursorValues(array &$row): array
@@ -764,7 +766,7 @@ final class Search
         foreach (array_keys($this->getSortOrder(true)) as $i => $prop_name) {
             $alias = self::CURSOR_VALUE_ALIAS_PREFIX . $i;
             if (array_key_exists($alias, $row)) {
-                $values[$prop_name] = $row[$alias];
+                $values[$prop_name] = $row[$alias] === null ? null : hex2bin($row[$alias]);
                 unset($row[$alias]);
             }
         }
