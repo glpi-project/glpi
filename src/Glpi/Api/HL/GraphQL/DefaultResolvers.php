@@ -197,6 +197,11 @@ class DefaultResolvers
             $schema_name = $field_name;
             $schema = $this->getSchemaForObjectName($schema_name);
         } else {
+            $items_schema = $this->getSchemaForObjectName($info->parentType->name)['properties'][$field_name]['items'] ?? [];
+            if (isset($items_schema['x-mapper']) && $items_schema['x-mapped-from'] !== $field_name) {
+                // Items computed from another field of the parent (ex: ITIL team from the ITIL object ID)
+                return $items_schema['x-mapper']($source[$items_schema['x-mapped-from']] ?? null);
+            }
             [$schema_name, $schema] = $this->getSchemaNameAndSchemaForField($field_name, $info);
         }
         if ($schema === null) {
@@ -369,15 +374,12 @@ class DefaultResolvers
                     }
                 }
             } elseif ($schema['properties'][$field_name]['type'] === 'array') {
-                // For arrays, we only select the IDs of the items in the array
-                if (!array_key_exists('properties', $schema['properties'][$field_name]['items'])) {
-                    if ($schema['properties'][$field_name]['items']['x-mapper'] ?? false) {
-                        $mapped_from = $schema['properties'][$field_name]['items']['x-mapped-from'];
-                        $criteria['SELECT'][] = $search->getSelectCriteriaForProperty($mapped_from);
-                    }
-                    continue;
-                }
-                if (array_key_exists('id', $schema['properties'][$field_name]['items']['properties'])) {
+                $items_schema = $schema['properties'][$field_name]['items'];
+                if (isset($items_schema['x-mapper'])) {
+                    // Mapped items are computed by resolveListField from the field they are mapped from
+                    $criteria['SELECT'][] = $search->getSelectCriteriaForProperty($items_schema['x-mapped-from']);
+                } elseif (isset($items_schema['properties']['id'])) {
+                    // For arrays, we only select the IDs of the items in the array
                     $criteria['SELECT'][] = $search->getSelectCriteriaForProperty("{$field_name}.id", true);
                 }
             } else {

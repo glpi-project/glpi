@@ -543,7 +543,7 @@ final class ITILController extends AbstractController
                     'x-mapped-from' => 'id',
                     'x-mapper' => function ($v) use ($itil_type) {
                         $item = $itil_type::getById($v);
-                        if ($item) {
+                        if ($item && $item->canViewItem()) {
                             return self::getCleanTeam($item);
                         }
                         return [];
