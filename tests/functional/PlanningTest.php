@@ -578,4 +578,33 @@ class PlanningTest extends DbTestCase
             $this->hasNoSessionMessages([WARNING]);
         }
     }
+
+    public static function externalEventsMenuProvider(): iterable
+    {
+        yield 'can create' => [
+            'rights' => READ | CREATE,
+            'add'    => '/front/planningexternalevent.form.php',
+        ];
+        yield 'read only' => [
+            'rights' => READ,
+            'add'    => null,
+        ];
+    }
+
+    #[DataProvider('externalEventsMenuProvider')]
+    public function testExternalEventsListMenuLinks(int $rights, ?string $add): void
+    {
+        $this->login();
+        $_SESSION['glpiactiveprofile']['externalevent'] = $rights;
+
+        // The header of the list uses these values to find its links in the menu
+        [$sector, $item, $option] = \PlanningExternalEvent::getSectorizedDetails();
+
+        $menu = \Html::generateMenuSession(true);
+        $options = $menu[$sector]['content'][strtolower($item)]['options'];
+
+        $this->assertArrayHasKey($option, $options);
+        $this->assertSame('/front/planningexternalevent.php', $options[$option]['links']['search']);
+        $this->assertSame($add, $options[$option]['links']['add'] ?? null);
+    }
 }
