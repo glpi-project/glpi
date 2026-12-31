@@ -34,12 +34,18 @@
 
 namespace tests\units\Glpi\Api\HL\Controller;
 
+use CommonITILObject;
+use DocumentCategory;
+use DocumentType;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Asset\Asset_PeripheralAsset;
 use Glpi\Http\Request;
 use Glpi\Tests\HLAPITestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Planning;
+use RequestType;
 use Transfer;
+use User;
 
 class CoreControllerTest extends HLAPITestCase
 {
@@ -99,6 +105,7 @@ class CoreControllerTest extends HLAPITestCase
     {
         return [
             [new Request('GET', '/Session'), 'Session'],
+            [new Request('GET', '/Session/Settings'), 'SessionSettings'],
         ];
     }
 
@@ -461,5 +468,228 @@ class CoreControllerTest extends HLAPITestCase
                     }
                 });
         });
+    }
+
+    private function getSessionSettings(): array
+    {
+        $settings = [];
+        $this->api->call(new Request('GET', '/Session/Settings'), function ($call) use (&$settings) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) use (&$settings) {
+                    $settings = $content;
+                });
+        });
+        return $settings;
+    }
+
+    public function testSessionSettingsRequiresAuthentication(): void
+    {
+        $this->api->call(new Request('GET', '/Session/Settings'), function ($call) {
+            $call->response->status(fn($status) => $this->assertEquals(401, $status));
+        }, false);
+    }
+
+    public function testSessionSettingsRequiresApiScope(): void
+    {
+        $this->login(api_options: ['scope' => 'email user']);
+        $this->api->call(new Request('GET', '/Session/Settings'), function ($call) {
+            $call->response->status(fn($status) => $this->assertEquals(403, $status));
+        });
+    }
+
+    public function testSessionSettingsNotAvailableBeforeV24(): void
+    {
+        $this->login();
+        $this->api->withVersion('2.3.0')->call(new Request('GET', '/Session/Settings'), function ($call) {
+            $call->response->isNotFoundError();
+        });
+    }
+
+    public function testSessionSettingsExposesOnlyKnownKeysToSelfService(): void
+    {
+        $this->login('post-only', 'postonly');
+        $this->api->call(new Request('GET', '/Setup/Config'), function ($call) {
+            $call->response->isAccessDenied();
+        });
+
+        $this->assertEqualsCanonicalizing([
+            'glpi_version', 'language', 'timezone', 'date_format', 'number_format', 'decimal_number', 'name_format',
+            'timeline_order', 'timeline_date_format',
+            'private_followups_by_default', 'private_tasks_by_default',
+            'default_task_state', 'default_task_state_planned', 'default_requesttype',
+            'set_default_requester', 'set_default_tech',
+            'priority_colors', 'duedate',
+            'urgency_levels', 'impact_levels', 'priority_matrix',
+            'planning_step', 'planning_begin', 'planning_end', 'planning_work_days',
+            'document_max_size', 'document_allowed_types', 'documentcategories_id_forticket',
+        ], array_keys($this->getSessionSettings()));
+    }
+
+    public function testSessionSettingsUsesServerValues(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['priority_1'] = '#010101';
+        $CFG_GLPI['priority_2'] = '';
+        $CFG_GLPI['duedatewarning_color'] = '#020202';
+        $CFG_GLPI['duedatewarning_less'] = '3';
+        $CFG_GLPI['duedatewarning_unit'] = 'hours';
+        $CFG_GLPI['timeline_order'] = CommonITILObject::TIMELINE_ORDER_REVERSE;
+        $CFG_GLPI['followup_private'] = '1';
+        $CFG_GLPI['decimal_number'] = '3';
+        $CFG_GLPI['time_step'] = '15';
+        $CFG_GLPI['planning_begin'] = '09:00:00';
+        $CFG_GLPI['planning_end'] = '18:00:00';
+        $CFG_GLPI['planning_work_days'] = ['1', '2'];
+        $CFG_GLPI['document_max_size'] = '2.5';
+        $request_type = $this->createItem(RequestType::class, ['name' => __FUNCTION__]);
+        $CFG_GLPI['default_requesttypes_id'] = $request_type->getID();
+        $document_category = $this->createItem(DocumentCategory::class, ['name' => __FUNCTION__]);
+        $CFG_GLPI['documentcategories_id_forticket'] = $document_category->getID();
+
+        $this->login('post-only', 'postonly');
+        $settings = $this->getSessionSettings();
+
+        $this->assertSame(GLPI_VERSION, $settings['glpi_version']);
+        $this->assertSame('#010101', $settings['priority_colors'][1]);
+        $this->assertNull($settings['priority_colors'][2]);
+        $this->assertSame([1, 2, 3, 4, 5, 6], array_keys($settings['priority_colors']));
+        $this->assertSame(['color' => '#020202', 'threshold' => 3, 'unit' => 'hours'], $settings['duedate']['warning']);
+        $this->assertSame('reverse', $settings['timeline_order']);
+        $this->assertTrue($settings['private_followups_by_default']);
+        $this->assertSame(3, $settings['decimal_number']);
+        $this->assertSame(15, $settings['planning_step']);
+        $this->assertSame('09:00:00', $settings['planning_begin']);
+        $this->assertSame('18:00:00', $settings['planning_end']);
+        $this->assertSame([1, 2], $settings['planning_work_days']);
+        $this->assertSame(2621440, $settings['document_max_size']);
+        $this->assertSame(['id' => $request_type->getID(), 'name' => __FUNCTION__], $settings['default_requesttype']);
+        $this->assertSame(['id' => $document_category->getID(), 'name' => __FUNCTION__], $settings['documentcategories_id_forticket']);
+    }
+
+    public function testSessionSettingsWithoutDefaultTicketDocumentCategory(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['documentcategories_id_forticket'] = '0';
+
+        $this->login('post-only', 'postonly');
+        $this->assertNull($this->getSessionSettings()['documentcategories_id_forticket']);
+    }
+
+    public function testSessionSettingsPrefersUserValues(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['priority_5'] = '#010101';
+        $CFG_GLPI['set_default_tech'] = '1';
+        $this->updateItem(User::class, getItemByTypeName(User::class, 'post-only', true), [
+            'language' => 'fr_FR',
+            'names_format' => User::FIRSTNAME_BEFORE,
+            'priority_5' => '#030303',
+            'timeline_order' => CommonITILObject::TIMELINE_ORDER_REVERSE,
+            'task_state' => Planning::DONE,
+            'set_default_tech' => '0',
+        ]);
+
+        $this->login('post-only', 'postonly');
+        $settings = $this->getSessionSettings();
+        $this->assertSame('fr_FR', $settings['language']);
+        $this->assertSame(User::FIRSTNAME_BEFORE, $settings['name_format']);
+        $this->assertSame('#030303', $settings['priority_colors'][5]);
+        $this->assertSame('reverse', $settings['timeline_order']);
+        $this->assertSame(Planning::DONE, $settings['default_task_state']);
+        $this->assertFalse($settings['set_default_tech']);
+
+        $this->login();
+        $this->assertSame('#010101', $this->getSessionSettings()['priority_colors'][5]);
+    }
+
+    public static function sessionSettingsTimezoneProvider(): iterable
+    {
+        yield 'unset' => [true, '0', null];
+        yield 'null string' => [true, 'null', null];
+        yield 'set' => [true, 'Europe/Paris', 'Europe/Paris'];
+        yield 'timezones disabled' => [false, 'Europe/Paris', null];
+    }
+
+    #[DataProvider('sessionSettingsTimezoneProvider')]
+    public function testSessionSettingsTimezone(bool $use_timezones, string $timezone, ?string $expected): void
+    {
+        global $CFG_GLPI, $DB;
+
+        $this->login();
+        $initial_use_timezones = $DB->use_timezones;
+        $CFG_GLPI['timezone'] = $timezone;
+        $DB->use_timezones = $use_timezones;
+        try {
+            $settings = $this->getSessionSettings();
+        } finally {
+            $DB->use_timezones = $initial_use_timezones;
+        }
+        $this->assertSame($expected, $settings['timezone']);
+    }
+
+    public static function sessionSettingsLevelsProvider(): iterable
+    {
+        yield 'all levels' => [62, [1, 2, 3, 4, 5]];
+        yield 'some levels' => [(1 << 1) | (1 << 3) | (1 << 5), [1, 3, 5]];
+        yield 'medium level is always available' => [1 << 2, [2, 3]];
+    }
+
+    #[DataProvider('sessionSettingsLevelsProvider')]
+    public function testSessionSettingsLevels(int $mask, array $expected): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['urgency_mask'] = $mask;
+        $CFG_GLPI['impact_mask'] = 62;
+        $this->login();
+        $settings = $this->getSessionSettings();
+        $this->assertSame($expected, $settings['urgency_levels']);
+        $this->assertSame([1, 2, 3, 4, 5], $settings['impact_levels']);
+
+        $CFG_GLPI['urgency_mask'] = 62;
+        $CFG_GLPI['impact_mask'] = $mask;
+        $settings = $this->getSessionSettings();
+        $this->assertSame([1, 2, 3, 4, 5], $settings['urgency_levels']);
+        $this->assertSame($expected, $settings['impact_levels']);
+    }
+
+    public function testSessionSettingsPriorityMatrixIsKeyedByUrgencyThenImpact(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['priority_matrix'][1][5] = '6';
+        $CFG_GLPI['priority_matrix'][5][1] = '1';
+        unset($CFG_GLPI['priority_matrix'][5][5]);
+
+        $this->login();
+        $matrix = $this->getSessionSettings()['priority_matrix'];
+        $this->assertSame(6, $matrix[1][5]);
+        $this->assertSame(1, $matrix[5][1]);
+        $this->assertSame(5, $matrix[5][5]);
+    }
+
+    public function testSessionSettingsDocumentTypes(): void
+    {
+        $this->createItems(DocumentType::class, [
+            ['name' => 'With MIME', 'ext' => 'TESTA', 'mime' => 'application/x-test-a', 'is_uploadable' => 1],
+            ['name' => 'Without MIME', 'ext' => 'testb', 'mime' => '', 'is_uploadable' => 1],
+            ['name' => 'Not uploadable', 'ext' => 'testc', 'mime' => 'application/x-test-c', 'is_uploadable' => 0],
+            ['name' => 'Pattern', 'ext' => '/testd[0-9]+/', 'mime' => 'application/x-test-d', 'is_uploadable' => 1],
+            ['name' => 'Pattern without MIME', 'ext' => '/teste[0-9]+/', 'mime' => '', 'is_uploadable' => 1],
+        ]);
+
+        $this->login();
+        $types = $this->getSessionSettings()['document_allowed_types'];
+
+        $this->assertContains(['extension' => 'testa', 'mime' => 'application/x-test-a'], $types);
+        $this->assertContains(['extension' => 'testb', 'mime' => null], $types);
+        $this->assertNotContains('testc', array_column($types, 'extension'));
+        $this->assertContains(['extension' => null, 'mime' => 'application/x-test-d'], $types);
+        $this->assertStringNotContainsString('teste', json_encode($types));
+        $this->assertNotContains(['extension' => null, 'mime' => null], $types);
     }
 }
