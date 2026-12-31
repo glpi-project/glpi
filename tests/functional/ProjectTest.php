@@ -614,6 +614,105 @@ PLAINTEXT;
         $this->assertEquals(3, substr_count($html, "background: #000003"));
     }
 
+    public function testProjectTaskStatesInSearchResults(): void
+    {
+        $this->login();
+        $entity = getItemByTypeName("Entity", "_test_root_entity", true);
+
+        [$state1, $state2] = $this->createItems(ProjectState::getType(), [
+            ['name' => 'task state 1', 'color' => '#000011'],
+            ['name' => 'task state 2', 'color' => '#000012'],
+        ]);
+        $project = $this->createItem(\Project::getType(), [
+            'name'        => 'project with task states',
+            'entities_id' => $entity,
+        ]);
+        $this->createItems(ProjectTask::getType(), [
+            ['name' => 'task a', 'projects_id' => $project->getID(), 'projectstates_id' => $state1->getID()],
+            ['name' => 'task b', 'projects_id' => $project->getID(), 'projectstates_id' => $state2->getID()],
+            ['name' => 'task c', 'projects_id' => $project->getID(), 'projectstates_id' => $state1->getID()],
+            ['name' => 'task d', 'projects_id' => $project->getID(), 'projectstates_id' => 0],
+        ]);
+
+        $params = [
+            'criteria'     => [
+                ['field' => 1, 'searchtype' => 'contains', 'value' => 'project with task states'],
+            ],
+            'is_deleted'   => 0,
+            'as_map'       => 0,
+            'forcedisplay' => [/* Project task - State */ 113],
+        ];
+
+        // One value per task, in task order, empty for a task without state
+        $data = Search::getDatas(
+            \Project::getType(),
+            Search::manageParams(\Project::getType(), $params + ['reset' => 'reset']),
+            $params['forcedisplay']
+        );
+        $this->assertSame(1, $data['data']['totalcount']);
+        $task_states = $data['data']['rows'][0]['Project_113'];
+        $this->assertSame(4, $task_states['count']);
+        $this->assertSame(
+            ['task state 1', 'task state 2', 'task state 1', null],
+            array_column(array_filter($task_states, 'is_int', ARRAY_FILTER_USE_KEY), 'name')
+        );
+        $this->assertSame(
+            ['#000011', '#000012', '#000011', null],
+            array_column(array_filter($task_states, 'is_int', ARRAY_FILTER_USE_KEY), 'color')
+        );
+
+        // One badge per task
+        $html = Search::giveItem(\Project::getType(), 113, $data['data']['rows'][0]);
+        $this->assertEquals(2, substr_count($html, "border-color: #000011"));
+        $this->assertEquals(1, substr_count($html, "border-color: #000012"));
+    }
+
+    public function testProjectTaskStatesTranslationInSearchResults(): void
+    {
+        $this->login();
+        $entity = getItemByTypeName("Entity", "_test_root_entity", true);
+
+        $state = $this->createItem(ProjectState::getType(), ['name' => 'untranslated task state']);
+        $this->createItem(\DropdownTranslation::getType(), [
+            'itemtype' => ProjectState::getType(),
+            'items_id' => $state->getID(),
+            'language' => 'fr_FR',
+            'field'    => 'name',
+            'value'    => 'translated task state',
+        ]);
+        $project = $this->createItem(\Project::getType(), [
+            'name'        => 'project with translated task state',
+            'entities_id' => $entity,
+        ]);
+        $this->createItem(ProjectTask::getType(), [
+            'name'             => 'task',
+            'projects_id'      => $project->getID(),
+            'projectstates_id' => $state->getID(),
+        ]);
+
+        $_SESSION['glpilanguage'] = 'fr_FR';
+        $_SESSION['glpi_dropdowntranslations'] = \DropdownTranslation::getAvailableTranslations('fr_FR');
+
+        $params = [
+            'criteria'     => [
+                ['field' => 1, 'searchtype' => 'contains', 'value' => 'project with translated task state'],
+            ],
+            'is_deleted'   => 0,
+            'as_map'       => 0,
+            'forcedisplay' => [/* Project task - State */ 113],
+        ];
+        $data = Search::getDatas(
+            \Project::getType(),
+            Search::manageParams(\Project::getType(), $params + ['reset' => 'reset']),
+            $params['forcedisplay']
+        );
+        $this->assertSame(1, $data['data']['totalcount']);
+
+        $html = Search::giveItem(\Project::getType(), 113, $data['data']['rows'][0]);
+        $this->assertStringContainsString('translated task state', $html);
+        $this->assertStringNotContainsString('untranslated task state', $html);
+    }
+
     public function testGetActiveProjectIDsForUser(): void
     {
         $this->login();
