@@ -36,8 +36,10 @@
 namespace Glpi\Api\HL\Controller;
 
 use Change;
+use CommonDropdown;
 use CommonITILObject;
 use Config;
+use DocumentCategory;
 use DocumentType;
 use Entity;
 use Glpi\Api\HL\Doc as Doc;
@@ -472,6 +474,14 @@ EOT,
                             'extension' => ['type' => Doc\Schema::TYPE_STRING],
                             'mime' => ['type' => Doc\Schema::TYPE_STRING],
                         ],
+                    ],
+                ],
+                'documentcategories_id_forticket' => [
+                    'type' => Doc\Schema::TYPE_OBJECT,
+                    'description' => 'Default category of the documents added to a ticket, or null if none is configured',
+                    'properties' => [
+                        'id' => ['type' => Doc\Schema::TYPE_INTEGER, 'format' => Doc\Schema::FORMAT_INTEGER_INT64],
+                        'name' => ['type' => Doc\Schema::TYPE_STRING],
                     ],
                 ],
             ],
@@ -1149,7 +1159,7 @@ HTML;
             'private_tasks_by_default' => (bool) $preferences['task_private'],
             'default_task_state' => (int) $preferences['task_state'],
             'default_task_state_planned' => (int) $preferences['planned_task_state'],
-            'default_requesttype' => self::getRequestTypeReference((int) $preferences['default_requesttypes_id']),
+            'default_requesttype' => self::getDropdownReference(RequestType::class, (int) $preferences['default_requesttypes_id']),
             'set_default_requester' => (bool) $preferences['set_default_requester'],
             'set_default_tech' => (bool) $preferences['set_default_tech'],
             'priority_colors' => self::getPriorityColors($preferences),
@@ -1167,6 +1177,7 @@ HTML;
             'planning_work_days' => array_map(intval(...), array_values($CFG_GLPI['planning_work_days'])),
             'document_max_size' => (int) ($CFG_GLPI['document_max_size'] * 1024 * 1024),
             'document_allowed_types' => self::getUploadableDocumentTypes(),
+            'documentcategories_id_forticket' => self::getDropdownReference(DocumentCategory::class, (int) $CFG_GLPI['documentcategories_id_forticket']),
         ]);
     }
 
@@ -1179,14 +1190,15 @@ HTML;
     }
 
     /**
+     * @param class-string<CommonDropdown> $itemtype
      * @return array{id: int, name: string}|null
      */
-    private static function getRequestTypeReference(int $requesttypes_id): ?array
+    private static function getDropdownReference(string $itemtype, int $items_id): ?array
     {
-        $request_type = RequestType::getById($requesttypes_id);
+        $item = $itemtype::getById($items_id);
 
-        return $request_type instanceof RequestType
-            ? ['id' => $requesttypes_id, 'name' => $request_type->fields['name']]
+        return $item instanceof CommonDropdown
+            ? ['id' => $items_id, 'name' => $item->fields['name']]
             : null;
     }
 

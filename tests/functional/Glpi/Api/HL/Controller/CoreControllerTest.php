@@ -35,6 +35,7 @@
 namespace tests\units\Glpi\Api\HL\Controller;
 
 use CommonITILObject;
+use DocumentCategory;
 use DocumentType;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Asset\Asset_PeripheralAsset;
@@ -521,7 +522,7 @@ class CoreControllerTest extends HLAPITestCase
             'priority_colors', 'duedate',
             'urgency_levels', 'impact_levels', 'priority_matrix',
             'planning_step', 'planning_begin', 'planning_end', 'planning_work_days',
-            'document_max_size', 'document_allowed_types',
+            'document_max_size', 'document_allowed_types', 'documentcategories_id_forticket',
         ], array_keys($this->getSessionSettings()));
     }
 
@@ -544,6 +545,8 @@ class CoreControllerTest extends HLAPITestCase
         $CFG_GLPI['document_max_size'] = '2.5';
         $request_type = $this->createItem(RequestType::class, ['name' => __FUNCTION__]);
         $CFG_GLPI['default_requesttypes_id'] = $request_type->getID();
+        $document_category = $this->createItem(DocumentCategory::class, ['name' => __FUNCTION__]);
+        $CFG_GLPI['documentcategories_id_forticket'] = $document_category->getID();
 
         $this->login('post-only', 'postonly');
         $settings = $this->getSessionSettings();
@@ -562,6 +565,17 @@ class CoreControllerTest extends HLAPITestCase
         $this->assertSame([1, 2], $settings['planning_work_days']);
         $this->assertSame(2621440, $settings['document_max_size']);
         $this->assertSame(['id' => $request_type->getID(), 'name' => __FUNCTION__], $settings['default_requesttype']);
+        $this->assertSame(['id' => $document_category->getID(), 'name' => __FUNCTION__], $settings['documentcategories_id_forticket']);
+    }
+
+    public function testSessionSettingsWithoutDefaultTicketDocumentCategory(): void
+    {
+        global $CFG_GLPI;
+
+        $CFG_GLPI['documentcategories_id_forticket'] = '0';
+
+        $this->login('post-only', 'postonly');
+        $this->assertNull($this->getSessionSettings()['documentcategories_id_forticket']);
     }
 
     public function testSessionSettingsPrefersUserValues(): void

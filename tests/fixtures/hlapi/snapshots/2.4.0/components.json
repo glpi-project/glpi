@@ -23870,6 +23870,19 @@
                             }
                         }
                     }
+                },
+                "documentcategories_id_forticket": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "integer",
+                            "format": "int64",
+                            "readOnly": true
+                        },
+                        "name": {
+                            "type": "string"
+                        }
+                    }
                 }
             }
         },
