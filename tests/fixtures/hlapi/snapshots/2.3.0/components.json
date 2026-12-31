@@ -25955,7 +25955,7 @@
                     ]
                 },
                 "timeline_order": {
-                    "type": "integer",
+                    "type": "string",
                     "enum": [
                         "natural",
                         "reverse"

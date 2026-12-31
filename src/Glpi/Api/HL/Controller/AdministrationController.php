@@ -1077,11 +1077,11 @@ EOT,
                     'enum' => ['horizontal', 'vertical'],
                 ],
                 'timeline_order' => [
-                    'type' => Doc\Schema::TYPE_INTEGER,
+                    'type' => Doc\Schema::TYPE_STRING,
                     'enum' => [CommonITILObject::TIMELINE_ORDER_NATURAL, CommonITILObject::TIMELINE_ORDER_REVERSE],
                     'description' => <<<EOT
-                        - 0: Natural order (oldest first)
-                        - 1: Reverse order (newest first)
+                        - natural: Natural order (oldest first)
+                        - reverse: Reverse order (newest first)
 EOT,
                 ],
                 'richtext_layout' => [
