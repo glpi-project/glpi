@@ -572,13 +572,16 @@ class Item_DevicesTest extends DbTestCase
         ]);
         $link_a = $this->createHardDriveLink('_test_root_entity', null, $device_a);
 
-        // Submitting link belonging to device A under selected device B must be ignored
+        // Submitting link belonging to device A under selected device B must be rejected
         Item_Devices::addDevicesFromPOST([
             'itemtype'                  => Computer::class,
             'items_id'                  => $computer->getID(),
             'devicetype'                => DeviceHardDrive::class,
             'devices_id'                => $device_b->getID(),
             'items_deviceharddrives_id' => [$link_a->getID()],
+        ]);
+        $this->hasSessionMessages(ERROR, [
+            'Some devices were not added because they do not match the selected device.',
         ]);
         $this->assertTrue($link_a->getFromDB($link_a->getID()));
         $this->assertSame('', $link_a->fields['itemtype']);
@@ -610,6 +613,9 @@ class Item_DevicesTest extends DbTestCase
             'devicetype'                => DeviceHardDrive::class,
             'devices_id'                => 0,
             'items_deviceharddrives_id' => [$link->getID()],
+        ]);
+        $this->hasSessionMessages(ERROR, [
+            'Some devices were not added because they do not match the selected device.',
         ]);
         $this->assertTrue($link->getFromDB($link->getID()));
         $this->assertSame('', $link->fields['itemtype']);

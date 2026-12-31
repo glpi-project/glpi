@@ -1338,9 +1338,15 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                             !$link->can($id, UPDATE)
                             || !empty($link->fields['items_id'])
                             || !$link->checkEntity(true)
-                            || $devices_id <= 0
-                            || (int) $link->fields[$device_fk] !== $devices_id
                         ) {
+                            continue;
+                        }
+                        if ($devices_id <= 0 || (int) $link->fields[$device_fk] !== $devices_id) {
+                            Session::addMessageAfterRedirect(
+                                __s('Some devices were not added because they do not match the selected device.'),
+                                true,
+                                ERROR
+                            );
                             continue;
                         }
                         $update_input['id'] = $link->getID();
