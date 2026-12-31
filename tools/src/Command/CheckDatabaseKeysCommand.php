@@ -69,7 +69,7 @@ final class CheckDatabaseKeysCommand extends AbstractCommand
         parent::configure();
 
         $this->setName('tools:check_database_keys');
-        $this->setDescription(__('Check database for missing and errounous keys.'));
+        $this->setDescription(__('Check the database for missing and erroneous keys.'));
 
         $this->addOption(
             'detect-misnamed-keys',
@@ -82,7 +82,7 @@ final class CheckDatabaseKeysCommand extends AbstractCommand
             'detect-useless-keys',
             null,
             InputOption::VALUE_NONE,
-            __('Detect misnamed keys')
+            __('Detect keys that a larger index may already cover')
         );
     }
 
