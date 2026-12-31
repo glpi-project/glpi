@@ -29,6 +29,7 @@ The present file will list all changes made to the project; according to the
 - The high-level API now preserves the original status code and headers of CSV and XML responses, instead of always returning 200 without the original headers. Partial results return a 206 status code with the `Content-Range` header, and errors return their own status code.
 - The author and creation date of followups, tasks, solutions and document links are now always computed from the logged-in user and the current time. `users_id`, `users_id_editor` and `date_creation` (and `date` for followups and document links, `timeline_position` for followups and tasks, `users_id_approval` and `date_approval` for solutions) are ignored when sent through the forms, the legacy REST API or the High-Level API. Plugins that need to set another author must set the `keep_input_author` property to `true` on the `ITILFollowup`, `CommonITILTask`, `ITILSolution` or `Document_Item` object before calling `add()` or `update()`.
 - The approver of an approval request (`users_id_validate`) is now always the logged-in user who answers it. It is ignored when sent in the input of `CommonITILValidation::update()`, including through the forms, the legacy REST API or the High-Level API.
+- `PATCH` and `DELETE` requests on a missing item in the high-level API now always return a 404 error instead of a 403 error on some endpoints.
 
 #### Deprecated
 - `Html::printCleanArray()`. Use Symfony `dump()` or `dd()` functions instead.

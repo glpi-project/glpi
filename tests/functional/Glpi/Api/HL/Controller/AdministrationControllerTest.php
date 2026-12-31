@@ -406,6 +406,20 @@ class AdministrationControllerTest extends HLAPITestCase
         });
     }
 
+    public function testUpdateAndDeleteUserWithoutReadRightDoNotDiscloseExistence(): void
+    {
+        $this->login('post-only', 'postonly');
+        $glpi_id = getItemByTypeName('User', 'glpi', true);
+
+        foreach (['PATCH', 'DELETE'] as $method) {
+            foreach ([$glpi_id, 999999999, 'username/glpi', 'username/unknownuser999'] as $user_path) {
+                $this->api->call(new Request($method, "/Administration/User/{$user_path}"), function ($call) {
+                    $call->response->isAccessDenied();
+                });
+            }
+        }
+    }
+
     public function testGetUserPictureOfUserFromNonVisibleEntity(): void
     {
         $this->loginWeb();
