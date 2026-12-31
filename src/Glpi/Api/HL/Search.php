@@ -665,25 +665,25 @@ final class Search
     {
         if ($this->context->isUnionSearchMode()) {
             // IDs are not unique across the different tables, so there is no stable sort to base a cursor on
-            return 'Cursor-based pagination is not supported for this endpoint';
+            return __('Cursor-based pagination is not supported for this endpoint');
         }
         $flattened_props = $this->context->getFlattenedProperties();
         foreach (array_keys($this->getSortOrder(true)) as $prop_name) {
             if ($flattened_props[$prop_name]['writeOnly'] ?? false) {
                 // Write-only values are never hydrated, and the SQL value must not be exposed in a cursor token
-                return 'Cursor-based pagination is not supported when sorting by ' . $prop_name . ' because it is a write-only property';
+                return sprintf(__('Cursor-based pagination is not supported when sorting by %s because it is a write-only property'), $prop_name);
             }
             if (isset($flattened_props[$prop_name]['computation'])) {
                 // Computed values only exist as SELECT aliases, which cannot be referenced in the WHERE clause the cursor condition goes in
-                return 'Cursor-based pagination is not supported when sorting by ' . $prop_name . ' because it is a computed property';
+                return sprintf(__('Cursor-based pagination is not supported when sorting by %s because it is a computed property'), $prop_name);
             }
             if ($this->isArrayJoinedProperty($prop_name)) {
                 // There is no single value to compare the position against
-                return 'Cursor-based pagination is not supported when sorting by ' . $prop_name . ' because items may have multiple values for it';
+                return sprintf(__('Cursor-based pagination is not supported when sorting by %s because items may have multiple values for it'), $prop_name);
             }
             if ($this->isLongTextProperty($prop_name)) {
                 // Cursors are sent in headers and URLs, whose size is limited by web servers and proxies
-                return 'Cursor-based pagination is not supported when sorting by ' . $prop_name . ' because its values may be too long';
+                return sprintf(__('Cursor-based pagination is not supported when sorting by %s because its values may be too long'), $prop_name);
             }
         }
         return null;

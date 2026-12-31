@@ -91,7 +91,7 @@ final class CursorPagination
     {
         $fn_invalid = static fn(string $reason) => new APIException(
             message: 'Invalid cursor token: ' . $reason,
-            user_message: 'Invalid cursor token: ' . $reason,
+            user_message: sprintf(__('Invalid cursor token: %s'), $reason),
             code: 400,
         );
 
@@ -99,7 +99,7 @@ final class CursorPagination
             $json = base64_decode(strtr($token, '-_', '+/'), true);
             $cursor_params = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (UrlException) {
-            throw $fn_invalid('not valid base64');
+            throw $fn_invalid(__('not valid base64'));
         } catch (\JsonException $e) {
             throw $fn_invalid($e->getMessage());
         }
@@ -109,7 +109,7 @@ final class CursorPagination
             || !is_array($cursor_params['sort'] ?? null)
             || $cursor_params['sort'] === []
         ) {
-            throw $fn_invalid('malformed token');
+            throw $fn_invalid(__('malformed token'));
         }
         foreach ($cursor_params['sort'] as $sort) {
             if (
@@ -119,7 +119,7 @@ final class CursorPagination
                 || !array_key_exists('value', $sort)
                 || (!is_scalar($sort['value']) && $sort['value'] !== null)
             ) {
-                throw $fn_invalid('malformed token');
+                throw $fn_invalid(__('malformed token'));
             }
         }
         /** @var CursorParams */
@@ -142,7 +142,7 @@ final class CursorPagination
         if ($cursor_sort !== $expected_sort) {
             throw new APIException(
                 message: 'The cursor does not match the requested sort order',
-                user_message: 'The cursor does not match the requested sort order',
+                user_message: __('The cursor does not match the requested sort order'),
                 code: 400,
             );
         }
