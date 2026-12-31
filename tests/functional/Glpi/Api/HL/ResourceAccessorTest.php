@@ -931,6 +931,35 @@ class ResourceAccessorTest extends DbTestCase
         $this->assertSame(['D'], array_column(json_decode((string) $last_page->getBody(), true), 'completename'));
     }
 
+    #[DataProvider('sortDirectionProvider')]
+    public function testSearchCursorsContinueAfterLongValue(string $direction): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $test_entity_id = $this->getTestRootEntity(true);
+        $expected_ids = [];
+        foreach (['A', 'B', 'C' . str_repeat('ж', 400), 'D', 'E'] as $i => $completename) {
+            $DB->insert('glpi_locations', [
+                'name'         => __FUNCTION__ . $i,
+                'completename' => $completename,
+                'entities_id'  => $test_entity_id,
+            ]);
+            $expected_ids[] = $DB->insertId();
+        }
+        if ($direction === 'desc') {
+            $expected_ids = array_reverse($expected_ids);
+        }
+
+        $ids = $this->getIDsFollowingNextCursors(
+            DropdownController::getKnownSchemas(Router::API_VERSION)['Location'],
+            ['filter' => 'name=like=' . __FUNCTION__ . '*', 'sort' => "completename:{$direction}", 'limit' => 1],
+            7
+        );
+        $this->assertSame($expected_ids, $ids);
+    }
+
     public function testGetOneIgnoresCursorParameters(): void
     {
         $this->login();
