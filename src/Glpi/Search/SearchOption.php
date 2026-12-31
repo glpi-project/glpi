@@ -47,6 +47,9 @@ use Contract;
 use Document;
 use Domain;
 use Entity;
+use Glpi\Asset\Asset;
+use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QueryFunction;
 use Glpi\Socket;
 use Group;
 use Group_Item;
@@ -148,10 +151,11 @@ final class SearchOption implements ArrayAccess
      *
      * @param class-string<CommonDBTM> $itemtype Item type
      * @param bool $withplugins  Get search options from plugins (true by default)
+     * @param bool $apply_profile_restrictions Remove the options that are not allowed for the active profile (true by default)
      *
      * @return array The reference to the array of search options for the given item type
      **/
-    public static function getOptionsForItemtype($itemtype, $withplugins = true): array
+    public static function getOptionsForItemtype($itemtype, $withplugins = true, bool $apply_profile_restrictions = true): array
     {
         global $CFG_GLPI;
 
@@ -159,7 +163,7 @@ final class SearchOption implements ArrayAccess
 
         $cache_key = $itemtype . '_' . ($withplugins ? 1 : 0);
         if (isset(self::$search_options_cache[$cache_key])) {
-            return self::$search_options_cache[$cache_key];
+            return $apply_profile_restrictions ? self::restrictOptionsForProfile($itemtype, self::$search_options_cache[$cache_key]) : self::$search_options_cache[$cache_key];
         }
 
         $fn_append_options = static function ($new_options) use (&$search, $itemtype) {
@@ -428,7 +432,52 @@ final class SearchOption implements ArrayAccess
         }
 
         self::$search_options_cache[$cache_key] = $search[$itemtype];
-        return $search[$itemtype];
+        return $apply_profile_restrictions ? self::restrictOptionsForProfile($itemtype, $search[$itemtype]) : $search[$itemtype];
+    }
+
+    /**
+     * Apply the restrictions of the active profile on a copy of the (profile independent) cached search options.
+     *
+     * @param string $itemtype
+     * @param array<int|string, mixed> $options
+     *
+     * @return array<int|string, mixed>
+     */
+    private static function restrictOptionsForProfile(string $itemtype, array $options): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        if (is_subclass_of($itemtype, Asset::class)) {
+            // Fields hidden for the active profile must not be searchable nor displayable.
+            $itemtype::removeHiddenFieldsFromSearchOptions($options);
+        }
+
+        // Options that display another asset (e.g. a dropdown custom field targeting a custom asset) must not disclose
+        // the name of the targeted asset when this name is hidden for the active profile.
+        foreach ($options as $option_id => $option) {
+            if (!is_array($option)) {
+                continue;
+            }
+            $target = $option['itemlink_type'] ?? null;
+            if (
+                !is_string($target)
+                || ($target === $itemtype && (string) $option_id === '1') // name of the searched asset: already handled
+                || !is_subclass_of($target, Asset::class)
+                || ($option['field'] ?? null) !== $target::getNameField()
+                || !$target::isFieldHiddenForCurrentProfile('name')
+            ) {
+                continue;
+            }
+            // Same replacement as the one used for the name of the searched asset: the ID is shown (and searched)
+            // instead of the name, so the name cannot be read nor used as a search oracle.
+            $options[$option_id]['computation'] = QueryFunction::concat([
+                new QueryExpression($DB::quoteValue('#')),
+                'TABLE.id',
+            ]);
+        }
+
+        return $options;
     }
 
     /**

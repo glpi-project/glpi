@@ -41,12 +41,15 @@ use Glpi\Application\View\TemplateRenderer;
 use Glpi\Asset\CustomFieldType\TextType;
 use Glpi\CustomObject\AbstractDefinition;
 use Glpi\CustomObject\CustomObjectTrait;
+use Glpi\DBAL\QueryExpression;
+use Glpi\DBAL\QueryFunction;
 use Glpi\Features\AssignableItem;
 use Glpi\Features\AssignableItemInterface;
 use Glpi\Features\Clonable;
 use Glpi\Features\DCBreadcrumb;
 use Glpi\Features\Inventoriable;
 use Glpi\Features\StateInterface;
+use Glpi\Search\SearchOption;
 use Group;
 use Group_Item;
 use InvalidArgumentException;
@@ -380,6 +383,244 @@ abstract class Asset extends CommonDBTM implements AssignableItemInterface, Stat
         return array_filter($shown_fields, static fn($f) => in_array($f, $all_fields, true));
     }
 
+    /**
+     * Check whether a field is hidden for the active profile.
+     *
+     * The restriction configured with the "Hidden for these profiles" option must be applied on every path
+     * that discloses the field value, not only when the form is rendered.
+     *
+     * @param string $key Core field key (e.g. `name`) or custom field key prefixed by `custom_` (e.g. `custom_my_field`).
+     */
+    public static function isFieldHiddenForCurrentProfile(string $key): bool
+    {
+        return in_array($key, static::getHiddenFieldKeysForCurrentProfile(), true);
+    }
+
+    /**
+     * Get the keys of the fields that are hidden for the active profile.
+     *
+     * @return string[] Core field keys and custom field keys (prefixed by `custom_`).
+     */
+    public static function getHiddenFieldKeysForCurrentProfile(): array
+    {
+        if (Session::isCron() || !isset($_SESSION['glpiactiveprofile']['id'])) {
+            // No active profile, there is nothing to hide
+            return [];
+        }
+
+        if (static::class === self::class) {
+            // The abstract class has no definition
+            return [];
+        }
+
+        $definition = static::getDefinition();
+        $hidden_keys = [];
+
+        $core_fields = $definition->getAllFields();
+        foreach ($definition->getDecodedFieldsField() as $field) {
+            if (!array_key_exists($field['key'], $core_fields)) {
+                // Field is not available anymore (e.g. it depends on a capacity that has been disabled)
+                continue;
+            }
+            $f = new CustomFieldDefinition();
+            $f->fields['system_name'] = $field['key'];
+            $f->fields['type'] = $core_fields[$field['key']]['type'];
+            $f->fields['field_options'] = $field['field_options'] ?? [];
+            if ($f->getFieldType()->getOptionValues()['hidden'] ?? false) {
+                $hidden_keys[] = $field['key'];
+            }
+        }
+
+        // Fields linked to an inactive custom asset or dropdown are included, as their values are still stored
+        foreach ($definition->getCustomFieldDefinitions(true) as $custom_field) {
+            if ($custom_field->getFieldType()->getOptionValues()['hidden'] ?? false) {
+                $hidden_keys[] = 'custom_' . $custom_field->fields['system_name'];
+            }
+        }
+
+        return $hidden_keys;
+    }
+
+    /**
+     * Get the keys of the fields that are hidden for the active profile, for the asset described by the given row
+     * of the assets table (used by the code that only knows the table, like the dropdown helpers).
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return string[]
+     */
+    public static function getHiddenFieldKeysForRow(array $row): array
+    {
+        $definitions_id = (int) ($row[AssetDefinition::getForeignKeyField()] ?? 0);
+
+        // The definitions are already loaded by the manager, no need for an extra query.
+        foreach (AssetDefinitionManager::getInstance()->getDefinitions() as $definition) {
+            if ($definition->getID() === $definitions_id) {
+                return $definition->getAssetClassName()::getHiddenFieldKeysForCurrentProfile();
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Get the IDs of the search options that would disclose a field hidden for the active profile.
+     *
+     * @param array<int|string, mixed>|null $options Search options of the asset class (not restricted for the profile),
+     *                                               retrieved when not provided.
+     *
+     * @return string[]
+     */
+    public static function getHiddenSearchOptionIdsForCurrentProfile(?array $options = null): array
+    {
+        $hidden_keys = static::getHiddenFieldKeysForCurrentProfile();
+        if ($hidden_keys === []) {
+            return [];
+        }
+
+        $options ??= SearchOption::getOptionsForItemtype(static::class, true, false);
+
+        $definition = static::getDefinition();
+        $core_fields_option_ids = [
+            'name'             => [1],
+            'serial'           => [5],
+            'otherserial'      => [6],
+            'contact'          => [7],
+            'contact_num'      => [8],
+            'comment'          => [16],
+            'manufacturers_id' => [23],
+            'users_id_tech'    => [24],
+            'states_id'        => [31],
+            'groups_id_tech'   => [49],
+            'users_id'         => [70],
+            'groups_id'        => [71],
+            $definition->getAssetTypeClassName()::getForeignKeyField()  => [4],
+            $definition->getAssetModelClassName()::getForeignKeyField() => [40],
+        ];
+        $mapped_option_ids = array_merge(...array_values($core_fields_option_ids));
+
+        $option_ids = [];
+        foreach ($hidden_keys as $key) {
+            if ($key === 'locations_id') {
+                foreach (Location::rawSearchOptionsToAdd() as $location_option) {
+                    $option_ids[] = (string) $location_option['id'];
+                }
+            } else {
+                foreach ($core_fields_option_ids[$key] ?? [] as $option_id) {
+                    $option_ids[] = (string) $option_id;
+                }
+            }
+        }
+
+        foreach ($options as $option_id => $option) {
+            if (!is_array($option)) {
+                continue;
+            }
+            $field_definition = $option['field_definition'] ?? null;
+            $is_unmapped_core_option = !in_array((int) $option_id, $mapped_option_ids, true)
+                && (
+                    // Only the fields of the asset itself: an option joined on the same (shared) table displays another asset,
+                    // which is handled by SearchOption::restrictOptionsForProfile() depending on this other asset
+                    ($option['table'] ?? null) === static::getTable()
+                    && empty($option['joinparams'])
+                    && in_array($option['field'] ?? null, $hidden_keys, true)
+                    || in_array($option['linkfield'] ?? null, $hidden_keys, true)
+                );
+            $is_hidden_custom_field = $field_definition instanceof CustomFieldDefinition
+                && in_array('custom_' . $field_definition->fields['system_name'], $hidden_keys, true);
+            if ($is_unmapped_core_option || $is_hidden_custom_field) {
+                $option_ids[] = (string) $option_id;
+            }
+        }
+
+        return array_values(array_unique($option_ids));
+    }
+
+    /**
+     * Remove the search options that would disclose a field hidden for the active profile.
+     *
+     * @param array<int|string, mixed> $options Search options of the asset class (modified in place)
+     */
+    public static function removeHiddenFieldsFromSearchOptions(array &$options): void
+    {
+        global $DB;
+
+        foreach (static::getHiddenSearchOptionIdsForCurrentProfile($options) as $option_id) {
+            if ($option_id === '1') {
+                // The name option is needed to display the list, but the name must not be disclosed.
+                // Use the ID as replacement (it is searchable and sortable).
+                $options[1]['computation'] = QueryFunction::concat([
+                    new QueryExpression($DB::quoteValue('#')),
+                    'TABLE.id',
+                ]);
+            } else {
+                unset($options[$option_id]);
+            }
+        }
+    }
+
+    public static function unsetUndisclosedFields(&$fields)
+    {
+        parent::unsetUndisclosedFields($fields);
+
+        $hidden_keys = static::getHiddenFieldKeysForCurrentProfile();
+        foreach ($hidden_keys as $key) {
+            unset($fields[$key]);
+        }
+
+        if (array_key_exists('custom_fields', $fields)) {
+            $hidden_ids = [];
+            foreach (static::getDefinition()->getCustomFieldDefinitions(true) as $custom_field) {
+                if (in_array('custom_' . $custom_field->fields['system_name'], $hidden_keys, true)) {
+                    $hidden_ids[] = (string) $custom_field->getID();
+                }
+            }
+            if ($hidden_ids !== []) {
+                try {
+                    $is_json = is_string($fields['custom_fields']);
+                    $values = $is_json ? json_decode($fields['custom_fields'], true) : $fields['custom_fields'];
+                } catch (JsonException) {
+                    $values = null;
+                }
+                if (is_array($values)) {
+                    $values = array_diff_key($values, array_flip($hidden_ids));
+                    $fields['custom_fields'] = $is_json ? json_encode($values) : $values;
+                } else {
+                    // Unable to filter the values, do not disclose them
+                    unset($fields['custom_fields']);
+                }
+            }
+        }
+    }
+
+    public function getComments()
+    {
+        $hidden_keys = array_intersect(static::getHiddenFieldKeysForCurrentProfile(), array_keys($this->fields));
+        if ($hidden_keys === []) {
+            return parent::getComments();
+        }
+
+        // The tooltip is built from the fields values, do not use the hidden ones
+        $original_fields = $this->fields;
+        foreach ($hidden_keys as $key) {
+            $this->fields[$key] = is_int($original_fields[$key]) ? 0 : '';
+        }
+        try {
+            return parent::getComments();
+        } finally {
+            $this->fields = $original_fields;
+        }
+    }
+
+    protected function computeFriendlyName()
+    {
+        if (($this->fields['id'] ?? 0) > 0 && static::isFieldHiddenForCurrentProfile('name')) {
+            return '#' . $this->fields['id'];
+        }
+
+        return parent::computeFriendlyName();
+    }
+
     public function showForm($ID, array $options = [])
     {
         $this->initForm($ID, $options);
@@ -389,7 +630,8 @@ abstract class Asset extends CommonDBTM implements AssignableItemInterface, Stat
         $core_field_options = [];
 
         // Remove fields that are hidden for the current profile
-        $custom_fields = array_filter($custom_fields, static fn($f) => !$f->getFieldType()->getOptionValues()['hidden']);
+        $hidden_keys = static::getHiddenFieldKeysForCurrentProfile();
+        $custom_fields = array_filter($custom_fields, static fn($key) => !in_array($key, $hidden_keys, true), ARRAY_FILTER_USE_KEY);
 
         $core_fields = static::getDefinition()->getAllFields();
         foreach ($fields_display as $field) {
@@ -406,7 +648,7 @@ abstract class Asset extends CommonDBTM implements AssignableItemInterface, Stat
         }
 
         $field_order = $this->getFormFields();
-        $field_order = array_filter($field_order, static fn($f) => $core_field_options[$f]['hidden'] !== true);
+        $field_order = array_filter($field_order, static fn($f) => !in_array($f, $hidden_keys, true));
 
         TemplateRenderer::getInstance()->display(
             'pages/assets/asset.html.twig',

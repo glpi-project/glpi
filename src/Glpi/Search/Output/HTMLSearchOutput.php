@@ -40,6 +40,7 @@ use CommonDBTM;
 use DefaultFilter;
 use DisplayPreference;
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Asset\Asset;
 use Glpi\Dashboard\Grid;
 use Glpi\Features\TreeBrowse;
 use Glpi\Plugin\Hooks;
@@ -251,7 +252,9 @@ class HTMLSearchOutput extends AbstractSearchOutput
                 DisplayPreference::GENERAL,
             ]),
             'may_be_deleted'      => $item instanceof CommonDBTM && $item->maybeDeleted() && !$item->useDeletedToLockIfDynamic(),
-            'may_be_located'      => $item instanceof CommonDBTM && $item->maybeLocated(),
+            'may_be_located'      => $item instanceof CommonDBTM && $item->maybeLocated()
+                // The map is built from the location, it is not available when the location is hidden for the active profile
+                && !($item instanceof Asset && $item::isFieldHiddenForCurrentProfile('locations_id')),
             'may_be_browsed'      => $item !== null && Toolbox::hasTrait($item, TreeBrowse::class),
             'may_be_unpublished'  => $itemtype == 'KnowbaseItem' && $item->canUpdate(),
             'original_params'     => $params,

@@ -41,6 +41,7 @@ use DefaultFilter;
 use DisplayPreference;
 use Glpi\Application\Environment;
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Asset\Asset;
 use Glpi\Plugin\Hooks;
 use Glpi\Search\DefaultSearchRequestInterface;
 use Glpi\Search\SearchEngine;
@@ -883,6 +884,16 @@ final class QueryBuilder implements SearchInputInterface
 
         self::validateCriteria($params);
 
+        if (
+            (int) ($params['as_map'] ?? 0) === 1
+            && is_string($params['itemtype'] ?? null)
+            && is_subclass_of($params['itemtype'], Asset::class)
+            && $params['itemtype']::isFieldHiddenForCurrentProfile('locations_id')
+        ) {
+            // The map is built from the location, which is hidden for the active profile
+            $params['as_map'] = 0;
+        }
+
         return $params;
     }
 
@@ -895,22 +906,7 @@ final class QueryBuilder implements SearchInputInterface
 
         // Validate criteria
         $invalid_criteria = [];
-        foreach ($params['criteria'] as $k => $criterion) {
-            if (!array_key_exists('field', $criterion) || !is_numeric($criterion['field'])) {
-                continue;
-            }
-            if (isset($criterion['itemtype']) && $criterion['itemtype'] !== $params['itemtype']) {
-                // In the criteria array, the search options are from the metatype POV (Agent Name for example is ID 1 in criteria array, but 900 from the POV of Computer)
-                $valid_meta_opts = SearchOption::getOptionsForItemtype($criterion['itemtype']);
-                if (!isset($valid_meta_opts[(int) $criterion['field']])) {
-                    $invalid_criteria[] = (int) $criterion['field'];
-                    unset($params['criteria'][$k]);
-                }
-            } elseif (!isset($valid_main_opts[(int) $criterion['field']])) {
-                $invalid_criteria[] = (int) $criterion['field'];
-                unset($params['criteria'][$k]);
-            }
-        }
+        $params['criteria'] = self::removeInvalidCriteria($params['criteria'], $params['itemtype'], $valid_main_opts, $invalid_criteria);
 
         // Validate sorts
         if (isset($params['sort'])) {
@@ -943,6 +939,48 @@ final class QueryBuilder implements SearchInputInterface
                 );
             }
         }
+    }
+
+    /**
+     * Remove the criteria that use a search option that does not exist (or is not available for the active profile),
+     * including the criteria nested in groups. Groups emptied by this removal are removed too.
+     *
+     * @param array<int|string, mixed> $criteria
+     * @param string $itemtype
+     * @param array<int|string, mixed> $valid_main_opts Search options of the searched itemtype
+     * @param int[] $invalid_criteria IDs of the removed search options (output parameter)
+     *
+     * @return array<int|string, mixed>
+     */
+    private static function removeInvalidCriteria(array $criteria, string $itemtype, array $valid_main_opts, array &$invalid_criteria): array
+    {
+        foreach ($criteria as $k => $criterion) {
+            if (isset($criterion['criteria']) && is_array($criterion['criteria'])) {
+                $sub_criteria = self::removeInvalidCriteria($criterion['criteria'], $itemtype, $valid_main_opts, $invalid_criteria);
+                if ($sub_criteria === [] && $criterion['criteria'] !== []) {
+                    unset($criteria[$k]);
+                } else {
+                    $criteria[$k]['criteria'] = $sub_criteria;
+                }
+                continue;
+            }
+            if (!array_key_exists('field', $criterion) || !is_numeric($criterion['field'])) {
+                continue;
+            }
+            if (isset($criterion['itemtype']) && $criterion['itemtype'] !== $itemtype) {
+                // In the criteria array, the search options are from the metatype POV (Agent Name for example is ID 1 in criteria array, but 900 from the POV of Computer)
+                $valid_meta_opts = SearchOption::getOptionsForItemtype($criterion['itemtype']);
+                if (!isset($valid_meta_opts[(int) $criterion['field']])) {
+                    $invalid_criteria[] = (int) $criterion['field'];
+                    unset($criteria[$k]);
+                }
+            } elseif (!isset($valid_main_opts[(int) $criterion['field']])) {
+                $invalid_criteria[] = (int) $criterion['field'];
+                unset($criteria[$k]);
+            }
+        }
+
+        return $criteria;
     }
 
     /**
