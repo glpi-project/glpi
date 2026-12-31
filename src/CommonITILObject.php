@@ -1248,6 +1248,80 @@ abstract class CommonITILObject extends CommonDBTM implements KanbanInterface, T
     }
 
     /**
+     * Restrict survey queries to tickets and changes visible to the current user.
+     * The criteria apply to the parent table, including its entity scope.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function getSurveyParentVisibilityCriteria(): array
+    {
+        $user_id = Session::getLoginUserID();
+        if ($user_id === false || !($this instanceof Ticket || $this instanceof Change) || !static::canView()) {
+            return [new QueryExpression('false')];
+        }
+
+        $scope = getEntitiesRestrictCriteria(static::getTable(), 'entities_id', '', $this instanceof Change);
+        if (Session::haveRight(static::$rightname, self::READALL)) {
+            return $scope;
+        }
+
+        $conditions = [];
+        $user_roles = [];
+        $group_roles = [];
+        $requester_roles = [CommonITILActor::REQUESTER, CommonITILActor::OBSERVER];
+        if (Session::haveRight(static::$rightname, self::READMY)) {
+            $user_roles = $requester_roles;
+            if ($this instanceof Ticket) {
+                $conditions[] = [static::getTableField('users_id_recipient') => $user_id];
+            } else {
+                $user_roles[] = CommonITILActor::ASSIGN;
+                $group_roles = $user_roles;
+            }
+        }
+        if ($this instanceof Ticket) {
+            if (Session::haveRight(Ticket::$rightname, Ticket::READGROUP)) {
+                $group_roles = $requester_roles;
+            }
+            if (Session::haveRight(Ticket::$rightname, Ticket::READASSIGN)) {
+                $user_roles[] = CommonITILActor::ASSIGN;
+                $group_roles[] = CommonITILActor::ASSIGN;
+            }
+            if (Session::haveRight(Ticket::$rightname, Ticket::READNEWTICKET)) {
+                $conditions[] = [static::getTableField('status') => self::INCOMING];
+            }
+        }
+
+        $id = static::getTableField('id');
+        $fk = static::getForeignKeyField();
+        if ($user_roles !== []) {
+            $conditions[] = [$id => new QuerySubQuery([
+                'SELECT' => $this->userlinkclass::getTableField($fk),
+                'FROM' => $this->userlinkclass::getTable(),
+                'WHERE' => ['users_id' => $user_id, 'type' => $user_roles],
+            ])];
+        }
+        if ($group_roles !== [] && !empty($_SESSION['glpigroups'])) {
+            $conditions[] = [$id => new QuerySubQuery([
+                'SELECT' => $this->grouplinkclass::getTableField($fk),
+                'FROM' => $this->grouplinkclass::getTable(),
+                'WHERE' => ['groups_id' => $_SESSION['glpigroups'], 'type' => $group_roles],
+            ])];
+        }
+        $validation = static::getValidationClassName();
+        if ($validation !== null && Session::haveRightsOr($validation::$rightname, $validation::getValidateRights())) {
+            $conditions[] = [$id => new QuerySubQuery([
+                'SELECT' => $validation::getTableField($fk),
+                'FROM' => $validation::getTable(),
+                'WHERE' => $validation::getTargetCriteriaForUser((int) $user_id),
+            ])];
+        }
+
+        return $conditions === []
+            ? [new QueryExpression('false')]
+            : ['AND' => [$scope, ['OR' => $conditions]]];
+    }
+
+    /**
      * Check if user validation is requested.
      *
      * @param int $users_id

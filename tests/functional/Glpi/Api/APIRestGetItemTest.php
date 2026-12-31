@@ -36,16 +36,90 @@ namespace tests\units\Glpi\Api;
 
 use Change;
 use Change_Item;
+use ChangeSatisfaction;
 use ChangeValidation;
 use Computer;
 use Glpi\Api\APIRest;
 use Glpi\Tests\DbTestCase;
+use Glpi\Tests\Glpi\ITILTrait;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use Session;
+use Ticket;
+use TicketSatisfaction;
 use User;
 
 class APIRestGetItemTest extends DbTestCase
 {
+    use ITILTrait;
+
+    /**
+     * @param class-string<\CommonITILSatisfaction> $type
+     */
+    #[TestWith([TicketSatisfaction::class])]
+    #[TestWith([ChangeSatisfaction::class])]
+    public function testSurveyFiltersNarrowTheRequestedParentCollection(string $type): void
+    {
+        $this->login();
+        $entity = getItemByTypeName('Entity', '_test_child_1', true);
+        $first = $this->createSurveyForParent($type, $entity);
+        $second = $this->createSurveyForParent($type, $entity);
+        $parent = $type::getItemInstance();
+        $field = $type::getIndexName();
+
+        $this->login('tech', 'tech');
+        $_SESSION['glpiactiveprofile'][$parent::$rightname] = $parent::READALL;
+        Session::changeActiveEntities($entity, false);
+
+        $this->assertTrue($parent->can($first->getID(), READ));
+        $this->assertTrue($parent->can($second->getID(), READ));
+        $this->assertTrue($type::canView());
+
+        $reflection = new ReflectionClass(APIRest::class);
+        $api = $reflection->newInstanceWithoutConstructor();
+        $reflection->getProperty('parameters')->setValue($api, [
+            'parent_itemtype' => $parent::class,
+            'parent_id'       => $first->getID(),
+        ]);
+        $get_items = $reflection->getMethod('getItems');
+
+        // Both parents are visible, but the route selects only the first.
+        foreach ([$first->getID() => [$first->getID()], $second->getID() => []] as $filter => $expected) {
+            $params = [
+                'get_hateoas' => false,
+                'searchText'  => [$field => '^' . $filter . '$'],
+            ];
+            $total = -1;
+            $items = $get_items->invokeArgs($api, [$type, $params, &$total]);
+            $this->assertSame($expected, array_map('intval', array_column($items, $field)));
+            $this->assertSame(count($expected), (int) $total);
+        }
+    }
+
+    public function testTicketSurveysRespectActiveEntities(): void
+    {
+        $this->login();
+        $entity = getItemByTypeName('Entity', '_test_child_1', true);
+        $other = getItemByTypeName('Entity', '_test_child_2', true);
+        $visible = $this->createSurveyForParent(TicketSatisfaction::class, $entity);
+        $outside = $this->createSurveyForParent(TicketSatisfaction::class, $other);
+
+        $this->login('tech', 'tech');
+        $_SESSION['glpiactiveprofile'][Ticket::$rightname] = Ticket::READALL;
+        Session::changeActiveEntities($entity, false);
+
+        $reflection = new ReflectionClass(APIRest::class);
+        $api = $reflection->newInstanceWithoutConstructor();
+        $total = 0;
+        $items = $reflection->getMethod('getItems')->invokeArgs(
+            $api,
+            [TicketSatisfaction::class, ['get_hateoas' => false], &$total]
+        );
+        $ids = array_map('intval', array_column($items, 'tickets_id'));
+        $this->assertContains($visible->getID(), $ids);
+        $this->assertNotContains($outside->getID(), $ids);
+    }
+
     public function testWithChangesOnlyReturnsVisibleChanges(): void
     {
         $this->login();

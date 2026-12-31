@@ -35,17 +35,66 @@
 namespace tests\units\Glpi\Api\HL\Controller;
 
 use Change;
+use ChangeSatisfaction;
 use ChangeValidation;
 use CommonITILObject;
 use Glpi\Api\HL\Middleware\InternalAuthMiddleware;
 use Glpi\Http\Request;
+use Glpi\Tests\Glpi\ITILTrait;
 use Glpi\Tests\HLAPITestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Problem;
+use Session;
 use Ticket;
+use TicketSatisfaction;
 use TicketValidation;
 
 class ITILControllerTest extends HLAPITestCase
 {
+    use ITILTrait;
+
+    /**
+     * @return iterable<array{class-string<\CommonITILSatisfaction>}>
+     */
+    public static function surveyTypes(): iterable
+    {
+        yield [TicketSatisfaction::class];
+        yield [ChangeSatisfaction::class];
+    }
+
+    /**
+     * @param class-string<\CommonITILSatisfaction> $type
+     */
+    #[DataProvider('surveyTypes')]
+    public function testSurveyVisibility(string $type): void
+    {
+        $this->loginWeb('glpi', 'glpi');
+        $parent = $type::getItemInstance();
+        $entity = getItemByTypeName('Entity', '_test_child_1', true);
+        $other_entity = getItemByTypeName('Entity', '_test_child_2', true);
+        $own = $this->createSurveyForParent($type, $entity, getItemByTypeName('User', 'tech', true));
+        $other = $this->createSurveyForParent($type, $entity);
+        $outside = $this->createSurveyForParent($type, $other_entity);
+
+        $this->loginWeb('tech', 'tech');
+        Session::changeActiveEntities($entity, false);
+        $this->graphql->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $query = "query { $type { id rating comment } }";
+        foreach ([CommonITILObject::READMY, CommonITILObject::READALL] as $right) {
+            $_SESSION['glpiactiveprofile'][$parent::$rightname] = $right;
+            $this->graphql->call($query, function ($call) use ($type, $own, $other, $outside, $right) {
+                $call->response->isOK()->data($type, function ($surveys) use ($own, $other, $outside, $right) {
+                    $by_id = array_column($surveys, null, 'id');
+                    $this->assertArrayHasKey($own->fields['id'], $by_id);
+                    $this->assertEquals(5, $by_id[$own->fields['id']]['rating']);
+                    $this->assertSame('Survey feedback', $by_id[$own->fields['id']]['comment']);
+                    $this->assertSame($right === CommonITILObject::READALL, isset($by_id[$other->fields['id']]));
+                    $this->assertArrayNotHasKey($outside->fields['id'], $by_id);
+                });
+            });
+        }
+    }
+
     public function testCreateGetUpdateDelete()
     {
         $this->login();

@@ -47,4 +47,30 @@ trait ITILTrait
             $skip_fields
         );
     }
+
+    /**
+     * @param class-string<\CommonITILSatisfaction> $survey_type
+     */
+    private function createSurveyForParent(string $survey_type, int $entity, ?int $requester = null): \CommonITILSatisfaction
+    {
+        $parent = $survey_type::getItemInstance();
+        $item = $this->createItem($parent::class, [
+            'name' => __FUNCTION__,
+            'content' => __FUNCTION__,
+            'entities_id' => $entity,
+            'status' => \CommonITILObject::CLOSED,
+            'solvedate' => $_SESSION['glpi_currenttime'],
+            'users_id_recipient' => \Session::getLoginUserID(),
+            '_users_id_requester' => $requester ?? \Session::getLoginUserID(),
+            '_skip_auto_assign' => true,
+        ], ['content']);
+
+        return $this->createItem($survey_type, [
+            $survey_type::getIndexName() => $item->getID(),
+            'type' => \CommonITILSatisfaction::TYPE_INTERNAL,
+            'date_begin' => $_SESSION['glpi_currenttime'],
+            'satisfaction' => 5,
+            'comment' => 'Survey feedback',
+        ]);
+    }
 }
