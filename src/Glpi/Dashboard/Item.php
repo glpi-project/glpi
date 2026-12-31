@@ -53,7 +53,7 @@ class Item extends CommonDBChild
      */
     public static function cleanCardOptions(array $card_options): array
     {
-        unset($card_options['url'], $card_options['data']);
+        unset($card_options['url'], $card_options['data'], $card_options['itemtype'], $card_options['s_criteria']);
 
         return $card_options;
     }
