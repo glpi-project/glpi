@@ -4200,6 +4200,7 @@ CREATE TABLE `glpi_knowbaseitems` (
   `date_mod` timestamp NULL DEFAULT NULL,
   `begin_date` timestamp NULL DEFAULT NULL,
   `end_date` timestamp NULL DEFAULT NULL,
+  `content_version` int unsigned NOT NULL DEFAULT '1',
   PRIMARY KEY (`id`),
   KEY `entities_id` (`entities_id`),
   KEY `forms_categories_id` (`forms_categories_id`),
@@ -4285,6 +4286,7 @@ CREATE TABLE `glpi_knowbaseitemtranslations` (
   `users_id` int unsigned NOT NULL DEFAULT '0',
   `date_mod` timestamp NULL DEFAULT NULL,
   `date_creation` timestamp NULL DEFAULT NULL,
+  `content_version` int unsigned NOT NULL DEFAULT '1',
   PRIMARY KEY (`id`),
   UNIQUE KEY `unicity` (`knowbaseitems_id`,`language`),
   KEY `users_id` (`users_id`),
@@ -10658,6 +10660,76 @@ CREATE TABLE `glpi_unreaditems` (
   KEY `items_id_parent` (`items_id_parent`),
   KEY `is_read` (`is_read`),
   KEY `date` (`date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
+DROP TABLE IF EXISTS `glpi_knowbases_collaborations_rooms`;
+CREATE TABLE `glpi_knowbases_collaborations_rooms` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `knowbaseitems_id` int unsigned NOT NULL,
+  `language` varchar(10) NOT NULL DEFAULT '',
+  `generation` int unsigned NOT NULL DEFAULT '1',
+  `last_sequence` int NOT NULL DEFAULT '-1',
+  `last_save_sequence` int NOT NULL DEFAULT '0',
+  `room_content_version` int unsigned NOT NULL DEFAULT '0',
+  `state` varchar(16) NOT NULL DEFAULT 'active',
+  `stored_bytes` int unsigned NOT NULL DEFAULT '0',
+  `date_generation` timestamp NULL DEFAULT NULL,
+  `restart_grace_end` timestamp NULL DEFAULT NULL,
+  `last_restart_key` varchar(64) DEFAULT NULL,
+  `users_id_last_restart` int unsigned NOT NULL DEFAULT '0',
+  `last_restart_tab` varchar(64) DEFAULT NULL,
+  `last_restart_result` json,
+  `date_creation` timestamp NULL DEFAULT NULL,
+  `date_mod` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unicity` (`knowbaseitems_id`,`language`),
+  KEY `users_id_last_restart` (`users_id_last_restart`),
+  KEY `date_creation` (`date_creation`),
+  KEY `date_mod` (`date_mod`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
+DROP TABLE IF EXISTS `glpi_knowbases_collaborations_updates`;
+CREATE TABLE `glpi_knowbases_collaborations_updates` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `knowbases_collaborations_rooms_id` int unsigned NOT NULL,
+  `generation` int unsigned NOT NULL,
+  `sequence` int unsigned NOT NULL,
+  `protocol_version` smallint unsigned NOT NULL,
+  `kind` varchar(16) NOT NULL,
+  `control_type` varchar(32) DEFAULT NULL,
+  `payload` mediumblob,
+  `control` json,
+  `payload_bytes` int unsigned NOT NULL DEFAULT '0',
+  `users_id` int unsigned NOT NULL DEFAULT '0',
+  `tab` varchar(64) NOT NULL,
+  `content_version` int unsigned DEFAULT NULL,
+  `save_key` varchar(64) DEFAULT NULL,
+  `request_fingerprint` char(64) DEFAULT NULL,
+  `date` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unicity` (`knowbases_collaborations_rooms_id`,`generation`,`sequence`),
+  KEY `save_key` (`knowbases_collaborations_rooms_id`,`generation`,`users_id`,`tab`,`save_key`),
+  KEY `users_id` (`users_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
+DROP TABLE IF EXISTS `glpi_knowbases_collaborations_presences`;
+CREATE TABLE `glpi_knowbases_collaborations_presences` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `knowbases_collaborations_rooms_id` int unsigned NOT NULL,
+  `generation` int unsigned NOT NULL,
+  `users_id` int unsigned NOT NULL,
+  `tab` varchar(64) NOT NULL,
+  `display_name` varchar(255) NOT NULL DEFAULT '',
+  `is_admitted` tinyint NOT NULL DEFAULT '0',
+  `is_visible` tinyint NOT NULL DEFAULT '0',
+  `cursor_state` json,
+  `date_last_activity` timestamp NULL DEFAULT NULL,
+  `date_last_seen` timestamp NULL DEFAULT NULL,
+  `date_expiration` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unicity` (`knowbases_collaborations_rooms_id`,`generation`,`users_id`,`tab`),
+  KEY `users_id` (`users_id`),
+  KEY `date_expiration` (`date_expiration`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 
 SET FOREIGN_KEY_CHECKS=1;

@@ -772,9 +772,15 @@ $RELATION = [
         '_glpi_knowbaseitems_profiles'        => 'knowbaseitems_id',
         '_glpi_knowbaseitems_revisions'       => 'knowbaseitems_id',
         '_glpi_knowbaseitems_users'           => 'knowbaseitems_id',
+        '_glpi_knowbases_collaborations_rooms' => 'knowbaseitems_id',
         '_glpi_knowbaseitemtranslations'      => 'knowbaseitems_id',
         'glpi_itilcategories'                 => 'knowbaseitems_id',
         'glpi_taskcategories'                 => 'knowbaseitems_id',
+    ],
+
+    'glpi_knowbases_collaborations_rooms' => [
+        '_glpi_knowbases_collaborations_presences' => 'knowbases_collaborations_rooms_id',
+        '_glpi_knowbases_collaborations_updates'   => 'knowbases_collaborations_rooms_id',
     ],
 
     'glpi_knowbaseitems_comments' => [
@@ -1512,6 +1518,9 @@ $RELATION = [
         'glpi_knowbaseitems'              => 'users_id',
         'glpi_knowbaseitems_comments'     => 'users_id',
         'glpi_knowbaseitems_revisions'    => 'users_id',
+        '_glpi_knowbases_collaborations_presences' => 'users_id',
+        '_glpi_knowbases_collaborations_rooms'     => 'users_id_last_restart',
+        '_glpi_knowbases_collaborations_updates'   => 'users_id',
         '_glpi_knowbaseitems_favorites'   => 'users_id',
         '_glpi_knowbaseitems_users'       => 'users_id',
         'glpi_knowbaseitemtranslations'   => 'users_id',
