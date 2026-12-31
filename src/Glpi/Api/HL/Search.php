@@ -118,6 +118,11 @@ final class Search
     private const CURSOR_VALUE_ALIAS_PREFIX = '_cursor_value_';
 
     /**
+     * Fields stored in TEXT columns whose values are short enough to be used in cursors
+     */
+    private const SHORT_TEXT_FIELDS = ['name', 'completename'];
+
+    /**
      * Maximum number of pages in each direction that cursors can be generated for with the cursor_adjacent_pages parameter
      */
     public const MAX_CURSOR_ADJACENT_PAGES = 3;
@@ -636,6 +641,23 @@ final class Search
     }
 
     /**
+     * Check if the property is stored in a column which may hold values too long to be sent in a cursor.
+     * @param string $prop_name The property name
+     * @return bool
+     */
+    private function isLongTextProperty(string $prop_name): bool
+    {
+        $sql_field_parts = explode('.', $this->getSQLFieldForProperty($prop_name));
+        $field = end($sql_field_parts);
+        if (in_array($field, self::SHORT_TEXT_FIELDS, true)) {
+            return false;
+        }
+        $join = $this->context->getJoins()[$this->context->getJoinNameForProperty($prop_name)] ?? null;
+        $column = $this->db_read->getField($join['table'] ?? $this->context->getSchemaTable(), $field);
+        return in_array(strtolower($column['Type'] ?? ''), ['text', 'mediumtext', 'longtext'], true);
+    }
+
+    /**
      * @return string|null The reason cursor-based pagination cannot be used for this search, or null if it can be used.
      * @throws APIException If the sort is invalid
      */
@@ -658,6 +680,10 @@ final class Search
             if ($this->isArrayJoinedProperty($prop_name)) {
                 // There is no single value to compare the position against
                 return 'Cursor-based pagination is not supported when sorting by ' . $prop_name . ' because items may have multiple values for it';
+            }
+            if ($this->isLongTextProperty($prop_name)) {
+                // Cursors are sent in headers and URLs, whose size is limited by web servers and proxies
+                return 'Cursor-based pagination is not supported when sorting by ' . $prop_name . ' because its values may be too long';
             }
         }
         return null;
@@ -1144,7 +1170,7 @@ final class Search
      * @param array $schema
      * @param array $request_params
      * @return array The search results
-     * @phpstan-return array{results: array, start: int, limit: int, cursor_used: bool, prev_cursor: string|null, next_cursor: string|null, adjacent_cursors: array<int|string, string>, total?: int}
+     * @phpstan-return array{results: array, start: int, limit: int, cursor_used: bool, has_next: bool, prev_cursor: string|null, next_cursor: string|null, adjacent_cursors: array<int|string, string>, total?: int}
      * @throws RSQLException|APIException
      */
     public static function getSearchResultsBySchema(array $schema, array $request_params): array
@@ -1220,6 +1246,7 @@ final class Search
             'start' => (int) ($search->context->getRequestParameter('start') ?? 0),
             'limit' => (int) ($search->context->getRequestParameter('limit') ?? count($results)),
             'cursor_used' => $cursor_used,
+            'has_next' => $cursors['has_next'],
             'prev_cursor' => $cursors['prev_cursor'],
             'next_cursor' => $cursors['next_cursor'],
             'adjacent_cursors' => $cursors['adjacent_cursors'],

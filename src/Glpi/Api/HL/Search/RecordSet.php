@@ -432,9 +432,9 @@ final class RecordSet
     }
 
     /**
-     * @return array{prev_cursor: string|null, next_cursor: string|null, adjacent_cursors: array<int|string, string>}
+     * @return array{has_next: bool, prev_cursor: string|null, next_cursor: string|null, adjacent_cursors: array<int|string, string>}
      * Cursors that can be used to fetch the previous and next page of results based on the search sorts.
-     * A cursor is null if there is no page in that direction.
+     * A cursor is null if there is no page in that direction, or if it would be too long. has_next tells if there is a next page in both cases.
      * If adjacent pages were requested, adjacent_cursors also contains cursors keyed by their page offset relative to the current page ("-2", "-1", "1", "2", etc.).
      * @throws APIException
      * @throws RSQLException
@@ -443,6 +443,7 @@ final class RecordSet
     public function getCursors(): array
     {
         $cursors = [
+            'has_next' => false,
             'prev_cursor' => null,
             'next_cursor' => null,
             'adjacent_cursors' => [],
@@ -464,12 +465,13 @@ final class RecordSet
             $has_previous = $cursor_type === CursorPagination::TYPE_NEXT || (is_numeric($start) && (int) $start > 0);
         }
 
+        $cursors['has_next'] = $has_next;
         $sort = $this->search->getSortOrder(true);
         if ($has_previous) {
-            $cursors['prev_cursor'] = CursorPagination::generateCursorToken(CursorPagination::TYPE_PREVIOUS, reset($this->cursor_values), $sort);
+            $cursors['prev_cursor'] = $this->getCursorIfShortEnough(CursorPagination::TYPE_PREVIOUS, reset($this->cursor_values), $sort);
         }
         if ($has_next) {
-            $cursors['next_cursor'] = CursorPagination::generateCursorToken(CursorPagination::TYPE_NEXT, end($this->cursor_values), $sort);
+            $cursors['next_cursor'] = $this->getCursorIfShortEnough(CursorPagination::TYPE_NEXT, end($this->cursor_values), $sort);
         }
 
         $adjacent_pages = $this->search->getCursorAdjacentPages();
@@ -477,20 +479,32 @@ final class RecordSet
         if ($adjacent_pages > 0 && is_numeric($limit) && (int) $limit > 0) {
             $limit = (int) $limit;
             // Ordered from the furthest previous page to the furthest next page
-            if ($cursors['prev_cursor'] !== null) {
+            if ($has_previous) {
                 $previous = $this->getAdjacentCursors(CursorPagination::TYPE_PREVIOUS, reset($this->cursor_values), $adjacent_pages, $limit, $sort);
                 $previous[-1] = $cursors['prev_cursor'];
                 ksort($previous);
-                $cursors['adjacent_cursors'] += $previous;
+                $cursors['adjacent_cursors'] += array_filter($previous, static fn(?string $cursor) => $cursor !== null);
             }
-            if ($cursors['next_cursor'] !== null) {
+            if ($has_next) {
                 $next = $this->getAdjacentCursors(CursorPagination::TYPE_NEXT, end($this->cursor_values), $adjacent_pages, $limit, $sort);
                 $next[1] = $cursors['next_cursor'];
                 ksort($next);
-                $cursors['adjacent_cursors'] += $next;
+                $cursors['adjacent_cursors'] += array_filter($next, static fn(?string $cursor) => $cursor !== null);
             }
         }
         return $cursors;
+    }
+
+    /**
+     * @param CursorPagination::TYPE_* $type The type of cursor to generate
+     * @param array<string, scalar|null> $edge_values The sort values of the record at the edge of the page
+     * @param array<string, 'ASC'|'DESC'> $sort The sort order
+     * @return string|null The cursor, or null if it is too long to be sent in a response header
+     */
+    private function getCursorIfShortEnough(string $type, array $edge_values, array $sort): ?string
+    {
+        $cursor = CursorPagination::generateCursorToken($type, $edge_values, $sort);
+        return strlen($cursor) <= CursorPagination::MAX_TOKEN_LENGTH ? $cursor : null;
     }
 
     /**
@@ -502,7 +516,7 @@ final class RecordSet
      * @param int $adjacent_pages The number of pages to generate cursors for including the one that can be generated without reading more records
      * @param int $limit The page size
      * @param array<string, 'ASC'|'DESC'> $sort The sort order
-     * @return array<int, string> Cursors keyed by their page offset relative to the current page. Negative for previous pages.
+     * @return array<int, string|null> Cursors keyed by their page offset relative to the current page. Negative for previous pages. Null if too long.
      * @throws APIException
      * @throws RSQLException
      */
@@ -521,7 +535,7 @@ final class RecordSet
                 break;
             }
             $offset = $type === CursorPagination::TYPE_PREVIOUS ? -$page : $page;
-            $cursors[$offset] = CursorPagination::generateCursorToken($type, $boundary_values[$boundary_index], $sort);
+            $cursors[$offset] = $this->getCursorIfShortEnough($type, $boundary_values[$boundary_index], $sort);
         }
         return $cursors;
     }

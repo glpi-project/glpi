@@ -438,7 +438,7 @@ final class ResourceAccessor
         $headers = [];
         if ($results['cursor_used']) {
             // The offset of the results is unknown when using a cursor, so a Content-Range header cannot be given
-            $has_more = $results['next_cursor'] !== null;
+            $has_more = $results['has_next'];
         } else {
             $total = $results['total'] ?? count($results['results']);
             $has_more = $results['start'] + $results['limit'] < $total;
