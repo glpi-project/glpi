@@ -95,7 +95,11 @@ trait ContentVersionTrait
             $result = $updates === [] ? true : parent::updateInDB($updates, $oldvalues);
             $content_version = $this->readContentVersion();
         } catch (Throwable $e) {
-            $DB->rollBack();
+            try {
+                $DB->rollBack();
+            } catch (Throwable) {
+                // The database has already ended the transaction. The first error is the one to report.
+            }
             throw $e;
         }
         $DB->commit();
