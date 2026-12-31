@@ -361,6 +361,10 @@ class Problem_Ticket extends CommonITILObject_CommonITILObject
      */
     private static function getTicketProblemsData($tickets_id): array
     {
+        if (!Problem::canView()) {
+            return [];
+        }
+
         $ticket = new Ticket();
         $ticket->fields['id'] = $tickets_id;
         $iterator = self::getListForItem($ticket);
@@ -395,7 +399,7 @@ class Problem_Ticket extends CommonITILObject_CommonITILObject
         foreach ($iterator as $data) {
             $ticket = new Ticket();
             $ticket->getFromDB($data['id']);
-            if ($ticket->canViewItem()) {
+            if ($ticket->can($ticket->getID(), READ)) {
                 $tickets[$data['id']] = $data;
             }
         }

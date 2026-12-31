@@ -779,7 +779,7 @@ TWIG, ['toggles' => $toggles, 'reload_suffix' => $reload_suffix]);
                 'name'     => $item->getLink(['comments' => true]),
                 'entity'   => $entity_names[$item->getEntityID()],
             ];
-            if ($item->canViewItem() && self::canUpdate()) {
+            if ($item->can($item->getID(), READ)) {
                 // Show massive actions if there is at least one viewable/updatable item.
                 $show_massive_actions = true;
             } else {

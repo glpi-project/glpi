@@ -694,7 +694,7 @@ TWIG, ['alert' => __("Several network names available! Go to the tab 'Network Na
         if (
             ($item::class === NetworkPort::class)
             && Session::haveRight('internet', UPDATE)
-            && $item->canUpdateItem()
+            && $item->can($item->getID(), UPDATE)
         ) {
             $twig_params = [
                 'item' => $item,
@@ -763,7 +763,7 @@ TWIG, $twig_params);
 
             $canedit = false;
         } else {
-            $canedit = Session::haveRight('internet', UPDATE) && $item->canUpdateItem();
+            $canedit = Session::haveRight('internet', UPDATE) && $item->can($item->getID(), UPDATE);
         }
 
         $table_options['canedit']                  = false;
