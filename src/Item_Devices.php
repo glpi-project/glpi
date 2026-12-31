@@ -820,6 +820,20 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                     'showItemSpecificity' => $CFG_GLPI['root_doc']
                                                                  . '/ajax/selectUnaffectedOrNewItem_Device.php',
                 ]);
+                echo Html::scriptBlock(<<<JS
+                    $(function() {
+                        const form = $('#form_device_add{$rand}');
+                        form.on('change', 'select[name="devicetype"], select[name="devices_id"]', function() {
+                            const container = form.find('[id^="showItemSpecificity_devices_id"]');
+                            container.find('.select2-hidden-accessible').each(function() {
+                                try {
+                                    $(this).select2('destroy');
+                                } catch (e) {}
+                            });
+                            container.empty();
+                        });
+                    });
+                JS);
             }
             echo "</td><td>";
             echo "<button type='submit' class='btn btn-primary' name='add'><i class='ti ti-link'></i><span>" . _sx('button', 'Add') . "</span></button>";
@@ -1314,6 +1328,8 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                     && is_array($input[$linktype::getForeignKeyField()])
                     && count($input[$linktype::getForeignKeyField()])
                 ) {
+                    $devices_id   = (int) ($input['devices_id'] ?? 0);
+                    $device_fk    = $linktype::getDeviceForeignKey();
                     $update_input = ['itemtype' => $item->getType(),
                         'items_id' => $item->getID(),
                     ];
@@ -1323,6 +1339,14 @@ class Item_Devices extends CommonDBRelation implements StateInterface
                             || !empty($link->fields['items_id'])
                             || !$link->checkEntity(true)
                         ) {
+                            continue;
+                        }
+                        if ($devices_id <= 0 || (int) $link->fields[$device_fk] !== $devices_id) {
+                            Session::addMessageAfterRedirect(
+                                __s('Some devices were not added because they do not match the selected device.'),
+                                true,
+                                ERROR
+                            );
                             continue;
                         }
                         $update_input['id'] = $link->getID();
