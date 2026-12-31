@@ -34,9 +34,11 @@
 
 namespace tests\units\Glpi\Api\HL;
 
+use Computer;
 use Glpi\Api\HL\Controller\AbstractController;
 use Glpi\Api\HL\Controller\AdministrationController;
 use Glpi\Api\HL\Controller\AssetController;
+use Glpi\Api\HL\Controller\DropdownController;
 use Glpi\Api\HL\Doc\Schema;
 use Glpi\Api\HL\ResourceAccessor;
 use Glpi\Api\HL\Router;
@@ -727,5 +729,258 @@ class ResourceAccessorTest extends DbTestCase
         ]);
         $this->assertEquals(400, $response->getStatusCode());
         $this->assertStringContainsString('group.name', json_decode((string) $response->getBody(), true)['title']);
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     * @param array<string, mixed> $params
+     * @return list<int> IDs in the order they are returned when following the next cursors
+     */
+    private function getIDsFollowingNextCursors(array $schema, array $params, int $max_pages): array
+    {
+        $ids = [];
+        $cursor = null;
+        $pages = 0;
+        do {
+            $response = ResourceAccessor::searchBySchema($schema, $cursor === null ? $params : $params + ['cursor' => $cursor]);
+            array_push($ids, ...array_column(json_decode((string) $response->getBody(), true), 'id'));
+            $cursor = $response->getHeaders()['GLPI-Next-Cursor'][0] ?? null;
+            $pages++;
+        } while ($cursor !== null && $pages < $max_pages);
+        return $ids;
+    }
+
+    public static function sortDirectionProvider(): iterable
+    {
+        yield 'ascending' => ['direction' => 'asc'];
+        yield 'descending' => ['direction' => 'desc'];
+    }
+
+    #[DataProvider('sortDirectionProvider')]
+    public function testSearchCursorsWithEncodedStoredValues(string $direction): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $test_entity_id = $this->getTestRootEntity(true);
+        $expected_ids = [];
+        for ($i = 0; $i < 4; $i++) {
+            $DB->insert('glpi_computers', [
+                'name' => __FUNCTION__ . ' A&#38;B',
+                'entities_id' => $test_entity_id,
+            ]);
+            $expected_ids[] = $DB->insertId();
+        }
+
+        $schema = AssetController::getKnownSchemas(Router::API_VERSION)['Computer'];
+        $params = ['filter' => 'name=like=' . __FUNCTION__ . '*', 'sort' => "name:{$direction}", 'limit' => 1];
+        $DB->setMustUnsanitizeData(true);
+        try {
+            $ids = $this->getIDsFollowingNextCursors($schema, $params, 6);
+            $response = ResourceAccessor::searchBySchema($schema, $params + ['cursor_adjacent_pages' => 3]);
+            $adjacent = json_decode($response->getHeaders()['GLPI-Adjacent-Cursors'][0], true);
+            $third_page = ResourceAccessor::searchBySchema($schema, $params + ['cursor' => $adjacent['2']]);
+        } finally {
+            $DB->setMustUnsanitizeData(false);
+        }
+
+        $this->assertSame($expected_ids, $ids);
+        $this->assertSame([$expected_ids[2]], array_column(json_decode((string) $third_page->getBody(), true), 'id'));
+    }
+
+    public function testSearchCursorsWithLiteralNullString(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $test_entity_id = $this->getTestRootEntity(true);
+        $expected_ids = [];
+        foreach (['null', 'null', 'zzz'] as $serial) {
+            $DB->insert('glpi_computers', [
+                'name' => __FUNCTION__,
+                'serial' => new QueryExpression("'{$serial}'"),
+                'entities_id' => $test_entity_id,
+            ]);
+            $expected_ids[] = $DB->insertId();
+        }
+
+        $ids = $this->getIDsFollowingNextCursors(
+            AssetController::getKnownSchemas(Router::API_VERSION)['Computer'],
+            ['filter' => 'name==' . __FUNCTION__, 'sort' => 'serial', 'limit' => 1],
+            5
+        );
+        $this->assertSame($expected_ids, $ids);
+    }
+
+    #[DataProvider('sortDirectionProvider')]
+    public function testSearchCursorsWithFloatSort(string $direction): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $ids_by_depth = [];
+        foreach ([0.25, 0.33, 0.33, 0.33, 0.5] as $depth) {
+            $DB->insert('glpi_computermodels', ['name' => __FUNCTION__, 'depth' => $depth]);
+            $ids_by_depth[(string) $depth][] = $DB->insertId();
+        }
+        $expected_ids = array_merge(...array_values($direction === 'asc' ? $ids_by_depth : array_reverse($ids_by_depth, true)));
+
+        $ids = $this->getIDsFollowingNextCursors(
+            DropdownController::getKnownSchemas(Router::API_VERSION)['ComputerModel'],
+            ['filter' => 'name==' . __FUNCTION__, 'sort' => "depth:{$direction}", 'limit' => 1],
+            7
+        );
+        $this->assertSame($expected_ids, $ids);
+    }
+
+    public function testSearchCursorsLongTextSort(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $test_entity_id = $this->getTestRootEntity(true);
+        for ($i = 0; $i < 3; $i++) {
+            $DB->insert('glpi_computers', [
+                'name' => __FUNCTION__ . $i,
+                'comment' => "comment {$i}",
+                'entities_id' => $test_entity_id,
+            ]);
+        }
+        $schema = AssetController::getKnownSchemas(Router::API_VERSION)['Computer'];
+        $params = ['filter' => 'name=like=' . __FUNCTION__ . '*', 'sort' => 'comment', 'limit' => 1];
+
+        $response = ResourceAccessor::searchBySchema($schema, $params + ['start' => 1, 'cursor_adjacent_pages' => 3]);
+        $this->assertEquals(206, $response->getStatusCode());
+        $this->assertSame([__FUNCTION__ . '1'], array_column(json_decode((string) $response->getBody(), true), 'name'));
+        $this->assertArrayNotHasKey('GLPI-Previous-Cursor', $response->getHeaders());
+        $this->assertArrayNotHasKey('GLPI-Next-Cursor', $response->getHeaders());
+        $this->assertArrayNotHasKey('GLPI-Adjacent-Cursors', $response->getHeaders());
+
+        $cursor = CursorPagination::generateCursorToken(
+            CursorPagination::TYPE_NEXT,
+            ['comment' => 'a', 'id' => 0],
+            ['comment' => 'ASC', 'id' => 'ASC']
+        );
+        $response = ResourceAccessor::searchBySchema($schema, $params + ['cursor' => $cursor]);
+        $this->assertEquals(400, $response->getStatusCode());
+        $this->assertStringContainsString('comment', json_decode((string) $response->getBody(), true)['title']);
+    }
+
+    public function testSearchCursorsCompletenameSort(): void
+    {
+        $this->login();
+
+        $response = ResourceAccessor::searchBySchema(
+            AdministrationController::getKnownSchemas(Router::API_VERSION)['Entity'],
+            ['sort' => 'completename', 'limit' => 1]
+        );
+        $this->assertArrayHasKey('GLPI-Next-Cursor', $response->getHeaders());
+    }
+
+    public function testCursorTokenKeepsUnicodeUnescaped(): void
+    {
+        $value = str_repeat('ж', 255);
+        $token = CursorPagination::generateCursorToken(CursorPagination::TYPE_NEXT, ['name' => $value], ['name' => 'ASC']);
+
+        $this->assertLessThan(1024, strlen($token));
+        $this->assertSame($value, CursorPagination::decodeCursorToken($token)['sort'][0]['value']);
+    }
+
+    public function testSearchCursorsOmittedWhenTooLong(): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $test_entity_id = $this->getTestRootEntity(true);
+        foreach (['A', 'B' . str_repeat('ж', 400), 'C', 'D'] as $i => $completename) {
+            $DB->insert('glpi_locations', [
+                'name' => __FUNCTION__ . $i,
+                'completename' => $completename,
+                'entities_id' => $test_entity_id,
+            ]);
+        }
+        $schema = DropdownController::getKnownSchemas(Router::API_VERSION)['Location'];
+        $params = [
+            'filter' => 'name=like=' . __FUNCTION__ . '*',
+            'sort' => 'completename',
+            'limit' => 1,
+            'cursor_adjacent_pages' => 3,
+        ];
+
+        $first_page = ResourceAccessor::searchBySchema($schema, $params)->getHeaders();
+        $this->assertArrayHasKey('GLPI-Next-Cursor', $first_page);
+        $adjacent = json_decode($first_page['GLPI-Adjacent-Cursors'][0], true);
+        $this->assertSame([1, 3], array_keys($adjacent));
+
+        // The long value is on the second page, which must still be reported as partial
+        foreach ([['start' => 1], ['cursor' => $first_page['GLPI-Next-Cursor'][0]]] as $position) {
+            $response = ResourceAccessor::searchBySchema($schema, $params + $position);
+            $this->assertEquals(206, $response->getStatusCode());
+            $this->assertCount(1, json_decode((string) $response->getBody(), true));
+            $this->assertArrayNotHasKey('GLPI-Previous-Cursor', $response->getHeaders());
+            $this->assertArrayNotHasKey('GLPI-Next-Cursor', $response->getHeaders());
+        }
+
+        $last_page = ResourceAccessor::searchBySchema($schema, $params + ['cursor' => $adjacent[3]]);
+        $this->assertEquals(200, $last_page->getStatusCode());
+        $this->assertSame(['D'], array_column(json_decode((string) $last_page->getBody(), true), 'completename'));
+    }
+
+    #[DataProvider('sortDirectionProvider')]
+    public function testSearchCursorsContinueAfterLongValue(string $direction): void
+    {
+        global $DB;
+
+        $this->login();
+
+        $test_entity_id = $this->getTestRootEntity(true);
+        $expected_ids = [];
+        foreach (['A', 'B', 'C' . str_repeat('ж', 400), 'D', 'E'] as $i => $completename) {
+            $DB->insert('glpi_locations', [
+                'name'         => __FUNCTION__ . $i,
+                'completename' => $completename,
+                'entities_id'  => $test_entity_id,
+            ]);
+            $expected_ids[] = $DB->insertId();
+        }
+        if ($direction === 'desc') {
+            $expected_ids = array_reverse($expected_ids);
+        }
+
+        $ids = $this->getIDsFollowingNextCursors(
+            DropdownController::getKnownSchemas(Router::API_VERSION)['Location'],
+            ['filter' => 'name=like=' . __FUNCTION__ . '*', 'sort' => "completename:{$direction}", 'limit' => 1],
+            7
+        );
+        $this->assertSame($expected_ids, $ids);
+    }
+
+    public function testGetOneIgnoresCursorParameters(): void
+    {
+        $this->login();
+
+        $computer = $this->createItem(Computer::class, [
+            'name' => __FUNCTION__,
+            'entities_id' => $this->getTestRootEntity(true),
+        ]);
+        $after_computer = CursorPagination::generateCursorToken(
+            CursorPagination::TYPE_NEXT,
+            ['id' => $computer->getID()],
+            ['id' => 'ASC']
+        );
+
+        foreach ([$after_computer, 'not a cursor'] as $cursor) {
+            $response = ResourceAccessor::getOneBySchema(
+                AssetController::getKnownSchemas(Router::API_VERSION)['Computer'],
+                ['id' => $computer->getID()],
+                ['cursor' => $cursor, 'cursor_adjacent_pages' => 3]
+            );
+            $this->assertEquals(200, $response->getStatusCode());
+        }
     }
 }

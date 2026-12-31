@@ -51,6 +51,11 @@ final class CursorPagination
     public const TYPE_NEXT = 'next';
 
     /**
+     * Maximum length of a token. Tokens are sent in response headers, whose total size is often limited to 4 or 8 KB by web servers.
+     */
+    public const MAX_TOKEN_LENGTH = 1024;
+
+    /**
      * Generates a token that can be used for previous or next page retrieval based on the edge result (first or last) of the current and sort/order
      * @param self::TYPE_* $type The type of token to generate, either 'next' or 'previous'.
      * The cursor type is saved in the token so the API knows how to handle results.
@@ -73,7 +78,7 @@ final class CursorPagination
                 'value' => $edge_values[$property] ?? null,
             ];
         }
-        return rtrim(strtr(base64_encode(json_encode($cursor_params, JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
+        return rtrim(strtr(base64_encode(json_encode($cursor_params, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)), '+/', '-_'), '=');
     }
 
     /**
@@ -86,7 +91,7 @@ final class CursorPagination
     {
         $fn_invalid = static fn(string $reason) => new APIException(
             message: 'Invalid cursor token: ' . $reason,
-            user_message: 'Invalid cursor token: ' . $reason,
+            user_message: sprintf(__('Invalid cursor token: %s'), $reason),
             code: 400,
         );
 
@@ -94,7 +99,7 @@ final class CursorPagination
             $json = base64_decode(strtr($token, '-_', '+/'), true);
             $cursor_params = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (UrlException) {
-            throw $fn_invalid('not valid base64');
+            throw $fn_invalid(__('not valid base64'));
         } catch (\JsonException $e) {
             throw $fn_invalid($e->getMessage());
         }
@@ -104,7 +109,7 @@ final class CursorPagination
             || !is_array($cursor_params['sort'] ?? null)
             || $cursor_params['sort'] === []
         ) {
-            throw $fn_invalid('malformed token');
+            throw $fn_invalid(__('malformed token'));
         }
         foreach ($cursor_params['sort'] as $sort) {
             if (
@@ -114,7 +119,7 @@ final class CursorPagination
                 || !array_key_exists('value', $sort)
                 || (!is_scalar($sort['value']) && $sort['value'] !== null)
             ) {
-                throw $fn_invalid('malformed token');
+                throw $fn_invalid(__('malformed token'));
             }
         }
         /** @var CursorParams */
@@ -137,7 +142,7 @@ final class CursorPagination
         if ($cursor_sort !== $expected_sort) {
             throw new APIException(
                 message: 'The cursor does not match the requested sort order',
-                user_message: 'The cursor does not match the requested sort order',
+                user_message: __('The cursor does not match the requested sort order'),
                 code: 400,
             );
         }
@@ -160,7 +165,10 @@ final class CursorPagination
                 $after_condition = $direction === 'ASC' ? "{$sql_field} IS NOT NULL" : null;
                 $equal_condition = "{$sql_field} IS NULL";
             } else {
-                $value = $db::quoteValue($field['value']);
+                // DBmysql::quoteValue() would convert the "null" string to a SQL NULL
+                $value = is_string($field['value'])
+                    ? "'" . $db->escape($field['value']) . "'"
+                    : $db::quoteValue($field['value']);
                 $after_condition = $direction === 'ASC'
                     ? "{$sql_field} > {$value}"
                     : "({$sql_field} < {$value} OR {$sql_field} IS NULL)";

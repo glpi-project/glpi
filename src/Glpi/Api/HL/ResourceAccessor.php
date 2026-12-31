@@ -438,7 +438,7 @@ final class ResourceAccessor
         $headers = [];
         if ($results['cursor_used']) {
             // The offset of the results is unknown when using a cursor, so a Content-Range header cannot be given
-            $has_more = $results['next_cursor'] !== null;
+            $has_more = $results['has_next'];
         } else {
             $total = $results['total'] ?? count($results['results']);
             $has_more = $results['start'] + $results['limit'] < $total;
@@ -455,7 +455,7 @@ final class ResourceAccessor
             $headers['GLPI-Next-Cursor'] = $results['next_cursor'];
         }
         if ($results['adjacent_cursors'] !== []) {
-            // Keyed by the page offset relative to the current page, plus "last"
+            // Keyed by the page offset relative to the current page
             $headers['GLPI-Adjacent-Cursors'] = json_encode($results['adjacent_cursors'], JSON_THROW_ON_ERROR);
         }
         return new JSONResponse($results['results'], $has_more ? 206 : 200, $headers);
@@ -487,7 +487,7 @@ final class ResourceAccessor
         $existing_scope = $request_params[Search::MANDATORY_FILTER_PARAM] ?? '';
         $request_params[Search::MANDATORY_FILTER_PARAM] = $existing_scope !== '' ? $existing_scope . ';' . $scope : $scope;
         $request_params['limit'] = 1;
-        unset($request_params['start']);
+        unset($request_params['start'], $request_params['cursor'], $request_params['cursor_adjacent_pages']);
         try {
             $results = Search::getSearchResultsBySchema($schema, $request_params);
         } catch (RSQLException $e) {

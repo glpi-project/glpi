@@ -62,6 +62,7 @@ use Glpi\Toolbox\ArrayPathAccessor;
 use RuntimeException;
 use Session;
 
+use function Safe\hex2bin;
 use function Safe\preg_match;
 use function Safe\preg_replace;
 
@@ -115,6 +116,11 @@ final class Search
      * Prefix for the aliases of the selected sort values used to generate cursors
      */
     private const CURSOR_VALUE_ALIAS_PREFIX = '_cursor_value_';
+
+    /**
+     * Fields stored in TEXT columns whose values are short enough to be used in cursors
+     */
+    private const SHORT_TEXT_FIELDS = ['name', 'completename'];
 
     /**
      * Maximum number of pages in each direction that cursors can be generated for with the cursor_adjacent_pages parameter
@@ -635,6 +641,23 @@ final class Search
     }
 
     /**
+     * Check if the property is stored in a column which may hold values too long to be sent in a cursor.
+     * @param string $prop_name The property name
+     * @return bool
+     */
+    private function isLongTextProperty(string $prop_name): bool
+    {
+        $sql_field_parts = explode('.', $this->getSQLFieldForProperty($prop_name));
+        $field = end($sql_field_parts);
+        if (in_array($field, self::SHORT_TEXT_FIELDS, true)) {
+            return false;
+        }
+        $join = $this->context->getJoins()[$this->context->getJoinNameForProperty($prop_name)] ?? null;
+        $column = $this->db_read->getField($join['table'] ?? $this->context->getSchemaTable(), $field);
+        return in_array(strtolower($column['Type'] ?? ''), ['text', 'mediumtext', 'longtext'], true);
+    }
+
+    /**
      * @return string|null The reason cursor-based pagination cannot be used for this search, or null if it can be used.
      * @throws APIException If the sort is invalid
      */
@@ -642,21 +665,25 @@ final class Search
     {
         if ($this->context->isUnionSearchMode()) {
             // IDs are not unique across the different tables, so there is no stable sort to base a cursor on
-            return 'Cursor-based pagination is not supported for this endpoint';
+            return __('Cursor-based pagination is not supported for this endpoint');
         }
         $flattened_props = $this->context->getFlattenedProperties();
         foreach (array_keys($this->getSortOrder(true)) as $prop_name) {
             if ($flattened_props[$prop_name]['writeOnly'] ?? false) {
                 // Write-only values are never hydrated, and the SQL value must not be exposed in a cursor token
-                return 'Cursor-based pagination is not supported when sorting by ' . $prop_name . ' because it is a write-only property';
+                return sprintf(__('Cursor-based pagination is not supported when sorting by %s because it is a write-only property'), $prop_name);
             }
             if (isset($flattened_props[$prop_name]['computation'])) {
                 // Computed values only exist as SELECT aliases, which cannot be referenced in the WHERE clause the cursor condition goes in
-                return 'Cursor-based pagination is not supported when sorting by ' . $prop_name . ' because it is a computed property';
+                return sprintf(__('Cursor-based pagination is not supported when sorting by %s because it is a computed property'), $prop_name);
             }
             if ($this->isArrayJoinedProperty($prop_name)) {
                 // There is no single value to compare the position against
-                return 'Cursor-based pagination is not supported when sorting by ' . $prop_name . ' because items may have multiple values for it';
+                return sprintf(__('Cursor-based pagination is not supported when sorting by %s because items may have multiple values for it'), $prop_name);
+            }
+            if ($this->isLongTextProperty($prop_name)) {
+                // Cursors are sent in headers and URLs, whose size is limited by web servers and proxies
+                return sprintf(__('Cursor-based pagination is not supported when sorting by %s because its values may be too long'), $prop_name);
             }
         }
         return null;
@@ -747,7 +774,12 @@ final class Search
         foreach (array_keys($this->getSortOrder(true)) as $i => $prop_name) {
             $computation = $this->context->getFlattenedProperties()[$prop_name]['computation'] ?? null;
             $expression = $computation ?? new QueryIdentifier($this->getSQLFieldForProperty($prop_name));
-            $select[] = new QueryExpression($expression, self::CURSOR_VALUE_ALIAS_PREFIX . $i);
+            if (($this->context->getFlattenedProperties()[$prop_name]['type'] ?? null) === Doc\Schema::TYPE_NUMBER) {
+                // FLOAT columns are fetched rounded but compared as DOUBLE, so they must be widened to get the value they are compared with
+                $expression = "{$expression} + 0e0";
+            }
+            // Hex-encoded because DBmysql may decode HTML entities in fetched strings, and cursors must hold the exact stored value
+            $select[] = new QueryExpression("HEX(CAST({$expression} AS CHAR))", self::CURSOR_VALUE_ALIAS_PREFIX . $i);
         }
         return $select;
     }
@@ -755,7 +787,7 @@ final class Search
     /**
      * Remove the cursor values selected by {@link self::getCursorValueSelectCriteria()} from a row.
      * @param array<string, mixed> $row The row. Will be modified in-place.
-     * @return array<string, mixed> The cursor values keyed by property name
+     * @return array<string, string|null> The cursor values keyed by property name
      * @throws APIException
      */
     private function extractCursorValues(array &$row): array
@@ -764,7 +796,7 @@ final class Search
         foreach (array_keys($this->getSortOrder(true)) as $i => $prop_name) {
             $alias = self::CURSOR_VALUE_ALIAS_PREFIX . $i;
             if (array_key_exists($alias, $row)) {
-                $values[$prop_name] = $row[$alias];
+                $values[$prop_name] = $row[$alias] === null ? null : hex2bin($row[$alias]);
                 unset($row[$alias]);
             }
         }
@@ -1138,7 +1170,7 @@ final class Search
      * @param array $schema
      * @param array $request_params
      * @return array The search results
-     * @phpstan-return array{results: array, start: int, limit: int, cursor_used: bool, prev_cursor: string|null, next_cursor: string|null, adjacent_cursors: array<int|string, string>, total?: int}
+     * @phpstan-return array{results: array, start: int, limit: int, cursor_used: bool, has_next: bool, prev_cursor: string|null, next_cursor: string|null, adjacent_cursors: array<int|string, string>, total?: int}
      * @throws RSQLException|APIException
      */
     public static function getSearchResultsBySchema(array $schema, array $request_params): array
@@ -1214,6 +1246,7 @@ final class Search
             'start' => (int) ($search->context->getRequestParameter('start') ?? 0),
             'limit' => (int) ($search->context->getRequestParameter('limit') ?? count($results)),
             'cursor_used' => $cursor_used,
+            'has_next' => $cursors['has_next'],
             'prev_cursor' => $cursors['prev_cursor'],
             'next_cursor' => $cursors['next_cursor'],
             'adjacent_cursors' => $cursors['adjacent_cursors'],
