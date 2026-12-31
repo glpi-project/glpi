@@ -295,6 +295,19 @@ class Notification extends CommonDBTM implements FilterableInterface
         return true;
     }
 
+    /**
+     * @return array<int, string>
+     */
+    public static function getAttachDocumentsChoices(): array
+    {
+        return [
+            NotificationSetting::ATTACH_INHERIT           => __('Use global config'),
+            NotificationSetting::ATTACH_NO_DOCUMENT       => __('No documents'),
+            NotificationSetting::ATTACH_ALL_DOCUMENTS     => __('All documents'),
+            NotificationSetting::ATTACH_FROM_TRIGGER_ONLY => __('Only documents related to the item that triggers the event'),
+        ];
+    }
+
     #[Override]
     public static function getSpecificValueToDisplay($field, $values, array $options = [])
     {
@@ -308,6 +321,8 @@ class Notification extends CommonDBTM implements FilterableInterface
                     return htmlescape(NotificationEvent::getEventName($values['itemtype'], $values[$field]));
                 }
                 break;
+            case 'attach_documents':
+                return htmlescape(self::getAttachDocumentsChoices()[$values[$field]] ?? $values[$field]);
         }
         return parent::getSpecificValueToDisplay($field, $values, $options);
     }
@@ -347,6 +362,15 @@ class Notification extends CommonDBTM implements FilterableInterface
                         'display'             => false,
                         'display_emptychoice' => true,
                         'value'               => $values[$field],
+                    ]
+                );
+            case 'attach_documents':
+                return (string) Dropdown::showFromArray(
+                    $name,
+                    self::getAttachDocumentsChoices(),
+                    [
+                        'display' => false,
+                        'value'   => $values[$field],
                     ]
                 );
         }
@@ -472,6 +496,18 @@ class Notification extends CommonDBTM implements FilterableInterface
             'field'              => 'allow_response',
             'name'               => __('Allow response'),
             'datatype'           => 'bool',
+        ];
+
+        $tab[] = [
+            'id'                 => '88',
+            'table'              => $this->getTable(),
+            'field'              => 'attach_documents',
+            'name'               => __('Add documents'),
+            'datatype'           => 'specific',
+            'searchtype'         => [
+                'equals',
+                'notequals',
+            ],
         ];
 
         return $tab;
