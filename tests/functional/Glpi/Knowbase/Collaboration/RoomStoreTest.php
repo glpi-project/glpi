@@ -155,6 +155,20 @@ final class RoomStoreTest extends DbTestCase
         $this->fail(sprintf('No %s was thrown.', $expected));
     }
 
+    /**
+     * Compares two JSON objects. The order of their keys is not compared: MySQL does not keep it.
+     *
+     * @param array<string, mixed>      $expected
+     * @param array<string, mixed>|null $actual
+     */
+    private function assertSameJson(array $expected, ?array $actual): void
+    {
+        $this->assertIsArray($actual);
+        ksort($expected);
+        ksort($actual);
+        $this->assertSame($expected, $actual);
+    }
+
     private function assertRefused(ErrorCode $expected, callable $request): void
     {
         try {
@@ -360,7 +374,7 @@ final class RoomStoreTest extends DbTestCase
         $this->assertSame($before, array_slice($after, 0, 2));
         $this->assertSame(ControlType::RevisionSaved->value, $after[3]['control_type']);
         $this->assertNull($after[3]['payload']);
-        $this->assertSame(['content_version' => 8, 'saved_through' => 1], json_decode($after[3]['control'], true));
+        $this->assertSameJson(['content_version' => 8, 'saved_through' => 1], json_decode($after[3]['control'], true));
     }
 
     public function testASaveOutsideTheKnownSequencesIsRefused(): void
@@ -544,7 +558,7 @@ final class RoomStoreTest extends DbTestCase
         $this->assertSame(2, $room['generation']);
         $this->assertSame(Room::STATE_ACTIVE, $room['state']);
         $this->assertNull($room['restart_grace_end']);
-        $this->assertSame($result, $replay(1, self::USER, self::TAB, 'key-9'));
+        $this->assertSameJson($result, $replay(1, self::USER, self::TAB, 'key-9'));
         $this->assertNull($replay(1, self::USER, self::TAB, 'key-8'));
         $this->assertNull($replay(1, self::USER, 'tab-b', 'key-9'));
         $this->assertNull($replay(1, 4, self::TAB, 'key-9'));
@@ -574,7 +588,7 @@ final class RoomStoreTest extends DbTestCase
 
         $second = $store->read($rooms_id, 1, 1);
         $this->assertSame([2, 3], array_column($second['envelopes'], 'sequence'));
-        $this->assertSame(['content_version' => 8, 'saved_through' => 1], $second['envelopes'][0]['control']);
+        $this->assertSameJson(['content_version' => 8, 'saved_through' => 1], $second['envelopes'][0]['control']);
         $this->assertSame(ControlType::RevisionSaved->value, $second['envelopes'][0]['control_type']);
         $this->assertArrayNotHasKey('save_key', $second['envelopes'][0]);
         $this->assertArrayNotHasKey('request_fingerprint', $second['envelopes'][0]);
