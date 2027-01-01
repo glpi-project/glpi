@@ -45,7 +45,7 @@
         "guzzlehttp/psr7": "^2.13",
         "html2text/html2text": "^4.3",
         "laminas/laminas-i18n": "^2.33",
-        "league/commonmark": "^2.10",
+        "league/commonmark": "^2.12",
         "league/html-to-markdown": "^5.2",
         "league/oauth2-client": "^2.9",
         "league/oauth2-google": "^5.0",
