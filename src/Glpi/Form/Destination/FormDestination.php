@@ -226,6 +226,11 @@ final class FormDestination extends CommonDBChild implements ConditionableCreati
     #[Override]
     public function prepareInputForUpdate($input): array|false
     {
+        $input = parent::prepareInputForUpdate($input);
+        if ($input === false) {
+            return false;
+        }
+
         $input = $this->prepareInput($input);
 
         if (isset($input['config'])) {
