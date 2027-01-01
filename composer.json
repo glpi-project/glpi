@@ -55,7 +55,7 @@
         "monolog/monolog": "^3.13",
         "paragonie/sodium_compat": "^2.6",
         "phpdocumentor/reflection-docblock": "^6.0",
-        "phpoffice/phpspreadsheet": "^5.12",
+        "phpoffice/phpspreadsheet": "^5.14",
         "psr/cache": "^3.0",
         "psr/container": "^1.1",
         "psr/http-message": "^2.0",
