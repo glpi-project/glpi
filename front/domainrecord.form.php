@@ -35,6 +35,8 @@
 
 require_once(__DIR__ . '/_check_webserver_config.php');
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
+
 Session::checkCentralAccess();
 
 if (empty($_GET["id"])) {
@@ -71,6 +73,21 @@ if (isset($_POST["add"])) {
     Html::back();
 } elseif (isset($_GET['_in_modal'])) {
     Html::popHeader(DomainRecord::getTypeName(Session::getPluralNumber()), in_modal: true);
+    $id = $_GET["id"] ?: -1;
+    if (DomainRecord::isNewID($id)) {
+        if (!DomainRecord::canCreate()) {
+            throw new AccessDeniedHttpException('Missing CREATE right. Cannot view the new item form.');
+        }
+        $input = null;
+        if (isset($_GET['domains_id']) && (int) $_GET['domains_id'] > 0) {
+            $domains_id = (int) $_GET['domains_id'];
+            (new Domain())->check($domains_id, READ);
+            $input = ['domains_id' => $domains_id];
+        }
+        $record->initObjectOnCreation($input);
+    } else {
+        $record->check($id, READ);
+    }
     $record->showForm($_GET["id"], ['domains_id' => $_GET['domains_id'] ?? null]);
     Html::popFooter();
 } else {

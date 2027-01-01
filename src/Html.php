@@ -62,6 +62,7 @@ use Glpi\Toolbox\URL;
 use Glpi\UI\ThemeManager;
 use Safe\DateTime;
 use Safe\Exceptions\FilesystemException;
+use Safe\Exceptions\UrlException;
 use ScssPhp\ScssPhp\Compiler;
 
 use function Safe\file_get_contents;
@@ -460,6 +461,75 @@ class Html
      **/
     public static function redirect($dest, $http_response_code = 302): never
     {
+        global $CFG_GLPI;
+
+        if (isset($_REQUEST['_in_modal']) && $_REQUEST['_in_modal']) {
+            try {
+                $parsed = parse_url($dest);
+            } catch (UrlException) {
+                $parsed = null;
+            }
+
+            $is_internal = $parsed !== null
+                && !isset($parsed['scheme'])
+                && !isset($parsed['host']);
+            if (!$is_internal && $parsed !== null && isset($parsed['scheme'], $parsed['host'])) {
+                $url_base = (string) ($CFG_GLPI['url_base'] ?? '');
+                if ($url_base !== '') {
+                    try {
+                        $base_parsed = parse_url($url_base);
+                    } catch (UrlException) {
+                        $base_parsed = null;
+                    }
+
+                    if ($base_parsed !== null && isset($base_parsed['scheme'], $base_parsed['host'])) {
+                        $default_port = static fn(string $scheme): ?int => match ($scheme) {
+                            'http'  => 80,
+                            'https' => 443,
+                            default => null,
+                        };
+                        $dest_scheme = strtolower($parsed['scheme']);
+                        $base_scheme = strtolower($base_parsed['scheme']);
+                        $dest_port = $parsed['port'] ?? $default_port($dest_scheme);
+                        $base_port = $base_parsed['port'] ?? $default_port($base_scheme);
+                        $base_path = rtrim($base_parsed['path'] ?? '', '/');
+                        $dest_path = $parsed['path'] ?? '';
+
+                        $same_origin = $dest_scheme === $base_scheme
+                            && strtolower($parsed['host']) === strtolower($base_parsed['host'])
+                            && $dest_port === $base_port;
+                        $in_base_path = $base_path === ''
+                            ? ($dest_path === '' || str_starts_with($dest_path, '/'))
+                            : ($dest_path === $base_path || str_starts_with($dest_path, $base_path . '/'));
+
+                        $is_internal = $same_origin && $in_base_path;
+                    }
+                }
+            }
+
+            if ($is_internal) {
+                $has_in_modal = false;
+                if (isset($parsed['query'])) {
+                    foreach (explode('&', $parsed['query']) as $param) {
+                        $eq_pos = strpos($param, '=');
+                        $key = $eq_pos !== false ? substr($param, 0, $eq_pos) : $param;
+                        if (rawurldecode($key) === '_in_modal') {
+                            $has_in_modal = true;
+                            break;
+                        }
+                    }
+                }
+                if (!$has_in_modal) {
+                    $fragment = '';
+                    $hash_pos = strpos($dest, '#');
+                    if ($hash_pos !== false) {
+                        $fragment = substr($dest, $hash_pos);
+                        $dest = substr($dest, 0, $hash_pos);
+                    }
+                    $dest .= (str_contains($dest, '?') ? '&' : '?') . '_in_modal=1' . $fragment;
+                }
+            }
+        }
         throw new RedirectException($dest, $http_response_code);
     }
 
