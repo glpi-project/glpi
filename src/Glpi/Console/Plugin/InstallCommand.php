@@ -273,6 +273,20 @@ class InstallCommand extends AbstractPluginCommand
 
         Plugin::load($directory, true);
 
+        $load_error = Plugin::getLoadError($directory);
+        if ($load_error !== null) {
+            $message = sprintf(
+                __('Plugin "%s" could not be loaded: %s'),
+                $directory,
+                $load_error->getMessage()
+            );
+            $this->output->writeln(
+                '<error>' . $message . '</error>',
+                OutputInterface::VERBOSITY_QUIET
+            );
+            return false;
+        }
+
         // Check that required functions exists
         $function = 'plugin_' . $directory . '_install';
         if (!function_exists($function)) {

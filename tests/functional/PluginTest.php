@@ -45,6 +45,7 @@ namespace tests\units {
     use PHPUnit\Framework\Attributes\RunInSeparateProcess;
     use Plugin;
     use Random\RandomException;
+    use Session;
 
     class PluginTest extends DbTestCase
     {
@@ -53,6 +54,13 @@ namespace tests\units {
         private $test_plugin_directory = 'test';
         public static bool $plugin_test_check_config = true;
         public static bool $plugin_test_check_prerequisites = true;
+
+        /**
+         * Maintenance functions of the test plugin that have been called.
+         *
+         * @var string[]
+         */
+        public static array $called_plugin_functions = [];
 
         public function setUp(): void
         {
@@ -1156,6 +1164,128 @@ PHP
             $activated_plugins = Plugin::getPlugins();
             $this->assertCount(1, array_keys($activated_plugins, $directory, true));
             $this->assertSame(array_values(array_unique($activated_plugins)), array_values($activated_plugins));
+        }
+
+        public function testInstallReportsPluginInitError(): void
+        {
+            $directory = $this->createPluginWithFailingInit();
+            $plugin = $this->getPluginMock();
+            $plugin_id = $plugin->add([
+                'directory' => $directory,
+                'name'      => 'Test plugin',
+                'version'   => '1.0',
+                'state'     => Plugin::NOTINSTALLED,
+            ]);
+
+            $plugin->install($plugin_id);
+
+            $this->hasPhpLogRecordThatContains(
+                sprintf('Error while loading plugin %s: Missing core method.', $directory),
+                'error'
+            );
+            $this->hasSessionMessages(ERROR, [
+                'An error occurred while loading the plugin Test plugin. See the PHP error log for more details.',
+            ]);
+            $this->assertArrayNotHasKey(WARNING, $_SESSION['MESSAGE_AFTER_REDIRECT']);
+            $this->assertSame([], self::$called_plugin_functions);
+            $this->assertTrue($plugin->getFromDB($plugin_id));
+            $this->assertSame(Plugin::NOTINSTALLED, (int) $plugin->fields['state']);
+        }
+
+        public function testActivateReportsPluginInitErrorInDebugMode(): void
+        {
+            $_SESSION['glpi_use_mode'] = Session::DEBUG_MODE;
+
+            $directory = $this->createPluginWithFailingInit();
+            $plugin = $this->getPluginMock();
+            $plugin_id = $plugin->add([
+                'directory' => $directory,
+                'name'      => 'Test plugin',
+                'version'   => '1.0',
+                'state'     => Plugin::NOTACTIVATED,
+            ]);
+
+            $this->assertFalse($plugin->activate($plugin_id));
+
+            $this->hasPhpLogRecordThatContains(
+                sprintf('Error while loading plugin %s: Missing core method.', $directory),
+                'error'
+            );
+            $this->hasSessionMessages(ERROR, [
+                'An error occurred while loading the plugin Test plugin. See the PHP error log for more details. Missing core method.',
+            ]);
+            $this->assertSame([], self::$called_plugin_functions);
+            $this->assertTrue($plugin->getFromDB($plugin_id));
+            $this->assertSame(Plugin::NOTACTIVATED, (int) $plugin->fields['state']);
+        }
+
+        public function testUninstallIgnoresPluginInitError(): void
+        {
+            $directory = $this->createPluginWithFailingInit();
+            $plugin = $this->getPluginMock();
+            $plugin_id = $plugin->add([
+                'directory' => $directory,
+                'name'      => 'Test plugin',
+                'version'   => '1.0',
+                'state'     => Plugin::NOTACTIVATED,
+            ]);
+
+            $plugin->uninstall($plugin_id);
+
+            $this->hasPhpLogRecordThatContains(
+                sprintf('Error while loading plugin %s: Missing core method.', $directory),
+                'error'
+            );
+            $this->hasSessionMessages(INFO, ['Plugin Test plugin has been uninstalled!']);
+            $this->assertArrayNotHasKey(WARNING, $_SESSION['MESSAGE_AFTER_REDIRECT']);
+            $this->assertSame(['uninstall'], self::$called_plugin_functions);
+            $this->assertTrue($plugin->getFromDB($plugin_id));
+            $this->assertSame(Plugin::NOTINSTALLED, (int) $plugin->fields['state']);
+        }
+
+        /**
+         * Create a plugin whose init function fails, as it does when it calls a method missing from the running GLPI.
+         *
+         * @return string the plugin directory
+         */
+        private function createPluginWithFailingInit(): string
+        {
+            self::$called_plugin_functions = [];
+
+            $directory = $this->getRandomPluginName();
+            $test_class = '\\' . self::class;
+
+            vfsStream::setup('glpi', null, [
+                'plugins' => [
+                    $directory => [
+                        'setup.php' => <<<PHP
+<?php
+function plugin_version_{$directory}() {
+    return ['name' => 'Test plugin', 'version' => '1.0'];
+}
+function plugin_init_{$directory}() {
+    throw new \\RuntimeException('Missing core method.');
+}
+PHP,
+                        'hook.php' => <<<PHP
+<?php
+function plugin_{$directory}_install() {
+    {$test_class}::\$called_plugin_functions[] = 'install';
+    return true;
+}
+function plugin_{$directory}_activate() {
+    {$test_class}::\$called_plugin_functions[] = 'activate';
+}
+function plugin_{$directory}_uninstall() {
+    {$test_class}::\$called_plugin_functions[] = 'uninstall';
+    return true;
+}
+PHP,
+                    ],
+                ],
+            ]);
+
+            return $directory;
         }
 
         private function getPluginMock(array $options = [])
