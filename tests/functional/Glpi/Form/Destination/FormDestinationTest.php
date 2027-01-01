@@ -36,6 +36,11 @@ namespace tests\units\Glpi\Form\Destination;
 
 use CommonGLPI;
 use DBmysql;
+use Entity;
+use Glpi\Controller\Form\Destination\AddDestinationController;
+use Glpi\Controller\Form\Destination\UpdateDestinationController;
+use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Form\Condition\CreationStrategy;
 use Glpi\Form\Condition\LogicOperator;
 use Glpi\Form\Condition\Type;
@@ -49,6 +54,7 @@ use Glpi\Form\QuestionType\QuestionTypeShortText;
 use Glpi\Tests\DbTestCase;
 use Glpi\Tests\FormBuilder;
 use Glpi\Tests\FormTesterTrait;
+use Symfony\Component\HttpFoundation\Request;
 
 final class FormDestinationTest extends DbTestCase
 {
@@ -221,6 +227,146 @@ final class FormDestinationTest extends DbTestCase
 
         // Assert: make sure the radio id was not cast to infinity
         $this->assertNotEquals(INF, $conditions[0]->getValue());
+    }
+
+    public function testCannotMoveDestinationToFormInAnotherEntity(): void
+    {
+        [$own_form, $foreign_form] = $this->createOwnAndForeignForms();
+        $id = $this->getDestinationId($own_form, "Ticket");
+
+        // Updating the destination on its own form still works
+        $this->updateItem(FormDestination::class, $id, [
+            'forms_forms_id' => $own_form->getID(),
+            'name'           => 'Updated name',
+        ]);
+
+        // Moving the destination to a form of another entity is refused
+        $destination = new FormDestination();
+        $this->assertFalse($destination->update([
+            'id'             => $id,
+            'forms_forms_id' => $foreign_form->getID(),
+        ]));
+        $this->hasSessionMessages(INFO, [
+            sprintf('Cannot update item Destinations #%d: not enough right on the parent(s) item(s)', $id),
+        ]);
+
+        $this->assertTrue($destination->getFromDB($id));
+        $this->assertSame($own_form->getID(), $destination->fields['forms_forms_id']);
+    }
+
+    public function testUpdateControllerUpdatesDestinationOfForm(): void
+    {
+        [$own_form] = $this->createOwnAndForeignForms();
+        $id = $this->getDestinationId($own_form, "Ticket");
+
+        $request = Request::create('', 'POST', ['name' => 'Updated name']);
+        (new UpdateDestinationController())($request, $own_form->getID(), $id);
+
+        $destination = FormDestination::getById($id);
+        $this->assertInstanceOf(FormDestination::class, $destination);
+        $this->assertSame('Updated name', $destination->fields['name']);
+        $this->assertSame($own_form->getID(), $destination->fields['forms_forms_id']);
+    }
+
+    public function testUpdateControllerRefusesDestinationOfAnotherForm(): void
+    {
+        [$own_form, $foreign_form] = $this->createOwnAndForeignForms();
+        $id = $this->getDestinationId($own_form, "Ticket");
+        $foreign_id = $this->getDestinationId($foreign_form, "Ticket");
+
+        $request = Request::create('', 'POST', ['name' => 'Updated name']);
+
+        try {
+            (new UpdateDestinationController())($request, $foreign_form->getID(), $id);
+            $this->fail('Expected AccessDeniedHttpException for foreign form URL');
+        } catch (AccessDeniedHttpException) {
+            // Expected
+        }
+
+        $own_destination = FormDestination::getById($id);
+        $this->assertInstanceOf(FormDestination::class, $own_destination);
+        $this->assertSame('Ticket', $own_destination->fields['name']);
+
+        // Reverse direction: authorized form URL with a destination belonging to another form
+        try {
+            (new UpdateDestinationController())($request, $own_form->getID(), $foreign_id);
+            $this->fail('Expected NotFoundHttpException for foreign destination ID');
+        } catch (NotFoundHttpException) {
+            // Expected
+        }
+
+        $foreign_destination = FormDestination::getById($foreign_id);
+        $this->assertInstanceOf(FormDestination::class, $foreign_destination);
+        $this->assertSame('Ticket', $foreign_destination->fields['name']);
+    }
+
+    public function testAddControllerRefusesToDuplicateNonexistentDestination(): void
+    {
+        [$own_form] = $this->createOwnAndForeignForms();
+        $before = countElementsInTable(FormDestination::getTable(), [
+            'forms_forms_id' => $own_form->getID(),
+        ]);
+
+        $request = Request::create('', 'POST', ['id' => 999999]);
+        try {
+            (new AddDestinationController())($request, $own_form->getID());
+            $this->fail('Expected NotFoundHttpException for nonexistent destination');
+        } catch (NotFoundHttpException) {
+            // Expected
+        }
+
+        $this->assertSame($before, countElementsInTable(FormDestination::getTable(), [
+            'forms_forms_id' => $own_form->getID(),
+        ]));
+    }
+
+    public function testAddControllerDuplicatesDestinationOfForm(): void
+    {
+        [$own_form] = $this->createOwnAndForeignForms();
+        $id = $this->getDestinationId($own_form, "Ticket");
+
+        $request = Request::create('', 'POST', ['id' => $id]);
+        (new AddDestinationController())($request, $own_form->getID());
+
+        $this->assertSame(2, countElementsInTable(FormDestination::getTable(), [
+            'forms_forms_id' => $own_form->getID(),
+            'name'           => 'Ticket',
+        ]));
+    }
+
+    public function testAddControllerRefusesToDuplicateDestinationOfAnotherForm(): void
+    {
+        [$own_form, $foreign_form] = $this->createOwnAndForeignForms();
+        $foreign_id = $this->getDestinationId($foreign_form, "Ticket");
+
+        $request = Request::create('', 'POST', ['id' => $foreign_id]);
+
+        $this->expectException(NotFoundHttpException::class);
+        (new AddDestinationController())($request, $own_form->getID());
+    }
+
+    /**
+     * Create two forms in sibling entities, then restrict the session to the
+     * entity of the first one.
+     *
+     * @return array{Form, Form}
+     */
+    private function createOwnAndForeignForms(): array
+    {
+        $this->login();
+
+        $own_form = $this->createForm(
+            (new FormBuilder("Own form"))
+                ->setEntitiesId(getItemByTypeName(Entity::class, '_test_child_1', true))
+        );
+        $foreign_form = $this->createForm(
+            (new FormBuilder("Foreign form"))
+                ->setEntitiesId(getItemByTypeName(Entity::class, '_test_child_2', true))
+        );
+
+        $this->setEntity('_test_child_1', false);
+
+        return [$own_form, $foreign_form];
     }
 
     private function createAndGetFormWithFourDestinations(): Form

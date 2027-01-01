@@ -226,6 +226,12 @@ final class FormAccessControl extends CommonDBChild
     #[Override]
     public function prepareInputForUpdate($input): array
     {
+        $input = parent::prepareInputForUpdate($input);
+        if ($input === false) {
+            // An empty input makes `CommonDBTM::update()` fail.
+            return [];
+        }
+
         $input = $this->prepareConfigInput($input);
 
         // Individual access controls items don't have their own page, thus we

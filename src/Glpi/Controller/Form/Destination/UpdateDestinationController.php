@@ -37,6 +37,7 @@ namespace Glpi\Controller\Form\Destination;
 use Glpi\Controller\AbstractController;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
+use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Form\Destination\FormDestination;
 use Glpi\Form\Form;
 use Glpi\Http\RedirectResponse;
@@ -49,7 +50,19 @@ final class UpdateDestinationController extends AbstractController
     #[Route("/Form/{form_id}/Destination/{destination_id}/Update", name: "glpi_form_destination_update", methods: "POST")]
     public function __invoke(Request $request, int $form_id, int $destination_id): Response
     {
+        $form = new Form();
+        if (!$form->can($form_id, UPDATE)) {
+            throw new AccessDeniedHttpException();
+        }
+
         $destination = new FormDestination();
+        if (
+            !$destination->getFromDB($destination_id)
+            || (int) $destination->fields[Form::getForeignKeyField()] !== $form_id
+        ) {
+            throw new NotFoundHttpException();
+        }
+
         $input = array_merge(
             $request->request->all(),
             [

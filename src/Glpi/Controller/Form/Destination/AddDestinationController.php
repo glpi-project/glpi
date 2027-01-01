@@ -37,6 +37,7 @@ namespace Glpi\Controller\Form\Destination;
 use Glpi\Controller\AbstractController;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
+use Glpi\Exception\Http\NotFoundHttpException;
 use Glpi\Form\Destination\FormDestination;
 use Glpi\Form\Form;
 use Glpi\Http\RedirectResponse;
@@ -60,6 +61,12 @@ final class AddDestinationController extends AbstractController
         // If we are duplicating an item, load the full data.
         if (isset($input['id'])) {
             $original = FormDestination::getById($input['id']);
+
+            // Only the form given in the URL has been checked
+            if (!$original || (int) $original->fields[Form::getForeignKeyField()] !== $form_id) {
+                throw new NotFoundHttpException();
+            }
+
             $input = $original->fields;
             unset($input['id']); // Id must be removed to prevent a clone from triggering.
         }

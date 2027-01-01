@@ -34,6 +34,7 @@
 
 namespace tests\units\Glpi\Form\AccessControl;
 
+use Entity;
 use Glpi\Form\AccessControl\ControlType\AllowList;
 use Glpi\Form\AccessControl\ControlType\AllowListConfig;
 use Glpi\Form\AccessControl\ControlType\DirectAccess;
@@ -368,6 +369,46 @@ class FormAccessControlTest extends DbTestCase
             'strategy'         => DirectAccess::class,
             'config'           => json_encode(new DirectAccessConfig(token: "my_token")),
         ], $prepared_input);
+    }
+
+    public function testCannotMoveAccessControlToFormInAnotherEntity(): void
+    {
+        $this->login();
+
+        $own_form = $this->createForm(
+            (new FormBuilder("Own form"))
+                ->setEntitiesId(getItemByTypeName(Entity::class, '_test_child_1', true))
+                ->setUseDefaultAccessPolicies(false)
+                ->addAccessControl(DirectAccess::class, new DirectAccessConfig(token: 'my_token'))
+        );
+        $foreign_form = $this->createForm(
+            (new FormBuilder("Foreign form"))
+                ->setEntitiesId(getItemByTypeName(Entity::class, '_test_child_2', true))
+                ->setUseDefaultAccessPolicies(false)
+        );
+        $id = $this->getAccessControl($own_form, DirectAccess::class)->getID();
+
+        // Restrict the session to the first entity
+        $this->setEntity('_test_child_1', false);
+
+        // Updating the access control on its own form still works
+        $this->updateItem(FormAccessControl::class, $id, [
+            'forms_forms_id' => $own_form->getID(),
+            'is_active'      => false,
+        ]);
+
+        // Moving the access control to a form of another entity is refused
+        $access_control = new FormAccessControl();
+        $this->assertFalse($access_control->update([
+            'id'             => $id,
+            'forms_forms_id' => $foreign_form->getID(),
+        ]));
+        $this->hasSessionMessages(INFO, [
+            sprintf('Cannot update item Access controls #%d: not enough right on the parent(s) item(s)', $id),
+        ]);
+
+        $this->assertTrue($access_control->getFromDB($id));
+        $this->assertSame($own_form->getID(), $access_control->fields['forms_forms_id']);
     }
 
     /**
