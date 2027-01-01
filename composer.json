@@ -111,7 +111,7 @@
         "twig/string-extra": "^3.24",
         "twig/twig": "^3.27",
         "wapmorgan/unified-archive": "^1.3",
-        "webonyx/graphql-php": "^15.39",
+        "webonyx/graphql-php": "^15.54",
         "zbateson/mail-mime-parser": "^4.0"
     },
     "require-dev": {
