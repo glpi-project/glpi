@@ -50,14 +50,18 @@
 {% endif %}
 
 {% set no_header = no_header|default(false) %}
-{% set open_form = no_header or item.isNewID(item.fields['id']) or in_twig is not defined %}
 {# Include header content if one or more condition matches and no_header is not explicitly true: #}
 {# - This template is called from another twig template (as opposed to from PHP and most likely a legacy form) OR is in a modal #}
 {# - Not from a twig template and it is a new item #}
 {% set include_header_content = no_header == false and ((in_twig is defined or _get._in_modal|default(false)) or (in_twig is not defined and item.isNewID(item.fields['id']))) %}
 {% set canedit = params['canedit']|default(item.isNewItem() ? item.canGlobal(constant('CREATE')) : item.canEdit(item.fields['id'])) %}
 
-{% if open_form and canedit %}
+{# Render the single-item massive action form outside the main asset form to prevent invalid nested <form> elements #}
+{% if include_header_content %}
+   {{ include('components/form/single_action_form.html.twig') }}
+{% endif %}
+
+{% if canedit %}
 <form id="{{ form_id }}" name="asset_form" method="post" action="{{ target }}" {{ formoptions|raw }} enctype="multipart/form-data" data-submit-once>
    {% if item.isField("entities_id") %}
        <input type="hidden" name="entities_id" value="{{ entity_id }}" />
@@ -68,7 +72,7 @@
 {% endif %}
    <div id="mainformtable">
       {% if include_header_content %}
-         {{ include('components/form/header_content.html.twig') }}
+         {{ include('components/form/header_content.html.twig', {'include_massaction_form': false}) }}
       {% endif %}
 
       {{ call_plugin_hook(constant('Glpi\\Plugin\\Hooks::PRE_ITEM_FORM'), {'item': item, 'options': params ?? []}) }}
