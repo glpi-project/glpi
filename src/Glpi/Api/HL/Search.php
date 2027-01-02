@@ -346,7 +346,9 @@ final class Search
     {
         if ($this->context->isUnionSearchMode()) {
             $queries = [];
-            foreach ($this->context->getUnionTableNames() as $table) {
+            foreach ($this->context->getSchemaSubtypes() as $subtype_info) {
+                $table = $subtype_info['itemtype']::getTable();
+                $schema_name = $subtype_info['schema_name'];
                 $query = $criteria;
                 // Remove join props from the select for now (complex to handle)
                 $query['SELECT'] = array_filter($query['SELECT'], function ($select) {
@@ -354,13 +356,20 @@ final class Search
                     return str_starts_with($select_str, $this->db_read::quoteName('_.id'));
                 });
                 //Inject a field for the schema name as the first select
-                $schema_name = $this->context->getSchemaNameForUnionTable($table);
                 $itemtype_field = new QueryExpression($this->db_read::quoteValue($schema_name), '_itemtype');
                 array_unshift($query['SELECT'], $itemtype_field);
 
                 $query['FROM'] = $table . ' AS _';
                 unset($query['START'], $query['LIMIT']);
+                try {
+                    $this->addReadRestrictCriteria($query, $schema_name);
+                } catch (RightConditionNotMetException) {
+                    continue;
+                }
                 $queries[] = $query;
+            }
+            if ($queries === []) {
+                throw new RightConditionNotMetException();
             }
             return new QueryUnion($queries, false, '_');
         }
@@ -630,16 +639,16 @@ final class Search
      * @return void
      * @throws RightConditionNotMetException If the read condition check returns false indicating we know the user cannot view any of the resources without needing to check the database.
      */
-    public function addReadRestrictCriteria(array &$criteria): void
+    public function addReadRestrictCriteria(array &$criteria, ?string $schema_name = null): void
     {
-        $read_right_criteria = $this->context->getSchemaReadRestrictCriteria();
+        $read_right_criteria = $this->context->getSchemaReadRestrictCriteria($schema_name);
         if (is_callable($read_right_criteria)) {
             $read_right_criteria = $read_right_criteria();
         }
         if ($read_right_criteria === false) {
             throw new RightConditionNotMetException();
         }
-        if (!empty($read_right_criteria)) {
+        if (is_array($read_right_criteria) && $read_right_criteria !== []) {
             $join_types = ['LEFT JOIN', 'INNER JOIN', 'RIGHT JOIN'];
             foreach ($join_types as $join_type) {
                 if (isset($read_right_criteria[$join_type])) {
@@ -704,9 +713,8 @@ final class Search
             unset($criteria['START'], $criteria['LIMIT']);
         }
 
-        $criteria['FROM'] = $this->getFrom($criteria);
-
         try {
+            $criteria['FROM'] = $this->getFrom($criteria);
             if ($this->context->isUnionSearchMode()) {
                 unset($criteria['LEFT JOIN'], $criteria['INNER JOIN'], $criteria['RIGHT JOIN'], $criteria['WHERE']);
             } else {

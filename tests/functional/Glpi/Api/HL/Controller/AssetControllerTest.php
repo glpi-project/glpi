@@ -408,6 +408,58 @@ class AssetControllerTest extends HLAPITestCase
         });
     }
 
+    public function testSearchAllAssetsRespectsAssignedReadRight()
+    {
+        $this->loginWeb();
+        $this->api->getRouter()->registerAuthMiddleware(new InternalAuthMiddleware());
+        $entity_id = $this->getTestRootEntity(true);
+        $user_id = \Session::getLoginUserID();
+
+        $assigned_computer = $this->createItem('Computer', [
+            'name'          => __FUNCTION__ . '_assigned_computer',
+            'entities_id'   => $entity_id,
+            'users_id_tech' => $user_id,
+        ]);
+        $this->createItem('Computer', [
+            'name'        => __FUNCTION__ . '_other_computer',
+            'entities_id' => $entity_id,
+        ]);
+        $owned_monitor = $this->createItem('Monitor', [
+            'name'        => __FUNCTION__ . '_owned_monitor',
+            'entities_id' => $entity_id,
+            'users_id'    => $user_id,
+        ]);
+        $this->createItem('Monitor', [
+            'name'        => __FUNCTION__ . '_other_monitor',
+            'entities_id' => $entity_id,
+        ]);
+
+        // Restrict profile to READ_ASSIGNED on Computer and READ_OWNED on Monitor (no plain READ)
+        $_SESSION['glpiactiveprofile']['computer'] = READ_ASSIGNED;
+        $_SESSION['glpiactiveprofile']['monitor'] = READ_OWNED;
+
+        $request = new Request('GET', '/Assets/Global');
+        $request->setParameter('filter', ['name=ilike=' . __FUNCTION__ . '_*']);
+        $request->setParameter('limit', 100);
+        $this->api->call($request, function ($call) use ($assigned_computer, $owned_monitor) {
+            $call->response
+                ->isOK()
+                ->jsonContent(function ($content) use ($assigned_computer, $owned_monitor) {
+                    $returned = array_map(
+                        static fn($item) => $item['_itemtype'] . ':' . $item['id'],
+                        $content
+                    );
+                    sort($returned);
+                    $expected = [
+                        'Computer:' . $assigned_computer->getID(),
+                        'Monitor:' . $owned_monitor->getID(),
+                    ];
+                    sort($expected);
+                    $this->assertSame($expected, $returned);
+                });
+        });
+    }
+
     public function testCRUDSoftwareVersion()
     {
         $this->login();
